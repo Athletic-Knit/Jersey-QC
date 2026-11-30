@@ -2081,7 +2081,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
   const [stopAsk, setStopAsk] = useState(false);
   const toggleTick = useCallback(id => {
     if (id === STOP_CHECK.id && stopAuto) { setStopOff(v => !v); return; }
-    if (id === STOP_CHECK.id && stopMissing && !ticked.has(id)) { setStopAsk(true); setSelectedIdx(0); return; }
+    if (id === STOP_CHECK.id && stopMissing && !ticked.has(id)) { setStopAsk(true); setSelectedIdx(null); return; }
     setTicked(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   }, [stopAuto, stopMissing, ticked]);
   const stopYes = useCallback(() => { setTicked(prev => new Set(prev).add(STOP_CHECK.id)); setStopAsk(false); setSelectedIdx(null); }, []);
@@ -2188,7 +2188,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
     const retry    = { id: "retry",    label: "↻ Retry scan",    run: actions.retry };
     const notRight = { id: "notright", label: "🚩 Flag",          run: sorter ? actions.listFlag : actions.reasons };   // a sorter flags No size tag, Duplicate, Not on the roster only
     const byHand   = { id: "manual",   label: "⌨ Enter by hand", run: actions.manual };
-    if (mode === "confirm" && stopAsk) return [{ id: "stopyes", label: "✓ Yes, it is there", primary: true, run: stopYes }, { id: "stopno", label: "🚩 No — Missing STOP sign", run: actions.stopMissing }, { id: "stopback", label: "← Back", run: stopBack }];
+    if (mode === "confirm" && stopAsk) return [{ id: "stopyes", label: "✓ Yes, it is there", primary: true, mouseOnly: true, run: stopYes }, { id: "stopno", label: "🚩 No — Missing STOP sign", mouseOnly: true, run: actions.stopMissing }, { id: "stopback", label: "← Back", run: stopBack }];   // Yes and No are a click or a tap only (the co-op, 30 Nov 2026): the pedal reaches Back alone
     if (mode === "confirm")    return [{ id: allTicked ? "confirm" : "tick", label: allTicked ? "✓ Confirm" : `✓ Confirm · ${toTick.length} to check`, primary: true, locked: !allTicked, run: allTicked ? actions.confirm : tickNext }, ...(state.typed ? [{ id: "back", label: "← Back", run: actions.editTyped }] : state.fromList ? [{ id: "back", label: "← Back to the list", run: actions.backToList }] : [{ ...retry, mouseOnly: true }]), notRight];   // typed by hand: Back to the form, as typed   // Retry on a green is a mouse click only (see showNudge)
     if (isList) {
       const t = state.typed;
@@ -2329,7 +2329,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
     return (
       <button key={o.id} onClick={() => { if (!o.disabled) fire(o); }} onMouseEnter={() => { if (!o.disabled) hover(i); }} data-sel={sel ? "1" : undefined} disabled={!!o.disabled}
         style={{ padding: "13px 20px", borderRadius: 12, border: `3px solid ${sel ? accent : "color-mix(in srgb, var(--k-strong) 22%, transparent)"}`, background: o.primary ? (o.locked ? "var(--k-green-locked)" : accent) : "transparent", color: o.primary && !o.locked ? "var(--k-page)" : "var(--k-strong)", fontWeight: 700, fontSize: 20, cursor: o.disabled ? "default" : "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: 2, boxShadow: sel ? `0 0 0 3px color-mix(in srgb, ${accent} 33%, transparent)` : "none", opacity: o.disabled ? 0.4 : sel || o.primary ? 1 : 0.85 }}>
-        <span>{o.label} {o.id === "retry" && mode !== "confirm" ? <Kbd light>{formatKey(retryKey)}</Kbd> : o.id === "manual" ? <Kbd light>{formatKey(byHandKey)}</Kbd> : sel && <Kbd light={!o.primary}>{formatKey(confirmKey)}</Kbd>}</span>
+        <span>{o.label} {o.id === "retry" && mode !== "confirm" ? <Kbd light>{formatKey(retryKey)}</Kbd> : o.id === "manual" ? <Kbd light>{formatKey(byHandKey)}</Kbd> : sel && !o.mouseOnly && <Kbd light={!o.primary}>{formatKey(confirmKey)}</Kbd>}</span>
         {o.hint && <span style={{ fontSize: 15, fontWeight: 400, opacity: 0.8 }}>{o.hint}</span>}
       </button>
     );

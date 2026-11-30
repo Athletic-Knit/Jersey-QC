@@ -11,6 +11,7 @@ vi.mock("../lib/audio.js", () => ({ playTone: () => {} }));
 import { ScanOverlay } from "../App.jsx";
 
 afterEach(cleanup);
+if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};   // jsdom has none; the arrow keys call it
 const match = { _id: 1, number: "31", name: "", team: "", size: "A-L" };
 const quick = { phase: "quick", clean: 2, every: 10, focus: {}, checks: [{ id: "decoration", label: "Decoration", quick: true }] };
 const draw = ({ stopSign, detected, inspect = quick, typed = false }) => {
@@ -65,12 +66,19 @@ describe("the STOP sign tick on the green", () => {
     fireEvent.click(screen.getByText("🚩 No — Missing STOP sign"));
     expect(stopMissing).toHaveBeenCalledTimes(1);
   });
-  it("not seen: the pedal (Select) on Confirm asks the question, then Select answers Yes", () => {
-    draw({ stopSign: true, detected: { number: "31", stop_sign: "no" } });
+  it("not seen: the pedal (Select) on Confirm asks the question, but never answers it: only Back", () => {
+    const { stopMissing } = draw({ stopSign: true, detected: { number: "31", stop_sign: "no" } });
     fireEvent.keyDown(window, { code: "Enter" });
     expect(screen.getByTestId("stop-ask")).toBeTruthy();
+    fireEvent.keyDown(window, { code: "Enter" });   // the highlight is on Back: the question closes, nothing ticked or flagged
+    expect(screen.queryByTestId("stop-ask")).toBe(null);
+    expect(stopTick().getAttribute("aria-pressed")).toBe("false");
+    expect(stopMissing).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { code: "Enter" });   // asks again
+    fireEvent.keyDown(window, { code: "ArrowUp" }); fireEvent.keyDown(window, { code: "ArrowUp" });   // the arrows never land on Yes or No
     fireEvent.keyDown(window, { code: "Enter" });
-    expect(stopTick().getAttribute("aria-pressed")).toBe("true");
+    expect(stopTick().getAttribute("aria-pressed")).toBe("false");
+    expect(stopMissing).not.toHaveBeenCalled();
   });
   it("collar not in view: not ticked, dark yellow", () => {
     const { container } = draw({ stopSign: true, detected: { number: "31", stop_sign: "" } });
