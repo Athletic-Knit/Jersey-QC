@@ -8,7 +8,7 @@
 // hub's flag events turned into the same shape); `planLabels` are the box
 // labels the station expects the order to need (the open order only).
 // Nothing here prints: each function returns the labels for hub.printLabels.
-import { binContents, binEntries, binFieldOf, binFor, binOfRow, binOrder, inBin, groupSize, shortSize, bySize, teamKey } from "./roster.js";
+import { binContents, binEntries, binFieldOf, binOfRow, binOrder, inBin, groupSize, shortSize, bySize, teamKey, keysOfBin, keyOfRow } from "./roster.js";
 import { binListLabels, jerseyLabel, flagLabel, damagedListLabels, listLabels } from "./labels.js";
 import { packListLabel } from "./packlabels.js";
 import { garmentOf } from "./garments.js";
@@ -30,14 +30,14 @@ export function keyOfBox(pack, bin) {
   const binMap = pack?.binMap, closed = pack?.closedBins || [];
   return Object.entries(binMap || {}).find(([k, v]) => k !== "__by" && v === bin)?.[0] ?? closed.find(c => c.bin === bin)?.key;
 }
-// Every box of the order (see above): { bin, key, label, open, rows, count }.
+// Every box of the order (see above): { bin, key, keys, label, open, rows, count, weight? }. A box may
+// hold several teams or sizes (Start packing, the owner, 30 Nov 2026): `keys` all of them, `key` the first.
 export function packBoxes(pack) {
   const { roster = [], binMap = null } = pack || {};
   const closedBins = pack?.closedBins || [];
   if (!binMap) return [];
-  const keyOpen = bin => Object.entries(binMap).find(([k, v]) => k !== "__by" && v === bin)?.[0];
-  const closed = closedBins.map(c => ({ bin: c.bin, key: c.key, label: c.label, open: false }));
-  const open   = binEntries(roster, binMap).map(e => ({ bin: e.bin, key: keyOpen(e.bin), label: e.label, open: true }));
+  const closed = closedBins.map(c => { const keys = Array.isArray(c.keys) && c.keys.length ? c.keys : c.key !== undefined ? [c.key] : []; return { bin: c.bin, key: keys[0], keys, label: c.label, open: false, ...(Number.isFinite(c.weight) ? { weight: c.weight } : {}), ...(c.size ? { size: c.size } : {}) }; });
+  const open   = binEntries(roster, binMap).map(e => ({ bin: e.bin, key: e.key, keys: e.keys, label: e.label, open: true }));
   return [...closed, ...open]
     .map(b => { const rows = [...binContents(roster, binMap, closedBins, b.bin), ...carriedRows(pack, b.bin)]; return { ...b, rows, count: rows.length }; })
     .sort((a, b) => binOrder(a.bin, b.bin));
@@ -83,7 +83,10 @@ export function boxFaceLabel(pack, b, boxes = packBoxes(pack)) {
   const sizeOf = r => { const z = shortSize(String(r.size ?? "").trim()); return { k: teamKey(z), name: z }; };
   // "Of order" is counted within the box's own team (or size, on a box sorted by size): a box of U11 Tigers reads
   // "A-M 3 / 4", the Tigers' A-M garments, not the A-M of the other teams (the paper trial of 25 Nov 2026 did the same).
-  const g = rows.length && by !== "all" ? teamKey(rows[0][by]) : null, scope = g === null ? roster : roster.filter(r => teamKey(r[by]) === g);
+  // A box of several teams (Start packing) counts within all of them: Hawks 12/24, Tigers 10/14.
+  const keys = by === "all" ? [] : (Array.isArray(b?.keys) && b.keys.length ? b.keys : keysOfBin(pack?.binMap, pack?.closedBins, b?.bin));
+  const g = rows.length && by !== "all" ? teamKey(rows[0][by]) : null;
+  const scope = by === "all" ? roster : keys.length ? roster.filter(r => keys.includes(keyOfRow(pack?.binMap, r))) : g === null ? roster : roster.filter(r => teamKey(r[by]) === g);
   const inTeam = count(rows, teamOf), allTeam = count(scope, teamOf), inSize = count(rows, sizeOf), allSize = count(scope, sizeOf);
   const teams = [...inTeam].map(([k, t]) => ({ team: t.name, inBox: t.n, ofOrder: allTeam.get(k)?.n ?? t.n })).sort((x, y) => x.team.localeCompare(y.team, undefined, { sensitivity: "base" }));
   const sizes = [...inSize].map(([k, t]) => ({ size: t.name, inBox: t.n, ofOrder: allSize.get(k)?.n ?? t.n })).sort((x, y) => bySize(x.size, y.size));
@@ -100,9 +103,13 @@ export function boxFaceLabel(pack, b, boxes = packBoxes(pack)) {
     const closed = boxes.filter(x => !x.open && x.count > 0).length;
     const open = pack.plan.filter(e => e.boxes > 0 && (e.total > 0 || (boxes.find(x => x.bin === e.bin)?.count || 0) > 0 || e.bin === b?.bin)).reduce((n, e) => n + e.boxes, 0);
     total = Math.max(total, closed + open);
+  } else if (!(pack?.finished || pack?.past || pack?.final) && pack?.plan === null) {
+    total = 0;   // boxes started by the operator (30 Nov 2026): nobody knows N before Finish, so "Box 3" alone
   }
   // Nothing about flagged or missing garments on the outside (the owner, 25 Nov 2026): the NOT IN BOX list says that.
-  return { kind: "boxface", bin: b?.bin, boxNo, boxes: total, orderNumber: String(pack?.orderNumber || ""), customer: String(pack?.customer || "").trim() || teams.map(t => t.team).join(", ") || label, teams, sizes };
+  // The weight typed at Box done (the owner, 30 Nov 2026) goes in the WEIGHT square; none: the square is left to write in.
+  const weight = Number.isFinite(b?.weight) ? b.weight : (pack?.closedBins || []).find(c => c.bin === b?.bin)?.weight;
+  return { kind: "boxface", bin: b?.bin, boxNo, boxes: total, orderNumber: String(pack?.orderNumber || ""), customer: String(pack?.customer || "").trim() || teams.map(t => t.team).join(", ") || label, teams, sizes, ...(Number.isFinite(weight) ? { weight } : {}) };
 }
 // The outside label of one box, or of every box with something in it (the Print menu).
 export function boxFaceJobs(pack, bin) {
@@ -120,7 +127,7 @@ export function boxListJobs(pack, bin, { tall = false } = {}) {
   // its NOT IN BOX list says so (the third check, 24 Nov 2026: Finish order printed it, the Print
   // menu did not). An empty box AFTER a closed one is where a jersey that comes back would go; its
   // group's last box is the closed one, which carries the NOT IN BOX list.
-  const alone = b => b.open && b.count === 0 && !boxes.some(x => !x.open && x.key !== undefined && x.key === b.key);
+  const alone = b => b.open && b.count === 0 && !boxes.some(x => !x.open && (x.keys || []).some(k => (b.keys || []).includes(k)));
   return boxes.filter(b => (b.count > 0 || alone(b)) && (bin === undefined || b.bin === bin))
     .flatMap(b => [
       ...(isLastBox(pack, b.bin) ? notInBoxJobs(pack, b.bin, b.label) : []),
@@ -144,8 +151,9 @@ export function boxListJobs(pack, bin, { tall = false } = {}) {
 //                             jerseys still to scan) prints the list.
 export function finishNotInBoxJobs(pack, bin, label = "", count = 0) {
   if (count > 0) return notInBoxJobs(pack, bin, label);
-  const g = keyOfBox(pack, bin);
-  const last = g === undefined ? null : (pack?.closedBins || []).filter(c => c.key === g).sort((a, b) => binOrder(b.bin, a.bin))[0];
+  const ks = keysOfBin(pack?.binMap, pack?.closedBins, bin);
+  const keysOfClosed = c => (Array.isArray(c.keys) && c.keys.length ? c.keys : [c.key]);
+  const last = !ks.length ? null : (pack?.closedBins || []).filter(c => keysOfClosed(c).some(k => ks.includes(k))).sort((a, b) => binOrder(b.bin, a.bin))[0];
   if (!last) return notInBoxJobs(pack, bin, label);
   const now = notInBox(pack, last.bin).map(x => String(x.row._id));
   const was = Array.isArray(last.notIn) ? last.notIn.map(String) : null;
@@ -160,15 +168,14 @@ export function finishNotInBoxJobs(pack, bin, label = "", count = 0) {
 // each. It goes with the group's LAST box (the open one, or the box closed
 // when nothing of the group was left to scan): the earlier boxes were full,
 // not short. → [{ row, why }] in jersey-number order.
-export function notInBox(pack, bin) {
-  const roster = pack?.roster || [], binMap = pack?.binMap, closed = pack?.closedBins || [];
-  if (!binMap) return [];
-  const key = Object.entries(binMap).find(([k, v]) => k !== "__by" && v === bin)?.[0] ?? closed.find(c => c.bin === bin)?.key;
-  if (key === undefined) return [];
-  const open = binMap[key];   // binFor gives the group's open box for any row of the group
+// A box of several teams or sizes lists only those whose LAST box it is (`keys`, lastKeysOf below);
+// when none is, all of them (a one-team box: its team, as before; the callers ask isLastBox first).
+export function notInBox(pack, bin, keys = defaultKeys(pack, bin)) {
+  const roster = pack?.roster || [], binMap = pack?.binMap;
+  if (!binMap || !keys.length) return [];
   const reason = new Map(damagedItems(pack).filter(x => x._id !== undefined).map(x => [x._id, x.reason]));
   const why = r => r.scanned === "flag" ? `flagged${reason.get(r._id) ? " — " + reason.get(r._id) : ""}` : r.scanned === "missing" || r.scanned === "short" ? "marked missing" : "unscanned";
-  return roster.filter(r => !inBin(r) && binFor(binMap, r) === open).sort(byNumber).map(r => ({ row: r, why: why(r) }));
+  return roster.filter(r => !inBin(r) && keys.includes(keyOfRow(binMap, r))).sort(byNumber).map(r => ({ row: r, why: why(r) }));
 }
 // Its labels (kind "binlist"): "NOT IN BOX 5.1 Navy" and one line a jersey.
 // `box` names the box they belong to (`bin` on a list label is its title), so
@@ -187,15 +194,18 @@ export function notInBoxJobs(pack, bin, label = "") {
 // On a finished order (`pack.finished`: the done screen; `pack.past`: a record
 // from the hub) nothing more will be scanned, so a jersey never scanned is
 // short and the group's last box lists it.
-export function isLastBox(pack, bin) {
-  const g = keyOfBox(pack, bin);
-  if (packBoxes(pack).some(x => g !== undefined && x.key === g && x.bin !== bin && binOrder(x.bin, bin) > 0 && x.count > 0)) return false;
-  if (pack?.finished || pack?.past) return true;
-  const binMap = pack?.binMap, closed = pack?.closedBins || [];
-  const key = keyOfBox({ binMap, closedBins: closed }, bin);
-  if (key === undefined) return false;
-  return !(pack?.roster || []).some(r => !r.scanned && binFor(binMap, r) === binMap[key]);
+// A box of several teams or sizes: the keys whose last box it is (`lastKeysOf`), each by the same rule;
+// it is a last box when any of them is.
+export function lastKeysOf(pack, bin) {
+  const binMap = pack?.binMap, roster = pack?.roster || [];
+  const keys = keysOfBin(binMap, pack?.closedBins, bin);
+  if (!keys.length) return [];
+  const boxes = packBoxes(pack);
+  return keys.filter(k => !boxes.some(x => x.bin !== bin && (x.keys || []).includes(k) && binOrder(x.bin, bin) > 0 && x.count > 0)
+    && (pack?.finished || pack?.past || !roster.some(r => !r.scanned && keyOfRow(binMap, r) === k)));
 }
+export const isLastBox = (pack, bin) => lastKeysOf(pack, bin).length > 0;
+const defaultKeys = (pack, bin) => { const l = lastKeysOf(pack, bin); return l.length ? l : keysOfBin(pack?.binMap, pack?.closedBins, bin); };
 
 // ── The order summary (the owner, 24 Nov 2026) ─────────────────────────────
 // "Which jerseys are there and passed, which are there and failed, which are

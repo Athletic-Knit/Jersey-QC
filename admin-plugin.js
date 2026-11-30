@@ -325,6 +325,19 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
         }
         return send(res, 404, { error: `no such admin route: POST ${route}` });
       }
+      // The weighed boxes and the weight regression (the owner, 30 Nov 2026): the hub fits it; the owner reads
+      // it here and switches the learnt weights on for every station (nothing switches on by itself).
+      if (route === "/boxweights" && req.method === "GET") {
+        const r = await hubCall("GET", "/boxweights?all=1");
+        return send(res, r.status, { ...r.body, stage, writable });
+      }
+      if (route === "/settings/boxweights" && req.method === "PUT") {
+        if (!writable) return send(res, 403, { error: "This server's admin panel is read only (production: JQC_ADMIN_WRITE=1 in .env.local allows changes)." });
+        const body = await readJson(req);
+        const r = await hubCall("POST", "/boxweights/use", { on: body.on === true });
+        if (r.status === 200) log(req, me.name, `learnt box weights switched ${r.body.on ? "ON" : "off"} (${r.body.fit?.n ?? 0} weighed boxes)`);
+        return send(res, r.status, r.body);
+      }
       if (route === "/ai" && req.method === "GET") {
         const p = globalThis.__jqcAi?.get(path.resolve(dataFile));
         return send(res, 200, { configVersion: store.data.configVersion || 0, stage, writable, modelEditable: writable && stage !== "production", models: AI_MODELS, ai: store.data.settings.ai || {}, prices: store.data.settings.prices || {},

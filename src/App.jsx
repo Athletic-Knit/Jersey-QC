@@ -25,7 +25,7 @@
 //                                    order start and finish, the station layout
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo, Fragment } from "react";
 import { flushSync } from "react-dom";
-import { parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, binCount, binFieldOf, binOfRow, binContents, closeBin, dropFromClosed, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY } from "./lib/roster.js";
+import { parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, startBox, addToBox, binCount, binFieldOf, binOfRow, binContents, closeBin, dropFromClosed, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY } from "./lib/roster.js";
 import { findMatches, differingFields, isDone } from "./lib/match.js";
 import { normNum, norm, nameMatches } from "./lib/text.js";
 import { summarise, summariseLog, exportRosterXLSX, exportLogCSV, exportDaySheetXLSX, exportCompareXLSX, localTimeStamp, localDateStamp } from "./lib/export.js";
@@ -45,10 +45,10 @@ import { ofRun, pickRun, orderDone, doneAt, eventsAsLog } from "./lib/ledgerview
 import { outOf, outList, outGroups, jerseyWords, dropOrder, listOrders, applyCheckOff, kindOfRole, kindOfSession, kindOfEntry, moveLocalToServer } from "./lib/orderstore.js";
 import akLogo from "./assets/ak-logo.jpg";
 import { replaySteps, findReplayRow, sameReplayRow, placeholderFrame } from "./lib/replay.js";
-import { PRIOR as BOX_PRIOR, BOXES, predictBox, binCounts, blindBox } from "./lib/boxmodel.js";
+import { PRIOR as BOX_PRIOR, BOXES, predictBox, binCounts, blindBox, loadOf, weightOf } from "./lib/boxmodel.js";
 import { duplicateOptions } from "./lib/dupoptions.js";
 import { matchRead, screenFor, tapOnly, holdBack } from "./lib/scanpolicy.js";
-import { binLabels, jerseyLabel, flagLabel, listChunks, cleanSpots, printJob, isTallTicket, labelSize as labelDots, DEFAULT_FLAG_LABEL_SIZE } from "./lib/labels.js";
+import { jerseyLabel, flagLabel, listChunks, cleanSpots, printJob, isTallTicket, labelSize as labelDots, DEFAULT_FLAG_LABEL_SIZE } from "./lib/labels.js";
 import { LIST_COPIES } from "./lib/packlabels.js";
 // The status line of a print with a packing list in it: each of its pages comes out four times (the owner, 25 Nov 2026).
 const copiesNote = labels => (labels.some(l => l?.kind === "packlist") ? `, the packing list ${LIST_COPIES} copies` : "");
@@ -2899,9 +2899,9 @@ function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, o
   useEffect(() => { if (autoPrint && labels.length && !fired.current) { fired.current = true; send(); } }, [autoPrint, labels.length, send]);   // the state already says "printing"
   const printLine = {
     idle:     "",
-    printing: "🖨 Printing the box labels…",
+    printing: "🖨 Printing the team labels…",
     done:     `🖨 Printed ${print.count} ${print.count === 1 ? "label" : "labels"} on ${print.printer}`,
-    none:     "No label printer on the server — write the box numbers by hand",
+    none:     "No label printer on the server — write the team names by hand",
     error:    `Could not print the labels: ${print.message}`,
   }[print.status];
   return (
@@ -2909,24 +2909,26 @@ function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, o
       {/* Fits any screen height: the title, words and buttons always show, only the list of boxes scrolls (it ran off a screen with the taskbar showing, 20 Nov 2026). */}
       <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-blue)", padding: "28px 44px", maxWidth: 680, width: "90vw", maxHeight: "96%", display: "flex", flexDirection: "column", textAlign: "center", boxSizing: "border-box" }}>
         <div style={{ fontSize: 48, marginBottom: 4, flexShrink: 0 }}>🗂️</div>
-        <div style={{ ...titleBig, fontSize: 40, marginBottom: 8 }}>Set out {labels.length || entries.length} {(labels.length || entries.length) === 1 ? "box" : "boxes"}</div>
+        {/* Since Start packing (the owner, 30 Nov 2026) no box is set out when the order starts: one label a team or size marks
+            where its jerseys wait on the table; the operator starts the boxes from the Packing screen. */}
+        <div style={{ ...titleBig, fontSize: 40, marginBottom: 8 }}>{by === "all" ? "One spot for the whole order" : `Set out ${entries.length} ${by === "size" ? (entries.length === 1 ? "size" : "sizes") : (entries.length === 1 ? "team" : "teams")}`}</div>
         <div style={{ fontSize: 19, color: "var(--k-ink-2)", marginBottom: 26 }}>
           {by === "all"
-            ? <>This order is <strong style={{ color: "var(--k-ink-1)" }}>not sorted</strong>: one run of boxes. </>
-            : <>This order is sorted <strong style={{ color: "var(--k-ink-1)" }}>by {by}</strong>: {entries.length} {by === "size" ? (entries.length === 1 ? "size" : "sizes") : (entries.length === 1 ? "team" : "teams")}. </>}
-          {autoPrint ? "The labels are printing: stick one inside each box before scanning." : "Print the box labels when the boxes are set out, and stick one inside each box before scanning."} How many boxes is an estimate; a box that fills sooner gets its next label at Box full.
+            ? <>This order is <strong style={{ color: "var(--k-ink-1)" }}>not sorted</strong>. </>
+            : <>This order is sorted <strong style={{ color: "var(--k-ink-1)" }}>by {by}</strong>. </>}
+          {autoPrint ? "The labels are printing: one a team or size, to mark where its jerseys go on the table." : "Print one label a team or size, to mark where its jerseys go on the table."} When you are ready to pack, open 📦 Packing and Start packing: say the box size and which teams go in it.
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 22, flex: "1 1 auto", minHeight: 120, overflowY: "auto" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 18, padding: "12px 22px", borderRadius: 12, background: "var(--k-tint-red)", border: "1px solid var(--k-red)", order: 99 }}>
             <div style={{ fontFamily: FONT_DISPLAY, fontSize: 34, fontWeight: 900, color: "var(--k-red-ink)", minWidth: 150, flexShrink: 0, textAlign: "center", lineHeight: 1, whiteSpace: "nowrap" }}>DAMAGED</div>
             <div style={{ textAlign: "left", fontSize: 17, color: "var(--k-red-ink-3)" }}>One more box, off to the side, for flagged garments. It is the same box all day: print its label from the Print menu when you need one.</div>
           </div>
-          {entries.map(({ label, bin, total = 0, boxes = 1, carried = 0, from = "" }) => (
-            <div key={bin} style={{ display: "flex", alignItems: "center", gap: 18, padding: "14px 22px", borderRadius: 12, background: "var(--k-field)", border: "1px solid var(--k-rule-3)" }}>
-              <div style={{ fontFamily: FONT_DISPLAY, fontSize: 44, fontWeight: 900, color: "var(--k-blue-ink)", minWidth: 150, textAlign: "center", lineHeight: 1, whiteSpace: "nowrap" }}>Box {bin}</div>
+          {entries.map(({ key, label, bin, total = 0, boxes = 1, carried = 0, from = "" }) => (
+            <div key={key ?? bin} style={{ display: "flex", alignItems: "center", gap: 18, padding: "14px 22px", borderRadius: 12, background: "var(--k-field)", border: "1px solid var(--k-rule-3)" }}>
+              <div style={{ fontFamily: FONT_DISPLAY, fontSize: 44, fontWeight: 900, color: "var(--k-blue-ink)", minWidth: 150, textAlign: "center", lineHeight: 1, whiteSpace: "nowrap" }}>{bin === null || bin === undefined ? "Spot" : `Box ${bin}`}</div>
               <div style={{ textAlign: "left" }}>
                 <div style={{ fontSize: 26, fontWeight: 700, color: "var(--k-ink-1)" }}>{label}</div>
-                <div style={{ fontSize: 16, color: "var(--k-ink-3)" }}>{total} {total === 1 ? "garment" : "garments"} to go · {boxes === 1 ? "1 box" : twoPartBox(bin) ? `${boxes} boxes: ${bin} to ${boxParts(bin)[0]}.${boxParts(bin)[1] + boxes - 1}` : `about ${boxes} boxes: the next ones get their numbers and labels at Box full`}</div>
+                <div style={{ fontSize: 16, color: "var(--k-ink-3)" }}>{total} {total === 1 ? "garment" : "garments"} to go{bin === null || bin === undefined ? " · no box yet" : boxes === 1 ? " · 1 box" : twoPartBox(bin) ? ` · ${boxes} boxes: ${bin} to ${boxParts(bin)[0]}.${boxParts(bin)[1] + boxes - 1}` : ""}</div>
                 {carried > 0 && <div style={{ fontSize: 16, fontWeight: 800, color: "var(--k-sky-ink)" }}>📦 Already open: {carried} from order {from} in it. Use that box, no new label.</div>}
               </div>
             </div>
@@ -2934,12 +2936,12 @@ function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, o
         </div>
         <div style={{ display: "flex", gap: 14, justifyContent: "center", flexWrap: "wrap" }}>
           <button onClick={onBack || onConfirm} style={{ padding: "16px 40px", borderRadius: 10, border: "none", background: "var(--k-blue)", color: "var(--k-on-blue)", fontWeight: 700, fontSize: 21, cursor: "pointer" }}>
-            {onBack ? <>← Back to Packing <Kbd>Esc</Kbd></> : "Boxes ready — start scanning"}
+            {onBack ? <>← Back to Packing <Kbd>Esc</Kbd></> : "Spots ready — start scanning"}
           </button>
           {labels.length > 0 && (
-            <button onClick={doPrint} disabled={print.status === "printing"} title="Print one label per box on the server's label printer"
+            <button onClick={doPrint} disabled={print.status === "printing"} title="Print one label a team or size on the server's label printer"
               style={{ padding: "16px 28px", borderRadius: 10, border: "1px solid var(--k-ink-5)", background: "var(--k-field)", color: "var(--k-ink-1)", fontWeight: 700, fontSize: 19, cursor: print.status === "printing" ? "wait" : "pointer", opacity: print.status === "printing" ? 0.6 : 1 }}>
-              🖨 {autoPrint || print.status === "done" ? "Print them again" : "Print box labels"}
+              🖨 {autoPrint || print.status === "done" ? "Print them again" : "Print team labels"}
             </button>
           )}
         </div>
@@ -3093,97 +3095,260 @@ function flaggedAs(o) {
 // next, and a button that prints a box's list WITHOUT closing the box. Rows:
 // every box, open then closed, then the DAMAGED box; under them the summary
 // (folded), Excel and Print summary. Enter does nothing here (the pedal is Enter).
-//   Print list   prints the list of what is in the open box now (asks what box it is in first,
-//                and teaches the box model like Box full); nothing closes and no next label prints.
-//   Box full     today's flow: the size question, closes the box, prints its list, opens X.2.
+//   Start packing  the operator takes a box off the shelf: its size, and the teams or sizes that go in it (the owner,
+//                  30 Nov 2026). It gets the next free number and its label prints, for inside the box.
+//   Print list     prints the list of what is in the open box now; nothing closes.
+//   Box done       Keep it open (and say what goes in next) or Close it: the weight off the scale, then the box's
+//                  lists and outside labels print, with the weight in the WEIGHT square.
 const BOX_CHOICES = BOXES;   // a box on the floor is one box: small, medium or large
-// A plain function, not memo: `open` and `short` are rebuilt on every roster change, and an
-// order has a handful of open boxes (review, 25 Nov 2026).
-function PackingRow({ b, sh, cap, asking, unfolded, onAsk, onUnfold, onFull, onList }) {
-  const toScan = sh?.toScan || 0, shortN = sh?.short?.length || 0, st = b.listState;
-  const choices = (title, pick, cancel) => (
-    <div style={{ flexBasis: "100%" }}>
-      <div style={{ fontSize: 19, fontWeight: 800, color: "var(--k-amber-ink-2)", marginBottom: 8 }}>{title}</div>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {BOX_CHOICES.map(c => (
-          <button key={c.id} onClick={() => { onAsk(null, null); pick(c.id); }}
-            style={{ ...(c.id === b.suggestId ? btnPri : btnGhost), fontSize: 18, padding: "12px 20px", ...(c.id === b.suggestId ? { background: "var(--k-amber)", color: "var(--k-page)" } : {}) }}>
-            {c.label}{c.id === b.suggestId ? " · suggested" : ""}
-          </button>
-        ))}
-        {asking === "list" && <button onClick={() => { onAsk(null, null); onList(b.bin, null); }} style={{ ...btnGhost, fontSize: 17, padding: "12px 18px" }}>Just print</button>}
-        <button onClick={() => onAsk(null, null)} style={{ ...btnGhost, fontSize: 16, padding: "12px 16px", color: "var(--k-ink-3)" }}>{cancel}</button>
+const sizeName = id => BOX_CHOICES.find(c => c.id === id)?.label || "";
+// The fill bar (the owner, 30 Nov 2026): how much of the box the operator chose the jerseys take, by room, or by
+// weight once weights are on. Green under 75%, amber to 99%, red when full. It never closes a box.
+function FillBar({ fill, size }) {
+  if (!fill) return null;
+  const pct = Math.round(fill.frac * 100), full = fill.frac >= 1, near = fill.frac >= 0.75;
+  const colour = full ? "var(--k-red)" : near ? "var(--k-amber)" : "var(--k-green)";
+  const ink = full ? "var(--k-red-ink)" : near ? "var(--k-amber-ink)" : "var(--k-green-ink)";
+  const what = size ? `this ${sizeName(size).toLowerCase()}` : "a large box";
+  return (
+    <div style={{ display: "grid", gap: 4, marginTop: 4 }} role="img" aria-label={`Box about ${pct}% full`}>
+      <div style={{ position: "relative", height: 14, borderRadius: 99, background: "var(--k-rule-2)", overflow: "hidden" }}>
+        <div style={{ position: "absolute", inset: "0 auto 0 0", width: `${Math.min(100, pct)}%`, borderRadius: 99, background: colour }} />
+      </div>
+      <div style={{ fontSize: 16, color: "var(--k-ink-2)" }}>
+        <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 21, color: ink }}>{full ? "Full" : `${pct}%`}</strong>
+        {full ? ` — ${what} is full by ${fill.by}. Close it.` : ` of ${what}${near ? " · nearly full" : ""}`}
+        {fill.by === "weight" && fill.lb ? ` · about ${Math.round(fill.lb)} lb` : ""}
       </div>
     </div>
   );
+}
+// A plain function, not memo: `open` and `short` are rebuilt on every roster change, and an
+// order has a handful of open boxes (review, 25 Nov 2026).
+function PackingRow({ b, sh, unfolded, onUnfold, onDone, onList }) {
+  const toScan = sh?.toScan || 0, shortN = sh?.short?.length || 0, st = b.listState;
+  const full = (b.fill?.frac || 0) >= 1;
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap", padding: "12px 18px", borderRadius: 12, background: "var(--k-field)", border: `1px solid ${b.heavy >= 0.95 ? "var(--k-red)" : "var(--k-rule-3)"}` }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap", padding: "12px 18px", borderRadius: 12, background: "var(--k-field)", border: full ? "2px solid var(--k-red)" : "1px solid var(--k-rule-3)" }}>
       <div style={{ fontFamily: FONT_DISPLAY, fontSize: 44, fontWeight: 900, color: "var(--k-blue-ink)", minWidth: 120, lineHeight: 1 }}>Box {b.bin}</div>
       <div style={{ flex: 1, minWidth: 220 }}>
         <div style={{ fontSize: 22, fontWeight: 700, color: "var(--k-ink-1)", overflowWrap: "anywhere" }}>{b.label}</div>
         <div style={{ fontSize: 18, color: "var(--k-ink-2)", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <span><strong style={{ color: "var(--k-green-ink)" }}>{b.count}</strong> scanned · <strong style={{ color: toScan > 0 ? "var(--k-amber-ink)" : "var(--k-green-ink)" }}>{toScan}</strong> to scan{b.count > 0 && cap ? ` · about ${Math.round(b.weight)} lb of ${cap}` : ""}</span>
-          {b.box && <span title="The size of box this many garments fill" style={{ fontWeight: 800, color: "var(--k-amber-ink-2)", whiteSpace: "nowrap" }}>→ {b.box}</span>}
+          <span style={{ fontWeight: 800, border: "1px solid var(--k-rule-3)", borderRadius: 999, padding: "1px 12px", fontSize: 15, whiteSpace: "nowrap" }}>{b.size ? sizeName(b.size) : "Size not set"}</span>
+          <span><strong style={{ color: "var(--k-green-ink)" }}>{b.count}</strong> in it · <strong style={{ color: toScan > 0 ? "var(--k-amber-ink)" : "var(--k-green-ink)" }}>{toScan}</strong> to scan</span>
           {st === "printed" && <span style={{ fontSize: 16, fontWeight: 800, color: "var(--k-green-ink-2)", border: "1px solid var(--k-green)", borderRadius: 999, padding: "2px 12px", background: "var(--k-tint-green)", whiteSpace: "nowrap" }}>✓ List printed · {b.count} pcs</span>}
+          {st === "changed" && <span style={{ fontSize: 16, fontWeight: 800, color: "var(--k-amber-ink-2)", whiteSpace: "nowrap" }}>List changed since it printed</span>}
           {toScan > 0 && <button onClick={() => onUnfold(b.bin)} title="The garments still to scan for this box" style={{ ...btnGhost, fontSize: 15, padding: "4px 12px" }}>{unfolded ? "▲ Hide" : "▼ Show"} the {toScan} left</button>}
         </div>
+        {b.count > 0 && <FillBar fill={b.fill} size={b.size} />}
         {unfolded && (sh?.waiting || []).length > 0 && (
           <div style={{ marginTop: 6, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 4 }}>
             {sh.waiting.map(r => (
               <div key={r._id} style={{ fontSize: 16, color: "var(--k-ink-1)", padding: "4px 8px", borderRadius: 6, background: "var(--k-page)" }}>
-                <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 20 }}>#{r.number || "—"}</strong>{r.name ? <span style={{ fontFamily: FONT_READ }}>{` ${r.name}`}</span> : ""}{r.size ? <span style={{ color: "var(--k-green-ink)", fontWeight: 700 }}> {shortSize(r.size)}</span> : null}{r.team ? <span style={{ color: "var(--k-ink-3)" }}> · {r.team}</span> : null}
+                <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 20 }}>#{r.number || "—"}</strong>{r.name ? <span style={{ fontFamily: FONT_READ }}>{` ${r.name}`}</span> : ""}{r.size ? <span style={{ color: "var(--k-green-ink)", fontWeight: 700 }}> {shortSize(r.size)}</span> : ""}
               </div>
             ))}
           </div>
         )}
-        {b.heavy >= 0.95 && <div style={{ fontSize: 16, fontWeight: 800, color: "var(--k-red-ink)" }}>At the weight limit — close it</div>}
         {shortN > 0 && (
           <div title="These garments are flagged or marked missing, so they will not arrive in this box by scanning on" style={{ fontSize: 16, fontWeight: 800, color: "var(--k-amber-ink)" }}>
             ⚠ Short {shortN}: {jerseyList(sh.short, 5)}{toScan === 0 ? " — nothing else is coming for this box" : ""}
           </div>
         )}
       </div>
-      {!asking && (
-        <>
-          <button onClick={() => b.count <= 1 ? onList(b.bin, null) : onAsk(b.bin, "list")} disabled={b.count === 0} title={b.count === 0 ? "Nothing is in this box yet" : "Print the list of what is in this box now. The box stays open."}
-            style={{ ...(st === "printed" ? btnGhost : btnPri), fontSize: 18, padding: "12px 20px", whiteSpace: "nowrap", ...(st === "changed" ? { background: "var(--k-amber)", color: "var(--k-page)" } : st === "printed" ? {} : { background: "var(--k-blue)", color: "var(--k-page)" }), opacity: b.count === 0 ? 0.4 : 1, cursor: b.count === 0 ? "not-allowed" : "pointer" }}>
-            🖨 {st === "printed" ? "Print again" : st === "changed" ? "Print list (changed)" : "Print list"}
-          </button>
-          <button onClick={() => b.count <= 1 ? onFull(b.bin, null) : onAsk(b.bin, "full")} disabled={b.count === 0} title={b.count === 0 ? "Nothing is in this box yet" : "Close this box, print its list and carry on in the next box"}
-            style={{ ...btnGhost, fontSize: 18, padding: "12px 20px", whiteSpace: "nowrap", borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)", opacity: b.count === 0 ? 0.4 : 1, cursor: b.count === 0 ? "not-allowed" : "pointer" }}>
-            Box full
-          </button>
-        </>
-      )}
-      {asking === "full" && choices(`What size is Box ${b.bin}?`, id => onFull(b.bin, id), "Not full yet")}
-      {asking === "list" && choices(`What box is Box ${b.bin} in?`, id => onList(b.bin, id), "Cancel")}
+      <button onClick={() => onList(b.bin)} disabled={b.count === 0} title={b.count === 0 ? "Nothing is in this box yet" : "Print the list of what is in this box now. The box stays open."}
+        style={{ ...btnPri, fontSize: 18, padding: "12px 20px", whiteSpace: "nowrap", background: "var(--k-blue)", color: "var(--k-page)", opacity: b.count === 0 ? 0.4 : 1, cursor: b.count === 0 ? "not-allowed" : "pointer" }}>
+        🖨 {st === "printed" ? "Print again" : "Print list"}
+      </button>
+      <button onClick={() => onDone(b)} title="Keep the box open for another team, or close it: weigh it and print its labels"
+        style={{ ...btnGhost, fontSize: 18, padding: "12px 20px", whiteSpace: "nowrap", ...(full ? { background: "var(--k-red)", borderColor: "var(--k-red)", color: "var(--k-page)" } : { borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }) }}>
+        Box done
+      </button>
     </div>
+  );
+}
+
+// A dialog over the Packing screen: Esc goes back, Enter (the pedal) does nothing.
+function PackDialog({ title, onBack, children, wide = false }) {
+  useEffect(() => {
+    const h = e => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onBack(); }
+      else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); }
+    };
+    window.addEventListener("keydown", h, true);
+    return () => window.removeEventListener("keydown", h, true);
+  }, [onBack]);
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 2450, display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div role="dialog" aria-label={title} style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-sky)", padding: 26, width: "92vw", maxWidth: wide ? 900 : 720, maxHeight: "94%", overflowY: "auto", boxSizing: "border-box", display: "grid", gap: 16 }}>
+        <div style={{ ...titleSt, fontSize: 32 }}>{title}</div>
+        {children}
+      </div>
+    </div>
+  );
+}
+// The teams or sizes with no open box, to choose from (Start packing; Keep it open → what goes in next).
+function TeamPicks({ groups, picked, onToggle }) {
+  if (!groups.length) return <div style={{ fontSize: 18, color: "var(--k-ink-3)" }}>Every team already has an open box.</div>;
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
+      {groups.map(g => {
+        const on = picked.includes(g.key);
+        return (
+          <button key={g.key} onClick={() => onToggle(g.key)} aria-pressed={on}
+            style={{ textAlign: "left", display: "grid", gap: 2, padding: "12px 14px", borderRadius: 12, cursor: "pointer", font: "inherit", color: "var(--k-ink-1)", border: `2px solid ${on ? "var(--k-blue)" : "var(--k-rule-3)"}`, background: on ? "var(--k-tint-blue)" : "var(--k-field)" }}>
+            <span style={{ fontSize: 21, fontWeight: 800, display: "flex", justifyContent: "space-between", gap: 8 }}>{g.label}{on && <span style={{ fontFamily: FONT_DISPLAY, color: "var(--k-blue-ink)" }}>✓</span>}</span>
+            <span style={{ fontSize: 15, color: "var(--k-ink-2)" }}>{g.onTable} on the table · {g.total ? `${g.total} to scan` : "all scanned"}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+const toggleIn = (list, k) => (list.includes(k) ? list.filter(x => x !== k) : [...list, k]);
+function SizePicks({ size, onPick }) {
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10 }}>
+      {BOX_CHOICES.map(c => (
+        <button key={c.id} onClick={() => onPick(c.id)} aria-pressed={size === c.id}
+          style={{ ...(size === c.id ? btnPri : btnGhost), fontSize: 20, padding: "14px 18px", ...(size === c.id ? { background: "var(--k-blue)", color: "var(--k-page)" } : {}) }}>
+          {c.label}{size === c.id ? " ✓" : ""}
+        </button>
+      ))}
+    </div>
+  );
+}
+// Start packing: the box the operator took, and what goes in it. Nothing is marked to start with.
+function StartBoxModal({ groups, onStart, onBack }) {
+  const [size, setSize] = useState("");
+  const [picked, setPicked] = useState([]);
+  const names = groups.filter(g => picked.includes(g.key)).map(g => g.label).join(" + ");
+  return (
+    <PackDialog title="Start a box" onBack={onBack} wide>
+      <div style={{ fontSize: 21, fontWeight: 800, color: "var(--k-amber-ink-2)" }}>What size box did you take?</div>
+      <SizePicks size={size} onPick={setSize} />
+      <div style={{ fontSize: 21, fontWeight: 800, color: "var(--k-amber-ink-2)" }}>Which teams go in it?</div>
+      <TeamPicks groups={groups} picked={picked} onToggle={k => setPicked(p => toggleIn(p, k))} />
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+        <button onClick={() => onStart(size, picked)} disabled={!size || !picked.length}
+          style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: "var(--k-green)", color: "var(--k-page)", opacity: !size || !picked.length ? 0.45 : 1, cursor: !size || !picked.length ? "not-allowed" : "pointer" }}>
+          ▶ Start the box{names ? ` · ${names}` : ""}
+        </button>
+        <button onClick={onBack} style={{ ...btnGhost, fontSize: 17, padding: "12px 18px" }}>Cancel <Kbd light>Esc</Kbd></button>
+      </div>
+      <div style={{ fontSize: 15, color: "var(--k-ink-3)" }}>Its label prints, for inside the box. The jerseys of those teams on the table go in it, and the ones still to scan go in it as they pass.</div>
+    </PackDialog>
+  );
+}
+// The weight off the scale: a keypad (the stations have no keyboard), one decimal, 0 to 200 lb.
+const weightOk = v => /^\d{1,3}(\.\d)?$/.test(v) && Number(v) > 0 && Number(v) < 200;
+function WeightPad({ value, onChange }) {
+  useEffect(() => {
+    const h = e => {
+      if (/^[0-9.]$/.test(e.key)) { e.preventDefault(); onChange(v => (v + e.key).slice(0, 5)); }
+      else if (e.key === "Backspace") { e.preventDefault(); onChange(v => v.slice(0, -1)); }
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [onChange]);
+  const key = k => (
+    <button key={k} onClick={() => onChange(v => (k === "⌫" ? v.slice(0, -1) : (v + k).slice(0, 5)))}
+      style={{ fontFamily: FONT_DISPLAY, fontSize: 32, fontWeight: 800, padding: "10px 0", borderRadius: 10, border: "1px solid var(--k-rule-3)", background: "var(--k-field)", color: "var(--k-ink-1)", cursor: "pointer" }}>{k}</button>
+  );
+  return (
+    <div style={{ display: "grid", gap: 10, width: "100%", maxWidth: 360 }}>
+      <div aria-live="polite" style={{ fontFamily: FONT_DISPLAY, fontSize: 64, fontWeight: 900, lineHeight: 1, padding: "10px 18px", borderRadius: 12, border: `2px solid ${value && !weightOk(value) ? "var(--k-red)" : "var(--k-blue)"}`, background: "var(--k-field)", fontVariantNumeric: "tabular-nums", minHeight: 64 }}>
+        {value || <span style={{ color: "var(--k-ink-3)" }}>0</span>} <span style={{ fontSize: 28, color: "var(--k-ink-3)" }}>lb</span>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>{["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"].map(key)}</div>
+    </div>
+  );
+}
+// Box done: keep it open (what goes in next) or close it (the size if it has none, then the weight).
+function BoxDoneModal({ box, groups, onKeep, onClose, onBack }) {
+  const [step, setStep] = useState("choose");   // choose | next | size | weight
+  const [picked, setPicked] = useState([]);
+  const [size, setSize] = useState(box.size || "");
+  const [weight, setWeight] = useState("");
+  const close = () => setStep(box.size ? "weight" : "size");
+  const back = () => (step === "choose" ? onBack() : setStep(step === "weight" && !box.size ? "size" : "choose"));
+  const head = `Box ${box.bin} · ${box.label} · ${box.count} in it`;
+  if (step === "next") return (
+    <PackDialog title={`What goes in Box ${box.bin} next?`} onBack={back} wide>
+      <TeamPicks groups={groups} picked={picked} onToggle={k => setPicked(p => toggleIn(p, k))} />
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <button onClick={() => onKeep(picked)} disabled={!picked.length} style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: "var(--k-green)", color: "var(--k-page)", opacity: picked.length ? 1 : 0.45, cursor: picked.length ? "pointer" : "not-allowed" }}>Add to Box {box.bin}</button>
+        <button onClick={back} style={{ ...btnGhost, fontSize: 17, padding: "12px 18px" }}>Back <Kbd light>Esc</Kbd></button>
+      </div>
+    </PackDialog>
+  );
+  if (step === "size") return (
+    <PackDialog title={`What size is Box ${box.bin}?`} onBack={back}>
+      <div style={{ fontSize: 17, color: "var(--k-ink-2)" }}>This box was not started here (it came open from another order), so its size is not known.</div>
+      <SizePicks size={size} onPick={id => { setSize(id); setStep("weight"); }} />
+      <button onClick={back} style={{ ...btnGhost, fontSize: 17, padding: "12px 18px", justifySelf: "start" }}>Back <Kbd light>Esc</Kbd></button>
+    </PackDialog>
+  );
+  if (step === "weight") return (
+    <PackDialog title={`Weight of Box ${box.bin}`} onBack={back} wide>
+      <div style={{ display: "flex", gap: 22, flexWrap: "wrap", alignItems: "flex-start" }}>
+        <WeightPad value={weight} onChange={setWeight} />
+        <div style={{ display: "grid", gap: 10, flex: 1, minWidth: 240, alignContent: "start" }}>
+          <div style={{ fontSize: 18, color: "var(--k-ink-2)" }}>Put the box on the scale and type its weight. It prints on the outside label and teaches the app what boxes weigh.</div>
+          <div style={{ fontSize: 17, color: "var(--k-ink-2)" }}><strong>{sizeName(size)}</strong> · {box.label} · {box.count} {box.count === 1 ? "garment" : "garments"}</div>
+          <button onClick={() => onClose(size, Number(weight))} disabled={!weightOk(weight)}
+            style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: "var(--k-green)", color: "var(--k-page)", opacity: weightOk(weight) ? 1 : 0.45, cursor: weightOk(weight) ? "pointer" : "not-allowed" }}>Close and print labels</button>
+          <button onClick={() => onClose(size, null)} style={{ ...btnGhost, fontSize: 16, padding: "10px 14px", justifySelf: "start" }}>No scale right now (the labels print with a blank weight)</button>
+          <button onClick={back} style={{ ...btnGhost, fontSize: 16, padding: "10px 14px", justifySelf: "start" }}>Back <Kbd light>Esc</Kbd></button>
+        </div>
+      </div>
+    </PackDialog>
+  );
+  return (
+    <PackDialog title={head} onBack={back}>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+        <button onClick={() => setStep("next")} disabled={!groups.length} title={groups.length ? "" : "Every team already has a box"}
+          style={{ ...btnGhost, flex: 1, minWidth: 220, textAlign: "left", display: "grid", gap: 2, fontSize: 22, padding: "18px 22px", opacity: groups.length ? 1 : 0.45 }}>
+          Keep it open<span style={{ fontSize: 15, fontWeight: 400 }}>Add another team to this box</span>
+        </button>
+        <button onClick={close} style={{ ...btnPri, flex: 1, minWidth: 220, textAlign: "left", display: "grid", gap: 2, fontSize: 22, padding: "18px 22px", background: "var(--k-blue)", color: "var(--k-page)" }}>
+          Close it<span style={{ fontSize: 15, fontWeight: 400 }}>Weigh it and print its labels</span>
+        </button>
+      </div>
+      <button onClick={back} style={{ ...btnGhost, fontSize: 17, padding: "12px 18px", justifySelf: "start" }}>Back <Kbd light>Esc</Kbd></button>
+    </PackDialog>
   );
 }
 
 // `finished`: opened from the "Order N is done" screen; the Now strip only says so (the lists
 // printed at Finish are not in `listPrinted`, and nothing is left to scan or finish).
-function PackingScreen({ orderNumber, by = "team", open, closed, cap = 45, short = {}, damaged = [], toScan = 0, summary, stats, status, summaryLabels = 0, finished = false, startTab = "packing",
-  onPrintList, onPrintAll, onFull, onReprint, onDamagedList, onLabels, onExport, onPrintSummary, onFinish, onClose }) {
-  const [asking, setAsking] = useState(null);       // { bin, mode: "full" | "list" }
+function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, damaged = [], toScan = 0, summary, stats, status, summaryLabels = 0, finished = false, startTab = "packing",
+  groups = [], onStart, onAdd, onPrintList, onPrintAll, onFull, onReprint, onDamagedList, onLabels, onExport, onPrintSummary, onFinish, onClose }) {
   const [unfolded, setUnfolded] = useState(null);   // the box whose jerseys still to scan are listed
+  const [starting, setStarting] = useState(false);  // the Start packing dialog
+  const [doneFor, setDoneFor]   = useState(null);   // the open box whose Box done dialog is up
+  const sub = useRef(false);   // a dialog over this screen has Esc
+  useEffect(() => { sub.current = starting || !!doneFor; }, [starting, doneFor]);
   // Two tabs on one screen, "Packing / Summary" (the co-op, 27 Nov 2026): one place to find both, one Close.
   const [tab, setTab] = useState(startTab === "summary" ? "summary" : "packing");
   useEffect(() => {
     // Esc closes; Enter does nothing (the pedal is Enter: a reflex press must not print or finish anything).
     const h = e => {
+      if (sub.current) return;   // the dialog on top handles its own keys
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); }
       else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); }
     };
     window.addEventListener("keydown", h, true);
     return () => window.removeEventListener("keydown", h, true);
   }, [onClose]);
-  const onAsk = (bin, mode) => setAsking(bin === null ? null : { bin, mode });
   const onUnfold = bin => setUnfolded(u => (u === bin ? null : bin));
+  // The teams or sizes with no open box: on the table (passed, no box yet) or still to scan; Start packing offers them.
+  const waiting = groups.filter(g => g.bin === null && (g.onTable > 0 || g.total > 0));
+  const unboxed = waiting.reduce((t, g) => t + g.onTable, 0);
   const now = finished ? { step: "done", text: "The order is finished" }
-    : nowStep({ toScan, openBoxes: open.map(b => ({ count: b.count, printed: b.listState === "printed" })) });
+    : nowStep({ toScan, unboxed, openBoxes: open.map(b => ({ count: b.count, printed: b.listState === "printed" })) });
   const c = summary.counts, printing = status?.status === "printing";
-  const tone = { scan: "var(--k-amber)", print: "var(--k-blue)", finish: "var(--k-green)", done: "var(--k-green)" }[now.step];
+  const tone = { scan: "var(--k-amber)", pack: "var(--k-sky)", print: "var(--k-blue)", finish: "var(--k-green)", done: "var(--k-green)" }[now.step];
   const rowSt = { display: "flex", alignItems: "center", gap: 16, padding: "12px 18px", borderRadius: 12, background: "var(--k-field)", border: "1px solid var(--k-rule-3)" };
   const bigBtn = { ...btnPri, fontSize: 20, padding: "14px 28px", whiteSpace: "nowrap", background: tone, color: "var(--k-page)" };
   const pcs = n => `${n} ${n === 1 ? "garment" : "garments"}`;
@@ -3199,7 +3364,7 @@ function PackingScreen({ orderNumber, by = "team", open, closed, cap = 45, short
           </div>
           <div style={{ fontSize: 22, fontWeight: 700, color: "var(--k-ink-2)", whiteSpace: "nowrap" }}>Order {orderNumber || "—"}</div>
           <div style={{ flex: 1 }} />
-          {tab === "packing" && onLabels && <button onClick={onLabels} title="The box labels of this order, to print again" style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", whiteSpace: "nowrap" }}>🖨 Box labels</button>}
+          {tab === "packing" && onLabels && <button onClick={onLabels} title="The team labels of this order, to print again" style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", whiteSpace: "nowrap" }}>🖨 Team labels</button>}
           {tab === "summary" && onExport && <button onClick={onExport} style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", whiteSpace: "nowrap" }}>⬇ Excel</button>}
           {tab === "summary" && <button onClick={() => onPrintSummary(false)} disabled={printing} title="The count label, the FAILED list and the MISSING list" style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", whiteSpace: "nowrap", opacity: printing ? 0.5 : 1 }}>🖨 Print summary · {summaryLabels} {summaryLabels === 1 ? "label" : "labels"}</button>}
           <button onClick={onClose} style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", whiteSpace: "nowrap" }}>Close <Kbd light>Esc</Kbd></button>
@@ -3220,6 +3385,7 @@ function PackingScreen({ orderNumber, by = "team", open, closed, cap = 45, short
               <strong style={{ color: "var(--k-green-ink)" }}>{c.passed}</strong> of {c.total} passed · <strong style={{ color: c.failed ? "var(--k-red-ink)" : "var(--k-ink-2)" }}>{c.failed}</strong> flagged · <strong style={{ color: c.notScanned ? "var(--k-amber-ink)" : "var(--k-ink-2)" }}>{c.notScanned}</strong> unscanned{c.marked > 0 && <> · <strong style={{ color: "var(--k-amber-ink)" }}>{c.marked}</strong> marked missing</>}
             </div>
           </div>
+          {now.step === "pack" && onStart && <button onClick={() => setStarting(true)} style={bigBtn}>▶ Start packing</button>}
           {now.step === "print" && <button onClick={onPrintAll} disabled={printing} style={{ ...bigBtn, opacity: printing ? 0.5 : 1 }}>🖨 Print every list</button>}
           {now.step === "finish" && <button onClick={onFinish} style={bigBtn}>🏁 Finish order</button>}
         </div>
@@ -3228,13 +3394,29 @@ function PackingScreen({ orderNumber, by = "team", open, closed, cap = 45, short
             {status.status === "printing" ? "🖨 Printing… " : "🖨 "}{status.text}
           </div>
         )}
-        {open.length > 0 && <div style={{ fontSize: 16, color: "var(--k-ink-3)", margin: "14px 0 8px" }}>
-          {by === "all" ? "The whole order, box after box" : `Sorted by ${by}`}. Print list prints what is in the box now. The box stays open. Box full closes the box and starts the next one, with the next free number.
-        </div>}
+        {!finished && onStart && (
+          <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", margin: "16px 0 6px" }}>
+            <button onClick={() => setStarting(true)} disabled={!waiting.length} title={waiting.length ? "Take a box: say its size and which teams go in it" : "Every team has a box"}
+              style={{ ...btnPri, fontSize: 20, padding: "12px 24px", background: "var(--k-green)", color: "var(--k-page)", opacity: waiting.length ? 1 : 0.45, cursor: waiting.length ? "pointer" : "not-allowed" }}>▶ Start packing</button>
+            <div style={{ fontSize: 16, color: "var(--k-ink-3)", flex: 1, minWidth: 240 }}>{by === "all" ? "The whole order" : `Sorted by ${by}`}. Start packing takes a box and the teams that go in it. Box done keeps it open for another team, or closes it: weigh it and its labels print.</div>
+          </div>
+        )}
+        {waiting.length > 0 && (
+          <>
+            <div style={{ fontSize: 15, color: "var(--k-ink-3)", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5, margin: "12px 0 8px" }}>On the table, no box yet</div>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              {waiting.map(g => (
+                <div key={g.key} style={{ border: "1px dashed var(--k-rule-3)", borderRadius: 12, padding: "8px 14px", fontSize: 17, color: "var(--k-ink-2)" }}>
+                  <strong style={{ fontSize: 19, color: "var(--k-ink-1)" }}>{g.label}</strong> · {g.onTable} passed · {g.total ? <span style={{ color: "var(--k-amber-ink)" }}>{g.total} to scan</span> : <span style={{ color: "var(--k-green-ink)" }}>all scanned</span>}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+        {open.length > 0 && <div style={{ fontSize: 15, color: "var(--k-ink-3)", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5, margin: "16px 0 8px" }}>Open boxes</div>}
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {open.map(b => (
-            <PackingRow key={b.bin} b={b} sh={short[b.bin]} cap={cap} asking={asking?.bin === b.bin ? asking.mode : null} unfolded={unfolded === b.bin}
-              onAsk={onAsk} onUnfold={onUnfold} onFull={onFull} onList={onPrintList} />
+            <PackingRow key={b.bin} b={b} sh={short[b.bin]} unfolded={unfolded === b.bin} onUnfold={onUnfold} onDone={setDoneFor} onList={onPrintList} />
           ))}
         </div>
         {damaged.length > 0 && (
@@ -3251,7 +3433,7 @@ function PackingScreen({ orderNumber, by = "team", open, closed, cap = 45, short
               {closed.map(x => (
                 <div key={x.bin} style={{ ...rowSt, padding: "8px 18px", background: "transparent" }}>
                   <div style={{ fontFamily: FONT_DISPLAY, fontSize: 30, fontWeight: 900, color: "var(--k-ink-3b)", minWidth: 120, lineHeight: 1 }}>Box {x.bin}</div>
-                  <div style={{ flex: 1, fontSize: 18, color: "var(--k-ink-2)" }}>{x.label} · {pcs(x.count)}{x.box ? <span style={{ color: "var(--k-amber-ink-2)", fontWeight: 700 }}> → {x.box}</span> : null}</div>
+                  <div style={{ flex: 1, fontSize: 18, color: "var(--k-ink-2)" }}>{x.label} · {pcs(x.count)}{x.box ? <span style={{ color: "var(--k-amber-ink-2)", fontWeight: 700 }}> · {x.box}</span> : null}{x.weighed !== null && x.weighed !== undefined ? <span style={{ fontWeight: 700 }}> · {x.weighed} lb</span> : null}</div>
                   <button onClick={() => onReprint(x.bin)} disabled={x.count === 0} title="Print this box's list again" style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", opacity: x.count === 0 ? 0.4 : 1 }}>🖨 Print list again</button>
                 </div>
               ))}
@@ -3264,6 +3446,10 @@ function PackingScreen({ orderNumber, by = "team", open, closed, cap = 45, short
         </div>
         </>}
       </div>
+      {starting && <StartBoxModal groups={waiting} onBack={() => setStarting(false)} onStart={(size, keys) => { setStarting(false); onStart(size, keys); }} />}
+      {doneFor && <BoxDoneModal box={doneFor} groups={waiting} onBack={() => setDoneFor(null)}
+        onKeep={keys => { const b = doneFor.bin; setDoneFor(null); onAdd(b, keys); }}
+        onClose={(size, weight) => { const b = doneFor.bin; setDoneFor(null); onFull(b, { size, weight }); }} />}
     </div>
   );
 }
@@ -3723,7 +3909,7 @@ function PrintModal({ current = null, tagOf, onClose }) {
 // ── Finish order: one look at where it stands, then confirm ─────────────────
 // Confirm clears the order and the station goes back to "waiting for an
 // order"; the hub keeps the order's record and sheets. Keep going closes it.
-function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, scans = 0, binLists = 0, bins = [], short = [], shipWith = [], onConfirm, onCancel, onSummary }) {
+function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, scans = 0, binLists = 0, bins = [], short = [], shipWith = [], unboxed = [], onConfirm, onCancel, onSummary }) {
   const lacking = short.reduce((t, x) => t + x.toScan + x.short.length, 0);
   // Ships with another order (the owner, 20 Nov 2026): a box that is not full stays open for it
   // (its list prints when it is full); a full one is closed now. Suggested by the box model:
@@ -3765,6 +3951,13 @@ function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, scans = 0, 
         </div>
         </div>
         <div style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", margin: "0 -8px", padding: "0 8px" }}>
+        {/* Passed, but never put in a box (Start packing, 30 Nov 2026): their lists cannot print. */}
+        {unboxed.length > 0 && (
+          <div style={{ marginBottom: 12, padding: "12px 16px", borderRadius: 10, border: "2px solid var(--k-red)", background: "var(--k-tint-red)", textAlign: "left" }}>
+            <div style={{ fontSize: 19, fontWeight: 900, color: "var(--k-red-ink)", marginBottom: 6 }}>⚠ Still on the table, in no box: {unboxed.reduce((t, g) => t + g.onTable, 0)} passed</div>
+            <div style={{ fontSize: 16, color: "var(--k-ink-1)", lineHeight: 1.45 }}>{unboxed.map(g => `${g.label} ${g.onTable}`).join(" · ")}. Go back to 📦 Packing and Start packing for them, or they are on no box list.</div>
+          </div>
+        )}
         {lacking > 0 && (
           <div style={{ marginBottom: 12, padding: "12px 16px", borderRadius: 10, border: "2px solid var(--k-amber)", background: "var(--k-tint-amber)", textAlign: "left" }}>
             <div style={{ fontSize: 19, fontWeight: 900, color: "var(--k-amber-ink)", marginBottom: 6 }}>⚠ Before the boxes are sealed: {lacking} {lacking === 1 ? "garment is" : "garments are"} in no box</div>
@@ -4035,6 +4228,8 @@ export default function App() {
   // bin map only says which bin is open for a team or size; a done row in a
   // closed bin stays in it.
   const [closedBins,         setClosedBins]         = useState([]);
+  // The boxes the operator started (Start packing, the owner, 30 Nov 2026): { [box]: { size, openedAt } }. Saved in the session.
+  const [boxInfo,            setBoxInfo]            = useState({});
   const [shipWith,           setShipWith]           = useState([]);   // the orders this one ships with (from the order form)
   const [carried,            setCarried]            = useState([]);   // boxes an earlier ship-with order left open, taken by this one: [{ bin, key, label, by, items, orders, from }]
   // Open boxes whose list was printed from the Packing screen: { [bin]: ids of the jerseys in it then }
@@ -4067,7 +4262,8 @@ export default function App() {
   }, [signedIn, sessionStarted]);
   // The weight is the operator's call until a scale is connected to the station
   // (owner, 11 Nov 2026): with `boxWeights` off there is no cap, no lb and no warning.
-  const boxCap     = settings.boxWeights ? Number(settings.boxWeightCap) || BOX_PRIOR.weightCap : 0;
+  // With the learnt weights switched on in the admin panel (the weight regression, 30 Nov 2026) the cap applies as if switched on here.
+  const boxCap     = settings.boxWeights || boxModel.weightsLearnt ? Number(settings.boxWeightCap) || BOX_PRIOR.weightCap : 0;
   const stitched   = jerseyTypeOf(jerseyType)?.construction !== "sublimated";   // no type set: the heavier guess
   const boxOf      = useCallback(rows => predictBox(binCounts(rows, stitched), { ...boxModel, weightCap: boxCap || Infinity }), [boxModel, boxCap, stitched]);
   // A carried box (left open by an earlier ship-with order) holds that order's jerseys too.
@@ -4077,9 +4273,19 @@ export default function App() {
   // A box size is suggested for this box: the model is trusted, and this is not one of the boxes still
   // asked blind (one in five, blindBox in boxmodel.js) so the score keeps being checked.
   const suggestFor = useCallback(bin => boxReady && !blindBox(orderNumber, bin), [boxReady, orderNumber]);
-  const openBins   = useMemo(() => binEntries(roster, binMap).map(e => { const rows = inBox(e.bin), b = boxOf(rows), show = suggestFor(e.bin), from = [...new Set(carried.filter(c => c.bin === e.bin).map(c => c.from))]; return { ...e, count: rows.length, box: show ? b?.label || "" : "", boxId: b?.id || "", suggestId: show ? b?.id || "" : "", weight: b?.weight || 0, heavy: b?.heavy || 0, room: b?.room ?? 0, by: b?.by || "", open: true, from, carriedCount: carriedIn(e.bin).length }; }), [roster, binMap, inBox, boxOf, carried, carriedIn, suggestFor]);
+  // How full an open box is (the fill bar, the owner, 30 Nov 2026): by room, the jerseys' room against what the box size
+  // the operator chose holds (a carried box with no size: a large one); by weight, once weights are on (Settings or the
+  // learnt weights), the empty box and the jerseys against the cap. `frac` is the fuller of the two, `by` which one.
+  const fillOf     = useCallback((rows, sizeId) => {
+    const counts = binCounts(rows, stitched), k = BOXES.findIndex(x => x.id === sizeId), caps = boxModel.caps || BOX_PRIOR.caps;
+    const room = loadOf(counts, boxModel) / (caps[k >= 0 ? k : caps.length - 1] || 1);
+    const lb = boxCap ? (Number(boxModel.tares?.[sizeId]) || 0) + weightOf(counts, boxModel) : 0;
+    const wt = boxCap ? lb / boxCap : 0;
+    return { frac: Math.max(room, wt), by: wt > room ? "weight" : "room", room, lb };
+  }, [stitched, boxModel, boxCap]);
+  const openBins   = useMemo(() => binEntries(roster, binMap).map(e => { const rows = inBox(e.bin), b = boxOf(rows), show = suggestFor(e.bin), size = boxInfo[e.bin]?.size || "", from = [...new Set(carried.filter(c => c.bin === e.bin).map(c => c.from))]; return { ...e, count: rows.length, box: show ? b?.label || "" : "", boxId: b?.id || "", suggestId: show ? b?.id || "" : "", size, fill: fillOf(rows, size), weight: b?.weight || 0, heavy: b?.heavy || 0, room: b?.room ?? 0, by: b?.by || "", open: true, from, carriedCount: carriedIn(e.bin).length }; }), [roster, binMap, inBox, boxOf, carried, carriedIn, suggestFor, boxInfo, fillOf]);
   // `box` is what is shown: the size the operator said at Box full, else the model's only when it is trusted (boxReady).
-  const closedList = useMemo(() => closedBins.map(c => { const rows = binContents(roster, binMap, closedBins, c.bin), b = boxOf(rows); return { bin: c.bin, label: c.label, count: rows.length, box: c.box || (boxReady ? b?.label || "" : ""), weight: b?.weight || 0, open: false, closedAt: c.closedAt }; }), [roster, binMap, closedBins, boxOf, boxReady]);
+  const closedList = useMemo(() => closedBins.map(c => { const rows = binContents(roster, binMap, closedBins, c.bin), b = boxOf(rows); return { bin: c.bin, label: c.label, count: rows.length, box: c.box || (boxReady ? b?.label || "" : ""), size: c.size || "", weighed: Number.isFinite(c.weight) ? c.weight : null, weight: b?.weight || 0, open: false, closedAt: c.closedAt }; }), [roster, binMap, closedBins, boxOf, boxReady]);
   const heavyBin   = openBins.find(b => b.heavy >= 0.95) || null;   // an open bin at the weight limit
   // What each open box lacks before it is sealed (roster.js): for the Packing and Finish screens.
   const shortList  = useMemo(() => shortages(roster, binMap, closedBins), [roster, binMap, closedBins]);
@@ -4112,31 +4318,32 @@ export default function App() {
     return { missing: roster.filter(r => r.scanned === "missing" || r.scanned === "short"), dups, flagged };
   }, [log, roster, flaggedRows]);
   const binSummary = useMemo(() => [...closedList, ...openBins].sort((a, b) => binOrder(a.bin, b.bin)), [closedList, openBins]);
-  // How many boxes each team or size is expected to fill from its open box on
-  // (the box model on every jersey of it not yet in a closed box), for the
-  // labels printed when the order starts: BOX 5.1, 5.2, 5.3. An estimate; a
-  // box whose label was not printed gets it at Box full (`boxLabelled`).
-  const boxPlan    = useMemo(() => binEntries(roster, binMap).map(e => {
-    const rows = roster.filter(r => r.scanned !== "flag" && binOfRow(binMap, closedBins, r) === e.bin);
-    const prev = carried.filter(c => c.bin === e.bin);
-    return { ...e, total: rows.filter(r => !r.scanned).length, boxes: Math.max(1, boxOf([...rows, ...carriedIn(e.bin)])?.boxes || 1), carried: prev.reduce((t, c) => t + (c.items || []).length, 0), from: prev.map(c => c.from).join(", ") };
-  }), [roster, binMap, closedBins, boxOf, carried, carriedIn]);
-  // A carried box has its label inside already: only the boxes after it print.
-  const boxPlanLabels = useMemo(() => { const has = new Set(carried.map(c => c.bin)); return binLabels(roster, binMap, { orderNumber, boxes: Object.fromEntries(boxPlan.map(e => [e.bin, e.boxes])) }).filter(l => !has.has(String(l.bin))); }, [roster, binMap, orderNumber, boxPlan, carried]);
+  // Every team or size of the order, for the Team labels screen and Start packing (the owner, 30 Nov 2026): its
+  // box (null: none yet), what of it has passed with no box ("on the table") and what is still to scan. The
+  // model's guess of how many boxes is gone with the boxes started by the operator.
+  const teamPlan   = useMemo(() => groupEntries(roster, binMap).map(g => {
+    const mine = roster.filter(r => keyOfRow(binMap, r) === g.key);
+    const prev = g.bin === null ? [] : carried.filter(c => c.bin === g.bin);
+    return { ...g, total: mine.filter(r => !r.scanned).length, onTable: g.bin === null ? mine.filter(r => (r.scanned === "pass" || r.scanned === "manual") && binOfRow(binMap, closedBins, r) === null).length : 0,
+      boxes: 1, carried: prev.reduce((t, c) => t + (c.items || []).length, 0), from: prev.map(c => c.from).join(", ") };
+  }), [roster, binMap, closedBins, carried]);
+  // The labels printed when the order starts: one a team or size, where its jerseys wait until a box takes them
+  // (a team carried in a ship-with box has its label inside that box already).
+  const teamLabels = useMemo(() => teamPlan.filter(g => g.bin === null).map(g => ({ bin: "", title: g.label, label: "", by: binFieldOf(binMap), count: 0, orderNumber: String(orderNumber || "") })), [teamPlan, binMap, orderNumber]);
   // The box lists print as a table on a tall roll (boxRoll 2 x 3 in, 2 x 4 in) and as pages of rows on the others
-  // (printjobs.js boxListLabels). Placed after boxPlan: the outside label reads the plan.
+  // (printjobs.js boxListLabels).
   const tallBoxRoll = useMemo(() => isTallTicket(labelDots(settings.boxRoll)), [settings.boxRoll]);
-  // `final`: Finish order is printing, so the outside label's "of N" is the boxes that have garments, not the plan's.
+  // `final`: Finish order is printing, so the outside label's "of N" is the boxes that have garments (before that it says "Box 3" alone: nobody knows N).
   const listOf     = useCallback((bin, label, final = false) => {
-    const p = { orderNumber, roster, binMap, closedBins, carried, customer: orderCustomer, plan: boxPlan, final };
+    const p = { orderNumber, roster, binMap, closedBins, carried, customer: orderCustomer, plan: null, final };   // plan null: "Box 3" alone until Finish
     const b = packBoxes(p).find(x => x.bin === bin) || { bin, label, rows: inBox(bin) };
     return boxListLabels(p, { ...b, label: label ?? b.label }, { tall: tallBoxRoll });
-  }, [orderNumber, roster, binMap, closedBins, carried, orderCustomer, boxPlan, inBox, tallBoxRoll]);
+  }, [orderNumber, roster, binMap, closedBins, carried, orderCustomer, inBox, tallBoxRoll]);
   const [boxAuto,     setBoxAuto]     = useState(false);   // the box screen is open for a new order on a station with boxAutoPrint on: its labels print by themselves
   const [showPrint,   setShowPrint]   = useState(false);   // the Print menu
   const [showBlanks,  setShowBlanks]  = useState(false);   // the blank-jersey counting screen
   const [boxLabelled, setBoxLabelled] = useState([]);   // the boxes whose label has been printed (saved in the session)
-  const boxesLabelled = useCallback(() => setBoxLabelled(prev => [...new Set([...prev, ...boxPlanLabels.map(l => l.bin)])]), [boxPlanLabels]);
+  const boxesLabelled = useCallback(() => {}, []);   // team labels name no box: nothing to remember
 
   // ── The sticker on every pass ─────────────────────────────────────────────
   // A pass (a green confirmed, a pick from the list, a by-hand pass) sets
@@ -4161,33 +4368,7 @@ export default function App() {
     printSticker(lastConfirmed);
   }, [lastConfirmed, settings.stickers, printSticker]);
 
-  // ── The next box's label, when a garment goes in it ───────────────────────
-  // Box full opens the team's (or size's) next box but prints no label for it (the owner, 30 Nov 2026:
-  // one box is often enough, and sizes are packed together). The label prints with the FIRST garment
-  // that passes into a box opened by Box full: then a box is really needed. Only boxes opened by Box
-  // full (their team or size has a closed box): a first box gets its label from the Set out screen.
-  // Once a box (`boxLabelled`, saved in the session), so a resumed order does not print it again;
-  // a pass only (lastConfirmed is not saved), so nothing prints on resume. `nextLabelSent` holds
-  // order|run|box, because box numbers repeat from one order to the next (review, 30 Nov 2026).
-  // Only the FIRST garment in the box prints it: a box that already held garments (an order picked
-  // up from the hub's record, whose `boxLabelled` is empty) had its label already. A failed print is
-  // not tried again by itself (a stopped printer would be retried on every pass): the message says
-  // to print it from the Print menu.
-  const nextLabelSent = useRef(new Set());
-  useEffect(() => {
-    if (!settings.binLists || !lastConfirmed?.match || !binMap) return;
-    const bin = binOf(lastConfirmed.match);
-    const sentKey = `${orderNumber}|${orderRun}|${bin}`;
-    if (bin === null || bin === undefined || boxLabelled.includes(bin) || nextLabelSent.current.has(sentKey)) return;
-    const key = Object.entries(binMap).find(([k, v]) => k !== "__by" && v === bin)?.[0];
-    if (key === undefined || !closedBins.some(c => c.key === key)) return;   // not open, or a first box
-    nextLabelSent.current.add(sentKey);
-    if (inBox(bin).length > 1) { setBoxLabelled(prev => [...new Set([...prev, bin])]); return; }   // not its first garment
-    const label = binEntries(roster, binMap).find(e => e.bin === bin)?.label || closedBins.find(c => c.key === key)?.label || "";
-    hub.printLabels([{ bin, label, by: binFieldOf(binMap), count: 0, orderNumber: String(orderNumber || "") }], { kind: "binticket", station: stationId() })
-      .then(res => { setBoxLabelled(prev => [...new Set([...prev, bin])]); setBinPrint({ status: "done", text: `Box ${bin} opened for ${label}: its label printed on ${res.printer}` }); })
-      .catch(e => setBinPrint({ status: "error", text: `Box ${bin} label (${label}) did not print: print it from the Print menu. ${printProblem(e)}` }));
-  }, [lastConfirmed, settings.binLists, binMap, closedBins, boxLabelled, binOf, inBox, roster, orderNumber, orderRun]);
+  // (The next box's label used to print with its first garment; since Start packing (30 Nov 2026) a box's label prints when the operator starts it.)
 
   // ── The ticket on every flag ──────────────────────────────────────────────
   // The newest log entry, when it is a flag, prints a ticket — the mirror of
@@ -4339,10 +4520,10 @@ export default function App() {
   // Persist the session after every change; warn before leaving mid-order.
   useEffect(() => {
     if (!sessionStarted) return;
-    const saved = saveSession({ sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, garment: orderGarment, customer: orderCustomer, log, binMap, closedBins, shipWith, carried, boxLabelled, listPrinted, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole: orderRole || kindOfRole(role), vigil: vigilRef.current.state(), inspect: inspectRef.current.state() });
+    const saved = saveSession({ sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, garment: orderGarment, customer: orderCustomer, log, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole: orderRole || kindOfRole(role), vigil: vigilRef.current.state(), inspect: inspectRef.current.state() });
     const t = setTimeout(() => setSaveOk(prev => (prev === saved ? prev : saved)), 0);   // said in the header when it fails
     return () => clearTimeout(t);
-  }, [sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, orderGarment, orderCustomer, log, binMap, closedBins, shipWith, carried, boxLabelled, listPrinted, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole, checksLeft, inspect]);
+  }, [sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, orderGarment, orderCustomer, log, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole, checksLeft, inspect]);
 
   // An order with scans in it asks "Leave site?" before the tab closes or reloads.
   useEffect(() => {
@@ -4403,8 +4584,8 @@ export default function App() {
     // (it keeps its number: its BOX label is already inside it); the others number around it.
     const field = binBy === "size" ? "size" : binBy === "team" ? "team" : "all";
     const existing = boxesIn.length ? { ...Object.fromEntries(boxesIn.map(b => [b.key, b.bin])), ...(field === "size" ? { __by: "size" } : field === "all" ? { __by: "all" } : {}) } : {};
-    const bins = buildBinMap(parsed, existing, binBy);
-    setClosedBins([]); setBinPrint(null); setListPrinted({}); setBoxLabelled(boxesIn.map(b => b.bin));   // every roster row starts unscanned: no box is closed; a carried box has its label
+    const bins = buildBinMap(parsed, existing, binBy, [], { open: false });   // no box until the operator starts one (Start packing, the owner, 30 Nov 2026)
+    setClosedBins([]); setBoxInfo({}); setBinPrint(null); setListPrinted({}); setBoxLabelled(boxesIn.map(b => b.bin));   // every roster row starts unscanned: no box is closed; a carried box has its label
     setBoxFilter(""); setDoneFilter(""); setRosterSearch("");    // the last order's box is not this order's
     setBinMap(binCount(bins) > 0 ? bins : null); setShowBinSetup(binCount(bins) > 0); setBoxAuto(settings.boxAutoPrint === true);   // only a station that switched it on prints the labels by itself (the owner, 25 Nov 2026)
   }, [syncInspect, settings.boxAutoPrint]);
@@ -4422,7 +4603,7 @@ export default function App() {
     const wasLocating = (s.log || []).filter(l => l?.locating).map(l => l.id);
     const loaded = (s.log || []).map(l => { if (!l?.locating) return l; const { locating: _locating, ...rest } = l; return { ...rest, spots: [] }; });
     heldTickets.current = new Set(wasLocating);
-    setLog(loaded); setOrderGarment(orderGarmentOf(s.garment)); setOrderCustomer(s.customer || ""); setBinMap(modernBins(s.binMap || null)); setClosedBins(s.closedBins || []); setShipWith(s.shipWith || []); setCarried(s.carried || []); setBoxLabelled(s.boxLabelled || []); setListPrinted(s.listPrinted || {}); setFirstScanTime(s.firstScanTime || null); setIdleSpells(s.idleSpells || []); setAwaySpells(s.awaySpells || []);
+    setLog(loaded); setOrderGarment(orderGarmentOf(s.garment)); setOrderCustomer(s.customer || ""); setBinMap(modernBins(s.binMap || null)); setClosedBins(s.closedBins || []); setShipWith(s.shipWith || []); setCarried(s.carried || []); setBoxLabelled(s.boxLabelled || []); setBoxInfo(s.boxInfo || {}); setListPrinted(s.listPrinted || {}); setFirstScanTime(s.firstScanTime || null); setIdleSpells(s.idleSpells || []); setAwaySpells(s.awaySpells || []);
     ticketPrinted.current = new Set((s.log || []).filter(l => l && !l.locating).map(l => l.id));   // printed when they happened
     vigilRef.current.load(s.vigil); setChecksLeft(vigilRef.current.remaining);
     inspectRef.current.load(s.inspect); syncInspect();
@@ -4456,7 +4637,7 @@ export default function App() {
     gateRef.current.disarm(); setArmed(false); setCameraOn(false);
     rosterVersion.current++;
     setSessionStarted(false); setResumeDecided(true); setPickedUp(null); setOrderRole("");
-    setRoster([]); setRosterFile(null); setOrderNumber(""); setOrderRun(0); setFinishedAt(null); setHubRosterId(null); setNotes(""); setOrderGarment(DEFAULT_ORDER_GARMENT); setOrderCustomer(""); setLog([]); setBinMap(null); setClosedBins([]); setShipWith([]); setCarried([]); keptOpen.current = new Set(); setBoxLabelled([]); setListPrinted({}); setBinPrint(null); setShowPacking(false); setFirstScanTime(null); setIdleSpells([]); setAwaySpells([]); setNewRosters([]); setOrderSetBy(null); setHandsFreePaused(false);
+    setRoster([]); setRosterFile(null); setOrderNumber(""); setOrderRun(0); setFinishedAt(null); setHubRosterId(null); setNotes(""); setOrderGarment(DEFAULT_ORDER_GARMENT); setOrderCustomer(""); setLog([]); setBinMap(null); setClosedBins([]); setBoxInfo({}); setShipWith([]); setCarried([]); keptOpen.current = new Set(); setBoxLabelled([]); setListPrinted({}); setBinPrint(null); setShowPacking(false); setFirstScanTime(null); setIdleSpells([]); setAwaySpells([]); setNewRosters([]); setOrderSetBy(null); setHandsFreePaused(false);
     setLastResult(null); setLastConfirmed(null); setOverlay(null); setThumb(null); setShowRosterComplete(false); setRetried(null);
     // the Packing screen, opened on the done screen, must not come back over the next order (review, 24 Nov 2026; setShowPacking above)
     waitPedalRef.current = false; setWaitPedal(false);
@@ -4520,49 +4701,76 @@ export default function App() {
   // not shown is a blind test of the model (boxAccuracy in boxmodel.js), the one score that can turn the
   // suggestions on. Print list answers teach the model but are not scored: the box is part-filled, and
   // the same box would be counted again at Box full (review, 30 Nov 2026).
+  // Box done → Close it is scored: the box size was chosen at Start packing with nothing suggested (`shown: false`).
   const teachBox = useCallback((bin, rows, boxId, guess, scored = false) => {
     if (!boxId || rows.length <= 1) return;
-    hub.boxAnswer({ counts: binCounts(rows, stitched), box: boxId, suggested: guess?.id || "", ...(scored ? { shown: suggestFor(bin) } : {}), station: stationId(), order: String(orderNumber || ""), bin })
+    hub.boxAnswer({ counts: binCounts(rows, stitched), box: boxId, suggested: guess?.id || "", ...(scored ? { shown: false } : {}), station: stationId(), order: String(orderNumber || ""), bin })
       .then(res => {
         if (res?.accuracy) setBoxReady(res.accuracy.ready === true);
         if (res?.model) { setBoxModel(res.model); try { localStorage.setItem("jerseyqc.boxmodel", JSON.stringify(res.model)); } catch { /* private window */ } }
       })
       .catch(() => {});   // the hub is away: this one answer is not learnt
-  }, [stitched, orderNumber, suggestFor]);
-  // `boxId`: the box the operator said the bin is going in (null for a
-  // one-piece bin: a bag). It goes on the list, is kept with the closed bin,
-  // and is the answer the box model learns from.
-  const binFull = useCallback((bin, boxId = null) => {
-    // Jerseys of this team or size still to scan: none, and the box just closed
-    // is the last one it needs, so no next box's label (the owner, 19 Nov 2026).
-    const left = roster.filter(x => !x.scanned && binOfRow(binMap, closedBins, x) === bin).length;
-    const r = closeBin(roster, binMap, closedBins, bin); if (!r) return;
-    const rows = [...binContents(roster, r.binMap, r.closed, bin), ...carriedIn(bin)], guess = boxOf(rows);
-    const box  = BOX_CHOICES.find(c => c.id === boxId)?.label || (suggestFor(bin) ? guess?.label || "" : "");
-    setBinMap(r.binMap); setClosedBins(r.closed.map(c => c === r.entry ? { ...c, box } : c));
-    teachBox(bin, rows, boxId, guess, true);   // the hub is away: the box is closed all the same, this one answer is not learnt
+  }, [stitched, orderNumber]);
+  // ── Start packing, Box done (the owner, 30 Nov 2026) ─────────────────────────
+  // Start packing: the operator took a box (`size`) and puts teams or sizes in it (`keys`, none of them in an open
+  // box). It gets the next free number; the jerseys of those teams on the table go in it; its label prints, for
+  // inside the box.
+  const startPacking = useCallback((size, keys) => {
+    if (!binMap || !keys.length || !BOX_CHOICES.some(c => c.id === size)) return;
+    const r = startBox(binMap, closedBins, keys);
+    setBinMap(r.binMap); setBoxInfo(prev => ({ ...prev, [r.bin]: { size, openedAt: Date.now() } }));
+    const label = binEntries(roster, r.binMap).find(e => e.bin === r.bin)?.label || "";
+    const sizeLabel = BOX_CHOICES.find(c => c.id === size)?.label || "";
+    const what = `Box ${r.bin} started: ${label} in a ${sizeLabel.toLowerCase()}`;
+    if (!settings.binLists) { setBinPrint({ status: "off", text: `${what}. Box labels are switched off in Settings: write BOX ${r.bin} on it.` }); return; }
+    setBinPrint({ status: "printing", text: what });
+    hub.printLabels([{ bin: r.bin, label, by: binFieldOf(r.binMap), count: 0, orderNumber: String(orderNumber || "") }], { kind: "binticket", station: stationId() })
+      .then(res => { setBoxLabelled(prev => [...new Set([...prev, r.bin])]); setBinPrint({ status: "done", text: `${what}. Its label printed on ${res.printer}: stick it inside the box.` }); })
+      .catch(e => setBinPrint({ status: "error", text: `${what}. Its label did not print: write BOX ${r.bin} on it, or print it from the Print menu. ${printProblem(e)}` }));
+  }, [binMap, closedBins, roster, orderNumber, settings.binLists]);
+  // Box done → Keep it open → what goes in next: more teams or sizes in the same box. Nothing prints.
+  const addToOpenBox = useCallback((bin, keys) => {
+    if (!binMap || !keys.length) return;
+    const next = addToBox(binMap, bin, keys);
+    setBinMap(next);
+    setBinPrint({ status: "done", text: `Box ${bin} stays open: ${binEntries(roster, next).find(e => e.bin === bin)?.label || ""} go in it now.` });
+  }, [binMap, roster]);
+  // Box done → Close it: the box size (from Start packing; asked at close only for a box that has none, a box carried
+  // in from a ship-with order), and the weight off the scale (`weight` null: "No scale right now"). Every team in the
+  // box is closed with it and waits for a new box if more of it comes; no next box is opened and no label prints for one.
+  // It prints the box's lists (NOT IN BOX for a team with nothing left to scan, the packing list, the count label, the
+  // outside labels with the weight in the WEIGHT square), teaches the box model the size, and sends the weight to the hub
+  // for the weight regression.
+  const binFull = useCallback((bin, { size = "", weight = null } = {}) => {
+    const r = closeBin(roster, binMap, closedBins, bin, Date.now(), { next: false }); if (!r) return;
+    const sizeId = size || boxInfo[bin]?.size || "";
+    const box = BOX_CHOICES.find(c => c.id === sizeId)?.label || "";
+    const kg = Number.isFinite(weight) && weight > 0 ? Math.round(weight * 10) / 10 : null;
+    const closedNow = r.closed.map(c => c === r.entry ? { ...c, box, size: sizeId, ...(kg !== null ? { weight: kg } : {}) } : c);
+    const rows = [...binContents(roster, r.binMap, closedNow, bin), ...carriedIn(bin)];
+    setBinMap(r.binMap); setClosedBins(closedNow);
+    teachBox(bin, rows, sizeId || null, boxOf(rows), true);   // the hub is away: the box is closed all the same, this one answer is not learnt
+    if (kg !== null && rows.length) hub.boxWeight({ counts: binCounts(rows, stitched), size: sizeId, weight: kg, station: stationId(), order: String(orderNumber || ""), bin }).catch(() => {});
     setListPrinted(p => { if (!(bin in p)) return p; const n = { ...p }; delete n[bin]; return n; });   // closed: the closed entry prints its own list
-    // The group's last box (nothing of it left to scan) carries what is NOT in it and why (the owner, 24 Nov 2026).
+    // A team whose last box this is (nothing of it left to scan) gets what is NOT in it and why (the owner, 24 Nov 2026).
     // The closed entry keeps the rows that list named (`notIn`) once it has printed, so Finish order prints
     // it again only when it changed since (finishNotInBoxJobs in printjobs.js; the third check, 24 Nov 2026).
-    const packAfter = { orderNumber, roster, binMap: r.binMap, closedBins: r.closed, flags: log.filter(l => l.status === S_FLAGGED) };
-    const notInIds = left === 0 ? notInBox(packAfter, bin).map(x => x.row._id) : null;
-    const notIn = left === 0 ? notInBoxJobs(packAfter, bin, r.entry.label) : [];
+    const packAfter = { orderNumber, roster, binMap: r.binMap, closedBins: closedNow, flags: log.filter(l => l.status === S_FLAGGED) };
+    const last = isLastBox(packAfter, bin);
+    const notInIds = last ? notInBox(packAfter, bin).map(x => x.row._id) : null;
+    const notIn = last ? notInBoxJobs(packAfter, bin, r.entry.label) : [];
     // The order as it is after the close, so the outside label numbers the box as a closed one (printjobs.js boxFaceLabel).
-    const lists = [...notIn, ...boxListLabels({ ...packAfter, carried, customer: orderCustomer, plan: boxPlan }, { bin, label: r.entry.label, rows }, { tall: tallBoxRoll })];
-    const what  = `Box ${bin} closed with ${rows.length} ${rows.length === 1 ? "garment" : "garments"}${carriedIn(bin).length ? ` (${carriedIn(bin).length} from order ${[...new Set(carriedIn(bin).map(x => x.order))].join(", ")})` : ""}. ${left ? `The next ${binFieldOf(r.binMap) === "all" ? "" : r.entry.label + " "}garment opens Box ${r.newBin}${settings.binLists ? "; its label prints then" : ""}` : `Nothing of ${r.entry.label} is left to scan`}`;
+    const lists = [...notIn, ...boxListLabels({ ...packAfter, carried, customer: orderCustomer, plan: null }, { bin, label: r.entry.label, rows, keys: r.entry.keys, weight: kg ?? undefined }, { tall: tallBoxRoll })];
+    const what  = `Box ${bin} closed with ${rows.length} ${rows.length === 1 ? "garment" : "garments"}${kg !== null ? `, ${kg} lb` : ""}${carriedIn(bin).length ? ` (${carriedIn(bin).length} from order ${[...new Set(carriedIn(bin).map(x => x.order))].join(", ")})` : ""}`;
     if (!settings.binLists) { setBinPrint({ status: "off", text: `${what}. Box lists are switched off in Settings.` }); return; }
     setBinPrint({ status: "printing", text: what });
-    // No label for the next box here (the owner, 30 Nov 2026): one box is often enough, and sizes are
-    // packed together, so Box full on every size printed a "Box 2" nobody used. The next box's label
-    // prints with the first garment that goes in it (the `nextLabelSent` effect, by the sticker one).
     printOnTicketRoll(lists, "binlist")
       .then(res => {
         if (notInIds) setClosedBins(prev => prev.map(c => c.bin === bin ? { ...c, notIn: notInIds } : c));   // printed: Finish order need not print it again unless it changes
         setBinPrint({ status: "done", text: `${what}. Printed ${res.count} list ${res.count === 1 ? "label" : "labels"} for Box ${bin}${copiesNote(lists)} on ${res.printer}` });
       })
       .catch(e => setBinPrint({ status: "error", text: `${what}. ${printProblem(e)}` }));
-  }, [roster, binMap, closedBins, orderNumber, settings.binLists, printOnTicketRoll, boxOf, teachBox, carriedIn, carried, tallBoxRoll, orderCustomer, boxPlan, log, suggestFor]);
+  }, [roster, binMap, closedBins, boxInfo, orderNumber, settings.binLists, printOnTicketRoll, boxOf, teachBox, carriedIn, carried, tallBoxRoll, orderCustomer, log, stitched]);
   // Print list (Packing screen): the list of what is in an OPEN box now, with its NOT IN BOX list when it is
   // the group's last box (as boxListJobs does). Nothing closes and no next label prints. `boxId` is what the
   // operator said the box is in (teaches the model, as Box full does); null: just print. The jerseys it
@@ -4580,12 +4788,11 @@ export default function App() {
       })
       .catch(e => setBinPrint({ status: "error", text: `${what}. ${printProblem(e)}` }));
   }, [settings.binLists, packNow, listIdsOf, listOf, printOnTicketRoll]);
-  const printBoxList = useCallback((bin, boxId = null) => {
+  // The box size is known from Start packing, so Print list asks nothing and teaches nothing (a part-filled box).
+  const printBoxList = useCallback(bin => {
     const b = packOpen.find(x => x.bin === bin); if (!b || b.count === 0) return;
-    const rows = inBox(bin);
-    teachBox(bin, rows, boxId, boxOf(rows));
     printOpenLists([b], `Box ${bin} list`);
-  }, [packOpen, inBox, boxOf, teachBox, printOpenLists]);
+  }, [packOpen, printOpenLists]);
   // "Print every list": every open box with jerseys whose list is not printed with what it would carry now.
   const printAllLists = useCallback(() => {
     const todo = packOpen.filter(b => b.count > 0 && b.listState !== "printed");
@@ -4686,7 +4893,7 @@ export default function App() {
   const parkOrder = useCallback(async () => {
     const st = stationId(), summary = outOf(roster);
     const kind = orderRole || kindOfRole(role);
-    const session = { sessionStarted: true, role, orderRole: kind, roster, rosterFile, orderNumber, orderRun, hubRosterId: null, operatorName, notes, jerseyType, garment: orderGarment, customer: orderCustomer, log, binMap, closedBins, shipWith, carried, boxLabelled, listPrinted, firstScanTime, idleSpells, awaySpells, vigil: vigilRef.current.state(), inspect: inspectRef.current.state() };
+    const session = { sessionStarted: true, role, orderRole: kind, roster, rosterFile, orderNumber, orderRun, hubRosterId: null, operatorName, notes, jerseyType, garment: orderGarment, customer: orderCustomer, log, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, vigil: vigilRef.current.state(), inspect: inspectRef.current.state() };
     setParking(true); setParkErr("");
     try { await hub.parkOrder({ id: pickedUp?.hubId || undefined, station: st, order: orderNumber, run: orderRun, operator: operatorName, jerseyType, kind: kind === "sorter" ? "sorter" : "", ...summary, out: outList(roster, log), session }); }
     catch (e) { setParkErr(`The order could NOT be saved on the server (${e.message}). Nothing was lost: it is still open here. Try again, or call the supervisor.`); return; }
@@ -4695,7 +4902,7 @@ export default function App() {
     if (hubRosterId) hub.removeRoster(hubRosterId).catch(() => {});
     setShowPark(false); setParkErr("");
     resetOrder();
-  }, [roster, role, orderRole, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, orderGarment, orderCustomer, log, binMap, closedBins, shipWith, carried, boxLabelled, listPrinted, firstScanTime, idleSpells, awaySpells, pickedUp, resetOrder]);
+  }, [roster, role, orderRole, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, orderGarment, orderCustomer, log, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, pickedUp, resetOrder]);
   // Pick an unfinished order up again, at any station: the server says this station has it
   // now (another station gets "open on Station N"), then sends the whole order. One put
   // aside before the server kept them is taken from this PC, or rebuilt from the order's record.
@@ -4721,7 +4928,7 @@ export default function App() {
           if (!o) throw new Error("the server has no record of it any more");
           const p = packFromRecord(o);
           session = { sessionStarted: true, roster: p.roster, rosterFile: o.rosterFile || null, orderNumber: String(o.order), orderRun: o.run || Date.now(), notes: o.notes || "", jerseyType: o.jerseyType || "", garment: o.garment || rosterGarment(p.roster) || "", customer: o.customer || "",
-            log: p.flags.map(f => ({ ...f, status: S_FLAGGED })), binMap: p.binMap, closedBins: p.closedBins, boxLabelled: [], firstScanTime: o.firstSeen || null, idleSpells: [], awaySpells: [] };
+            log: p.flags.map(f => ({ ...f, status: S_FLAGGED })), binMap: p.binMap, closedBins: p.closedBins, boxLabelled: [], boxInfo: {}, firstScanTime: o.firstSeen || null, idleSpells: [], awaySpells: [] };
         }
       }
       resumeSession({ ...session, orderRole: kindOfSession(session) === "sorter" || entry.kind === "sorter" ? "sorter" : "inspector", pickedUp: { key: entry.key, hubId: entry.id } });
@@ -4732,8 +4939,8 @@ export default function App() {
   }, [resumeSession, role, operatorName]);
   // The order on this station, as the Print menu takes it (printjobs.js).
   const printPack = useMemo(() => !sessionStarted || !roster.length ? null
-    : { orderNumber, roster, binMap, closedBins, carried, flags: log.filter(l => l.status === S_FLAGGED), station: stationId(), planLabels: boxPlanLabels, plan: boxPlan, finished: !!finishedAt, garment: orderGarment, customer: orderCustomer, operator: operatorName },   // finished: on the done screen a jersey never scanned is short (isLastBox)
-  [sessionStarted, roster, orderNumber, binMap, closedBins, carried, log, boxPlanLabels, boxPlan, finishedAt, orderGarment, orderCustomer, operatorName]);
+    : { orderNumber, roster, binMap, closedBins, carried, flags: log.filter(l => l.status === S_FLAGGED), station: stationId(), plan: null, finished: !!finishedAt, garment: orderGarment, customer: orderCustomer, operator: operatorName },   // finished: on the done screen a jersey never scanned is short (isLastBox)
+  [sessionStarted, roster, orderNumber, binMap, closedBins, carried, log, finishedAt, orderGarment, orderCustomer, operatorName]);
   const flagTag = useCallback(reason => severityOf(reason).tag, []);
   // The list of what is in the DAMAGED box, whenever the inspector asks for it.
   const printDamagedList = useCallback(() => {
@@ -5098,7 +5305,7 @@ export default function App() {
       setRosterFile(f => f ? `${f} + ${file.name}` : file.name);
       setShowRosterComplete(false);
       if (binMap) {   // the order has bins: the added rows join them, by the same field
-        const bins = buildBinMap(next, binMap, undefined, closedBins.map(c => c.bin));   // a closed box's number is never handed out to another team or size
+        const bins = buildBinMap(next, binMap, undefined, closedBins.map(c => c.bin), { open: false });   // a closed box's number is never handed out to another team or size
         const newBins = binCount(bins) > binCount(binMap);
         setBinMap(bins); if (newBins) setShowBinSetup(true);
       }
@@ -5688,7 +5895,7 @@ export default function App() {
       )}
 
       {showBinSetup && binMap && (
-        <BinSetupModal entries={boxPlan} by={binFieldOf(binMap)} labels={boxPlanLabels} autoPrint={boxAuto} onPrinted={boxesLabelled} onConfirm={() => { setShowBinSetup(false); setBoxAuto(false); }}
+        <BinSetupModal entries={teamPlan} by={binFieldOf(binMap)} labels={teamLabels} autoPrint={boxAuto} onPrinted={boxesLabelled} onConfirm={() => { setShowBinSetup(false); setBoxAuto(false); }}
           onBack={showBinSetup === "packing" ? () => { setShowBinSetup(false); setShowPacking(true); } : null} />
       )}
 
@@ -5737,6 +5944,7 @@ export default function App() {
       {showPacking && (
         <PackingScreen startTab={showPacking === "summary" ? "summary" : "packing"} orderNumber={orderNumber} by={binFieldOf(binMap)} open={packOpen} closed={closedList} cap={boxCap} short={shortByBox} damaged={flaggedRows}
           toScan={summaryNow.counts.notScanned} summary={summaryNow} stats={summaryStats} status={binPrint} summaryLabels={summaryLabelCount} finished={!!finished}
+          groups={teamPlan} onStart={startPacking} onAdd={addToOpenBox}
           onPrintList={printBoxList} onPrintAll={printAllLists} onFull={binFull} onReprint={reprintBinList} onDamagedList={printDamagedList}
           onLabels={finished ? null : () => { setShowPacking(false); setBoxAuto(false); setShowBinSetup("packing"); }}
           onExport={canSupervise ? () => exportRosterXLSX(roster, log, exportMeta, rosterCols, binOf) : null}
@@ -5808,7 +6016,7 @@ export default function App() {
         <PrintModal current={printPack} tagOf={flagTag} onClose={() => closeDialog(() => setShowPrint(false))} />
       )}
       {showFinish && (
-        <FinishOrderModal orderNumber={orderNumber} roster={roster} offRosterFlags={summaryNow.counts.extra} scans={log.length} binLists={finishLists.length} bins={binSummary.filter(b => b.count > 0)} short={shortList} shipWith={shipWith}
+        <FinishOrderModal orderNumber={orderNumber} roster={roster} offRosterFlags={summaryNow.counts.extra} scans={log.length} binLists={finishLists.length} bins={binSummary.filter(b => b.count > 0)} short={shortList} shipWith={shipWith} unboxed={teamPlan.filter(g => g.bin === null && g.onTable > 0)}
           onConfirm={finishOrder} onCancel={() => closeDialog(() => setShowFinish(false))} onSummary={() => { setShowFinish(false); setShowPacking("summary"); }} />
       )}
 

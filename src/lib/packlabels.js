@@ -293,8 +293,15 @@ function idLabel(l, LW) {
   if (!weight) { const x = (bb ? bb.lx + bb.w : M) + 24, w = Math.min(220, R - x); weight = [R - w, 350, w, 52]; }
   const fr = P.frame(...weight);
   P.place("WEIGHT", fr.lx + 12, fr.ly + 8, 20, 18);
+  // The weight typed at Box done (the owner, 30 Nov 2026), in the square under the word; none: left blank to write in.
+  if (Number.isFinite(l.weight) && l.weight > 0) {
+    const txt = `${weightText(l.weight)} lb`, fh = Math.max(20, Math.min(62, fr.h - 40));
+    P.place(txt, fr.lx + 12, fr.ly + 32, fh, Math.round(fh * 0.8), { maxW: fr.w - 24, floor: 14 });
+  }
   return P;
 }
+// 38.4 → "38.4", 38 → "38": one decimal at most, as typed on the keypad.
+export const weightText = w => String(Math.round(Number(w) * 10) / 10);
 
 // Label 2, the detail label.
 const SIZE_HEIGHTS = [60, 54, 48, 40, 34, 28];

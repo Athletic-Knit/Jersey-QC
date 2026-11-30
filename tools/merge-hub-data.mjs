@@ -27,10 +27,10 @@ const newer = (a, b, field) => ((Number(b?.[field]) || 0) >= (Number(a?.[field])
 // order took it.
 const stamp = x => Math.max(Number(x?.updatedAt) || 0, Number(x?.at) || 0, Number(x?.takenBy?.at) || 0);
 const BY_ID = ["unfinished", "openBoxes"];
-const MERGED = ["stations", "rosters", "ledger", "boxAnswers", ...BY_ID];
+const MERGED = ["stations", "rosters", "ledger", "boxAnswers", "boxWeights", ...BY_ID];
 
 export function mergeHub(states) {
-  const out = { stations: {}, rosters: {}, ledger: {}, boxAnswers: [] };
+  const out = { stations: {}, rosters: {}, ledger: {}, boxAnswers: [], boxWeights: [] };
   for (const s of (states || []).filter(x => x && typeof x === "object")) {
     for (const [k, v] of Object.entries(s)) if (!MERGED.includes(k)) out[k] = v;   // anything this tool does not merge: the latest copy's
     for (const k of BY_ID) {
@@ -58,11 +58,17 @@ export function mergeHub(states) {
       for (const [k, o] of Object.entries(d.orders || {})) t.orders[k] = t.orders[k] ? newer(t.orders[k], o, "lastSeen") : o;
     }
     out.boxAnswers.push(...(Array.isArray(s.boxAnswers) ? s.boxAnswers : []));
+    out.boxWeights.push(...(Array.isArray(s.boxWeights) ? s.boxWeights : []));   // the weighed boxes (30 Nov 2026), like the answers
   }
   const seen = new Set();
   out.boxAnswers = out.boxAnswers
     .filter(a => { const k = JSON.stringify([a?.at, a?.station, a?.order, a?.bin, a?.box]); if (seen.has(k)) return false; seen.add(k); return true; })
     .sort((a, b) => (Number(a?.at) || 0) - (Number(b?.at) || 0)).slice(-3000);
+  const seenW = new Set();
+  out.boxWeights = out.boxWeights
+    .filter(w => { const k = JSON.stringify([w?.at, w?.station, w?.order, w?.bin, w?.weight]); if (seenW.has(k)) return false; seenW.add(k); return true; })
+    .sort((a, b) => (Number(a?.at) || 0) - (Number(b?.at) || 0)).slice(-3000);
+  if (!out.boxWeights.length) delete out.boxWeights;
   out.ledger = Object.fromEntries(Object.entries(out.ledger).sort(([a], [b]) => a.localeCompare(b)));
   return out;
 }
