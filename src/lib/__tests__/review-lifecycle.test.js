@@ -95,7 +95,7 @@ describe("M15: finishing a ship-with order again does not leave its boxes open t
 describe("M16: New order keeps the order until the hub has it", () => {
   it("New order sends one last report and stops if it fails; only the separate button goes on anyway", () => {
     const fn = between("const newOrder     = useCallback(async (anyway = false) => {", "}, [resetOrder");
-    const wait = fn.indexOf("await Promise.race([reportNow()"), stop = fn.indexOf("return; }"), reset = fn.indexOf("resetOrder()");
+    const wait = fn.indexOf("await Promise.race([reportNow("), stop = fn.indexOf("return; }"), reset = fn.indexOf("resetOrder()");
     expect(wait).toBeGreaterThan(-1);
     expect(stop).toBeGreaterThan(wait);
     expect(reset).toBeGreaterThan(stop);
