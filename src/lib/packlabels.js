@@ -1,8 +1,9 @@
 // The packing paperwork of a box, as ZPL for the tall rolls (the owner, 25 Nov 2026,
 // settled on paper on the 2 x 3 in roll): the packing list as a table, the outside
-// label and the sign-off ticket. The geometry is the hand-written ZPL the owner
-// approved (406 x 609 dots), scaled to the roll: the width of the 2 in rolls is
-// always 406, the height decides how many rows a column holds.
+// label and the sign-off ticket. The packing list and the outside labels print SIDEWAYS
+// (read along the roll: 609 x 406 on 2 x 3 in; the co-op, 30 Nov 2026), the sign-off
+// upright. The width of the 2 in rolls is always 406; the length decides how wide a
+// sideways label reads.
 //
 // Label objects (built at the station, laid out here by the hub):
 //   { kind: "packlist", bin, team, orderNumber, pcs, copies,
@@ -108,104 +109,89 @@ export function packListLabel(rows, { bin, label = "", orderNumber = "", by = "t
   return { kind: "packlist", bin, team: String(label || gs[0].team), orderNumber: String(orderNumber ?? ""), pcs: list.length, copies, groups: gs, ...(sizeBox ? { by: "size" } : {}) };
 }
 
-const SEC_HEAD = 44;   // a size's header, the rule under it, and the gap before the first row
-const ROW = 40, GAP = 8, BAND = 30, TOP = 104;
-const NAME_FW = 19;    // the name's letter width (24 dots high)
-const MIN_FW = 14;     // the narrowest letters of a header or band line; a longer team name is cut with "…"
-// The number is 34 dots high, its letters 28 wide; past two digits they get narrower, so "100" takes
-// about the room of "12" and the name behind it keeps about five letters (the co-op, 25 Nov 2026:
-// at full width "#100 VAN…" was too short to be any use).
-const numFw = num => (num.length > 2 ? Math.floor(60 / num.length) : 28);
-// The sections of a packing list laid onto pages: { pages: [{ blocks: [{ team, pcs, band, top, colTop, colY, cols }] }] }.
-// A section (a size's header and its rows) goes whole into the column with the
-// least in it where it fits (so a fourth size with one row sits under another
-// on the same label); a section longer than a column is split across columns,
-// its header repeated; a section that fits nowhere on the page starts the next
-// page, and a team's band is drawn again on every page its sections continue on.
+// The packing list prints SIDEWAYS on the tall rolls (the co-op, 30 Nov 2026, from the straight-or-sideways
+// mock-ups: "change all the labels to sideways"): the label is read along the roll, 3 in wide and 2 in high on
+// the 2 x 3 in roll. A header (the team and the box, the pieces and the page, the order), then the rows flowed
+// down four columns: a size's heading with a rule under it, then its rows, the number big and the name behind it
+// at ONE size (a name too long for the room is cut with "…", never made smaller; the co-op, 30 Nov 2026).
+// A box of several teams (or, sorted by size, several sizes) puts a black band with the team and its pieces
+// over each team's first size. A heading is never the last thing in a column; a size that runs on into the next
+// column has its heading again at the top of it (and the team's band, on a new page).
+const SIDE_COLS = 4, SIDE_TOP = 92, SIDE_BOTTOM = 396, SIDE_STEP = 34;
+const SIDE_NAME_FW = 20;   // the name's letter width (22 dots high)
+// The number is 32 dots high, its letters 28 wide; past two digits they get narrower, so "100" takes about the room of "12".
+const sideNumFw = num => (num.length > 2 ? Math.floor(60 / num.length) : 28);
+// The rows of a packing list flowed into columns: { columns: [[item]], pages: [[column]], perCol, pitch, colW }.
+// An item is { band, pcs } (a team's band), { head } (a size's heading) or { r: { number, name } } (a row).
 export function packListLayout(l, size) {
-  const { w, h } = sizeOf(size);
-  // At least one row a column, whatever the roll (a short roll never gets here: printJob makes it rows), so the loop below always ends.
-  const step = Math.floor((w - 16) / 3), bottom = Math.max(h - 9, TOP + BAND + 8 + SEC_HEAD + ROW);
+  const { w: S, h: LW } = sizeOf(size);
+  const pitch = Math.floor((LW - 24) / SIDE_COLS), colW = pitch - 4;
+  const perCol = Math.max(3, Math.floor((Math.min(S - 10, SIDE_BOTTOM) - SIDE_TOP) / SIDE_STEP));
   const groups = (l.groups || []).map(g => ({ ...g, sizes: (g.sizes || []).filter(s => s.rows?.length) })).filter(g => g.sizes.length);
-  const band = groups.length > 1;
-  const capAt = y => Math.floor((bottom - y - SEC_HEAD) / ROW);   // rows that fit under a header that starts at y
-  const st = { pages: [], page: null, blk: null };
-  const newBlock = (st, g, fresh) => {
-    if (!st.page || fresh) { st.page = { blocks: [] }; st.pages.push(st.page); }
-    const prev = st.page.blocks.at(-1);
-    const top = prev ? Math.max(...prev.colY) + 6 : TOP;   // under the block above (its columns end a gap before colY)
-    const colTop = top + (band ? BAND + 8 : 0);
-    if (prev && capAt(colTop) < 1) return newBlock(st, g, true);   // the band and one row do not fit: the next page
-    st.blk = { team: g.team, pcs: g.pcs, band, top, colTop, colY: [colTop, colTop, colTop], cols: [[], [], []] };
-    st.page.blocks.push(st.blk);
-  };
-  const place = (st, g) => {
-    newBlock(st, g, false);
-    for (const s of g.sizes) {
-      let rest = s.rows;
-      while (rest.length) {
-        const blk = st.blk, cap = c => capAt(blk.colY[c]);
-        const fit = [0, 1, 2].filter(c => cap(c) >= rest.length).sort((a, b) => blk.colY[a] - blk.colY[b] || a - b)[0];
-        if (fit !== undefined) {
-          blk.cols[fit].push({ head: s.size, rows: rest, y: blk.colY[fit] });
-          blk.colY[fit] += SEC_HEAD + rest.length * ROW + GAP; rest = [];
-          continue;
-        }
-        const bare = [0, 1, 2].find(c => blk.colY[c] === blk.colTop && cap(c) >= 1);   // a column nothing is in yet: fill it, carry on
-        if (bare === undefined) { newBlock(st, g, true); continue; }
-        const take = cap(bare);
-        blk.cols[bare].push({ head: s.size, rows: rest.slice(0, take), y: blk.colY[bare] });
-        blk.colY[bare] += SEC_HEAD + take * ROW + GAP; rest = rest.slice(take);
-      }
-    }
-  };
+  const band = groups.length > 1, columns = [];
+  let col = null;
+  const newCol = () => { col = []; columns.push(col); };
+  // A column that starts a page carries the band of the team it goes on with.
+  const startCol = g => { newCol(); if (band && (columns.length - 1) % SIDE_COLS === 0) col.push({ band: g.team, pcs: g.pcs, more: true }); };
+  newCol();
   for (const g of groups) {
-    // A team goes under the one before it when ALL of it fits there; else it starts a page of its own
-    // (a team split over two pages only when it is longer than a page).
-    if (st.page?.blocks.length) { const t = structuredClone(st); place(t, g); if (t.pages.length > st.pages.length) { st.page = null; } }
-    place(st, g);
+    g.sizes.forEach((s, si) => {
+      let heads = [...(band && si === 0 ? [{ band: g.team, pcs: g.pcs }] : []), { head: s.size }];
+      if (col.length && perCol - col.length < heads.length + 1) {   // a heading and at least one row of it
+        startCol(g);
+        if (col.length) heads = heads.filter(h => h.band === undefined);   // the page's band is there already
+      }
+      col.push(...heads);
+      for (const r of s.rows) {
+        if (col.length >= perCol) { startCol(g); col.push({ head: s.size, more: true }); }
+        col.push({ r });
+      }
+    });
   }
-  return { pages: st.pages, step, bottom };
+  const pages = [];
+  for (let i = 0; i < columns.length; i += SIDE_COLS) pages.push(columns.slice(i, i + SIDE_COLS));
+  return { columns, pages, perCol, pitch, colW };
 }
 
 // Every page of the list as ZPL, the last page first; each page is printed `copies` times.
 export const layoutPackList = (l, size) => recorded(() => packListBuild(l, size));
 export const packListZPL = (l, size) => layoutPackList(l, size).zpl;
 function packListBuild(l, size) {
-  const { w, h } = sizeOf(size), { pages, step } = packListLayout(l, size);
-  const colW = step - 22, copies = Math.max(1, Math.min(99, Math.round(Number(l.copies) || LIST_COPIES)));
+  const { w: S, h: LW } = sizeOf(size), { pages, perCol, pitch, colW } = packListLayout(l, size);
+  const copies = Math.max(1, Math.min(99, Math.round(Number(l.copies) || LIST_COPIES)));
   const groups = (l.groups || []).filter(g => (g.sizes || []).some(s => s.rows?.length));
-  const title = groups.length > 1 ? `${groups.length} ${l.by === "size" ? "SIZES" : "TEAMS"}` : String(l.team ?? groups[0]?.team ?? "").toUpperCase();
+  const title = groups.length > 1 ? `${groups.length} ${l.by === "size" ? "SIZES" : "TEAMS"}` : upper(l.team ?? groups[0]?.team ?? "");
   const pcs = Number.isFinite(Number(l.pcs)) ? Number(l.pcs) : groups.reduce((t, g) => t + g.sizes.reduce((n, s) => n + s.rows.length, 0), 0);
+  const RW = 170, rx = LW - 20 - RW;
   const out = [];
   for (let p = pages.length - 1; p >= 0; p--) {
-    const z = head(w, h);
-    // The header is one line whatever the team's name: squeezed, then the name cut (never the box, the pieces or the page).
-    z.push(txt(20, 18, 24, 20, w - 40, named(title, ` - BOX ${l.bin ?? ""} - ${pcs} pcs - ${p + 1}/${pages.length}`, MIN_FW, w - 40)));
-    z.push(txt(20, 46, 40, 36, w - 40, `Order ${l.orderNumber ?? ""}`), box(20, 92, w - 40, 3, 3));
-    for (const b of pages[p].blocks) {
-      if (b.band) {
-        z.push(box(20, b.top, w - 40, BAND, BAND), txt(28, b.top + 4, 24, 20, w - 56, named(String(b.team ?? "").toUpperCase(), ` - ${b.pcs ?? ""} pcs`, MIN_FW, w - 56), { reverse: true }));
-      }
-      const end = Math.max(...b.colY) - GAP;
-      b.cols.forEach((parts, c) => {
-        if (!parts.length) return;
-        const x = 20 + c * step;
-        if (c > 0) z.push(box(x - 13, b.colTop, 3, end - b.colTop, 3));
-        for (const sec of parts) {
-          z.push(txt(x, sec.y, 30, 26, colW, named(sec.head || "-", "", MIN_FW, colW)), box(x, sec.y + 32, colW, 3, 3));
-          sec.rows.forEach((r, i) => {
-            // The name gets the room the number leaves in the column, so it never reaches the rule.
-            const y = sec.y + SEC_HEAD + i * ROW, num = String(r.number ?? "").trim() || "-", fw = numFw(num), nw = dotsOf(num, fw) + 6;
-            const nm = cutTo(r.name, NAME_FW, colW - nw);
-            z.push(tx(x, y, 34, fw, num));
-            if (nm) z.push(tx(x + nw, y + 8, 24, NAME_FW, nm));
-          });
+    const P = landscapePage(LW, S);
+    // The team and the box as big as they fit (44 high); a long team name is cut, never the box.
+    fitLine(P, title, ` · BOX ${l.bin ?? ""}`, 20, 12, rx - 30, 44, 24);
+    P.fit(`${pcs} pcs  ${p + 1}/${pages.length}`, rx, 14, RW, 26, { align: "R", minH: 16 });
+    P.fit(`Order ${l.orderNumber ?? ""}`, rx, 46, RW, 26, { align: "R", minH: 16 });
+    P.rule(20, 80, LW - 40);
+    pages[p].forEach((items, c) => {
+      const x = 20 + c * pitch;
+      if (c > 0) P.fill(x - 6, SIDE_TOP, 2, perCol * SIDE_STEP - 6);
+      items.forEach((it, i) => {
+        const y = SIDE_TOP + i * SIDE_STEP;
+        if (it.band !== undefined) {
+          P.fill(x, y + 1, colW - 10, 30);
+          fitLine(P, upper(it.band), ` · ${it.pcs ?? ""} pcs`, x + 6, y + 5, colW - 22, 22, 16, { reverse: true });
+        } else if (it.head !== undefined) {
+          P.fit(it.head || "-", x, y + 2, colW - 10, 28, { minH: 18 });
+          P.rule(x, y + 30, colW - 10, 2);
+        } else {
+          // The name gets the room the number leaves in the column, so it never reaches the rule.
+          const num = String(it.r.number ?? "").trim() || "-", fw = sideNumFw(num), nw = dotsOf(num, fw) + 8;
+          const nm = cutTo(it.r.name, SIDE_NAME_FW, colW - nw - 8);
+          P.place(num, x, y, 32, fw);
+          if (nm) P.place(nm, x + nw, y + 7, 22, SIDE_NAME_FW);
         }
       });
-    }
-    z.push(`^PQ${copies}`, "^XZ");
-    out.push(z.join("\n"));
+    });
+    out.push(P.zpl(copies));
   }
   return out.join("\n");
 }
@@ -225,31 +211,56 @@ export const packListRows = l => (l.groups || []).flatMap(g => (g.sizes || []).f
 // with "…", and RECORDS the field's box on the page (`layoutBoxFace(...).pages[].boxes`), so the test
 // that tries a few hundred orders reads the same boxes that become the ZPL.
 const ROLL_W = 406;   // the 2 in rolls are 406 dots wide; a tall roll is read turned a quarter turn clockwise
-function landscapePage(LW) {
-  const rec = { PAGE_W: LW, PAGE_H: ROLL_W, boxes: [] }, out = [];
-  return {
+// A landscape page `LW` long (the roll's length) on a roll `S` across. labels.js lays its sideways labels (the count
+// label, the lists, the order summary) on it too.
+export function landscapePage(LW, S = ROLL_W) {
+  const rec = { PAGE_W: LW, PAGE_H: S, boxes: [] }, out = [];
+  const P = {
     rec,
     // `text` at (lx, ly) in the page as it is READ, fh high, letters fw wide; `right`: lx is where the text ENDS.
     // Too wide for `maxW`: the letters get narrower (down to `floor`), then the text is cut with "…". null when nothing fits.
-    place(text, lx, ly, fh, fw, { maxW = Infinity, floor = fw, right = false } = {}) {
+    // `align` "C" or "R": the text is centred in, or ends at the end of, the `maxW` from lx. `reverse`: white on black.
+    place(text, lx, ly, fh, fw, { maxW = Infinity, floor = fw, right = false, align = "L", reverse = false } = {}) {
       let t = String(text ?? "").trim(), f = fw;
       if (!t) return null;
       if (dotsOf(t, f) > maxW) {
         f = fwFor(t, fw, maxW);
         if (f < floor) { f = floor; t = cutTo(t, f, maxW); if (!t) return null; }
       }
-      const w = dotsOf(t, f), x = right ? lx - w : lx, b = { kind: "text", lx: x, ly, w, h: fh, fw: f, text: t };
-      rec.boxes.push(b); out.push(`^FO${ROLL_W - ly - fh},${x}^A0R,${fh},${f}^FD${safe(t)}^FS`);
+      const w = dotsOf(t, f), room = Number.isFinite(maxW) ? Math.max(0, maxW - w) : 0;
+      const x = right ? lx - w : align === "C" ? lx + Math.floor(room / 2) : align === "R" ? lx + room : lx;
+      const b = { kind: "text", lx: x, ly, w, h: fh, fw: f, text: t, ...(reverse ? { rev: true } : {}) };
+      rec.boxes.push(b); out.push(`^FO${S - ly - fh},${x}^A0R,${fh},${f}${reverse ? "^FR" : ""}^FD${safe(t)}^FS`);
       return b;
     },
+    // `text` as tall as it fits `width` (at most maxH high, letters 0.9 of the height), down to minH; under that the
+    // letters get narrower (to 70%), then the text is cut with "…".
+    fit(text, lx, ly, width, maxH, { minH = 14, align = "L", reverse = false } = {}) {
+      const t = String(text ?? "").trim();
+      if (!t) return null;
+      let h = maxH;
+      while (h > minH && dotsOf(t, Math.round(h * 0.9)) > width) h--;
+      const fw = Math.round(h * 0.9);
+      return P.place(t, lx, ly, h, fw, { maxW: width, floor: Math.max(6, Math.round(fw * 0.7)), align, reverse });
+    },
     rule(lx, ly, len, th = 3) {
-      rec.boxes.push({ kind: "rule", lx, ly, w: len, h: th }); out.push(`^FO${ROLL_W - ly - th},${lx}^GB${th},${len},${th}^FS`);
+      rec.boxes.push({ kind: "rule", lx, ly, w: len, h: th }); out.push(`^FO${S - ly - th},${lx}^GB${th},${len},${th}^FS`);
+    },
+    // A filled box (a black band, a column's rule down the page).
+    fill(lx, ly, w, h) {
+      rec.boxes.push({ kind: Math.min(w, h) <= 3 ? "rule" : "fill", lx, ly, w, h }); out.push(`^FO${S - ly - h},${lx}^GB${h},${w},${Math.min(w, h)}^FS`);
     },
     frame(lx, ly, w, h, th = 3) {
-      const b = { kind: "frame", lx, ly, w, h }; rec.boxes.push(b); out.push(`^FO${ROLL_W - ly - h},${lx}^GB${h},${w},${th}^FS`); return b;
+      const b = { kind: "frame", lx, ly, w, h }; rec.boxes.push(b); out.push(`^FO${S - ly - h},${lx}^GB${h},${w},${th}^FS`); return b;
     },
-    zpl() { return [...head(ROLL_W, LW, rec), ...out, "^PQ1", "^XZ"].join("\n"); },
+    zpl(copies = 1) { return [...head(S, LW, rec), ...out, `^PQ${copies}`, "^XZ"].join("\n"); },
   };
+  return P;
+}
+// A name and what follows it ("HAWKS" + " · BOX 1") as one line as big as it fits: the name is cut, never the tail.
+export function fitLine(P, name, tail, lx, ly, width, maxH, minH, opts = {}) {
+  const floor = Math.max(6, Math.round(minH * 0.9 * 0.7)), all = String(name ?? "") + tail;
+  return P.fit(dotsOf(all, floor) <= width ? all : named(String(name ?? ""), tail, floor, width), lx, ly, width, maxH, { minH, ...opts });
 }
 const boxText = (l, word = "Box") => `${word} ${l.boxNo ?? ""}${l.boxes ? ` of ${l.boxes}` : ""}`;
 const upper = s => String(s ?? "").trim().toUpperCase();
@@ -376,6 +387,7 @@ export const boxFaceZPL = (l, size) => layoutBoxFace(l, size).zpl;
 // garments per size, the totals, and two lines to sign. One label on a tall
 // roll; three on a short one (header and sizes, totals, signatures), printed
 // signatures first so that the strip reads header, totals, signatures.
+const MIN_FW = 14;     // the narrowest letters of a line of the sign-off; a longer one is "+3 more"
 export const layoutSignoff = (l, size) => recorded(() => signoffBuild(l, size));
 export const signoffZPL = (l, size) => layoutSignoff(l, size).zpl;
 // A ^FB block of `max` lines at letter width `fw`: the lines the printer will make of `text` (it wraps at spaces) and the block's box.

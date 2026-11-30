@@ -114,22 +114,25 @@ function saw(face, pages) {
   if (id.some(b => b.kind === "text" && b.h === 110 && b.fw < 92)) seen.squeezedOrderNo++;
 }
 
-// The packing list of `rows`: every garment once, a name inside its column, pages 1..N printed last first.
+// The packing list of `rows` (sideways on the tall rolls, 30 Nov 2026): every garment once, a name inside its column,
+// pages 1..N printed last first.
 function listChecks(rows, bin, label, orderNumber, by, size, ctx) {
+  // The packing list prints sideways (30 Nov 2026): four columns across the roll's length, numbers 32 high, names 22.
   const pl = layoutPackList(packListLabel(rows, { bin, label, orderNumber, by }), size);
-  const step = Math.floor((size.w - 16) / 3), colW = step - 22;
+  const pitch = Math.floor((size.h - 24) / 4), colW = pitch - 4;
   check(pl.pages, `${ctx} box ${bin} list`, { textGap: 0 });
-  const numbers = pl.pages.flatMap(pg => texts(pg).filter(t => t.h === 34 && t.ly >= 104)).map(t => t.text).sort();
+  const numbers = pl.pages.flatMap(pg => texts(pg).filter(t => t.h === 32 && t.ly >= 92)).map(t => t.text).sort();
   expect(numbers, `${ctx} box ${bin} every garment once`).toEqual(rows.map(x => String(x.number ?? "").trim() || "-").sort());
-  const past = pl.pages.flatMap(pg => texts(pg).filter(t => t.h === 24 && t.ly >= 104 && !t.rev && right(t) > 20 + Math.floor((t.lx - 20) / step) * step + colW));
+  const past = pl.pages.flatMap(pg => texts(pg).filter(t => t.h === 22 && t.ly >= 92 && !t.rev && right(t) > 20 + Math.floor((t.lx - 20) / pitch) * pitch + colW - 8));
   expect(past.map(t => t.text), `${ctx} box ${bin} names that end past their column`).toEqual([]);
-  const n = pl.pages.length, nos = pl.pages.map(pg => (texts(pg).find(t => t.h === 24 && t.ly === 18)?.text || "").match(/ - (\d+)\/(\d+)$/));
+  const n = pl.pages.length, nos = pl.pages.map(pg => (texts(pg).find(t => t.ly === 14)?.text || "").match(/ (\d+)\/(\d+)$/));
   expect(nos.every(Boolean), `${ctx} page header`).toBe(true);
   expect(nos.map(m => Number(m[1])), `${ctx} pages last first`).toEqual(Array.from({ length: n }, (_, i) => n - i));
   expect(nos.every(m => Number(m[2]) === n)).toBe(true);
   if (n > 1) seen.listPages2++;
   if (pl.pages.some(pg => pg.boxes.some(x => x.kind === "fill"))) seen.bands++;
 }
+
 
 // The box lists of the whole order built for a tall roll (`jobs`: boxListJobs), cut into requests by `listChunks`
 // (at most `max` labels) and printed by `printJob` on `size`, as the station sends them and the hub prints them.
@@ -143,7 +146,7 @@ function hubChecks(jobs, size, ctx, max) {
     const job = printJob(c, size, "binlist"), faces = c.filter(l => l?.kind === "boxface").length;
     expect(job.count, `${ctx} the hub's count is the labels in the ZPL`).toBe((job.zpl.match(/\^XA/g) || []).length);
     expect((job.zpl.match(/\^FDWEIGHT\^FS/g) || []).length, `${ctx} an ID label for every outside label`).toBe(tall ? faces : 0);
-    if (!tall) expect(job.zpl, `${ctx} no packing list table on a short roll`).not.toMatch(/ pcs - \d+\/\d+\^FS/);
+    if (!tall) expect(job.zpl, `${ctx} no packing list table on a short roll`).not.toMatch(/ · BOX /);
   }
   if (chunks.length > 1) seen.hubChunks++;
   if (!tall) seen.hubShortRoll++;

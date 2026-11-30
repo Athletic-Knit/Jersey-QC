@@ -844,3 +844,9 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
   - On an order sorted by size every dialog said "teams": Start packing, Box done, the help line, the start screen and its label button now say sizes ("Which sizes go in it?", "Print size labels").
   - The packing list of a box holding several sizes was one group named "L-S + L-M", and no number on it said its size: it now has a group a size, in rack order, the teams under each, and the header says "2 SIZES - BOX 3". A box of one size reads as before.
 - **Tests:** the mixed-size packing list (groups and header); one Start packing button when the Now strip has it. eslint clean; 1434 tests pass.
+
+## 2026-11-30 · Every packing label sideways on the 2 × 3 in roll (feature/sideways-labels)
+- **Asked for:** "change all the labels to sideways" (except the ones that need to be portrait), following the straight-or-sideways mock-ups. Not merged into development yet: the co-op asked not to.
+- **Changed** (tall rolls only, `isTallTicket`): the packing list (four columns; names at one size, cut with "…"; the heading again when a size runs into the next column; a black band a team in a box of several), the count label, the DAMAGED, NOT IN BOX and summary line lists (10 lines a label) and the summary's count label now print sideways, as the box label and the outside pair already did. The flag ticket and the sign-off ticket stay upright. The 2 × 1 in and sticker rolls are unchanged.
+- **Tests:** the packing-list tests and fixtures rewritten for the sideways table (checked in the page as read: every field inside the label, ^A0R, names inside their column at one size, headings never last in a column, bands on each page); the fuzz over random orders checks the sideways list; the count label and the 10-line lists on 2 × 3 and 2 × 4. eslint clean; 1434 tests pass.
+- **Not done:** not printed on the Zebra, not tried on the test server (5174).

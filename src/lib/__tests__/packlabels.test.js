@@ -6,8 +6,8 @@ import { describe, it, expect } from "vitest";
 import process from "node:process";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { labelSize, printJob, repageLists, listChunks, textUnits } from "../labels.js";
-import { packListLabel, packListZPL, boxFaceZPL, layoutBoxFace, signoffZPL, packListLayout, LIST_COPIES } from "../packlabels.js";
+import { labelSize, printJob, repageLists, listChunks } from "../labels.js";
+import { packListLabel, packListZPL, layoutPackList, boxFaceZPL, layoutBoxFace, signoffZPL, packListLayout, LIST_COPIES } from "../packlabels.js";
 import { buildBinMap, closeBin } from "../roster.js";
 import { packBoxes, boxFaceLabel, boxFaceJobs, boxListJobs, signoffLabel, signoffJobs, packFromRecord } from "../printjobs.js";
 import { WALK, walkBox, walkRoster } from "./walk-order.js";
@@ -19,9 +19,15 @@ const same = (name, zpl) => {
 };
 const roll = labelSize("2x3"), tall4 = labelSize("2x4");
 const pages = zpl => zpl.split("^XA").slice(1).map(p => "^XA" + p);
-const at = (zpl, text) => { const m = zpl.match(new RegExp(`\\^FO(\\d+),(\\d+)\\^A0N,\\d+,\\d+(?:\\^FR)?\\^FD${text}\\^FS`)); return m ? [Number(m[1]), Number(m[2])] : null; };
 
-describe("the packing list as a table (kind packlist)", () => {
+// The packing list prints SIDEWAYS on the tall rolls (the co-op, 30 Nov 2026): read along the roll, 609 x 406 on
+// 2 x 3 in. The fields are checked in the page as it is READ (layoutPackList records each one's box).
+describe("the packing list as a table (kind packlist), sideways", () => {
+  const lay = (l, size = roll) => layoutPackList(l, size);
+  const texts = pg => pg.boxes.filter(b => b.kind === "text");
+  const PITCH = Math.floor((609 - 24) / 4), COLW = PITCH - 4;   // four columns on 2 x 3 in
+  const colOf = x => 20 + Math.floor((x - 20) / PITCH) * PITCH;
+  const numbersOf = pg => texts(pg).filter(t => t.h === 32).map(t => t.text);
   it("builds one label object a box: a group a team, a section a size in rack order, rows by number, short sizes", () => {
     const l = packListLabel(WALK.u12.rows, { bin: "2", label: "U12 Bombers", orderNumber: "123456" });
     expect(l).toMatchObject({ kind: "packlist", bin: "2", team: "U12 Bombers", orderNumber: "123456", pcs: 9, copies: 4 });
@@ -29,96 +35,92 @@ describe("the packing list as a table (kind packlist)", () => {
     expect(l.groups[0].sizes.map(s => s.size)).toEqual(["A-S", "A-M", "A-L", "A-XL"]);
     expect(l.groups[0].sizes[2].rows.map(r => r.number)).toEqual(["11", "14", "23", "44"]);
   });
-  it("U11 Tigers (#19 flagged out): one page, a column a size, the header on top", () => {
+  it("U11 Tigers (#19 flagged out): one sideways page, the header on top, every field turned (^A0R) and inside the label", () => {
     const l = packListLabel(walkBox("u11"), { bin: "1", label: "U11 Tigers", orderNumber: "123456" });
-    const z = packListZPL(l, roll);
+    const { zpl: z, pages: pg } = lay(l);
     same("packlist-walk-u11.zpl", z);
     expect(pages(z)).toHaveLength(1);
-    expect(z).toContain("^FDU11 TIGERS - BOX 1 - 10 pcs - 1/1^FS");
-    expect(z).toContain("^FDOrder 123456^FS");
-    expect(at(z, "A-S")).toEqual([20, 104]); expect(at(z, "A-M")).toEqual([150, 104]); expect(at(z, "A-L")).toEqual([280, 104]);
-    expect(z).not.toMatch(/\^FD19\^FS/);   // the flagged garment is not in the box
-    expect(z).toContain("^FDVANDE…^FS");   // #100 VANDERHOOGENBAND-SMITH is cut, never run into the next column
+    expect(z).toContain("^PW406"); expect(z).toContain("^LL609");
+    expect(z.split("\n").filter(x => x.includes("^FD")).every(x => /\^A0R,/.test(x))).toBe(true);
+    const t = texts(pg[0]).map(b => b.text);
+    expect(t).toContain("U11 TIGERS · BOX 1"); expect(t).toContain("10 pcs  1/1"); expect(t).toContain("Order 123456");
+    expect(t.filter(x => /^A-[SML]$/.test(x))).toEqual(["A-S", "A-M", "A-M", "A-L"]);   // A-M runs on into the next column: its heading again
+    for (const b of pg[0].boxes) { expect(b.lx).toBeGreaterThanOrEqual(0); expect(b.ly).toBeGreaterThanOrEqual(0); expect(b.lx + b.w).toBeLessThanOrEqual(609); expect(b.ly + b.h).toBeLessThanOrEqual(406); }
+    expect(numbersOf(pg[0])).not.toContain("19");   // the flagged garment is not in the box
+    expect(numbersOf(pg[0]).sort()).toEqual(walkBox("u11").map(r => r.number).sort());
+    expect(t.find(x => x.startsWith("VAND"))).toMatch(/^VAND[A-Z]*…$/);   // #100 VANDERHOOGENBAND-SMITH is cut, never run into the next column
     expect(z).not.toContain("VANDERHOOGENBAND");
   });
-  it("U12 Bombers (#44 missing out): ONE page, A-XL under A-S in the first column", () => {
-    const l = packListLabel(walkBox("u12"), { bin: "2", label: "U12 Bombers", orderNumber: "123456" });
-    const z = packListZPL(l, roll);
+  it("U12 Bombers (#44 missing out): ONE page", () => {
+    const { zpl: z, pages: pg } = lay(packListLabel(walkBox("u12"), { bin: "2", label: "U12 Bombers", orderNumber: "123456" }));
     same("packlist-walk-u12.zpl", z);
     expect(pages(z)).toHaveLength(1);
-    expect(z).toContain("BOX 2 - 8 pcs - 1/1");
-    const s = at(z, "A-S"), xl = at(z, "A-XL");
-    expect(xl[0]).toBe(s[0]); expect(xl[1]).toBeGreaterThan(s[1] + 40);
-    expect(at(z, "A-M")[0]).toBe(150); expect(at(z, "A-L")[0]).toBe(280);
+    expect(texts(pg[0]).map(b => b.text)).toEqual(expect.arrayContaining(["U12 BOMBERS · BOX 2", "8 pcs  1/1"]));
+    expect(numbersOf(pg[0])).not.toContain("44");
   });
-  it("the name never reaches the next column: cut with an ellipsis to the room the number leaves", () => {
-    const z = packListZPL(packListLabel(walkBox("u11"), { bin: "1", label: "U11 Tigers", orderNumber: "1" }), roll);
-    const names = [...z.matchAll(/\^FO(\d+),\d+\^A0N,24,19\^FD([^^]+)\^FS/g)].map(m => [Number(m[1]), m[2]]);
+  it("names keep ONE size and never reach the next column: cut with an ellipsis to the room the number leaves", () => {
+    const { pages: pg } = lay(packListLabel(walkBox("u11"), { bin: "1", label: "U11 Tigers", orderNumber: "1" }));
+    const names = texts(pg[0]).filter(b => b.h === 22 && !b.rev);
     expect(names.length).toBe(10);
-    // each name ends inside its column (108 dots from the column's x), by the same estimate the layout uses
-    const colX = x => [20, 150, 280].filter(c => c <= x).at(-1);
-    for (const [x, n] of names) expect(x - colX(x) + Math.ceil(textUnits(n) * 19 * 0.85)).toBeLessThanOrEqual(108);
-    expect(z).toContain("^FDEVANO…^FS"); expect(z).toContain("^FDKOVALE…^FS");
+    expect(new Set(names.map(b => b.fw))).toEqual(new Set([20]));   // never squeezed or made smaller
+    for (const b of names) expect(b.lx + b.w).toBeLessThanOrEqual(colOf(b.lx) + COLW - 8);
+    expect(names.some(b => b.text.endsWith("…"))).toBe(true);
   });
-  it("a three-digit number has narrower letters, so the name behind it keeps about five letters", () => {
+  it("a three-digit number has narrower letters, so the name behind it keeps some letters", () => {
     const z = packListZPL(packListLabel([{ number: "100", name: "VANDERHOOGENBAND-SMITH", size: "A-L", team: "T" }, { number: "12", name: "VANDERHOOGENBAND", size: "A-L", team: "T" }], { bin: "1", label: "T" }), roll);
-    expect(z).toContain("^A0N,34,20^FD100^FS"); expect(z).toContain("^A0N,34,28^FD12^FS");
-    expect(z).toContain("^FDVANDE…^FS");
-    expect(packListZPL(packListLabel([{ number: "1000", name: "X", size: "A-L", team: "T" }], { bin: "1", label: "T" }), roll)).toContain("^A0N,34,15^FD1000^FS");
+    expect(z).toContain("^A0R,32,20^FD100^FS"); expect(z).toContain("^A0R,32,28^FD12^FS");
+    expect(z).toMatch(/\^FDVAND[A-Z]+…\^FS/);
+    expect(packListZPL(packListLabel([{ number: "1000", name: "X", size: "A-L", team: "T" }], { bin: "1", label: "T" }), roll)).toContain("^A0R,32,15^FD1000^FS");
   });
-  it("a long team name keeps the header on one line: squeezed, then the name cut, never the box, pieces or page", () => {
+  it("a long team name keeps the header on one line: the name cut, never the box; the pieces, page and order on the right", () => {
     const team = "U11 Greater Toronto Hockey League Select Tigers";
-    const z = packListZPL(packListLabel([{ number: "1", name: "A", size: "A-S", team }], { bin: "12.3", label: team, orderNumber: "264247" }), roll);
-    const m = z.match(/\^FO20,18\^A0N,24,(\d+)\^FD([^^]+)\^FS/);
-    expect(Number(m[1])).toBeGreaterThanOrEqual(13);
-    expect(m[2]).toMatch(/^U11 GREATER.*… - BOX 12\.3 - 1 pcs - 1\/1$/);
-    expect(Math.ceil(textUnits(m[2]) * Number(m[1]) * 0.85)).toBeLessThanOrEqual(366);
-    expect(z).toContain("^FO20,46^A0N,40,36^FDOrder 264247^FS");   // the order line under it, as always
+    const { pages: pg } = lay(packListLabel([{ number: "1", name: "A", size: "A-S", team }], { bin: "12", label: team, orderNumber: "264247" }));
+    const h = texts(pg[0]).find(b => b.ly === 12);
+    expect(h.text).toMatch(/^U11 GREATER.*… · BOX 12$/);
+    expect(h.lx + h.w).toBeLessThanOrEqual(609 - 20 - 170 - 10);
+    const right = texts(pg[0]).filter(b => b.lx >= 609 - 20 - 170);
+    expect(right.map(b => b.text)).toEqual(["1 pcs  1/1", "Order 264247"]);
+    for (const b of right) expect(b.lx + b.w).toBe(609 - 20);   // right-aligned
   });
-  it("overflow: more rows than a page holds go to the next page, headers again, the last page prints first", () => {
+  it("overflow: 40 rows of one size are 6 columns of 7, the heading again at the top of each, 2 pages, the last printed first", () => {
     const rows = Array.from({ length: 40 }, (_, i) => ({ number: String(i + 1), name: `NAME${i}`, size: "A-S", team: "U11 Tigers" }));
     const l = packListLabel(rows, { bin: "1", label: "U11 Tigers", orderNumber: "123456" });
     const z = packListZPL(l, roll), p = pages(z);
     same("packlist-overflow.zpl", z);
     expect(p).toHaveLength(2);
-    expect(p[0]).toContain("40 pcs - 2/2"); expect(p[1]).toContain("40 pcs - 1/2");
-    expect(p[1].match(/\^FDA-S\^FS/g)).toHaveLength(3);   // 11 + 11 + 11 on the first page
-    expect(p[0].match(/\^FDA-S\^FS/g)).toHaveLength(1);   // the last 7
+    expect(p[0]).toContain("40 pcs  2/2"); expect(p[1]).toContain("40 pcs  1/2");
+    expect(p[1].match(/\^FDA-S\^FS/g)).toHaveLength(4);
+    expect(p[0].match(/\^FDA-S\^FS/g)).toHaveLength(2);
+    expect(packListLayout(l, roll).columns.map(c => c.filter(x => x.r).length)).toEqual([7, 7, 7, 7, 7, 5]);
   });
-  it("a section that does not fit in a column's room moves on; 20 rows split over two columns", () => {
-    const rows = Array.from({ length: 20 }, (_, i) => ({ number: String(i + 1), name: "X", size: "A-S", team: "T" }));
-    const lay = packListLayout(packListLabel(rows, { bin: "1", label: "T" }), roll);
-    expect(lay.pages).toHaveLength(1);
-    expect(lay.pages[0].blocks[0].cols.map(c => c.reduce((n, s) => n + s.rows.length, 0))).toEqual([11, 9, 0]);
+  it("a heading is never the last thing in a column, and every column starts with a heading", () => {
+    const rows = [...walkBox("u11"), ...walkBox("u12"), ...Array.from({ length: 23 }, (_, i) => ({ number: String(i + 1), name: "X", size: ["A-S", "A-M", "A-L", "A-XL"][i % 4], team: "Zebras" }))];
+    const { columns } = packListLayout(packListLabel(rows, { bin: "1", label: "Shared" }), roll);
+    for (const c of columns) { expect(c.at(-1).r).toBeTruthy(); expect(c[0].r).toBeFalsy(); }
   });
-  it("the rows a column holds follow the roll: 11 on 2 x 3 in, 16 on 2 x 4 in", () => {
+  it("8 rows a column on 2 x 3 in and on 2 x 4 in (the label is 406 high both ways); 2 x 4 in has wider columns", () => {
     const rows = n => Array.from({ length: n }, (_, i) => ({ number: String(i + 1), name: "X", size: "A-M", team: "T" }));
-    const colRows = (n, size) => packListLayout(packListLabel(rows(n), { bin: "1", label: "T" }), size).pages[0].blocks[0].cols.map(c => c.reduce((k, s) => k + s.rows.length, 0));
-    expect(colRows(11, roll)).toEqual([11, 0, 0]); expect(colRows(12, roll)).toEqual([11, 1, 0]);
-    expect(colRows(16, tall4)).toEqual([16, 0, 0]); expect(colRows(17, tall4)).toEqual([16, 1, 0]);
+    const a = packListLayout(packListLabel(rows(7), { bin: "1", label: "T" }), roll), b = packListLayout(packListLabel(rows(8), { bin: "1", label: "T" }), roll);
+    expect(a.perCol).toBe(8); expect(a.columns).toHaveLength(1); expect(b.columns).toHaveLength(2);
+    const c = packListLayout(packListLabel(rows(8), { bin: "1", label: "T" }), tall4);
+    expect(c.perCol).toBe(8); expect(c.pitch).toBeGreaterThan(a.pitch);
   });
-  it("two teams: a black band a team ('U11 TIGERS - 8 pcs' in white), '2 TEAMS' in the header, a band that does not fit starts a page", () => {
+  it("two teams: a black band a team ('U11 TIGERS · 8 pcs' in white), '2 TEAMS' in the header; a team longer than a page has its band on each page", () => {
     const rows = [...walkBox("u11").filter(x => x.size !== "A-L"), ...walkBox("u12").filter(x => x.size === "A-M" || x.size === "A-L")];   // the multi-team sample of the paper trial: 7 + 9 garments
     const l = packListLabel(rows, { bin: "1", label: "Shared", orderNumber: "123456" });
     expect(l.groups.map(g => g.team)).toEqual(["U11 Tigers", "U12 Bombers"]);
-    const z = packListZPL(l, roll);
+    const { zpl: z, pages: pg } = lay(l);
     same("packlist-two-teams.zpl", z);
-    expect(z).toContain("2 TEAMS - BOX 1 - 14 pcs");
-    expect(z).toMatch(/\^FDU11 TIGERS - 8 pcs\^FS/); expect(z).toMatch(/\^FDU12 BOMBERS - 6 pcs\^FS/);
+    expect(z).toContain("2 TEAMS · BOX 1");
+    expect(texts(pg[0]).filter(b => b.rev).map(b => b.text)).toEqual(["U11 TIGERS · 8 pcs", "U12 BOMBERS · 6 pcs"]);
     expect(z.match(/\^FR/g).length).toBe(2);
-    expect(z).toContain("^GB366,30,30^FS");
-    // a team too long for the room under the first goes to a second page, with its own band
-    const long = Array.from({ length: 30 }, (_, i) => ({ number: String(i + 1), name: "X", size: "A-M", team: "Zebras" }));
-    const two = packListLabel([...walkBox("u11"), ...long], { bin: "1", label: "Shared", orderNumber: "1" });
-    const lay = packListLayout(two, roll);
-    expect(lay.pages.length).toBeGreaterThanOrEqual(2);
-    expect(lay.pages.every(p => p.blocks.every(b => b.band))).toBe(true);
-    // a team longer than a page still prints whole: its own pages, split by the section rule, its band on each
+    for (const b of texts(pg[0]).filter(b => b.rev)) expect(pg[0].boxes.some(f => f.kind === "fill" && f.lx <= b.lx && f.ly <= b.ly && f.lx + f.w >= b.lx + b.w && f.ly + f.h >= b.ly + b.h)).toBe(true);
     const huge = Array.from({ length: 80 }, (_, i) => ({ number: String(i + 1), name: "X", size: i % 2 ? "A-M" : "A-L", team: "Zebras" }));
     const big = packListLayout(packListLabel([...walkBox("u11"), ...huge], { bin: "1", label: "Shared", orderNumber: "1" }), roll);
-    const placed = t => big.pages.flatMap(p => p.blocks.filter(b => b.team === t)).flatMap(b => b.cols.flat()).reduce((n, s) => n + s.rows.length, 0);
+    const placed = t => { let team = null, n = 0; big.columns.flat().forEach(x => { if (x.band !== undefined) team = x.band; else if (x.r && team === t) n++; }); return n; };
     expect(placed("Zebras")).toBe(80); expect(placed("U11 Tigers")).toBe(10);
     expect(big.pages.length).toBeGreaterThanOrEqual(3);
+    for (const p of big.pages) expect(p[0][0].band).toBeDefined();
   });
   it("the same rows always lay out the same way", () => {
     const rows = [...walkBox("u11"), ...walkBox("u12")];
@@ -372,7 +374,7 @@ describe("the packing list of a box of several sizes", () => {
     const rows = [{ number: "4", size: "Ladies-M", team: "U14 GIRLS" }, { number: "2", size: "Ladies-S", team: "U12 GIRLS" }, { number: "7", size: "Ladies-S", team: "U14 GIRLS" }];
     const l = packListLabel(rows, { bin: "3", label: "L-S + L-M", orderNumber: "266145", by: "size" });
     expect(l.team).toBe("L-S + L-M");
-    expect(packListZPL(l, labelSize("2x3"))).toContain("2 SIZES - BOX 3");
+    expect(packListZPL(l, labelSize("2x3"))).toContain("2 SIZES · BOX 3");
     expect(l.groups.map(g => [g.team, g.pcs, g.sizes.map(s => s.size)])).toEqual([["L-S", 2, ["U12 GIRLS", "U14 GIRLS"]], ["L-M", 1, ["U14 GIRLS"]]]);
     const one = packListLabel(rows.filter(r => r.size === "Ladies-S"), { bin: "1", label: "L-S", by: "size" });
     expect(one.groups.map(g => g.team)).toEqual(["L-S"]);

@@ -29,7 +29,7 @@
 // is exactly as before.
 import { binEntries, binFieldOf, binFor, boxParts, bySize, shortSize, twoPartBox } from "./roster.js";
 import { GARMENTS, MAX_SPOTS, SIDES, garment as garmentShape, sideLabel } from "./garments.js";
-import { packListZPL, packListRows, boxFaceZPL, signoffZPL } from "./packlabels.js";
+import { packListZPL, packListRows, boxFaceZPL, signoffZPL, landscapePage, fitLine } from "./packlabels.js";
 
 // "1x0.5" (inches, width x height) → dots at the printer's resolution.
 // `top` is where printing starts: the ZD411 begins its label about 2 mm
@@ -586,6 +586,7 @@ export function binListLabels(rows, { bin, label = "", orderNumber = "", by = "t
 // bottom-left corner, for the packer (see below); the box also has its
 // BOX 5.1 label inside.
 function binCountZPL(l, size, band = bandOf(size), { open = false } = {}) {
+  if (!open && isTallTicket(size)) return binCountSideways(l, size);
   const { w: full, h: label, top = 0, dpi = 203 } = size;
   const h = band;                                          // a band at the top of a tall roll
   const side  = full >= 300 ? Math.round(dpi * 2 / 25.4) : 0;
@@ -611,6 +612,60 @@ function binCountZPL(l, size, band = bandOf(size), { open = false } = {}) {
   if (open) return out;   // the list's first rows go under it (binListZPL)
   out.push("^PQ1", "^XZ");
   return out.join("\n");
+}
+
+// ── Sideways on the tall rolls ───────────────────────────────────────────────
+// On the 2 x 3 in roll (any tall roll) the count label, the lists (DAMAGED, NOT IN BOX, the order summary's
+// FAILED, UNSCANNED, MISSING, PASSED) and the summary's count label print SIDEWAYS, read along the roll, 3 in
+// wide and 2 in high, as the box label, the packing list and the outside labels do (the co-op, 30 Nov 2026,
+// from the straight-or-sideways mock-ups). The flag ticket stays upright (its garment drawing is), and so does
+// the sign-off ticket (the mock-ups left it straight). Laid out on packlabels.js's landscape page, which
+// measures every field as the printer prints it and records its box.
+//
+// The count label, the customer's: the team (the order, when it is not sorted) as big as it fits, the pieces,
+// how many of each size, then under a rule the order number and the box.
+function binCountSideways(l, size) {
+  const { w: S, h: LW } = size, full = LW - 40, RW = 150, P = landscapePage(LW, S);
+  const order = l.orderNumber ? `Order ${l.orderNumber}` : "";
+  const named = l.by !== "all" && !!l.label && !/^whole order$/i.test(l.label);
+  const pcs = l.of > 0 ? `${l.count}/${l.of} pcs` : `${l.count} ${l.count === 1 ? "pc" : "pcs"}`;
+  P.fit(named ? l.label : order || "Order", 20, 18, full, 150, { align: "C", minH: 40 });
+  P.fit(pcs, 20, 180, full, 90, { align: "C", minH: 30 });
+  if (l.mix) P.fit(l.mix, 20, 280, full, 40, { align: "C", minH: 18 });
+  P.rule(20, 336, full, 2);
+  if (named && order) P.fit(order, 20, 348, full - RW - 10, 44, { minH: 20 });
+  if (l.bin) P.fit(`Box ${l.bin}`, LW - 20 - RW, 352, RW, 36, { align: "R", minH: 18 });
+  return P.zpl(1);
+}
+// A list: the title and the order in a header, the count and the page on the right, then a line a garment
+// across the label, ten to a label (SIDE_LIST_ROWS; repageLists gathers the station's pages of seven into them).
+function listSideways(l, size) {
+  const { w: S, h: LW } = size, full = LW - 40, RW = 150, P = landscapePage(LW, S);
+  const unit = l.unit === "box" ? (l.count === 1 ? "box" : "boxes") : (l.count === 1 ? "pc" : "pcs");
+  fitLine(P, l.head || "DAMAGED", l.orderNumber ? `  Order ${l.orderNumber}` : "", 20, 16, full - RW - 10, 38, 22);
+  P.fit(`${l.count} ${unit}${l.pages > 1 ? `  ${l.page}/${l.pages}` : ""}`, LW - 20 - RW, 20, RW, 30, { align: "R", minH: 16 });
+  P.rule(20, 60, full, 2);
+  (l.items || []).slice(0, SIDE_LIST_ROWS).forEach((it, i) => P.fit(it.text ?? `${it.who}: ${it.reason}`, 20, 70 + i * 33, full, 28, { minH: 20 }));
+  return P.zpl(1);
+}
+// The order summary's count label: the order big, SUMMARY and how many garments, then the counts side by side
+// (passed, failed, unscanned, missing), the station and the day at the bottom.
+function summaryCountSideways(l, size) {
+  const { w: S, h: LW } = size, full = LW - 40, c = l.counts || {}, P = landscapePage(LW, S);
+  P.fit(l.orderNumber ? `Order ${l.orderNumber}` : "Order", 20, 20, full, 80, { align: "C", minH: 30 });
+  P.fit(`SUMMARY  ${c.total ?? 0} ${c.total === 1 ? "garment" : "garments"}${c.extra ? `  +${c.extra} extra` : ""}`, 20, 120, full, 46, { align: "C", minH: 20 });
+  P.rule(20, 186, full, 2);
+  // A station page loaded before 25 Nov 2026 sends only `missing` (unscanned and marked together), under its old word.
+  const cells = [[c.passed ?? 0, "passed"], [c.failed ?? 0, "failed"], ...(c.notScanned === undefined ? [[c.missing ?? 0, "missing"]] : [[c.notScanned, "unscanned"], [c.marked ?? 0, "missing"]])];
+  const pitch = Math.floor((full + 8) / cells.length), cw = pitch - 8;
+  cells.forEach(([n, word], i) => {
+    const x = 20 + i * pitch;
+    P.fit(String(n), x, 200, cw, 90, { align: "C", minH: 30 });
+    P.fit(word, x, 296, cw, 30, { align: "C", minH: 16 });
+  });
+  const foot = [l.station, l.date].filter(Boolean).join("   ");
+  if (foot) P.fit(foot, 20, 352, full, 34, { align: "C", minH: 16 });
+  return P.zpl(1);
 }
 
 // ── What is in the DAMAGED box ───────────────────────────────────────────────
@@ -654,6 +709,7 @@ export function listLabels(lines, { title = "LIST", orderNumber = "" } = {}) {
 // the printer reads it first, then FAILED, UNSCANNED, MISSING and (on request) PASSED.
 // `l`: { summary: true, orderNumber, station, date, counts: { total, passed, failed, notScanned, marked } }.
 function summaryCountZPL(l, size) {
+  if (isTallTicket(size)) return summaryCountSideways(l, size);
   const { w: full, h, top = 0, dpi = 203 } = size;
   const side  = full >= 300 ? Math.round(dpi * 2 / 25.4) : 0;
   const w     = full - 2 * side;
@@ -678,6 +734,7 @@ function summaryCountZPL(l, size) {
 }
 
 function damagedListZPL(l, size) {
+  if (isTallTicket(size)) return listSideways(l, size);
   const { w, h, top = 0 } = size;
   const k    = pagesPerLabel(size), hb = k === 1 ? h : (size.dpi || 203);   // on a tall roll the lines keep their 2 x 1 in height
   const a    = hb - top;
@@ -770,8 +827,9 @@ function listRows(items, size, from, k, cols = 2) {
 export const pagesPerLabel = size => Math.max(1, Math.floor((Number(size?.h) || 0) / dpiOf(size)));
 // The rows of one inch of a list: 7 lines of a DAMAGED list, 14 of a box list,
 // 21 of a box list in three columns (`cols: 3`, no row has a name).
+export const SIDE_LIST_ROWS = 10;
 const rowsPerInch = (damaged = false, cols = 2) => (damaged ? DAMAGED_PER_LABEL : listCols(cols) === 3 ? BIN_LIST_PER_LABEL_NUMBERS : BIN_LIST_PER_LABEL);
-export const rowsPerLabel = (size, damaged = false, cols = 2) => rowsPerInch(damaged, cols) * pagesPerLabel(size);
+export const rowsPerLabel = (size, damaged = false, cols = 2) => (damaged && isTallTicket(size) ? SIDE_LIST_ROWS : rowsPerInch(damaged, cols) * pagesPerLabel(size));
 export function repageLists(labels, size) {
   const list = Array.isArray(labels) ? labels : [];
   if (pagesPerLabel(size) === 1) return list;
