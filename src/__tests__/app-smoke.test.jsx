@@ -457,7 +457,7 @@ describe("the STOP sign question", () => {
     await resumeOrder({ stopSign: true });
     await scan({ ...read("12", "SMITH"), stop_sign: "no" });
     await screen.findByText(/Confirm · \d+ to check/);
-    fireEvent.click(screen.getAllByRole("button").find(b => /STOP sign$/.test(b.textContent.trim())));
+    fireEvent.click(screen.getAllByRole("button").find(b => /^[☐☑] STOP sign$/.test(b.textContent.trim())));
     fireEvent.click(await screen.findByText("🚩 No — Missing STOP sign"));
     await screen.findByText("FLAGGED");
     expect(screen.queryByText("Where is the damage?")).toBeNull();
@@ -472,7 +472,7 @@ describe("the STOP sign question", () => {
     await resumeOrder({ stopSign: true });
     await scan({ ...read("12", "SMITH"), stop_sign: "yes" });
     await screen.findByText(/Confirm/);
-    expect(screen.getAllByRole("button").find(b => /STOP sign$/.test(b.textContent.trim())).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getAllByRole("button").find(b => /^[☐☑] STOP sign$/.test(b.textContent.trim())).getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByTestId("stop-ask")).toBeNull();
   });
 });

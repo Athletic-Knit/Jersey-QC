@@ -23,7 +23,7 @@ const draw = ({ stopSign, detected, inspect = quick, typed = false }) => {
   }));
   return { ...r, confirm, stopMissing };
 };
-const stopTick = () => screen.queryAllByRole("button").find(b => /STOP sign$/.test(b.textContent.trim())) || null;
+const stopTick = () => screen.queryAllByRole("button", { hidden: true }).find(b => /^[☐☑] STOP sign$/.test(b.textContent.trim())) || null;
 const line = () => screen.queryByTestId("stop-sign")?.textContent || null;
 const bgOf = container => container.innerHTML.includes("var(--k-bg-stop)") ? "yellow" : container.innerHTML.includes("var(--k-bg-green)") ? "green" : "?";
 
@@ -48,7 +48,6 @@ describe("the STOP sign tick on the green", () => {
     fireEvent.click(stopTick());
     expect(stopTick().getAttribute("aria-pressed")).toBe("false");   // not ticked by the tap
     expect(screen.getByTestId("stop-ask").textContent).toMatch(/^🛑 Is there a STOP sign\?/);
-    expect(screen.queryByText(/Confirm · 1 to check/)).toBe(null);   // the question's buttons stand in for Confirm
     fireEvent.click(screen.getByText("✓ Yes, it is there"));
     expect(screen.queryByTestId("stop-ask")).toBe(null);
     expect(stopTick().getAttribute("aria-pressed")).toBe("true");
@@ -66,19 +65,15 @@ describe("the STOP sign tick on the green", () => {
     fireEvent.click(screen.getByText("🚩 No — Missing STOP sign"));
     expect(stopMissing).toHaveBeenCalledTimes(1);
   });
-  it("not seen: the pedal (Select) on Confirm asks the question, but never answers it: only Back", () => {
-    const { stopMissing } = draw({ stopSign: true, detected: { number: "31", stop_sign: "no" } });
+  it("not seen: the pedal on Confirm asks the question; while it is up no key does anything", () => {
+    const { confirm, stopMissing } = draw({ stopSign: true, detected: { number: "31", stop_sign: "no" } });
     fireEvent.keyDown(window, { code: "Enter" });
     expect(screen.getByTestId("stop-ask")).toBeTruthy();
-    fireEvent.keyDown(window, { code: "Enter" });   // the highlight is on Back: the question closes, nothing ticked or flagged
-    expect(screen.queryByTestId("stop-ask")).toBe(null);
+    for (const code of ["Enter", "Enter", "ArrowUp", "ArrowDown", "Escape", "KeyA", "Enter"]) fireEvent.keyDown(window, { code });
+    expect(screen.getByTestId("stop-ask")).toBeTruthy();   // still up: only a click answers it
     expect(stopTick().getAttribute("aria-pressed")).toBe("false");
     expect(stopMissing).not.toHaveBeenCalled();
-    fireEvent.keyDown(window, { code: "Enter" });   // asks again
-    fireEvent.keyDown(window, { code: "ArrowUp" }); fireEvent.keyDown(window, { code: "ArrowUp" });   // the arrows never land on Yes or No
-    fireEvent.keyDown(window, { code: "Enter" });
-    expect(stopTick().getAttribute("aria-pressed")).toBe("false");
-    expect(stopMissing).not.toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
   });
   it("collar not in view: not ticked, dark yellow", () => {
     const { container } = draw({ stopSign: true, detected: { number: "31", stop_sign: "" } });

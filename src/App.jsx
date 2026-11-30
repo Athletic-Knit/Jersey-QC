@@ -2081,11 +2081,13 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
   const [stopAsk, setStopAsk] = useState(false);
   const toggleTick = useCallback(id => {
     if (id === STOP_CHECK.id && stopAuto) { setStopOff(v => !v); return; }
-    if (id === STOP_CHECK.id && stopMissing && !ticked.has(id)) { setStopAsk(true); setSelectedIdx(null); return; }
+    if (id === STOP_CHECK.id && stopMissing && !ticked.has(id)) { setStopAsk(true); return; }
     setTicked(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   }, [stopAuto, stopMissing, ticked]);
-  const stopYes = useCallback(() => { setTicked(prev => new Set(prev).add(STOP_CHECK.id)); setStopAsk(false); setSelectedIdx(null); }, []);
-  const stopBack = useCallback(() => { setStopAsk(false); setSelectedIdx(null); }, []);
+  // The question is a box over the whole screen with its three buttons (the co-op, 30 Nov 2026), each
+  // a click or a tap only: while it is up no key or pedal does anything (onKey below).
+  const stopYes = () => { setTicked(prev => new Set(prev).add(STOP_CHECK.id)); setStopAsk(false); };
+  const stopBack = () => setStopAsk(false);
   const tickNext = useCallback(() => { if (toTick[0]) toggleTick(toTick[0].id); }, [toTick, toggleTick]);
   const isList  = mode === "pick" || mode === "close";
   const isSizePick = mode === "offSize" || mode === "listFlag";   // Flag on the list: what is wrong, then (duplicate, not on the roster) what size is it?
@@ -2188,7 +2190,6 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
     const retry    = { id: "retry",    label: "↻ Retry scan",    run: actions.retry };
     const notRight = { id: "notright", label: "🚩 Flag",          run: sorter ? actions.listFlag : actions.reasons };   // a sorter flags No size tag, Duplicate, Not on the roster only
     const byHand   = { id: "manual",   label: "⌨ Enter by hand", run: actions.manual };
-    if (mode === "confirm" && stopAsk) return [{ id: "stopyes", label: "✓ Yes, it is there", primary: true, mouseOnly: true, run: stopYes }, { id: "stopno", label: "🚩 No — Missing STOP sign", mouseOnly: true, run: actions.stopMissing }, { id: "stopback", label: "← Back", run: stopBack }];   // Yes and No are a click or a tap only (the co-op, 30 Nov 2026): the pedal reaches Back alone
     if (mode === "confirm")    return [{ id: allTicked ? "confirm" : "tick", label: allTicked ? "✓ Confirm" : `✓ Confirm · ${toTick.length} to check`, primary: true, locked: !allTicked, run: allTicked ? actions.confirm : tickNext }, ...(state.typed ? [{ id: "back", label: "← Back", run: actions.editTyped }] : state.fromList ? [{ id: "back", label: "← Back to the list", run: actions.backToList }] : [{ ...retry, mouseOnly: true }]), notRight];   // typed by hand: Back to the form, as typed   // Retry on a green is a mouse click only (see showNudge)
     if (isList) {
       const t = state.typed;
@@ -2252,7 +2253,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
     }
     if (mode === "reasonText") return [];   // typing, not navigating
     return [];
-  }, [stopAsk, stopYes, stopBack, state.spots, allTicked, toTick.length, tickNext, mode, isList, candidates, actions, state.typed, state.sizes, state.goalie, state.sizeBack, reasons, damagePhotos.length, canPhoto, state.photoFirst, takePhoto, frameAgain, canFrame, framing, shooting, sorter, state.match, state.fromList, fixIn]);
+  }, [state.spots, allTicked, toTick.length, tickNext, mode, isList, candidates, actions, state.typed, state.sizes, state.goalie, state.sizeBack, reasons, damagePhotos.length, canPhoto, state.photoFirst, takePhoto, frameAgain, canFrame, framing, shooting, sorter, state.match, state.fromList, fixIn]);
 
   const selectedIdx = picked ?? Math.max(0, options.findIndex(o => !o.disabled && !o.mouseOnly));
   const lastKeyRef = useRef(0);
@@ -2274,6 +2275,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
     };
     const onKey = (e) => {
       if (e.repeat) return;                       // a held key or pedal is one press, not many
+      if (stopAsk) { e.preventDefault(); return; }   // "Is there a STOP sign?": Yes, No and Back are a click or a tap only
       if (paused) return;   // a dialog is open over this result: the pedal must not pick, tick or confirm behind it (code review of 23 Nov 2026, H1)
       if (mode === "done") return;
       if (mode === "manual" || mode === "reasonText") { if (e.code === "Escape") { e.preventDefault(); actions.back(); } return; }   // typing, not navigating
@@ -2294,7 +2296,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [options, selectedIdx, mode, confirmKey, cancelKey, upKey, retryKey, byHandKey, actions, showNudge, fire, paused]);
+  }, [options, selectedIdx, mode, confirmKey, cancelKey, upKey, retryKey, byHandKey, actions, showNudge, fire, paused, stopAsk]);
 
   // Where is the damage: the first spot puts the highlight on Done (the first
   // option), and taking the last one off puts it back on Skip (the second).
@@ -2342,6 +2344,19 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
       {nudge && (
         <div style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)", zIndex: 5, padding: "18px 36px", borderRadius: 18, background: "var(--k-page)", color: "var(--k-amber-ink-2)", border: "4px solid var(--k-amber)", fontWeight: 900, fontSize: "clamp(24px, 3.4vw, 40px)", boxShadow: "0 12px 40px rgba(0,0,0,0.6)", maxWidth: "90%", textAlign: "center", boxSizing: "border-box", pointerEvents: "none" }}>
           ↻ {nudge}
+        </div>
+      )}
+      {stopAsk && (
+        <div data-testid="stop-ask" role="dialog" aria-modal="true" aria-label="Is there a STOP sign?" style={{ position: "absolute", inset: 0, zIndex: 6, background: "var(--k-scrim)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+          <div style={{ background: "var(--k-page)", border: "6px solid var(--k-red)", borderRadius: 22, padding: "28px 34px", maxWidth: 820, width: "100%", boxSizing: "border-box", textAlign: "center", boxShadow: "0 16px 50px rgba(0,0,0,0.45)" }}>
+            <div style={{ fontWeight: 900, fontSize: "clamp(30px, 4.2vw, 48px)", color: "var(--k-strong)" }}>🛑 Is there a STOP sign?</div>
+            <div style={{ marginTop: 6, fontWeight: 600, fontSize: "clamp(17px, 1.9vw, 22px)", color: "var(--k-ink-2)" }}>#{match?.number}{match?.name ? ` · ${match.name}` : ""} — No flags the garment: Missing STOP sign.</div>
+            <div style={{ marginTop: 22, display: "flex", gap: 14, justifyContent: "center", flexWrap: "wrap" }}>
+              <button type="button" onClick={stopYes} style={{ padding: "18px 34px", borderRadius: 14, border: "3px solid var(--k-green)", background: "var(--k-green)", color: "var(--k-page)", fontWeight: 900, fontSize: "clamp(22px, 2.6vw, 30px)", cursor: "pointer", fontFamily: "inherit" }}>✓ Yes, it is there</button>
+              <button type="button" onClick={actions.stopMissing} style={{ padding: "18px 34px", borderRadius: 14, border: "3px solid var(--k-red)", background: "var(--k-red)", color: "var(--k-on-red)", fontWeight: 900, fontSize: "clamp(22px, 2.6vw, 30px)", cursor: "pointer", fontFamily: "inherit" }}>🚩 No — Missing STOP sign</button>
+              <button type="button" onClick={stopBack} style={{ padding: "18px 30px", borderRadius: 14, border: "3px solid var(--k-rule-3)", background: "transparent", color: "var(--k-strong)", fontWeight: 800, fontSize: "clamp(20px, 2.3vw, 26px)", cursor: "pointer", fontFamily: "inherit" }}>← Back</button>
+            </div>
+          </div>
         </div>
       )}
       {isGreen && match && (
@@ -2397,13 +2412,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
                   ⚠ Camera could not see the whole number — check it is #{match.number}
                 </div>
               )}
-              {stopAsk && (
-                <div data-testid="stop-ask" role="dialog" aria-label="Is there a STOP sign?" style={{ marginTop: 12, padding: "14px 30px", borderRadius: 16, background: "var(--k-page)", border: "5px solid var(--k-red)", color: "var(--k-strong)", fontWeight: 900, fontSize: "clamp(26px, 3.4vw, 40px)", textAlign: "center", maxWidth: "94%" }}>
-                  🛑 Is there a STOP sign?
-                  <div style={{ marginTop: 6, fontWeight: 600, fontSize: "clamp(16px, 1.8vw, 21px)", color: "var(--k-ink-2)" }}>No flags the garment: Missing STOP sign.</div>
-                </div>
-              )}
-              {stopMissing && !stopAsk && (
+              {stopMissing && (
                 <div data-testid="stop-sign" style={{ marginTop: 12, padding: "10px 26px", borderRadius: 14, background: "var(--k-page)", border: "4px solid var(--k-amber-ink)", color: "var(--k-amber-ink-3)", fontWeight: 900, fontSize: "clamp(22px, 3vw, 32px)", textAlign: "center", maxWidth: "94%" }}>
                   🛑 No STOP sign seen{/* one line whatever the reason (the co-op and the manager, 30 Nov 2026: the collar wording confused them) */}
                 </div>
