@@ -161,7 +161,7 @@ describe("the station screen", () => {
     expect(lists.find(l => l.kind === "boxface")).toMatchObject({ bin: "1", weight: 38.4 });
     expect(prints("binticket")).toHaveLength(0);                                            // no next box is opened, no label for one
     expect(hubCalls.find(c => c.url.includes("/api/hub/boxweights"))?.body).toMatchObject({ size: "large", weight: 38.4, bin: "1", order: "999100" });
-    expect(hubCalls.find(c => c.url.includes("/api/hub/boxes") && c.method === "POST")?.body).toMatchObject({ box: "large", shown: false });
+    expect(hubCalls.some(c => c.url.includes("/api/hub/boxes") && c.method === "POST")).toBe(false);   // the size was chosen before the box was filled: nothing taught (review, 30 Nov 2026)
     // Navy has no box again; Red still waits
     expect(screen.getByText(/On the table, no box yet/)).toBeTruthy();
   });

@@ -654,13 +654,17 @@ export function closeBin(roster, binMap, closed = [], bin, now = Date.now(), { n
 // about to be sealed incomplete, which is what the operator and the packer
 // must be told. → [{ bin, label, toScan, flagged, missing, short: rows, waiting: rows }]
 // for the boxes that lack anything, in box order.
+// A team or size with no open box (Start packing, 30 Nov 2026) is listed too, as `bin: null` with its `key`
+// (review, 30 Nov 2026: before, every team had an open box and Finish's warning covered it).
 export function shortages(roster, binMap, closed = []) {
   if (!binMap) return [];
-  return binEntries(roster, binMap).map(({ bin, label }) => {
-    const out = roster.filter(r => !inBin(r) && binOfRow(binMap, closed, r) === bin);
+  const one = (bin, label, out, key) => {
     const waiting = out.filter(r => !r.scanned), short = out.filter(r => r.scanned);
-    return { bin, label, toScan: waiting.length, flagged: short.filter(r => r.scanned === "flag").length, missing: short.filter(r => r.scanned !== "flag").length, short, waiting };
-  }).filter(s => s.toScan + s.short.length > 0);
+    return { bin, label, ...(key !== undefined ? { key } : {}), toScan: waiting.length, flagged: short.filter(r => r.scanned === "flag").length, missing: short.filter(r => r.scanned !== "flag").length, short, waiting };
+  };
+  const boxed = binEntries(roster, binMap).map(({ bin, label }) => one(bin, label, roster.filter(r => !inBin(r) && binOfRow(binMap, closed, r) === bin)));
+  const loose = groupEntries(roster, binMap).filter(g => g.bin === null).map(g => one(null, g.label, roster.filter(r => !inBin(r) && keyOfRow(binMap, r) === g.key), g.key));
+  return [...boxed, ...loose].filter(s => s.toScan + s.short.length > 0);
 }
 // "#5, #12, #40 and 2 more": the jerseys of a shortage, for a screen line. A
 // jersey with no number goes by its name; a blank one by its size.

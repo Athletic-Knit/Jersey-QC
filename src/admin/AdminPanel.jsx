@@ -849,7 +849,9 @@ function BoxWeights() {
   // Every weighed box as a CSV file (opens in Excel), for the owner's own analysis.
   const download = () => {
     const cols = ["date", "station", "order", "box", "box size", "weight lb", ...FEATURES.map(KIND_LABEL)];
-    const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    // A value starting = + - @ is read by Excel as a formula, even in quotes: a ' in front keeps it text (review,
+    // 30 Nov 2026: station, order and box come from any station's POST). Numbers stay numbers.
+    const q = v => { let s = String(v ?? ""); if (typeof v !== "number" && /^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
     const lines = [cols.map(q).join(","), ...rows.map(r => [new Date(r.at).toISOString().slice(0, 16).replace("T", " "), r.station, r.order, r.bin, r.size, r.weight, ...FEATURES.map(k => r.counts?.[k] || 0)].map(q).join(","))];
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" }));

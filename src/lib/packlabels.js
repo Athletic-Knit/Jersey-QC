@@ -295,8 +295,10 @@ function idLabel(l, LW) {
   P.place("WEIGHT", fr.lx + 12, fr.ly + 8, 20, 18);
   // The weight typed at Box done (the owner, 30 Nov 2026), in the square under the word; none: left blank to write in.
   if (Number.isFinite(l.weight) && l.weight > 0) {
-    const txt = `${weightText(l.weight)} lb`, fh = Math.max(20, Math.min(62, fr.h - 40));
-    P.place(txt, fr.lx + 12, fr.ly + 32, fh, Math.round(fh * 0.8), { maxW: fr.w - 24, floor: 14 });
+    // Under the word (it ends at +28), clear of the frame's 3-dot border at the bottom: 62 high in the tall frame (110),
+    // 14 in the bottom-row one (52) (review, 30 Nov 2026: 20 high there ran onto the border).
+    const txt = `${weightText(l.weight)} lb`, fh = Math.max(12, Math.min(62, fr.h - 38));
+    P.place(txt, fr.lx + 12, fr.ly + 30, fh, Math.round(fh * 0.8), { maxW: fr.w - 24, floor: 10 });
   }
   return P;
 }

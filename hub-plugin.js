@@ -236,7 +236,14 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
   const json = (res, code, body) => { res.statusCode = code; res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(body)); };
   // The body is read once and kept on the request (`__jqcBody`), so a request read here can
   // be handed to the newest hub whole (M20).
-  const readBody = req => (req.__jqcBody !== undefined ? Promise.resolve(req.__jqcBody) : readBodyRaw(req));
+  // The admin panel's own calls (admin-plugin.js hubCall) hand the body over as a Buffer of JSON: parsed here, or
+  // a body it sends (the learnt-weights switch, 30 Nov 2026) came through as a Buffer and `on` was never true.
+  const readBody = req => {
+    if (req.__jqcBody === undefined) return readBodyRaw(req);
+    const b = req.__jqcBody;
+    if (Buffer.isBuffer(b) || typeof b === "string") { try { const s = String(b); return Promise.resolve(s ? JSON.parse(s) : {}); } catch (e) { return Promise.reject(e); } }
+    return Promise.resolve(b);
+  };
   const readBodyRaw = req => new Promise((resolve, reject) => {
     const chunks = []; let size = 0;   // joined before decoding: an accented letter split across two chunks stays whole
     req.on("data", c => { const b = Buffer.isBuffer(c) ? c : Buffer.from(String(c)); chunks.push(b); size += b.length; if (size > 20e6) reject(new Error("body too large")); });
@@ -785,7 +792,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
             const same = mine.find(x => x.bin === String(b.bin ?? ""));
             if (same?.takenBy) { taken.push({ bin: same.bin, order: same.takenBy.order, station: same.takenBy.station }); return null; }
             const bid = same?.id || now_().toString(36) + i.toString(36) + Math.random().toString(36).slice(2, 5);
-            pool[bid] = { run, id: bid, orders: [...new Set((b.orders || []).map(String).filter(Boolean))].slice(0, 20), by: String(b.by ?? "team"), key: String(b.key ?? ""), label: String(b.label ?? ""), bin: String(b.bin ?? ""),
+            pool[bid] = { run, id: bid, orders: [...new Set((b.orders || []).map(String).filter(Boolean))].slice(0, 20), by: String(b.by ?? "team"), key: String(b.key ?? ""), keys: (Array.isArray(b.keys) ? b.keys : []).slice(0, 50).map(String), size: ["small", "medium", "large"].includes(b.size) ? b.size : "", label: String(b.label ?? ""), bin: String(b.bin ?? ""),
               items: (Array.isArray(b.items) ? b.items : []).slice(0, 500).map(x => ({ order: String(x?.order ?? ""), number: String(x?.number ?? ""), name: String(x?.name ?? ""), size: String(x?.size ?? ""), team: String(x?.team ?? "") })),
               station: String(body.station ?? ""), from: String(body.order ?? ""), at: now_() };
             return bid;

@@ -88,3 +88,40 @@ describe("what is NOT in a box of several teams", () => {
     expect(boxListJobs({ ...pack, finished: true }).filter(l => /NOT IN BOX/.test(l.head || "")).map(l => l.head)).toEqual(["NOT IN BOX 1 Hawks + Tigers"]);
   });
 });
+
+// The reviewers' scenarios (30 Nov 2026).
+import { shortages } from "../roster.js";
+import { teamsNotInBoxJobs } from "../printjobs.js";
+describe("review: NOT IN BOX by time, and teams with no box", () => {
+  const r0 = [row(0, "Tigers", "pass"), row(1, "Tigers", "flag"), row(2, "Hawks", "pass"), row(3, "Hawks", false), row(4, "Hawks", false)];
+  it("a team put back into an OLDER, lower-numbered box (Keep it open): that box is its last", () => {
+    let m = buildBinMap(r0, {}, "team", [], { open: false });
+    ({ binMap: m } = startBox(m, [], ["tigers"]));                                 // Box 1: Tigers
+    let s2 = startBox(m, [], ["hawks"]); m = s2.binMap;                               // Box 2: Hawks
+    const c = closeBin(r0, m, [], "2", 1000, { next: false });                      // Box 2 closed, #4 and #5 still to scan
+    m = addToBox(c.binMap, "1", ["hawks"]);                                           // Box done on Box 1 → Keep it open → Hawks
+    const later = r0.map(x => (x._id === 3 ? { ...x, scanned: "pass" } : x._id === 4 ? { ...x, scanned: "missing" } : x));
+    const pack = { roster: later, binMap: m, closedBins: c.closed, flags: [], finished: true };
+    expect(lastKeysOf(pack, "1").sort()).toEqual(["hawks", "tigers"]);
+    expect(lastKeysOf(pack, "2")).toEqual([]);
+    expect(notInBox(pack, "1").map(x => x.row.number).sort()).toEqual(["2", "5"]);
+  });
+  it("a team that never had a box (all flagged) gets its own list, on Finish and in the Print menu", () => {
+    const r1 = [row(0, "Navy", "pass"), row(1, "Red", "flag")];
+    const { binMap } = startBox(buildBinMap(r1, {}, "team", [], { open: false }), [], ["navy"]);
+    const pack = { roster: r1, binMap, closedBins: [], flags: [], finished: true };
+    expect(teamsNotInBoxJobs(pack).map(l => l.head)).toEqual(["NOT IN BOX Red (no box)"]);
+    expect(boxListJobs(pack).filter(l => /NOT IN BOX/.test(l.head || "")).map(l => l.head)).toContain("NOT IN BOX Red (no box)");
+    expect(shortages(r1, binMap, []).map(s => [s.bin, s.label, s.flagged])).toEqual([[null, "Red", 1]]);
+  });
+  it("a team whose last box closed while some were still to scan: Finish lists them under that box, once", () => {
+    let m = buildBinMap(r0, {}, "team", [], { open: false });
+    ({ binMap: m } = startBox(m, [], ["hawks"]));
+    const c = closeBin(r0, m, [], "1", 1000, { next: false });                      // #4, #5 still to scan: no list at close
+    const later = r0.map(x => (x._id >= 3 ? { ...x, scanned: "missing" } : x));
+    const pack = { roster: later, binMap: c.binMap, closedBins: c.closed, flags: [], finished: true };
+    expect(teamsNotInBoxJobs(pack, { finish: true }).map(l => l.head)).toContain("NOT IN BOX 1 Hawks");
+    const printed = { ...pack, closedBins: c.closed.map(x => ({ ...x, notIn: [3, 4] })) };   // the close had printed exactly these
+    expect(teamsNotInBoxJobs(printed, { finish: true }).filter(l => /Hawks/.test(l.head))).toEqual([]);
+  });
+});

@@ -345,3 +345,23 @@ describe("the sign-off ticket (kind signoff)", () => {
     }
   });
 });
+
+// The weight typed at Box done goes in the WEIGHT square (30 Nov 2026): inside the frame, under the word, off its border,
+// in the tall frame beside the order number and in the low one on the bottom row (a long order number).
+describe("the weight in the WEIGHT square", () => {
+  const face = (over) => ({ kind: "boxface", bin: "3", boxNo: 3, boxes: 0, orderNumber: "264247", customer: "Riverside", teams: [{ team: "Hawks", inBox: 10, ofOrder: 20 }], sizes: [{ size: "A-L", inBox: 10, ofOrder: 12 }], ...over });
+  for (const [what, over] of [["tall frame", {}], ["bottom-row frame", { orderNumber: "1234567890".repeat(3) }]]) {
+    it(`${what}: "38.4 lb" sits inside, below WEIGHT, clear of the border`, () => {
+      const id = layoutBoxFace(face({ weight: 38.4, ...over }), labelSize("2x3")).pages[1];
+      const fr = id.boxes.find(b => b.kind === "frame"), word = id.boxes.find(b => b.text === "WEIGHT"), w = id.boxes.find(b => b.text === "38.4 lb");
+      expect(w).toBeTruthy();
+      expect(w.ly).toBeGreaterThanOrEqual(word.ly + word.h);
+      expect(w.ly + w.h).toBeLessThanOrEqual(fr.ly + fr.h - 3);
+      expect(w.lx).toBeGreaterThanOrEqual(fr.lx + 3); expect(w.lx + w.w).toBeLessThanOrEqual(fr.lx + fr.w - 3);
+    });
+  }
+  it("no weight: the square is left empty to write in", () => {
+    const id = layoutBoxFace(face({}), labelSize("2x3")).pages[1];
+    expect(id.boxes.filter(b => b.kind === "text" && / lb$/.test(b.text))).toHaveLength(0);
+  });
+});

@@ -822,3 +822,17 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** shared boxes (`shared-boxes.test.js`); the regression on simulated floors and the hub routes (`box-weights.test.js`); smoke tests of Start packing → Close with a weight, and Keep it open → Close with no scale. eslint clean; all tests pass; operator simulation (300 orders) and packing simulation (600 bins) pass.
 - **Tried on the test server (5174):** a two-team order: team spots, Start packing (large, Navy), Box done → Keep it open → Red, Box done → Close → 12.5 lb: the closed box reads "Navy + Red · 4 garments · Large box · 12.5 lb" and the weight reached the hub. Labels did not print (printing is off on the development server). The admin panel's tab was not opened (it needs the admin password).
 - **Open:** a team that does not fit in one box (the app counts the whole pile of the team as in the box at close); a jersey with no box yet has no box number on its sticker.
+
+## 2026-11-30 · Review of Start packing (three reviewers) and the fixes
+- **Found and fixed:**
+  - The admin panel switch for the learnt weights never turned them on: its call reaches the hub with the body as a Buffer of JSON, which the hub now parses.
+  - The regression could call itself ready when the empty box and the jerseys cannot be told apart (every box the same size and count): ready now also needs every number pinned (a ± for each, at most 1 lb for an empty box, 0.15 lb for a jersey).
+  - The 45 lb cap: with learnt weights the box model now counts the empty box, as the fill bar does.
+  - The weighed-box CSV: a value starting = + - @ gets a quote mark, so Excel does not run it.
+  - NOT IN BOX: a team's last box is the one that closed last (or is open), not the highest number (Keep it open can put a team in an older box). A team with no open box that lacks garments is listed at Finish: under its last closed box unless that close printed the same list, or as "NOT IN BOX Red (no box)" when it never had a box (also in the Print menu). Finish's warning lists such teams.
+  - A box of several teams left open for a ship-with order carried only its first team: it carries all of them, and its size.
+  - Closing an empty box showed a false printer error: it now says nothing was printed, and sends no weight.
+  - "It goes in Box null." on the pass-back confirm; the size question's wording for a box whose size this station does not know.
+  - Box done no longer teaches the room model (the size was chosen before the box was filled, so a half-full last box taught the wrong thing).
+  - The weight text in the low WEIGHT square (a long order number) ran onto the border: smaller there, tested inside the frame in both.
+- **Tests added:** the reviewers' scenarios (NOT IN BOX by time, a team with no box, a closed last box), the admin Buffer body, the unpinned fit, the cap with the empty box, the weight inside both frames, the ship-with box with several teams. eslint clean; 1433 tests pass; operator simulation (300) and packing simulation (600) pass.

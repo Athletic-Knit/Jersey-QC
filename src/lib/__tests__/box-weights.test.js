@@ -5,6 +5,7 @@ import { describe, it, expect } from "vitest";
 import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
+import { Buffer } from "node:buffer";
 import { fitWeightModel, withLearntWeights, FEATURES, PRIOR, BOXES, WEIGHT_READY } from "../boxmodel.js";
 import { createHub } from "../../../hub-plugin.js";
 
@@ -98,5 +99,44 @@ describe("the hub's weighed boxes", () => {
     expect(Math.abs(m.weights["alx|st"] - TRUE_W["alx|st"])).toBeLessThan(0.1);
     expect((await call("POST", "/boxweights/use", { on: false }, "admin")).body.on).toBe(false);
     expect((await call("GET", "/boxes")).body.model.weightsLearnt).toBeUndefined();
+  });
+});
+
+describe("review fixes (30 Nov 2026)", () => {
+  it("not ready when the empty box and the jerseys cannot be told apart (every box large, one kind, 20 pieces)", () => {
+    const same = Array.from({ length: 60 }, (_, k) => ({ counts: { "alx|st": 20 }, size: "large", weight: Math.round((1.8 + 20 * 0.83 + ((k % 5) - 2) * 0.1) * 10) / 10 }));
+    const fit = fitWeightModel(same);
+    expect(fit.pinned).toBe(false);
+    expect(fit.ready).toBe(false);
+  });
+  it("the admin panel's switch arrives as a Buffer body (its hubCall) and turns the weights on", async () => {
+    const hub = createHub({ file: path.join(os.tmpdir(), `box-w-adm-${Date.now().toString(36)}.json`), now: () => 1_700_000_000_000 });
+    const call = (method, url, body) => new Promise(resolve => {
+      const req = { method, url, headers: { "content-type": "application/json" }, socket: { remoteAddress: "admin" }, __jqcBody: Buffer.from(JSON.stringify(body || {})) };
+      const res = { statusCode: 200, setHeader() {}, end(t) { resolve({ status: this.statusCode, body: JSON.parse(t || "{}") }); } };
+      hub.handle(req, res);
+    });
+    const r = await call("POST", "/boxweights/use", { on: true });
+    expect(r.status).toBe(200); expect(r.body.on).toBe(true);
+  });
+  it("the box model counts the empty box against the 45 lb cap when the weights are learnt", async () => {
+    const { predictBox } = await import("../boxmodel.js");
+    const model = { ...PRIOR, weights: { ...PRIOR.weights, "alx|st": 1.15 }, tares: { small: 0.6, medium: 1.1, large: 1.8 }, weightCap: 45 };
+    const p = predictBox({ "alx|st": 38 }, model);                  // 43.7 lb of jerseys + 1.8 lb box = 45.5 lb: two boxes (room alone fits one large)
+    expect(p.id).toBe("more"); expect(p.by).toBe("weight");
+    const q = predictBox({ "alx|st": 10 }, model);
+    expect(q.weight).toBeCloseTo(10 * 1.15 + model.tares[q.id], 6);   // the box's own weight is in it
+    expect(predictBox({ "alx|st": 38 }, { ...model, tares: undefined }).id).toBe("large");   // without learnt tares: as before (43.7 lb fits)
+  });
+});
+
+describe("review: a box of several teams left open for a ship-with order", () => {
+  it("the hub keeps every team of the box and its size", async () => {
+    const call = makeHub();
+    const r = await call("POST", "/openboxes", { station: "st-1", order: "264247", run: 1, boxes: [{ orders: ["264247", "264248"], by: "team", key: "hawks", keys: ["hawks", "tigers"], size: "large", label: "Hawks + Tigers", bin: "3", items: [] }] });
+    expect(r.status).toBe(200);
+    const g = (await call("GET", "/openboxes?orders=264248")).body.boxes;
+    expect(g).toHaveLength(1);
+    expect(g[0]).toMatchObject({ key: "hawks", keys: ["hawks", "tigers"], size: "large", bin: "3" });
   });
 });
