@@ -5,6 +5,7 @@
 // on the floor yet. Every colour comes from the tokens in index.css, so it is the first
 // screen that works in both themes.
 import { useCallback, useEffect, useState } from "react";
+import { brandName } from "../lib/brand.js";
 import akLogo from "../assets/ak-logo.jpg";
 import { THEMES, loadTheme, saveTheme } from "../lib/theme.js";
 import { DEFAULT_SETTINGS, MODEL, EFFORT, THINKING, SEND_MAX_PX, CHECKS, REASONS, MARK_STAYS, THREAD_STAYS, NO_SIZE_TAG } from "../config.js";
@@ -30,10 +31,10 @@ const mb = n => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1
 const DISPLAY = '"Barlow Condensed", "Arial Narrow", system-ui, sans-serif';
 // The logo (colour on white: bare in light, on a white tile in dark, see .ak-logo in index.css), the
 // app's name and a title (the owner, 30 Nov 2026: the logo and what app it is on every page).
-const Brand = ({ title, size = 24, tile = false }) => (
+const Brand = ({ title, tile = false }) => (
   <span style={{ display: "inline-flex", alignItems: "center", gap: 12, marginRight: "auto" }}>
     <img src={akLogo} alt="Athletic Knit" className={tile ? "ak-logo ak-logo-tile" : "ak-logo"} style={{ height: 30, width: "auto", display: "block" }} />
-    <h1 style={{ margin: 0, fontSize: size, fontFamily: DISPLAY, fontWeight: 800, fontStyle: "italic", color: "var(--accent)" }}>Jersey QC{title ? <span style={{ fontStyle: "normal", fontWeight: 700, color: "var(--text-dim)" }}> · {title}</span> : null}</h1>
+    <h1 style={{ margin: 0, ...brandName(30), fontFamily: DISPLAY, fontWeight: 800, fontStyle: "italic", color: "var(--accent)" }}>Jersey QC{title ? <span style={{ fontStyle: "normal", fontWeight: 700, color: "var(--text-dim)" }}> · {title}</span> : null}</h1>
   </span>
 );
 
