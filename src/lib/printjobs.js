@@ -45,6 +45,17 @@ export function packBoxes(pack) {
     .sort((a, b) => binOrder(a.bin, b.bin));
 }
 
+// The team spot labels (kind "binticket"; Start packing, the owner, 30 Nov 2026): one a team or size of the
+// order, its name and the order number, NO box number. It marks the spot on the table where that team's passed
+// garments wait until Start packing gives them a box. `noBoxOnly`: only the teams with no open box (the set-out
+// screen at order start and from Packing); the Print menu prints them for every team, a team with a box too (the
+// co-op, 30 Nov 2026: a spot label lost or torn could not be printed again once its team had a box).
+export function teamLabelJobs(pack, { noBoxOnly = false } = {}) {
+  const by = binFieldOf(pack?.binMap), orderNumber = String(pack?.orderNumber || "");
+  return groupEntries(pack?.roster || [], pack?.binMap).filter(g => !noBoxOnly || g.bin === null)
+    .map(g => ({ bin: "", title: g.label, label: "", by, count: 0, orderNumber }));
+}
+
 // The box labels (kind "binticket"): one box, or every box the order has plus
 // the ones it is expected to need.
 export function boxLabelJobs(pack, bin) {

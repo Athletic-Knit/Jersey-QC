@@ -850,3 +850,9 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Changed** (tall rolls only, `isTallTicket`): the packing list (four columns; names at one size, cut with "…"; the heading again when a size runs into the next column; a black band a team in a box of several), the count label, the DAMAGED, NOT IN BOX and summary line lists (10 lines a label) and the summary's count label now print sideways, as the box label and the outside pair already did. The flag ticket and the sign-off ticket stay upright. The 2 × 1 in and sticker rolls are unchanged.
 - **Tests:** the packing-list tests and fixtures rewritten for the sideways table (checked in the page as read: every field inside the label, ^A0R, names inside their column at one size, headings never last in a column, bands on each page); the fuzz over random orders checks the sideways list; the count label and the 10-line lists on 2 × 3 and 2 × 4. eslint clean; 1434 tests pass.
 - **Not done:** not printed on the Zebra, not tried on the test server (5174).
+
+## 2026-11-30 · Team labels in the Print menu (feature/team-labels-print)
+- **Asked for:** team labels could be printed only once, from the set-out screen, and not from the Print menu.
+- **Changed:** the Print menu has a "Team labels" section ("Size labels" on an order sorted by size, "Order label" when not sorted): All, or one team at a time, for every team of the order (one that already has a box too) and for a past order found by its number. The set-out screen still offers only the teams with no box. One function builds both (`teamLabelJobs` in printjobs.js). The Packing screen's button already read "Team labels" on development.
+- **Tests:** `team-labels.test.js` (every team, no-box only, by size, not sorted, a past order, prints sideways with no BOX line). eslint clean; 61 test files pass.
+- **Not done:** not tried on the test server, not printed.

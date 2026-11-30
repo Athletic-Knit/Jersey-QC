@@ -54,7 +54,7 @@ import { LIST_COPIES } from "./lib/packlabels.js";
 const copiesNote = labels => (labels.some(l => l?.kind === "packlist") ? `, the packing list ${LIST_COPIES} copies` : "");
 import { nowStep, listUnchanged, listIds } from "./lib/packing.js";
 import { photoSet, photoCaption } from "./lib/photoset.js";
-import { packBoxes, boxLabelJobs, boxListJobs, boxListLabels, boxFaceJobs, signoffJobs, stickerRows, stickerJobs, flagJobs, packFromRecord, damagedItems, damagedListJobs, damagedBoxLabel, orderSummary, summaryJobs, notInBox, notInBoxJobs, finishNotInBoxJobs, isLastBox, teamsNotInBoxJobs } from "./lib/printjobs.js";
+import { packBoxes, boxLabelJobs, teamLabelJobs, boxListJobs, boxListLabels, boxFaceJobs, signoffJobs, stickerRows, stickerJobs, flagJobs, packFromRecord, damagedItems, damagedListJobs, damagedBoxLabel, orderSummary, summaryJobs, notInBox, notInBoxJobs, finishNotInBoxJobs, isLastBox, teamsNotInBoxJobs } from "./lib/printjobs.js";
 import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, REASONS, JERSEY_TYPES, jerseyTypeOf, jerseyTypeLabel, reasonsFor, ROLES, STATIONS, stationOf, PIN_REQUIRED, DEFAULT_SETTINGS, severityOf, reasonCategory, NO_SIZE_TAG, FIXED_AT_STATION, GARMENT_MENU, DEFAULT_ORDER_GARMENT, LABEL_ROLLS } from "./config.js";
 import { garment as garmentShape, garmentOf, garmentView, toView, fromView, spotAt, spotWords, rosterGarment, orderGarmentOf, SIDES, sideLabel, MAX_SPOTS, GARMENT_GROUPS } from "./lib/garments.js";
 
@@ -3784,6 +3784,9 @@ function PrintModal({ current = null, tagOf, onClose }) {
       .catch(e => setFound({ status: "error", message: e.status ? e.message : "could not reach the server" }));
   };
   const boxes    = useMemo(() => packBoxes(pack), [pack]);
+  // The team (or size) spot labels, every team of the order, one with a box too (teamLabelJobs).
+  const spots    = useMemo(() => (pack ? teamLabelJobs(pack) : []), [pack]);
+  const spotWord = binFieldOf(pack?.binMap) === "size" ? "size" : binFieldOf(pack?.binMap) === "all" ? "order" : "team";
   const stickers = useMemo(() => stickerRows(pack), [pack]);
   // A flag fixed at the station never had a ticket and its garment is in its box: no ticket to reprint (25 Nov 2026).
   const flags    = (pack?.flags || []).filter(f => f.resolution !== FIXED_AT_STATION);
@@ -3839,6 +3842,15 @@ function PrintModal({ current = null, tagOf, onClose }) {
         {status && <div style={{ marginTop: 14, padding: "10px 14px", borderRadius: 8, background: "var(--k-page)", fontSize: 17, fontWeight: 700, color: status.kind === "done" ? "var(--k-green-ink)" : status.kind === "error" ? "var(--k-red-ink)" : "var(--k-ink-3)" }}>{status.kind === "printing" ? "🖨 " : ""}{status.text}</div>}
 
         {pack && !pack.binMap && <div style={{ marginTop: 16, color: "var(--k-amber-ink)" }}>This order has no boxes on record.</div>}
+        {spots.length > 0 && (
+          <>
+            <div style={secSt}>{spotWord === "size" ? "Size labels" : spotWord === "order" ? "Order label" : "Team labels"} · for the spot on the table, no box number</div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              {spots.length > 1 && <button style={bigBtn} onClick={() => many(spots.length, `${spotWord} labels`) && send([[spots, "binticket"]], `every ${spotWord} label`)}>All · {spots.length}</button>}
+              {spots.map(l => <button key={l.title} style={smBtn} onClick={() => send([[[l], "binticket"]], `the ${l.title} label`)}>{l.title}</button>)}
+            </div>
+          </>
+        )}
         {pack && boxes.length > 0 && (
           <>
             <div style={secSt}>The whole order</div>
@@ -4335,7 +4347,7 @@ export default function App() {
   }), [roster, binMap, closedBins, carried]);
   // The labels printed when the order starts: one a team or size, where its jerseys wait until a box takes them
   // (a team carried in a ship-with box has its label inside that box already).
-  const teamLabels = useMemo(() => teamPlan.filter(g => g.bin === null).map(g => ({ bin: "", title: g.label, label: "", by: binFieldOf(binMap), count: 0, orderNumber: String(orderNumber || "") })), [teamPlan, binMap, orderNumber]);
+  const teamLabels = useMemo(() => teamLabelJobs({ roster, binMap, orderNumber }, { noBoxOnly: true }), [roster, binMap, orderNumber]);
   // The box lists print as a table on a tall roll (boxRoll 2 x 3 in, 2 x 4 in) and as pages of rows on the others
   // (printjobs.js boxListLabels).
   const tallBoxRoll = useMemo(() => isTallTicket(labelDots(settings.boxRoll)), [settings.boxRoll]);
