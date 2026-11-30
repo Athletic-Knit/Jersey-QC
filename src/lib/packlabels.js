@@ -42,7 +42,7 @@ function recorded(build) {
 // the 24-dot name behind a two-digit number fitted the 108-dot column). Every width on these
 // labels is measured with it.
 const PRINTED = 0.85;
-const dotsOf = (text, fw) => Math.ceil(textUnits(text) * fw * PRINTED);
+export const dotsOf = (text, fw) => Math.ceil(textUnits(text) * fw * PRINTED);
 // The widest letters (at most `fw`) at which `text` takes no more than `room` dots by `dotsOf`; 0 when not even 1 fits.
 // The one place a letter width is worked out from a room: `txt` and `place` both squeeze through it.
 const fwFor = (text, fw, room) => {
@@ -51,7 +51,7 @@ const fwFor = (text, fw, room) => {
   return f;
 };
 // `text` cut with "…" so that it takes at most `room` dots at letter width `fw` ("" when not even one letter fits).
-function cutTo(text, fw, room) {
+export function cutTo(text, fw, room) {
   const t = String(text ?? "").trim(), ch = [...t];
   if (dotsOf(t, fw) <= room) return t;
   // The longest start that fits: its width only grows with its length, so a halving search finds it.

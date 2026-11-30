@@ -232,15 +232,15 @@ describe("lists on a tall roll", () => {
     const a = binListLabels(rows(30), { bin: "1.1", label: "Navy", orderNumber: "1" });
     const b = binListLabels(rows(3), { bin: "2.1", label: "Red", orderNumber: "1" });
     const d = damagedListLabels(rows(30).map(r => ({ ...r, reason: "Holes" })), { orderNumber: "1" });
-    // A seven-line list of its own (the order summary's FAILED list; the DONE BOXES list this
-    // used went with the Packing screen, feature/result-screens, 25 Nov 2026).
-    const x = listLabels(rows(9).map(r => `#${r.number} Holes`), { title: "FAILED" });
+    // A seven-line list of its own (the order's MISSING list, in place of the summary's FAILED list since
+    // 30 Nov 2026; the DONE BOXES list this used went with the Packing screen, 25 Nov 2026).
+    const x = listLabels(rows(9).map(r => `#${r.number}: flagged — Holes`), { title: "MISSING" });
     const out = repageLists([...a, ...b, ...d, ...x], size);
     expect(out.map(l => [l.bin, l.page, l.pages, l.items.length, !!l.title])).toEqual([
       ["1.1", 1, 1, 30, true],
       ["2.1", 1, 1, 3, true],
       ["DAMAGED", 3, 3, 10, false], ["DAMAGED", 2, 3, 10, false], ["DAMAGED", 1, 3, 10, false],
-      ["FAILED", 1, 1, 9, false],
+      ["MISSING", 1, 1, 9, false],
     ]);
   });
   it("labelsZPL: 30 jerseys are ONE label, the count label on top and the rows right under it, as tall as on the 2 x 1 in roll", () => {

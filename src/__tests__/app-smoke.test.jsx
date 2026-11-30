@@ -118,14 +118,24 @@ describe("the station screen", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /🏁 Finish order/ })[0]);
     fireEvent.click(await screen.findByRole("button", { name: /✓ Finish order/ }));
     await screen.findByText(/Order 999100 is done/);
-    // Finish order printed the summary's count label and nothing of Box 1.1: its list was out already.
-    const later = hubCalls.filter(c => c.url.includes("/api/hub/print")).slice(1).flatMap(c => c.body.labels);
-    expect(later.length).toBeGreaterThan(0);
-    // ... and the sign-off ticket, last in the strip so that it comes off the printer first (the owner, 25 Nov 2026).
-    expect(later.every(l => l.summary || l.kind === "signoff")).toBe(true);
-    expect(later.filter(l => l.kind === "signoff")).toHaveLength(1);
-    expect(later.at(-1).kind).toBe("signoff");
-    expect(later.at(-1)).toMatchObject({ orderNumber: "999100", passed: 2 });
+    // Finish order printed nothing of Box 1.1 (its list was out already) and, with every garment in a box, no MISSING
+    // list; no summary, DAMAGED list or sign-off ticket either: those are the supervisor's (the owner, 30 Nov 2026).
+    expect(hubCalls.filter(c => c.url.includes("/api/hub/print")).slice(1)).toHaveLength(0);
+    expect(screen.getByText(/no list to print/)).toBeTruthy();
+  });
+
+  // What Finish order prints (the owner, 30 Nov 2026): the box lists with their NOT IN BOX lists and the MISSING list, last.
+  it("Finish order prints the box list, its NOT IN BOX list and the MISSING list; no summary, DAMAGED list or sign-off", async () => {
+    await resumeOrder({ roster: [{ ...roster[0], scanned: "pass" }, { ...roster[1], scanned: "missing" }] });
+    fireEvent.click(screen.getAllByRole("button", { name: /🏁 Finish order/ })[0]);
+    fireEvent.click(await screen.findByRole("button", { name: /✓ Finish order/ }));
+    await screen.findByText(/Order 999100 is done/);
+    await screen.findByText(/Lists printed/);
+    const labels = hubCalls.filter(c => c.url.includes("/api/hub/print")).flatMap(c => c.body.labels);
+    expect(labels.some(l => l.summary || l.kind === "signoff" || l.bin === "DAMAGED" || l.head === "EXTRAS & DUPLICATES")).toBe(false);
+    expect(labels.some(l => /^NOT IN BOX/.test(l.head || ""))).toBe(true);
+    expect(labels.at(-1)).toMatchObject({ head: "MISSING", orderNumber: "999100", count: 1 });
+    expect(labels.at(-1).items.map(i => i.text)).toEqual([expect.stringMatching(/: marked missing$/)]);
   });
 
   // Start packing (the owner, 30 Nov 2026): the operator starts each box with its size and its teams; Box done keeps it

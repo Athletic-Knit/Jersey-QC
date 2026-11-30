@@ -188,8 +188,13 @@ export function notInBox(pack, bin, keys = defaultKeys(pack, bin)) {
   const roster = pack?.roster || [], binMap = pack?.binMap;
   if (!binMap || !keys.length) return [];
   const reason = new Map(damagedItems(pack).filter(x => x._id !== undefined).map(x => [x._id, x.reason]));
-  const why = r => r.scanned === "flag" ? `flagged${reason.get(r._id) ? " — " + reason.get(r._id) : ""}` : r.scanned === "missing" || r.scanned === "short" ? "marked missing" : "unscanned";
-  return roster.filter(r => !inBin(r) && keys.includes(keyOfRow(binMap, r))).sort(byNumber).map(r => ({ row: r, why: why(r) }));
+  return roster.filter(r => !inBin(r) && keys.includes(keyOfRow(binMap, r))).sort(byNumber).map(r => ({ row: r, why: whyOut(r, reason.get(r._id)) }));
+}
+// Why a roster garment is in no box, the same words on the NOT IN BOX and the MISSING lists:
+// "flagged — Twill peeling" (the reason of its newest flag), "marked missing", "not scanned".
+function whyOut(r, reason) {
+  if (r.scanned === "flag") { const t = String(reason || "").replace(/ — found after it passed$/, "").trim(); return t && t !== "flagged" ? `flagged — ${t}` : "flagged"; }
+  return r.scanned === "missing" || r.scanned === "short" ? "marked missing" : "not scanned";
 }
 // Its labels (kind "binlist"): "NOT IN BOX 5.1 Navy" and one line a jersey.
 // `box` names the box they belong to (`bin` on a list label is its title), so
@@ -275,25 +280,45 @@ export function orderSummary(pack) {
   return { passed, failed, extra, missing: { marked, notScanned },
     counts: { total: roster.length, passed: passed.length, failed: failed.length, extra: extra.length, missing: marked.length + notScanned.length, marked: marked.length, notScanned: notScanned.length } };
 }
-// The summary's labels (kind "binlist"), in print order: the PASSED list (only
-// `withPassed`: on a 500-jersey order it is 70 labels by itself, and the box
-// lists carry every passed jersey), the UNSCANNED list, the MISSING list, the
-// FAILED list, then the count label — so the strip off the printer reads count
-// label, FAILED, MISSING, UNSCANNED, PASSED. Unscanned (not scanned yet) and
-// Missing (the operator's mark) are two lists (the owner, 25 Nov 2026). Finish
-// order prints it without the passed list; the Print menu and the summary
-// screen print it on request.
+// ── The MISSING list (the owner, 30 Nov 2026) ───────────────────────────────
+// One list for every roster garment of the order that is in no box, saying why, in the NOT IN BOX
+// list's words: "#7 SMITH Wolves A-L: flagged — Twill peeling", "#21 BAKER Wolves A-2XL: marked
+// missing", "#29 COLLINS Tigers A-3XL: not scanned". It replaces the FAILED, UNSCANNED and MISSING
+// lists of the order summary ("instead of failed, say missing"). From orderSummary's failed and missing,
+// in jersey-number order. → [{ row, why }] (`row`: the roster row, or the failed entry with its fields).
+export function missingItems(pack) {
+  const s = orderSummary(pack), rows = new Map((pack?.roster || []).map(r => [r._id, r]));
+  return [
+    ...s.failed.map(f => ({ row: rows.get(f._id) || f, why: whyOut({ scanned: "flag" }, f.reason) })),
+    ...s.missing.marked.map(r => ({ row: r, why: whyOut(r) })),
+    ...s.missing.notScanned.map(r => ({ row: r, why: whyOut(r) })),
+  ].sort((a, b) => byNumber(a.row, b.row));
+}
+// Its labels (kind "binlist"): "MISSING  Order 264247" and a line a garment. Finish order prints it,
+// and the station prints it on request (the Print menu, the Packing screen's Summary tab).
+export const missingJobs = pack => listLabels(missingItems(pack).map(x => `${who(x.row)}: ${x.why}`), { title: "MISSING", orderNumber: pack?.orderNumber });
+// ── The EXTRAS & DUPLICATES list (the owner, 30 Nov 2026) ───────────────────
+// The flags with no roster row of their own (orderSummary's `extra`): not on the roster, a duplicate, no
+// size tag; a line each with what it is: "#29 A-M: Not on the roster", "#7 SMITH A-L: Duplicate". The
+// garment's own number, name, team and size say which (the reason's " — #29 A-M" is the same again), so
+// only the kind is kept of those two reasons. The station does not print it: the supervisor does.
+const extraKind = reason => { const t = String(reason || "").trim(); const m = t.match(/^(Not on the roster|Duplicate)\b/); return m ? m[1] : t || "Extra"; };
+export const extraItems = pack => orderSummary(pack).extra.map(x => ({ row: x, what: extraKind(x.reason) }));
+export const extrasJobs = pack => listLabels(extraItems(pack).map(x => `${who(x.row)}: ${x.what}`), { title: "EXTRAS & DUPLICATES", orderNumber: pack?.orderNumber });
+
+// The summary's labels (kind "binlist"), in print order: the PASSED list (only `withPassed`: on a 500-jersey
+// order it is 70 labels by itself, and the box lists carry every passed jersey), the EXTRAS & DUPLICATES
+// list, the MISSING list, then the count label, so the strip off the printer reads count label, MISSING,
+// EXTRAS & DUPLICATES, PASSED. The station no longer prints it (30 Nov 2026: the station prints only the
+// MISSING and NOT IN BOX lists; the supervisor prints the rest); kept for the supervisor's board.
 export function summaryJobs(pack, { withPassed = false, station = "", date = "" } = {}) {
   const s = orderSummary(pack), o = pack?.orderNumber;
-  const passed    = withPassed ? listLabels(s.passed.map(p => `${who(p.row)}${p.bin ? "  Box " + p.bin : ""}`), { title: "PASSED", orderNumber: o }) : [];
-  const unscanned = listLabels(s.missing.notScanned.map(who), { title: "UNSCANNED", orderNumber: o });
-  const missing   = listLabels(s.missing.marked.map(who), { title: "MISSING", orderNumber: o });
-  const failed    = listLabels([...s.failed, ...s.extra].map(x => `${who(x)}: ${x.reason || "flagged"}`), { title: "FAILED", orderNumber: o });   // the extras' reasons say what they are (Duplicate, Not on the roster, No size tag): no suffix
-  return [...passed, ...unscanned, ...missing, ...failed, { summary: true, orderNumber: String(o || ""), station: String(station || ""), date: String(date || ""), counts: s.counts }];
+  const passed = withPassed ? listLabels(s.passed.map(p => `${who(p.row)}${p.bin ? "  Box " + p.bin : ""}`), { title: "PASSED", orderNumber: o }) : [];
+  return [...passed, ...extrasJobs(pack), ...missingJobs(pack), { summary: true, orderNumber: String(o || ""), station: String(station || ""), date: String(date || ""), counts: s.counts }];
 }
 
 // ── The sign-off ticket (the owner, 25 Nov 2026) ───────────────────────────────
-// For the order paper at Finish order: the order, the customer and teams, when and where and who, the
+// For the order paper (printed at Finish order until 30 Nov 2026; now the supervisor's): the order, the customer and teams, when and where and who, the
 // passed garments per size in rack order, PASSED, flagged / missing / of the order's total / boxes, and
 // two lines to sign. A past order (`pack.past`: the hub's record) takes the date, station and operator
 // it was done with, and the time it was finished; the order on a station, `meta` ({ date, time, station,
@@ -369,7 +394,8 @@ export function damagedItems(pack) {
   const num = x => { const n = parseInt(String(x.number).replace(/\D/g, ""), 10); return Number.isFinite(n) ? n : 1e9; };
   return out.sort((a, b) => num(a) - num(b) || String(a.name).localeCompare(String(b.name)));
 }
-// Its list (kind "binlist") and its own label (kind "binticket").
+// Its list (kind "binlist"; the supervisor prints it since 30 Nov 2026, the station does not) and its own
+// label (kind "binticket", printed at the station with the order's first flag and from the Print menu).
 export function damagedListJobs(pack) { return damagedListLabels(damagedItems(pack), { orderNumber: pack?.orderNumber }); }
 // The DAMAGED box's label: printed with the order's first flag, once an order.
 export const damagedBoxLabel = pack => ({ bin: "DAMAGED", title: "DAMAGED", label: "Flagged garments", by: "", count: 0, orderNumber: String(pack?.orderNumber || "") });

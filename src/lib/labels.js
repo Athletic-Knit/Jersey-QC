@@ -29,7 +29,7 @@
 // is exactly as before.
 import { binEntries, binFieldOf, binFor, boxParts, bySize, shortSize, twoPartBox } from "./roster.js";
 import { GARMENTS, MAX_SPOTS, SIDES, garment as garmentShape, sideLabel } from "./garments.js";
-import { packListZPL, packListRows, boxFaceZPL, signoffZPL, landscapePage, fitLine } from "./packlabels.js";
+import { packListZPL, packListRows, boxFaceZPL, signoffZPL, landscapePage, cutTo, dotsOf } from "./packlabels.js";
 
 // "1x0.5" (inches, width x height) → dots at the printer's resolution.
 // `top` is where printing starts: the ZD411 begins its label about 2 mm
@@ -615,8 +615,8 @@ function binCountZPL(l, size, band = bandOf(size), { open = false } = {}) {
 }
 
 // ── Sideways on the tall rolls ───────────────────────────────────────────────
-// On the 2 x 3 in roll (any tall roll) the count label, the lists (DAMAGED, NOT IN BOX, the order summary's
-// FAILED, UNSCANNED, MISSING, PASSED) and the summary's count label print SIDEWAYS, read along the roll, 3 in
+// On the 2 x 3 in roll (any tall roll) the count label, the line lists (NOT IN BOX, MISSING, DAMAGED, EXTRAS &
+// DUPLICATES, PASSED) and the summary's count label print SIDEWAYS, read along the roll, 3 in
 // wide and 2 in high, as the box label, the packing list and the outside labels do (the co-op, 30 Nov 2026,
 // from the straight-or-sideways mock-ups). The flag ticket stays upright (its garment drawing is), and so does
 // the sign-off ticket (the mock-ups left it straight). Laid out on packlabels.js's landscape page, which
@@ -637,16 +637,47 @@ function binCountSideways(l, size) {
   if (l.bin) P.fit(`Box ${l.bin}`, LW - 20 - RW, 352, RW, 36, { align: "R", minH: 18 });
   return P.zpl(1);
 }
-// A list: the title and the order in a header, the count and the page on the right, then a line a garment
-// across the label, ten to a label (SIDE_LIST_ROWS; repageLists gathers the station's pages of seven into them).
-function listSideways(l, size) {
-  const { w: S, h: LW } = size, full = LW - 40, RW = 150, P = landscapePage(LW, S);
-  const unit = l.unit === "box" ? (l.count === 1 ? "box" : "boxes") : (l.count === 1 ? "pc" : "pcs");
-  fitLine(P, l.head || "DAMAGED", l.orderNumber ? `  Order ${l.orderNumber}` : "", 20, 16, full - RW - 10, 38, 22);
-  P.fit(`${l.count} ${unit}${l.pages > 1 ? `  ${l.page}/${l.pages}` : ""}`, LW - 20 - RW, 20, RW, 30, { align: "R", minH: 16 });
-  P.rule(20, 60, full, 2);
-  (l.items || []).slice(0, SIDE_LIST_ROWS).forEach((it, i) => P.fit(it.text ?? `${it.who}: ${it.reason}`, 20, 70 + i * 33, full, 28, { minH: 20 }));
-  return P.zpl(1);
+// ── The line lists: NOT IN BOX, MISSING, DAMAGED, EXTRAS & DUPLICATES (the owner, 30 Nov 2026) ──────────────
+// Each label of a list has a solid BLACK header band with its texts in WHITE (^FR over a filled ^GB, as the flag
+// ticket's black column): the title and the order on the left, the count and the page on the right. Every text
+// of every list prints at ONE size: the header texts at the header's size, every line at the line's size, on
+// every label of every list. A line too long for the label is never made smaller or squeezed: it is cut with
+// "…" at that size (cutTo, measured as the packing list measures its names); a long title is cut the same way,
+// never the order number after it.
+//   side   sideways on the tall rolls (2 x 3 in): header 32 high, lines 28 high (the size the lists had);
+//   flat   upright on the 2 x 1 in roll, in fractions of the label: on 2 x 1 in a 22-dot header and 18-dot
+//          lines (the line height the list had), the letters a little narrower than high so a line holds
+//          about 45 letters.
+export const LIST_TYPE = {
+  side: { head: { h: 32, fw: 24 }, line: { h: 28, fw: 25 }, band: 58 },
+  flat: { headFw: 0.73, lineFw: 0.83 },
+};
+const listUnit = l => (l.unit === "box" ? (l.count === 1 ? "box" : "boxes") : (l.count === 1 ? "pc" : "pcs"));
+// The right of the header: "12 pcs  1/2".
+const listRight = l => `${l.count} ${listUnit(l)}${l.pages > 1 ? `  ${l.page}/${l.pages}` : ""}`;
+// The left of the header: the title and the order; the title is cut so that the whole fits `room` at letter width `fw`.
+export function listTitle(l, fw, room) {
+  const name = String(l.head || "DAMAGED"), tail = l.orderNumber ? `  Order ${l.orderNumber}` : "";
+  return dotsOf(name + tail, fw) <= room ? name + tail : (cutTo(name, fw, Math.max(0, room - dotsOf(tail, fw))) + tail).trim();
+}
+const listLine = it => String(it?.text ?? `${it?.who}: ${it?.reason}`);
+// Sideways: the black band across the top of the label as read, then a line a garment across the label, ten to
+// a label (SIDE_LIST_ROWS; repageLists gathers the station's pages of seven into them).
+function listSidewaysPage(l, size) {
+  const { w: S, h: LW } = size, full = LW - 40, P = landscapePage(LW, S), { head: H, line: L, band } = LIST_TYPE.side;
+  P.fill(0, 0, LW, band);                                           // the black band, off the edges of the label
+  const right = listRight(l), ty = Math.floor((band - H.h) / 2);
+  const rb = P.place(right, LW - 20, ty, H.h, H.fw, { right: true, reverse: true });
+  const room = full - (rb ? rb.w : 0) - 16;
+  P.place(listTitle(l, H.fw, room), 20, ty, H.h, H.fw, { maxW: room, floor: H.fw, reverse: true });
+  (l.items || []).slice(0, SIDE_LIST_ROWS).forEach((it, i) => P.place(listLine(it), 20, band + 10 + i * 33, L.h, L.fw, { maxW: full, floor: L.fw }));
+  return P;
+}
+const listSideways = (l, size) => listSidewaysPage(l, size).zpl(1);
+// The same label as `{ zpl, page }`, the page with the box of every field as read (for the tests).
+export function layoutListSideways(l, size) {
+  const P = listSidewaysPage(l, size);
+  return { zpl: P.zpl(1), page: P.rec };
 }
 // The order summary's count label: the order big, SUMMARY and how many garments, then the counts side by side
 // (passed, failed, unscanned, missing), the station and the day at the bottom.
@@ -690,9 +721,9 @@ export function damagedListLabels(entries, { orderNumber = "" } = {}) {
   })).reverse();
 }
 // Any list of lines under a title, seven to a 2 x 1 in label, drawn like the
-// DAMAGED list: the FAILED, UNSCANNED, MISSING and PASSED lists of the order summary and a
-// box's NOT IN BOX list (the owner, 24 Nov 2026). → the labels in print order,
-// the last page first.
+// DAMAGED list: a box's NOT IN BOX list (the owner, 24 Nov 2026), the order's
+// MISSING list and its EXTRAS & DUPLICATES list (30 Nov 2026), and the PASSED
+// list the summary carries on request. → the labels in print order, the last page first.
 export function listLabels(lines, { title = "LIST", orderNumber = "" } = {}) {
   const items = (lines || []).map(t => ({ text: String(t) }));
   if (!items.length) return [];
@@ -739,32 +770,26 @@ function damagedListZPL(l, size) {
   const k    = pagesPerLabel(size), hb = k === 1 ? h : (size.dpi || 203);   // on a tall roll the lines keep their 2 x 1 in height
   const a    = hb - top;
   const pad  = Math.max(3, Math.round(a * 0.03));
-  const head = Math.max(12, Math.round(a * 0.12));
+  const head = Math.max(12, Math.round(a * 0.12)), headFw = Math.round(head * LIST_TYPE.flat.headFw);
   const x0   = Math.round((size.dpi || 203) * BIN_LIST_LEFT_MM / 25.4) + pad;
   const fullW = w - x0 - pad;
-  // `unit: "box"` comes only from a station page loaded before 25 Nov 2026 and not reloaded since (its
-  // Done / Not done boxes lists, removed with the Packing screen): the hub builds the ZPL it sends.
-  const unit  = l.unit === "box" ? (l.count === 1 ? "box" : "boxes") : (l.count === 1 ? "pc" : "pcs");
-  const right = `${l.count} ${unit}${l.pages > 1 ? `  ${l.page}/${l.pages}` : ""}`;
-  const rw = Math.round(fullW * 0.3), lw = fullW - rw;
-  // The header never goes below about two thirds of its height (14 dots on the
-  // 2 x 1 in roll): a long title ("NOT IN BOX 1.1 Thunder Bay Lakehead Lightning
-  // U13 AA") is cut with "…" to what fits at that size instead (review, 24 Nov 2026).
-  // tight() squeezes the letters to 70% width before it makes them smaller, so a
-  // text whose natural width is within lw / 0.7 still prints at full height
-  // (the third check, 24 Nov 2026: tested against lw * 0.7, titles that fit were cut).
-  let left = `${l.head || "DAMAGED"}${l.orderNumber ? "  Order " + l.orderNumber : ""}`;
-  const floor = Math.max(12, Math.round(head * 0.65));
-  // The height tight() will print `t` at, step for step (the width setting is floored first; the
-  // fourth check, 24 Nov 2026: `fit(left, lw / 0.7, head)` skipped that and most cut titles came out at 12).
-  const heightOf = t => Math.max(10, Math.min(head, Math.floor(Math.max(8, Math.min(head, Math.floor(lw / textUnits(t)))) / 0.7)));
-  while (left.length > 8 && heightOf(left) < floor) left = left.replace(/…$/, "").slice(0, -1).trimEnd() + "…";
   const y0 = top + pad + head + 5, rowH = Math.floor((hb - pad - y0) / DAMAGED_PER_LABEL);
+  const lineH = Math.max(10, rowH - 3), lineFw = Math.round(lineH * LIST_TYPE.flat.lineFw);
+  const band = top + pad + head + 3;                                // the black header band, from above the label's top edge
+  // The count and the page at the right, in a box as wide as the safe estimate of the text (never wrapped);
+  // the title in what is left, cut with "…" at the header's one size (a long team name: review, 24 Nov 2026).
+  // `unit: "box"` comes only from a station page loaded before 25 Nov 2026 and not reloaded since.
+  const right = listRight(l), rw = Math.ceil(textUnits(right) * headFw) + 4;
+  const title = listTitle(l, headFw, fullW - rw - 10);
+  const white = (x, text) => `^FO${x},${top + pad}^A0N,${head},${headFw}^FR^FD${safe(text)}^FS`;
   return ["^XA", "^CI28", `^PW${w}`, `^LL${h}`, "^LH0,0", "^LT0",
-    tight(x0, top + pad, head, lw, left),
-    line(x0 + lw, top + pad, fit(right, rw, head), rw, "R", right),
-    `^FO${x0},${top + pad + head + 1}^GB${fullW},1,1^FS`,
-    ...(l.items || []).slice(0, DAMAGED_PER_LABEL * k).map((it, i) => tight(x0, y0 + i * rowH, Math.max(10, rowH - 3), fullW, it.text ?? `${it.who}: ${it.reason}`)),
+    `^FO0,0^GB${w},${band},${band}^FS`,
+    ...(title ? [white(x0, title)] : []),
+    `^FO${x0 + fullW - rw},${top + pad}^A0N,${head},${headFw}^FB${rw},1,0,R^FR^FD${safe(right)}^FS`,
+    ...(l.items || []).slice(0, DAMAGED_PER_LABEL * k).map((it, i) => {
+      const t = cutTo(listLine(it), lineFw, fullW);
+      return t ? `^FO${x0},${y0 + i * rowH}^A0N,${lineH},${lineFw}^FD${safe(t)}^FS` : "";
+    }).filter(Boolean),
     "^PQ1", "^XZ"].join("\n");
 }
 
