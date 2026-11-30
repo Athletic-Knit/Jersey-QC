@@ -990,7 +990,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
           {/* No order-notes box here (the owner, 17 Nov 2026): the notes come with the supervisor's roster, when there are any. */}
           <label style={labelSt}>Garment type <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— sets the flag reasons and the reports; leave it unset to offer every reason</span></label>
           <JerseyTypePicker value={jerseyType} onChange={setJerseyType} />
-          <label style={{ ...labelSt, marginTop: 12 }}>STOP sign <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— the red octagon below the collar; the camera says whether it is there</span></label>
+          <label style={{ ...labelSt, marginTop: 12 }}>STOP sign <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— the red STOP patch; the camera says whether it is there</span></label>
           <StopSignPicker value={stopSign} onChange={setStopSign} />
           <label style={{ ...labelSt, marginTop: 12 }}>Garment <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— the outline the operator taps to show where the damage is</span></label>
           <GarmentPicker value={garment} onChange={g => { garmentByHand.current = true; setGarment(g); }} />
@@ -2073,7 +2073,8 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
   const allTicked = toTick.length === 0;
   // Not seen by the camera: the tick is never a plain tap (the co-op, 30 Nov 2026). Ticking it
   // asks "Is there a STOP sign below the collar?": Yes ticks it, No flags the garment
-  // Missing STOP sign (actions.stopMissing), Back leaves it as it was. Unticking needs no question.
+  // Missing STOP sign (actions.stopMissing), Back leaves it as it was. One line on the screen,
+  // "No STOP sign seen", whether the camera said no, could not see the spot, or the garment was typed. Unticking needs no question.
   // The highlighted option: null until a key, a hover or a shot moves it, and
   // then the first option that can be picked (below, once the options exist).
   const [picked, setSelectedIdx] = useState(null);
@@ -2398,13 +2399,13 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
               )}
               {stopAsk && (
                 <div data-testid="stop-ask" role="dialog" aria-label="Is there a STOP sign?" style={{ marginTop: 12, padding: "14px 30px", borderRadius: 16, background: "var(--k-page)", border: "5px solid var(--k-red)", color: "var(--k-strong)", fontWeight: 900, fontSize: "clamp(26px, 3.4vw, 40px)", textAlign: "center", maxWidth: "94%" }}>
-                  🛑 Is there a STOP sign below the collar?
-                  <div style={{ marginTop: 6, fontWeight: 600, fontSize: "clamp(16px, 1.8vw, 21px)", color: "var(--k-ink-2)" }}>On the back, in the middle, just under the neck. No flags the garment: Missing STOP sign.</div>
+                  🛑 Is there a STOP sign?
+                  <div style={{ marginTop: 6, fontWeight: 600, fontSize: "clamp(16px, 1.8vw, 21px)", color: "var(--k-ink-2)" }}>No flags the garment: Missing STOP sign.</div>
                 </div>
               )}
               {stopMissing && !stopAsk && (
                 <div data-testid="stop-sign" style={{ marginTop: 12, padding: "10px 26px", borderRadius: 14, background: "var(--k-page)", border: "4px solid var(--k-amber-ink)", color: "var(--k-amber-ink-3)", fontWeight: 900, fontSize: "clamp(22px, 3vw, 32px)", textAlign: "center", maxWidth: "94%" }}>
-                  {stopSeen === "no" ? "🛑 No STOP sign seen — check below the collar" : stopSeen === "typed" ? "🛑 Check the STOP sign below the collar" : "🛑 Camera could not see the collar — check the STOP sign"}
+                  🛑 No STOP sign seen{/* one line whatever the reason (the co-op and the manager, 30 Nov 2026: the collar wording confused them) */}
                 </div>
               )}
               {inspect && (

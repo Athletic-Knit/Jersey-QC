@@ -38,7 +38,7 @@ describe("the STOP sign tick on the green", () => {
   it("not seen: not ticked, dark yellow, Confirm locked until it is ticked", () => {
     const { container } = draw({ stopSign: true, detected: { number: "31", stop_sign: "no" } });
     expect(stopTick().getAttribute("aria-pressed")).toBe("false");
-    expect(line()).toMatch(/No STOP sign seen/);
+    expect(line()).toBe("🛑 No STOP sign seen");
     expect(bgOf(container)).toBe("yellow");
     expect(screen.getByText(/Confirm · 1 to check/)).toBeTruthy();
   });
@@ -46,7 +46,7 @@ describe("the STOP sign tick on the green", () => {
     const { confirm, stopMissing } = draw({ stopSign: true, detected: { number: "31", stop_sign: "no" } });
     fireEvent.click(stopTick());
     expect(stopTick().getAttribute("aria-pressed")).toBe("false");   // not ticked by the tap
-    expect(screen.getByTestId("stop-ask").textContent).toMatch(/Is there a STOP sign/);
+    expect(screen.getByTestId("stop-ask").textContent).toMatch(/^🛑 Is there a STOP sign\?/);
     expect(screen.queryByText(/Confirm · 1 to check/)).toBe(null);   // the question's buttons stand in for Confirm
     fireEvent.click(screen.getByText("✓ Yes, it is there"));
     expect(screen.queryByTestId("stop-ask")).toBe(null);
@@ -75,12 +75,13 @@ describe("the STOP sign tick on the green", () => {
   it("collar not in view: not ticked, dark yellow", () => {
     const { container } = draw({ stopSign: true, detected: { number: "31", stop_sign: "" } });
     expect(stopTick().getAttribute("aria-pressed")).toBe("false");
-    expect(line()).toMatch(/could not see the collar/);
+    expect(line()).toBe("🛑 No STOP sign seen");
     expect(bgOf(container)).toBe("yellow");
   });
   it("typed by hand (no camera read): not ticked, dark yellow", () => {
     const { container } = draw({ stopSign: true, detected: null, typed: true });
     expect(stopTick().getAttribute("aria-pressed")).toBe("false");
+    expect(line()).toBe("🛑 No STOP sign seen");
     expect(bgOf(container)).toBe("yellow");
   });
   it("on Inspect fully it is one more tick, first in the row", () => {
