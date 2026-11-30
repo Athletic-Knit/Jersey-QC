@@ -167,8 +167,13 @@ describe("the order summary", () => {
     expect(withPassed[0].items[0].text).toBe("#1 P0 Navy A-L  Box 1");
     const z = binListZPL(jobs[1]);
     expect(z).toContain("^FDOrder 264247^FS");
-    expect(z).toContain("^FD5 passed   1 failed   1 unscanned   1 missing^FS");
-    expect(binListZPL({ summary: true, counts: { passed: 5, failed: 1, missing: 2 } })).toContain("^FD5 passed   1 failed   2 missing^FS");   // a label from a page loaded before: its old word
+    // "Missing", not "failed" (the owner, 30 Nov 2026): the garments in no box, in the MISSING list's words.
+    expect(z).toContain("^FDSUMMARY   8 garments   3 missing^FS");
+    expect(z).toContain("^FD5 passed   1 flagged   1 marked missing   1 not scanned^FS");
+    expect(z).not.toMatch(/failed|unscanned/);
+    const old = binListZPL({ summary: true, counts: { passed: 5, failed: 1, missing: 2 } });   // a label from a page loaded before 25 Nov 2026
+    expect(old).toContain("^FD5 passed   1 flagged   2 marked or not scanned^FS");
+    expect(old).toContain("3 missing^FS");
     expect(z).toContain("^FDStation 1   2026-11-24^FS");
   });
 });
@@ -262,8 +267,8 @@ describe("review of 24 Nov 2026: the last box and the failed list", () => {
     expect(jobs.map(l => l.summary ? "count" : l.head)).toEqual(["EXTRAS & DUPLICATES", "MISSING", "count"]);
     expect(jobs[0].items.map(i => i.text)).toEqual(["#99 STRAY A-M: Not on the roster"]);
     expect(jobs[1].items.map(i => i.text)).toEqual(["#2 P1 Navy A-L: flagged"]);
-    expect(binListZPL(jobs[2])).toContain("^FDSUMMARY   2 garments   +1 extra^FS");   // the extra on the SUMMARY line, so the tally keeps its size
-    expect(binListZPL(jobs[2])).toContain("^FD1 passed   1 failed   0 unscanned^FS");
+    expect(binListZPL(jobs[2])).toContain("^FDSUMMARY   2 garments   1 missing   +1 extra^FS");   // the extra on the SUMMARY line, so the tally keeps its size
+    expect(binListZPL(jobs[2])).toContain("^FD1 passed   1 flagged   0 not scanned^FS");
   });
 });
 

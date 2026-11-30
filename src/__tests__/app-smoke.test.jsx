@@ -25,6 +25,7 @@ import { createElement } from "react";
 import App from "../App.jsx";
 import { saveSignIn, saveSession } from "../lib/persist.js";
 import { garmentView, toView } from "../lib/garments.js";
+import { damagedListJobs, extrasJobs } from "../lib/printjobs.js";
 
 // The hub: every call answers, and is remembered.
 let hubCalls = [];
@@ -125,17 +126,26 @@ describe("the station screen", () => {
   });
 
   // What Finish order prints (the owner, 30 Nov 2026): the box lists with their NOT IN BOX lists and the MISSING list, last.
-  it("Finish order prints the box list, its NOT IN BOX list and the MISSING list; no summary, DAMAGED list or sign-off", async () => {
-    await resumeOrder({ roster: [{ ...roster[0], scanned: "pass" }, { ...roster[1], scanned: "missing" }] });
+  it("Finish order prints the box list, its NOT IN BOX list and the MISSING list; no summary, DAMAGED list, extras or sign-off", async () => {
+    // A flagged roster row and a flag with no row (not on the roster): before 30 Nov 2026 Finish printed a DAMAGED list
+    // and the summary's lists for this order, so the test fails if it still does (review, 30 Nov 2026).
+    const flagged = { id: 5000, status: "flagged", match: roster[1], detected: null, reason: "Twill peeling", reasonId: "twill", garment: "hockey", spots: [], timestamp: "10:00:00" };
+    const extra = { id: 5001, status: "flagged", match: { number: "29", name: "", team: "", size: "A-M", offRoster: true }, detected: null, reason: "Not on the roster — #29 A-M", garment: "hockey", spots: [], timestamp: "10:00:05" };
+    const rows = [{ ...roster[0], scanned: "pass" }, { ...roster[1], scanned: "flag" }, { _id: 2, name: "Lee", number: "3", team: "Navy", size: "A-S", scanned: "missing" }];
+    // The order has a DAMAGED list and an EXTRAS & DUPLICATES list to print, so their absence below means something.
+    const pack = { orderNumber: "999100", roster: rows, binMap: { "*": "1.1", __by: "all" }, closedBins: [], flags: [extra, flagged] };
+    expect(damagedListJobs(pack).length).toBeGreaterThan(0);
+    expect(extrasJobs(pack).length).toBeGreaterThan(0);
+    await resumeOrder({ roster: rows, log: [extra, flagged] });
     fireEvent.click(screen.getAllByRole("button", { name: /🏁 Finish order/ })[0]);
     fireEvent.click(await screen.findByRole("button", { name: /✓ Finish order/ }));
     await screen.findByText(/Order 999100 is done/);
     await screen.findByText(/Lists printed/);
-    const labels = hubCalls.filter(c => c.url.includes("/api/hub/print")).flatMap(c => c.body.labels);
-    expect(labels.some(l => l.summary || l.kind === "signoff" || l.bin === "DAMAGED" || l.head === "EXTRAS & DUPLICATES")).toBe(false);
-    expect(labels.some(l => /^NOT IN BOX/.test(l.head || ""))).toBe(true);
-    expect(labels.at(-1)).toMatchObject({ head: "MISSING", orderNumber: "999100", count: 1 });
-    expect(labels.at(-1).items.map(i => i.text)).toEqual([expect.stringMatching(/: marked missing$/)]);
+    const lists = hubCalls.filter(c => c.url.includes("/api/hub/print") && c.body.kind === "binlist").flatMap(c => c.body.labels);
+    expect(lists.some(l => l.summary || l.kind === "signoff" || l.bin === "DAMAGED" || l.head === "EXTRAS & DUPLICATES")).toBe(false);
+    expect(lists.some(l => /^NOT IN BOX/.test(l.head || ""))).toBe(true);
+    expect(lists.at(-1)).toMatchObject({ head: "MISSING", orderNumber: "999100", count: 2 });
+    expect(lists.at(-1).items.map(i => i.text)).toEqual([expect.stringMatching(/^#3 .*: marked missing$/), expect.stringMatching(/^#7 .*: flagged — Twill peeling$/)]);
   });
 
   // Start packing (the owner, 30 Nov 2026): the operator starts each box with its size and its teams; Box done keeps it

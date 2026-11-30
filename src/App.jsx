@@ -3511,6 +3511,10 @@ function IssuesModal({ missing, dups, flagged, binOf, onClose }) {
 // so the two can never drift: the boxes of the order (`bins`: Box · label ·
 // count · box size · open or closed), then Passed with its box, Failed with its
 // reason and Missing.
+// Since 30 Nov 2026 ("instead of failed, say missing"): Passed, then MISSING (every
+// garment in no box, as the printed MISSING list) in three parts, Flagged with its
+// reason, Marked missing and Not scanned, then Extras & duplicates (the flags with no
+// roster row) when there are any. orderSummary keeps its `failed` field.
 function OrderSummaryBody({ summary, bins = [] }) {
   const c = summary.counts;
   const line = (key, j, extra, colour, box = null) => (
@@ -3548,26 +3552,22 @@ function OrderSummaryBody({ summary, bins = [] }) {
       )}
       <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "flex-start", marginTop: 14 }}>
         {col(`Passed · ${c.passed}`, "var(--k-green-ink)", summary.passed.map(p => line("p" + p.row._id, p.row, "", "", p.bin)), "Nothing has passed yet.")}
-        {col(`Failed · ${c.failed}`, "var(--k-red-ink)", summary.failed.map(f => line("f" + f._id, f, f.reason || "flagged", "var(--k-red-ink-3)")), "Nothing is flagged.", c.extra > 0 ? (
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            {summary.failed.map(f => line("f" + f._id, f, f.reason || "flagged", "var(--k-red-ink-3)"))}
-            <div style={{ fontSize: 15, fontWeight: 800, color: "var(--k-ink-3)", margin: "6px 0 2px" }}>No roster row · {c.extra}</div>{/* not on the roster, a duplicate, no size tag: in the DAMAGED box, not among the order's jerseys */}
-            {summary.extra.map((f, i) => line("x" + i, f, f.reason || "flagged", "var(--k-red-ink-3)"))}
-          </div>
-        ) : null)}
-        {/* Unscanned (not scanned yet) and Missing (the operator's mark) are counted apart (the owner, 25 Nov 2026). */}
-        {col(`Unscanned ${c.notScanned} · Missing ${c.marked}`, "var(--k-amber-ink)", [], "", (
+        {/* Not scanned and marked missing (the operator's mark) stay apart (the owner, 25 Nov 2026), under MISSING with the flagged ones. */}
+        {col(`Missing · ${c.failed + c.missing} in no box`, "var(--k-red-ink)", [], "", (
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-            {sub(`Unscanned · ${c.notScanned}`, summary.missing.notScanned.map(r => line("n" + r._id, r, "", "")), "None.")}
+            {sub(`Flagged · ${c.failed}`, summary.failed.map(f => line("f" + f._id, f, f.reason || "flagged", "var(--k-red-ink-3)")), "None.")}
             {sub(`Marked missing · ${c.marked}`, summary.missing.marked.map(r => line("m" + r._id, r, "", "")), "None.")}
+            {sub(`Not scanned · ${c.notScanned}`, summary.missing.notScanned.map(r => line("n" + r._id, r, "", "")), "None.")}
           </div>
         ))}
+        {/* Not on the roster, a duplicate, no size tag: in the DAMAGED box, not among the order's garments. */}
+        {c.extra > 0 && col(`Extras & duplicates · ${c.extra}`, "var(--k-red-ink-2)", summary.extra.map((f, i) => line("x" + i, f, f.reason || "flagged", "var(--k-red-ink-3)")), "")}
       </div>
     </div>
   );
 }
 
-// The counts and the rates on one line: jerseys, passed, failed, unscanned, marked missing, the
+// The counts and the rates on one line: jerseys, passed, missing (flagged, marked missing, not scanned), the
 // extras, then pass rate, flag rate and pace (`stats`: summarise() of the order's
 // events, src/lib/export.js). The Packing screen's summary and the board's
 // order view both draw it.
@@ -3575,7 +3575,7 @@ function SummaryCounts({ summary, stats = null }) {
   const c = summary.counts, num = v => v !== "" && v !== null && v !== undefined;
   return (
     <div style={{ fontSize: 17, color: "var(--k-ink-2)", flex: 1 }}>
-      {c.total} {c.total === 1 ? "garment" : "garments"} · <span style={{ color: "var(--k-green-ink)", fontWeight: 800 }}>{c.passed} passed</span> · <span style={{ color: "var(--k-red-ink)", fontWeight: 800 }}>{c.failed} failed</span> · <span style={{ color: "var(--k-amber-ink)", fontWeight: 800 }}>{c.notScanned} unscanned</span>{c.marked > 0 && <span style={{ color: "var(--k-amber-ink)", fontWeight: 800 }}> · {c.marked} marked missing</span>}{c.extra > 0 && <span style={{ color: "var(--k-red-ink-2)" }}> · +{c.extra} with no roster row</span>}
+      {c.total} {c.total === 1 ? "garment" : "garments"} · <span style={{ color: "var(--k-green-ink)", fontWeight: 800 }}>{c.passed} passed</span> · <span style={{ color: "var(--k-red-ink)", fontWeight: 800 }}>{c.failed + c.missing} missing</span> <span style={{ color: "var(--k-ink-3)" }}>({[`${c.failed} flagged`, ...(c.marked > 0 ? [`${c.marked} marked missing`] : []), `${c.notScanned} not scanned`].join(", ")})</span>{c.extra > 0 && <span style={{ color: "var(--k-red-ink-2)" }}> · +{c.extra} extras &amp; duplicates</span>}
       {stats && (num(stats.passRate) || num(stats.flagRate) || num(stats.perHour)) && (
         <div style={{ fontSize: 14, color: "var(--k-ink-3)", marginTop: 2 }}>
           {num(stats.passRate) ? <>pass rate <strong style={{ color: "var(--k-ink-1)" }}>{stats.passRate}%</strong></> : null}

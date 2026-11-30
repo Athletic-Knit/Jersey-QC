@@ -201,7 +201,7 @@ The **outside label** is TWO labels, and they come out last, with the list, for 
 
 A closed box has **Print list again**. The DAMAGED box's row shows what is in it; its list is the supervisor's to print (from the board). A row warns **⚠ Short** when garments of its team or size are in no box yet (unscanned, flagged or missing). Check before you seal.
 
-**Summary ▸** (folded) opens every garment that passed (with its box), every one that failed (with why) and the ones not in a box: unscanned (not scanned yet) and marked missing, each with its count. **⬇ Excel** (supervisors) and **🖨 Print missing list** are beside it. The **MISSING** list is every garment of the order that is in no box, a line each with why: "#7 SMITH Wolves A-L: flagged — Twill peeling", "#21 BAKER Wolves A-2XL: marked missing", "#29 COLLINS Tigers A-3XL: not scanned".
+**Summary ▸** (folded) opens every garment that passed (with its box) and every one that is **missing** (in no box), in three parts, each with its count: flagged (with why), marked missing, and not scanned yet; then the extras and duplicates (garments with no roster line), when there are any. **⬇ Excel** (supervisors) and **🖨 Print missing list** are beside it. The **MISSING** list is every garment of the order that is in no box, a line each with why: "#7 SMITH Wolves A-L: flagged — Twill peeling", "#21 BAKER Wolves A-2XL: marked missing", "#29 COLLINS Tigers A-3XL: not scanned".
 
 **What the station prints, what the supervisor prints.** The station prints the box labels and lists, the NOT IN BOX lists and the MISSING list. The DAMAGED list, the EXTRAS & DUPLICATES list (garments not on the roster, duplicates, no size tag), the order summary and the sign-off sheet are the supervisor's: they print them from the board. Every line list (NOT IN BOX, MISSING, DAMAGED, EXTRAS & DUPLICATES) has a black header with white letters, and every line is the same size; a line too long for the label is cut short with "…".
 
@@ -280,7 +280,7 @@ One card per station, always showing now:
 - **Now at**: the last garment scanned;
 - **Needs you**: the open problems of this order, the three that weigh most first. Each has a tag for where it goes (REMAKE, DECORATION, STITCHER, CLEANING, CHECK ORDER, SIGN OFF, DECIDE), its photos (click to enlarge: the wheel or a pinch zooms, drag moves the picture, double-click toggles fit / 2x, the arrow keys or ‹ › show the next photo of the same garment, Esc closes) and, when the operator marked it, a small outline of the garment with the spots (rest the pointer on it for the words);
 - **Still open from earlier orders**, each with **Done** when it has been dealt with;
-- **Open order**, and **Remove** to take a card off the board. An open order starts on its **Summary** tab, the same summary the operator sees: pass rate, flag rate and pace, the boxes, and the garments Passed (with their box), Failed (with the reason) and Missing; Roster, Problems and Log are the next tabs.
+- **Open order**, and **Remove** to take a card off the board. An open order starts on its **Summary** tab, the same summary the operator sees: pass rate, flag rate and pace, the boxes, and the garments Passed (with their box) and Missing (flagged with the reason, marked missing, not scanned), and the extras and duplicates; Roster, Problems and Log are the next tabs.
 
 A station that has signed out shows "signed out". A station silent for over 2 hours moves into a "Not reporting" strip.
 

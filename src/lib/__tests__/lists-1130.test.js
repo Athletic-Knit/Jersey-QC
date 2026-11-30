@@ -4,7 +4,7 @@
 import { describe, it, expect } from "vitest";
 import { buildBinMap } from "../roster.js";
 import { missingItems, missingJobs, extraItems, extrasJobs, notInBoxJobs, damagedListJobs, orderSummary, summaryJobs, signoffJobs, damagedItems } from "../printjobs.js";
-import { labelSize, labelsZPL, binListZPL, listLabels, damagedListLabels, layoutListSideways, repageLists, LIST_TYPE } from "../labels.js";
+import { labelSize, labelsZPL, binListZPL, listLabels, damagedListLabels, layoutListSideways, repageLists, LIST_TYPE, listLineFit } from "../labels.js";
 import { dotsOf } from "../packlabels.js";
 
 const ts = "2026-11-30 09:00:00";
@@ -78,7 +78,12 @@ describe("the EXTRAS & DUPLICATES list", () => {
 
 // The four kinds of line list, each with some lines far too long for a label.
 const LONG = "VANDERMEULEN-SMYTHE Thunder Bay Lakehead Lightning U13 AA Girls";
-const longLines = Array.from({ length: 23 }, (_, i) => i % 3 === 0 ? `#${i + 10} ${LONG} A-2XL: flagged — Wrong or missing size label` : `#${i + 10} P${i}: not scanned`);
+// As the builders send them: the garment and why it is on the list.
+const longLines = Array.from({ length: 23 }, (_, i) => i % 3 === 0 ? { who: `#${i + 10} ${LONG} A-2XL`, why: "flagged — Wrong or missing size label" } : { who: `#${i + 10} P${i}`, why: "not scanned" });
+// A line cut for its label keeps its reason whole (the garment before it is cut), unless the reason by itself
+// is wider than the line: then the number and as much of the reason as fits.
+const REASONS = ["flagged — Wrong or missing size label", "not scanned", "Twill peeling", "Wrong or missing size label, and a hole by the left sleeve"];
+const reasonKept = t => REASONS.some(r => t.endsWith(`: ${r}`)) || /^#\d+: .+…$/.test(t);
 const kinds = () => [
   ["NOT IN BOX", listLabels(longLines, { title: `NOT IN BOX 4 ${LONG}` })],
   ["MISSING", listLabels(longLines, { title: "MISSING", orderNumber: "264247" })],
@@ -105,8 +110,9 @@ describe("a black header with white texts, sideways on 2 x 3 in", () => {
         expect(zpl.match(/\^FR/g)).toHaveLength(2);
         expect(lines.length).toBeGreaterThan(0);
         lines.forEach(b => { expect(b.rev).toBeUndefined(); expect([b.h, b.fw]).toEqual([S.line.h, S.line.fw]); expect(b.lx + b.w).toBeLessThanOrEqual(page.PAGE_W - 20); expect(b.ly + b.h).toBeLessThanOrEqual(page.PAGE_H); });
-        expect(lines.some(b => b.text.endsWith("…"))).toBe(true);    // the long ones are cut…
-        expect(lines.some(b => !b.text.endsWith("…"))).toBe(true);   // …the short ones are whole
+        expect(lines.some(b => b.text.includes("…"))).toBe(true);    // the long ones are cut…
+        expect(lines.some(b => !b.text.includes("…"))).toBe(true);   // …the short ones are whole
+        lines.forEach(b => expect(reasonKept(b.text), b.text).toBe(true));   // …and the reason stays on the line
         const [title, right] = [header.find(b => b.lx < 100), header.find(b => b.lx >= 100)];
         expect(title.lx + title.w).toBeLessThan(right.lx);           // the title never runs into the count
       }
@@ -136,7 +142,8 @@ describe("a black header with white texts, upright on 2 x 1 in", () => {
         header.forEach(f => { expect(f.rev).toBe(true); expect(f.size).toBe("22,16"); });
         expect(lines.length).toBeGreaterThan(0);
         lines.forEach(f => { expect(f.rev).toBe(false); expect(f.size).toBe("18,15"); expect(22 + dotsOf(f.text, 15)).toBeLessThanOrEqual(406 - 6); });
-        if (l.page === 1) expect(lines.some(f => f.text.endsWith("…"))).toBe(true);
+        if (l.page === 1) expect(lines.some(f => f.text.includes("…"))).toBe(true);
+        lines.forEach(f => expect(reasonKept(f.text), f.text).toBe(true));
       }
     });
   }
@@ -152,5 +159,53 @@ describe("one size across the lists", () => {
       }
       expect([...sizes].sort(), roll).toEqual(roll === "2x3" ? ["head 32,24", "line 28,25"] : ["head 22,16", "line 18,15"]);
     }
+  });
+});
+
+describe("the count label says missing, not failed (review, 30 Nov 2026)", () => {
+  it("on 2 x 3 in and on 2 x 1 in: passed, flagged, marked missing, not scanned, and how many are missing", () => {
+    const counts = orderSummary(pack).counts;
+    for (const roll of ["2x3", "2x1"]) {
+      const z = binListZPL({ summary: true, orderNumber: "264247", counts }, labelSize(roll));
+      const texts = z.split("\n").filter(x => x.includes("^FD")).map(x => x.match(/\^FD(.*)\^FS$/)[1]).join(" | ");
+      expect(texts, roll).not.toMatch(/failed|unscanned/i);
+      expect(texts, roll).toMatch(/3 missing/);
+      for (const w of ["passed", "flagged", "marked missing", "not scanned"]) expect(texts, roll).toContain(w);
+    }
+  });
+});
+
+describe("a line too long for its label keeps its reason (review, 30 Nov 2026)", () => {
+  // Long team names: before, "#12 MACDONALD Thunder Bay Lakehead A-XL: flagged — Stitching or seam" printed as "…A-XL: fl…".
+  const r = [
+    { _id: 0, number: "12", name: "MACDONALD", team: "Thunder Bay Lakehead", size: "A-XL", scanned: "flag" },
+    { _id: 1, number: "88", name: "VANDERBERGHE", team: "U13 AA Lightning", size: "Y-XL", scanned: false },
+    { _id: 2, number: "4", name: "LEE", team: "Thunder Bay Lakehead", size: "A-M", scanned: "missing" },
+  ];
+  const p = { orderNumber: "264247", roster: r, binMap: buildBinMap(r, {}, "team"), closedBins: [], flags: [{ id: 1, match: r[0], reason: "Stitching or seam", timestamp: ts }] };
+  const ends = ["flagged — Stitching or seam", "not scanned", "marked missing"];
+  const linesOf = (labels, size) => size.h > size.w
+    ? repageLists(labels, size).flatMap(l => layoutListSideways(l, size).page.boxes.filter(b => b.kind === "text" && !b.rev).map(b => b.text))
+    : labels.flatMap(l => binListZPL(l, size).split("\n").filter(x => x.includes("^FD") && !x.includes("^FR")).map(x => x.match(/\^FD(.*)\^FS$/)[1]));
+  for (const roll of ["2x3", "2x1"]) {
+    it(`on ${roll}: the MISSING and NOT IN BOX lines end in their reason, the garment is cut`, () => {
+      const size = labelSize(roll);
+      const missing = linesOf(missingJobs(p), size);
+      expect(missing).toHaveLength(3);
+      expect(missing.map(t => ends.find(e => t.endsWith(`: ${e}`)))).toEqual(["marked missing", "flagged — Stitching or seam", "not scanned"]);
+      if (roll === "2x3") {
+        const cut = missing.filter(t => t.includes("…"));
+        expect(cut.length).toBeGreaterThan(0);
+        cut.forEach(t => expect(t).toMatch(/^#\d+ .*…: /));                      // the number kept, the garment cut
+      }
+      const notIn = linesOf(notInBoxJobs(p, p.binMap["thunder bay lakehead"], "Thunder Bay Lakehead"), size);
+      expect(notIn.map(t => ends.find(e => t.endsWith(`: ${e}`)))).toEqual(["marked missing", "flagged — Stitching or seam"]);
+    });
+  }
+  it("a reason wider than the line by itself: the number, then as much of the reason as fits", () => {
+    const t = listLineFit({ who: "#12 MACDONALD", why: "flagged — " + "Stitching or seam ".repeat(6) }, 25, 400);
+    expect(t).toMatch(/^#12: flagged — Stitching.*…$/);
+    expect(dotsOf(t, 25)).toBeLessThanOrEqual(400);
+    expect(listLineFit({ text: "#1 P0 Navy A-L  Box 1".repeat(5) }, 25, 400)).toMatch(/^#1 P0 Navy.*…$/);   // no reason: cut from the right
   });
 });

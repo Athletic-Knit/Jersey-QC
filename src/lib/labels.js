@@ -660,7 +660,24 @@ export function listTitle(l, fw, room) {
   const name = String(l.head || "DAMAGED"), tail = l.orderNumber ? `  Order ${l.orderNumber}` : "";
   return dotsOf(name + tail, fw) <= room ? name + tail : (cutTo(name, fw, Math.max(0, room - dotsOf(tail, fw))) + tail).trim();
 }
-const listLine = it => String(it?.text ?? `${it?.who}: ${it?.reason}`);
+const listWhy = it => it?.why ?? it?.reason;
+const listLine = it => String(it?.text ?? `${it?.who}: ${listWhy(it)}`);
+// A line of a list as it fits `room` dots at letter width `fw`, at that one size. Whole when it fits. Too long:
+// the REASON is what the list is for, so it is kept whole and the garment before it is cut with "…" (a long
+// team name took the reason off the line: "…A-XL: fl…", review of 30 Nov 2026); the jersey number is kept
+// before anything else of the garment. Only a reason wider than the line by itself is cut, after the number.
+// A line with no reason of its own (`text` alone: the PASSED list) is cut from the right.
+export function listLineFit(it, fw, room) {
+  const text = listLine(it);
+  if (dotsOf(text, fw) <= room) return text;
+  const why = listWhy(it);
+  if (it?.who == null || why == null) return cutTo(text, fw, room);
+  const who = String(it.who).trim(), tail = `: ${String(why).trim()}`;
+  const num = /^#\S+/.test(who) ? who.split(/\s+/)[0] : "";
+  if (dotsOf((num ? num + " …" : "…") + tail, fw) <= room) return cutTo(who, fw, room - dotsOf(tail, fw)) + tail;
+  const head = num ? `${num}: ` : "";
+  return head + cutTo(String(why).trim(), fw, room - dotsOf(head, fw));
+}
 // Sideways: the black band across the top of the label as read, then a line a garment across the label, ten to
 // a label (SIDE_LIST_ROWS; repageLists gathers the station's pages of seven into them).
 function listSidewaysPage(l, size) {
@@ -670,7 +687,7 @@ function listSidewaysPage(l, size) {
   const rb = P.place(right, LW - 20, ty, H.h, H.fw, { right: true, reverse: true });
   const room = full - (rb ? rb.w : 0) - 16;
   P.place(listTitle(l, H.fw, room), 20, ty, H.h, H.fw, { maxW: room, floor: H.fw, reverse: true });
-  (l.items || []).slice(0, SIDE_LIST_ROWS).forEach((it, i) => P.place(listLine(it), 20, band + 10 + i * 33, L.h, L.fw, { maxW: full, floor: L.fw }));
+  (l.items || []).slice(0, SIDE_LIST_ROWS).forEach((it, i) => P.place(listLineFit(it, L.fw, full), 20, band + 10 + i * 33, L.h, L.fw, { maxW: full, floor: L.fw }));
   return P;
 }
 const listSideways = (l, size) => listSidewaysPage(l, size).zpl(1);
@@ -679,15 +696,18 @@ export function layoutListSideways(l, size) {
   const P = listSidewaysPage(l, size);
   return { zpl: P.zpl(1), page: P.rec };
 }
-// The order summary's count label: the order big, SUMMARY and how many garments, then the counts side by side
-// (passed, failed, unscanned, missing), the station and the day at the bottom.
+// How many garments of the order are in no box: flagged, marked missing and not scanned (the MISSING list's count).
+const missingOf = c => (c.failed ?? 0) + (c.missing ?? (c.marked ?? 0) + (c.notScanned ?? 0));
+// The order summary's count label: the order big, SUMMARY, how many garments and how many missing, then the counts
+// side by side (passed, flagged, marked missing, not scanned), the station and the day at the bottom.
 function summaryCountSideways(l, size) {
   const { w: S, h: LW } = size, full = LW - 40, c = l.counts || {}, P = landscapePage(LW, S);
   P.fit(l.orderNumber ? `Order ${l.orderNumber}` : "Order", 20, 20, full, 80, { align: "C", minH: 30 });
-  P.fit(`SUMMARY  ${c.total ?? 0} ${c.total === 1 ? "garment" : "garments"}${c.extra ? `  +${c.extra} extra` : ""}`, 20, 120, full, 46, { align: "C", minH: 20 });
+  P.fit(`SUMMARY  ${c.total ?? 0} ${c.total === 1 ? "garment" : "garments"}  ${missingOf(c)} missing${c.extra ? `  +${c.extra} extra` : ""}`, 20, 120, full, 46, { align: "C", minH: 20 });
   P.rule(20, 186, full, 2);
-  // A station page loaded before 25 Nov 2026 sends only `missing` (unscanned and marked together), under its old word.
-  const cells = [[c.passed ?? 0, "passed"], [c.failed ?? 0, "failed"], ...(c.notScanned === undefined ? [[c.missing ?? 0, "missing"]] : [[c.notScanned, "unscanned"], [c.marked ?? 0, "missing"]])];
+  // "Missing" is every garment in no box (30 Nov 2026), in the MISSING list's words: flagged, marked missing, not
+  // scanned. A station page loaded before 25 Nov 2026 sends only `missing` (not scanned and marked together).
+  const cells = [[c.passed ?? 0, "passed"], [c.failed ?? 0, "flagged"], ...(c.notScanned === undefined ? [[c.missing ?? 0, "marked or not scanned"]] : [[c.marked ?? 0, "marked missing"], [c.notScanned, "not scanned"]])];
   const pitch = Math.floor((full + 8) / cells.length), cw = pitch - 8;
   cells.forEach(([n, word], i) => {
     const x = 20 + i * pitch;
@@ -724,8 +744,12 @@ export function damagedListLabels(entries, { orderNumber = "" } = {}) {
 // DAMAGED list: a box's NOT IN BOX list (the owner, 24 Nov 2026), the order's
 // MISSING list and its EXTRAS & DUPLICATES list (30 Nov 2026), and the PASSED
 // list the summary carries on request. → the labels in print order, the last page first.
+// A line is a text, or `{ who, why }` (the garment and why it is on the list), which a label too narrow for the
+// whole line cuts in the garment, never in the reason (listLineFit).
 export function listLabels(lines, { title = "LIST", orderNumber = "" } = {}) {
-  const items = (lines || []).map(t => ({ text: String(t) }));
+  const items = (lines || []).map(t => t && typeof t === "object"
+    ? { text: `${String(t.who ?? "").trim()}: ${String(t.why ?? "").trim()}`, who: String(t.who ?? "").trim(), why: String(t.why ?? "").trim() }
+    : { text: String(t) });
   if (!items.length) return [];
   const pages = Math.ceil(items.length / DAMAGED_PER_LABEL);
   return Array.from({ length: pages }, (_, i) => ({
@@ -735,9 +759,10 @@ export function listLabels(lines, { title = "LIST", orderNumber = "" } = {}) {
 }
 
 // The order summary's count label (the owner, 24 Nov 2026): the order number
-// big, SUMMARY and how many jerseys, then passed · failed · unscanned · missing,
-// the station and the day small at the bottom. It prints last, so the strip off
-// the printer reads it first, then FAILED, UNSCANNED, MISSING and (on request) PASSED.
+// big, SUMMARY, how many garments and how many missing, then passed · flagged ·
+// marked missing · not scanned (30 Nov 2026: "missing", not "failed"), the station
+// and the day small at the bottom. It prints last, so the strip off the printer
+// reads it first, then MISSING, EXTRAS & DUPLICATES and (on request) PASSED.
 // `l`: { summary: true, orderNumber, station, date, counts: { total, passed, failed, notScanned, marked } }.
 function summaryCountZPL(l, size) {
   if (isTallTicket(size)) return summaryCountSideways(l, size);
@@ -749,11 +774,12 @@ function summaryCountZPL(l, size) {
   const big   = Math.round(a * 0.3), mid = Math.round(a * 0.17), small = Math.max(12, Math.round(a * 0.12));
   const c     = l.counts || {};
   const head  = l.orderNumber ? `Order ${l.orderNumber}` : "Order";
-  const what  = `SUMMARY   ${c.total ?? 0} ${c.total === 1 ? "garment" : "garments"}${c.extra ? `   +${c.extra} extra` : ""}`;   // extra: flags with no roster row (not on the roster, a duplicate), apart from the order's count; on this line so the tally keeps its size (review, 24 Nov 2026)
+  const what  = `SUMMARY   ${c.total ?? 0} ${c.total === 1 ? "garment" : "garments"}   ${missingOf(c)} missing${c.extra ? `   +${c.extra} extra` : ""}`;   // extra: flags with no roster row (not on the roster, a duplicate), apart from the order's count; on this line so the tally keeps its size (review, 24 Nov 2026)
   // Unscanned (not scanned yet) and Missing (the operator's mark) are two counts (the owner, 25 Nov 2026);
   // a station page loaded before that sends only `missing`, both together, and keeps its old word.
-  const left  = c.notScanned === undefined ? [`${c.missing ?? 0} missing`] : [`${c.notScanned} unscanned`, ...(c.marked ? [`${c.marked} missing`] : [])];
-  const tally = [`${c.passed ?? 0} passed`, `${c.failed ?? 0} failed`, ...left].join("   ");
+  // "Missing" is every garment in no box, in the MISSING list's words (30 Nov 2026: "instead of failed, say missing").
+  const left  = c.notScanned === undefined ? [`${c.missing ?? 0} marked or not scanned`] : [...(c.marked ? [`${c.marked} marked missing`] : []), `${c.notScanned} not scanned`];
+  const tally = [`${c.passed ?? 0} passed`, `${c.failed ?? 0} flagged`, ...left].join("   ");
   const foot  = [l.station, l.date].filter(Boolean).join("   ");
   const out = ["^XA", "^CI28", `^PW${full}`, `^LL${h}`, "^LH0,0", "^LT0",
     line(side, top + pad, fit(head, w, big), w, "C", head),
@@ -787,7 +813,7 @@ function damagedListZPL(l, size) {
     ...(title ? [white(x0, title)] : []),
     `^FO${x0 + fullW - rw},${top + pad}^A0N,${head},${headFw}^FB${rw},1,0,R^FR^FD${safe(right)}^FS`,
     ...(l.items || []).slice(0, DAMAGED_PER_LABEL * k).map((it, i) => {
-      const t = cutTo(listLine(it), lineFw, fullW);
+      const t = listLineFit(it, lineFw, fullW);
       return t ? `^FO${x0},${y0 + i * rowH}^A0N,${lineH},${lineFw}^FD${safe(t)}^FS` : "";
     }).filter(Boolean),
     "^PQ1", "^XZ"].join("\n");

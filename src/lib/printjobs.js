@@ -206,7 +206,7 @@ export function notInBoxJobs(pack, bin, label = "", keys) {
   // No order number in the header: with a long team name it squeezed the header to 1.4 mm type
   // (review, 24 Nov 2026); the box's count label and its rows carry the order.
   const title = bin === null ? `NOT IN BOX ${label} (no box)` : `NOT IN BOX ${bin}${label ? " " + label : ""}`;
-  return listLabels(notInBox(pack, bin, keys).map(x => `${who(x.row)}: ${x.why}`), { title })
+  return listLabels(notInBox(pack, bin, keys).map(x => ({ who: who(x.row), why: x.why })), { title })
     .map(l => ({ ...l, box: bin === null ? "" : String(bin) }));
 }
 // The teams or sizes with NO open box that still lack garments (Start packing, review of 30 Nov 2026: before, every team
@@ -296,7 +296,7 @@ export function missingItems(pack) {
 }
 // Its labels (kind "binlist"): "MISSING  Order 264247" and a line a garment. Finish order prints it,
 // and the station prints it on request (the Print menu, the Packing screen's Summary tab).
-export const missingJobs = pack => listLabels(missingItems(pack).map(x => `${who(x.row)}: ${x.why}`), { title: "MISSING", orderNumber: pack?.orderNumber });
+export const missingJobs = pack => listLabels(missingItems(pack).map(x => ({ who: who(x.row), why: x.why })), { title: "MISSING", orderNumber: pack?.orderNumber });
 // ── The EXTRAS & DUPLICATES list (the owner, 30 Nov 2026) ───────────────────
 // The flags with no roster row of their own (orderSummary's `extra`): not on the roster, a duplicate, no
 // size tag; a line each with what it is: "#29 A-M: Not on the roster", "#7 SMITH A-L: Duplicate". The
@@ -304,7 +304,7 @@ export const missingJobs = pack => listLabels(missingItems(pack).map(x => `${who
 // only the kind is kept of those two reasons. The station does not print it: the supervisor does.
 const extraKind = reason => { const t = String(reason || "").trim(); const m = t.match(/^(Not on the roster|Duplicate)\b/); return m ? m[1] : t || "Extra"; };
 export const extraItems = pack => orderSummary(pack).extra.map(x => ({ row: x, what: extraKind(x.reason) }));
-export const extrasJobs = pack => listLabels(extraItems(pack).map(x => `${who(x.row)}: ${x.what}`), { title: "EXTRAS & DUPLICATES", orderNumber: pack?.orderNumber });
+export const extrasJobs = pack => listLabels(extraItems(pack).map(x => ({ who: who(x.row), why: x.what })), { title: "EXTRAS & DUPLICATES", orderNumber: pack?.orderNumber });
 
 // The summary's labels (kind "binlist"), in print order: the PASSED list (only `withPassed`: on a 500-jersey
 // order it is 70 labels by itself, and the box lists carry every passed jersey), the EXTRAS & DUPLICATES
