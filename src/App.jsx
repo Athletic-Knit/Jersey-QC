@@ -207,9 +207,12 @@ function ScreenKeys({ layout = "digits", onKey, onEnter, enterLabel = "OK" }) {
 // number is a chip with an ✕, the number being typed is in the box, and the keypad has "Next number"
 // (a comma goes in by itself after every six digits too). `value` is the text, "264248, 264249", that
 // `orderList` reads.
-function ShipWithField({ value, onChange, placeholder }) {
+// `keysInline` false: the keypad is drawn elsewhere by the form (the station's order setup puts it in its right
+// column, so the page does not grow; the co-op, 30 Nov 2026); `onFocusChange` says when the cursor comes and goes,
+// and `inputRef` lets that keypad's Done leave the box.
+function ShipWithField({ value, onChange, placeholder, keysInline = true, onFocusChange, inputRef }) {
   const [keys, setKeys] = useState(false);
-  const ref = useRef(null);
+  const ownRef = useRef(null), ref = inputRef || ownRef;
   const { done, cur } = shipParts(value);
   return (
     <div>
@@ -227,10 +230,10 @@ function ShipWithField({ value, onChange, placeholder }) {
             if (e.key === "Backspace" && !cur && done.length) { e.preventDefault(); onChange(shipPress(value, "⌫")); }
             else if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.currentTarget.blur(); }   // leave the box, like the search box; the keypad goes with it
           }}
-          onFocus={() => setKeys(true)} onBlur={() => setKeys(false)}
+          onFocus={() => { setKeys(true); onFocusChange?.(true); }} onBlur={() => { setKeys(false); onFocusChange?.(false); }}
           style={{ flex: 1, minWidth: 130, border: "none", outline: "none", background: "transparent", color: "var(--k-ink-1)", fontSize: 17, padding: "5px 2px" }} />
       </div>
-      {keys && <ScreenKeys layout="shipdigits" onKey={k => onChange(shipPress(value, k))} onEnter={() => ref.current?.blur()} enterLabel="Done" />}
+      {keys && keysInline && <ScreenKeys layout="shipdigits" onKey={k => onChange(shipPress(value, k))} onEnter={() => ref.current?.blur()} enterLabel="Done" />}
     </div>
   );
 }
@@ -822,6 +825,21 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
   useEffect(() => { if (!showUnfinished) return; const h = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setShowUnfinished(false); } }; window.addEventListener("keydown", h, true); return () => window.removeEventListener("keydown", h, true); }, [showUnfinished]);
   const [orderKeys, setOrderKeys] = useState(false);   // on-screen keys under the order number while the cursor is in it: the stations have no keyboard
   const orderRef = useRef(null);
+  const [shipKeys, setShipKeys] = useState(false);     // the cursor is in Ships with
+  const shipRef = useRef(null);
+  // The page keeps its size while typing (the co-op, 30 Nov 2026, as the sign-in page does): with the two columns side
+  // by side, the keypad of the box being typed in takes the right column's place (the garment pickers come back with
+  // Done); one column (a narrow screen): under its box, as before.
+  const gridRef = useRef(null), leftColRef = useRef(null), rightColRef = useRef(null);
+  const [sideBySide, setSideBySide] = useState(true);
+  useLayoutEffect(() => {
+    const g = gridRef.current; if (!g) return;
+    const check = () => { const l = leftColRef.current, r = rightColRef.current; if (l && r) setSideBySide(r.offsetTop === l.offsetTop); };
+    check();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(check); ro.observe(g);
+    return () => ro.disconnect();
+  }, []);
   const [hubRosters, setHubRosters] = useState([]);
   const [picked,  setPicked]  = useState(null);     // a roster the supervisor sent
   const [shipText, setShipText] = useState("");     // the orders this one ships with ("264248, 264249"), from the order form
@@ -984,27 +1002,27 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
             </div>
           </div>
         )}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 460px), 1fr))", gap: "4px 44px", alignItems: "start" }}>
+        <div ref={gridRef} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 460px), 1fr))", gap: "4px 44px", alignItems: "start" }}>
         {/* Left: the order (number, customer, ships with, how it is sorted, the roster file). */}
-        <div style={{ minWidth: 0 }}>
+        <div ref={leftColRef} style={{ minWidth: 0 }}>
         <div style={{ marginBottom: 14 }}>
           <label style={labelSt}>Order number</label>
           <input ref={orderRef} value={order} onChange={e => setOrder(e.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder="From the roster file, or tap to type it" onKeyDown={onEnter} style={inputSt}
             onFocus={() => setOrderKeys(true)} onBlur={() => setOrderKeys(false)} />
-          {orderKeys && <ScreenKeys layout="digits" onKey={k => setOrder(v => typeKey(v, k))} onEnter={() => orderRef.current?.blur()} enterLabel="Done" />}   {/* order numbers are digits: a keypad, no letters (the owner, 17 Nov 2026) */}
+          {orderKeys && !sideBySide && <ScreenKeys layout="digits" onKey={k => setOrder(v => typeKey(v, k))} onEnter={() => orderRef.current?.blur()} enterLabel="Done" />}   {/* order numbers are digits: a keypad, no letters (the owner, 17 Nov 2026) */}
         </div>
         <div style={{ marginBottom: 14 }}>
           {/* The customer is printed on the box's outside label and the sign-off ticket (the owner, 25 Nov 2026); the supervisor's roster brings it, the Paragon site will fill it later. Empty: the box's team name. */}
           <label style={labelSt}>Customer <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— on the box's outside label; empty prints the team name{picked?.customer ? <span style={{ color: "var(--k-blue-ink)" }}> · set by the supervisor</span> : null}</span></label>
           <input ref={customerRef} value={customer} onChange={e => setCustomer(e.target.value)} placeholder="Tap to type it" onKeyDown={e => { if (e.key === "Enter") customerRef.current?.blur(); }} style={inputSt}
             onFocus={() => setCustomerKeys(true)} onBlur={() => setCustomerKeys(false)} />
-          {customerKeys && <ScreenKeys layout="search" onKey={k => setCustomer(v => typeKey(v, k))} onEnter={() => customerRef.current?.blur()} enterLabel="Done" />}
+          {customerKeys && !sideBySide && <ScreenKeys layout="search" onKey={k => setCustomer(v => typeKey(v, k))} onEnter={() => customerRef.current?.blur()} enterLabel="Done" />}
         </div>
         <div style={{ marginBottom: 14 }}>
           {/* Orders that ship together share boxes (the owner, 20 Nov 2026): a box that is not full is left open at Finish order for them. */}
           <label style={labelSt}>Ships with <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— the other order numbers on the order form; empty when it ships alone</span></label>
           {/* A number keypad only (the owner, 20 Nov 2026); a comma goes in by itself after every six digits, and "Next number" ends a shorter one. Each number is a chip with an ✕ (25 Nov 2026). */}
-          <ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" />
+          <ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" keysInline={!sideBySide} onFocusChange={setShipKeys} inputRef={shipRef} />
         </div>
         <div style={{ marginBottom: 14 }}>
           <label style={labelSt}>Boxes — how the order is sorted{picked?.binBy ? <span style={{ color: "var(--k-blue-ink)", fontWeight: 400 }}> · set by the supervisor</span> : null}</label>
@@ -1020,8 +1038,17 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
           <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.tsv,.txt" style={{ display: "none" }} onChange={handleFile} />
         </div>
         </div>
-        {/* Right: the garment (its type, for the flag reasons, and the outline for the damage). */}
-        <div style={{ minWidth: 0 }}>
+        {/* Right: the garment (its type, for the flag reasons, and the outline for the damage); while a box on the left
+            is being typed in, its keypad instead, so the page keeps its size (the co-op, 30 Nov 2026). */}
+        <div ref={rightColRef} style={{ minWidth: 0 }}>
+        {sideBySide && (orderKeys || customerKeys || shipKeys) ? (
+          <div style={{ marginBottom: 14, maxWidth: orderKeys || shipKeys ? 560 : "none" }}>
+            <label style={labelSt}>{orderKeys ? "Typing the order number" : customerKeys ? "Typing the customer" : "Typing the orders it ships with"} <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— Done when it is right; the garment choices come back</span></label>
+            {orderKeys && <ScreenKeys layout="digits" onKey={k => setOrder(v => typeKey(v, k))} onEnter={() => orderRef.current?.blur()} enterLabel="Done" />}
+            {customerKeys && <ScreenKeys layout="search" onKey={k => setCustomer(v => typeKey(v, k))} onEnter={() => customerRef.current?.blur()} enterLabel="Done" />}
+            {shipKeys && <ScreenKeys layout="shipdigits" onKey={k => setShipText(v => shipPress(v, k))} onEnter={() => shipRef.current?.blur()} enterLabel="Done" />}
+          </div>
+        ) : (<>
         <div style={{ marginBottom: 14 }}>
           {/* No order-notes box here (the owner, 17 Nov 2026): the notes come with the supervisor's roster, when there are any. */}
           <label style={labelSt}>Garment type <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— sets the flag reasons and the reports; leave it unset to offer every reason</span></label>
@@ -1031,6 +1058,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
           <label style={labelSt}>Garment <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— the outline the operator taps to show where the damage is</span></label>
           <GarmentPicker value={garment} onChange={g => { garmentByHand.current = true; setGarment(g); }} />
         </div>
+        </>)}
         </div>
         </div>
         {error && <div style={{ ...errSt, marginTop: 4 }}>{error}</div>}
