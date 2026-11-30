@@ -185,3 +185,12 @@ export function boxAccuracy(answers, { min = 50, need = 0.95, last = 100, prior 
   const rate = blind.length ? right / blind.length : 0;
   return { blind: blind.length, right, rate, min, need, ready: blind.length >= min && rate >= need };
 }
+// Once the suggestions are on, one box in `every` is still asked with nothing marked, so blind answers
+// keep coming and the score can fall back below 95% and turn the suggestions off again (review of
+// 30 Nov 2026: with every answer shown, the score froze on the last blind answers). The same box
+// always gets the same answer (order and box number), so its row and its question agree.
+export function blindBox(order, bin, every = 5) {
+  let h = 0;
+  for (const c of `${order ?? ""}|${bin ?? ""}`) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return h % every === 0;
+}

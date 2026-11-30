@@ -5,7 +5,7 @@ import { describe, it, expect } from "vitest";
 import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
-import { boxAccuracy } from "../boxmodel.js";
+import { boxAccuracy, blindBox } from "../boxmodel.js";
 import { createHub } from "../../../hub-plugin.js";
 
 function makeHub() {
@@ -27,6 +27,19 @@ describe("the hub's box route", () => {
     const r = await call("POST", "/boxes", { counts: { "alx|st": 12 }, box: "large", suggested: "medium", station: "st-1", order: "1", bin: "2" });   // no `shown`: not blind
     expect(r.body.accuracy).toMatchObject({ blind: 50, right: 50, ready: true });
     expect((await call("GET", "/boxes")).body.accuracy.ready).toBe(true);
+  });
+  it("a `shown` that is not true or false is dropped, so the answer is not blind", async () => {
+    const call = makeHub();
+    for (let i = 0; i < 50; i++) await call("POST", "/boxes", { counts: { "alx|st": 12 }, box: "medium", suggested: "medium", shown: "false", station: "st-1", order: "1", bin: "1" });
+    expect((await call("GET", "/boxes")).body.accuracy).toMatchObject({ blind: 0, ready: false });
+  });
+});
+
+describe("blindBox", () => {
+  it("is the same for the same order and box, and picks about one box in five", () => {
+    expect(blindBox("264247", "3")).toBe(blindBox("264247", "3"));
+    let n = 0; for (let i = 0; i < 2000; i++) if (blindBox(String(260000 + i), String(1 + (i % 9)))) n++;
+    expect(n / 2000).toBeGreaterThan(0.15); expect(n / 2000).toBeLessThan(0.25);
   });
 });
 

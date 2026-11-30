@@ -797,3 +797,16 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
   - No box size is suggested anywhere (the "→ Large box" beside a box, the marked button in "What size is Box N?", the size on a closed box the operator did not answer) until the hub says the model is ready: `boxAccuracy` in boxmodel.js, the newest 100 answers given with nothing on screen (`shown: false`), at least 50 of them and 95% where the model's unseen guess was the box used. Answers from before today had the suggestion on screen and do not count. The hub's `/api/hub/boxes` keeps `shown` and returns `accuracy`; with the hub away nothing is suggested.
 - **Tests:** `box-accuracy.test.js` (the score, and the hub route); a smoke test (Box full: nothing marked, only the list prints; the next pass prints Box 1.2's label once). eslint clean; 1400 + new tests pass. Not tried on the test server; nothing printed.
 - **Next (planned, 30 Nov 2026):** Start packing (box size and teams chosen by the operator), Box done (close or keep open, what goes in next), the weight typed at close and a weight regression from it.
+
+## 2026-11-30 · Review of the Box full change (three reviewers) and the fixes
+- **Found and fixed:**
+  - A next-box label could silently not print in a later order: the "already sent" record kept box numbers across orders, and numbers repeat. It now holds order, run and box.
+  - An order picked up from the hub's record (no `boxLabelled`) printed a box's label again on its next pass. The label now prints only for the FIRST garment in the box; a box that already held garments is marked labelled without printing.
+  - A failed box label was tried again on every pass. It is not retried by itself now; the message says to print it from the Print menu.
+  - Box full said "its label prints then" with box lists switched off. It no longer promises a label then.
+  - The score could never close again once open (every answer then had the suggestion on screen). Now one box in five is still asked with nothing marked (`blindBox` in boxmodel.js, the same answer for the same order and box), so blind answers keep coming.
+  - Print list answers were scored too: a part-filled box, and the same box counted again at Box full. Only Box full answers are scored now (`teachBox(..., scored)`); Print list still teaches the model.
+  - Ship-with "leave open" defaults came from the hidden guess. Now every box starts as "leave open" until the model is trusted.
+  - Stale notes in CLAUDE.md (Set out screen, Print list) and a comment naming a function that does not exist.
+- **Tests added:** the Box full smoke test waits for the list job before checking that no label went with it, and waits after the label for a second; a pass into a FIRST box prints no label; with the hub saying ready, Box full marks the suggested size; the hub drops a `shown` that is not true/false; `blindBox` is stable and picks about one box in five.
+- **Noted, not changed:** the "Set out N boxes" counts and the outside label's "of N" still use the model's estimate of how many boxes (a count, not a box size); the box simulation's own table puts the learnt model at 85–95% right, so the 95% gate may take a long time to open; `SIM_BINS=300 npx vitest run box-sim` fails with NaN because that test scores only bins after the 400th (600 or more works; not caused by this change).
