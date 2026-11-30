@@ -921,15 +921,18 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
           <button onClick={onSignOut} style={{ ...btnGhost, padding: "8px 16px", fontSize: 16 }}>Sign out</button>
         </div>
         {/* The orders the supervisor sent are behind a button, beside Unfinished orders (the owner,
-            19 Nov 2026: they used to fill the top of this screen). Picked, the order shows here. */}
-        {picked && (
-          <div style={{ marginBottom: 12, padding: "10px 14px", borderRadius: 10, border: "2px solid var(--k-green)", background: "var(--k-tint-green)", display: "flex", alignItems: "center", gap: 12 }}>
-            <div style={{ flex: 1, fontSize: 18, fontWeight: 800, color: "var(--k-strong)" }}>✓ Order {picked.orderNumber || "—"} <span style={{ fontWeight: 400, color: "var(--k-ink-3)" }}>· {picked.rows.length} garments · from {picked.by || "the supervisor"}</span></div>
-            <button onClick={() => setShowAssigned(true)} style={{ ...btnGhost, padding: "6px 14px", fontSize: 15 }}>Change</button>
-          </div>
-        )}
+            19 Nov 2026: they used to fill the top of this screen). Picked, the order takes that
+            button's place in the row, with Change to pick another (30 Nov 2026: a bar of its own
+            above the columns pushed Start order below a 1080p screen). */}
         <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
-          <button onClick={() => setShowAssigned(true)} title="The orders the supervisor sent to this station, or to any station" style={{ ...btnGhost, flex: 1, padding: "12px 14px", fontSize: 18, fontWeight: 800, borderColor: hubRosters.length ? "var(--k-blue-ink)" : "var(--k-rule-2)", color: hubRosters.length ? "var(--k-blue-ink-2)" : "var(--k-ink-3)" }}>📥 Assigned orders · {hubRosters.length}</button>
+          {picked ? (
+            <div style={{ flex: 1, minWidth: 0, padding: "5px 6px 5px 14px", borderRadius: 10, border: "2px solid var(--k-green)", background: "var(--k-tint-green)", display: "flex", alignItems: "center", gap: 10, boxSizing: "border-box" }}>
+              <div style={{ flex: 1, minWidth: 0, fontSize: 18, fontWeight: 800, color: "var(--k-strong)", lineHeight: 1.2 }}>✓ Order {picked.orderNumber || "—"} <span style={{ fontWeight: 400, color: "var(--k-ink-3)" }}>· {picked.rows.length} garments · from {picked.by || "the supervisor"}</span></div>
+              <button onClick={() => setShowAssigned(true)} title="The orders the supervisor sent to this station, or to any station" style={{ ...btnGhost, padding: "6px 14px", fontSize: 15, flexShrink: 0 }}>Change</button>
+            </div>
+          ) : (
+            <button onClick={() => setShowAssigned(true)} title="The orders the supervisor sent to this station, or to any station" style={{ ...btnGhost, flex: 1, padding: "12px 14px", fontSize: 18, fontWeight: 800, borderColor: hubRosters.length ? "var(--k-blue-ink)" : "var(--k-rule-2)", color: hubRosters.length ? "var(--k-blue-ink-2)" : "var(--k-ink-3)" }}>📥 Assigned orders · {hubRosters.length}</button>
+          )}
           {onReplay && <button onClick={() => setShowReplay(true)} title="Testing only: run a floor order again through these screens, from what the camera read then" style={{ ...btnGhost, flex: 1, padding: "12px 14px", fontSize: 18, fontWeight: 800, borderColor: "var(--k-purple-2)", borderStyle: "dashed", color: "var(--k-purple-ink)" }}>▶ Replay an order</button>}
           {onPickUp && <button onClick={() => setShowUnfinished(true)} title="Orders put aside with Finish later, and the ones the supervisor gave to this station" style={{ ...btnGhost, flex: 1, padding: "12px 14px", fontSize: 18, fontWeight: 800, borderColor: unfinishedCount ? "var(--k-amber)" : "var(--k-rule-2)", color: unfinishedCount ? "var(--k-amber-ink-2)" : "var(--k-ink-3)" }}>⏸ Unfinished orders · {unfinishedCount}</button>}
         </div>
@@ -2979,7 +2982,7 @@ function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, o
         </div>
         <div style={{ display: "flex", gap: 14, justifyContent: "center", flexWrap: "wrap" }}>
           <button onClick={onBack || onConfirm} style={{ padding: "16px 40px", borderRadius: 10, border: "none", background: "var(--k-blue)", color: "var(--k-on-blue)", fontWeight: 700, fontSize: 21, cursor: "pointer" }}>
-            {onBack ? <>← Back to Packing <Kbd>Esc</Kbd></> : "Spots ready — start scanning"}
+            {onBack ? <>← Back to Packing <Kbd>Esc</Kbd></> : by === "size" ? "Sizes ready — start scanning" : "Spots ready — start scanning"}
           </button>
           {labels.length > 0 && (
             <button onClick={doPrint} disabled={print.status === "printing"} title={`Print one label a ${by === "size" ? "size" : "team"} on the server's label printer`}
@@ -3645,7 +3648,8 @@ function HistoryModal({ log, roster, binOf, onFlag, onClose }) {
   const stateOf = l => roster.find(r => r._id === l.match._id)?.scanned;
   return (
     <div style={modalBg} onClick={onClose}>
-      <div style={{ ...modalCard, maxWidth: 780, width: "100%", maxHeight: "90%", display: "flex", flexDirection: "column" }} onClick={e => e.stopPropagation()}>
+      <div style={{ ...modalCard, position: "relative", maxWidth: 780, width: "100%", maxHeight: "90%", display: "flex", flexDirection: "column", boxSizing: "border-box" }} onClick={e => e.stopPropagation()}>
+        <CardBrand />{/* a full-screen page over the header: the logo and the app's name too (30 Nov 2026) */}
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
           <div style={{ ...titleSt, fontSize: 28 }}>Scanned this order</div>
           <span style={{ color: "var(--k-ink-3)", fontSize: 15 }}>{rows.length} · latest first</span>
@@ -3890,7 +3894,7 @@ function PrintModal({ current = null, tagOf, onClose }) {
         {pack && !pack.binMap && <div style={{ marginTop: 16, color: "var(--k-amber-ink)" }}>This order has no boxes on record.</div>}
         {spots.length > 0 && (
           <>
-            <div style={secSt}>{spotWord === "size" ? "Size labels" : spotWord === "order" ? "Order label" : "Team labels"} · for the spot on the table, no box number</div>
+            <div style={secSt}>{spotWord === "size" ? "Size labels" : spotWord === "order" ? "Order label" : "Team labels"} · {spotWord === "size" ? "where each size waits on the table" : "for the spot on the table"}, no box number</div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
               {spots.length > 1 && <button style={bigBtn} onClick={() => many(spots.length, `${spotWord} labels`) && send([[spots, "binticket"]], `every ${spotWord} label`)}>All · {spots.length}</button>}
               {spots.map(l => <button key={l.title} style={smBtn} onClick={() => send([[[l], "binticket"]], `the ${l.title} label`)}>{l.title}</button>)}
@@ -6078,20 +6082,26 @@ export default function App() {
       {/* Header: a dark brand band (the co-op, 27 Nov 2026) so the buttons and pills, white chips on it, stand out.
           Inside it --k-card is the chip colour, so every Pill picks it up. */}
       <div className="k-head" style={{ "--k-card": "var(--k-head-chip)", background: "repeating-linear-gradient(120deg, var(--k-head-stripe) 0 10px, transparent 10px 26px), linear-gradient(100deg, var(--k-head-bg) 30%, var(--k-head-bg-2))", borderBottom: "3px solid var(--k-head-accent)", padding: "0 16px", height: 58, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "nowrap", flexShrink: 0, overflow: "hidden" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 14, flexShrink: 0 }}>
-          <div>
-            <BrandMark height={22} size={19} color="var(--k-head-ink)" />{/* the logo and the app's name (the owner, 30 Nov 2026) */}
-            {rosterFile && (
-              <div style={{ fontSize: 13, color: "var(--k-head-ink-dim)", whiteSpace: "nowrap", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", marginTop: 2 }}>
-                {rosterFile}{operatorName ? ` · ${operatorName}` : ""}{role ? ` (${role})` : ""}
-              </div>
-            )}
-          </div>
-          <input value={orderNumber} onChange={e => setOrderNumber(e.target.value)} placeholder="Order number…" title="Order number"
-            onKeyDown={e => { if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur(); }}
-            style={{ padding: "6px 12px", borderRadius: 6, border: "1px solid var(--k-rule-3)", background: "var(--k-head-chip)", color: "var(--k-ink-1)", fontSize: 16, fontWeight: 700, width: 140 }} />
+        <div style={{ flexShrink: 0 }}>
+          <BrandMark height={22} title="" />
+          {rosterFile && (
+            <div style={{ fontSize: 13, color: "var(--k-head-ink-dim)", whiteSpace: "nowrap", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", marginTop: 2 }}>
+              {rosterFile}{operatorName ? ` · ${operatorName}` : ""}{role ? ` (${role})` : ""}
+            </div>
+          )}
         </div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "nowrap", flex: 1, minWidth: 0, overflow: "hidden", justifyContent: "flex-end" }}>
+        {/* The app's name beside the logo (the owner, 30 Nov 2026), but never at the pills' cost: it gives
+            way first (flex-shrink 1000 against the pills' 1) and, once it cannot show whole, wraps onto a
+            hidden second line (the empty first item), so a header full of pills looks as it did before.
+            The negative margin takes back the header's gap, so a hidden name leaves no extra space. */}
+        <span title="Jersey QC" style={{ flex: "0 1000 auto", minWidth: 0, height: 24, overflow: "hidden", display: "flex", flexWrap: "wrap", marginRight: -12 }}>
+          <span style={{ width: 0, height: 24 }} />
+          <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 700, fontSize: 21, lineHeight: "24px", color: "var(--k-head-ink)", whiteSpace: "nowrap", paddingRight: 14 }}>Jersey QC</span>
+        </span>
+        <input value={orderNumber} onChange={e => setOrderNumber(e.target.value)} placeholder="Order number…" title="Order number"
+          onKeyDown={e => { if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur(); }}
+          style={{ padding: "6px 12px", borderRadius: 6, border: "1px solid var(--k-rule-3)", background: "var(--k-head-chip)", color: "var(--k-ink-1)", fontSize: 16, fontWeight: 700, width: 140, flexShrink: 0, marginLeft: 2 }} />
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "nowrap", flex: "1 1 auto", minWidth: 0, overflow: "hidden", justifyContent: "flex-end" }}>
           <Pill color="var(--k-green)" active={rosterFilter === "pass"} onClick={() => filterRoster("pass")} title="Show the passed garments">{passCount} Pass</Pill>
           {/* The order's tracker in the header, always in view (the co-op, 27 Nov 2026: in the bottom bar it was cut off on a
               smaller screen). It replaces the Flag and Missing pills; a tap opens the Missing · Duplicate · Flagged lists. */}
