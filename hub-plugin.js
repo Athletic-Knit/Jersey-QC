@@ -42,7 +42,7 @@ import { fileURLToPath } from "node:url";
 import { Buffer } from "node:buffer";
 import { printJob, labelSize as labelDots, cleanSpots, DEFAULT_LABEL_SIZE, DEFAULT_FLAG_LABEL_SIZE } from "./src/lib/labels.js";
 import { GARMENT_IDS } from "./src/lib/garments.js";
-import { PRIOR as BOX_PRIOR, FEATURES as BOX_FEATURES, BOXES, MORE, fitBoxModel } from "./src/lib/boxmodel.js";
+import { PRIOR as BOX_PRIOR, FEATURES as BOX_FEATURES, BOXES, MORE, fitBoxModel, boxAccuracy } from "./src/lib/boxmodel.js";
 
 // The rolls a station may choose for its labels (LABEL_ROLLS in src/config.js, which the hub does not import).
 export const LABEL_ROLLS = ["2x4", "2x3", "2x1", "1x0.5"];
@@ -804,16 +804,18 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         if (req.method === "DELETE" && id) { delete pool[id]; save(); return json(res, 200, { ok: true }); }
       }
       if (kind === "boxes" && !id) {
-        if (req.method === "GET") return json(res, 200, { model: boxFit(), answers: (state.boxAnswers || []).length });
+        // `accuracy`: how often the model's unseen guess was the box the floor used (boxAccuracy in
+        // boxmodel.js); the stations suggest a box only when it says `ready` (the owner, 30 Nov 2026).
+        if (req.method === "GET") return json(res, 200, { model: boxFit(), answers: (state.boxAnswers || []).length, accuracy: boxAccuracy(state.boxAnswers) });
         if (req.method === "POST") {
           const body = await readBody(req);
           const counts = Object.fromEntries(BOX_FEATURES.map(f => [f, Math.floor(Number(body.counts?.[f])) || 0]).filter(([, n]) => n > 0 && n < 1000));
           if (!BOX_IDS.includes(body.box) || !Object.keys(counts).length) return json(res, 400, { error: "counts and box required" });
-          (state.boxAnswers ||= []).push({ counts, box: body.box, suggested: String(body.suggested ?? ""), station: String(body.station ?? ""), order: String(body.order ?? "").slice(0, 40), bin: String(body.bin ?? "").slice(0, 20), at: now_() });
+          (state.boxAnswers ||= []).push({ counts, box: body.box, suggested: String(body.suggested ?? ""), station: String(body.station ?? ""), order: String(body.order ?? "").slice(0, 40), bin: String(body.bin ?? "").slice(0, 20), at: now_(), ...(typeof body.shown === "boolean" ? { shown: body.shown } : {}) });
           if (state.boxAnswers.length > 3000) state.boxAnswers = state.boxAnswers.slice(-3000);
           boxModel = null; save();
-          console.log(`[hub] ${new Date().toLocaleTimeString()} ${body.station ? body.station + ": " : ""}bin ${body.bin ?? "?"} of order ${body.order || "—"} went in: ${body.box}${body.suggested && body.suggested !== body.box ? ` (suggested ${body.suggested})` : ""}`);
-          return json(res, 200, { model: boxFit(), answers: state.boxAnswers.length });
+          console.log(`[hub] ${new Date().toLocaleTimeString()} ${body.station ? body.station + ": " : ""}bin ${body.bin ?? "?"} of order ${body.order || "—"} went in: ${body.box}${body.suggested && body.suggested !== body.box ? ` (${body.shown === false ? "model guessed" : "suggested"} ${body.suggested})` : ""}`);
+          return json(res, 200, { model: boxFit(), answers: state.boxAnswers.length, accuracy: boxAccuracy(state.boxAnswers) });
         }
       }
       if (kind === "print" && !id) {

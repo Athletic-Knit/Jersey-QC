@@ -169,3 +169,19 @@ export function fitBoxModel(obs, prior = PRIOR, { start = null, iters = 200, tau
   const caps = p.slice(F).map(Math.exp).sort((a, b) => a - b);
   return { ...prior, units: Object.fromEntries(FEATURES.map((f, i) => [f, Math.exp(p[i])])), caps, seen: data.length };
 }
+
+// ── Is the box model good enough to suggest a box? ─────────────────────────
+// The owner, 30 Nov 2026: no box suggestion at the station until the model is right 95% of the time.
+// In the last production run the operator took the suggested box (medium) and the floor used a large:
+// a suggestion on screen is taken, so it teaches the model nothing and hides when it is wrong. So the
+// station asks the box size with nothing marked and sends the model's own guess along unseen
+// (`suggested`, `shown: false`): a BLIND answer, a fair test of the model as it stood before it. The
+// score is the newest `last` blind answers (bags and "it did not fit" left out, as the fit leaves
+// them out of room); `ready` once there are `min` of them and `need` of them were right.
+// Answers from before 30 Nov 2026 have no `shown`: the suggestion was on screen, so they do not count.
+export function boxAccuracy(answers, { min = 50, need = 0.95, last = 100, prior = PRIOR } = {}) {
+  const blind = (answers || []).filter(a => a && a.shown === false && a.suggested && a.box && a.box !== MORE && pieces(a.counts) > (prior.bagMax ?? 1)).slice(-last);
+  const right = blind.filter(a => a.suggested === a.box).length;
+  const rate = blind.length ? right / blind.length : 0;
+  return { blind: blind.length, right, rate, min, need, ready: blind.length >= min && rate >= need };
+}

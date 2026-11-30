@@ -3107,8 +3107,8 @@ function PackingRow({ b, sh, cap, asking, unfolded, onAsk, onUnfold, onFull, onL
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {BOX_CHOICES.map(c => (
           <button key={c.id} onClick={() => { onAsk(null, null); pick(c.id); }}
-            style={{ ...(c.id === b.boxId ? btnPri : btnGhost), fontSize: 18, padding: "12px 20px", ...(c.id === b.boxId ? { background: "var(--k-amber)", color: "var(--k-page)" } : {}) }}>
-            {c.label}{c.id === b.boxId ? " · suggested" : ""}
+            style={{ ...(c.id === b.suggestId ? btnPri : btnGhost), fontSize: 18, padding: "12px 20px", ...(c.id === b.suggestId ? { background: "var(--k-amber)", color: "var(--k-page)" } : {}) }}>
+            {c.label}{c.id === b.suggestId ? " · suggested" : ""}
           </button>
         ))}
         {asking === "list" && <button onClick={() => { onAsk(null, null); onList(b.bin, null); }} style={{ ...btnGhost, fontSize: 17, padding: "12px 18px" }}>Just print</button>}
@@ -4051,10 +4051,18 @@ export default function App() {
   // to every "which box did it go in" answer from every station; the last one
   // seen is kept on this PC for when the hub is away.
   const [boxModel, setBoxModel] = useState(() => { try { const m = JSON.parse(localStorage.getItem("jerseyqc.boxmodel") || "null"); return m?.units && m?.caps ? { ...BOX_PRIOR, ...m } : BOX_PRIOR; } catch { return BOX_PRIOR; } });
+  // No box size is suggested anywhere until the hub says the model has been right on 95% of the
+  // answers given with nothing suggested (`accuracy.ready`, boxAccuracy in boxmodel.js; the owner,
+  // 30 Nov 2026: the operator took the suggested medium and the floor used a large). Not kept on
+  // this PC: with the hub away, nothing is suggested.
+  const [boxReady, setBoxReady] = useState(false);
   // Fetched from the hub at sign-in and at every order start.
   useEffect(() => {
     if (!signedIn) return;
-    hub.boxModel().then(r => { if (r?.model?.units && r.model.caps) { setBoxModel({ ...BOX_PRIOR, ...r.model }); try { localStorage.setItem("jerseyqc.boxmodel", JSON.stringify(r.model)); } catch { /* private window */ } } }).catch(() => {});
+    hub.boxModel().then(r => {
+      setBoxReady(r?.accuracy?.ready === true);
+      if (r?.model?.units && r.model.caps) { setBoxModel({ ...BOX_PRIOR, ...r.model }); try { localStorage.setItem("jerseyqc.boxmodel", JSON.stringify(r.model)); } catch { /* private window */ } }
+    }).catch(() => {});
   }, [signedIn, sessionStarted]);
   // The weight is the operator's call until a scale is connected to the station
   // (owner, 11 Nov 2026): with `boxWeights` off there is no cap, no lb and no warning.
@@ -4065,8 +4073,9 @@ export default function App() {
   const carriedIn  = useCallback(bin => carried.filter(c => c.bin === bin).flatMap(c => (c.items || []).map(x => ({ ...x, scanned: "pass", carried: true }))), [carried]);
   const inBox      = useCallback(bin => [...binContents(roster, binMap, closedBins, bin), ...carriedIn(bin)], [roster, binMap, closedBins, carriedIn]);
   // (The orders in a box, for its count label, "264247 (12) + 264248 (8)", come from printjobs.js ordersInBox.)
-  const openBins   = useMemo(() => binEntries(roster, binMap).map(e => { const rows = inBox(e.bin), b = boxOf(rows), from = [...new Set(carried.filter(c => c.bin === e.bin).map(c => c.from))]; return { ...e, count: rows.length, box: b?.label || "", boxId: b?.id || "", weight: b?.weight || 0, heavy: b?.heavy || 0, room: b?.room ?? 0, by: b?.by || "", open: true, from, carriedCount: carriedIn(e.bin).length }; }), [roster, binMap, inBox, boxOf, carried, carriedIn]);
-  const closedList = useMemo(() => closedBins.map(c => { const rows = binContents(roster, binMap, closedBins, c.bin), b = boxOf(rows); return { bin: c.bin, label: c.label, count: rows.length, box: c.box || b?.label || "", weight: b?.weight || 0, open: false, closedAt: c.closedAt }; }), [roster, binMap, closedBins, boxOf]);
+  const openBins   = useMemo(() => binEntries(roster, binMap).map(e => { const rows = inBox(e.bin), b = boxOf(rows), from = [...new Set(carried.filter(c => c.bin === e.bin).map(c => c.from))]; return { ...e, count: rows.length, box: boxReady ? b?.label || "" : "", boxId: b?.id || "", suggestId: boxReady ? b?.id || "" : "", weight: b?.weight || 0, heavy: b?.heavy || 0, room: b?.room ?? 0, by: b?.by || "", open: true, from, carriedCount: carriedIn(e.bin).length }; }), [roster, binMap, inBox, boxOf, carried, carriedIn, boxReady]);
+  // `box` is what is shown: the size the operator said at Box full, else the model's only when it is trusted (boxReady).
+  const closedList = useMemo(() => closedBins.map(c => { const rows = binContents(roster, binMap, closedBins, c.bin), b = boxOf(rows); return { bin: c.bin, label: c.label, count: rows.length, box: c.box || (boxReady ? b?.label || "" : ""), weight: b?.weight || 0, open: false, closedAt: c.closedAt }; }), [roster, binMap, closedBins, boxOf, boxReady]);
   const heavyBin   = openBins.find(b => b.heavy >= 0.95) || null;   // an open bin at the weight limit
   // What each open box lacks before it is sealed (roster.js): for the Packing and Finish screens.
   const shortList  = useMemo(() => shortages(roster, binMap, closedBins), [roster, binMap, closedBins]);
@@ -4147,6 +4156,27 @@ export default function App() {
     stickerPrinted.current = lastConfirmed.id;
     printSticker(lastConfirmed);
   }, [lastConfirmed, settings.stickers, printSticker]);
+
+  // ── The next box's label, when a garment goes in it ───────────────────────
+  // Box full opens the team's (or size's) next box but prints no label for it (the owner, 30 Nov 2026:
+  // one box is often enough, and sizes are packed together). The label prints with the FIRST garment
+  // that passes into a box opened by Box full: then a box is really needed. Only boxes opened by Box
+  // full (their team or size has a closed box): a first box gets its label from the Set out screen.
+  // Once a box (`boxLabelled`, saved in the session), so a resumed order does not print it again;
+  // a pass only (lastConfirmed is not saved), so nothing prints on resume.
+  const nextLabelSent = useRef(new Set());
+  useEffect(() => {
+    if (!settings.binLists || !lastConfirmed?.match || !binMap) return;
+    const bin = binOf(lastConfirmed.match);
+    if (bin === null || bin === undefined || boxLabelled.includes(bin) || nextLabelSent.current.has(bin)) return;
+    const key = Object.entries(binMap).find(([k, v]) => k !== "__by" && v === bin)?.[0];
+    if (key === undefined || !closedBins.some(c => c.key === key)) return;   // not open, or a first box
+    nextLabelSent.current.add(bin);
+    const label = binEntries(roster, binMap).find(e => e.bin === bin)?.label || closedBins.find(c => c.key === key)?.label || "";
+    hub.printLabels([{ bin, label, by: binFieldOf(binMap), count: 0, orderNumber: String(orderNumber || "") }], { kind: "binticket", station: stationId() })
+      .then(res => { setBoxLabelled(prev => [...new Set([...prev, bin])]); setBinPrint({ status: "done", text: `Box ${bin} opened for ${label}: its label printed on ${res.printer}` }); })
+      .catch(e => { nextLabelSent.current.delete(bin); setBinPrint({ status: "error", text: `Box ${bin} label (${label}). ${printProblem(e)}` }); });
+  }, [lastConfirmed, settings.binLists, binMap, closedBins, boxLabelled, binOf, roster, orderNumber]);
 
   // ── The ticket on every flag ──────────────────────────────────────────────
   // The newest log entry, when it is a flag, prints a ticket — the mirror of
@@ -4477,10 +4507,15 @@ export default function App() {
   // What a box is in, said by the operator, teaches the box model (Box full and Print list both ask).
   const teachBox = useCallback((bin, rows, boxId, guess) => {
     if (!boxId || rows.length <= 1) return;
-    hub.boxAnswer({ counts: binCounts(rows, stitched), box: boxId, suggested: guess?.id || "", station: stationId(), order: String(orderNumber || ""), bin })
-      .then(res => { if (res?.model) { setBoxModel(res.model); try { localStorage.setItem("jerseyqc.boxmodel", JSON.stringify(res.model)); } catch { /* private window */ } } })
+    // `shown`: whether the model's guess was on screen. A guess not shown is a blind test of the model
+    // (boxAccuracy in boxmodel.js), the one score that can turn the suggestions on.
+    hub.boxAnswer({ counts: binCounts(rows, stitched), box: boxId, suggested: guess?.id || "", shown: boxReady, station: stationId(), order: String(orderNumber || ""), bin })
+      .then(res => {
+        if (res?.accuracy) setBoxReady(res.accuracy.ready === true);
+        if (res?.model) { setBoxModel(res.model); try { localStorage.setItem("jerseyqc.boxmodel", JSON.stringify(res.model)); } catch { /* private window */ } }
+      })
       .catch(() => {});   // the hub is away: this one answer is not learnt
-  }, [stitched, orderNumber]);
+  }, [stitched, orderNumber, boxReady]);
   // `boxId`: the box the operator said the bin is going in (null for a
   // one-piece bin: a bag). It goes on the list, is kept with the closed bin,
   // and is the answer the box model learns from.
@@ -4490,7 +4525,7 @@ export default function App() {
     const left = roster.filter(x => !x.scanned && binOfRow(binMap, closedBins, x) === bin).length;
     const r = closeBin(roster, binMap, closedBins, bin); if (!r) return;
     const rows = [...binContents(roster, r.binMap, r.closed, bin), ...carriedIn(bin)], guess = boxOf(rows);
-    const box  = BOX_CHOICES.find(c => c.id === boxId)?.label || guess?.label || "";
+    const box  = BOX_CHOICES.find(c => c.id === boxId)?.label || (boxReady ? guess?.label || "" : "");
     setBinMap(r.binMap); setClosedBins(r.closed.map(c => c === r.entry ? { ...c, box } : c));
     teachBox(bin, rows, boxId, guess);   // the hub is away: the box is closed all the same, this one answer is not learnt
     setListPrinted(p => { if (!(bin in p)) return p; const n = { ...p }; delete n[bin]; return n; });   // closed: the closed entry prints its own list
@@ -4502,22 +4537,19 @@ export default function App() {
     const notIn = left === 0 ? notInBoxJobs(packAfter, bin, r.entry.label) : [];
     // The order as it is after the close, so the outside label numbers the box as a closed one (printjobs.js boxFaceLabel).
     const lists = [...notIn, ...boxListLabels({ ...packAfter, carried, customer: orderCustomer, plan: boxPlan }, { bin, label: r.entry.label, rows }, { tall: tallBoxRoll })];
-    const what  = `Box ${bin} closed with ${rows.length} ${rows.length === 1 ? "garment" : "garments"}${carriedIn(bin).length ? ` (${carriedIn(bin).length} from order ${[...new Set(carriedIn(bin).map(x => x.order))].join(", ")})` : ""}. ${left ? `${r.entry.label} now goes in Box ${r.newBin}` : `Nothing of ${r.entry.label} is left to scan`}`;
+    const what  = `Box ${bin} closed with ${rows.length} ${rows.length === 1 ? "garment" : "garments"}${carriedIn(bin).length ? ` (${carriedIn(bin).length} from order ${[...new Set(carriedIn(bin).map(x => x.order))].join(", ")})` : ""}. ${left ? `The next ${binFieldOf(r.binMap) === "all" ? "" : r.entry.label + " "}garment opens Box ${r.newBin}; its label prints then` : `Nothing of ${r.entry.label} is left to scan`}`;
     if (!settings.binLists) { setBinPrint({ status: "off", text: `${what}. Box lists are switched off in Settings.` }); return; }
     setBinPrint({ status: "printing", text: what });
-    // The next box's label prints here only when it was not among the ones
-    // printed at the start (the order needed more boxes than estimated, or
-    // the labels were never printed).
-    const fresh = left > 0 && !boxLabelled.includes(r.newBin);
+    // No label for the next box here (the owner, 30 Nov 2026): one box is often enough, and sizes are
+    // packed together, so Box full on every size printed a "Box 2" nobody used. The next box's label
+    // prints with the first garment that goes in it (`labelNextBox`, below).
     printOnTicketRoll(lists, "binlist")
-      .then(res => !fresh ? res : hub.printLabels([{ bin: r.newBin, label: r.entry.label, by: binFieldOf(r.binMap), count: 0, orderNumber: String(orderNumber || "") }], { kind: "binticket", station: stationId() })
-        .then(res2 => { setBoxLabelled(prev => [...new Set([...prev, r.newBin])]); return { ...res2, count: res.count }; }))
       .then(res => {
         if (notInIds) setClosedBins(prev => prev.map(c => c.bin === bin ? { ...c, notIn: notInIds } : c));   // printed: Finish order need not print it again unless it changes
-        setBinPrint({ status: "done", text: `${what}. Printed ${res.count} list ${res.count === 1 ? "label" : "labels"} for Box ${bin}${copiesNote(lists)}${fresh ? ` and the Box ${r.newBin} label` : ""} on ${res.printer}` });
+        setBinPrint({ status: "done", text: `${what}. Printed ${res.count} list ${res.count === 1 ? "label" : "labels"} for Box ${bin}${copiesNote(lists)} on ${res.printer}` });
       })
       .catch(e => setBinPrint({ status: "error", text: `${what}. ${printProblem(e)}` }));
-  }, [roster, binMap, closedBins, orderNumber, settings.binLists, printOnTicketRoll, boxOf, teachBox, boxLabelled, carriedIn, carried, tallBoxRoll, orderCustomer, boxPlan, log]);
+  }, [roster, binMap, closedBins, orderNumber, settings.binLists, printOnTicketRoll, boxOf, teachBox, carriedIn, carried, tallBoxRoll, orderCustomer, boxPlan, log, boxReady]);
   // Print list (Packing screen): the list of what is in an OPEN box now, with its NOT IN BOX list when it is
   // the group's last box (as boxListJobs does). Nothing closes and no next label prints. `boxId` is what the
   // operator said the box is in (teaches the model, as Box full does); null: just print. The jerseys it

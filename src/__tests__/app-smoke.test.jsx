@@ -129,6 +129,39 @@ describe("the station screen", () => {
     expect(later.at(-1)).toMatchObject({ orderNumber: "999100", passed: 2 });
   });
 
+  // The owner, 30 Nov 2026: no box size suggested until the model is 95% right, and no label for the next
+  // box at Box full (one box is often enough); it prints with the first garment that goes in the new box.
+  it("Box full: nothing suggested, no next label; the next garment's pass prints the new box's label once", async () => {
+    // Two in the box (one garment alone is a bag and is not asked about), one still to scan.
+    await resumeOrder({ roster: [{ ...roster[0], scanned: "pass" }, { ...roster[1], scanned: "pass" }, { _id: 2, name: "Brown", number: "9", team: "Navy", size: "A-S", scanned: false }] });
+    fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Box full$/ }));
+    await screen.findByText(/What size is Box 1\.1\?/);
+    expect(screen.queryByText(/suggested/)).toBeNull();
+    expect(screen.queryByText(/→ (Small|Medium|Large) box/)).toBeNull();
+    hubCalls.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: /^Medium box$/ }));
+    await screen.findByText(/The next garment opens Box 1\.2; its label prints then/);
+    await waitFor(() => expect(hubCalls.some(c => c.url.includes("/api/hub/print"))).toBe(true));
+    const kinds = hubCalls.filter(c => c.url.includes("/api/hub/print")).map(c => c.body.kind);
+    expect(kinds).toEqual(["binlist"]);   // the box's list, no Box 1.2 label
+    expect(hubCalls.find(c => c.url.includes("/api/hub/boxes") && c.method === "POST")?.body).toMatchObject({ box: "medium", shown: false, suggested: expect.any(String) });
+    fireEvent.click(screen.getAllByRole("button", { name: /^Close/ })[0]);
+    // Brown passes: the first garment in Box 1.2, so its label prints now.
+    hubCalls.length = 0;
+    reads.push(read("9", "BROWN"));
+    fireEvent.click(screen.getByRole("button", { name: /upload/i }));
+    const input = document.querySelector('input[type="file"][accept="image/*"]');
+    await act(async () => { fireEvent.change(input, { target: { files: [new File(["x"], "jersey.jpg", { type: "image/jpeg" })] } }); });
+    await screen.findByText(/Confirm · \d+ to check/);
+    for (let i = 0; i < 10 && screen.queryByText(/to check/); i++) await pressEnter();
+    await pressEnter();
+    await waitFor(() => expect(hubCalls.some(c => c.url.includes("/api/hub/print") && c.body.kind === "binticket")).toBe(true));
+    const tickets = hubCalls.filter(c => c.url.includes("/api/hub/print") && c.body.kind === "binticket");
+    expect(tickets).toHaveLength(1);
+    expect(tickets[0].body.labels).toEqual([expect.objectContaining({ bin: "1.2", orderNumber: "999100" })]);
+  });
+
   // Fixed at the station is still a flag (the owner, 25 Nov 2026): the flag is written, resolved at once,
   // the garment stays as it was and no ticket prints.
   it("Dirt or mark cleaned on a passed jersey: a resolved flag in the log, the row still passed, no ticket", async () => {
