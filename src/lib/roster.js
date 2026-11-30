@@ -637,11 +637,16 @@ export function binContents(roster, binMap, closed, bin) {
 // `bin` is not an open bin. `now` stamps the closing. Every team or size in the box is closed with it
 // (`keys` on the entry; `key` is the first, for older readers). `next: false` (Start packing, the
 // owner, 30 Nov 2026): no box follows, the teams wait for the operator to start one (`null`, newBin null).
-export function closeBin(roster, binMap, closed = [], bin, now = Date.now(), { next = true } = {}) {
+// `ids` (Box done → Close it → "What went in?", the owner, 30 Nov 2026: one team needing several boxes): only
+// these of the box's garments are in it; the others stay on the table, in no box, for the team's next box.
+// Without `ids` every garment of its teams that passed and is in no other box is in it, as before.
+export function closeBin(roster, binMap, closed = [], bin, now = Date.now(), { next = true, ids = null } = {}) {
   const keys = Object.entries(binMap || {}).filter(([k, b]) => k !== "__by" && b === bin).map(([k]) => k);
   if (!keys.length) return null;
   const label  = binEntries(roster, binMap).find(e => e.bin === bin)?.label || keys.join(" + ");
-  const entry  = { bin, key: keys[0], keys, label, ids: binContents(roster, binMap, closed, bin).map(r => r._id), closedAt: now };
+  const chosen = Array.isArray(ids) ? new Set(ids.map(String)) : null;
+  const inIt   = binContents(roster, binMap, closed, bin).map(r => r._id).filter(id => !chosen || chosen.has(String(id)));
+  const entry  = { bin, key: keys[0], keys, label, ids: inIt, closedAt: now };
   const newBin = next ? nextBinNumber(binMap, closed, bin) : null;
   return { binMap: { ...binMap, ...Object.fromEntries(keys.map(k => [k, newBin])) }, closed: [...closed, entry], entry, newBin };
 }

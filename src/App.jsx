@@ -25,7 +25,7 @@
 //                                    order start and finish, the station layout
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo, Fragment } from "react";
 import { flushSync } from "react-dom";
-import { parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, startBox, addToBox, binCount, binFieldOf, binOfRow, binContents, closeBin, dropFromClosed, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY } from "./lib/roster.js";
+import { parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, startBox, addToBox, binCount, binFieldOf, binOfRow, binContents, closeBin, bySize, dropFromClosed, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY } from "./lib/roster.js";
 import { findMatches, differingFields, isDone } from "./lib/match.js";
 import { normNum, norm, nameMatches } from "./lib/text.js";
 import { summarise, summariseLog, exportRosterXLSX, exportLogCSV, exportDaySheetXLSX, exportCompareXLSX, localTimeStamp } from "./lib/export.js";
@@ -3381,15 +3381,134 @@ function WeightPad({ value, onChange }) {
     </div>
   );
 }
-// Box done: keep it open (what goes in next) or close it (the size if it has none, then the weight).
-function BoxDoneModal({ box, groups, onKeep, onClose, onBack, noun = "team" }) {
-  const [step, setStep] = useState("choose");   // choose | next | size | weight
+// The garments of a box in groups for "What went in?": one a size (on an order sorted by size, one a team), the team
+// in front when the box holds several teams (the size in front when it holds several sizes). [{ key, label, rows }].
+function boxGroups(rows, by) {
+  const team = r => String(r.team ?? "").trim() || "No team", size = r => shortSize(String(r.size ?? "").trim()) || "No size";
+  const many = f => new Set(rows.map(r => f(r).toLowerCase())).size > 1;
+  const parts = by === "size" ? [many(size) ? size : null, team] : [many(team) ? team : null, size];
+  const num = r => { const v = parseInt(String(r.number ?? "").replace(/\D/g, ""), 10); return Number.isFinite(v) ? v : 1e9; };
+  const m = new Map();
+  for (const r of rows) {
+    const label = parts.filter(Boolean).map(f => f(r)).join(" "), key = label.toLowerCase();
+    const g = m.get(key) || { key, label, team: team(r), size: size(r), rows: [] };
+    g.rows.push(r); m.set(key, g);
+  }
+  const bySz = (a, b) => bySize(a.size, b.size), byTeam = (a, b) => a.team.localeCompare(b.team, undefined, { sensitivity: "base" });
+  return [...m.values()].map(g => ({ ...g, rows: [...g.rows].sort((a, b) => num(a) - num(b)) }))
+    .sort((a, b) => (by === "size" ? bySz(a, b) || byTeam(a, b) : byTeam(a, b) || bySz(a, b)));
+}
+// Box done: keep it open (what goes in next) or close it: what went in (the owner, 30 Nov 2026: a team that needs more
+// than one box; every garment ticked to start with, what is left out stays on the table for the team's next box), the
+// size if it has none, then the weight.
+function BoxDoneModal({ box, groups, onKeep, onClose, onBack, noun = "team", by = "team" }) {
+  const [step, setStep] = useState("choose");   // choose | next | what | pick | size | weight
   const [picked, setPicked] = useState([]);
   const [size, setSize] = useState(box.size || "");
   const [weight, setWeight] = useState("");
-  const close = () => setStep(box.size ? "weight" : "size");
-  const back = () => (step === "choose" ? onBack() : setStep(step === "weight" && !box.size ? "size" : "choose"));
+  const garments = useMemo(() => box.garments || [], [box.garments]);
+  const [inIds, setInIds] = useState(() => garments.map(r => r._id));
+  const [pickKey, setPickKey] = useState(null);
+  const ticked = new Set(inIds.map(String)), isIn = r => ticked.has(String(r._id));
+  const chosen = garments.filter(isIn).length + (box.carriedCount || 0);
+  const afterWhat = () => setStep(box.size ? "weight" : "size");
+  const close = () => (garments.length ? setStep("what") : afterWhat());
+  const back = () => {
+    if (step === "choose") return onBack();
+    if (step === "pick") return setStep("what");
+    if (step === "weight" && !box.size) return setStep("size");
+    if ((step === "weight" || step === "size") && garments.length) return setStep("what");
+    setStep("choose");
+  };
+  const finish = w => onClose(size, w, garments.length ? garments.filter(isIn).map(r => r._id) : null);
   const head = `Box ${box.bin} · ${box.label} · ${box.count} in it`;
+  const setGroup = (g, all) => setInIds(ids => { const gi = new Set(g.rows.map(r => String(r._id))), rest = ids.filter(id => !gi.has(String(id))); return all ? [...rest, ...g.rows.map(r => r._id)] : rest; });
+  const tickSt = state => ({ width: 34, height: 34, borderRadius: 8, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 22, boxSizing: "border-box",
+    ...(state === "all" ? { background: "var(--k-blue)", color: "var(--k-on-blue)" } : state === "some" ? { background: "var(--k-amber)", color: "var(--k-page)" } : { border: "2px solid var(--k-ink-4)" }) });
+  const leftBar = (onTable, extra) => (
+    <div style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap", padding: "14px 18px", borderRadius: 12, background: "var(--k-field)", border: "1px solid var(--k-rule-3)" }}>
+      <div style={{ display: "grid" }}>
+        <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 900, fontSize: 40, lineHeight: 1, color: "var(--k-blue-ink)" }}>{chosen} in Box {box.bin}</span>
+        <span style={{ fontSize: 15, color: "var(--k-ink-2)" }}>The packing list names {chosen === 1 ? "this one" : `these ${chosen}`}{box.carriedCount ? ` (${box.carriedCount} from another order)` : ""}</span>
+      </div>
+      <div style={{ display: "grid", flex: 1, minWidth: 200 }}>
+        <strong style={{ fontSize: 18, color: "var(--k-ink-1)" }}>{onTable ? `${onTable} stay on the table` : "Nothing left on the table"}</strong>
+        {extra && <span style={{ fontSize: 15, color: "var(--k-ink-2)" }}>{extra}</span>}
+      </div>
+    </div>
+  );
+  if (step === "what") {
+    const gs = boxGroups(garments, by);
+    const out = gs.map(g => [g.label, g.rows.filter(r => !isIn(r)).length]).filter(([, n]) => n);
+    const onTable = out.reduce((t, [, n]) => t + n, 0);
+    return (
+      <PackDialog title={`What went in Box ${box.bin}?`} onBack={back} wide>
+        <div style={{ fontSize: 17, color: "var(--k-ink-2)" }}>{box.label}{box.size ? ` · ${sizeName(box.size)}` : ""} · Tap a size to take it in or out of the box. What you leave out stays on the table for the {noun}'s next box.</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 10 }}>
+          {gs.map(g => {
+            const n = g.rows.filter(isIn).length, state = n === g.rows.length ? "all" : n === 0 ? "none" : "some";
+            return (
+              <div key={g.key} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 12, border: `2px solid ${state === "all" ? "var(--k-blue)" : state === "some" ? "var(--k-amber)" : "var(--k-rule-3)"}`, background: state === "all" ? "var(--k-tint-blue)" : state === "some" ? "var(--k-tint-amber)" : "var(--k-card)" }}>
+                <button onClick={() => setGroup(g, state !== "all")} aria-pressed={state === "all"} aria-label={`${g.label}: ${state === "all" ? "in the box, tap to leave it out" : "tap to put all of it in"}`}
+                  style={{ flex: 1, display: "flex", alignItems: "center", gap: 14, background: "transparent", border: "none", padding: 0, font: "inherit", color: "var(--k-ink-1)", textAlign: "left", cursor: "pointer" }}>
+                  <span style={tickSt(state)}>{state === "all" ? "✓" : state === "some" ? "–" : ""}</span>
+                  <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 900, fontSize: 30, lineHeight: 1, color: state === "none" ? "var(--k-ink-3)" : "var(--k-ink-1)" }}>{g.label}</span>
+                  <span style={{ display: "grid" }}>
+                    <strong style={{ fontSize: 18, color: state === "none" ? "var(--k-ink-3)" : "var(--k-ink-1)" }}>{state === "all" ? `All ${g.rows.length}` : state === "none" ? "Not in this box" : `Some · ${n} of ${g.rows.length}`}</strong>
+                    <span style={{ fontSize: 14, color: "var(--k-ink-2)" }}>{state === "all" ? `${g.rows.length} passed` : `${g.rows.length - n} stay on the table`}</span>
+                  </span>
+                </button>
+                {g.rows.length > 1 && <button onClick={() => { setPickKey(g.key); setStep("pick"); }} style={{ ...btnGhost, fontSize: 15, padding: "8px 12px", whiteSpace: "nowrap" }}>Pick jerseys</button>}
+              </div>
+            );
+          })}
+        </div>
+        {leftBar(onTable, out.length ? out.map(([l, n]) => `${l} ${n}`).join(" · ") + `, for the ${noun}'s next box` : "")}
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <button onClick={afterWhat} style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: "var(--k-green)", color: "var(--k-page)" }}>{box.size ? "Next: the weight →" : "Next: the box size →"}</button>
+          <button onClick={back} style={{ ...btnGhost, fontSize: 17, padding: "12px 18px" }}>Back <Kbd light>Esc</Kbd></button>
+        </div>
+      </PackDialog>
+    );
+  }
+  if (step === "pick") {
+    const g = boxGroups(garments, by).find(x => x.key === pickKey);
+    if (!g) return null;   // the box's garments do not change while the dialog is up, so its groups do not either
+    const n = g.rows.filter(isIn).length, outRows = g.rows.filter(r => !isIn(r));
+    const nums = rs => rs.map(r => String(r.number ?? "").trim() ? `#${String(r.number).trim()}` : String(r.name ?? "").trim() || "blank").join(", ");
+    return (
+      <PackDialog title={`Which ${g.label} went in Box ${box.bin}?`} onBack={back} wide>
+        <div style={{ fontSize: 17, color: "var(--k-ink-2)" }}>{g.rows.length} on the table. Tap each one you put in the box; the others stay on the table.</div>
+        <div style={{ display: "flex", gap: 10 }}>
+          <button onClick={() => setGroup(g, true)} style={{ ...btnGhost, fontSize: 16, padding: "8px 16px" }}>All {g.rows.length}</button>
+          <button onClick={() => setGroup(g, false)} style={{ ...btnGhost, fontSize: 16, padding: "8px 16px" }}>None</button>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(110px, 1fr))", gap: 8 }}>
+          {g.rows.map(r => {
+            const on = isIn(r);
+            return (
+              <button key={r._id} onClick={() => setInIds(ids => (on ? ids.filter(id => String(id) !== String(r._id)) : [...ids, r._id]))} aria-pressed={on}
+                style={{ display: "grid", justifyItems: "center", gap: 2, padding: "10px 6px", borderRadius: 10, cursor: "pointer", font: "inherit", border: `2px solid ${on ? "var(--k-blue)" : "var(--k-rule-3)"}`, background: on ? "var(--k-blue)" : "var(--k-card)", color: on ? "var(--k-on-blue)" : "var(--k-ink-1)" }}>
+                <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 900, fontSize: 32, lineHeight: 1 }}>{String(r.number ?? "").trim() || "—"}</span>
+                <span style={{ fontSize: 13, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{String(r.name ?? "").trim() || shortSize(String(r.size ?? "")) || " "}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap", padding: "14px 18px", borderRadius: 12, background: "var(--k-field)", border: "1px solid var(--k-rule-3)" }}>
+          <div style={{ display: "grid" }}>
+            <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 900, fontSize: 36, lineHeight: 1, color: "var(--k-blue-ink)" }}>{n} of {g.rows.length} in the box</span>
+            {n > 0 && n < g.rows.length && <span style={{ fontSize: 15, color: "var(--k-ink-2)" }}>{nums(g.rows.filter(isIn))}</span>}
+          </div>
+          <div style={{ display: "grid", flex: 1, minWidth: 200 }}>
+            <strong style={{ fontSize: 18, color: "var(--k-ink-1)" }}>{outRows.length ? `${outRows.length} stay on the table` : "None left on the table"}</strong>
+            {outRows.length > 0 && <span style={{ fontSize: 15, color: "var(--k-ink-2)" }}>{nums(outRows)}</span>}
+          </div>
+          <button onClick={() => setStep("what")} style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: "var(--k-blue)", color: "var(--k-on-blue)" }}>Done</button>
+        </div>
+      </PackDialog>
+    );
+  }
   if (step === "next") return (
     <PackDialog title={`What goes in Box ${box.bin} next?`} onBack={back} wide>
       <TeamPicks noun={noun} groups={groups} picked={picked} onToggle={k => setPicked(p => toggleIn(p, k))} />
@@ -3412,10 +3531,10 @@ function BoxDoneModal({ box, groups, onKeep, onClose, onBack, noun = "team" }) {
         <WeightPad value={weight} onChange={setWeight} />
         <div style={{ display: "grid", gap: 10, flex: 1, minWidth: 240, alignContent: "start" }}>
           <div style={{ fontSize: 18, color: "var(--k-ink-2)" }}>Put the box on the scale and type its weight. It prints on the outside label and teaches the app what boxes weigh.</div>
-          <div style={{ fontSize: 17, color: "var(--k-ink-2)" }}><strong>{sizeName(size)}</strong> · {box.label} · {box.count} {box.count === 1 ? "garment" : "garments"}</div>
-          <button onClick={() => onClose(size, Number(weight))} disabled={!weightOk(weight)}
+          <div style={{ fontSize: 17, color: "var(--k-ink-2)" }}><strong>{sizeName(size)}</strong> · {box.label} · {chosen} {chosen === 1 ? "garment" : "garments"}{chosen < box.count ? ` (${box.count - chosen} stay on the table)` : ""}</div>
+          <button onClick={() => finish(Number(weight))} disabled={!weightOk(weight)}
             style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: "var(--k-green)", color: "var(--k-page)", opacity: weightOk(weight) ? 1 : 0.45, cursor: weightOk(weight) ? "pointer" : "not-allowed" }}>Close and print labels</button>
-          <button onClick={() => onClose(size, null)} style={{ ...btnGhost, fontSize: 16, padding: "10px 14px", justifySelf: "start" }}>No scale right now (the labels print with a blank weight)</button>
+          <button onClick={() => finish(null)} style={{ ...btnGhost, fontSize: 16, padding: "10px 14px", justifySelf: "start" }}>No scale right now (the labels print with a blank weight)</button>
           <button onClick={back} style={{ ...btnGhost, fontSize: 16, padding: "10px 14px", justifySelf: "start" }}>Back <Kbd light>Esc</Kbd></button>
         </div>
       </div>
@@ -3568,9 +3687,9 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
         </>}
       </div>
       {starting && <StartBoxModal noun={noun} groups={waiting} onBack={() => setStarting(false)} onStart={(size, keys) => { setStarting(false); onStart(size, keys); }} />}
-      {doneFor && <BoxDoneModal noun={noun} box={doneFor} groups={waiting} onBack={() => setDoneFor(null)}
+      {doneFor && <BoxDoneModal noun={noun} by={by} box={doneFor} groups={waiting} onBack={() => setDoneFor(null)}
         onKeep={keys => { const b = doneFor.bin; setDoneFor(null); onAdd(b, keys); }}
-        onClose={(size, weight) => { const b = doneFor.bin; setDoneFor(null); onFull(b, { size, weight }); }} />}
+        onClose={(size, weight, ids) => { const b = doneFor.bin; setDoneFor(null); onFull(b, { size, weight, ids }); }} />}
     </div>
   );
 }
@@ -4421,7 +4540,7 @@ export default function App() {
     const wt = boxCap ? lb / boxCap : 0;
     return { frac: Math.max(room, wt), by: wt > room ? "weight" : "room", room, lb };
   }, [stitched, boxModel, boxCap]);
-  const openBins   = useMemo(() => binEntries(roster, binMap).map(e => { const rows = inBox(e.bin), b = boxOf(rows), show = suggestFor(e.bin), size = boxInfo[e.bin]?.size || "", from = [...new Set(carried.filter(c => c.bin === e.bin).map(c => c.from))]; return { ...e, count: rows.length, box: show ? b?.label || "" : "", boxId: b?.id || "", suggestId: show ? b?.id || "" : "", size, fill: fillOf(rows, size), weight: b?.weight || 0, heavy: b?.heavy || 0, room: b?.room ?? 0, by: b?.by || "", open: true, from, carriedCount: carriedIn(e.bin).length }; }), [roster, binMap, inBox, boxOf, carried, carriedIn, suggestFor, boxInfo, fillOf]);
+  const openBins   = useMemo(() => binEntries(roster, binMap).map(e => { const rows = inBox(e.bin), b = boxOf(rows), show = suggestFor(e.bin), size = boxInfo[e.bin]?.size || "", from = [...new Set(carried.filter(c => c.bin === e.bin).map(c => c.from))]; return { ...e, garments: binContents(roster, binMap, closedBins, e.bin), count: rows.length, box: show ? b?.label || "" : "", boxId: b?.id || "", suggestId: show ? b?.id || "" : "", size, fill: fillOf(rows, size), weight: b?.weight || 0, heavy: b?.heavy || 0, room: b?.room ?? 0, by: b?.by || "", open: true, from, carriedCount: carriedIn(e.bin).length }; }), [roster, binMap, closedBins, inBox, boxOf, carried, carriedIn, suggestFor, boxInfo, fillOf]);
   // `box` is what is shown: the size the operator said at Box full, else the model's only when it is trusted (boxReady).
   const closedList = useMemo(() => closedBins.map(c => { const rows = binContents(roster, binMap, closedBins, c.bin), b = boxOf(rows); return { bin: c.bin, label: c.label, count: rows.length, box: c.box || (boxReady ? b?.label || "" : ""), size: c.size || "", weighed: Number.isFinite(c.weight) ? c.weight : null, weight: b?.weight || 0, open: false, closedAt: c.closedAt }; }), [roster, binMap, closedBins, boxOf, boxReady]);
   const heavyBin   = openBins.find(b => b.heavy >= 0.95) || null;   // an open bin at the weight limit
@@ -4870,11 +4989,13 @@ export default function App() {
   // It prints the box's lists (NOT IN BOX for a team with nothing left to scan, the packing list, the count label, the
   // outside labels with the weight in the WEIGHT square), teaches the box model the size, and sends the weight to the hub
   // for the weight regression.
-  const binFull = useCallback((bin, { size = "", weight = null } = {}) => {
-    const r = closeBin(roster, binMap, closedBins, bin, Date.now(), { next: false }); if (!r) return;
+  // `ids`: what went in ("What went in?", 30 Nov 2026); the rest of the box's garments stay on the table, in no box.
+  const binFull = useCallback((bin, { size = "", weight = null, ids = null } = {}) => {
+    const r = closeBin(roster, binMap, closedBins, bin, Date.now(), { next: false, ids }); if (!r) return;
     const sizeId = size || boxInfo[bin]?.size || "";
     const box = BOX_CHOICES.find(c => c.id === sizeId)?.label || "";
-    const kg = Number.isFinite(weight) && weight > 0 && inBox(bin).length > 0 ? Math.round(weight * 10) / 10 : null;   // an empty box (started for the wrong team) weighs nothing worth learning
+    const kg = Number.isFinite(weight) && weight > 0 && r.entry.ids.length + carriedIn(bin).length > 0 ? Math.round(weight * 10) / 10 : null;   // an empty box (started for the wrong team, or nothing ticked) weighs nothing worth learning
+    const leftOut = inBox(bin).length - carriedIn(bin).length - r.entry.ids.length;   // garments of the box left on the table ("What went in?")
     const closedNow = r.closed.map(c => c === r.entry ? { ...c, box, size: sizeId, ...(kg !== null ? { weight: kg } : {}) } : c);
     const rows = [...binContents(roster, r.binMap, closedNow, bin), ...carriedIn(bin)];
     setBinMap(r.binMap); setClosedBins(closedNow);
@@ -4891,7 +5012,7 @@ export default function App() {
     const notIn = last ? notInBoxJobs(packAfter, bin, r.entry.label) : [];
     // The order as it is after the close, so the outside label numbers the box as a closed one (printjobs.js boxFaceLabel).
     const lists = [...notIn, ...boxListLabels({ ...packAfter, carried, customer: orderCustomer, plan: null }, { bin, label: r.entry.label, rows, keys: r.entry.keys, weight: kg ?? undefined }, { tall: tallBoxRoll })];
-    const what  = `Box ${bin} closed with ${rows.length} ${rows.length === 1 ? "garment" : "garments"}${kg !== null ? `, ${kg} lb` : ""}${carriedIn(bin).length ? ` (${carriedIn(bin).length} from order ${[...new Set(carriedIn(bin).map(x => x.order))].join(", ")})` : ""}`;
+    const what  = `Box ${bin} closed with ${rows.length} ${rows.length === 1 ? "garment" : "garments"}${kg !== null ? `, ${kg} lb` : ""}${carriedIn(bin).length ? ` (${carriedIn(bin).length} from order ${[...new Set(carriedIn(bin).map(x => x.order))].join(", ")})` : ""}${leftOut > 0 ? `; ${leftOut} stay on the table for the next box` : ""}`;
     if (!settings.binLists) { setBinPrint({ status: "off", text: `${what}. Box lists are switched off in Settings.` }); return; }
     if (!lists.length) { setBinPrint({ status: "done", text: `${what}. Nothing to print: the box is empty.` }); return; }   // review, 30 Nov 2026: an empty close showed a false printer error
     setBinPrint({ status: "printing", text: what });

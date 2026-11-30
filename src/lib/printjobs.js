@@ -242,14 +242,18 @@ export function teamsNotInBoxJobs(pack, { finish = false } = {}) {
 // short and the group's last box lists it.
 // A box of several teams or sizes: the keys whose last box it is (`lastKeysOf`), each by the same rule;
 // it is a last box when any of them is.
+// Garments of the team that passed but were left on the table when a box closed ("What went in?", 30 Nov 2026:
+// a team that needs several boxes) are going into its next box, so they too make this box not the last, until
+// the order is finished.
 export function lastKeysOf(pack, bin) {
-  const binMap = pack?.binMap, roster = pack?.roster || [];
-  const keys = keysOfBin(binMap, pack?.closedBins, bin);
+  const binMap = pack?.binMap, roster = pack?.roster || [], closed = pack?.closedBins || [];
+  const keys = keysOfBin(binMap, closed, bin);
   if (!keys.length) return [];
   const boxes = packBoxes(pack), me = boxes.find(x => x.bin === bin), at = me ? me.at : -Infinity;
+  const done = pack?.finished || pack?.past;
   // A later box of the team (closed after this one, or open now) with garments in it: this one is not its last.
   return keys.filter(k => !boxes.some(x => x.bin !== bin && (x.keys || []).includes(k) && x.at > at && x.count > 0)
-    && (pack?.finished || pack?.past || !roster.some(r => !r.scanned && keyOfRow(binMap, r) === k)));
+    && (done || !roster.some(r => keyOfRow(binMap, r) === k && (!r.scanned || (inBin(r) && binOfRow(binMap, closed, r) === null)))));
 }
 export const isLastBox = (pack, bin) => lastKeysOf(pack, bin).length > 0;
 const defaultKeys = (pack, bin) => { const l = lastKeysOf(pack, bin); return l.length ? l : keysOfBin(pack?.binMap, pack?.closedBins, bin); };
