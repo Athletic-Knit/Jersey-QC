@@ -22,7 +22,8 @@ const events = [
   { id: 2, t: "2026-11-25T09:00:30", station: "st-1", order: "264247", run: 1, status: "pass", rowId: 2 },
   { id: 3, t: "2026-11-25T09:01:00", station: "st-1", order: "264247", run: 1, status: "flagged", rowId: 3, number: "23", name: "JONES", reason: "Twill peeling" },
 ];
-vi.mock("../lib/hub.js", async orig => { const m = await orig(); return { ...m, hub: { ...m.hub, ledger: async () => ({ orders: [rec], events }) } }; });
+// orderLedger answers as a hub from before the every-day route would (the day's ledger): the order view reads it the old way (orderOfLedger).
+vi.mock("../lib/hub.js", async orig => { const m = await orig(); return { ...m, hub: { ...m.hub, ledger: async () => ({ orders: [rec], events }), orderLedger: async () => ({ orders: [rec], events }) } }; });
 import { OrderView } from "../App.jsx";
 
 afterEach(cleanup);
@@ -63,5 +64,25 @@ describe("the board's order view: Summary tab", () => {
       expect(tr.textContent).toContain("Dirt or mark");
       expect(tr.textContent).toContain("→ Fixed at the station");
     } finally { events.pop(); }
+  });
+  // The scan journal's reads (30 Nov 2026): one read of DAVIS was retried and never confirmed, one of SMITH passed.
+  // They are no log lines and change no row; the read not confirmed is in its own tab with the box to look in.
+  it("reads: a Not confirmed tab and count; the Log, the rows and the summary are as without them", async () => {
+    const reads = [
+      { id: "r-1", t: "2026-11-25 08:59:58", station: "st-1", order: "264247", run: 1, status: "read", rowId: 1, number: "7", name: "SMITH", read: "#7 SMITH", screen: "green", ended: "passed", settled: null },
+      { id: "r-9", t: "2026-11-25 09:05:00", station: "st-1", order: "264247", run: 1, status: "read", rowId: 4, number: "30", name: "DAVIS", read: "#30 DAVIS", screen: "red", ended: "retry", settled: null, box: "1.1", operator: "Ann" },
+    ];
+    events.push(...reads);
+    try {
+      render(createElement(OrderView, { station: "st-1", order: "264247", run: 1, stationLabel: s => s, onClose: () => {}, onDownload: () => {} }));
+      await waitFor(() => expect(screen.getByText(/Passed · 2/)).toBeTruthy());
+      expect(screen.getByRole("button", { name: "Log (3)" })).toBeTruthy();
+      expect(screen.getByText("Not confirmed · 1")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Not confirmed (1)" }));
+      const tr = (await screen.findAllByText("#30 DAVIS"))[0].closest("tr");
+      expect(tr.textContent).toContain("Scanned again (Retry)");
+      expect(tr.textContent).toContain("Box 1.1");
+      expect(screen.queryByText("#7 SMITH")).toBeNull();
+    } finally { events.splice(events.length - reads.length, reads.length); }
   });
 });

@@ -28,9 +28,9 @@ import { flushSync } from "react-dom";
 import { parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, startBox, addToBox, binCount, binFieldOf, binOfRow, binContents, closeBin, bySize, dropFromClosed, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY } from "./lib/roster.js";
 import { findMatches, differingFields, isDone } from "./lib/match.js";
 import { normNum, norm, nameMatches } from "./lib/text.js";
-import { summarise, summariseLog, exportRosterXLSX, exportLogCSV, exportDaySheetXLSX, exportCompareXLSX, localTimeStamp } from "./lib/export.js";
+import { summarise, summariseLog, exportRosterXLSX, exportLogCSV, exportDaySheetXLSX, exportCompareXLSX, localTimeStamp, readRows } from "./lib/export.js";
 import { saveSession, loadSession, clearSession, saveSettings, loadSettings, saveSignIn, loadSignIn, clearSignIn, rememberName, shrinkDataUrl, downscaleImage, frameForUpload, cropDataUrl, rotateDataUrl } from "./lib/persist.js";
-import { buildDamageRows, exportDamageReportXLSX } from "./lib/damage.js";
+import { buildDamageRows, exportDamageReportXLSX, buildNotConfirmedRows, exportNotConfirmedXLSX } from "./lib/damage.js";
 import { createAwayWatch } from "./lib/attention.js";
 import { playTone } from "./lib/audio.js";
 import { readJersey, uprightRotation } from "./lib/vision.js";
@@ -40,7 +40,7 @@ import { checkOfReason } from "./lib/checks.js";
 import { hub, stationId, snapshotOf, stationUse, holdPrints, setPrintRolls, rollFor, cachedFloorConfig, loadFloorConfig, operatorsFrom, checkPin } from "./lib/hub.js";
 import { baseSettings, effectiveSettings, recordOwn, loadOwn, saveOwn, loadFloorInUse, saveFloorInUse } from "./lib/floorsettings.js";
 import { applyTheme, THEMES } from "./lib/theme.js";
-import { ofRun, pickRun, orderDone, doneAt, eventsAsLog } from "./lib/ledgerview.js";
+import { orderDone, doneAt, eventsAsLog, orderOfLedger, isRead, notRead } from "./lib/ledgerview.js";
 import { outOf, outList, outGroups, jerseyWords, dropOrder, listOrders, applyCheckOff, kindOfRole, kindOfSession, kindOfEntry, moveLocalToServer } from "./lib/orderstore.js";
 import akLogo from "./assets/ak-logo.jpg";
 import { brandName } from "./lib/brand.js";
@@ -1353,12 +1353,12 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
   const [a4,   setA4]   = useState(false);   // the Print on A4 dialog
   useEffect(() => {
     let on = true;
-    const load = () => hub.ledger(date).then(l => {
+    // The run asked for (else the newest, M12) and its events from EVERY day (30 Nov 2026: an order
+    // repaired on a later day lost its earlier flags here); the scan journal's reads apart.
+    const load = () => hub.orderLedger({ station, order, run, date }).then(l => {
       if (!on) return;
-      const runs = (l.orders || []).filter(x => x.station === station && x.order === order);
-      const rec = pickRun(runs, run);   // the run asked for, else the newest (M12)
-      const events = (l.events || []).filter(ofRun(rec)).sort((a, b) => String(b.t).localeCompare(String(a.t)));
-      setData({ rec, events });
+      const { rec, events } = orderOfLedger(l, station, order, run);
+      setData({ rec, events: events.filter(notRead), reads: events.filter(isRead) });
     }).catch(() => on && setErr("Could not fetch this order from the hub."));
     load();
     const t = setInterval(load, 5000);   // a running order keeps updating
@@ -1368,6 +1368,8 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
 
   const rec = data?.rec, rows = rec?.rows || [];
   const events = useMemo(() => data?.events || [], [data]);
+  // The reads never passed, flagged or settled (the scan journal): newest first, with the box to look in.
+  const notConf = useMemo(() => readRows(data?.reads || []).filter(r => r.notConfirmed).reverse(), [data]);
   // The A4 pages, from the same record and flag events as the summary; built while the dialog is open.
   const a4Data = useMemo(() => a4 && rec && rec.rows?.length ? a4Sections(packFromRecord({ ...rec, flags: events.filter(e => e.status === "flagged") }), {
     stationLabel, date, finishedAt: orderDone(rec) ? doneAt(rec) : null, firstSeen: rec.firstSeen,
@@ -1395,16 +1397,17 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 900, fontSize: 18 }}>Order {order} <span style={{ fontWeight: 400, color: "var(--k-ink-4)", fontSize: 14 }}>· {stationLabel(station)} · {rec?.operator || "—"}{rec?.jerseyType ? <span style={{ color: "var(--k-blue-ink-2)" }}> · {jerseyTypeLabel(rec.jerseyType)}</span> : null}</span></div>
             <div style={{ fontSize: 12, color: "var(--k-ink-3)", marginTop: 2 }}>
-              {rec ? <>{done} / {total} done · {c.pass ?? 0} pass · <span style={{ color: c.flag ? "var(--k-red-ink)" : undefined }}>{c.flag ?? 0} with supervisor</span> · <span style={{ color: c.manual ? "var(--k-amber-ink-2)" : undefined }}>{c.manual ?? 0} by hand</span>{offRoster.length ? <> · <span style={{ color: "var(--k-red-ink)" }}>{offRoster.length} not on roster</span></> : null} · started {hm(rec.firstSeen)}{orderDone(rec) ? <> · <span style={{ color: "var(--k-green)", fontWeight: 700 }}>finished {hm(doneAt(rec))}</span>{c.remaining > 0 ? <span style={{ color: "var(--k-amber-ink-2)" }}> with {c.remaining} unscanned</span> : null}</> : <> · in progress</>}{rec.notes ? <> · notes: <span style={{ color: "var(--k-amber-ink-2)" }}>{rec.notes}</span></> : null}</> : err || "Loading…"}
+              {rec ? <>{done} / {total} done · {c.pass ?? 0} pass · <span style={{ color: c.flag ? "var(--k-red-ink)" : undefined }}>{c.flag ?? 0} with supervisor</span> · <span style={{ color: c.manual ? "var(--k-amber-ink-2)" : undefined }}>{c.manual ?? 0} by hand</span>{offRoster.length ? <> · <span style={{ color: "var(--k-red-ink)" }}>{offRoster.length} not on roster</span></> : null}{notConf.length ? <> · <span style={{ color: "var(--k-amber-ink-2)", fontWeight: 700 }}>Not confirmed · {notConf.length}</span></> : null} · started {hm(rec.firstSeen)}{orderDone(rec) ? <> · <span style={{ color: "var(--k-green)", fontWeight: 700 }}>finished {hm(doneAt(rec))}</span>{c.remaining > 0 ? <span style={{ color: "var(--k-amber-ink-2)" }}> with {c.remaining} unscanned</span> : null}</> : <> · in progress</>}{rec.notes ? <> · notes: <span style={{ color: "var(--k-amber-ink-2)" }}>{rec.notes}</span></> : null}</> : err || "Loading…"}
             </div>
           </div>
           {rows.length > 0 && <button onClick={() => setA4(true)} title="The order summary with lines to sign, the Missing list, the DAMAGED list and the extras and duplicates, on the office printer" style={{ ...btnGhost, padding: "6px 12px" }}>🖨 Print on A4</button>}
           <button onClick={() => onDownload({ station, order, run: rec?.run || run, operator: rec?.operator, date })} style={{ ...btnGhost, padding: "6px 12px", borderColor: "var(--k-green)", color: "var(--k-green-ink)" }}>⬇ Order sheet (Excel)</button>
           {events.some(e => e.status === "flagged") && <button onClick={() => exportDamageReportXLSX(buildDamageRows(events, { stationLabel, typeLabel: jerseyTypeLabel }), { name: order, title: `Damage report — order ${order}` }).catch(e => setErr(e.message))} title="Every flagged garment of this order with its photo" style={{ ...btnGhost, padding: "6px 12px", borderColor: "var(--k-red)", color: "var(--k-red-ink)" }}>⬇ Damage report</button>}
+          {notConf.length > 0 && <button onClick={() => exportNotConfirmedXLSX(buildNotConfirmedRows(data?.reads || [], { stationLabel }), { name: order, title: `Not confirmed — order ${order}` }).catch(e => setErr(e.message))} title="Every garment of this order the camera read and nobody passed or flagged, with its picture and the box to look in" style={{ ...btnGhost, padding: "6px 12px", borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }}>⬇ Not confirmed</button>}
           <button onClick={onClose} style={{ ...btnGhost, padding: "6px 12px" }}>✕ Close <Kbd light>Esc</Kbd></button>
         </div>
         <div style={{ display: "flex", gap: 0, borderBottom: "1px solid var(--k-rule)", flexShrink: 0 }}>
-          {[["summary", "Summary"], ["roster", `Roster (${rows.length})`], ["problems", `Problems (${flaggedRows.length + byHandRows.length + offRoster.length})`], ["log", `Log (${events.length})`]].map(([id, t]) => (
+          {[["summary", "Summary"], ["roster", `Roster (${rows.length})`], ["problems", `Problems (${flaggedRows.length + byHandRows.length + offRoster.length})`], ["reads", `Not confirmed (${notConf.length})`], ["log", `Log (${events.length})`]].map(([id, t]) => (
             <button key={id} onClick={() => setTab(id)} style={{ background: "transparent", border: 0, borderBottom: `2px solid ${tab === id ? "var(--k-blue)" : "transparent"}`, color: tab === id ? "var(--k-blue-ink)" : "var(--k-ink-3)", padding: "10px 18px", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>{t}</button>
           ))}
         </div>
@@ -1446,6 +1449,24 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
                   </tr>
                 ))}
                 {tab === "problems" && flaggedRows.length + byHandRows.length + offRoster.length === 0 && <tr><td colSpan={9} style={{ ...td, color: "var(--k-green)", padding: 18 }}>No problems on this order — nothing went to the supervisor and nothing was entered by hand.</td></tr>}
+              </tbody>
+            </table>
+          )}
+          {rec && tab === "reads" && (
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead><tr><th style={th}>Read at</th><th style={th}>Camera read</th><th style={th}>Screen</th><th style={th}>How it ended</th><th style={th}>Garment it would be</th><th style={th}>Box to look in</th><th style={th}>Inspector</th><th style={th}>Photo</th></tr></thead>
+              <tbody>
+                {notConf.map((r, i) => (
+                  <tr key={r.id ?? i} style={{ background: "var(--k-tint-amber-faint)" }}>
+                    <td style={{ ...td, color: "var(--k-ink-4)", whiteSpace: "nowrap" }}>{String(r.t).slice(11)}</td>
+                    <td style={{ ...td, fontWeight: 700, fontFamily: FONT_READ }}>{r.read}</td>
+                    <td style={td}>{r.screenWords}</td><td style={{ ...td, color: "var(--k-amber-ink-2)" }}>{r.endedWords}</td>
+                    <td style={td}>{r.would || r.candidates}</td><td style={{ ...td, color: "var(--k-blue-ink)" }}>{r.box !== null && r.box !== "" ? `Box ${r.box}` : ""}</td>
+                    <td style={{ ...td, color: "var(--k-ink-3)" }}>{r.operator}</td>
+                    <td style={td}><PhotoThumbs photo={r.photo} onOpen={onPhoto} caption={photoCaption(r.number, r.name, `Not confirmed: ${r.endedWords}`)} /></td>
+                  </tr>
+                ))}
+                {notConf.length === 0 && <tr><td colSpan={8} style={{ ...td, color: "var(--k-green)", padding: 18 }}>Every read of this order was passed, flagged or settled.</td></tr>}
               </tbody>
             </table>
           )}
@@ -1632,12 +1653,15 @@ function SupervisorPanel({ operatorName, onSignOut }) {
   // The same QC Results workbook the station exports, built from what the hub holds.
   // `o.date`: the day the order view or the orders list is showing ("" = today), never the
   // board's own day when the order came from a range of days (code review M11).
-  const downloadOrderSheet = (o) => hub.ledger(o.date ?? day).then(l => {
-    const rec = pickRun((l.orders || []).filter(x => x.station === o.station && x.order === o.order), o.run) || o;
+  // The order's events from every day it ran (30 Nov 2026), newest first as a station's log is,
+  // and its reads (the Scans sheet and the Summary's Not confirmed block).
+  const downloadOrderSheet = (o) => hub.orderLedger({ station: o.station, order: o.order, run: o.run || 0, date: o.date ?? day }).then(l => {
+    const got = orderOfLedger(l, o.station, o.order, o.run || 0);
+    const rec = got.rec || o;
     const rows = rec.rows || [];
     if (!rows.length) { setMsg(`The hub has no garment list for order ${o.order} on ${stationLabel(o.station)} — that station last reported before today's update, or the order was done before it. Press Export on the station for its sheet; reload the station page so future orders come through.`); return; }
-    const log = eventsAsLog((l.events || []).filter(ofRun(rec)));   // status included: the Summary sheet counts by it (M10)
-    exportRosterXLSX(rows, log, { orderNumber: rec.order, operatorName: rec.operator, notes: rec.notes || "", jerseyType: jerseyTypeLabel(rec.jerseyType), idleSpells: rec.idle?.spells || [], awaySpells: rec.away?.spells || [], bins: rec.binSummary || [], categoryOf: reasonCategory }, displayColumns(rows), row => binOfRow(rec.bins, rec.closedBins, row));
+    const log = eventsAsLog(got.events);   // status included: the Summary sheet counts by it (M10); the reads are left out
+    exportRosterXLSX(rows, log, { orderNumber: rec.order, operatorName: rec.operator, notes: rec.notes || "", jerseyType: jerseyTypeLabel(rec.jerseyType), idleSpells: rec.idle?.spells || [], awaySpells: rec.away?.spells || [], bins: rec.binSummary || [], categoryOf: reasonCategory, reads: got.events.filter(isRead) }, displayColumns(rows), row => binOfRow(rec.bins, rec.closedBins, row));
   }).catch(() => setMsg("Could not fetch that order from the hub."));
   const [order,   setOrder]   = useState("");
   const [notes,   setNotes]   = useState("");
@@ -1872,6 +1896,8 @@ function SupervisorPanel({ operatorName, onSignOut }) {
                   {s.counts?.flag > 0 && <Pill color="var(--k-red)">{s.counts.flag} with supervisor</Pill>}
                   {s.counts?.manual > 0 && <Pill color="var(--k-amber)">{s.counts.manual} by hand</Pill>}
                   {(s.counts?.missing > 0 || s.counts?.short > 0) && <Pill color="var(--k-amber)">{(s.counts.missing || 0) + (s.counts.short || 0)} missing/short</Pill>}
+                  {/* Reads never passed or flagged (the scan journal, 30 Nov 2026): the order view's Not confirmed tab has each with its picture and box */}
+                  {s.counts?.notConfirmed > 0 && <Pill color="var(--k-amber)" onClick={s.orderNumber ? () => setOpenOrder({ station: s.id, order: s.orderNumber, run: s.orderRun || 0 }) : undefined} title={`Read by the camera and never passed or flagged:\n${(s.notConfirmed || []).slice(0, 8).map(n => `${n.time.slice(11, 16)} ${n.read}${n.box !== null && n.box !== undefined ? " · Box " + n.box : ""}`).join("\n")}`}>Not confirmed · {s.counts.notConfirmed}</Pill>}
                 </div>
                 <div style={{ fontSize: 12, color: "var(--k-ink-3)", marginTop: 8 }}>
                   <strong style={{ color: "var(--k-ink-1)" }}>{s.day?.date === todayStr ? s.day.done : 0}</strong> today
@@ -1921,7 +1947,9 @@ function SupervisorPanel({ operatorName, onSignOut }) {
           <button onClick={() => hub.ledger(day).then(l => exportDaySheetXLSX(l, stationLabel, undefined, { categoryOf: reasonCategory })).catch(() => setMsg("Could not fetch the day's scans from the hub."))}
             title="One Excel file for the whole day, every station: garments per hour, time per garment, flag rate, each operator, defects by category, every scan" style={{ ...bigBtn, fontSize: 14, marginBottom: 8, background: "var(--k-green)", color: "var(--k-page)" }}>⬇ Day sheet (Excel) — {day ? day : `${todayTotal} ${todayTotal === 1 ? "garment" : "garments"} so far`}</button>
           <button onClick={() => hub.ledger(day).then(l => exportDamageReportXLSX(buildDamageRows(l.events || [], { stationLabel, typeLabel: jerseyTypeLabel }), { name: "day_" + (l.date || ""), title: `Damage report — ${l.date || "today"}, every station` })).catch(e => setMsg(e.message || "Could not fetch the day's flags from the hub."))}
-            title="Every flagged garment of the day, every station, with its photo (photos are kept 14 days)" style={{ ...bigBtn, fontSize: 13, marginBottom: 16, background: "transparent", border: "1px solid var(--k-red)", color: "var(--k-red-ink)" }}>⬇ Damage report (Excel, with photos){day ? ` — ${day}` : ""}</button>
+            title="Every flagged garment of the day, every station, with its photo (photos are kept 14 days)" style={{ ...bigBtn, fontSize: 13, marginBottom: 8, background: "transparent", border: "1px solid var(--k-red)", color: "var(--k-red-ink)" }}>⬇ Damage report (Excel, with photos){day ? ` — ${day}` : ""}</button>
+          <button onClick={() => hub.ledger(day).then(l => exportNotConfirmedXLSX(buildNotConfirmedRows(l.events || [], { stationLabel }), { name: "day_" + (l.date || ""), title: `Not confirmed — ${l.date || "today"}, every station` })).catch(e => setMsg(e.message || "Could not fetch the day's reads from the hub."))}
+            title="Every garment the camera read today and nobody passed or flagged, every station, with its picture and the box to look in" style={{ ...bigBtn, fontSize: 13, marginBottom: 16, background: "transparent", border: "1px solid var(--k-amber)", color: "var(--k-amber-ink-2)" }}>⬇ Not confirmed (Excel, with photos){day ? ` — ${day}` : ""}</button>
           <CompareDays days={days} stationLabel={stationLabel} onProblem={setMsg} />
           <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 10 }}>Send a roster</div>
           <div style={{ marginBottom: 10 }}>
@@ -6399,7 +6427,7 @@ export default function App() {
   }, [replay, replayStep, sessionStarted, scanning, overlay, anyDialogOpen, roster, actions, doRunScan, unscan, markRow]);
 
   const overlayKey = overlay ? `${overlay.mode}:${overlay.scan?.id}:${(overlay.candidates || []).map(c => c._id).join(",")}` : "";
-  const exportMeta = { orderNumber, operatorName, notes, jerseyType: jerseyTypeLabel(jerseyType), idleSpells, awaySpells, bins: binSummary, categoryOf: reasonCategory };
+  const exportMeta = { orderNumber, operatorName, notes, jerseyType: jerseyTypeLabel(jerseyType), idleSpells, awaySpells, bins: binSummary, categoryOf: reasonCategory, reads: journal };   // reads: the Scans sheet and the Summary's Not confirmed block
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
@@ -6849,6 +6877,10 @@ export default function App() {
                   {log.some(l => l.status === S_FLAGGED) && (
                     <button onClick={() => exportDamageReportXLSX(buildDamageRows(log, { operatorName, orderNumber, jerseyType, typeLabel: jerseyTypeLabel }), { name: orderNumber || "order", title: `Damage report — order ${orderNumber || "—"}${jerseyType ? " · " + jerseyTypeLabel(jerseyType) : ""}` }).catch(e => setError(e.message))}
                       title="Every flagged garment of this order with its photo, as Excel" style={{ ...btnGhost, padding: "6px 14px", fontSize: 14, borderColor: "var(--k-red)", color: "var(--k-red-ink)" }}>⬇ Damage report</button>
+                  )}
+                  {notConfirmed.length > 0 && (
+                    <button onClick={() => exportNotConfirmedXLSX(buildNotConfirmedRows(journal, { operatorName, orderNumber }), { name: orderNumber || "order", title: `Not confirmed — order ${orderNumber || "—"}` }).catch(e => setError(e.message))}
+                      title="Every garment of this order the camera read and nobody passed or flagged, with its picture and the box to look in, as Excel" style={{ ...btnGhost, padding: "6px 14px", fontSize: 14, borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }}>⬇ Not confirmed</button>
                   )}
                 </>
               )}
