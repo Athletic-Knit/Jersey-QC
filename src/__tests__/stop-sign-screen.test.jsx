@@ -91,6 +91,25 @@ describe("the STOP sign tick on the green", () => {
     draw({ stopSign: true, detected: { number: "31", stop_sign: "no" }, inspect: { phase: "full", remaining: 5, checks: [{ id: "decoration", label: "Decoration" }, { id: "size", label: "Size tag" }] } });
     expect(screen.getByText(/Confirm · 3 to check/)).toBeTruthy();
   });
+  it("in the wrong place: dark yellow, says so; the question asks about the place and No passes it on", () => {
+    const { container, stopMissing } = draw({ stopSign: true, detected: { number: "31", stop_sign: "misplaced" } });
+    expect(stopTick().getAttribute("aria-pressed")).toBe("false");
+    expect(bgOf(container)).toBe("yellow");
+    expect(line()).toBe("🛑 STOP sign is not in the right place");
+    fireEvent.click(stopTick());
+    expect(screen.getByTestId("stop-ask").textContent).toMatch(/Is the STOP sign in the right place\?/);
+    fireEvent.click(screen.getByText("🚩 No — wrong place"));
+    expect(stopMissing).toHaveBeenCalledWith("misplaced");
+  });
+  it("turned: dark yellow, says so; Yes ticks it", () => {
+    const { container } = draw({ stopSign: true, detected: { number: "31", stop_sign: "turned" } });
+    expect(bgOf(container)).toBe("yellow");
+    expect(line()).toBe("🛑 STOP sign looks turned");
+    fireEvent.click(stopTick());
+    expect(screen.getByTestId("stop-ask").textContent).toMatch(/the right way up\?/);
+    fireEvent.click(screen.getByText("✓ Yes, it is there"));
+    expect(stopTick().getAttribute("aria-pressed")).toBe("true");
+  });
   it("an order without the STOP sign: no tick, no line, green", () => {
     const { container } = draw({ stopSign: false, detected: { number: "31", stop_sign: "no" } });
     expect(stopTick()).toBe(null);

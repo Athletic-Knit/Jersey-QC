@@ -55,7 +55,7 @@ const copiesNote = labels => (labels.some(l => l?.kind === "packlist") ? `, the 
 import { nowStep, listUnchanged, listIds } from "./lib/packing.js";
 import { photoSet, photoCaption } from "./lib/photoset.js";
 import { packBoxes, boxLabelJobs, boxListJobs, boxListLabels, boxFaceJobs, signoffJobs, stickerRows, stickerJobs, flagJobs, packFromRecord, damagedItems, damagedListJobs, damagedBoxLabel, orderSummary, summaryJobs, notInBox, notInBoxJobs, finishNotInBoxJobs, isLastBox } from "./lib/printjobs.js";
-import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, REASONS, JERSEY_TYPES, jerseyTypeOf, jerseyTypeLabel, reasonsFor, ROLES, STATIONS, stationOf, PIN_REQUIRED, DEFAULT_SETTINGS, severityOf, reasonCategory, NO_SIZE_TAG, STOP_MISSING, FIXED_AT_STATION, GARMENT_MENU, DEFAULT_ORDER_GARMENT, LABEL_ROLLS } from "./config.js";
+import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, REASONS, JERSEY_TYPES, jerseyTypeOf, jerseyTypeLabel, reasonsFor, ROLES, STATIONS, stationOf, PIN_REQUIRED, DEFAULT_SETTINGS, severityOf, reasonCategory, NO_SIZE_TAG, STOP_MISSING, STOP_MISPLACED, STOP_TURNED, FIXED_AT_STATION, GARMENT_MENU, DEFAULT_ORDER_GARMENT, LABEL_ROLLS } from "./config.js";
 import { garment as garmentShape, garmentOf, garmentView, toView, fromView, spotAt, spotWords, rosterGarment, orderGarmentOf, SIDES, sideLabel, MAX_SPOTS, GARMENT_GROUPS, stopSpot } from "./lib/garments.js";
 
 
@@ -2074,7 +2074,14 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
   // Not seen by the camera: the tick is never a plain tap (the co-op, 30 Nov 2026). Ticking it
   // asks "Is there a STOP sign below the collar?": Yes ticks it, No flags the garment
   // Missing STOP sign (actions.stopMissing), Back leaves it as it was. One line on the screen,
-  // "No STOP sign seen", whether the camera said no, could not see the spot, or the garment was typed. Unticking needs no question.
+  // "No STOP sign seen", whether the camera said no, could not see the spot, or the garment was typed;
+  // "not in the right place" or "turned" when the camera saw the patch so (the co-op, 30 Nov 2026), and
+  // then the question asks about that and No flags it. Unticking needs no question.
+  const stopWords = stopSeen === "misplaced"
+    ? { line: "🛑 STOP sign is not in the right place", ask: "🛑 Is the STOP sign in the right place?", hint: "Its place: the back, in the middle, just under the collar.", no: "🚩 No — wrong place", flag: STOP_MISPLACED.label }
+    : stopSeen === "turned"
+      ? { line: "🛑 STOP sign looks turned", ask: "🛑 Is the STOP sign the right way up?", hint: "STOP reads the same way up as the name and number.", no: "🚩 No — it is turned", flag: STOP_TURNED.label }
+      : { line: "🛑 No STOP sign seen", ask: "🛑 Is there a STOP sign?", hint: "", no: "🚩 No — Missing STOP sign", flag: STOP_MISSING.label };
   // The highlighted option: null until a key, a hover or a shot moves it, and
   // then the first option that can be picked (below, once the options exist).
   const [picked, setSelectedIdx] = useState(null);
@@ -2347,13 +2354,14 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
         </div>
       )}
       {stopAsk && (
-        <div data-testid="stop-ask" role="dialog" aria-modal="true" aria-label="Is there a STOP sign?" style={{ position: "absolute", inset: 0, zIndex: 6, background: "var(--k-scrim)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+        <div data-testid="stop-ask" role="dialog" aria-modal="true" aria-label={stopWords.ask.replace("🛑 ", "")} style={{ position: "absolute", inset: 0, zIndex: 6, background: "var(--k-scrim)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
           <div style={{ background: "var(--k-page)", border: "6px solid var(--k-red)", borderRadius: 22, padding: "28px 34px", maxWidth: 820, width: "100%", boxSizing: "border-box", textAlign: "center", boxShadow: "0 16px 50px rgba(0,0,0,0.45)" }}>
-            <div style={{ fontWeight: 900, fontSize: "clamp(30px, 4.2vw, 48px)", color: "var(--k-strong)" }}>🛑 Is there a STOP sign?</div>
-            <div style={{ marginTop: 6, fontWeight: 600, fontSize: "clamp(17px, 1.9vw, 22px)", color: "var(--k-ink-2)" }}>#{match?.number}{match?.name ? ` · ${match.name}` : ""} — No flags the garment: Missing STOP sign.</div>
+            <div style={{ fontWeight: 900, fontSize: "clamp(30px, 4.2vw, 48px)", color: "var(--k-strong)" }}>{stopWords.ask}</div>
+            {stopWords.hint && <div style={{ marginTop: 4, fontWeight: 700, fontSize: "clamp(18px, 2vw, 24px)", color: "var(--k-strong)" }}>{stopWords.hint}</div>}
+            <div style={{ marginTop: 6, fontWeight: 600, fontSize: "clamp(17px, 1.9vw, 22px)", color: "var(--k-ink-2)" }}>#{match?.number}{match?.name ? ` · ${match.name}` : ""} — No flags the garment: {stopWords.flag}.</div>
             <div style={{ marginTop: 22, display: "flex", gap: 14, justifyContent: "center", flexWrap: "wrap" }}>
               <button type="button" onClick={stopYes} style={{ padding: "18px 34px", borderRadius: 14, border: "3px solid var(--k-green)", background: "var(--k-green)", color: "var(--k-page)", fontWeight: 900, fontSize: "clamp(22px, 2.6vw, 30px)", cursor: "pointer", fontFamily: "inherit" }}>✓ Yes, it is there</button>
-              <button type="button" onClick={actions.stopMissing} style={{ padding: "18px 34px", borderRadius: 14, border: "3px solid var(--k-red)", background: "var(--k-red)", color: "var(--k-on-red)", fontWeight: 900, fontSize: "clamp(22px, 2.6vw, 30px)", cursor: "pointer", fontFamily: "inherit" }}>🚩 No — Missing STOP sign</button>
+              <button type="button" onClick={() => actions.stopMissing(stopSeen)} style={{ padding: "18px 34px", borderRadius: 14, border: "3px solid var(--k-red)", background: "var(--k-red)", color: "var(--k-on-red)", fontWeight: 900, fontSize: "clamp(22px, 2.6vw, 30px)", cursor: "pointer", fontFamily: "inherit" }}>{stopWords.no}</button>
               <button type="button" onClick={stopBack} style={{ padding: "18px 30px", borderRadius: 14, border: "3px solid var(--k-rule-3)", background: "transparent", color: "var(--k-strong)", fontWeight: 800, fontSize: "clamp(20px, 2.3vw, 26px)", cursor: "pointer", fontFamily: "inherit" }}>← Back</button>
             </div>
           </div>
@@ -2414,7 +2422,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
               )}
               {stopMissing && (
                 <div data-testid="stop-sign" style={{ marginTop: 12, padding: "10px 26px", borderRadius: 14, background: "var(--k-page)", border: "4px solid var(--k-amber-ink)", color: "var(--k-amber-ink-3)", fontWeight: 900, fontSize: "clamp(22px, 3vw, 32px)", textAlign: "center", maxWidth: "94%" }}>
-                  🛑 No STOP sign seen{/* one line whatever the reason (the co-op and the manager, 30 Nov 2026: the collar wording confused them) */}
+                  {stopWords.line}{/* never about the collar (the co-op and the manager, 30 Nov 2026) */}
                 </div>
               )}
               {inspect && (
@@ -4296,6 +4304,8 @@ export default function App() {
   const canSupervise   = role === "supervisor";
   const sorting        = role === "sorter";   // sorts only: no quick look, no full inspection, no double-check (the owner, 19 Nov 2026)
   useEffect(() => { sortingRef.current = sorting; }, [sorting]);
+  const stopSignRef = useRef(false);   // the order has the STOP patch (for the scan's callbacks)
+  useEffect(() => { stopSignRef.current = stopSign; }, [stopSign]);
   const openCount      = roster.filter(r => r.scanned === "flag" || r.scanned === "missing" || r.scanned === "short").length;
   const rosterComplete = roster.length > 0 && remaining === 0;
   // The roster table: the header pill's status, then the size, team, box and
@@ -4875,6 +4885,25 @@ export default function App() {
           detected = r.read || d2; m = r.match;
         }
       }
+      // The STOP patch on a photo of a garment that is not the right way up (the co-op, 30 Nov
+      // 2026): the read places the patch and judges its turn badly on a turned picture, and a
+      // patch in its place must not go dark yellow for that. On an order with the patch, a turned
+      // photo whose answer is not a clean yes is turned upright and read again for the patch
+      // alone: the upright read's answer stands when it says the garment is upright. The match,
+      // the number and the name stay those of the reads above.
+      if (stopSignRef.current && detected.stop_sign !== "yes" && detected.jersey_present !== false && uprightRotation(detected.orientation) && version === rosterVersion.current) {
+        // The model mixes up left and right: keep turning by what the latest read says, up to
+        // three times, as for a 6 that may be a 9 above. Never upright: a patch it did see
+        // (wrong place, turned) is left in its place, generous; "no" or unseen stay as read.
+        let frame = dataUrl, d3 = detected;
+        for (let i = 0; i < 3 && uprightRotation(d3.orientation); i++) {
+          const turned = await rotateDataUrl(frame, uprightRotation(d3.orientation)); if (!turned) break;
+          console.log(`[stop sign] "${d3.stop_sign || "not seen"}" on a garment that is ${d3.orientation} — reading the upright frame for the patch`);
+          frame = turned; d3 = await readOne(turned.split(",")[1], turned);
+        }
+        const stop = d3.orientation === "upright" ? d3.stop_sign : ["misplaced", "turned"].includes(detected.stop_sign) ? "yes" : detected.stop_sign;
+        detected = { ...detected, stop_sign: stop };
+      }
       // Self-check: checks are owed after a mistake, so read a second frame and
       // let the two reads settle the screen between them — green only when
       // both say the same jersey. A silent empty-table read is left alone.
@@ -5227,7 +5256,8 @@ export default function App() {
     },
     reopenLast() { actions.reopen(lastConfirmed); },
     // "Is there a STOP sign?" answered No on the green: flag it Missing STOP sign, with its spot.
-    stopMissing() { if (overlay?.mode === "confirm") actions.chooseReason(STOP_MISSING); },
+    // The camera saw it in the wrong place or turned: No flags that instead (the co-op, 30 Nov 2026).
+    stopMissing(seen) { if (overlay?.mode === "confirm") actions.chooseReason(seen === "misplaced" ? STOP_MISPLACED : seen === "turned" ? STOP_TURNED : STOP_MISSING); },
     back()   { setOverlay(o => o.returnTo || null); },
     chooseReason(r) {
       const o = overlay; if (!o) return;
