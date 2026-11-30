@@ -53,6 +53,7 @@ import { LIST_COPIES } from "./lib/packlabels.js";
 const copiesNote = labels => (labels.some(l => l?.kind === "packlist") ? `, the packing list ${LIST_COPIES} copies` : "");
 import { nowStep, listUnchanged, listIds } from "./lib/packing.js";
 import { photoSet, photoCaption } from "./lib/photoset.js";
+import { A4_SECTIONS, a4Sections, a4Html } from "./lib/a4.js";
 import { packBoxes, boxLabelJobs, teamLabelJobs, boxListJobs, boxListLabels, boxFaceJobs, stickerRows, stickerJobs, flagJobs, packFromRecord, damagedItems, damagedBoxLabel, orderSummary, missingJobs, notInBox, notInBoxJobs, finishNotInBoxJobs, isLastBox, teamsNotInBoxJobs } from "./lib/printjobs.js";
 import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, REASONS, JERSEY_TYPES, jerseyTypeOf, jerseyTypeLabel, reasonsFor, ROLES, STATIONS, stationOf, PIN_REQUIRED, DEFAULT_SETTINGS, severityOf, reasonCategory, NO_SIZE_TAG, FIXED_AT_STATION, GARMENT_MENU, DEFAULT_ORDER_GARMENT, LABEL_ROLLS } from "./config.js";
 import { garment as garmentShape, garmentOf, garmentView, toView, fromView, spotAt, spotWords, rosterGarment, orderGarmentOf, SIDES, sideLabel, MAX_SPOTS, GARMENT_GROUPS } from "./lib/garments.js";
@@ -1213,11 +1214,71 @@ export function PhotoLightbox({ photo, onClose }) {
   );
 }
 
+// ── Print on A4 (the owner, 30 Nov 2026) ─────────────────────────────────────
+// The supervisor prints the order summary (with the two lines to sign), the
+// Missing list, the DAMAGED list and the extras and duplicates on an office
+// printer; the station no longer prints them on labels. The page is built by
+// a4Html (src/lib/a4.js) and printed from a hidden frame, so the board itself
+// is not what prints.
+function printA4Page(html) {
+  return new Promise((resolve, reject) => {
+    try {
+      const f = document.createElement("iframe");
+      f.title = "A4 print"; f.setAttribute("aria-hidden", "true"); f.tabIndex = -1;
+      Object.assign(f.style, { position: "fixed", left: "-10000px", top: "0", width: "210mm", height: "297mm", border: "0", opacity: "0", pointerEvents: "none" });
+      document.body.appendChild(f);
+      const doc = f.contentDocument; doc.open(); doc.write(html); doc.close();
+      const waits = [...doc.images].filter(i => !i.complete).map(i => new Promise(r => { i.onload = r; i.onerror = r; }));
+      Promise.race([Promise.all(waits), new Promise(r => setTimeout(r, 4000))]).then(() => {
+        const w = f.contentWindow, gone = () => setTimeout(() => f.remove(), 1000);
+        w.addEventListener("afterprint", gone, { once: true });
+        w.focus(); w.print();
+        setTimeout(() => f.isConnected && f.remove(), 120000);   // a browser that never says afterprint
+        resolve();
+      });
+    } catch (e) { reject(e); }
+  });
+}
+function A4PrintDialog({ data, onClose }) {
+  const [pick, setPick] = useState(() => new Set(A4_SECTIONS.map(s => s.id)));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const many = { summary: null, missing: data.missing.length, damaged: data.damaged.length, extras: data.extras.length };
+  const go = () => {
+    setBusy(true); setErr("");
+    const logoUrl = new URL(akLogo, window.location.href).href;
+    printA4Page(a4Html(data, { logoUrl, pick: A4_SECTIONS.map(s => s.id).filter(id => pick.has(id)) }))
+      .then(onClose).catch(() => setErr("Could not open the print window. Try again."))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div style={{ position: "fixed", inset: 0, zIndex: 2000, background: "var(--k-scrim-lite)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={e => { e.stopPropagation(); onClose(); }}>
+      <div onClick={e => e.stopPropagation()} style={{ width: "min(440px, 100%)", background: "var(--k-page)", border: "1px solid var(--k-rule-2)", borderRadius: 12, padding: 20, color: "var(--k-ink-1)" }}>
+        <div style={{ fontWeight: 900, fontSize: 18, marginBottom: 4 }}>🖨 Print on A4 · order {data.orderNumber}</div>
+        <div style={{ fontSize: 13, color: "var(--k-ink-3)", marginBottom: 14 }}>On the office printer. Each part starts on a new page. A part with nothing in it prints "None."</div>
+        {A4_SECTIONS.map(s => (
+          <label key={s.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 4px", borderBottom: "1px solid var(--k-rule)", fontSize: 15, cursor: "pointer" }}>
+            <input type="checkbox" checked={pick.has(s.id)} onChange={() => setPick(p => { const n = new Set(p); if (n.has(s.id)) n.delete(s.id); else n.add(s.id); return n; })} style={{ width: 20, height: 20 }} />
+            <span style={{ flex: 1, fontWeight: 700 }}>{s.title}</span>
+            <span style={{ color: "var(--k-ink-4)", fontSize: 13 }}>{s.id === "summary" ? "with lines to sign" : many[s.id] === 0 ? "none" : `${many[s.id]} ${many[s.id] === 1 ? "garment" : "garments"}`}</span>
+          </label>
+        ))}
+        {err && <div style={{ color: "var(--k-red-ink)", fontSize: 13, marginTop: 10 }}>{err}</div>}
+        <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
+          <button onClick={go} disabled={busy || pick.size === 0} style={{ ...bigBtn, fontSize: 15, padding: 12, flex: 1, opacity: busy || pick.size === 0 ? 0.5 : 1 }}>{busy ? "Opening…" : "🖨 Print"}</button>
+          <button onClick={onClose} style={{ ...btnGhost, padding: "10px 16px" }}>Cancel</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // Which record is the order, which events are its, and whether it is finished: src/lib/ledgerview.js.
 export function OrderView({ station, order, run = 0, stationLabel, onClose, onDownload, onPhoto = () => {}, date = "" }) {
   const [data, setData] = useState(null);     // { rec, events }
   const [tab,  setTab]  = useState("summary");   // the summary as the operator sees it comes first (the owner, 25 Nov 2026)
   const [err,  setErr]  = useState(null);
+  const [a4,   setA4]   = useState(false);   // the Print on A4 dialog
   useEffect(() => {
     let on = true;
     const load = () => hub.ledger(date).then(l => {
@@ -1231,10 +1292,14 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
     const t = setInterval(load, 5000);   // a running order keeps updating
     return () => { on = false; clearInterval(t); };
   }, [station, order, run, date]);
-  useEffect(() => { const h = e => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [onClose]);
+  useEffect(() => { const h = e => { if (e.key === "Escape") { if (a4) setA4(false); else onClose(); } }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [onClose, a4]);
 
   const rec = data?.rec, rows = rec?.rows || [];
   const events = useMemo(() => data?.events || [], [data]);
+  // The A4 pages, from the same record and flag events as the summary; built while the dialog is open.
+  const a4Data = useMemo(() => a4 && rec && rec.rows?.length ? a4Sections(packFromRecord({ ...rec, flags: events.filter(e => e.status === "flagged") }), {
+    stationLabel, date, finishedAt: orderDone(rec) ? doneAt(rec) : null, firstSeen: rec.firstSeen,
+  }) : null, [a4, rec, events, date, stationLabel]);
   // The summary the operator sees (Passed with its box, Failed with its reason, Missing), from the hub's record of the order
   // and its flag events, through the same functions as the station's screen; the rates from the order's events.
   const sumView = useMemo(() => rec && rec.rows?.length ? {
@@ -1261,6 +1326,7 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
               {rec ? <>{done} / {total} done · {c.pass ?? 0} pass · <span style={{ color: c.flag ? "var(--k-red-ink)" : undefined }}>{c.flag ?? 0} with supervisor</span> · <span style={{ color: c.manual ? "var(--k-amber-ink-2)" : undefined }}>{c.manual ?? 0} by hand</span>{offRoster.length ? <> · <span style={{ color: "var(--k-red-ink)" }}>{offRoster.length} not on roster</span></> : null} · started {hm(rec.firstSeen)}{orderDone(rec) ? <> · <span style={{ color: "var(--k-green)", fontWeight: 700 }}>finished {hm(doneAt(rec))}</span>{c.remaining > 0 ? <span style={{ color: "var(--k-amber-ink-2)" }}> with {c.remaining} unscanned</span> : null}</> : <> · in progress</>}{rec.notes ? <> · notes: <span style={{ color: "var(--k-amber-ink-2)" }}>{rec.notes}</span></> : null}</> : err || "Loading…"}
             </div>
           </div>
+          {rows.length > 0 && <button onClick={() => setA4(true)} title="The order summary with lines to sign, the Missing list, the DAMAGED list and the extras and duplicates, on the office printer" style={{ ...btnGhost, padding: "6px 12px" }}>🖨 Print on A4</button>}
           <button onClick={() => onDownload({ station, order, run: rec?.run || run, operator: rec?.operator, date })} style={{ ...btnGhost, padding: "6px 12px", borderColor: "var(--k-green)", color: "var(--k-green-ink)" }}>⬇ Order sheet (Excel)</button>
           {events.some(e => e.status === "flagged") && <button onClick={() => exportDamageReportXLSX(buildDamageRows(events, { stationLabel, typeLabel: jerseyTypeLabel }), { name: order, title: `Damage report — order ${order}` }).catch(e => setErr(e.message))} title="Every flagged garment of this order with its photo" style={{ ...btnGhost, padding: "6px 12px", borderColor: "var(--k-red)", color: "var(--k-red-ink)" }}>⬇ Damage report</button>}
           <button onClick={onClose} style={{ ...btnGhost, padding: "6px 12px" }}>✕ Close <Kbd light>Esc</Kbd></button>
@@ -1329,6 +1395,7 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
           )}
         </div>
       </div>
+      {a4Data && <A4PrintDialog data={a4Data} onClose={() => setA4(false)} />}
     </div>
   );
 }
