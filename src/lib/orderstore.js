@@ -11,6 +11,7 @@
 //             summary: { total, done, flagged, missing, toScan }, session }
 // `session` is what saveSession() keeps for the open order (persist.js), so a
 // parked order opens exactly as it was.
+import { settleByRow } from "./scanjournal.js";
 const DB = "jerseyqc", STORE = "unfinished", VERSION = 1;
 
 let opening = null;
@@ -104,6 +105,9 @@ export function applyCheckOff(rec, entry) {
     ...rec.session,
     roster: roster.map(r => (fresh.includes(r) ? { ...r, scanned: to(byId[r._id]), checkedBy: "supervisor" } : r)),
     log: [...lines.reverse(), ...log0.map(l => (extras.has(l.id) && !l.resolution ? { ...l, resolution: `Dealt with by the supervisor${extras.get(l.id).by ? " (" + extras.get(l.id).by + ")" : ""}` } : l))],
+    // A read of a row checked off as passed that was never confirmed (scanjournal.js) settles with
+    // it; one shipped short stays, as the read says the garment was here.
+    ...(Array.isArray(rec.session.journal) ? { journal: fresh.filter(r => to(byId[r._id]) === "pass").reduce((j, r) => settleByRow(j, r._id, "passed", { by: byId[r._id].by || "Supervisor", at: byId[r._id].at || now }), rec.session.journal) } : {}),
   };
   return { ...rec, session, summary: outOf(session.roster), closed: entry.closed || rec.closed || null };
 }
