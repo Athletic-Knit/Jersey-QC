@@ -43,6 +43,7 @@ import { applyTheme, THEMES } from "./lib/theme.js";
 import { ofRun, pickRun, orderDone, doneAt, eventsAsLog } from "./lib/ledgerview.js";
 import { outOf, outList, outGroups, jerseyWords, dropOrder, listOrders, applyCheckOff, kindOfRole, kindOfSession, kindOfEntry, moveLocalToServer } from "./lib/orderstore.js";
 import akLogo from "./assets/ak-logo.jpg";
+import { brandName } from "./lib/brand.js";
 import { replaySteps, findReplayRow, sameReplayRow, placeholderFrame } from "./lib/replay.js";
 import { PRIOR as BOX_PRIOR, BOXES, predictBox, binCounts, blindBox, loadOf, weightOf } from "./lib/boxmodel.js";
 import { duplicateOptions } from "./lib/dupoptions.js";
@@ -129,11 +130,13 @@ function Pill({ color, children, onClick, active = false, alert = false, title }
 
 // The Athletic Knit logo and "Jersey QC". The logo is a colour picture on white: bare in the
 // light theme, on a white tile in the dark one (.ak-logo in index.css decides, so nothing re-renders).
-function BrandMark({ height = 28, size = 22, title = "Jersey QC", color = "var(--k-blue)", style }) {
+// The name is sized and placed from the logo's height (brandName in src/lib/brand.js), so it lines up with
+// the logo's "Athletic Knit" at every size.
+function BrandMark({ height = 28, title = "Jersey QC", color = "var(--k-blue)", style }) {
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 10, minWidth: 0, ...style }}>
       <img src={akLogo} alt="Athletic Knit" className="ak-logo" style={{ height, width: "auto", display: "block", flexShrink: 0 }} />
-      {title ? <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 700, fontSize: size, lineHeight: 1, color, whiteSpace: "nowrap" }}>{title}</span> : null}
+      {title ? <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 700, ...brandName(height), color, whiteSpace: "nowrap" }}>{title}</span> : null}
     </span>
   );
 }
@@ -144,7 +147,7 @@ function BrandMark({ height = 28, size = 22, title = "Jersey QC", color = "var(-
 function CardBrand({ top = 10, left = 16 }) {
   return (
     <div style={{ position: "absolute", top, left, pointerEvents: "none", zIndex: 1 }}>
-      <BrandMark height={20} size={17} />
+      <BrandMark height={20} />
     </div>
   );
 }
@@ -1682,7 +1685,7 @@ function SupervisorPanel({ operatorName, onSignOut }) {
       <div onClick={() => setWall(false)} style={{ position: "fixed", inset: 0, zIndex: 1950, background: "#0D1424", color: "#fff", fontFamily: FONT_UI, display: "flex", flexDirection: "column", padding: "2cqh 2cqw", boxSizing: "border-box", containerType: "size", cursor: "pointer", userSelect: "none" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "1.5cqh", flexShrink: 0 }}>
           <div style={{ fontFamily: FONT_DISPLAY, fontSize: "7cqh", fontWeight: 900, lineHeight: 1, color: openCount > 0 ? "#FF6B75" : "#6FD08C" }}>{openCount > 0 ? `${openCount} NEED YOU` : "ALL CLEAR"}</div>
-          <div style={{ fontSize: "3cqh", color: "#A2ADC6", display: "flex", alignItems: "center", gap: "1.5cqw" }}><img src={akLogo} alt="Athletic Knit" style={{ height: "4.5cqh", background: "#fff", padding: "0.5cqh 0.8cqh", borderRadius: "0.8cqh" }} /><span style={{ fontFamily: FONT_DISPLAY, fontWeight: 800, color: "#fff" }}>Jersey QC</span><span>{todayTotal} {todayTotal === 1 ? "garment" : "garments"} today · {liveCount} of {active.length} live · {new Date(clock).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></div>
+          <div style={{ fontSize: "3cqh", color: "#A2ADC6", display: "flex", alignItems: "center", gap: "1.5cqw" }}><img src={akLogo} alt="Athletic Knit" style={{ height: "4.5cqh", background: "#fff", padding: "0.5cqh 0.8cqh", borderRadius: "0.8cqh" }} /><span style={{ fontFamily: FONT_DISPLAY, fontWeight: 800, color: "#fff", ...brandName(4.5, "cqh") }}>Jersey QC</span><span>{todayTotal} {todayTotal === 1 ? "garment" : "garments"} today · {liveCount} of {active.length} live · {new Date(clock).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></div>
         </div>
         {hubDown && <div style={{ background: "#3B1420", color: "#FFCDD1", fontSize: "3cqh", fontWeight: 700, padding: "1cqh 2cqw", borderRadius: "1cqh", marginBottom: "1.5cqh" }}>⚠ The hub stopped answering at {new Date(hubDown).toLocaleTimeString()} — nothing here is live.</div>}
         <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateRows: `repeat(${rows}, 1fr)`, gap: "1.2cqh" }}>
@@ -1721,7 +1724,7 @@ function SupervisorPanel({ operatorName, onSignOut }) {
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--k-page)", zIndex: 1800, display: "flex", flexDirection: "column", color: "var(--k-ink-1)", fontFamily: FONT_UI }}>
       <div style={{ background: "var(--k-card)", borderBottom: "1px solid var(--k-rule)", padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0 }}>
-        <div><div style={{ display: "flex", alignItems: "center", gap: 12, fontWeight: 800, fontSize: 15 }}><BrandMark height={26} size={20} /> <span style={{ fontWeight: 700 }}>Supervisor · stations</span> {openCount > 0 && <Pill color="var(--k-red)">{openCount} need you</Pill>}</div><div style={{ fontSize: 13, color: "var(--k-ink-3)" }}><strong style={{ color: "var(--k-ink-1)", fontSize: 15 }}>{todayTotal}</strong> {todayTotal === 1 ? "garment" : "garments"} today · {liveCount} of {active.length} {active.length === 1 ? "station" : "stations"} live{parked.length ? ` · ${parked.length} not reporting` : ""}</div></div>
+        <div><div style={{ display: "flex", alignItems: "center", gap: 12, fontWeight: 800, fontSize: 15 }}><BrandMark height={26} /> <span style={{ fontWeight: 700 }}>Supervisor · stations</span> {openCount > 0 && <Pill color="var(--k-red)">{openCount} need you</Pill>}</div><div style={{ fontSize: 13, color: "var(--k-ink-3)" }}><strong style={{ color: "var(--k-ink-1)", fontSize: 15 }}>{todayTotal}</strong> {todayTotal === 1 ? "garment" : "garments"} today · {liveCount} of {active.length} {active.length === 1 ? "station" : "stations"} live{parked.length ? ` · ${parked.length} not reporting` : ""}</div></div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <button onClick={() => setShowPile(true)} title="Orders parked with Finish later: search, assign to a station, check off" style={{ ...btnGhost, padding: "6px 12px", borderColor: pileCount ? "var(--k-amber)" : "var(--k-rule-2)", color: pileCount ? "var(--k-amber-ink-2)" : "var(--k-blue)" }}>⏸ Unfinished · {pileCount}</button>
           <button onClick={toggleFull} title={fullScreen ? "Leave full screen (Esc also works)" : "Full screen: hides the browser's tabs and address bar (F11 does the same)"} style={{ ...btnGhost, padding: "6px 12px" }}>{fullScreen ? "⛶ Exit" : "⛶ Full screen"}</button>
@@ -6143,22 +6146,25 @@ export default function App() {
       {/* Header: a dark brand band (the co-op, 27 Nov 2026) so the buttons and pills, white chips on it, stand out.
           Inside it --k-card is the chip colour, so every Pill picks it up. */}
       <div className="k-head" style={{ "--k-card": "var(--k-head-chip)", background: "repeating-linear-gradient(120deg, var(--k-head-stripe) 0 10px, transparent 10px 26px), linear-gradient(100deg, var(--k-head-bg) 30%, var(--k-head-bg-2))", borderBottom: "3px solid var(--k-head-accent)", padding: "0 16px", height: 58, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "nowrap", flexShrink: 0, overflow: "hidden" }}>
-        <div style={{ flexShrink: 0 }}>
-          <BrandMark height={22} title="" />
+        <div style={{ flex: "0 1000 auto", minWidth: 168, overflow: "hidden" }}>
+          <div style={{ display: "flex", alignItems: "center" }}>
+            <BrandMark height={22} title="" />
+            {/* The app's name beside the logo (the owner, 30 Nov 2026), lined up with its "Athletic Knit"
+                (brandName), but never at the pills' cost: this block gives way first (flex-shrink 1000
+                against the pills' 1, down to the logo's width, 168) and the name, once it cannot show whole,
+                wraps onto a hidden second line (the empty first item), so a header full of pills looks as it
+                did before. */}
+            <span title="Jersey QC" style={{ flex: "0 1000 auto", minWidth: 0, height: 30, overflow: "hidden", display: "flex", flexWrap: "wrap", alignItems: "center", marginLeft: 10 }}>
+              <span style={{ width: 0, height: 30 }} />
+              <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 700, ...brandName(22), color: "var(--k-head-ink)", whiteSpace: "nowrap", paddingRight: 4 }}>Jersey QC</span>
+            </span>
+          </div>
           {rosterFile && (
             <div style={{ fontSize: 13, color: "var(--k-head-ink-dim)", whiteSpace: "nowrap", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", marginTop: 2 }}>
               {rosterFile}{operatorName ? ` · ${operatorName}` : ""}{role ? ` (${role})` : ""}
             </div>
           )}
         </div>
-        {/* The app's name beside the logo (the owner, 30 Nov 2026), but never at the pills' cost: it gives
-            way first (flex-shrink 1000 against the pills' 1) and, once it cannot show whole, wraps onto a
-            hidden second line (the empty first item), so a header full of pills looks as it did before.
-            The negative margin takes back the header's gap, so a hidden name leaves no extra space. */}
-        <span title="Jersey QC" style={{ flex: "0 1000 auto", minWidth: 0, height: 24, overflow: "hidden", display: "flex", flexWrap: "wrap", marginRight: -12 }}>
-          <span style={{ width: 0, height: 24 }} />
-          <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 700, fontSize: 21, lineHeight: "24px", color: "var(--k-head-ink)", whiteSpace: "nowrap", paddingRight: 14 }}>Jersey QC</span>
-        </span>
         <input value={orderNumber} onChange={e => setOrderNumber(e.target.value)} placeholder="Order number…" title="Order number"
           onKeyDown={e => { if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur(); }}
           style={{ padding: "6px 12px", borderRadius: 6, border: "1px solid var(--k-rule-3)", background: "var(--k-head-chip)", color: "var(--k-ink-1)", fontSize: 16, fontWeight: 700, width: 140, flexShrink: 0, marginLeft: 2 }} />
