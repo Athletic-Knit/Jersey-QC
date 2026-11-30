@@ -93,20 +93,23 @@ export const weightOf = (counts, model = PRIOR) => total(counts, model.weights);
 // counts → { id, label, boxes, by, load, weight, room, heavy } or null for an
 // empty bin. `room`: how full the box is by room (0–1); `heavy`: how close to
 // the weight cap (0–1); `by`: what made it this box — "room" or "weight".
+// With learnt weights the empty box counts too (`model.tares`, the weight regression, 30 Nov 2026): the cap is on
+// the whole box, as the station's fill bar has it (review, 30 Nov 2026). Without them the tare is 0, as before.
 export function predictBox(counts, model = PRIOR) {
   const n = pieces(counts);
   if (n <= 0) return null;
-  const load = loadOf(counts, model), weight = weightOf(counts, model);
+  const tare = id => Math.max(0, Number(model.tares?.[id]) || 0);
+  const load = loadOf(counts, model), jerseys = weightOf(counts, model);
   const cap = model.weightCap || Infinity, large = model.caps[model.caps.length - 1];
-  const facts = { load, weight, heavy: weight / cap };
-  if (n <= (model.bagMax ?? 1) && weight <= cap) return { id: "bag", label: "Bag", boxes: 1, by: "room", room: 1, ...facts };
-  const byWeight = Math.ceil(weight / cap - 1e-9), byRoom = Math.ceil(load / large - 1e-9);
+  const facts = w => ({ load, weight: w, heavy: w / cap });
+  if (n <= (model.bagMax ?? 1) && jerseys <= cap) return { id: "bag", label: "Bag", boxes: 1, by: "room", room: 1, ...facts(jerseys) };
+  const byWeight = Math.ceil(jerseys / Math.max(1e-9, cap - tare("large")) - 1e-9), byRoom = Math.ceil(load / large - 1e-9);
   if (byWeight > 1 || byRoom > 1) {
     const boxes = Math.max(byWeight, byRoom);
-    return { id: MORE, label: `${boxes} large boxes`, boxes, by: byWeight >= byRoom && byWeight > 1 ? "weight" : "room", room: load / (boxes * large), ...facts };
+    return { id: MORE, label: `${boxes} large boxes`, boxes, by: byWeight >= byRoom && byWeight > 1 ? "weight" : "room", room: load / (boxes * large), ...facts(jerseys + boxes * tare("large")) };
   }
   const k = Math.max(0, model.caps.findIndex(c => load <= c));   // caps that are not numbers: the smallest box, never a crash
-  return { id: BOXES[k].id, label: BOXES[k].label, boxes: 1, by: "room", room: load / model.caps[k], ...facts };
+  return { id: BOXES[k].id, label: BOXES[k].label, boxes: 1, by: "room", room: load / model.caps[k], ...facts(jerseys + tare(BOXES[k].id)) };
 }
 
 // How many jerseys of one kind fill each box, by room and by weight: the
@@ -168,4 +171,114 @@ export function fitBoxModel(obs, prior = PRIOR, { start = null, iters = 200, tau
   }
   const caps = p.slice(F).map(Math.exp).sort((a, b) => a - b);
   return { ...prior, units: Object.fromEntries(FEATURES.map((f, i) => [f, Math.exp(p[i])])), caps, seen: data.length };
+}
+
+// ── Is the box model good enough to suggest a box? ─────────────────────────
+// The owner, 30 Nov 2026: no box suggestion at the station until the model is right 95% of the time.
+// In the last production run the operator took the suggested box (medium) and the floor used a large:
+// a suggestion on screen is taken, so it teaches the model nothing and hides when it is wrong. So the
+// station asks the box size with nothing marked and sends the model's own guess along unseen
+// (`suggested`, `shown: false`): a BLIND answer, a fair test of the model as it stood before it. The
+// score is the newest `last` blind answers (bags and "it did not fit" left out, as the fit leaves
+// them out of room); `ready` once there are `min` of them and `need` of them were right.
+// Answers from before 30 Nov 2026 have no `shown`: the suggestion was on screen, so they do not count.
+export function boxAccuracy(answers, { min = 50, need = 0.95, last = 100, prior = PRIOR } = {}) {
+  const blind = (answers || []).filter(a => a && a.shown === false && a.suggested && a.box && a.box !== MORE && pieces(a.counts) > (prior.bagMax ?? 1)).slice(-last);
+  const right = blind.filter(a => a.suggested === a.box).length;
+  const rate = blind.length ? right / blind.length : 0;
+  return { blind: blind.length, right, rate, min, need, ready: blind.length >= min && rate >= need };
+}
+// Once the suggestions are on, one box in `every` is still asked with nothing marked, so blind answers
+// keep coming and the score can fall back below 95% and turn the suggestions off again (review of
+// 30 Nov 2026: with every answer shown, the score froze on the last blind answers). The same box
+// always gets the same answer (order and box number), so its row and its question agree.
+export function blindBox(order, bin, every = 5) {
+  let h = 0;
+  for (const c of `${order ?? ""}|${bin ?? ""}`) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return h % every === 0;
+}
+
+// ── The weight regression (the owner, 30 Nov 2026) ─────────────────────────
+// Every box closed at the station is weighed on the floor's scale and the weight typed in (Box done →
+// Close it). From those boxes: weight = the empty box (one number per box size) + Σ jerseys of each kind ×
+// the weight of one. Thirteen numbers (3 empty boxes, 10 kinds of jersey), none below zero, fitted by least
+// squares. The owner reads it in the admin panel and switches it on; nothing changes by itself.
+//   rows: [{ counts, size: "small" | "medium" | "large", weight: lb }]
+//   → { n, tares: { small, medium, large }, weights: { feature: lb }, se: { …the same keys: ± lb }, r2, rmse,
+//       loo: { n, mae, within, tol } (leave-one-out: each box predicted from the others), ready }
+// A number with no box to learn it from is null (its kind was never weighed). `ready`: at least `min`
+// boxes, and `need` of the leave-one-out predictions within `tol` lb.
+const W_PARAMS = [...BOXES.map(b => `box|${b.id}`), ...FEATURES];
+const weightRow = r => W_PARAMS.map((p, i) => i < BOXES.length ? (r.size === BOXES[i].id ? 1 : 0) : Math.max(0, Number(r.counts?.[p]) || 0));
+// Non-negative least squares by coordinate descent on the normal equations (13 numbers: quick and exact enough).
+function nnls(X, y, iters = 400) {
+  const P = X[0]?.length || 0, A = Array.from({ length: P }, () => new Array(P).fill(0)), b = new Array(P).fill(0);
+  X.forEach((x, k) => { for (let i = 0; i < P; i++) { if (!x[i]) continue; b[i] += x[i] * y[k]; for (let j = 0; j < P; j++) A[i][j] += x[i] * x[j]; } });
+  const w = new Array(P).fill(0);
+  for (let it = 0; it < iters; it++) {
+    let moved = 0;
+    for (let i = 0; i < P; i++) {
+      if (A[i][i] <= 0) continue;
+      let g = b[i]; for (let j = 0; j < P; j++) g -= A[i][j] * w[j];
+      const nw = Math.max(0, w[i] + g / A[i][i]); moved = Math.max(moved, Math.abs(nw - w[i])); w[i] = nw;
+    }
+    if (moved < 1e-9) break;
+  }
+  return { w, A };
+}
+// The inverse of the used part of A (for the ± of each number), by Gauss-Jordan; null when it cannot be inverted.
+function invDiag(A, used) {
+  const n = used.length, M = used.map((i, r) => [...used.map(j => A[i][j]), ...used.map((_, c) => (c === r ? 1 : 0))]);
+  for (let c = 0; c < n; c++) {
+    let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    if (Math.abs(M[p][c]) < 1e-9) return null;
+    [M[c], M[p]] = [M[p], M[c]];
+    const d = M[c][c]; for (let k = 0; k < 2 * n; k++) M[c][k] /= d;
+    for (let r = 0; r < n; r++) if (r !== c && M[r][c]) { const f = M[r][c]; for (let k = 0; k < 2 * n; k++) M[r][k] -= f * M[c][k]; }
+  }
+  return used.map((_, r) => M[r][n + r]);
+}
+// `maxSe`: a number pinned no better than this is not ready (review, 30 Nov 2026: 60 boxes all large, all one kind,
+// all 20 pieces fitted the empty box as 18 lb and the jerseys as 0, and called itself ready). When the numbers cannot be
+// told apart at all (every box the same size and the same count) there is no ± and it is not ready either.
+export const WEIGHT_READY = { min: 40, tol: 2, need: 0.95, maxSe: { tare: 1, jersey: 0.15 } };
+export function fitWeightModel(rows, { min = WEIGHT_READY.min, tol = WEIGHT_READY.tol, need = WEIGHT_READY.need, maxSe = WEIGHT_READY.maxSe, looMax = 200 } = {}) {
+  const ok = (rows || []).filter(r => r && BOXES.some(b => b.id === r.size) && Number.isFinite(Number(r.weight)) && Number(r.weight) > 0 && pieces(r.counts) > 0);
+  const X = ok.map(weightRow), y = ok.map(r => Number(r.weight)), n = ok.length;
+  const empty = { n, tares: Object.fromEntries(BOXES.map(b => [b.id, null])), weights: Object.fromEntries(FEATURES.map(f => [f, null])), se: {}, r2: null, rmse: null, loo: { n: 0, mae: null, within: null, tol }, ready: false, min, need };
+  if (!n) return empty;
+  const { w, A } = nnls(X, y);
+  const used = W_PARAMS.map((_, i) => i).filter(i => A[i][i] > 0);
+  const pred = x => x.reduce((t, v, i) => t + v * w[i], 0);
+  const res = y.map((v, k) => v - pred(X[k])), sse = res.reduce((t, e) => t + e * e, 0);
+  const mean = y.reduce((t, v) => t + v, 0) / n, sst = y.reduce((t, v) => t + (v - mean) ** 2, 0);
+  const dof = Math.max(1, n - used.length), s2 = sse / dof, inv = invDiag(A, used);
+  const se = {}; if (inv) used.forEach((i, r) => { se[W_PARAMS[i]] = Math.sqrt(Math.max(0, s2 * inv[r])); });
+  // Leave-one-out on the newest `looMax` boxes: each predicted by a fit without it.
+  const errs = [];
+  for (let k = Math.max(0, n - looMax); k < n; k++) {
+    const Xk = X.filter((_, j) => j !== k), yk = y.filter((_, j) => j !== k);
+    if (!Xk.length) continue;
+    const fk = nnls(Xk, yk, 200);
+    if (X[k].some((v, i) => v && fk.A[i][i] <= 0)) continue;   // a kind only this box has: cannot be predicted without it
+    errs.push(Math.abs(y[k] - X[k].reduce((t, v, i) => t + v * fk.w[i], 0)));
+  }
+  const within = errs.length ? errs.filter(e => e <= tol).length / errs.length : null;
+  const val = i => (A[i][i] > 0 ? Math.round(w[i] * 1000) / 1000 : null);
+  // Every number the boxes reach is pinned down: there is a ± for each, and none is wider than `maxSe`.
+  const pinned = !!inv && used.every(i => { const e = se[W_PARAMS[i]]; return Number.isFinite(e) && e <= (i < BOXES.length ? maxSe.tare : maxSe.jersey); });
+  return {
+    n, min, need, pinned,
+    tares: Object.fromEntries(BOXES.map((b, i) => [b.id, val(i)])),
+    weights: Object.fromEntries(FEATURES.map((f, j) => [f, val(BOXES.length + j)])),
+    se: Object.fromEntries(Object.entries(se).map(([k, v]) => [k, Math.round(v * 1000) / 1000])),
+    r2: sst > 0 ? 1 - sse / sst : null, rmse: Math.sqrt(sse / n),
+    loo: { n: errs.length, mae: errs.length ? errs.reduce((t, e) => t + e, 0) / errs.length : null, within, tol },
+    ready: n >= min && within !== null && within >= need && pinned,
+  };
+}
+// The box model with the learnt jersey weights in place of the guesses (a kind never weighed keeps its guess).
+export function withLearntWeights(model, fit) {
+  const learnt = Object.fromEntries(Object.entries(fit?.weights || {}).filter(([, v]) => Number.isFinite(v) && v > 0));
+  return { ...model, weights: { ...(model?.weights || PRIOR.weights), ...learnt }, tares: fit?.tares || null, weightsLearnt: true };
 }

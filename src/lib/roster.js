@@ -529,33 +529,66 @@ export function rosterChoices(roster) {
 }
 
 // `taken`: boxes whose first number may not be handed out again (boxes closed as full).
-export function buildBinMap(roster, existing = {}, by, taken = []) {
+// `open: false` (Start packing, the owner, 30 Nov 2026): a team or size gets NO box when the order
+// starts (`null`: its jerseys wait at its spot on the table); the operator starts the boxes. A key
+// already in `existing` (a box carried in from a ship-with order) keeps its box.
+export function buildBinMap(roster, existing = {}, by, taken = [], { open = true } = {}) {
   const gone = taken.map(groupOf);
   const field = by === "size" || by === "team" ? by : by === "none" || by === "all" ? "all" : binFieldOf(existing);
-  // One bin for the whole order: the one it already has, else the first number free.
+  // One bin for the whole order: the one it already has, else the first number free (none, `open: false`).
   const whole = () => {
     if (!roster.length) return {};
     let n = 1; while (gone.includes(n)) n++;
-    return { [ALL_KEY]: binFieldOf(existing) === "all" && existing[ALL_KEY] !== undefined ? existing[ALL_KEY] : `${n}`, __by: "all" };
+    return { [ALL_KEY]: binFieldOf(existing) === "all" && existing[ALL_KEY] !== undefined ? existing[ALL_KEY] : open ? `${n}` : null, __by: "all" };
   };
   if (field === "all") return whole();
   const keep  = binFieldOf(existing) === field ? existing : {};          // switching the field starts the bins over
   const map   = Object.fromEntries(Object.entries(keep).filter(([k]) => k !== "__by"));
-  const used  = new Set([...Object.values(map).map(groupOf), ...gone]);
+  const used  = new Set([...Object.values(map).filter(b => b !== null).map(groupOf), ...gone]);
   const keys  = [...new Set(roster.map(r => teamKey(r[field])).filter(Boolean))].sort(field === "size" ? bySize : undefined);
   let next = 1;
   for (const key of keys) {
     if (map[key] !== undefined) continue;
+    if (!open) { map[key] = null; continue; }
     while (used.has(next)) next++;
     map[key] = `${next}`; used.add(next);
   }
   if (!Object.keys(map).length) return whole();                          // nothing to sort by: one bin
   if (map[BLANK_KEY] === undefined && roster.some(r => !teamKey(r[field]))) {
-    while (used.has(next)) next++;
-    map[BLANK_KEY] = `${next}`;
+    if (!open) map[BLANK_KEY] = null;
+    else { while (used.has(next)) next++; map[BLANK_KEY] = `${next}`; }
   }
   return field === "size" ? { ...map, __by: "size" } : map;
 }
+
+// ── Boxes started by the operator (Start packing, the owner, 30 Nov 2026) ───
+// A box can hold several teams or sizes: their keys share one box number in the bin map
+// (`{ hawks: "3", tigers: "3" }`). A team or size with no box is `null`.
+// The key of a row (its team or size, or the whole order).
+export const keyOfRow = (binMap, row) => binFieldOf(binMap) === "all" ? ALL_KEY : (teamKey(row?.[binFieldOf(binMap)]) || BLANK_KEY);
+// Every team or size of the order, with its box or null: [{ key, label, bin }], in rack order (by size) or by name.
+export function groupEntries(roster, binMap) {
+  if (!binMap) return [];
+  const field = binFieldOf(binMap), label = {};
+  roster.forEach(r => { const k = teamKey(r[field]); if (k && !label[k]) label[k] = String(r[field]).trim(); });
+  const name = k => field === "all" ? ALL_LABEL : k === BLANK_KEY ? blankLabel(field) : field === "size" ? shortSize(label[k] || k) : label[k] || k;
+  return Object.entries(binMap).filter(([k]) => k !== "__by").map(([k, bin]) => ({ key: k, label: name(k), bin: bin ?? null }))
+    .sort((a, b) => field === "size" ? bySize(a.label, b.label) : a.label.localeCompare(b.label, undefined, { sensitivity: "base" }));
+}
+// The keys a box holds: the open box's keys in the map, else the closed entry's (`keys`, or `key` on an older one).
+export function keysOfBin(binMap, closed, bin) {
+  const open = Object.entries(binMap || {}).filter(([k, b]) => k !== "__by" && b === bin).map(([k]) => k);
+  if (open.length) return open;
+  const c = (closed || []).find(x => x.bin === bin);
+  return c ? (Array.isArray(c.keys) && c.keys.length ? c.keys : c.key !== undefined ? [c.key] : []) : [];
+}
+// Start a box: the next free number for `keys` (teams or sizes with no open box). → { binMap, bin }.
+export function startBox(binMap, closed, keys) {
+  const bin = nextBinNumber(binMap, closed, null);
+  return { binMap: { ...binMap, ...Object.fromEntries(keys.map(k => [k, bin])) }, bin };
+}
+// Put more teams or sizes in an open box (Box done → Keep it open → what goes in next).
+export const addToBox = (binMap, bin, keys) => ({ ...binMap, ...Object.fromEntries(keys.map(k => [k, bin])) });
 
 // `row` is a roster row (or a match); a bare string is taken as the keyed field's value.
 export function binFor(binMap, row) {
@@ -601,15 +634,21 @@ export function binContents(roster, binMap, closed, bin) {
 }
 
 // Close the open bin `bin`: → { binMap, closed, entry, newBin }, or null when
-// `bin` is not an open bin. `now` stamps the closing.
-export function closeBin(roster, binMap, closed = [], bin, now = Date.now()) {
-  const hit = Object.entries(binMap || {}).find(([k, b]) => k !== "__by" && b === bin);
-  if (!hit) return null;
-  const key    = hit[0];
-  const label  = binEntries(roster, binMap).find(e => e.bin === bin)?.label || key;
-  const entry  = { bin, key, label, ids: binContents(roster, binMap, closed, bin).map(r => r._id), closedAt: now };
-  const newBin = nextBinNumber(binMap, closed, bin);
-  return { binMap: { ...binMap, [key]: newBin }, closed: [...closed, entry], entry, newBin };
+// `bin` is not an open bin. `now` stamps the closing. Every team or size in the box is closed with it
+// (`keys` on the entry; `key` is the first, for older readers). `next: false` (Start packing, the
+// owner, 30 Nov 2026): no box follows, the teams wait for the operator to start one (`null`, newBin null).
+// `ids` (Box done → Close it → "What went in?", the owner, 30 Nov 2026: one team needing several boxes): only
+// these of the box's garments are in it; the others stay on the table, in no box, for the team's next box.
+// Without `ids` every garment of its teams that passed and is in no other box is in it, as before.
+export function closeBin(roster, binMap, closed = [], bin, now = Date.now(), { next = true, ids = null } = {}) {
+  const keys = Object.entries(binMap || {}).filter(([k, b]) => k !== "__by" && b === bin).map(([k]) => k);
+  if (!keys.length) return null;
+  const label  = binEntries(roster, binMap).find(e => e.bin === bin)?.label || keys.join(" + ");
+  const chosen = Array.isArray(ids) ? new Set(ids.map(String)) : null;
+  const inIt   = binContents(roster, binMap, closed, bin).map(r => r._id).filter(id => !chosen || chosen.has(String(id)));
+  const entry  = { bin, key: keys[0], keys, label, ids: inIt, closedAt: now };
+  const newBin = next ? nextBinNumber(binMap, closed, bin) : null;
+  return { binMap: { ...binMap, ...Object.fromEntries(keys.map(k => [k, newBin])) }, closed: [...closed, entry], entry, newBin };
 }
 
 // ── What a box is short of, before it is sealed ─────────────────────────────
@@ -620,13 +659,17 @@ export function closeBin(roster, binMap, closed = [], bin, now = Date.now()) {
 // about to be sealed incomplete, which is what the operator and the packer
 // must be told. → [{ bin, label, toScan, flagged, missing, short: rows, waiting: rows }]
 // for the boxes that lack anything, in box order.
+// A team or size with no open box (Start packing, 30 Nov 2026) is listed too, as `bin: null` with its `key`
+// (review, 30 Nov 2026: before, every team had an open box and Finish's warning covered it).
 export function shortages(roster, binMap, closed = []) {
   if (!binMap) return [];
-  return binEntries(roster, binMap).map(({ bin, label }) => {
-    const out = roster.filter(r => !inBin(r) && binOfRow(binMap, closed, r) === bin);
+  const one = (bin, label, out, key) => {
     const waiting = out.filter(r => !r.scanned), short = out.filter(r => r.scanned);
-    return { bin, label, toScan: waiting.length, flagged: short.filter(r => r.scanned === "flag").length, missing: short.filter(r => r.scanned !== "flag").length, short, waiting };
-  }).filter(s => s.toScan + s.short.length > 0);
+    return { bin, label, ...(key !== undefined ? { key } : {}), toScan: waiting.length, flagged: short.filter(r => r.scanned === "flag").length, missing: short.filter(r => r.scanned !== "flag").length, short, waiting };
+  };
+  const boxed = binEntries(roster, binMap).map(({ bin, label }) => one(bin, label, roster.filter(r => !inBin(r) && binOfRow(binMap, closed, r) === bin)));
+  const loose = groupEntries(roster, binMap).filter(g => g.bin === null).map(g => one(null, g.label, roster.filter(r => !inBin(r) && keyOfRow(binMap, r) === g.key), g.key));
+  return [...boxed, ...loose].filter(s => s.toScan + s.short.length > 0);
 }
 // "#5, #12, #40 and 2 more": the jerseys of a shortage, for a screen line. A
 // jersey with no number goes by its name; a blank one by its size.
@@ -638,22 +681,28 @@ export const jerseyList = (rows, max = 6) => {
 // How many jerseys the team (or size) of a box has on the roster in all, for
 // the box list's "36/50 pcs" (the owner, 19 Nov 2026). `rows`: what is in the
 // box; an order that is not sorted is the whole roster.
+// A box holding several teams or sizes counts all of them (Hawks + Tigers: 22/38 pcs).
 export function groupSize(roster, binMap, rows) {
   const field = binFieldOf(binMap);
   if (field === "all" || !rows?.length) return field === "all" ? (roster || []).length : 0;
-  const k = teamKey(rows[0][field]);
-  return (roster || []).filter(r => teamKey(r[field]) === k).length;
+  const ks = new Set(rows.map(r => teamKey(r[field])));
+  return (roster || []).filter(r => ks.has(teamKey(r[field]))).length;
 }
 
 // A row taken back (un-checked) is no longer in the closed bin it was in.
 export const dropFromClosed = (closed, id) => (closed || []).map(c => c.ids.includes(id) ? { ...c, ids: c.ids.filter(x => x !== id) } : c);
 
-// [{ label, bin }] in bin order, using the roster's own spelling of each team or size.
+// The OPEN boxes: [{ label, bin, key, keys }] in bin order, using the roster's own spelling of each team
+// or size. A box holding several teams or sizes is one entry ("Hawks + Tigers", `keys` all of them,
+// `key` the first); a team or size with no box (`null`) is in none.
 export function binEntries(roster, binMap) {
-  if (!binMap) return [];
-  const field = binFieldOf(binMap), label = {};
-  roster.forEach(r => { const k = teamKey(r[field]); if (k && !label[k]) label[k] = String(r[field]).trim(); });
-  return Object.entries(binMap).filter(([k]) => k !== "__by").map(([k, bin]) => ({ label: field === "all" ? ALL_LABEL : k === BLANK_KEY ? blankLabel(field) : field === "size" ? shortSize(label[k] || k) : label[k] || k, bin })).sort((a, b) => binOrder(a.bin, b.bin));
+  const out = new Map();
+  for (const g of groupEntries(roster, binMap)) {
+    if (g.bin === null) continue;
+    const e = out.get(g.bin);
+    if (e) { e.keys.push(g.key); e.label += ` + ${g.label}`; } else out.set(g.bin, { label: g.label, bin: g.bin, key: g.key, keys: [g.key] });
+  }
+  return [...out.values()].sort((a, b) => binOrder(a.bin, b.bin));
 }
 
 // Columns to show in the roster table (everything the file had, minus state).

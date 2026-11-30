@@ -5,10 +5,12 @@
 // on the floor yet. Every colour comes from the tokens in index.css, so it is the first
 // screen that works in both themes.
 import { useCallback, useEffect, useState } from "react";
+import { brandName } from "../lib/brand.js";
 import akLogo from "../assets/ak-logo.jpg";
 import { THEMES, loadTheme, saveTheme } from "../lib/theme.js";
 import { DEFAULT_SETTINGS, MODEL, EFFORT, THINKING, SEND_MAX_PX, CHECKS, REASONS, MARK_STAYS, THREAD_STAYS, NO_SIZE_TAG } from "../config.js";
 import { cleanChecks, checkIdFor, MAX_CHECKS, CHECK_LABEL_MAX } from "../lib/checks.js";
+import { SIZE_CLASSES, FEATURES, PRIOR, BOXES, WEIGHT_READY } from "../lib/boxmodel.js";
 
 const api = async (path, opts = {}) => {
   const r = await fetch(`/api/admin${path}`, { credentials: "same-origin", headers: { "Content-Type": "application/json" }, ...opts });
@@ -27,11 +29,12 @@ const ago = (ms, now = Date.now()) => { const s = Math.max(0, Math.round((now - 
 const mb = n => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 const DISPLAY = '"Barlow Condensed", "Arial Narrow", system-ui, sans-serif';
-// The logo (colour on white: bare in light, on a white tile in dark, see .ak-logo in index.css) and a title.
-const Brand = ({ title, size = 24, tile = false }) => (
+// The logo (colour on white: bare in light, on a white tile in dark, see .ak-logo in index.css), the
+// app's name and a title (the owner, 30 Nov 2026: the logo and what app it is on every page).
+const Brand = ({ title, tile = false }) => (
   <span style={{ display: "inline-flex", alignItems: "center", gap: 12, marginRight: "auto" }}>
     <img src={akLogo} alt="Athletic Knit" className={tile ? "ak-logo ak-logo-tile" : "ak-logo"} style={{ height: 30, width: "auto", display: "block" }} />
-    <h1 style={{ margin: 0, fontSize: size, fontFamily: DISPLAY, fontWeight: 800, fontStyle: "italic", color: "var(--accent)" }}>{title}</h1>
+    <h1 style={{ margin: 0, ...brandName(30), fontFamily: DISPLAY, fontWeight: 800, fontStyle: "italic", color: "var(--accent)" }}>Jersey QC{title ? <span style={{ fontStyle: "normal", fontWeight: 700, color: "var(--text-dim)" }}> · {title}</span> : null}</h1>
   </span>
 );
 
@@ -823,7 +826,78 @@ function Appearance() {
   );
 }
 
-const TABS = [{ id: "health", label: "Health" }, { id: "operators", label: "Operators" }, { id: "printers", label: "Printers" }, { id: "defaults", label: "Station defaults" }, { id: "data", label: "Data" }, { id: "rules", label: "Floor rules" }, { id: "ai", label: "AI reads" }, { id: "log", label: "Server log" }, { id: "changes", label: "Change log" }, { id: "look", label: "Light / dark" }];
+// ── Box weights (the owner, 30 Nov 2026) ─────────────────────────────────────
+// Every box closed at a station is weighed and the weight typed in; the hub fits the weight of one jersey of
+// each kind and of each empty box (fitWeightModel in boxmodel.js). The owner reads the fit here, downloads the
+// weighed boxes for an analysis of their own, and switches the learnt weights on for every station.
+const KIND_LABEL = f => { const [c, t] = f.split("|"); return `${SIZE_CLASSES.find(x => x.id === c)?.label || c} · ${t === "su" ? "sublimated" : "stitched"}`; };
+const lb = v => (v === null || v === undefined ? "—" : `${(Math.round(v * 100) / 100).toFixed(2)} lb`);
+function BoxWeights() {
+  const [d, setD] = useState(null);
+  const [msg, setMsg] = useState({ tone: "", text: "" });
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => api("/boxweights").then(setD).catch(e => setMsg({ tone: "fail", text: e.message })), []);
+  useEffect(() => { load(); }, [load]);
+  if (!d) return <section style={st.card}>{msg.text ? <span style={{ color: "var(--fail-text)" }}>{msg.text}</span> : "Loading…"}</section>;
+  const f = d.fit || {}, rows = d.rows || [];
+  const cell = { padding: "6px 8px", borderBottom: "1px solid var(--line)", fontVariantNumeric: "tabular-nums" };
+  const head = cols => <thead><tr>{cols.map(h => <th key={h} style={{ ...cell, textAlign: "left", color: "var(--text-dim)", borderBottom: "2px solid var(--line-strong)" }}>{h}</th>)}</tr></thead>;
+  const use = async on => {
+    setBusy(true); setMsg({ tone: "", text: "" });
+    try { await api("/settings/boxweights", { method: "PUT", body: JSON.stringify({ on }) }); setMsg({ tone: "pass", text: on ? "The learnt weights are on: every station uses them from its next order." : "The learnt weights are off: the stations go back to the estimates." }); await load(); }
+    catch (e) { setMsg({ tone: "fail", text: e.message }); }
+    finally { setBusy(false); }
+  };
+  // Every weighed box as a CSV file (opens in Excel), for the owner's own analysis.
+  const download = () => {
+    const cols = ["date", "station", "order", "box", "box size", "weight lb", ...FEATURES.map(KIND_LABEL)];
+    // A value starting = + - @ is read by Excel as a formula, even in quotes: a ' in front keeps it text (review,
+    // 30 Nov 2026: station, order and box come from any station's POST). Numbers stay numbers.
+    const q = v => { let s = String(v ?? ""); if (typeof v !== "number" && /^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
+    const lines = [cols.map(q).join(","), ...rows.map(r => [new Date(r.at).toISOString().slice(0, 16).replace("T", " "), r.station, r.order, r.bin, r.size, r.weight, ...FEATURES.map(k => r.counts?.[k] || 0)].map(q).join(","))];
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" }));
+    a.download = `weighed-boxes-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const pct = v => (v === null || v === undefined ? "—" : `${Math.round(v * 100)}%`);
+  return (
+    <>
+      {msg.text && <div role="status" style={{ ...st.card, borderColor: `var(--${msg.tone || "info"})`, background: `var(--${msg.tone || "info"}-bg)`, color: `var(--${msg.tone || "info"}-text)` }}>{msg.text}</div>}
+      <section style={st.card}>
+        <h2 style={st.h2}>Box weights</h2>
+        <p style={{ margin: "0 0 12px", color: "var(--text-dim)" }}>Every box closed at a station is weighed on the scale and its weight typed in. From those boxes the server works out what one jersey of each kind weighs, and each empty box. It is ready when there are at least {f.min ?? WEIGHT_READY.min} weighed boxes and {pct(f.need ?? WEIGHT_READY.need)} of them are predicted within {f.loo?.tol ?? WEIGHT_READY.tol} lb by the others (each box left out in turn).</p>
+        <dl style={st.dl}>
+          <dt style={st.dt}>Weighed boxes</dt><dd style={st.dd}>{d.n}</dd>
+          <dt style={st.dt}>Ready</dt><dd style={st.dd}>{f.ready ? <Pill tone="pass">Ready</Pill> : <Pill tone="warn">Not yet</Pill>}</dd>
+          <dt style={st.dt}>Predicted within {f.loo?.tol ?? 2} lb</dt><dd style={st.dd}>{pct(f.loo?.within)} of {f.loo?.n ?? 0} boxes{Number.isFinite(f.loo?.mae) ? ` · off by ${lb(f.loo.mae)} on average` : ""}</dd>
+          <dt style={st.dt}>R²</dt><dd style={st.dd}>{Number.isFinite(f.r2) ? f.r2.toFixed(3) : "—"}</dd>
+          <dt style={st.dt}>Used by the stations</dt><dd style={st.dd}>{d.on ? <Pill tone="pass">On</Pill> : <Pill tone="info">Off: the estimates are used</Pill>}</dd>
+        </dl>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 14 }}>
+          {d.writable && (d.on
+            ? <button style={st.btn} disabled={busy} onClick={() => use(false)}>Switch the learnt weights off</button>
+            : <button style={st.pri} disabled={busy || !f.ready} title={f.ready ? "" : "Not ready yet"} onClick={() => use(true)}>Use these weights on every station</button>)}
+          <button style={st.btn} disabled={!rows.length} onClick={download}>Download the weighed boxes (CSV)</button>
+        </div>
+      </section>
+      <section style={st.card}>
+        <h2 style={st.h2}>One jersey of each kind</h2>
+        <div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%", fontSize: 15 }}>{head(["Kind", "Learnt", "±", "Estimate in use now"])}<tbody>
+          {FEATURES.map(k => (
+            <tr key={k}><td style={cell}>{KIND_LABEL(k)}</td><td style={cell}>{lb(f.weights?.[k])}</td><td style={{ ...cell, color: "var(--text-dim)" }}>{f.se?.[k] !== undefined ? lb(f.se[k]) : "—"}</td><td style={{ ...cell, color: "var(--text-dim)" }}>{lb(PRIOR.weights[k])}</td></tr>
+          ))}
+        </tbody></table></div>
+        <h2 style={{ ...st.h2, marginTop: 16 }}>Empty boxes</h2>
+        <div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%", fontSize: 15 }}>{head(["Box", "Learnt", "±"])}<tbody>
+          {BOXES.map(b => <tr key={b.id}><td style={cell}>{b.label}</td><td style={cell}>{lb(f.tares?.[b.id])}</td><td style={{ ...cell, color: "var(--text-dim)" }}>{f.se?.[`box|${b.id}`] !== undefined ? lb(f.se[`box|${b.id}`]) : "—"}</td></tr>)}
+        </tbody></table></div>
+        <p style={{ margin: "10px 0 0", color: "var(--text-dim)" }}>"—": no weighed box had that kind yet; the station keeps its estimate for it.</p>
+      </section>
+    </>
+  );
+}
+
+const TABS = [{ id: "health", label: "Health" }, { id: "operators", label: "Operators" }, { id: "printers", label: "Printers" }, { id: "defaults", label: "Station defaults" }, { id: "data", label: "Data" }, { id: "rules", label: "Floor rules" }, { id: "ai", label: "AI reads" }, { id: "weights", label: "Box weights" }, { id: "log", label: "Server log" }, { id: "changes", label: "Change log" }, { id: "look", label: "Light / dark" }];
 
 export default function AdminPanel() {
   const [s, setS] = useState(null);         // the session answer: stage, setup, signedIn …
@@ -841,6 +915,7 @@ export default function AdminPanel() {
       <StageBar s={s} />
       <div style={st.wrap}>
         {err && <div role="alert" style={{ ...st.card, borderColor: "var(--fail)", color: "var(--fail-text)", background: "var(--fail-bg)" }}>{err}</div>}
+        {(!s || !s.setup) && <div><Brand title="Admin panel" tile /></div>}
         {!s ? <div style={st.card}>Loading…</div>
           : !s.setup ? (
             <div style={{ ...st.card, maxWidth: 640 }}>
@@ -867,6 +942,7 @@ export default function AdminPanel() {
               {tab === "data" && <DataTools />}
               {tab === "rules" && <FloorRules />}
               {tab === "ai" && <AiReads />}
+              {tab === "weights" && <BoxWeights />}
               {tab === "log" && <ServerLog />}
               {tab === "changes" && <ChangeLog />}
               {tab === "look" && <Appearance />}

@@ -27,21 +27,25 @@ import { OrderView } from "../App.jsx";
 
 afterEach(cleanup);
 describe("the board's order view: Summary tab", () => {
-  it("is the first tab and shows Passed with its box, Failed with its reason, Unscanned, the boxes and the rates", async () => {
+  it("is the first tab and shows Passed with its box, Missing (flagged with its reason, not scanned), the boxes and the rates", async () => {
     render(createElement(OrderView, { station: "st-1", order: "264247", run: 1, stationLabel: s => s, onClose: () => {}, onDownload: () => {} }));
     await waitFor(() => expect(screen.getByText(/Passed · 2/)).toBeTruthy());
     const tabs = screen.getAllByRole("button").map(b => b.textContent).filter(t => /^(Summary|Roster|Problems|Log)/.test(t));
     expect(tabs[0]).toBe("Summary");
     expect(tabs[1]).toMatch(/^Roster/);
-    expect(screen.getByText(/Failed · 1/)).toBeTruthy();
+    // "Instead of failed, say missing" (the owner, 30 Nov 2026): one MISSING column, as the printed list, in three parts.
+    expect(screen.getByText("Missing · 2 in no box")).toBeTruthy();
+    expect(screen.queryByText(/Failed/)).toBeNull();
+    expect(screen.getByText(/Flagged · 1/)).toBeTruthy();
     expect(screen.getByText("Twill peeling")).toBeTruthy();
-    expect(screen.getByText("Unscanned 1 · Missing 0")).toBeTruthy();   // the column: unscanned and marked missing counted apart (the owner, 25 Nov 2026)
-    expect(screen.getByText(/Unscanned · 1/)).toBeTruthy();             // its unscanned half
-    expect(screen.getByText(/1 unscanned/)).toBeTruthy();               // the counts line; nothing marked, so no "marked missing"
-    expect(screen.queryByText(/marked missing/)).toBeNull();
+    expect(screen.getByText(/Marked missing · 0/)).toBeTruthy();       // not scanned and marked missing counted apart (the owner, 25 Nov 2026)
+    expect(screen.getByText(/Not scanned · 1/)).toBeTruthy();
+    expect(screen.getByText("2 missing")).toBeTruthy();                 // the counts line…
+    expect(screen.getByText("(1 flagged, 1 not scanned)")).toBeTruthy(); // …nothing marked, so no "marked missing"
+    expect(screen.queryByText(/failed|unscanned|marked missing/)).toBeNull();
     expect(screen.getAllByText(/Box 1\.1/).length).toBeGreaterThan(0);   // the boxes strip and the passed rows' box
     expect(screen.getByText(/pass rate/)).toBeTruthy();
-    expect(screen.getByText(/1 flagged/)).toBeTruthy();
+    expect(screen.getAllByText(/1 flagged/).length).toBeGreaterThan(0);
   });
   // Dirt wiped off a passed garment is still a flag, resolved at once (the owner, 25 Nov 2026): the order
   // view shows it on the garment's row, which stays PASS; it is not a problem and not failed.
@@ -51,7 +55,7 @@ describe("the board's order view: Summary tab", () => {
     try {
       render(createElement(OrderView, { station: "st-1", order: "264247", run: 1, stationLabel: s => s, onClose: () => {}, onDownload: () => {} }));
       await waitFor(() => expect(screen.getByText(/Passed · 2/)).toBeTruthy());
-      expect(screen.getByText(/Failed · 1/)).toBeTruthy();
+      expect(screen.getByText(/Flagged · 1/)).toBeTruthy();
       expect(screen.getByRole("button", { name: "Problems (1)" })).toBeTruthy();   // only JONES
       fireEvent.click(screen.getByRole("button", { name: /^Roster/ }));
       const tr = (await screen.findByText("SMITH")).closest("tr");

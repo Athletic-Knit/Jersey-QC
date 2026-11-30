@@ -8,7 +8,7 @@
 // hub's flag events turned into the same shape); `planLabels` are the box
 // labels the station expects the order to need (the open order only).
 // Nothing here prints: each function returns the labels for hub.printLabels.
-import { binContents, binEntries, binFieldOf, binFor, binOfRow, binOrder, inBin, groupSize, shortSize, bySize, teamKey } from "./roster.js";
+import { binContents, binEntries, binFieldOf, binOfRow, binOrder, inBin, groupSize, shortSize, bySize, teamKey, keysOfBin, keyOfRow, groupEntries } from "./roster.js";
 import { binListLabels, jerseyLabel, flagLabel, damagedListLabels, listLabels } from "./labels.js";
 import { packListLabel } from "./packlabels.js";
 import { garmentOf } from "./garments.js";
@@ -30,17 +30,30 @@ export function keyOfBox(pack, bin) {
   const binMap = pack?.binMap, closed = pack?.closedBins || [];
   return Object.entries(binMap || {}).find(([k, v]) => k !== "__by" && v === bin)?.[0] ?? closed.find(c => c.bin === bin)?.key;
 }
-// Every box of the order (see above): { bin, key, label, open, rows, count }.
+// Every box of the order (see above): { bin, key, keys, label, open, rows, count, weight? }. A box may
+// hold several teams or sizes (Start packing, the owner, 30 Nov 2026): `keys` all of them, `key` the first.
 export function packBoxes(pack) {
   const { roster = [], binMap = null } = pack || {};
   const closedBins = pack?.closedBins || [];
   if (!binMap) return [];
-  const keyOpen = bin => Object.entries(binMap).find(([k, v]) => k !== "__by" && v === bin)?.[0];
-  const closed = closedBins.map(c => ({ bin: c.bin, key: c.key, label: c.label, open: false }));
-  const open   = binEntries(roster, binMap).map(e => ({ bin: e.bin, key: keyOpen(e.bin), label: e.label, open: true }));
+  // `at`: when the box stopped taking garments (its close; an open box: now), for which box is a team's LAST (lastKeysOf):
+  // with Keep it open a team can go into an older, lower-numbered box (review, 30 Nov 2026), so not by number.
+  const closed = closedBins.map((c, i) => { const keys = Array.isArray(c.keys) && c.keys.length ? c.keys : c.key !== undefined ? [c.key] : []; return { bin: c.bin, key: keys[0], keys, label: c.label, open: false, at: Number.isFinite(c.closedAt) ? c.closedAt : i, ...(Number.isFinite(c.weight) ? { weight: c.weight } : {}), ...(c.size ? { size: c.size } : {}) }; });
+  const open   = binEntries(roster, binMap).map(e => ({ bin: e.bin, key: e.key, keys: e.keys, label: e.label, open: true, at: Infinity }));
   return [...closed, ...open]
     .map(b => { const rows = [...binContents(roster, binMap, closedBins, b.bin), ...carriedRows(pack, b.bin)]; return { ...b, rows, count: rows.length }; })
     .sort((a, b) => binOrder(a.bin, b.bin));
+}
+
+// The team spot labels (kind "binticket"; Start packing, the owner, 30 Nov 2026): one a team or size of the
+// order, its name and the order number, NO box number. It marks the spot on the table where that team's passed
+// garments wait until Start packing gives them a box. `noBoxOnly`: only the teams with no open box (the set-out
+// screen at order start and from Packing); the Print menu prints them for every team, a team with a box too (the
+// co-op, 30 Nov 2026: a spot label lost or torn could not be printed again once its team had a box).
+export function teamLabelJobs(pack, { noBoxOnly = false } = {}) {
+  const by = binFieldOf(pack?.binMap), orderNumber = String(pack?.orderNumber || "");
+  return groupEntries(pack?.roster || [], pack?.binMap).filter(g => !noBoxOnly || g.bin === null)
+    .map(g => ({ bin: "", title: g.label, label: "", by, count: 0, orderNumber }));
 }
 
 // The box labels (kind "binticket"): one box, or every box the order has plus
@@ -57,32 +70,36 @@ export function boxLabelJobs(pack, bin) {
 // label object that the hub lays out in pages, then the count label, then the outside label (printed
 // last, so it comes off the printer on top of the strip); on the 2 x 1 in roll and the sticker roll it is
 // the pages of rows and the count label. `b.rows` are the garments in the box.
-export function boxListLabels(pack, b, { tall = false } = {}) {
+export function boxListLabels(pack, b, { tall = false, boxes } = {}) {
   if (!b || !b.rows?.length) return [];
   const by = binFieldOf(pack?.binMap), orderNumber = ordersInBox(pack, b.bin, b.rows);
   const of = b.rows.some(r => r.carried) ? 0 : groupSize(pack?.roster, pack?.binMap, b.rows);
   const pages = binListLabels(b.rows, { bin: b.bin, label: b.label, orderNumber, by, of });
   if (!tall) return pages;
-  return [packListLabel(b.rows, { bin: b.bin, label: b.label, orderNumber, by }), ...pages.filter(l => l.title), boxFaceLabel(pack, b)];
+  return [packListLabel(b.rows, { bin: b.bin, label: b.label, orderNumber, by }), ...pages.filter(l => l.title), boxFaceLabel(pack, b, boxes)];
 }
 
 // ── The outside label of a box (the owner, 25 Nov 2026) ─────────────────────
 // The shipping face of the box: the order, the customer (the box's teams when
 // none was given), the teams and the sizes in it as "in this box / in the whole
-// order" (within the box's own team: see below), what is not in it, and "Box 1
-// of 3". No garment names: the list with the names goes inside. `pack.plan` (the station's box plan: [{ bin, boxes,
+// order" (within the box's own team: see below), and "Box 1 of 3". No garment names: the list with the names goes inside. `pack.plan` (the station's box plan: [{ bin, boxes,
 // total }]) says how many boxes the order is still expected to need, for "of N"
 // before Finish; on a finished order (`pack.finished`, `pack.past`, `pack.final`)
-// N is the number of boxes that have garments in them.
-export function boxFaceLabel(pack, b) {
-  const boxes = packBoxes(pack), roster = pack?.roster || [], by = binFieldOf(pack?.binMap);
+// N is the number of boxes that have garments in them. One object, two labels on a
+// tall roll (packlabels.js: the detail label and the ID label). `boxes`: packBoxes(pack),
+// passed by a caller that has it already (every box of an order would make it again each time).
+export function boxFaceLabel(pack, b, boxes = packBoxes(pack)) {
+  const roster = pack?.roster || [], by = binFieldOf(pack?.binMap);
   const rows = b?.rows || [], label = String(b?.label || "");
   const count = (list, key) => { const m = new Map(); list.forEach(r => { const v = key(r); if (!v.k) return; const t = m.get(v.k) || { name: v.name, n: 0 }; t.n++; m.set(v.k, t); }); return m; };
   const teamOf = r => { const t = String(r.team ?? "").trim(); return { k: teamKey(t) || teamKey(label), name: t || label }; };
   const sizeOf = r => { const z = shortSize(String(r.size ?? "").trim()); return { k: teamKey(z), name: z }; };
   // "Of order" is counted within the box's own team (or size, on a box sorted by size): a box of U11 Tigers reads
   // "A-M 3 / 4", the Tigers' A-M garments, not the A-M of the other teams (the paper trial of 25 Nov 2026 did the same).
-  const g = rows.length && by !== "all" ? teamKey(rows[0][by]) : null, scope = g === null ? roster : roster.filter(r => teamKey(r[by]) === g);
+  // A box of several teams (Start packing) counts within all of them: Hawks 12/24, Tigers 10/14.
+  const keys = by === "all" ? [] : (Array.isArray(b?.keys) && b.keys.length ? b.keys : keysOfBin(pack?.binMap, pack?.closedBins, b?.bin));
+  const g = rows.length && by !== "all" ? teamKey(rows[0][by]) : null;
+  const scope = by === "all" ? roster : keys.length ? roster.filter(r => keys.includes(keyOfRow(pack?.binMap, r))) : g === null ? roster : roster.filter(r => teamKey(r[by]) === g);
   const inTeam = count(rows, teamOf), allTeam = count(scope, teamOf), inSize = count(rows, sizeOf), allSize = count(scope, sizeOf);
   const teams = [...inTeam].map(([k, t]) => ({ team: t.name, inBox: t.n, ofOrder: allTeam.get(k)?.n ?? t.n })).sort((x, y) => x.team.localeCompare(y.team, undefined, { sensitivity: "base" }));
   const sizes = [...inSize].map(([k, t]) => ({ size: t.name, inBox: t.n, ofOrder: allSize.get(k)?.n ?? t.n })).sort((x, y) => bySize(x.size, y.size));
@@ -99,15 +116,18 @@ export function boxFaceLabel(pack, b) {
     const closed = boxes.filter(x => !x.open && x.count > 0).length;
     const open = pack.plan.filter(e => e.boxes > 0 && (e.total > 0 || (boxes.find(x => x.bin === e.bin)?.count || 0) > 0 || e.bin === b?.bin)).reduce((n, e) => n + e.boxes, 0);
     total = Math.max(total, closed + open);
+  } else if (!(pack?.finished || pack?.past || pack?.final) && pack?.plan === null) {
+    total = 0;   // boxes started by the operator (30 Nov 2026): nobody knows N before Finish, so "Box 3" alone
   }
-  // What the team is missing: only on the group's last box (the earlier ones were full, not short).
-  const why = r => r.scanned === "flag" ? "flagged" : r.scanned === "missing" || r.scanned === "short" ? "missing" : "not scanned";
-  const notIn = b && by !== "all" && isLastBox(pack, b.bin) ? notInBox(pack, b.bin).map(x => `${String(x.row.number ?? "").trim() ? "#" + String(x.row.number).trim() : "Garment"} ${shortSize(x.row.size)} ${why(x.row)}`.replace(/\s+/g, " ").trim()) : [];
-  return { kind: "boxface", bin: b?.bin, boxNo, boxes: total, orderNumber: String(pack?.orderNumber || ""), customer: String(pack?.customer || "").trim() || teams.map(t => t.team).join(", ") || label, teams, sizes, notIn };
+  // Nothing about flagged or missing garments on the outside (the owner, 25 Nov 2026): the NOT IN BOX list says that.
+  // The weight typed at Box done (the owner, 30 Nov 2026) goes in the WEIGHT square; none: the square is left to write in.
+  const weight = Number.isFinite(b?.weight) ? b.weight : (pack?.closedBins || []).find(c => c.bin === b?.bin)?.weight;
+  return { kind: "boxface", bin: b?.bin, boxNo, boxes: total, orderNumber: String(pack?.orderNumber || ""), customer: String(pack?.customer || "").trim() || teams.map(t => t.team).join(", ") || label, teams, sizes, ...(Number.isFinite(weight) ? { weight } : {}) };
 }
 // The outside label of one box, or of every box with something in it (the Print menu).
 export function boxFaceJobs(pack, bin) {
-  return packBoxes(pack).filter(b => b.count > 0 && (bin === undefined || b.bin === bin)).map(b => boxFaceLabel(pack, b));
+  const boxes = packBoxes(pack);
+  return boxes.filter(b => b.count > 0 && (bin === undefined || b.bin === bin)).map(b => boxFaceLabel(pack, b, boxes));
 }
 
 // The list of what is in a box (kind "binlist"): one box, or every box with
@@ -120,12 +140,13 @@ export function boxListJobs(pack, bin, { tall = false } = {}) {
   // its NOT IN BOX list says so (the third check, 24 Nov 2026: Finish order printed it, the Print
   // menu did not). An empty box AFTER a closed one is where a jersey that comes back would go; its
   // group's last box is the closed one, which carries the NOT IN BOX list.
-  const alone = b => b.open && b.count === 0 && !boxes.some(x => !x.open && x.key !== undefined && x.key === b.key);
-  return boxes.filter(b => (b.count > 0 || alone(b)) && (bin === undefined || b.bin === bin))
+  const alone = b => b.open && b.count === 0 && !boxes.some(x => !x.open && (x.keys || []).some(k => (b.keys || []).includes(k)));
+  return [...boxes.filter(b => (b.count > 0 || alone(b)) && (bin === undefined || b.bin === bin))
     .flatMap(b => [
       ...(isLastBox(pack, b.bin) ? notInBoxJobs(pack, b.bin, b.label) : []),
-      ...(b.count > 0 ? boxListLabels(pack, b, { tall }) : []),
-    ]);
+      ...(b.count > 0 ? boxListLabels(pack, b, { tall, boxes }) : []),
+    ]),
+    ...(bin === undefined ? teamsNotInBoxJobs(pack) : [])];   // a team that never had a box
 }
 // What Finish order prints for an OPEN box, before its own list (the third
 // check, 24 Nov 2026: Box full always opens the next box, 1.1 → 1.2, so that a
@@ -144,8 +165,9 @@ export function boxListJobs(pack, bin, { tall = false } = {}) {
 //                             jerseys still to scan) prints the list.
 export function finishNotInBoxJobs(pack, bin, label = "", count = 0) {
   if (count > 0) return notInBoxJobs(pack, bin, label);
-  const g = keyOfBox(pack, bin);
-  const last = g === undefined ? null : (pack?.closedBins || []).filter(c => c.key === g).sort((a, b) => binOrder(b.bin, a.bin))[0];
+  const ks = keysOfBin(pack?.binMap, pack?.closedBins, bin);
+  const keysOfClosed = c => (Array.isArray(c.keys) && c.keys.length ? c.keys : [c.key]);
+  const last = !ks.length ? null : (pack?.closedBins || []).filter(c => keysOfClosed(c).some(k => ks.includes(k))).sort((a, b) => binOrder(b.bin, a.bin))[0];
   if (!last) return notInBoxJobs(pack, bin, label);
   const now = notInBox(pack, last.bin).map(x => String(x.row._id));
   const was = Array.isArray(last.notIn) ? last.notIn.map(String) : null;
@@ -160,25 +182,56 @@ export function finishNotInBoxJobs(pack, bin, label = "", count = 0) {
 // each. It goes with the group's LAST box (the open one, or the box closed
 // when nothing of the group was left to scan): the earlier boxes were full,
 // not short. → [{ row, why }] in jersey-number order.
-export function notInBox(pack, bin) {
-  const roster = pack?.roster || [], binMap = pack?.binMap, closed = pack?.closedBins || [];
-  if (!binMap) return [];
-  const key = Object.entries(binMap).find(([k, v]) => k !== "__by" && v === bin)?.[0] ?? closed.find(c => c.bin === bin)?.key;
-  if (key === undefined) return [];
-  const open = binMap[key];   // binFor gives the group's open box for any row of the group
+// A box of several teams or sizes lists only those whose LAST box it is (`keys`, lastKeysOf below);
+// when none is, all of them (a one-team box: its team, as before; the callers ask isLastBox first).
+export function notInBox(pack, bin, keys = defaultKeys(pack, bin)) {
+  const roster = pack?.roster || [], binMap = pack?.binMap;
+  if (!binMap || !keys.length) return [];
   const reason = new Map(damagedItems(pack).filter(x => x._id !== undefined).map(x => [x._id, x.reason]));
-  const why = r => r.scanned === "flag" ? `flagged${reason.get(r._id) ? " — " + reason.get(r._id) : ""}` : r.scanned === "missing" || r.scanned === "short" ? "marked missing" : "unscanned";
-  return roster.filter(r => !inBin(r) && binFor(binMap, r) === open).sort(byNumber).map(r => ({ row: r, why: why(r) }));
+  return roster.filter(r => !inBin(r) && keys.includes(keyOfRow(binMap, r))).sort(byNumber).map(r => ({ row: r, why: whyOut(r, reason.get(r._id)) }));
+}
+// Why a roster garment is in no box, the same words on the NOT IN BOX and the MISSING lists:
+// "flagged — Twill peeling" (the reason of its newest flag), "marked missing", "not scanned".
+function whyOut(r, reason) {
+  if (r.scanned === "flag") { const t = String(reason || "").replace(/ — found after it passed$/, "").trim(); return t && t !== "flagged" ? `flagged — ${t}` : "flagged"; }
+  return r.scanned === "missing" || r.scanned === "short" ? "marked missing" : "not scanned";
 }
 // Its labels (kind "binlist"): "NOT IN BOX 5.1 Navy" and one line a jersey.
 // `box` names the box they belong to (`bin` on a list label is its title), so
 // Finish order can hold them back with the box's own list when the box stays
 // open for a ship-with order (review, 24 Nov 2026).
-export function notInBoxJobs(pack, bin, label = "") {
+// `keys`: the teams to list (a box of several teams: the ones whose last box it is). `bin` null: a team that never had a box
+// (all of it flagged or missing, or never packed): "NOT IN BOX Red (no box)".
+export function notInBoxJobs(pack, bin, label = "", keys) {
   // No order number in the header: with a long team name it squeezed the header to 1.4 mm type
   // (review, 24 Nov 2026); the box's count label and its rows carry the order.
-  return listLabels(notInBox(pack, bin).map(x => `${who(x.row)}: ${x.why}`), { title: `NOT IN BOX ${bin}${label ? " " + label : ""}` })
-    .map(l => ({ ...l, box: String(bin) }));
+  const title = bin === null ? `NOT IN BOX ${label} (no box)` : `NOT IN BOX ${bin}${label ? " " + label : ""}`;
+  return listLabels(notInBox(pack, bin, keys).map(x => ({ who: who(x.row), why: x.why })), { title })
+    .map(l => ({ ...l, box: bin === null ? "" : String(bin) }));
+}
+// The teams or sizes with NO open box that still lack garments (Start packing, review of 30 Nov 2026: before, every team
+// had an open box, possibly empty, and Finish listed what it lacked under it).
+//   a team that never had a box   its own list, "NOT IN BOX Red (no box)" (the Print menu too);
+//   a team whose last box closed  (`finish` only: Finish order) the list again under that box, unless the box's close
+//                                 printed it already and nothing changed since (`notIn` on the closed entry).
+export function teamsNotInBoxJobs(pack, { finish = false } = {}) {
+  const binMap = pack?.binMap; if (!binMap) return [];
+  const boxes = packBoxes(pack), closed = pack?.closedBins || [];
+  const names = new Map(groupEntries(pack?.roster || [], binMap).map(g => [g.key, g.label]));
+  const out = [];
+  for (const [k, b] of Object.entries(binMap)) {
+    if (k === "__by" || b !== null) continue;
+    const rows = notInBox(pack, null, [k]);
+    if (!rows.length) continue;
+    const mine = boxes.filter(x => !x.open && (x.keys || []).includes(k) && x.count > 0).sort((x, y) => x.at - y.at);
+    const last = mine[mine.length - 1];
+    if (!last) { out.push(...notInBoxJobs(pack, null, names.get(k) || k, [k])); continue; }
+    if (!finish) continue;   // the Print menu: the closed box's own list carries it (boxListJobs)
+    const was = closed.find(c => c.bin === last.bin)?.notIn;
+    if (Array.isArray(was) && rows.every(x => was.map(String).includes(String(x.row._id)))) continue;
+    out.push(...notInBoxJobs(pack, last.bin, names.get(k) || k, [k]));
+  }
+  return out;
 }
 // Is `bin` the last box of its team or size: no later box of the group has
 // anything in it, and nothing of the group is left to scan (the rule Box full
@@ -187,15 +240,23 @@ export function notInBoxJobs(pack, bin, label = "") {
 // On a finished order (`pack.finished`: the done screen; `pack.past`: a record
 // from the hub) nothing more will be scanned, so a jersey never scanned is
 // short and the group's last box lists it.
-export function isLastBox(pack, bin) {
-  const g = keyOfBox(pack, bin);
-  if (packBoxes(pack).some(x => g !== undefined && x.key === g && x.bin !== bin && binOrder(x.bin, bin) > 0 && x.count > 0)) return false;
-  if (pack?.finished || pack?.past) return true;
-  const binMap = pack?.binMap, closed = pack?.closedBins || [];
-  const key = keyOfBox({ binMap, closedBins: closed }, bin);
-  if (key === undefined) return false;
-  return !(pack?.roster || []).some(r => !r.scanned && binFor(binMap, r) === binMap[key]);
+// A box of several teams or sizes: the keys whose last box it is (`lastKeysOf`), each by the same rule;
+// it is a last box when any of them is.
+// Garments of the team that passed but were left on the table when a box closed ("What went in?", 30 Nov 2026:
+// a team that needs several boxes) are going into its next box, so they too make this box not the last, until
+// the order is finished.
+export function lastKeysOf(pack, bin) {
+  const binMap = pack?.binMap, roster = pack?.roster || [], closed = pack?.closedBins || [];
+  const keys = keysOfBin(binMap, closed, bin);
+  if (!keys.length) return [];
+  const boxes = packBoxes(pack), me = boxes.find(x => x.bin === bin), at = me ? me.at : -Infinity;
+  const done = pack?.finished || pack?.past;
+  // A later box of the team (closed after this one, or open now) with garments in it: this one is not its last.
+  return keys.filter(k => !boxes.some(x => x.bin !== bin && (x.keys || []).includes(k) && x.at > at && x.count > 0)
+    && (done || !roster.some(r => keyOfRow(binMap, r) === k && (!r.scanned || (inBin(r) && binOfRow(binMap, closed, r) === null)))));
 }
+export const isLastBox = (pack, bin) => lastKeysOf(pack, bin).length > 0;
+const defaultKeys = (pack, bin) => { const l = lastKeysOf(pack, bin); return l.length ? l : keysOfBin(pack?.binMap, pack?.closedBins, bin); };
 
 // ── The order summary (the owner, 24 Nov 2026) ─────────────────────────────
 // "Which jerseys are there and passed, which are there and failed, which are
@@ -223,25 +284,45 @@ export function orderSummary(pack) {
   return { passed, failed, extra, missing: { marked, notScanned },
     counts: { total: roster.length, passed: passed.length, failed: failed.length, extra: extra.length, missing: marked.length + notScanned.length, marked: marked.length, notScanned: notScanned.length } };
 }
-// The summary's labels (kind "binlist"), in print order: the PASSED list (only
-// `withPassed`: on a 500-jersey order it is 70 labels by itself, and the box
-// lists carry every passed jersey), the UNSCANNED list, the MISSING list, the
-// FAILED list, then the count label — so the strip off the printer reads count
-// label, FAILED, MISSING, UNSCANNED, PASSED. Unscanned (not scanned yet) and
-// Missing (the operator's mark) are two lists (the owner, 25 Nov 2026). Finish
-// order prints it without the passed list; the Print menu and the summary
-// screen print it on request.
+// ── The MISSING list (the owner, 30 Nov 2026) ───────────────────────────────
+// One list for every roster garment of the order that is in no box, saying why, in the NOT IN BOX
+// list's words: "#7 SMITH Wolves A-L: flagged — Twill peeling", "#21 BAKER Wolves A-2XL: marked
+// missing", "#29 COLLINS Tigers A-3XL: not scanned". It replaces the FAILED, UNSCANNED and MISSING
+// lists of the order summary ("instead of failed, say missing"). From orderSummary's failed and missing,
+// in jersey-number order. → [{ row, why }] (`row`: the roster row, or the failed entry with its fields).
+export function missingItems(pack) {
+  const s = orderSummary(pack), rows = new Map((pack?.roster || []).map(r => [r._id, r]));
+  return [
+    ...s.failed.map(f => ({ row: rows.get(f._id) || f, why: whyOut({ scanned: "flag" }, f.reason) })),
+    ...s.missing.marked.map(r => ({ row: r, why: whyOut(r) })),
+    ...s.missing.notScanned.map(r => ({ row: r, why: whyOut(r) })),
+  ].sort((a, b) => byNumber(a.row, b.row));
+}
+// Its labels (kind "binlist"): "MISSING  Order 264247" and a line a garment. Finish order prints it,
+// and the station prints it on request (the Print menu, the Packing screen's Summary tab).
+export const missingJobs = pack => listLabels(missingItems(pack).map(x => ({ who: who(x.row), why: x.why })), { title: "MISSING", orderNumber: pack?.orderNumber });
+// ── The EXTRAS & DUPLICATES list (the owner, 30 Nov 2026) ───────────────────
+// The flags with no roster row of their own (orderSummary's `extra`): not on the roster, a duplicate, no
+// size tag; a line each with what it is: "#29 A-M: Not on the roster", "#7 SMITH A-L: Duplicate". The
+// garment's own number, name, team and size say which (the reason's " — #29 A-M" is the same again), so
+// only the kind is kept of those two reasons. The station does not print it: the supervisor does.
+const extraKind = reason => { const t = String(reason || "").trim(); const m = t.match(/^(Not on the roster|Duplicate)\b/); return m ? m[1] : t || "Extra"; };
+export const extraItems = pack => orderSummary(pack).extra.map(x => ({ row: x, what: extraKind(x.reason) }));
+export const extrasJobs = pack => listLabels(extraItems(pack).map(x => ({ who: who(x.row), why: x.what })), { title: "EXTRAS & DUPLICATES", orderNumber: pack?.orderNumber });
+
+// The summary's labels (kind "binlist"), in print order: the PASSED list (only `withPassed`: on a 500-jersey
+// order it is 70 labels by itself, and the box lists carry every passed jersey), the EXTRAS & DUPLICATES
+// list, the MISSING list, then the count label, so the strip off the printer reads count label, MISSING,
+// EXTRAS & DUPLICATES, PASSED. The station no longer prints it (30 Nov 2026: the station prints only the
+// MISSING and NOT IN BOX lists; the supervisor prints the rest); kept for the supervisor's board.
 export function summaryJobs(pack, { withPassed = false, station = "", date = "" } = {}) {
   const s = orderSummary(pack), o = pack?.orderNumber;
-  const passed    = withPassed ? listLabels(s.passed.map(p => `${who(p.row)}${p.bin ? "  Box " + p.bin : ""}`), { title: "PASSED", orderNumber: o }) : [];
-  const unscanned = listLabels(s.missing.notScanned.map(who), { title: "UNSCANNED", orderNumber: o });
-  const missing   = listLabels(s.missing.marked.map(who), { title: "MISSING", orderNumber: o });
-  const failed    = listLabels([...s.failed, ...s.extra].map(x => `${who(x)}: ${x.reason || "flagged"}`), { title: "FAILED", orderNumber: o });   // the extras' reasons say what they are (Duplicate, Not on the roster, No size tag): no suffix
-  return [...passed, ...unscanned, ...missing, ...failed, { summary: true, orderNumber: String(o || ""), station: String(station || ""), date: String(date || ""), counts: s.counts }];
+  const passed = withPassed ? listLabels(s.passed.map(p => `${who(p.row)}${p.bin ? "  Box " + p.bin : ""}`), { title: "PASSED", orderNumber: o }) : [];
+  return [...passed, ...extrasJobs(pack), ...missingJobs(pack), { summary: true, orderNumber: String(o || ""), station: String(station || ""), date: String(date || ""), counts: s.counts }];
 }
 
 // ── The sign-off ticket (the owner, 25 Nov 2026) ───────────────────────────────
-// For the order paper at Finish order: the order, the customer and teams, when and where and who, the
+// For the order paper (printed at Finish order until 30 Nov 2026; now the supervisor's): the order, the customer and teams, when and where and who, the
 // passed garments per size in rack order, PASSED, flagged / missing / of the order's total / boxes, and
 // two lines to sign. A past order (`pack.past`: the hub's record) takes the date, station and operator
 // it was done with, and the time it was finished; the order on a station, `meta` ({ date, time, station,
@@ -317,7 +398,8 @@ export function damagedItems(pack) {
   const num = x => { const n = parseInt(String(x.number).replace(/\D/g, ""), 10); return Number.isFinite(n) ? n : 1e9; };
   return out.sort((a, b) => num(a) - num(b) || String(a.name).localeCompare(String(b.name)));
 }
-// Its list (kind "binlist") and its own label (kind "binticket").
+// Its list (kind "binlist"; the supervisor prints it since 30 Nov 2026, the station does not) and its own
+// label (kind "binticket", printed at the station with the order's first flag and from the Print menu).
 export function damagedListJobs(pack) { return damagedListLabels(damagedItems(pack), { orderNumber: pack?.orderNumber }); }
 // The DAMAGED box's label: printed with the order's first flag, once an order.
 export const damagedBoxLabel = pack => ({ bin: "DAMAGED", title: "DAMAGED", label: "Flagged garments", by: "", count: 0, orderNumber: String(pack?.orderNumber || "") });

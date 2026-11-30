@@ -29,7 +29,7 @@
 // is exactly as before.
 import { binEntries, binFieldOf, binFor, boxParts, bySize, shortSize, twoPartBox } from "./roster.js";
 import { GARMENTS, MAX_SPOTS, SIDES, garment as garmentShape, sideLabel } from "./garments.js";
-import { packListZPL, packListRows, boxFaceZPL, signoffZPL } from "./packlabels.js";
+import { packListZPL, packListRows, boxFaceZPL, signoffZPL, landscapePage, cutTo, dotsOf } from "./packlabels.js";
 
 // "1x0.5" (inches, width x height) → dots at the printer's resolution.
 // `top` is where printing starts: the ZD411 begins its label about 2 mm
@@ -586,6 +586,7 @@ export function binListLabels(rows, { bin, label = "", orderNumber = "", by = "t
 // bottom-left corner, for the packer (see below); the box also has its
 // BOX 5.1 label inside.
 function binCountZPL(l, size, band = bandOf(size), { open = false } = {}) {
+  if (!open && isTallTicket(size)) return binCountSideways(l, size);
   const { w: full, h: label, top = 0, dpi = 203 } = size;
   const h = band;                                          // a band at the top of a tall roll
   const side  = full >= 300 ? Math.round(dpi * 2 / 25.4) : 0;
@@ -613,6 +614,111 @@ function binCountZPL(l, size, band = bandOf(size), { open = false } = {}) {
   return out.join("\n");
 }
 
+// ── Sideways on the tall rolls ───────────────────────────────────────────────
+// On the 2 x 3 in roll (any tall roll) the count label, the line lists (NOT IN BOX, MISSING, DAMAGED, EXTRAS &
+// DUPLICATES, PASSED) and the summary's count label print SIDEWAYS, read along the roll, 3 in
+// wide and 2 in high, as the box label, the packing list and the outside labels do (the co-op, 30 Nov 2026,
+// from the straight-or-sideways mock-ups). The flag ticket stays upright (its garment drawing is), and so does
+// the sign-off ticket (the mock-ups left it straight). Laid out on packlabels.js's landscape page, which
+// measures every field as the printer prints it and records its box.
+//
+// The count label, the customer's: the team (the order, when it is not sorted) as big as it fits, the pieces,
+// how many of each size, then under a rule the order number and the box.
+function binCountSideways(l, size) {
+  const { w: S, h: LW } = size, full = LW - 40, RW = 150, P = landscapePage(LW, S);
+  const order = l.orderNumber ? `Order ${l.orderNumber}` : "";
+  const named = l.by !== "all" && !!l.label && !/^whole order$/i.test(l.label);
+  const pcs = l.of > 0 ? `${l.count}/${l.of} pcs` : `${l.count} ${l.count === 1 ? "pc" : "pcs"}`;
+  P.fit(named ? l.label : order || "Order", 20, 18, full, 150, { align: "C", minH: 40 });
+  P.fit(pcs, 20, 180, full, 90, { align: "C", minH: 30 });
+  if (l.mix) P.fit(l.mix, 20, 280, full, 40, { align: "C", minH: 18 });
+  P.rule(20, 336, full, 2);
+  if (named && order) P.fit(order, 20, 348, full - RW - 10, 44, { minH: 20 });
+  if (l.bin) P.fit(`Box ${l.bin}`, LW - 20 - RW, 352, RW, 36, { align: "R", minH: 18 });
+  return P.zpl(1);
+}
+// ── The line lists: NOT IN BOX, MISSING, DAMAGED, EXTRAS & DUPLICATES (the owner, 30 Nov 2026) ──────────────
+// Each label of a list has a solid BLACK header band with its texts in WHITE (^FR over a filled ^GB, as the flag
+// ticket's black column): the title and the order on the left, the count and the page on the right. Every text
+// of every list prints at ONE size: the header texts at the header's size, every line at the line's size, on
+// every label of every list. A line too long for the label is never made smaller or squeezed: it is cut with
+// "…" at that size (cutTo, measured as the packing list measures its names); a long title is cut the same way,
+// never the order number after it.
+//   side   sideways on the tall rolls (2 x 3 in): header 32 high, lines 28 high (the size the lists had);
+//   flat   upright on the 2 x 1 in roll, in fractions of the label: on 2 x 1 in a 22-dot header and 18-dot
+//          lines (the line height the list had), the letters a little narrower than high so a line holds
+//          about 45 letters.
+export const LIST_TYPE = {
+  side: { head: { h: 32, fw: 24 }, line: { h: 28, fw: 25 }, band: 58 },
+  flat: { headFw: 0.73, lineFw: 0.83 },
+};
+const listUnit = l => (l.unit === "box" ? (l.count === 1 ? "box" : "boxes") : (l.count === 1 ? "pc" : "pcs"));
+// The right of the header: "12 pcs  1/2".
+const listRight = l => `${l.count} ${listUnit(l)}${l.pages > 1 ? `  ${l.page}/${l.pages}` : ""}`;
+// The left of the header: the title and the order; the title is cut so that the whole fits `room` at letter width `fw`.
+export function listTitle(l, fw, room) {
+  const name = String(l.head || "DAMAGED"), tail = l.orderNumber ? `  Order ${l.orderNumber}` : "";
+  return dotsOf(name + tail, fw) <= room ? name + tail : (cutTo(name, fw, Math.max(0, room - dotsOf(tail, fw))) + tail).trim();
+}
+const listWhy = it => it?.why ?? it?.reason;
+const listLine = it => String(it?.text ?? `${it?.who}: ${listWhy(it)}`);
+// A line of a list as it fits `room` dots at letter width `fw`, at that one size. Whole when it fits. Too long:
+// the REASON is what the list is for, so it is kept whole and the garment before it is cut with "…" (a long
+// team name took the reason off the line: "…A-XL: fl…", review of 30 Nov 2026); the jersey number is kept
+// before anything else of the garment. Only a reason wider than the line by itself is cut, after the number.
+// A line with no reason of its own (`text` alone: the PASSED list) is cut from the right.
+export function listLineFit(it, fw, room) {
+  const text = listLine(it);
+  if (dotsOf(text, fw) <= room) return text;
+  const why = listWhy(it);
+  if (it?.who == null || why == null) return cutTo(text, fw, room);
+  const who = String(it.who).trim(), tail = `: ${String(why).trim()}`;
+  const num = /^#\S+/.test(who) ? who.split(/\s+/)[0] : "";
+  if (dotsOf((num ? num + " …" : "…") + tail, fw) <= room) return cutTo(who, fw, room - dotsOf(tail, fw)) + tail;
+  const head = num ? `${num}: ` : "";
+  return head + cutTo(String(why).trim(), fw, room - dotsOf(head, fw));
+}
+// Sideways: the black band across the top of the label as read, then a line a garment across the label, ten to
+// a label (SIDE_LIST_ROWS; repageLists gathers the station's pages of seven into them).
+function listSidewaysPage(l, size) {
+  const { w: S, h: LW } = size, full = LW - 40, P = landscapePage(LW, S), { head: H, line: L, band } = LIST_TYPE.side;
+  P.fill(0, 0, LW, band);                                           // the black band, off the edges of the label
+  const right = listRight(l), ty = Math.floor((band - H.h) / 2);
+  const rb = P.place(right, LW - 20, ty, H.h, H.fw, { right: true, reverse: true });
+  const room = full - (rb ? rb.w : 0) - 16;
+  P.place(listTitle(l, H.fw, room), 20, ty, H.h, H.fw, { maxW: room, floor: H.fw, reverse: true });
+  (l.items || []).slice(0, SIDE_LIST_ROWS).forEach((it, i) => P.place(listLineFit(it, L.fw, full), 20, band + 10 + i * 33, L.h, L.fw, { maxW: full, floor: L.fw }));
+  return P;
+}
+const listSideways = (l, size) => listSidewaysPage(l, size).zpl(1);
+// The same label as `{ zpl, page }`, the page with the box of every field as read (for the tests).
+export function layoutListSideways(l, size) {
+  const P = listSidewaysPage(l, size);
+  return { zpl: P.zpl(1), page: P.rec };
+}
+// How many garments of the order are in no box: flagged, marked missing and not scanned (the MISSING list's count).
+const missingOf = c => (c.failed ?? 0) + (c.missing ?? (c.marked ?? 0) + (c.notScanned ?? 0));
+// The order summary's count label: the order big, SUMMARY, how many garments and how many missing, then the counts
+// side by side (passed, flagged, marked missing, not scanned), the station and the day at the bottom.
+function summaryCountSideways(l, size) {
+  const { w: S, h: LW } = size, full = LW - 40, c = l.counts || {}, P = landscapePage(LW, S);
+  P.fit(l.orderNumber ? `Order ${l.orderNumber}` : "Order", 20, 20, full, 80, { align: "C", minH: 30 });
+  P.fit(`SUMMARY  ${c.total ?? 0} ${c.total === 1 ? "garment" : "garments"}  ${missingOf(c)} missing${c.extra ? `  +${c.extra} extra` : ""}`, 20, 120, full, 46, { align: "C", minH: 20 });
+  P.rule(20, 186, full, 2);
+  // "Missing" is every garment in no box (30 Nov 2026), in the MISSING list's words: flagged, marked missing, not
+  // scanned. A station page loaded before 25 Nov 2026 sends only `missing` (not scanned and marked together).
+  const cells = [[c.passed ?? 0, "passed"], [c.failed ?? 0, "flagged"], ...(c.notScanned === undefined ? [[c.missing ?? 0, "marked or not scanned"]] : [[c.marked ?? 0, "marked missing"], [c.notScanned, "not scanned"]])];
+  const pitch = Math.floor((full + 8) / cells.length), cw = pitch - 8;
+  cells.forEach(([n, word], i) => {
+    const x = 20 + i * pitch;
+    P.fit(String(n), x, 200, cw, 90, { align: "C", minH: 30 });
+    P.fit(word, x, 296, cw, 30, { align: "C", minH: 16 });
+  });
+  const foot = [l.station, l.date].filter(Boolean).join("   ");
+  if (foot) P.fit(foot, 20, 352, full, 34, { align: "C", minH: 16 });
+  return P.zpl(1);
+}
+
 // ── What is in the DAMAGED box ───────────────────────────────────────────────
 // Every flagged jersey goes in the DAMAGED box with its ticket. Its list is
 // printed when the inspector asks (the box is full, the shift ends) and at
@@ -635,11 +741,15 @@ export function damagedListLabels(entries, { orderNumber = "" } = {}) {
   })).reverse();
 }
 // Any list of lines under a title, seven to a 2 x 1 in label, drawn like the
-// DAMAGED list: the FAILED, UNSCANNED, MISSING and PASSED lists of the order summary and a
-// box's NOT IN BOX list (the owner, 24 Nov 2026). → the labels in print order,
-// the last page first.
+// DAMAGED list: a box's NOT IN BOX list (the owner, 24 Nov 2026), the order's
+// MISSING list and its EXTRAS & DUPLICATES list (30 Nov 2026), and the PASSED
+// list the summary carries on request. → the labels in print order, the last page first.
+// A line is a text, or `{ who, why }` (the garment and why it is on the list), which a label too narrow for the
+// whole line cuts in the garment, never in the reason (listLineFit).
 export function listLabels(lines, { title = "LIST", orderNumber = "" } = {}) {
-  const items = (lines || []).map(t => ({ text: String(t) }));
+  const items = (lines || []).map(t => t && typeof t === "object"
+    ? { text: `${String(t.who ?? "").trim()}: ${String(t.why ?? "").trim()}`, who: String(t.who ?? "").trim(), why: String(t.why ?? "").trim() }
+    : { text: String(t) });
   if (!items.length) return [];
   const pages = Math.ceil(items.length / DAMAGED_PER_LABEL);
   return Array.from({ length: pages }, (_, i) => ({
@@ -649,11 +759,13 @@ export function listLabels(lines, { title = "LIST", orderNumber = "" } = {}) {
 }
 
 // The order summary's count label (the owner, 24 Nov 2026): the order number
-// big, SUMMARY and how many jerseys, then passed · failed · unscanned · missing,
-// the station and the day small at the bottom. It prints last, so the strip off
-// the printer reads it first, then FAILED, UNSCANNED, MISSING and (on request) PASSED.
+// big, SUMMARY, how many garments and how many missing, then passed · flagged ·
+// marked missing · not scanned (30 Nov 2026: "missing", not "failed"), the station
+// and the day small at the bottom. It prints last, so the strip off the printer
+// reads it first, then MISSING, EXTRAS & DUPLICATES and (on request) PASSED.
 // `l`: { summary: true, orderNumber, station, date, counts: { total, passed, failed, notScanned, marked } }.
 function summaryCountZPL(l, size) {
+  if (isTallTicket(size)) return summaryCountSideways(l, size);
   const { w: full, h, top = 0, dpi = 203 } = size;
   const side  = full >= 300 ? Math.round(dpi * 2 / 25.4) : 0;
   const w     = full - 2 * side;
@@ -662,11 +774,12 @@ function summaryCountZPL(l, size) {
   const big   = Math.round(a * 0.3), mid = Math.round(a * 0.17), small = Math.max(12, Math.round(a * 0.12));
   const c     = l.counts || {};
   const head  = l.orderNumber ? `Order ${l.orderNumber}` : "Order";
-  const what  = `SUMMARY   ${c.total ?? 0} ${c.total === 1 ? "garment" : "garments"}${c.extra ? `   +${c.extra} extra` : ""}`;   // extra: flags with no roster row (not on the roster, a duplicate), apart from the order's count; on this line so the tally keeps its size (review, 24 Nov 2026)
+  const what  = `SUMMARY   ${c.total ?? 0} ${c.total === 1 ? "garment" : "garments"}   ${missingOf(c)} missing${c.extra ? `   +${c.extra} extra` : ""}`;   // extra: flags with no roster row (not on the roster, a duplicate), apart from the order's count; on this line so the tally keeps its size (review, 24 Nov 2026)
   // Unscanned (not scanned yet) and Missing (the operator's mark) are two counts (the owner, 25 Nov 2026);
   // a station page loaded before that sends only `missing`, both together, and keeps its old word.
-  const left  = c.notScanned === undefined ? [`${c.missing ?? 0} missing`] : [`${c.notScanned} unscanned`, ...(c.marked ? [`${c.marked} missing`] : [])];
-  const tally = [`${c.passed ?? 0} passed`, `${c.failed ?? 0} failed`, ...left].join("   ");
+  // "Missing" is every garment in no box, in the MISSING list's words (30 Nov 2026: "instead of failed, say missing").
+  const left  = c.notScanned === undefined ? [`${c.missing ?? 0} marked or not scanned`] : [...(c.marked ? [`${c.marked} marked missing`] : []), `${c.notScanned} not scanned`];
+  const tally = [`${c.passed ?? 0} passed`, `${c.failed ?? 0} flagged`, ...left].join("   ");
   const foot  = [l.station, l.date].filter(Boolean).join("   ");
   const out = ["^XA", "^CI28", `^PW${full}`, `^LL${h}`, "^LH0,0", "^LT0",
     line(side, top + pad, fit(head, w, big), w, "C", head),
@@ -678,36 +791,31 @@ function summaryCountZPL(l, size) {
 }
 
 function damagedListZPL(l, size) {
+  if (isTallTicket(size)) return listSideways(l, size);
   const { w, h, top = 0 } = size;
   const k    = pagesPerLabel(size), hb = k === 1 ? h : (size.dpi || 203);   // on a tall roll the lines keep their 2 x 1 in height
   const a    = hb - top;
   const pad  = Math.max(3, Math.round(a * 0.03));
-  const head = Math.max(12, Math.round(a * 0.12));
+  const head = Math.max(12, Math.round(a * 0.12)), headFw = Math.round(head * LIST_TYPE.flat.headFw);
   const x0   = Math.round((size.dpi || 203) * BIN_LIST_LEFT_MM / 25.4) + pad;
   const fullW = w - x0 - pad;
-  // `unit: "box"` comes only from a station page loaded before 25 Nov 2026 and not reloaded since (its
-  // Done / Not done boxes lists, removed with the Packing screen): the hub builds the ZPL it sends.
-  const unit  = l.unit === "box" ? (l.count === 1 ? "box" : "boxes") : (l.count === 1 ? "pc" : "pcs");
-  const right = `${l.count} ${unit}${l.pages > 1 ? `  ${l.page}/${l.pages}` : ""}`;
-  const rw = Math.round(fullW * 0.3), lw = fullW - rw;
-  // The header never goes below about two thirds of its height (14 dots on the
-  // 2 x 1 in roll): a long title ("NOT IN BOX 1.1 Thunder Bay Lakehead Lightning
-  // U13 AA") is cut with "…" to what fits at that size instead (review, 24 Nov 2026).
-  // tight() squeezes the letters to 70% width before it makes them smaller, so a
-  // text whose natural width is within lw / 0.7 still prints at full height
-  // (the third check, 24 Nov 2026: tested against lw * 0.7, titles that fit were cut).
-  let left = `${l.head || "DAMAGED"}${l.orderNumber ? "  Order " + l.orderNumber : ""}`;
-  const floor = Math.max(12, Math.round(head * 0.65));
-  // The height tight() will print `t` at, step for step (the width setting is floored first; the
-  // fourth check, 24 Nov 2026: `fit(left, lw / 0.7, head)` skipped that and most cut titles came out at 12).
-  const heightOf = t => Math.max(10, Math.min(head, Math.floor(Math.max(8, Math.min(head, Math.floor(lw / textUnits(t)))) / 0.7)));
-  while (left.length > 8 && heightOf(left) < floor) left = left.replace(/…$/, "").slice(0, -1).trimEnd() + "…";
   const y0 = top + pad + head + 5, rowH = Math.floor((hb - pad - y0) / DAMAGED_PER_LABEL);
+  const lineH = Math.max(10, rowH - 3), lineFw = Math.round(lineH * LIST_TYPE.flat.lineFw);
+  const band = top + pad + head + 3;                                // the black header band, from above the label's top edge
+  // The count and the page at the right, in a box as wide as the safe estimate of the text (never wrapped);
+  // the title in what is left, cut with "…" at the header's one size (a long team name: review, 24 Nov 2026).
+  // `unit: "box"` comes only from a station page loaded before 25 Nov 2026 and not reloaded since.
+  const right = listRight(l), rw = Math.ceil(textUnits(right) * headFw) + 4;
+  const title = listTitle(l, headFw, fullW - rw - 10);
+  const white = (x, text) => `^FO${x},${top + pad}^A0N,${head},${headFw}^FR^FD${safe(text)}^FS`;
   return ["^XA", "^CI28", `^PW${w}`, `^LL${h}`, "^LH0,0", "^LT0",
-    tight(x0, top + pad, head, lw, left),
-    line(x0 + lw, top + pad, fit(right, rw, head), rw, "R", right),
-    `^FO${x0},${top + pad + head + 1}^GB${fullW},1,1^FS`,
-    ...(l.items || []).slice(0, DAMAGED_PER_LABEL * k).map((it, i) => tight(x0, y0 + i * rowH, Math.max(10, rowH - 3), fullW, it.text ?? `${it.who}: ${it.reason}`)),
+    `^FO0,0^GB${w},${band},${band}^FS`,
+    ...(title ? [white(x0, title)] : []),
+    `^FO${x0 + fullW - rw},${top + pad}^A0N,${head},${headFw}^FB${rw},1,0,R^FR^FD${safe(right)}^FS`,
+    ...(l.items || []).slice(0, DAMAGED_PER_LABEL * k).map((it, i) => {
+      const t = listLineFit(it, lineFw, fullW);
+      return t ? `^FO${x0},${y0 + i * rowH}^A0N,${lineH},${lineFw}^FD${safe(t)}^FS` : "";
+    }).filter(Boolean),
     "^PQ1", "^XZ"].join("\n");
 }
 
@@ -770,8 +878,9 @@ function listRows(items, size, from, k, cols = 2) {
 export const pagesPerLabel = size => Math.max(1, Math.floor((Number(size?.h) || 0) / dpiOf(size)));
 // The rows of one inch of a list: 7 lines of a DAMAGED list, 14 of a box list,
 // 21 of a box list in three columns (`cols: 3`, no row has a name).
+export const SIDE_LIST_ROWS = 10;
 const rowsPerInch = (damaged = false, cols = 2) => (damaged ? DAMAGED_PER_LABEL : listCols(cols) === 3 ? BIN_LIST_PER_LABEL_NUMBERS : BIN_LIST_PER_LABEL);
-export const rowsPerLabel = (size, damaged = false, cols = 2) => rowsPerInch(damaged, cols) * pagesPerLabel(size);
+export const rowsPerLabel = (size, damaged = false, cols = 2) => (damaged && isTallTicket(size) ? SIDE_LIST_ROWS : rowsPerInch(damaged, cols) * pagesPerLabel(size));
 export function repageLists(labels, size) {
   const list = Array.isArray(labels) ? labels : [];
   if (pagesPerLabel(size) === 1) return list;

@@ -96,13 +96,13 @@ describe("bins", () => {
     expect(second.wolves).toBe("3");
   });
   it("lists entries with the roster's spelling", () => {
-    expect(binEntries(roster, buildBinMap(roster))).toEqual([{ label: "Hawks", bin: "1" }, { label: "Ravens", bin: "2" }, { label: "No team", bin: "3" }]);
+    expect(binEntries(roster, buildBinMap(roster)).map(({ label, bin }) => ({ label, bin }))).toEqual([{ label: "Hawks", bin: "1" }, { label: "Ravens", bin: "2" }, { label: "No team", bin: "3" }]);
   });
   it("by size: one box per size, youth before adult, XS before 3XL; the row says which field", () => {
     const r = [{ team: "Ravens", size: "A-L" }, { team: "Hawks", size: "Y-M" }, { team: "Ravens", size: "A-XS" }, { team: "Hawks", size: "a-l " }, { team: "Hawks", size: "A-3XL" }];
     const m = buildBinMap(r, {}, "size");
     expect(m.__by).toBe("size");
-    expect(binEntries(r, m)).toEqual([{ label: "Y-M", bin: "1" }, { label: "A-XS", bin: "2" }, { label: "A-L", bin: "3" }, { label: "A-3XL", bin: "4" }]);
+    expect(binEntries(r, m).map(({ label, bin }) => ({ label, bin }))).toEqual([{ label: "Y-M", bin: "1" }, { label: "A-XS", bin: "2" }, { label: "A-L", bin: "3" }, { label: "A-3XL", bin: "4" }]);
     expect(binFor(m, { team: "Hawks", size: "A-L" })).toBe("3");
     expect(binFor(m, { team: "Hawks" })).toBeNull();
     expect(binFor(buildBinMap(r), { team: "Hawks", size: "A-L" })).toBe("1");   // by team, the size is ignored
@@ -175,7 +175,7 @@ describe("closing a full box", () => {
     const r = closeBin(rows, map, [], "1", 1000);
     expect(r.newBin).toBe("3");                                   // one more than the highest box of the order
     expect(r.binMap).toEqual({ navy: "3", red: "2" });
-    expect(r.entry).toEqual({ bin: "1", key: "navy", label: "Navy", ids: [0, 1], closedAt: 1000 });   // passed and by hand; not the flag, not the unscanned
+    expect(r.entry).toEqual({ bin: "1", key: "navy", keys: ["navy"], label: "Navy", ids: [0, 1], closedAt: 1000 });   // passed and by hand; not the flag, not the unscanned
     expect(binOfRow(r.binMap, r.closed, rows[0])).toBe("1");      // already in the closed box
     expect(binOfRow(r.binMap, r.closed, rows[3])).toBe("3");      // still to scan: the new box
     expect(binContents(rows, r.binMap, r.closed, "1").map(x => x._id)).toEqual([0, 1]);
@@ -247,7 +247,7 @@ describe("an order started with two-number box names", () => {
   it("1.1 then 1.2 gives 1.3; the other team counts its own boxes; a plain number is not one of its boxes", () => {
     const a = closeBin(rows, map, [], "1.1", 1000);
     expect(a.newBin).toBe("1.2");
-    expect(a.entry).toEqual({ bin: "1.1", key: "navy", label: "Navy", ids: [0, 1], closedAt: 1000 });
+    expect(a.entry).toEqual({ bin: "1.1", key: "navy", keys: ["navy"], label: "Navy", ids: [0, 1], closedAt: 1000 });
     expect(binOfRow(a.binMap, a.closed, rows[3])).toBe("1.2");
     const b = closeBin(rows, a.binMap, a.closed, "1.2");
     expect(b.newBin).toBe("1.3");

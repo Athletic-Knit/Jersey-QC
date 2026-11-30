@@ -42,7 +42,7 @@ import { fileURLToPath } from "node:url";
 import { Buffer } from "node:buffer";
 import { printJob, labelSize as labelDots, cleanSpots, DEFAULT_LABEL_SIZE, DEFAULT_FLAG_LABEL_SIZE } from "./src/lib/labels.js";
 import { GARMENT_IDS } from "./src/lib/garments.js";
-import { PRIOR as BOX_PRIOR, FEATURES as BOX_FEATURES, BOXES, MORE, fitBoxModel } from "./src/lib/boxmodel.js";
+import { PRIOR as BOX_PRIOR, FEATURES as BOX_FEATURES, BOXES, MORE, fitBoxModel, boxAccuracy, fitWeightModel, withLearntWeights } from "./src/lib/boxmodel.js";
 
 // The rolls a station may choose for its labels (LABEL_ROLLS in src/config.js, which the hub does not import).
 export const LABEL_ROLLS = ["2x4", "2x3", "2x1", "1x0.5"];
@@ -236,7 +236,14 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
   const json = (res, code, body) => { res.statusCode = code; res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(body)); };
   // The body is read once and kept on the request (`__jqcBody`), so a request read here can
   // be handed to the newest hub whole (M20).
-  const readBody = req => (req.__jqcBody !== undefined ? Promise.resolve(req.__jqcBody) : readBodyRaw(req));
+  // The admin panel's own calls (admin-plugin.js hubCall) hand the body over as a Buffer of JSON: parsed here, or
+  // a body it sends (the learnt-weights switch, 30 Nov 2026) came through as a Buffer and `on` was never true.
+  const readBody = req => {
+    if (req.__jqcBody === undefined) return readBodyRaw(req);
+    const b = req.__jqcBody;
+    if (Buffer.isBuffer(b) || typeof b === "string") { try { const s = String(b); return Promise.resolve(s ? JSON.parse(s) : {}); } catch (e) { return Promise.reject(e); } }
+    return Promise.resolve(b);
+  };
   const readBodyRaw = req => new Promise((resolve, reject) => {
     const chunks = []; let size = 0;   // joined before decoding: an accented letter split across two chunks stays whole
     req.on("data", c => { const b = Buffer.isBuffer(c) ? c : Buffer.from(String(c)); chunks.push(b); size += b.length; if (size > 20e6) reject(new Error("body too large")); });
@@ -328,8 +335,12 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
   // station is kept (the newest 3000) and the model is fitted to the newest
   // 600, so all stations learn from the same floor.
   const BOX_IDS = [...BOXES.map(b => b.id), MORE];
-  let boxModel = null;
-  const boxFit = () => (boxModel ||= fitBoxModel((state.boxAnswers || []).slice(-600), BOX_PRIOR));
+  let boxModel = null, weightModel = null;
+  // The weight regression (the owner, 30 Nov 2026): every box weighed at Box done (`state.boxWeights`, the
+  // newest 3000), fitted to the newest 600. Its jersey weights go into the model the stations get only once
+  // the admin panel has switched them on (`state.weightsOn`): the owner reads the fit first.
+  const weightFit = () => (weightModel ||= fitWeightModel((state.boxWeights || []).slice(-600)));
+  const boxFit = () => (boxModel ||= (() => { const m = fitBoxModel((state.boxAnswers || []).slice(-600), BOX_PRIOR); return state.weightsOn ? withLearntWeights(m, weightFit()) : m; })());
   // Unfinished orders (the owner, 19 Nov 2026). An operator parks an order
   // that cannot be finished yet: jerseys out for repair, missing, or not
   // scanned. The whole order is kept HERE, on this PC's disk, one file an
@@ -781,7 +792,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
             const same = mine.find(x => x.bin === String(b.bin ?? ""));
             if (same?.takenBy) { taken.push({ bin: same.bin, order: same.takenBy.order, station: same.takenBy.station }); return null; }
             const bid = same?.id || now_().toString(36) + i.toString(36) + Math.random().toString(36).slice(2, 5);
-            pool[bid] = { run, id: bid, orders: [...new Set((b.orders || []).map(String).filter(Boolean))].slice(0, 20), by: String(b.by ?? "team"), key: String(b.key ?? ""), label: String(b.label ?? ""), bin: String(b.bin ?? ""),
+            pool[bid] = { run, id: bid, orders: [...new Set((b.orders || []).map(String).filter(Boolean))].slice(0, 20), by: String(b.by ?? "team"), key: String(b.key ?? ""), keys: (Array.isArray(b.keys) ? b.keys : []).slice(0, 50).map(String), size: ["small", "medium", "large"].includes(b.size) ? b.size : "", label: String(b.label ?? ""), bin: String(b.bin ?? ""),
               items: (Array.isArray(b.items) ? b.items : []).slice(0, 500).map(x => ({ order: String(x?.order ?? ""), number: String(x?.number ?? ""), name: String(x?.name ?? ""), size: String(x?.size ?? ""), team: String(x?.team ?? "") })),
               station: String(body.station ?? ""), from: String(body.order ?? ""), at: now_() };
             return bid;
@@ -804,16 +815,45 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         if (req.method === "DELETE" && id) { delete pool[id]; save(); return json(res, 200, { ok: true }); }
       }
       if (kind === "boxes" && !id) {
-        if (req.method === "GET") return json(res, 200, { model: boxFit(), answers: (state.boxAnswers || []).length });
+        // `accuracy`: how often the model's unseen guess was the box the floor used (boxAccuracy in
+        // boxmodel.js); the stations suggest a box only when it says `ready` (the owner, 30 Nov 2026).
+        if (req.method === "GET") return json(res, 200, { model: boxFit(), answers: (state.boxAnswers || []).length, accuracy: boxAccuracy(state.boxAnswers) });
         if (req.method === "POST") {
           const body = await readBody(req);
           const counts = Object.fromEntries(BOX_FEATURES.map(f => [f, Math.floor(Number(body.counts?.[f])) || 0]).filter(([, n]) => n > 0 && n < 1000));
           if (!BOX_IDS.includes(body.box) || !Object.keys(counts).length) return json(res, 400, { error: "counts and box required" });
-          (state.boxAnswers ||= []).push({ counts, box: body.box, suggested: String(body.suggested ?? ""), station: String(body.station ?? ""), order: String(body.order ?? "").slice(0, 40), bin: String(body.bin ?? "").slice(0, 20), at: now_() });
+          (state.boxAnswers ||= []).push({ counts, box: body.box, suggested: String(body.suggested ?? ""), station: String(body.station ?? ""), order: String(body.order ?? "").slice(0, 40), bin: String(body.bin ?? "").slice(0, 20), at: now_(), ...(typeof body.shown === "boolean" ? { shown: body.shown } : {}) });
           if (state.boxAnswers.length > 3000) state.boxAnswers = state.boxAnswers.slice(-3000);
           boxModel = null; save();
-          console.log(`[hub] ${new Date().toLocaleTimeString()} ${body.station ? body.station + ": " : ""}bin ${body.bin ?? "?"} of order ${body.order || "—"} went in: ${body.box}${body.suggested && body.suggested !== body.box ? ` (suggested ${body.suggested})` : ""}`);
-          return json(res, 200, { model: boxFit(), answers: state.boxAnswers.length });
+          console.log(`[hub] ${new Date().toLocaleTimeString()} ${body.station ? body.station + ": " : ""}bin ${body.bin ?? "?"} of order ${body.order || "—"} went in: ${body.box}${body.suggested && body.suggested !== body.box ? ` (${body.shown === false ? "model guessed" : "suggested"} ${body.suggested})` : ""}`);
+          return json(res, 200, { model: boxFit(), answers: state.boxAnswers.length, accuracy: boxAccuracy(state.boxAnswers) });
+        }
+      }
+      // The weight of a closed box (Box done → Close it → the keypad), and the regression fitted to them.
+      //   GET  /boxweights          { n, fit, on } (and every weighed box with ?all=1, for the admin panel's Excel)
+      //   POST /boxweights          { counts, size, weight, station, order, bin } from a station
+      //   POST /boxweights/use      { on } from the admin panel only (its own calls come from "admin")
+      if (kind === "boxweights") {
+        if (req.method === "GET" && !id) {
+          const all = new URL(req.url, "http://hub").searchParams.get("all") === "1";
+          return json(res, 200, { n: (state.boxWeights || []).length, fit: weightFit(), on: !!state.weightsOn, ...(all ? { rows: state.boxWeights || [] } : {}) });
+        }
+        if (req.method === "POST" && !id) {
+          const body = await readBody(req);
+          const counts = Object.fromEntries(BOX_FEATURES.map(f => [f, Math.floor(Number(body.counts?.[f])) || 0]).filter(([, n]) => n > 0 && n < 1000));
+          const weight = Math.round(Number(body.weight) * 10) / 10;
+          if (!BOXES.some(b => b.id === body.size) || !Object.keys(counts).length || !(weight > 0 && weight < 200)) return json(res, 400, { error: "counts, a box size and a weight between 0 and 200 lb required" });
+          (state.boxWeights ||= []).push({ counts, size: body.size, weight, station: String(body.station ?? "").slice(0, 40), order: String(body.order ?? "").slice(0, 40), bin: String(body.bin ?? "").slice(0, 20), at: now_() });
+          if (state.boxWeights.length > 3000) state.boxWeights = state.boxWeights.slice(-3000);
+          weightModel = null; if (state.weightsOn) boxModel = null; save();
+          console.log(`[hub] ${new Date().toLocaleTimeString()} ${body.station ? body.station + ": " : ""}box ${body.bin ?? "?"} of order ${body.order || "—"} weighed ${weight} lb (${body.size})`);
+          return json(res, 200, { ok: true, n: state.boxWeights.length });
+        }
+        if (req.method === "POST" && id === "use") {
+          if (req.socket?.remoteAddress !== "admin") return json(res, 403, { error: "Only the admin panel switches the learnt weights on or off." });
+          const body = await readBody(req);
+          state.weightsOn = body.on === true; boxModel = null; save();
+          return json(res, 200, { on: state.weightsOn, fit: weightFit() });
         }
       }
       if (kind === "print" && !id) {
@@ -884,8 +924,8 @@ Connection: close
   // station). Written at once.
   const clearTestData = () => {
     if (blocked) throw new Error(`the hub is blocked: ${blocked}`);
-    state = { stations: {}, rosters: {}, boxAnswers: state.boxAnswers || [] };
-    boxModel = null;
+    state = { stations: {}, rosters: {}, boxAnswers: state.boxAnswers || [], boxWeights: state.boxWeights || [], ...(state.weightsOn ? { weightsOn: true } : {}) };   // the weighed boxes teach too
+    boxModel = null; weightModel = null;
     let files = 0;
     try { for (const f of fs.readdirSync(orderDir)) if (f.endsWith(".json")) { fs.unlinkSync(path.join(orderDir, f)); files++; } } catch { /* no orders folder */ }
     writeNow();

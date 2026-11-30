@@ -156,20 +156,24 @@ describe("the order summary", () => {
     expect(s.missing.notScanned.map(r => r.number)).toEqual(["7"]);
     expect(s.counts).toEqual({ total: 8, passed: 5, failed: 1, extra: 0, missing: 2, marked: 1, notScanned: 1 });
   });
-  it("its labels: UNSCANNED, MISSING and FAILED pages then the count label; the PASSED list only on request", () => {
+  // One MISSING list replaces the FAILED, UNSCANNED and MISSING lists (the owner, 30 Nov 2026).
+  it("its labels: the MISSING list then the count label; the PASSED list only on request", () => {
     const jobs = summaryJobs(pack2, { station: "Station 1", date: "2026-11-24" });
-    expect(jobs.map(l => l.summary ? "count" : l.head)).toEqual(["UNSCANNED", "MISSING", "FAILED", "count"]);   // unscanned and marked missing are two lists (the owner, 25 Nov 2026)
-    expect(jobs[0].items.map(i => i.text)).toEqual(["#7 P6 Red A-L"]);
-    expect(jobs[1].items.map(i => i.text)).toEqual(["#8 P7 Red A-L"]);
-    expect(jobs[2].items.map(i => i.text)).toEqual(["#6 P5 Red A-L: Loose thread"]);
-    expect(jobs[3]).toMatchObject({ summary: true, orderNumber: "264247", station: "Station 1", date: "2026-11-24", counts: { total: 8, passed: 5, failed: 1, notScanned: 1, marked: 1 } });
+    expect(jobs.map(l => l.summary ? "count" : l.head)).toEqual(["MISSING", "count"]);
+    expect(jobs[0].items.map(i => i.text)).toEqual(["#6 P5 Red A-L: flagged — Loose thread", "#7 P6 Red A-L: not scanned", "#8 P7 Red A-L: marked missing"]);
+    expect(jobs[1]).toMatchObject({ summary: true, orderNumber: "264247", station: "Station 1", date: "2026-11-24", counts: { total: 8, passed: 5, failed: 1, notScanned: 1, marked: 1 } });
     const withPassed = summaryJobs(pack2, { withPassed: true });
-    expect(withPassed.map(l => l.summary ? "count" : l.head)).toEqual(["PASSED", "UNSCANNED", "MISSING", "FAILED", "count"]);
+    expect(withPassed.map(l => l.summary ? "count" : l.head)).toEqual(["PASSED", "MISSING", "count"]);
     expect(withPassed[0].items[0].text).toBe("#1 P0 Navy A-L  Box 1");
-    const z = binListZPL(jobs[3]);
+    const z = binListZPL(jobs[1]);
     expect(z).toContain("^FDOrder 264247^FS");
-    expect(z).toContain("^FD5 passed   1 failed   1 unscanned   1 missing^FS");
-    expect(binListZPL({ summary: true, counts: { passed: 5, failed: 1, missing: 2 } })).toContain("^FD5 passed   1 failed   2 missing^FS");   // a label from a page loaded before: its old word
+    // "Missing", not "failed" (the owner, 30 Nov 2026): the garments in no box, in the MISSING list's words.
+    expect(z).toContain("^FDSUMMARY   8 garments   3 missing^FS");
+    expect(z).toContain("^FD5 passed   1 flagged   1 marked missing   1 not scanned^FS");
+    expect(z).not.toMatch(/failed|unscanned/);
+    const old = binListZPL({ summary: true, counts: { passed: 5, failed: 1, missing: 2 } });   // a label from a page loaded before 25 Nov 2026
+    expect(old).toContain("^FD5 passed   1 flagged   2 marked or not scanned^FS");
+    expect(old).toContain("3 missing^FS");
     expect(z).toContain("^FDStation 1   2026-11-24^FS");
   });
 });
@@ -178,7 +182,7 @@ describe("what is NOT in a box", () => {
   const roster2 = [...roster, row(7, { team: "Red", scanned: "missing" })];
   const pack2 = { ...pack, roster: roster2 };
   it("the garments of the box's team that are in no box, with why", () => {
-    expect(notInBox(pack2, "2").map(x => [x.row.number, x.why])).toEqual([["6", "flagged — Loose thread"], ["7", "unscanned"], ["8", "marked missing"]]);
+    expect(notInBox(pack2, "2").map(x => [x.row.number, x.why])).toEqual([["6", "flagged — Loose thread"], ["7", "not scanned"], ["8", "marked missing"]]);   // "not scanned", as the MISSING list says it (30 Nov 2026)
     expect(notInBox(pack2, "3")).toEqual([]);                         // Navy is complete
     expect(notInBox(pack2, "1")).toEqual([]);                         // a closed box of a complete team
     expect(notInBox({ ...pack2, binMap: null }, "2")).toEqual([]);
@@ -259,10 +263,12 @@ describe("review of 24 Nov 2026: the last box and the failed list", () => {
     expect(s.failed.map(f => [f.number, f.reason])).toEqual([["2", "flagged"]]);
     expect(s.extra.map(f => f.number)).toEqual(["99"]);
     expect(s.counts).toMatchObject({ total: 2, passed: 1, failed: 1, extra: 1, missing: 0 });
-    const jobs = summaryJobs(p);
-    expect(jobs[0].items.map(i => i.text)).toEqual(["#2 P1 Navy A-L: flagged", "#99 STRAY A-M: Not on the roster — #99 A-M"]);
-    expect(binListZPL(jobs[1])).toContain("^FDSUMMARY   2 garments   +1 extra^FS");   // the extra on the SUMMARY line, so the tally keeps its size
-    expect(binListZPL(jobs[1])).toContain("^FD1 passed   1 failed   0 unscanned^FS");
+    const jobs = summaryJobs(p);   // the extras have their own list now, apart from the MISSING list (30 Nov 2026)
+    expect(jobs.map(l => l.summary ? "count" : l.head)).toEqual(["EXTRAS & DUPLICATES", "MISSING", "count"]);
+    expect(jobs[0].items.map(i => i.text)).toEqual(["#99 STRAY A-M: Not on the roster"]);
+    expect(jobs[1].items.map(i => i.text)).toEqual(["#2 P1 Navy A-L: flagged"]);
+    expect(binListZPL(jobs[2])).toContain("^FDSUMMARY   2 garments   1 missing   +1 extra^FS");   // the extra on the SUMMARY line, so the tally keeps its size
+    expect(binListZPL(jobs[2])).toContain("^FD1 passed   1 flagged   0 not scanned^FS");
   });
 });
 
@@ -276,37 +282,21 @@ describe("second review, 24 Nov 2026", () => {
     expect(s.counts).toMatchObject({ passed: 2, failed: 0, extra: 1 });
     expect(orderSummary({ ...p, flags: [{ ...p.flags[0], resolution: "ok" }] }).extra).toEqual([]);   // resolved by the supervisor: out
   });
-  it("a long NOT IN BOX title is cut with … rather than shrunk below two thirds of the header", () => {
+  // The header is ONE size on every list (the owner, 30 Nov 2026): a long title is cut with "…" at that size, never shrunk.
+  it("a long NOT IN BOX title is cut with … at the header's one size, never shrunk", () => {
     const p = { ...pack, roster: roster.map((x, i) => i === 6 ? { ...x, scanned: "missing" } : x), binMap: { ...pack.binMap } };
-    const z = binListZPL(notInBoxJobs(p, "2", "Thunder Bay Lakehead Lightning U13 AA")[0]);
-    const headLine = z.split("\n").find(l => l.includes("NOT IN BOX"));
-    expect(parseInt(headLine.match(/\^A0N,(\d+)/)[1], 10)).toBeGreaterThanOrEqual(14);   // about two thirds of the 22-dot header
-    expect(headLine).toMatch(/…\^FS$/);
-    const short = binListZPL(notInBoxJobs(p, "2", "Red")[0]).split("\n").find(l => l.includes("NOT IN BOX"));
-    expect(short).toContain("^FDNOT IN BOX 2 Red^FS");
-    // A title that fits at that height once the letters are squeezed is not cut (the third check, 24 Nov 2026).
-    const nine = binListZPL(notInBoxJobs(p, "2", "Lightning")[0]).split("\n").find(l => l.includes("NOT IN BOX"));
-    expect(nine).toContain("^FDNOT IN BOX 2 Lightning^FS");
-    expect(parseInt(nine.match(/\^A0N,(\d+)/)[1], 10)).toBeGreaterThanOrEqual(14);
-    // Whatever the title's length, a cut one prints at the floor or above (the fourth check, 24 Nov 2026: the
-    // test skipped the printer's flooring of the width setting and most cut titles came out at 12 dots).
-    // Checked on a two-number box name (an order started before), where every one of these titles is cut…
+    const head = z => z.split("\n").find(l => l.includes("NOT IN BOX"));
+    const sizeOf = l => l.match(/\^A0N,(\d+,\d+)/)[1];
+    const short = head(binListZPL(notInBoxJobs(p, "2", "Red")[0]));
+    expect(short).toContain("^FR^FDNOT IN BOX 2 Red^FS");
+    expect(sizeOf(short)).toBe("22,16");
     const old = { ...oldPack, roster: p.roster };
     for (const team of ["Wolverine Ladies Wolverine Ladies", "Mississauga North Stars Peewee AA", "Thunder Bay Lakehead Lightning U13 AA Girls", "ABCDEFGHIJKLMNOPQRSTUVWXYZ ABCDEFGHIJ"]) {
-      const hl = binListZPL(notInBoxJobs(old, "2.1", team)[0]).split("\n").find(l => l.includes("NOT IN BOX"));
-      expect(parseInt(hl.match(/\^A0N,(\d+)/)[1], 10), team).toBeGreaterThanOrEqual(14);
-      expect(hl, team).toMatch(/…\^FS$/);
+      for (const hl of [head(binListZPL(notInBoxJobs(old, "2.1", team)[0])), head(binListZPL(notInBoxJobs(p, "2", team)[0]))]) {
+        expect(sizeOf(hl), team).toBe("22,16");
+        expect(hl, team).toMatch(/…\^FS$/);
+      }
     }
-    // …and on a whole-number box (the co-op, 27 Nov 2026): "2" is two letters shorter than "2.1", so the
-    // shortest of them now fits whole; the others are still cut, none below the floor.
-    for (const team of ["Mississauga North Stars Peewee AA", "Thunder Bay Lakehead Lightning U13 AA Girls", "ABCDEFGHIJKLMNOPQRSTUVWXYZ ABCDEFGHIJ"]) {
-      const hl = binListZPL(notInBoxJobs(p, "2", team)[0]).split("\n").find(l => l.includes("NOT IN BOX"));
-      expect(parseInt(hl.match(/\^A0N,(\d+)/)[1], 10), team).toBeGreaterThanOrEqual(14);
-      expect(hl, team).toMatch(/…\^FS$/);
-    }
-    const fits = binListZPL(notInBoxJobs(p, "2", "Wolverine Ladies Wolverine Ladies")[0]).split("\n").find(l => l.includes("NOT IN BOX"));
-    expect(fits).toContain("^FDNOT IN BOX 2 Wolverine Ladies Wolverine Ladies^FS");
-    expect(parseInt(fits.match(/\^A0N,(\d+)/)[1], 10)).toBeGreaterThanOrEqual(14);
   });
 });
 

@@ -129,6 +129,7 @@ export const hub = {
   dropOpenBox:   id             => call(`/api/hub/openboxes/${id}`, { method: "DELETE" }),
   boxModel:      ()             => call("/api/hub/boxes"),                                                                // { model, answers } — the box model fitted to the floor's answers
   boxAnswer:     answer         => call("/api/hub/boxes", { method: "POST", body: JSON.stringify(answer) }),              // { counts, box, station, order, bin, suggested } → { model, answers }
+  boxWeight:     box            => call("/api/hub/boxweights", { method: "POST", body: JSON.stringify(box) }),            // { counts, size, weight, station, order, bin }: a closed box off the scale (the weight regression)
   removeRoster:  id             => call(`/api/hub/rosters/${id}`, { method: "DELETE" }),
   orders:        q              => call(`/api/hub/orders?q=${encodeURIComponent(q)}`),                                    // { orders } — an order by its number, any day the ledger has: rows, boxes, flags
   ledgerRange:   (from, to)     => call(`/api/hub/ledger?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),      // { days: [{ date, events, orders }] } — slim, for comparing days

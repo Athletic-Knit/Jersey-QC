@@ -173,22 +173,29 @@ describe("box label on a tall roll: turned a quarter turn, filling the label (th
       expect(f[0].fh).toBeGreaterThan(f[1].fh);
     }
   });
-  it("a count label alone (no rows) keeps its band at the top", () => {
-    const size = labelSize("2x4");
-    const count = binListLabels([{ number: "7", name: "SMITH", size: "A-L", team: "Navy" }], { bin: "5.1", label: "Navy", orderNumber: "264247" }).at(-1);
-    for (const b of boxes(binListZPL(count, size))) { expect(b.x).toBeGreaterThanOrEqual(mm2(size)); expect(b.y + b.h).toBeLessThanOrEqual(Math.round(size.w * 1.25 / 2)); }
+  it("a count label alone (no rows) prints sideways on the whole label: the team, the pieces, the sizes, the order and the box (30 Nov 2026)", () => {
+    for (const spec of ["2x3", "2x4"]) {
+      const size = labelSize(spec);
+      const count = binListLabels([{ number: "7", name: "SMITH", size: "A-L", team: "Navy" }], { bin: "5", label: "Navy", orderNumber: "264247" }).at(-1);
+      const z = binListZPL(count, size), fields = z.split("\n").filter(l => l.includes("^FD"));
+      expect(fields.every(l => /\^A0R,/.test(l))).toBe(true);
+      for (const t of ["Navy", "1 pc", "A-L 1", "Order 264247", "Box 5"]) expect(z).toContain(`^FD${t}^FS`);
+      expect(z).toContain(`^PW${size.w}`); expect(z).toContain(`^LL${size.h}`);
+    }
   });
 });
 
 describe("lists on a tall roll", () => {
   const rows = n => Array.from({ length: n }, (_, i) => ({ number: String(i + 1), name: `P${i + 1}`, size: "A-L", team: "Navy" }));
-  it("pages a label: whole inches; rows a label: 56 on 2 x 4, 28 lines for the DAMAGED and boxes lists", () => {
+  it("pages a label: whole inches; rows a label: 56 on 2 x 4; 10 lines of a DAMAGED or other list, which prints sideways", () => {
     expect(pagesPerLabel(labelSize("2x4"))).toBe(4);
     expect(pagesPerLabel(labelSize("2x3"))).toBe(3);
     expect(pagesPerLabel(labelSize("2x1"))).toBe(1);
     expect(pagesPerLabel(labelSize("1x0.5"))).toBe(1);
     expect(rowsPerLabel(labelSize("2x4"))).toBe(56);
-    expect(rowsPerLabel(labelSize("2x4"), true)).toBe(28);
+    expect(rowsPerLabel(labelSize("2x4"), true)).toBe(10);
+    expect(rowsPerLabel(labelSize("2x3"), true)).toBe(10);
+    expect(rowsPerLabel(labelSize("2x1"), true)).toBe(7);
   });
   it("a 70-jersey box list on 2 x 4: the count label with the first 42 under it, then 28; printed last page first, in number order", () => {
     const size = labelSize("2x4");
@@ -225,15 +232,15 @@ describe("lists on a tall roll", () => {
     const a = binListLabels(rows(30), { bin: "1.1", label: "Navy", orderNumber: "1" });
     const b = binListLabels(rows(3), { bin: "2.1", label: "Red", orderNumber: "1" });
     const d = damagedListLabels(rows(30).map(r => ({ ...r, reason: "Holes" })), { orderNumber: "1" });
-    // A seven-line list of its own (the order summary's FAILED list; the DONE BOXES list this
-    // used went with the Packing screen, feature/result-screens, 25 Nov 2026).
-    const x = listLabels(rows(9).map(r => `#${r.number} Holes`), { title: "FAILED" });
+    // A seven-line list of its own (the order's MISSING list, in place of the summary's FAILED list since
+    // 30 Nov 2026; the DONE BOXES list this used went with the Packing screen, 25 Nov 2026).
+    const x = listLabels(rows(9).map(r => `#${r.number}: flagged — Holes`), { title: "MISSING" });
     const out = repageLists([...a, ...b, ...d, ...x], size);
     expect(out.map(l => [l.bin, l.page, l.pages, l.items.length, !!l.title])).toEqual([
       ["1.1", 1, 1, 30, true],
       ["2.1", 1, 1, 3, true],
-      ["DAMAGED", 2, 2, 2, false], ["DAMAGED", 1, 2, 28, false],
-      ["FAILED", 1, 1, 9, false],
+      ["DAMAGED", 3, 3, 10, false], ["DAMAGED", 2, 3, 10, false], ["DAMAGED", 1, 3, 10, false],
+      ["MISSING", 1, 1, 9, false],
     ]);
   });
   it("labelsZPL: 30 jerseys are ONE label, the count label on top and the rows right under it, as tall as on the 2 x 1 in roll", () => {
@@ -251,9 +258,11 @@ describe("lists on a tall roll", () => {
     expect(items[1].y - items[0].y).toBe(one[1].y - one[0].y);
     expect(items[0].line.match(/\^A0N,\d+/)[0]).toBe(one[0].line.match(/\^A0N,\d+/)[0]);
     expect(items[21].x).toBeGreaterThan(items[20].x);   // 21 rows down the left (3 inches), then the right column
-    const d = labelsZPL(damagedListLabels(rows(28).map(r => ({ ...r, reason: "Holes" }))), size, "binlist");
+    // A DAMAGED list prints sideways, ten lines a label (30 Nov 2026): 10 lines are one label, 11 are two.
+    const d = labelsZPL(damagedListLabels(rows(10).map(r => ({ ...r, reason: "Holes" }))), size, "binlist");
     expect(d.split("^XZ").filter(s => s.includes("^XA"))).toHaveLength(1);
-    for (const b of boxes(d)) expect(b.y + b.h).toBeLessThanOrEqual(size.h);
+    expect(d.split("\n").filter(l => l.includes("^FD")).every(l => /\^A0R,/.test(l))).toBe(true);
+    expect(labelsZPL(damagedListLabels(rows(11).map(r => ({ ...r, reason: "Holes" }))), size, "binlist").split("^XZ").filter(s => s.includes("^XA"))).toHaveLength(2);
   });
 });
 

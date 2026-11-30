@@ -23,13 +23,16 @@ export function listUnchanged(printedIds, currentIds) {
 //   toScan      jerseys still to scan (every row with no status)
 //   openBoxes   [{ count, printed }]: the open boxes, how many jerseys each holds, and
 //               whether its list is printed and unchanged
-// → { step: "scan" | "print" | "finish", text }
+//   unboxed     jerseys passed with no box yet ("on the table": Start packing, the owner, 30 Nov 2026)
+// → { step: "scan" | "pack" | "print" | "finish", text }
 //   scan    jerseys are still to scan;
-//   print   every jersey is accounted for and an open box with jerseys has no list yet
+//   pack    every jersey is accounted for, and some that passed are in no box: start a box for them;
+//   print   every jersey is in a box and an open box with jerseys has no list yet
 //           (a box with none never asks for a list; a changed list counts as not printed);
 //   finish  every list is out (or nothing needs one): finish the order.
-export function nowStep({ toScan = 0, openBoxes = [] } = {}) {
+export function nowStep({ toScan = 0, unboxed = 0, openBoxes = [] } = {}) {
   if (toScan > 0) return { step: "scan", text: `Now: keep scanning · ${toScan} to go` };
+  if (unboxed > 0) return { step: "pack", text: `Now: put the ${unboxed} ${unboxed === 1 ? "garment" : "garments"} on the table in a box` };
   if (openBoxes.some(b => b.count > 0 && !b.printed)) return { step: "print", text: "Now: print the box lists and seal the boxes" };
   return { step: "finish", text: "Now: finish the order" };
 }

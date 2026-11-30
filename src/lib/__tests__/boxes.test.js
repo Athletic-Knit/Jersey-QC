@@ -37,7 +37,7 @@ describe("every order has a box", () => {
     const map = buildBinMap(roster, {}, "team");
     expect(binCount(map)).toBe(1);
     expect(binFor(map, roster[0])).toBe("1");
-    expect(binEntries(roster, map)).toEqual([{ label: "Navy", bin: "1" }]);
+    expect(binEntries(roster, map).map(({ label, bin }) => ({ label, bin }))).toEqual([{ label: "Navy", bin: "1" }]);
   });
   it("a one-piece order has a box too, and goes in a bag", () => {
     const roster = [row(0, { scanned: "pass" })];
@@ -51,7 +51,7 @@ describe("every order has a box", () => {
     expect(none).toEqual({ "*": "1", __by: "all" });
     expect(binFieldOf(none)).toBe("all");
     expect(binFor(none, roster[0])).toBe("1"); expect(binFor(none, roster[1])).toBe("1");
-    expect(binEntries(roster, none)).toEqual([{ label: ALL_LABEL, bin: "1" }]);
+    expect(binEntries(roster, none).map(({ label, bin }) => ({ label, bin }))).toEqual([{ label: ALL_LABEL, bin: "1" }]);
     const bare = [{ _id: 0, name: "A", number: "1" }, { _id: 1, name: "B", number: "2" }];
     expect(binFieldOf(buildBinMap(bare, {}, "team"))).toBe("all");
     expect(binFor(buildBinMap(bare, {}, "size"), bare[1])).toBe("1");
