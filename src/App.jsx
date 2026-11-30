@@ -2899,7 +2899,7 @@ function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, o
   useEffect(() => { if (autoPrint && labels.length && !fired.current) { fired.current = true; send(); } }, [autoPrint, labels.length, send]);   // the state already says "printing"
   const printLine = {
     idle:     "",
-    printing: "🖨 Printing the team labels…",
+    printing: "🖨 Printing the labels…",
     done:     `🖨 Printed ${print.count} ${print.count === 1 ? "label" : "labels"} on ${print.printer}`,
     none:     "No label printer on the server — write the team names by hand",
     error:    `Could not print the labels: ${print.message}`,
@@ -2916,7 +2916,7 @@ function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, o
           {by === "all"
             ? <>This order is <strong style={{ color: "var(--k-ink-1)" }}>not sorted</strong>. </>
             : <>This order is sorted <strong style={{ color: "var(--k-ink-1)" }}>by {by}</strong>. </>}
-          {autoPrint ? "The labels are printing: one a team or size, to mark where its jerseys go on the table." : "Print one label a team or size, to mark where its jerseys go on the table."} When you are ready to pack, open 📦 Packing and Start packing: say the box size and which teams go in it.
+          {autoPrint ? `The labels are printing: one a ${by === "size" ? "size" : "team"}, to mark where its jerseys go on the table.` : `Print one label a ${by === "size" ? "size" : "team"}, to mark where its jerseys go on the table.`} When you are ready to pack, open 📦 Packing and Start packing: say the box size and which {by === "size" ? "sizes" : "teams"} go in it.
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 22, flex: "1 1 auto", minHeight: 120, overflowY: "auto" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 18, padding: "12px 22px", borderRadius: 12, background: "var(--k-tint-red)", border: "1px solid var(--k-red)", order: 99 }}>
@@ -2939,9 +2939,9 @@ function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, o
             {onBack ? <>← Back to Packing <Kbd>Esc</Kbd></> : "Spots ready — start scanning"}
           </button>
           {labels.length > 0 && (
-            <button onClick={doPrint} disabled={print.status === "printing"} title="Print one label a team or size on the server's label printer"
+            <button onClick={doPrint} disabled={print.status === "printing"} title={`Print one label a ${by === "size" ? "size" : "team"} on the server's label printer`}
               style={{ padding: "16px 28px", borderRadius: 10, border: "1px solid var(--k-ink-5)", background: "var(--k-field)", color: "var(--k-ink-1)", fontWeight: 700, fontSize: 19, cursor: print.status === "printing" ? "wait" : "pointer", opacity: print.status === "printing" ? 0.6 : 1 }}>
-              🖨 {autoPrint || print.status === "done" ? "Print them again" : "Print team labels"}
+              🖨 {autoPrint || print.status === "done" ? "Print them again" : by === "size" ? "Print size labels" : "Print team labels"}
             </button>
           )}
         </div>
@@ -3190,8 +3190,8 @@ function PackDialog({ title, onBack, children, wide = false }) {
   );
 }
 // The teams or sizes with no open box, to choose from (Start packing; Keep it open → what goes in next).
-function TeamPicks({ groups, picked, onToggle }) {
-  if (!groups.length) return <div style={{ fontSize: 18, color: "var(--k-ink-3)" }}>Every team already has an open box.</div>;
+function TeamPicks({ groups, picked, onToggle, noun = "team" }) {
+  if (!groups.length) return <div style={{ fontSize: 18, color: "var(--k-ink-3)" }}>Every {noun} already has an open box.</div>;
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
       {groups.map(g => {
@@ -3221,7 +3221,7 @@ function SizePicks({ size, onPick }) {
   );
 }
 // Start packing: the box the operator took, and what goes in it. Nothing is marked to start with.
-function StartBoxModal({ groups, onStart, onBack }) {
+function StartBoxModal({ groups, onStart, onBack, noun = "team" }) {
   const [size, setSize] = useState("");
   const [picked, setPicked] = useState([]);
   const names = groups.filter(g => picked.includes(g.key)).map(g => g.label).join(" + ");
@@ -3229,8 +3229,8 @@ function StartBoxModal({ groups, onStart, onBack }) {
     <PackDialog title="Start a box" onBack={onBack} wide>
       <div style={{ fontSize: 21, fontWeight: 800, color: "var(--k-amber-ink-2)" }}>What size box did you take?</div>
       <SizePicks size={size} onPick={setSize} />
-      <div style={{ fontSize: 21, fontWeight: 800, color: "var(--k-amber-ink-2)" }}>Which teams go in it?</div>
-      <TeamPicks groups={groups} picked={picked} onToggle={k => setPicked(p => toggleIn(p, k))} />
+      <div style={{ fontSize: 21, fontWeight: 800, color: "var(--k-amber-ink-2)" }}>Which {noun}s go in it?</div>
+      <TeamPicks noun={noun} groups={groups} picked={picked} onToggle={k => setPicked(p => toggleIn(p, k))} />
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
         <button onClick={() => onStart(size, picked)} disabled={!size || !picked.length}
           style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: "var(--k-green)", color: "var(--k-page)", opacity: !size || !picked.length ? 0.45 : 1, cursor: !size || !picked.length ? "not-allowed" : "pointer" }}>
@@ -3238,7 +3238,7 @@ function StartBoxModal({ groups, onStart, onBack }) {
         </button>
         <button onClick={onBack} style={{ ...btnGhost, fontSize: 17, padding: "12px 18px" }}>Cancel <Kbd light>Esc</Kbd></button>
       </div>
-      <div style={{ fontSize: 15, color: "var(--k-ink-3)" }}>Its label prints, for inside the box. The jerseys of those teams on the table go in it, and the ones still to scan go in it as they pass.</div>
+      <div style={{ fontSize: 15, color: "var(--k-ink-3)" }}>Its label prints, for inside the box. The jerseys of those {noun}s on the table go in it, and the ones still to scan go in it as they pass.</div>
     </PackDialog>
   );
 }
@@ -3267,7 +3267,7 @@ function WeightPad({ value, onChange }) {
   );
 }
 // Box done: keep it open (what goes in next) or close it (the size if it has none, then the weight).
-function BoxDoneModal({ box, groups, onKeep, onClose, onBack }) {
+function BoxDoneModal({ box, groups, onKeep, onClose, onBack, noun = "team" }) {
   const [step, setStep] = useState("choose");   // choose | next | size | weight
   const [picked, setPicked] = useState([]);
   const [size, setSize] = useState(box.size || "");
@@ -3277,7 +3277,7 @@ function BoxDoneModal({ box, groups, onKeep, onClose, onBack }) {
   const head = `Box ${box.bin} · ${box.label} · ${box.count} in it`;
   if (step === "next") return (
     <PackDialog title={`What goes in Box ${box.bin} next?`} onBack={back} wide>
-      <TeamPicks groups={groups} picked={picked} onToggle={k => setPicked(p => toggleIn(p, k))} />
+      <TeamPicks noun={noun} groups={groups} picked={picked} onToggle={k => setPicked(p => toggleIn(p, k))} />
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
         <button onClick={() => onKeep(picked)} disabled={!picked.length} style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: "var(--k-green)", color: "var(--k-page)", opacity: picked.length ? 1 : 0.45, cursor: picked.length ? "pointer" : "not-allowed" }}>Add to Box {box.bin}</button>
         <button onClick={back} style={{ ...btnGhost, fontSize: 17, padding: "12px 18px" }}>Back <Kbd light>Esc</Kbd></button>
@@ -3309,9 +3309,9 @@ function BoxDoneModal({ box, groups, onKeep, onClose, onBack }) {
   return (
     <PackDialog title={head} onBack={back}>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-        <button onClick={() => setStep("next")} disabled={!groups.length} title={groups.length ? "" : "Every team already has a box"}
+        <button onClick={() => setStep("next")} disabled={!groups.length} title={groups.length ? "" : `Every ${noun} already has a box`}
           style={{ ...btnGhost, flex: 1, minWidth: 220, textAlign: "left", display: "grid", gap: 2, fontSize: 22, padding: "18px 22px", opacity: groups.length ? 1 : 0.45 }}>
-          Keep it open<span style={{ fontSize: 15, fontWeight: 400 }}>Add another team to this box</span>
+          Keep it open<span style={{ fontSize: 15, fontWeight: 400 }}>Add another {noun} to this box</span>
         </button>
         <button onClick={close} style={{ ...btnPri, flex: 1, minWidth: 220, textAlign: "left", display: "grid", gap: 2, fontSize: 22, padding: "18px 22px", background: "var(--k-blue)", color: "var(--k-page)" }}>
           Close it<span style={{ fontSize: 15, fontWeight: 400 }}>Weigh it and print its labels</span>
@@ -3344,6 +3344,8 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
     return () => window.removeEventListener("keydown", h, true);
   }, [onClose]);
   const onUnfold = bin => setUnfolded(u => (u === bin ? null : bin));
+  // "size" on an order sorted by size, "team" by team (the run of order 266145: every dialog said teams).
+  const noun = by === "size" ? "size" : by === "all" ? "part" : "team", nouns = `${noun}s`;
   // The teams or sizes with no open box: on the table (passed, no box yet) or still to scan; Start packing offers them.
   const waiting = groups.filter(g => g.bin === null && (g.onTable > 0 || g.total > 0));
   const unboxed = waiting.reduce((t, g) => t + g.onTable, 0);
@@ -3366,7 +3368,7 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
           </div>
           <div style={{ fontSize: 22, fontWeight: 700, color: "var(--k-ink-2)", whiteSpace: "nowrap" }}>Order {orderNumber || "—"}</div>
           <div style={{ flex: 1 }} />
-          {tab === "packing" && onLabels && <button onClick={onLabels} title="The team labels of this order, to print again" style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", whiteSpace: "nowrap" }}>🖨 Team labels</button>}
+          {tab === "packing" && onLabels && <button onClick={onLabels} title={`The ${by === "size" ? "size" : "team"} labels of this order, to print again`} style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", whiteSpace: "nowrap" }}>🖨 {by === "size" ? "Size labels" : "Team labels"}</button>}
           {tab === "summary" && onExport && <button onClick={onExport} style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", whiteSpace: "nowrap" }}>⬇ Excel</button>}
           {tab === "summary" && <button onClick={() => onPrintSummary(false)} disabled={printing} title="The count label, the FAILED list and the MISSING list" style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", whiteSpace: "nowrap", opacity: printing ? 0.5 : 1 }}>🖨 Print summary · {summaryLabels} {summaryLabels === 1 ? "label" : "labels"}</button>}
           <button onClick={onClose} style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", whiteSpace: "nowrap" }}>Close <Kbd light>Esc</Kbd></button>
@@ -3398,9 +3400,11 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
         )}
         {!finished && onStart && (
           <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", margin: "16px 0 6px" }}>
-            <button onClick={() => setStarting(true)} disabled={!waiting.length} title={waiting.length ? "Take a box: say its size and which teams go in it" : "Every team has a box"}
-              style={{ ...btnPri, fontSize: 20, padding: "12px 24px", background: "var(--k-green)", color: "var(--k-page)", opacity: waiting.length ? 1 : 0.45, cursor: waiting.length ? "pointer" : "not-allowed" }}>▶ Start packing</button>
-            <div style={{ fontSize: 16, color: "var(--k-ink-3)", flex: 1, minWidth: 240 }}>{by === "all" ? "The whole order" : `Sorted by ${by}`}. Start packing takes a box and the teams that go in it. Box done keeps it open for another team, or closes it: weigh it and its labels print.</div>
+            {now.step !== "pack" && (   /* the Now strip has the big one then: one button, not two (the run of order 266145, 30 Nov 2026) */
+              <button onClick={() => setStarting(true)} disabled={!waiting.length} title={waiting.length ? `Take a box: say its size and which ${nouns} go in it` : `Every ${noun} has a box`}
+                style={{ ...btnPri, fontSize: 20, padding: "12px 24px", background: "var(--k-green)", color: "var(--k-page)", opacity: waiting.length ? 1 : 0.45, cursor: waiting.length ? "pointer" : "not-allowed" }}>▶ Start packing</button>
+            )}
+            <div style={{ fontSize: 16, color: "var(--k-ink-3)", flex: 1, minWidth: 240 }}>{by === "all" ? "The whole order" : `Sorted by ${by}`}. Start packing takes a box and the {nouns} that go in it. Box done keeps it open for another {noun}, or closes it: weigh it and its labels print.</div>
           </div>
         )}
         {waiting.length > 0 && (
@@ -3448,8 +3452,8 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
         </div>
         </>}
       </div>
-      {starting && <StartBoxModal groups={waiting} onBack={() => setStarting(false)} onStart={(size, keys) => { setStarting(false); onStart(size, keys); }} />}
-      {doneFor && <BoxDoneModal box={doneFor} groups={waiting} onBack={() => setDoneFor(null)}
+      {starting && <StartBoxModal noun={noun} groups={waiting} onBack={() => setStarting(false)} onStart={(size, keys) => { setStarting(false); onStart(size, keys); }} />}
+      {doneFor && <BoxDoneModal noun={noun} box={doneFor} groups={waiting} onBack={() => setDoneFor(null)}
         onKeep={keys => { const b = doneFor.bin; setDoneFor(null); onAdd(b, keys); }}
         onClose={(size, weight) => { const b = doneFor.bin; setDoneFor(null); onFull(b, { size, weight }); }} />}
     </div>

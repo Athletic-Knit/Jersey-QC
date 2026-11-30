@@ -365,3 +365,16 @@ describe("the weight in the WEIGHT square", () => {
     expect(id.boxes.filter(b => b.kind === "text" && / lb$/.test(b.text))).toHaveLength(0);
   });
 });
+
+// A by-size box holding several sizes (Start packing): the packing list groups by each jersey's size (order 266145's run, 30 Nov 2026).
+describe("the packing list of a box of several sizes", () => {
+  it("one group a size in rack order, the teams under it; a one-size box reads as before", () => {
+    const rows = [{ number: "4", size: "Ladies-M", team: "U14 GIRLS" }, { number: "2", size: "Ladies-S", team: "U12 GIRLS" }, { number: "7", size: "Ladies-S", team: "U14 GIRLS" }];
+    const l = packListLabel(rows, { bin: "3", label: "L-S + L-M", orderNumber: "266145", by: "size" });
+    expect(l.team).toBe("L-S + L-M");
+    expect(packListZPL(l, labelSize("2x3"))).toContain("2 SIZES - BOX 3");
+    expect(l.groups.map(g => [g.team, g.pcs, g.sizes.map(s => s.size)])).toEqual([["L-S", 2, ["U12 GIRLS", "U14 GIRLS"]], ["L-M", 1, ["U14 GIRLS"]]]);
+    const one = packListLabel(rows.filter(r => r.size === "Ladies-S"), { bin: "1", label: "L-S", by: "size" });
+    expect(one.groups.map(g => g.team)).toEqual(["L-S"]);
+  });
+});

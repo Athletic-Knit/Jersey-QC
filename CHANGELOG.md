@@ -836,3 +836,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
   - Box done no longer teaches the room model (the size was chosen before the box was filled, so a half-full last box taught the wrong thing).
   - The weight text in the low WEIGHT square (a long order number) ran onto the border: smaller there, tested inside the frame in both.
 - **Tests added:** the reviewers' scenarios (NOT IN BOX by time, a team with no box, a closed last box), the admin Buffer body, the unpinned fit, the cap with the empty box, the weight inside both frames, the ship-with box with several teams. eslint clean; 1433 tests pass; operator simulation (300) and packing simulation (600) pass.
+
+## 2026-11-30 · Order 266145 packed with Start packing, and three fixes it turned up
+- **Tried:** the last production order (266145: 202 sublimated garments, numbers only, sorted by size, 10 sizes) through the code and on the test server's station screen (as test order 990266): seven boxes instead of the floor's ten, small sizes sharing boxes (L-S + L-M; A-XL + A-2XL + L-L), every weight reaching the hub, 202 garments on the Packing screen without trouble.
+- **Fixed:**
+  - Two "▶ Start packing" buttons showed at once (the Now strip's and the bar's): the bar's hides while the Now strip has it.
+  - On an order sorted by size every dialog said "teams": Start packing, Box done, the help line, the start screen and its label button now say sizes ("Which sizes go in it?", "Print size labels").
+  - The packing list of a box holding several sizes was one group named "L-S + L-M", and no number on it said its size: it now has a group a size, in rack order, the teams under each, and the header says "2 SIZES - BOX 3". A box of one size reads as before.
+- **Tests:** the mixed-size packing list (groups and header); one Start packing button when the Now strip has it. eslint clean; 1434 tests pass.

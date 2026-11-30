@@ -139,6 +139,7 @@ describe("the station screen", () => {
     fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
     await screen.findByText(/On the table, no box yet/);
     await screen.findByText(/Now: put the 3 garments on the table in a box/);
+    expect(screen.getAllByRole("button", { name: /▶ Start packing/ })).toHaveLength(1);   // one button, not two (order 266145's run)
     hubCalls.length = 0;
     fireEvent.click(screen.getAllByRole("button", { name: /▶ Start packing/ })[0]);
     expect(screen.getByRole("button", { name: /^Large box$/ }).getAttribute("aria-pressed")).toBe("false");   // nothing marked

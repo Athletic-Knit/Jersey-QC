@@ -92,7 +92,10 @@ export function packListLabel(rows, { bin, label = "", orderNumber = "", by = "t
   if (!list.length) return null;
   const sizeBox = by === "size", groups = new Map();
   for (const r of [...list].sort(byNumber)) {
-    const team = sizeBox ? String(label || "") : String(r.team ?? "").trim() || String(label || ""), gk = team.toLowerCase();
+    // A by-size box groups by the jersey's own size: a box of several sizes (Start packing: L-S + L-M) lists each size
+    // with its teams under it; before, the whole box was one group named "L-S + L-M" and no number said its size
+    // (the run of order 266145, 30 Nov 2026). A box of one size reads as before.
+    const team = sizeBox ? shortSize(String(r.size ?? "").trim()) || String(label || "") : String(r.team ?? "").trim() || String(label || ""), gk = team.toLowerCase();
     const g = groups.get(gk) || { team, sections: new Map() };
     const head = sizeBox ? String(r.team ?? "").trim() || "No team" : shortSize(String(r.size ?? "").trim()) || "No size", sk = head.toLowerCase();
     const s = g.sections.get(sk) || { size: head, rows: [] };
@@ -100,9 +103,9 @@ export function packListLabel(rows, { bin, label = "", orderNumber = "", by = "t
     g.sections.set(sk, s); groups.set(gk, g);
   }
   const order = sizeBox ? (a, b) => a.size.localeCompare(b.size, undefined, { sensitivity: "base" }) : (a, b) => bySize(a.size, b.size);
-  const gs = [...groups.values()].sort((a, b) => a.team.localeCompare(b.team, undefined, { sensitivity: "base" }))
+  const gs = [...groups.values()].sort((a, b) => (sizeBox ? bySize(a.team, b.team) : a.team.localeCompare(b.team, undefined, { sensitivity: "base" })))
     .map(g => { const sizes = [...g.sections.values()].sort(order); return { team: g.team, pcs: sizes.reduce((n, s) => n + s.rows.length, 0), sizes }; });
-  return { kind: "packlist", bin, team: String(label || gs[0].team), orderNumber: String(orderNumber ?? ""), pcs: list.length, copies, groups: gs };
+  return { kind: "packlist", bin, team: String(label || gs[0].team), orderNumber: String(orderNumber ?? ""), pcs: list.length, copies, groups: gs, ...(sizeBox ? { by: "size" } : {}) };
 }
 
 const SEC_HEAD = 44;   // a size's header, the rule under it, and the gap before the first row
@@ -172,7 +175,7 @@ function packListBuild(l, size) {
   const { w, h } = sizeOf(size), { pages, step } = packListLayout(l, size);
   const colW = step - 22, copies = Math.max(1, Math.min(99, Math.round(Number(l.copies) || LIST_COPIES)));
   const groups = (l.groups || []).filter(g => (g.sizes || []).some(s => s.rows?.length));
-  const title = groups.length > 1 ? `${groups.length} TEAMS` : String(l.team ?? groups[0]?.team ?? "").toUpperCase();
+  const title = groups.length > 1 ? `${groups.length} ${l.by === "size" ? "SIZES" : "TEAMS"}` : String(l.team ?? groups[0]?.team ?? "").toUpperCase();
   const pcs = Number.isFinite(Number(l.pcs)) ? Number(l.pcs) : groups.reduce((t, g) => t + g.sizes.reduce((n, s) => n + s.rows.length, 0), 0);
   const out = [];
   for (let p = pages.length - 1; p >= 0; p--) {
