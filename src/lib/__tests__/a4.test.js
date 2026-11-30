@@ -84,6 +84,12 @@ describe("the A4 page", () => {
     expect(html).toContain("<th>Operator</th>");
     expect(html).toContain("<th>Supervisor</th>");
   });
+  it("every part's title is a black band with white text, its column headings under it", () => {
+    expect(html).toMatch(/\.title td \{[^}]*background: #000;[^}]*color: #fff;/);
+    expect(html).toMatch(/\.cols th \{[^}]*background: #000;[^}]*color: #fff;/);
+    expect(html.match(/<tr class="title">/g).length).toBe(4);
+    expect(html).toMatch(/<tr class="title"><td colspan="5">Missing list <span class="n">· \d+ garments?<\/span><\/td><\/tr><tr class="cols">/);
+  });
   it("prints only the sections picked", () => {
     const one = a4Html(data, { pick: ["damaged"] });
     expect(one.match(/<table class="sec">/g).length).toBe(1);

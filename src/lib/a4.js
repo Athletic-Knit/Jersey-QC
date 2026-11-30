@@ -114,8 +114,9 @@ export function a4Sections(pack, opts = {}) {
 
 // ── The page ──────────────────────────────────────────────────────────────────
 // Plain black on white, A4 portrait. Each section is one table: its <thead>
-// holds the page's head (logo, Jersey QC, the order) and the column headings, so
-// both come again at the top of every page the section runs onto; each section
+// holds the page's head (logo, Jersey QC, the order), the part's title and the
+// column headings (both white on black, like the flag ticket), so all of it
+// comes again at the top of every page the section runs onto; each section
 // starts on a new page.
 const CSS = `
 @page { size: A4 portrait; margin: 12mm; }
@@ -134,9 +135,11 @@ tr { break-inside: avoid; page-break-inside: avoid; }
 .brand .sub { font-size: 9pt; }
 .brand .ord { margin-left: auto; text-align: right; }
 .brand .ord b { font-size: 17pt; display: block; }
-.title td { padding: 4mm 0 2mm; font-size: 16pt; font-weight: 700; }
-.title .n { font-size: 11.5pt; font-weight: 400; }
-.cols th { text-align: left; font-size: 10pt; text-transform: uppercase; letter-spacing: 0.3pt; padding: 1.5mm 2mm; border-bottom: 1pt solid #000; background: #000; color: #fff; }
+.gap td { height: 4mm; padding: 0; }
+.title td { padding: 2.5mm 3mm; font-size: 16pt; font-weight: 700; background: #000; color: #fff; }
+.title .n { font-size: 11.5pt; font-weight: 400; color: #fff; }
+.cols th { text-align: left; font-size: 10pt; text-transform: uppercase; letter-spacing: 0.3pt; padding: 1.5mm 2mm; border-top: 0.75pt solid #fff; border-bottom: 1pt solid #000; background: #000; color: #fff; }
+.sec > tbody > .block:first-child > td { padding-top: 4mm; }
 .data td { padding: 1.6mm 2mm; border-bottom: 0.5pt solid #999; vertical-align: top; }
 .data td.num { font-weight: 700; white-space: nowrap; }
 .data td.when { white-space: nowrap; }
@@ -165,6 +168,7 @@ h3 { font-size: 12.5pt; margin: 0 0 2mm; }
 function head(data, logoUrl, title, count, span) {
   const logo = logoUrl ? `<img src="${esc(logoUrl)}" alt="Athletic Knit">` : "";
   return `<tr class="brand"><td colspan="${span}"><div class="row">${logo}<div><div class="app">Jersey QC</div><div class="sub">Quality check · printed ${esc(data.printed)}</div></div><div class="ord">Order<b>${esc(data.orderNumber || "—")}</b></div></div></td></tr>`
+    + `<tr class="gap"><td colspan="${span}"></td></tr>`
     + `<tr class="title"><td colspan="${span}">${esc(title)}${count === null ? "" : ` <span class="n">· ${esc(count)} ${count === 1 ? "garment" : "garments"}</span>`}</td></tr>`;
 }
 function tableSection(data, logoUrl, title, cols, rows) {
