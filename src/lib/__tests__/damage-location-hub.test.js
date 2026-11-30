@@ -11,7 +11,7 @@ import { EventEmitter } from "node:events";
 import { createHub, fileEvent, normaliseLedger, withMarks } from "../../../hub-plugin.js";
 import { mergeHub } from "../../../tools/merge-hub-data.mjs";
 import { printerEnv } from "../../../vite.config.js";
-import { snapshotOf } from "../hub.js";
+import { snapshotOf, notePhotosSent } from "../hub.js";
 import { buildDamageRows, DAMAGE_COLUMNS } from "../damage.js";
 import { flagJobs, packFromRecord } from "../printjobs.js";
 import { binListLabels, printJob, labelSize } from "../labels.js";
@@ -104,10 +104,13 @@ describe("the spots in the station's report (snapshotOf)", () => {
     { id: 1, timestamp: "2026-11-24 09:01:00", status: "flagged", match: roster[0], reason: "Others" },
     { id: 4, timestamp: "2026-11-24 09:04:00", status: "flagged", match: roster[1], reason: "Holes", garment: "hockey", locating: true },   // still being marked
   ];
-  const snap = snapshotOf({ operatorName: "Pat", orderNumber: "264247", orderRun: 1000, roster, log, binMap: null });
+  // The hub has had the photos already (an answered report before this one): this report carries none.
+  const had = new Map();
+  notePhotosSent(snapshotOf({ operatorName: "Pat", orderNumber: "264247", orderRun: 1000, roster, log, binMap: null }, { had }), had);
+  const snap = snapshotOf({ operatorName: "Pat", orderNumber: "264247", orderRun: 1000, roster, log, binMap: null }, { had });
   const ev = id => snap.events.find(e => e.id === id);
   it("every flag carries its garment and spots, even past the photos' reach; at most three spots", () => {
-    expect(ev(2).photo).toBeUndefined();               // the 10th entry: no photo in this report …
+    expect(ev(2).photo).toBeUndefined();               // the hub has its photo: none in this report …
     expect(ev(2).garment).toBe("hockey");              // … but its marks are always sent
     expect(ev(2).spots).toHaveLength(3);
     expect(ev(2).spots[0]).toEqual(SPOTS[0]);

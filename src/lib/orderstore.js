@@ -98,13 +98,19 @@ export function applyCheckOff(rec, entry) {
   const extraOpen = log0.some(l => extras.has(l.id) && !l.resolution);
   if (!fresh.length && !extraOpen && !entry.closed) return rec;
   const words = c => (to(c) === "short" ? "Shipped short — supervisor" : "Checked off by supervisor");
+  const freshIds = new Set(fresh.map(r => r._id));
   // `ledgerId`: the hub filed this check-off as `co-<row>-<time>` (checkOffInLedger in
   // hub-plugin.js); the station reports the line under that id, so it is one pass, not two (M5).
   const lines = fresh.map((r, i) => { const c = byId[r._id]; return { id: now + i, ...(c.at ? { ledgerId: `co-${r._id}-${c.at}` } : {}), match: { ...r, scanned: to(c) }, status: to(c), reason: words(c), resolution: `${words(c)}${c.by ? " (" + c.by + ")" : ""}`, timestamp: stampOf(c), operator: c.by || "Supervisor" }; });
   const session = {
     ...rec.session,
     roster: roster.map(r => (fresh.includes(r) ? { ...r, scanned: to(byId[r._id]), checkedBy: "supervisor" } : r)),
-    log: [...lines.reverse(), ...log0.map(l => (extras.has(l.id) && !l.resolution ? { ...l, resolution: `Dealt with by the supervisor${extras.get(l.id).by ? " (" + extras.get(l.id).by + ")" : ""}` } : l))],
+    // The flag line of a row checked off is resolved with it (30 Nov 2026: it stayed open for ever,
+    // and the damage report showed the garment as still with the supervisor), as the hub does
+    // (checkOffInLedger): "Checked off by supervisor (Sam)", or "Shipped short — supervisor".
+    log: [...lines.reverse(), ...log0.map(l => (extras.has(l.id) && !l.resolution ? { ...l, resolution: `Dealt with by the supervisor${extras.get(l.id).by ? " (" + extras.get(l.id).by + ")" : ""}` }
+      : l.status === "flagged" && !l.resolution && !l.match?.offRoster && freshIds.has(l.match?._id) ? { ...l, resolution: `${words(byId[l.match._id])}${byId[l.match._id].by ? " (" + byId[l.match._id].by + ")" : ""}` }
+      : l))],
     // A read of a row checked off as passed that was never confirmed (scanjournal.js) settles with
     // it; one shipped short stays, as the read says the garment was here.
     ...(Array.isArray(rec.session.journal) ? { journal: fresh.filter(r => to(byId[r._id]) === "pass").reduce((j, r) => settleByRow(j, r._id, "passed", { by: byId[r._id].by || "Supervisor", at: byId[r._id].at || now }), rec.session.journal) } : {}),

@@ -2,7 +2,7 @@
 // Built with ExcelJS (loaded from the CDN on first use) because SheetJS's
 // community build cannot embed images. The rows are pure data so they can be
 // tested; only exportDamageReportXLSX touches the browser.
-import { safeFilename, localDateStamp } from "./export.js";
+import { safeFilename, localDateStamp, readRows } from "./export.js";
 import { GARMENTS, spotWords } from "./garments.js";
 
 // "Photo" is the scan (what the camera read, the back of the jersey); "Damage
@@ -56,6 +56,52 @@ export function buildDamageRows(events, { stationLabel = id => id, operatorName 
   }
   rows.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   return rows;
+}
+
+// ── Reads not confirmed, with their pictures (the scan journal, 30 Nov 2026) ──
+// The garments the camera read that were never passed, flagged or settled: in a
+// box unseen, perhaps. One row each, with the picture the station kept, so the
+// supervisor can find the garment. From the station's journal or the hub's
+// ledger (status "read"); `readRows` in export.js reads both.
+export const READ_COLUMNS = ["Date", "Time read", "Station", "Order", "Operator", "Camera read", "Screen shown", "How it ended", "Garment it would be", "Team / colour", "Size", "Box to look in", "Photo"];
+export function buildNotConfirmedRows(list, { stationLabel = id => id, orderNumber = "", operatorName = "" } = {}) {
+  return readRows(list).filter(r => r.notConfirmed).map(r => ({
+    date: r.t.slice(0, 10), time: r.t.slice(11, 19), station: r.station ? stationLabel(r.station) : "", order: r.order || orderNumber || "",
+    operator: r.operator || operatorName || "", read: r.read, screen: r.screenWords, ended: r.endedWords, would: r.would || r.candidates,
+    team: r.team, size: r.size, box: r.box !== null && r.box !== undefined && r.box !== "" ? `Box ${r.box}` : "", photo: r.photo,
+  }));
+}
+// The workbook: a title line, the header, a row a read with its picture in the last column.
+export function buildNotConfirmedWorkbook(rows, { title = "Not confirmed" } = {}, XL) {
+  const wb = new XL.Workbook();
+  wb.creator = "Jersey QC Scanner";
+  const ws = wb.addWorksheet("Not confirmed", { views: [{ state: "frozen", ySplit: 2 }] });
+  ws.addRow([title + (rows.length ? ` — ${rows.length} ${rows.length === 1 ? "read" : "reads"} never passed or flagged` : " — none"), ...Array(READ_COLUMNS.length - 1).fill("")]);
+  ws.getRow(1).font = { bold: true, size: 13 };
+  ws.addRow(READ_COLUMNS);
+  ws.getRow(2).font = { bold: true };
+  ws.getRow(2).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFDE68A" } };
+  [11, 9, 10, 10, 14, 18, 16, 26, 20, 14, 8, 12, Math.ceil(PHOTO_W / 7)].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+  rows.forEach((r, i) => {
+    const row = ws.addRow([r.date, r.time, r.station, r.order, r.operator, r.read, r.screen, r.ended, r.would, r.team, r.size, r.box, r.photo ? "" : "no photo"]);
+    row.alignment = { vertical: "top", wrapText: true };
+    const m = r.photo && /^data:image\/(png|jpe?g);base64,(.+)$/i.exec(r.photo);
+    if (!m) return;
+    row.height = PHOTO_H * 0.75 + 6;
+    const id = wb.addImage({ base64: m[2], extension: m[1].toLowerCase() === "png" ? "png" : "jpeg" });
+    ws.addImage(id, { tl: { col: READ_COLUMNS.length - 1, row: i + 2 }, ext: { width: PHOTO_W, height: PHOTO_H }, editAs: "oneCell" });
+  });
+  return wb;
+}
+// Writes not_confirmed_<name>_<date>.xlsx.
+export async function exportNotConfirmedXLSX(rows, { name = "all", title = "Not confirmed" } = {}, ExcelJS = null) {
+  const XL = ExcelJS || await loadExcelJS();
+  const buf = await buildNotConfirmedWorkbook(rows, { title }, XL).xlsx.writeBuffer();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  a.download = `not_confirmed_${safeFilename(name)}_${localDateStamp()}.xlsx`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
 const CDN = "https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js";

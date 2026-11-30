@@ -8,6 +8,7 @@
 // Excel opens a UTF-8 CSV with accents intact only when it starts with a BOM.
 const BOM = String.fromCharCode(0xfeff);
 import { buildAttentionSheet } from "./attention.js";
+import { isUnsettled, SCREEN_WORDS, ENDED_WORDS } from "./scanjournal.js";
 
 // Quote a CSV cell and neutralise leading formula characters (= + - @).
 export function csvCell(v) {
@@ -42,11 +43,41 @@ function latestByRow(log) {
   return m;
 }
 
+// A row's flag history from its log lines (30 Nov 2026: the QC Results row showed only the
+// newest line, so a garment flagged, repaired and passed read PASS with no trace of the flag).
+// `log` is newest first, as the station keeps it; the board's events are put in that order.
+// → Map rowId → { flags: [line…] oldest first, back: the pass or by-hand line after the last flag }
+export function flagHistory(log) {
+  const m = new Map();
+  const lines = [...(log || [])].reverse();   // oldest first
+  lines.forEach(l => {
+    const id = l.match?._id; if (id === undefined || id === null || l.match?.offRoster) return;
+    if (l.status === "flagged") { const h = m.get(id) || { flags: [], back: null }; h.flags.push(l); h.back = null; m.set(id, h); }
+    else if ((l.status === "pass" || l.status === "manual") && m.has(id)) m.get(id).back = l;
+  });
+  return m;
+}
+// The Came back cell: how a flagged garment got back into the order, whatever way it passed —
+// a re-scan, Reject or Un-check then a pass, the supervisor's check-off, Accept. "" for a row never flagged.
+export function cameBackOf(row, h) {
+  if (!h?.flags.length) return "";
+  const last = h.flags[h.flags.length - 1];
+  if (row.scanned === "pass" || row.scanned === "manual") {
+    if (h.back) return [h.back.timestamp, h.back.reason || h.back.resolution || "Passed", h.back.operator ? `(${h.back.operator})` : ""].filter(Boolean).join(" · ");
+    return [last.resolution || "Passed", last.timestamp].filter(Boolean).join(" · ");   // Accept: the flag's own line says it
+  }
+  if (row.scanned === "flag") return "No — still flagged";
+  if (row.scanned === "missing" || row.scanned === "short") return "No — marked missing";
+  return "Not yet — to scan again";
+}
+
 // The "QC Results" sheet: the order's header lines, then every roster row with
-// its status, its columns, its box and its newest log entry.
+// its status, its columns, its box and its newest log entry, and its flags.
 export function buildRosterSheet(roster, log, meta, columns, binOf = () => null) {
   const latest = latestByRow(log);
+  const flags = flagHistory(log);
   const cap = c => c.charAt(0).toUpperCase() + c.slice(1);
+  const join = (xs, f) => xs.map(f).filter(Boolean).join(" / ");
   return [
     ["Order Number", meta.orderNumber || "—"],
     ["Operator",     meta.operatorName || "—"],
@@ -54,10 +85,12 @@ export function buildRosterSheet(roster, log, meta, columns, binOf = () => null)
     ["Garment Type",  meta.jerseyType || ""],
     ["Order Notes",  meta.notes || ""],
     [],
-    ["Status", ...columns.map(cap), "Box", "Reason", "Resolution", "Inspected By", "Time"],
+    ["Status", ...columns.map(cap), "Box", "Reason", "Resolution", "Inspected By", "Time", "Flagged", "Flag reason", "Flagged at", "Flagged by", "Came back"],
     ...roster.map(r => {
-      const l = latest.get(r._id);
-      return [rosterStatusLabel(r), ...columns.map(c => r[c] ?? ""), binOf(r) ?? "", l?.reason ?? "", l?.resolution ?? "", l?.operator ?? "", l?.timestamp ?? ""];
+      const l = latest.get(r._id), h = flags.get(r._id), f = h?.flags || [];
+      return [rosterStatusLabel(r), ...columns.map(c => r[c] ?? ""), binOf(r) ?? "", l?.reason ?? "", l?.resolution ?? "", l?.operator ?? "", l?.timestamp ?? "",
+        f.length ? (f.length === 1 ? "Yes" : `Yes (${f.length} times)`) : "",
+        join(f, x => String(x.reason || "").replace(/ — found after it passed$/, "")), join(f, x => x.timestamp), join([...new Set(f.map(x => x.operator || ""))], x => x), cameBackOf(r, h)];
     }),
   ];
 }
@@ -74,14 +107,56 @@ export function buildBinsSheet(bins = [], stamp = t => localTimeStamp(new Date(t
   ];
 }
 
-// The order's workbook, downloaded: QC Results, Summary, Boxes (when the order
-// has boxes) and Attention.
+// ── The scan journal's reads (scanjournal.js; the owner, 30 Nov 2026) ────────
+// A read comes from the station's journal ({ at, endedAt, became: {…} … }) or from
+// the hub's ledger (status "read", { t, decidedAt, became: "#7 SMITH A-L" … }): one shape.
+const stampMs = ms => (ms ? localTimeStamp(new Date(ms)) : "");
+const jerseyOf = j => (!j ? "" : typeof j === "string" ? j : `#${j.number ?? "?"}${j.name ? " " + j.name : ""}${j.size ? " " + j.size : ""}`.trim());
+export function readRow(x) {
+  const led = x?.status === "read";
+  const would = `${x?.number ? "#" + x.number : ""}${x?.name ? " " + x.name : ""}${x?.size ? " " + x.size : ""}`.trim();
+  return {
+    id: x?.id, t: led ? String(x.t || "") : stampMs(x?.at), decided: led ? String(x.decidedAt || "") : stampMs(x?.endedAt),
+    read: x?.read || "", screen: x?.screen || "", screenWords: SCREEN_WORDS[x?.screen] || x?.screen || "",
+    ended: x?.ended ?? null, endedWords: x?.ended ? ENDED_WORDS[x.ended] || x.ended : "On screen",
+    became: jerseyOf(x?.became), would, candidates: typeof x?.candidates === "string" ? x.candidates : (x?.candidates || []).map(jerseyOf).join(", "),
+    number: String(x?.number ?? ""), name: String(x?.name ?? ""), team: x?.team || "", size: x?.size || "", box: x?.box ?? "", group: x?.group || "",
+    settled: x?.settled || "", settledBy: x?.settledBy || "", settledAt: led ? String(x?.settledAt || "") : stampMs(x?.settledAt),
+    operator: x?.operator || "", station: x?.station || "", order: x?.order ?? "", auto: !!x?.auto,
+    photo: x?.photo || x?.smallThumb || null,
+    notConfirmed: readUnsettled(x),
+  };
+}
+// Reads, oldest first, as rows.
+export const readRows = list => (list || []).filter(x => x && (x.status === "read" || (x.status === undefined && "screen" in x))).map(readRow).sort((a, b) => String(a.t).localeCompare(String(b.t)));
+const boxCell = r => (r.box !== null && r.box !== undefined && r.box !== "" ? `Box ${r.box}` : "");
+// The order workbook's Scans sheet: one row per read, whatever became of it.
+export function buildScansSheet(reads) {
+  const rows = readRows(reads);
+  return [
+    ["Time read", "Time decided", "Camera read", "Screen shown", "How it ended", "Became", "Not confirmed", "Settled", "Settled by", "Garment it would be", "On the list", "Box", "Operator", "Hands-free"],
+    ...rows.map(r => [r.t, r.decided, r.read, r.screenWords, r.endedWords, r.became, r.notConfirmed ? "YES" : "", r.settled, r.settledBy, r.would, r.candidates, boxCell(r), r.operator, r.auto ? "yes" : ""]),
+    ...(rows.length ? [] : [["", "", "no reads on record for this order"]]),
+  ];
+}
+// The block on the order's Summary sheet: the reads never passed, flagged or settled, and where to look.
+export function notConfirmedBlock(reads) {
+  const open = readRows(reads).filter(r => r.notConfirmed);
+  return [
+    [`Not confirmed: ${open.length}`, "", "", open.length ? "read by the camera and never passed or flagged: find each garment, in the box to look in" : "every read was passed, flagged or settled"],
+    ...(open.length ? [["Time read", "Camera read", "Screen shown", "How it ended", "Garment it would be", "Box to look in", "Operator"], ...open.map(r => [r.t, r.read, r.screenWords, r.endedWords, r.would || r.candidates, boxCell(r), r.operator])] : []),
+  ];
+}
+
+// The order's workbook, downloaded: QC Results, Summary, Scans, Boxes (when the order
+// has boxes) and Attention. `meta.reads`: the scan journal, or the ledger's read events.
 export function exportRosterXLSX(roster, log, meta, columns, binOf, XLSX = globalThis.XLSX) {
   if (!XLSX) { alert("Excel library not loaded yet, please try again."); return; }
   const ws = XLSX.utils.aoa_to_sheet(buildRosterSheet(roster, log, meta, columns, binOf));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "QC Results");
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(buildOrderSummarySheet(roster, log, meta, meta.categoryOf)), "Summary");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(buildScansSheet(meta.reads || [])), "Scans");
   if (meta.bins?.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(buildBinsSheet(meta.bins)), "Boxes");
   // Where the screen was while the order was open: idle and away spells.
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(buildAttentionSheet(meta.idleSpells || [], meta.awaySpells || [], t => localTimeStamp(new Date(t)))), "Attention");
@@ -138,13 +213,32 @@ export const undidPass = e => e.status === "undo"
   && !/^Taken back\b/i.test(String(e.reason || ""))
   && !/^Un-checked — was (?!passed\b)/i.test(String(e.reason || ""));
 
-export function summarise(events) {
+// The reads of the scan journal (status "read", 30 Nov 2026) are in the ledger beside the
+// scan events: a read that passed is also its pass event, so every count here leaves them
+// out, and only `notConfirmed` counts them (a read never passed, flagged or settled).
+const notRead = e => e?.status !== "read";
+// Not confirmed, for a read from the journal or from the ledger (same fields).
+export const readUnsettled = e => !!e && (e.status === "read" || (e.status === undefined && "screen" in e)) && isUnsettled({ ...e, ended: e.ended ?? null });
+
+// One garment, for counting it once: its row in its order's run; a flag with no row
+// (not on the roster, a duplicate, no size tag) is a garment of its own.
+const garmentKey = (e, i) => (e.rowId !== undefined && e.rowId !== null && e.rowId !== "" && !e.offRoster ? `${e.order ?? ""}|${e.run || 0}|${e.rowId}` : `e|${e.id ?? i}|${e.t ?? ""}|${i}`);
+
+export function summarise(all) {
+  const events = (all || []).filter(notRead);
   const times = events.map(e => tsMs(e.t));
   const passTimes = events.filter(e => e.status === "pass").map(e => tsMs(e.t)).filter(x => x !== null).sort((a, b) => a - b);
   const gaps = passTimes.slice(1).map((t, i) => (t - passTimes[i]) / 1000).filter(g => g > 0 && g <= 600);
   const passed = events.filter(e => e.status === "pass").length - events.filter(undidPass).length;
   const active = activeMs(times);
+  // A garment flagged and then passed (back from repair, accepted, checked off) was inspected once,
+  // not twice (30 Nov 2026): its flag counts in the flag rate, and in the garments inspected only
+  // when it did not pass as well.
+  const done = new Set(events.map((e, i) => (e.status === "pass" || e.status === "manual" ? garmentKey(e, i) : null)).filter(k => k && !k.startsWith("e|")));
+  const flaggedGarments = new Set(events.map((e, i) => (e.status === "flagged" ? garmentKey(e, i) : null)).filter(Boolean));
+  const flaggedOnly = [...flaggedGarments].filter(k => !done.has(k)).length;
   return {
+    notConfirmed: (all || []).filter(readUnsettled).length,
     passed: Math.max(0, passed),
     byHand: events.filter(e => e.status === "manual").length,
     flagged: events.filter(e => e.status === "flagged" && !e.offRoster).length,
@@ -158,12 +252,13 @@ export function summarise(events) {
     // Of the garments inspected (passed, entered by hand, or sent to the
     // supervisor), the share that went to the supervisor and the share that
     // passed on the camera's read. One decimal; blank with nothing inspected.
-    ...rates(Math.max(0, passed), events.filter(e => e.status === "manual").length, events.filter(e => e.status === "flagged").length),
+    ...rates(Math.max(0, passed), events.filter(e => e.status === "manual").length, flaggedGarments.size, flaggedOnly),
   };
 }
 const pct = (n, d) => (d > 0 ? Math.round(n / d * 1000) / 10 : "");
-function rates(passed, byHand, flagged) {
-  const inspected = passed + byHand + flagged;
+// `flaggedOnly`: the flagged garments that did not also pass (each garment inspected once).
+function rates(passed, byHand, flagged, flaggedOnly = flagged) {
+  const inspected = passed + byHand + flaggedOnly;
   return { inspected, flagRate: pct(flagged, inspected), passRate: pct(passed, inspected) };
 }
 
@@ -196,7 +291,7 @@ export function buildDefectsSheet(events, categoryOf = () => "Other") {
 // The first sheet a supervisor wants at the end of an order: how many passed,
 // what went to the supervisor and why, what is missing, and how long it took.
 // `log` is the station's log (or the hub's events turned into that shape).
-const logEvents = log => (log || []).map(l => ({ t: l.timestamp ?? l.t, status: l.status, reason: l.reason, offRoster: !!(l.match?.offRoster || l.offRoster), operator: l.operator }));
+const logEvents = log => (log || []).map(l => ({ id: l.id, t: l.timestamp ?? l.t, status: l.status, reason: l.reason, offRoster: !!(l.match?.offRoster || l.offRoster), operator: l.operator, rowId: l.match?._id ?? l.rowId }));
 // summarise() of a station's log: the station's summary screen shows the same
 // rates and pace as this sheet (25 Nov 2026).
 export const summariseLog = log => summarise(logEvents(log));
@@ -236,6 +331,8 @@ export function buildOrderSummarySheet(roster, log, meta = {}, categoryOf = () =
     ["Status", "Garment", "Team", "Size"],
     ...notIn.map(x => [rosterStatusLabel(x), who(x), x.team ?? "", x.size ?? ""]),
     ...(notIn.length ? [] : [["", "every garment on the order is in a box"]]),
+    [],
+    ...notConfirmedBlock(meta.reads || []),
   ];
 }
 
@@ -246,34 +343,44 @@ const hhmm = d => d ? `${p2(d.getHours())}:${p2(d.getMinutes())}` : "";
 // station), Orders (a row per run of an order), Operators, Defects, Flags and
 // every scan.
 export function buildDaySheets(ledger, stationLabel = id => id, { categoryOf = () => "Other" } = {}) {
-  const events = ledger.events || [], orders = ledger.orders || [];
+  // The scan journal's reads ride in the ledger (status "read"): only the Not confirmed tab and
+  // counts read them; every other count and tab is of the scan events, as before.
+  const reads = (ledger.events || []).filter(e => e?.status === "read");
+  const events = (ledger.events || []).filter(notRead), orders = ledger.orders || [];
   const byStation = {};
   events.forEach(e => (byStation[e.station] ||= []).push(e));
+  const openReads = reads.filter(readUnsettled);
+  const openOf = keep => openReads.filter(keep).length;
   const all = summarise(events);
   const summary = [
     ["Jersey QC — day sheet", ledger.date || localDateStamp()],
     ["Made", localTimeStamp()],
-    ["Stations", Object.keys(byStation).length, "Orders", orders.length, "Garments passed", all.passed, "By hand", all.byHand, "To supervisor", all.flagged + all.offRoster],
+    ["Stations", Object.keys(byStation).length, "Orders", orders.length, "Garments passed", all.passed, "By hand", all.byHand, "To supervisor", all.flagged + all.offRoster, "Not confirmed", openReads.length],
     [],
-    ["Station", "Operators", "Orders", "Passed", "By hand", "To supervisor", "Not on roster", "Un-checked", "First scan", "Last scan", "Active minutes", "Garments per active hour", "Median seconds per garment", "Flag rate %", "Pass rate %"],
+    ["Station", "Operators", "Orders", "Passed", "By hand", "To supervisor", "Not on roster", "Un-checked", "First scan", "Last scan", "Active minutes", "Garments per active hour", "Median seconds per garment", "Flag rate %", "Pass rate %", "Not confirmed"],
     ...Object.entries(byStation).sort(([a], [b]) => stationLabel(a).localeCompare(stationLabel(b), undefined, { numeric: true })).map(([id, evs]) => {
       const s = summarise(evs);
-      return [stationLabel(id), uniq(evs.map(e => e.operator)).join(", "), uniq(evs.map(e => e.order)).join(", "), s.passed, s.byHand, s.flagged, s.offRoster, s.undone, hhmm(s.first), hhmm(s.last), s.activeMin, s.perHour ?? "", s.medianSec ?? "", s.flagRate, s.passRate];
+      return [stationLabel(id), uniq(evs.map(e => e.operator)).join(", "), uniq(evs.map(e => e.order)).join(", "), s.passed, s.byHand, s.flagged, s.offRoster, s.undone, hhmm(s.first), hhmm(s.last), s.activeMin, s.perHour ?? "", s.medianSec ?? "", s.flagRate, s.passRate, openOf(r => r.station === id)];
     }),
     [],
-    ["All stations", uniq(events.map(e => e.operator)).join(", "), uniq(events.map(e => e.order)).join(", "), all.passed, all.byHand, all.flagged, all.offRoster, all.undone, hhmm(all.first), hhmm(all.last), all.activeMin, all.perHour ?? "", all.medianSec ?? "", all.flagRate, all.passRate],
+    ["All stations", uniq(events.map(e => e.operator)).join(", "), uniq(events.map(e => e.order)).join(", "), all.passed, all.byHand, all.flagged, all.offRoster, all.undone, hhmm(all.first), hhmm(all.last), all.activeMin, all.perHour ?? "", all.medianSec ?? "", all.flagRate, all.passRate, openReads.length],
     [],
     ["How to read it", "Active minutes leave out gaps longer than 10 minutes (breaks). Garments per active hour = passed / active hours. Median seconds per garment = typical time between two confirmed garments. Compare with how long the same order took by hand."],
   ];
   const orderRows = orders.map(o => {
     // This station's scans of this run of the order: the same number started twice is two runs,
     // each with its own row (an event from before runs existed has none and matches any run).
-    const evs = events.filter(e => e.station === o.station && String(e.order) === String(o.order) && (!e.run || !o.run || e.run === o.run));
+    const mine = e => e.station === o.station && String(e.order) === String(o.order) && (!e.run || !o.run || e.run === o.run);
+    const evs = events.filter(mine);
     const s = summarise(evs); const c = o.counts || {};
     const awayMin = o.away ? Math.round((o.away.seconds || 0) / 60 * 10) / 10 : "";
-    return [stationLabel(o.station), o.order, o.jerseyType || "", o.operator || "", c.total ?? "", s.passed, s.byHand, s.flagged + s.offRoster, c.remaining ?? "", hhmm(s.first), hhmm(s.last), s.activeMin, s.perHour ?? "", o.idle ? o.idle.count : "", o.away ? `${o.away.count}${o.away.count ? " · " + awayMin + " min" : ""}` : "", o.rosterFile || "", s.flagRate, s.passRate, s.medianSec ?? ""];
+    return [stationLabel(o.station), o.order, o.jerseyType || "", o.operator || "", c.total ?? "", s.passed, s.byHand, s.flagged + s.offRoster, c.remaining ?? "", hhmm(s.first), hhmm(s.last), s.activeMin, s.perHour ?? "", o.idle ? o.idle.count : "", o.away ? `${o.away.count}${o.away.count ? " · " + awayMin + " min" : ""}` : "", o.rosterFile || "", s.flagRate, s.passRate, s.medianSec ?? "", openOf(mine)];
   });
-  const ordersSheet = [["Station", "Order", "Garment type", "Operator", "Garments in order", "Passed", "By hand", "To supervisor", "Still remaining", "First scan", "Last scan", "Active minutes", "Garments per active hour", "Idle spells", "Screen left (times · minutes)", "Roster file", "Flag rate %", "Pass rate %", "Median seconds per garment"], ...orderRows];
+  const ordersSheet = [["Station", "Order", "Garment type", "Operator", "Garments in order", "Passed", "By hand", "To supervisor", "Still remaining", "First scan", "Last scan", "Active minutes", "Garments per active hour", "Idle spells", "Screen left (times · minutes)", "Roster file", "Flag rate %", "Pass rate %", "Median seconds per garment", "Not confirmed"], ...orderRows];
+  // Every read of the day that was never passed, flagged or settled: where it was read and the box to look in.
+  const notConfirmed = [["Time read", "Station", "Operator", "Order", "Camera read", "Screen shown", "How it ended", "Garment it would be", "Box to look in"],
+    ...readRows(openReads).map(r => [r.t, stationLabel(r.station), r.operator, r.order, r.read, r.screenWords, r.endedWords, r.would || r.candidates, boxCell(r)]),
+    ...(openReads.length ? [] : [["", "", "", "", "none: every read was passed, flagged or settled"]])];
   const operators = operatorRows(events, stationLabel);
   const reasons = {};
   events.filter(e => e.status === "flagged").forEach(e => { const k = e.offRoster ? "Not on the roster" : (e.reason || "—"); reasons[k] = (reasons[k] || 0) + 1; });
@@ -281,7 +388,7 @@ export function buildDaySheets(ledger, stationLabel = id => id, { categoryOf = (
     ...events.filter(e => e.status === "flagged" || e.status === "manual" || e.status === "missing" || e.status === "short").map(e => [e.t, stationLabel(e.station), e.operator, e.order, `#${e.number}${e.name ? " " + e.name : ""}`, e.reason, e.resolution])];
   const eventsSheet = [["Time", "Station", "Operator", "Order", "Status", "Number", "Name", "Size", "Team", "Camera read", "Reason", "Resolution"],
     ...events.map(e => [e.t, stationLabel(e.station), e.operator, e.order, e.status, e.number, e.name, e.size, e.team, e.read || "", e.reason, e.resolution])];
-  return { summary, orders: ordersSheet, flags: flagsSheet, events: eventsSheet, operators, defects: buildDefectsSheet(events, categoryOf) };
+  return { summary, orders: ordersSheet, flags: flagsSheet, events: eventsSheet, operators, defects: buildDefectsSheet(events, categoryOf), notConfirmed };
 }
 
 // One row per operator: what they inspected, how fast, and how much of it
@@ -310,7 +417,8 @@ const PACE_HEAD = ["Passed", "By hand", "To supervisor", "Flag rate %", "Pass ra
 const paceCells = s => [s.passed, s.byHand, s.flagged + s.offRoster, s.flagRate, s.passRate, s.activeMin, s.perHour ?? "", s.medianSec ?? ""];
 // The Compare days sheets described above, from the days the hub sent.
 export function buildCompareSheets(days, stationLabel = id => id, { categoryOf = () => "Other" } = {}) {
-  const list = (days || []).filter(d => d && d.date).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  // The scan journal's reads (status "read") are not scans to compare: left out of every day.
+  const list = (days || []).filter(d => d && d.date).map(d => ({ ...d, events: (d.events || []).filter(notRead) })).sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const all = list.flatMap(d => d.events || []);
   const group = (events, keyOf) => { const m = {}; events.forEach(e => { const k = keyOf(e); if (k !== null && k !== undefined) (m[k] ||= []).push(e); }); return m; };
   const byDay = [["Date", "Stations", "Orders", "Operators", ...PACE_HEAD],
@@ -356,5 +464,6 @@ export function exportDaySheetXLSX(ledger, stationLabel, XLSX = globalThis.XLSX,
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sheets.defects), "Defects");
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sheets.flags), "Flags");
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sheets.events), "Every scan");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sheets.notConfirmed), "Not confirmed");
   XLSX.writeFile(wb, `day_sheet_${ledger.date || localDateStamp()}.xlsx`);
 }
