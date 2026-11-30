@@ -83,6 +83,11 @@ export const REASONS = [
 // 2026): with no size to read there is no row to pick, so it is flagged as it
 // is — the number read, no row — and goes to the stitcher for a tag.
 export const NO_SIZE_TAG = { id: "no_size_tag", label: "No size tag", route: "Supervisor → stitcher", cat: "Label" };
+// The STOP patch is not there (the co-op, 30 Nov 2026): flagged from the green of an
+// order that has one, when the operator answers No to "Is there a STOP sign?". Not on
+// the reasons menu. Never asked where: the patch is always on the back, in the middle,
+// just below the collar, so the flag carries that one spot (stopSpot in garments.js).
+export const STOP_MISSING = { id: "no_stop_sign", label: "Missing STOP sign", route: "Supervisor → pink slip → decoration", cat: "Decoration", stopSpot: true };
 
 // What the order is made of. ECHL and ECHL replica jerseys have the names,
 // numbers and crests stitched on as twill; sublimated jerseys have them
@@ -195,7 +200,7 @@ const OLD_REASONS = [
   ["Something else", "Supervisor decides", "Other"],              // the last item of the menu that day, with a text box
   ["Hole or snag", "Supervisor → full remake", "Fabric"],         // renamed "Holes" 20 Nov 2026
 ].map(([label, route, cat]) => ({ label, route, cat }));
-const ALL_REASONS = [...REASONS, MARK_STAYS, THREAD_STAYS, NO_SIZE_TAG, ...OLD_REASONS];
+const ALL_REASONS = [...REASONS, MARK_STAYS, THREAD_STAYS, NO_SIZE_TAG, STOP_MISSING, ...OLD_REASONS];
 // The defect category of a flag, from its reason's label, for the reports'
 // breakdown. A reason typed by the operator is "Other"; a jersey that is not
 // on the roster, or a duplicate, is an order problem, not a defect.

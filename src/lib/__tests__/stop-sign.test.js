@@ -33,3 +33,23 @@ describe("the STOP patch in the read", () => {
     expect(parseModelText(answer({ name: "", number: "31" })).stop_sign).toBe("");
   });
 });
+
+import { stopSpot, insideGarment, GARMENT_IDS, regionOf } from "../garments.js";
+import { STOP_MISSING, reasonCategory, routeOfReason, REASONS } from "../../config.js";
+describe("Missing STOP sign", () => {
+  it("is a decoration flag, off the reasons menu", () => {
+    expect(reasonCategory(STOP_MISSING.label)).toBe("Decoration");
+    expect(routeOfReason(STOP_MISSING.label)).toMatch(/decoration/);
+    expect(REASONS.some(r => r.id === STOP_MISSING.id)).toBe(false);
+  });
+  it("its spot is on the back, in the middle, on the garment, just below the collar", () => {
+    for (const k of GARMENT_IDS) {
+      const s = stopSpot(k);
+      expect(s.side).toBe("back");
+      expect(Math.abs(s.x - 0.5)).toBeLessThan(0.02);
+      expect(insideGarment(k, s.x, s.y, "back")).toBe(true);
+    }
+    for (const k of ["hockey", "basketball", "baseball", "longtee", "jacket"]) expect(stopSpot(k).y).toBeLessThan(0.2);
+    expect(regionOf("hockey", "back", stopSpot("hockey").x, stopSpot("hockey").y)).toBeTruthy();
+  });
+});

@@ -14,13 +14,13 @@ afterEach(cleanup);
 const match = { _id: 1, number: "31", name: "", team: "", size: "A-L" };
 const quick = { phase: "quick", clean: 2, every: 10, focus: {}, checks: [{ id: "decoration", label: "Decoration", quick: true }] };
 const draw = ({ stopSign, detected, inspect = quick, typed = false }) => {
-  const confirm = vi.fn();
+  const confirm = vi.fn(), stopMissing = vi.fn();
   const r = render(createElement(ScanOverlay, {
     state: { mode: "confirm", scan: detected ? { detected } : {}, match, ...(typed ? { typed: { number: "31" } } : {}) },
-    actions: { confirm, retry: vi.fn(), flag: vi.fn(), editTyped: vi.fn() }, binMap: { "*": 1, __by: "all" }, extraCols: [],
+    actions: { confirm, stopMissing, retry: vi.fn(), flag: vi.fn(), editTyped: vi.fn() }, binMap: { "*": 1, __by: "all" }, extraCols: [],
     confirmKey: "Enter", cancelKey: "Escape", retryKey: "KeyR", byHandKey: "KeyH", stopSign, inspect,
   }));
-  return { ...r, confirm };
+  return { ...r, confirm, stopMissing };
 };
 const stopTick = () => screen.queryAllByRole("button").find(b => /STOP sign$/.test(b.textContent.trim())) || null;
 const line = () => screen.queryByTestId("stop-sign")?.textContent || null;
@@ -36,15 +36,41 @@ describe("the STOP sign tick on the green", () => {
     expect(confirm).toHaveBeenCalledTimes(1);
   });
   it("not seen: not ticked, dark yellow, Confirm locked until it is ticked", () => {
-    const { container, confirm } = draw({ stopSign: true, detected: { number: "31", stop_sign: "no" } });
+    const { container } = draw({ stopSign: true, detected: { number: "31", stop_sign: "no" } });
     expect(stopTick().getAttribute("aria-pressed")).toBe("false");
     expect(line()).toMatch(/No STOP sign seen/);
     expect(bgOf(container)).toBe("yellow");
     expect(screen.getByText(/Confirm · 1 to check/)).toBeTruthy();
+  });
+  it("not seen: ticking asks first; Yes ticks it and Confirm works", () => {
+    const { confirm, stopMissing } = draw({ stopSign: true, detected: { number: "31", stop_sign: "no" } });
     fireEvent.click(stopTick());
+    expect(stopTick().getAttribute("aria-pressed")).toBe("false");   // not ticked by the tap
+    expect(screen.getByTestId("stop-ask").textContent).toMatch(/Is there a STOP sign/);
+    expect(screen.queryByText(/Confirm · 1 to check/)).toBe(null);   // the question's buttons stand in for Confirm
+    fireEvent.click(screen.getByText("✓ Yes, it is there"));
+    expect(screen.queryByTestId("stop-ask")).toBe(null);
     expect(stopTick().getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByText("✓ Confirm"));
     expect(confirm).toHaveBeenCalledTimes(1);
+    expect(stopMissing).not.toHaveBeenCalled();
+  });
+  it("not seen: No flags it Missing STOP sign; Back leaves it unticked", () => {
+    const { stopMissing } = draw({ stopSign: true, detected: { number: "31", stop_sign: "" } });
+    fireEvent.click(stopTick());
+    fireEvent.click(screen.getByText("← Back"));
+    expect(screen.queryByTestId("stop-ask")).toBe(null);
+    expect(stopTick().getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(stopTick());
+    fireEvent.click(screen.getByText("🚩 No — Missing STOP sign"));
+    expect(stopMissing).toHaveBeenCalledTimes(1);
+  });
+  it("not seen: the pedal (Select) on Confirm asks the question, then Select answers Yes", () => {
+    draw({ stopSign: true, detected: { number: "31", stop_sign: "no" } });
+    fireEvent.keyDown(window, { code: "Enter" });
+    expect(screen.getByTestId("stop-ask")).toBeTruthy();
+    fireEvent.keyDown(window, { code: "Enter" });
+    expect(stopTick().getAttribute("aria-pressed")).toBe("true");
   });
   it("collar not in view: not ticked, dark yellow", () => {
     const { container } = draw({ stopSign: true, detected: { number: "31", stop_sign: "" } });

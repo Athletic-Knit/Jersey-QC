@@ -55,8 +55,8 @@ const copiesNote = labels => (labels.some(l => l?.kind === "packlist") ? `, the 
 import { nowStep, listUnchanged, listIds } from "./lib/packing.js";
 import { photoSet, photoCaption } from "./lib/photoset.js";
 import { packBoxes, boxLabelJobs, boxListJobs, boxListLabels, boxFaceJobs, signoffJobs, stickerRows, stickerJobs, flagJobs, packFromRecord, damagedItems, damagedListJobs, damagedBoxLabel, orderSummary, summaryJobs, notInBox, notInBoxJobs, finishNotInBoxJobs, isLastBox } from "./lib/printjobs.js";
-import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, REASONS, JERSEY_TYPES, jerseyTypeOf, jerseyTypeLabel, reasonsFor, ROLES, STATIONS, stationOf, PIN_REQUIRED, DEFAULT_SETTINGS, severityOf, reasonCategory, NO_SIZE_TAG, FIXED_AT_STATION, GARMENT_MENU, DEFAULT_ORDER_GARMENT, LABEL_ROLLS } from "./config.js";
-import { garment as garmentShape, garmentOf, garmentView, toView, fromView, spotAt, spotWords, rosterGarment, orderGarmentOf, SIDES, sideLabel, MAX_SPOTS, GARMENT_GROUPS } from "./lib/garments.js";
+import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, REASONS, JERSEY_TYPES, jerseyTypeOf, jerseyTypeLabel, reasonsFor, ROLES, STATIONS, stationOf, PIN_REQUIRED, DEFAULT_SETTINGS, severityOf, reasonCategory, NO_SIZE_TAG, STOP_MISSING, FIXED_AT_STATION, GARMENT_MENU, DEFAULT_ORDER_GARMENT, LABEL_ROLLS } from "./config.js";
+import { garment as garmentShape, garmentOf, garmentView, toView, fromView, spotAt, spotWords, rosterGarment, orderGarmentOf, SIDES, sideLabel, MAX_SPOTS, GARMENT_GROUPS, stopSpot } from "./lib/garments.js";
 
 
 const S_PASS    = "pass";
@@ -2071,10 +2071,20 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
   const isTicked = id => (id === STOP_CHECK.id && stopAuto ? !stopOff : ticked.has(id));
   const toTick = mustCheck.filter(c => !isTicked(c.id));
   const allTicked = toTick.length === 0;
+  // Not seen by the camera: the tick is never a plain tap (the co-op, 30 Nov 2026). Ticking it
+  // asks "Is there a STOP sign below the collar?": Yes ticks it, No flags the garment
+  // Missing STOP sign (actions.stopMissing), Back leaves it as it was. Unticking needs no question.
+  // The highlighted option: null until a key, a hover or a shot moves it, and
+  // then the first option that can be picked (below, once the options exist).
+  const [picked, setSelectedIdx] = useState(null);
+  const [stopAsk, setStopAsk] = useState(false);
   const toggleTick = useCallback(id => {
     if (id === STOP_CHECK.id && stopAuto) { setStopOff(v => !v); return; }
+    if (id === STOP_CHECK.id && stopMissing && !ticked.has(id)) { setStopAsk(true); setSelectedIdx(0); return; }
     setTicked(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  }, [stopAuto]);
+  }, [stopAuto, stopMissing, ticked]);
+  const stopYes = useCallback(() => { setTicked(prev => new Set(prev).add(STOP_CHECK.id)); setStopAsk(false); setSelectedIdx(null); }, []);
+  const stopBack = useCallback(() => { setStopAsk(false); setSelectedIdx(null); }, []);
   const tickNext = useCallback(() => { if (toTick[0]) toggleTick(toTick[0].id); }, [toTick, toggleTick]);
   const isList  = mode === "pick" || mode === "close";
   const isSizePick = mode === "offSize" || mode === "listFlag";   // Flag on the list: what is wrong, then (duplicate, not on the roster) what size is it?
@@ -2134,9 +2144,6 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
   // operator can see whether the shot shows the damage and nothing scrolls (the
   // owner, 17 Nov 2026: at a fixed height it was still small and the screen scrolled).
   const compact = mode === "supervisor" && (damagePhotos.length > 0 || framing);
-  // The highlighted option: null until a key, a hover or a shot moves it, and
-  // then the first option that can be picked (below, once the options exist).
-  const [picked, setSelectedIdx] = useState(null);
   // The shot (Photo, Take another, Retake): the shutter, the live frame kept,
   // then the highlight back on the first option (Continue). `shooting` keeps a
   // second press from taking two, or a Retake from dropping one, while a photo
@@ -2180,6 +2187,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
     const retry    = { id: "retry",    label: "↻ Retry scan",    run: actions.retry };
     const notRight = { id: "notright", label: "🚩 Flag",          run: sorter ? actions.listFlag : actions.reasons };   // a sorter flags No size tag, Duplicate, Not on the roster only
     const byHand   = { id: "manual",   label: "⌨ Enter by hand", run: actions.manual };
+    if (mode === "confirm" && stopAsk) return [{ id: "stopyes", label: "✓ Yes, it is there", primary: true, run: stopYes }, { id: "stopno", label: "🚩 No — Missing STOP sign", run: actions.stopMissing }, { id: "stopback", label: "← Back", run: stopBack }];
     if (mode === "confirm")    return [{ id: allTicked ? "confirm" : "tick", label: allTicked ? "✓ Confirm" : `✓ Confirm · ${toTick.length} to check`, primary: true, locked: !allTicked, run: allTicked ? actions.confirm : tickNext }, ...(state.typed ? [{ id: "back", label: "← Back", run: actions.editTyped }] : state.fromList ? [{ id: "back", label: "← Back to the list", run: actions.backToList }] : [{ ...retry, mouseOnly: true }]), notRight];   // typed by hand: Back to the form, as typed   // Retry on a green is a mouse click only (see showNudge)
     if (isList) {
       const t = state.typed;
@@ -2243,7 +2251,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
     }
     if (mode === "reasonText") return [];   // typing, not navigating
     return [];
-  }, [state.spots, allTicked, toTick.length, tickNext, mode, isList, candidates, actions, state.typed, state.sizes, state.goalie, state.sizeBack, reasons, damagePhotos.length, canPhoto, state.photoFirst, takePhoto, frameAgain, canFrame, framing, shooting, sorter, state.match, state.fromList, fixIn]);
+  }, [stopAsk, stopYes, stopBack, state.spots, allTicked, toTick.length, tickNext, mode, isList, candidates, actions, state.typed, state.sizes, state.goalie, state.sizeBack, reasons, damagePhotos.length, canPhoto, state.photoFirst, takePhoto, frameAgain, canFrame, framing, shooting, sorter, state.match, state.fromList, fixIn]);
 
   const selectedIdx = picked ?? Math.max(0, options.findIndex(o => !o.disabled && !o.mouseOnly));
   const lastKeyRef = useRef(0);
@@ -2388,7 +2396,13 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
                   ⚠ Camera could not see the whole number — check it is #{match.number}
                 </div>
               )}
-              {stopMissing && (
+              {stopAsk && (
+                <div data-testid="stop-ask" role="dialog" aria-label="Is there a STOP sign?" style={{ marginTop: 12, padding: "14px 30px", borderRadius: 16, background: "var(--k-page)", border: "5px solid var(--k-red)", color: "var(--k-strong)", fontWeight: 900, fontSize: "clamp(26px, 3.4vw, 40px)", textAlign: "center", maxWidth: "94%" }}>
+                  🛑 Is there a STOP sign below the collar?
+                  <div style={{ marginTop: 6, fontWeight: 600, fontSize: "clamp(16px, 1.8vw, 21px)", color: "var(--k-ink-2)" }}>On the back, in the middle, just under the neck. No flags the garment: Missing STOP sign.</div>
+                </div>
+              )}
+              {stopMissing && !stopAsk && (
                 <div data-testid="stop-sign" style={{ marginTop: 12, padding: "10px 26px", borderRadius: 14, background: "var(--k-page)", border: "4px solid var(--k-amber-ink)", color: "var(--k-amber-ink-3)", fontWeight: 900, fontSize: "clamp(22px, 3vw, 32px)", textAlign: "center", maxWidth: "94%" }}>
                   {stopSeen === "no" ? "🛑 No STOP sign seen — check below the collar" : stopSeen === "typed" ? "🛑 Check the STOP sign below the collar" : "🛑 Camera could not see the collar — check the STOP sign"}
                 </div>
@@ -5202,10 +5216,12 @@ export default function App() {
       setOverlay({ mode: "reasons", scan, match: c.match, returnTo: null, reopened: true, late: !now || now.scanned === "pass" || now.scanned === "manual" });
     },
     reopenLast() { actions.reopen(lastConfirmed); },
+    // "Is there a STOP sign?" answered No on the green: flag it Missing STOP sign, with its spot.
+    stopMissing() { if (overlay?.mode === "confirm") actions.chooseReason(STOP_MISSING); },
     back()   { setOverlay(o => o.returnTo || null); },
     chooseReason(r) {
       const o = overlay; if (!o) return;
-      if (!r.custom) { inspectRef.current.defect(checkOfReason(r.id, inspectRef.current.current().checks || CHECKS)); syncInspect(); }
+      if (!r.custom && !r.stopSpot) { inspectRef.current.defect(checkOfReason(r.id, inspectRef.current.current().checks || CHECKS)); syncInspect(); }   // a missing STOP patch is the decoration's miss, not a workmanship fault: the inspection goes on as it was
       // Dirt or a mark is cleaned at the station (a flag resolved at once, 5j): say so, and ask.
       // (Before 17 Nov 2026 the menu just closed, and nobody could tell what had happened.)
       if (r.inPlace) { setOverlay({ mode: "clean", fixing: r, scan: o.scan, match: o.match || null, returnTo: o.returnTo || null, reopened: !!o.reopened, late: o.late }); return; }
@@ -5215,10 +5231,13 @@ export default function App() {
       // `locating` holds its ticket back until the spots are on it (Done) or Skip.
       const where = !!r.where && !sortingRef.current;
       const kind = garmentOf(o.match, orderGarment);
-      const entry = { id: o.reopened ? Date.now() : (o.scan?.id || Date.now()), detected: o.scan?.detected, thumb: o.scan?.smallThumb, photo: o.scan?.photo || null, match: o.match || null, status: S_FLAGGED, reason: o.reopened && o.late !== false ? `${r.label} — found after it passed` : r.label, reasonId: r.id, ...(where ? { locating: true, garment: kind } : {}), ...stamp() };
+      // Missing STOP sign (the co-op, 30 Nov 2026): never asked where; its one spot is the
+      // patch's place, the back just below the collar, on the ticket and the board.
+      const fixed = r.stopSpot ? { garment: kind, spots: [stopSpot(kind)] } : null;
+      const entry = { id: o.reopened ? Date.now() : (o.scan?.id || Date.now()), detected: o.scan?.detected, thumb: o.scan?.smallThumb, photo: o.scan?.photo || null, match: o.match || null, status: S_FLAGGED, reason: o.reopened && o.late !== false ? `${r.label} — found after it passed` : r.label, reasonId: r.id, ...(where ? { locating: true, garment: kind } : {}), ...(fixed || {}), ...stamp() };
       if (o.match) { setRoster(prev => prev.map(x => x._id === o.match._id ? { ...x, scanned: "flag" } : x)); setClosedBins(prev => dropFromClosed(prev, o.match._id)); }   // flagged: it is out of the bin it was in, closed or not
       setLog(prev => [entry, ...prev]); setLastResult(entry); if (o.reopened) setLastConfirmed(c => (c?.match?._id === o.match?._id ? null : c));
-      const flagged = { mode: "supervisor", scan: o.scan, match: o.match || null, reason: r.label, route: r.route, entryId: entry.id, photoFirst: r.id !== "wrong_decoration", damagePhotos: [] };
+      const flagged = { mode: "supervisor", scan: o.scan, match: o.match || null, reason: r.label, route: r.route, entryId: entry.id, photoFirst: r.id !== "wrong_decoration", damagePhotos: [], ...(fixed || {}) };
       setOverlay(where ? { ...flagged, mode: "locate", garment: kind, spots: [] } : flagged);
       playTone("flag");
     },
