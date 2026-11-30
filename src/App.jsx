@@ -137,6 +137,34 @@ function BrandMark({ height = 28, size = 22, title = "Jersey QC", color = "var(-
     </span>
   );
 }
+// The logo and the app's name in the top-left corner of a full-screen card that covers the station's
+// header (Packing, Print, the team labels, the done screen …; the owner, 30 Nov 2026: the logo and
+// what app it is on every page). Absolute, so it adds no height, and every click goes through it.
+// The card needs position: relative (or sticky) and room above its first line (its top padding).
+function CardBrand({ top = 10, left = 16 }) {
+  return (
+    <div style={{ position: "absolute", top, left, pointerEvents: "none", zIndex: 1 }}>
+      <BrandMark height={20} size={17} />
+    </div>
+  );
+}
+// The letterhead of the big cards before work (sign-in, the order screen): a white band across the
+// card's top in both themes, a brand-blue rule under it, the logo on the left and the app's name and a
+// line on the right (the co-op, 27 Nov 2026). The logo is a JPEG on white, so the white belongs to the
+// band and dark mode shows no white patch around it. The band's colours are the light brand set on
+// purpose. `pad`: the card's padding, top and sides, which the band reaches over.
+function Letterhead({ line, pad = [24, 32] }) {
+  const [v, h] = pad;
+  return (
+    <div style={{ margin: `-${v}px -${h}px 20px`, padding: `14px ${h}px`, background: "#FFFFFF", borderBottom: "3px solid #00519B", borderRadius: "10px 10px 0 0", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px 24px", flexWrap: "wrap" }}>
+      <img src={akLogo} alt="Athletic Knit" style={{ height: 44, width: "auto", display: "block", flexShrink: 0 }} />
+      <div style={{ textAlign: "right", marginLeft: "auto" }}>
+        <div style={{ fontFamily: FONT_DISPLAY, fontWeight: 800, fontSize: 30, lineHeight: 1, color: "#00519B", whiteSpace: "nowrap" }}>Jersey QC Scanner</div>
+        <div style={{ fontSize: 16, color: "#55607A", marginTop: 4 }}>{line}</div>
+      </div>
+    </div>
+  );
+}
 
 // ── On-screen keys ───────────────────────────────────────────────────────────
 // The stations have a mouse and four programmed keys, no keyboard. Anything
@@ -355,7 +383,8 @@ function ResumeModal({ session, onResume, onDiscard, role = "", onSetAside, onSi
   const kind = kindOfSession(session);
   if (role && kind !== kindOfRole(role)) return (
     <div style={{ position: "fixed", inset: 0, background: "var(--k-page)", zIndex: 2100, display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-amber)", padding: 40, width: 600, maxWidth: "90vw", textAlign: "center" }}>
+      <div style={{ position: "relative", background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-amber)", padding: 40, width: 600, maxWidth: "90vw", textAlign: "center" }}>
+        <CardBrand />
         <div style={{ ...titleSt, fontSize: 28, marginBottom: 8 }}>Order {session.orderNumber || "—"} is {kind === "sorter" ? "a sorting order" : "an inspection order"}</div>
         <div style={{ fontSize: 17, color: "var(--k-ink-2)", marginBottom: 20, lineHeight: 1.4 }}>
           It was started by {session.operatorName || "someone"} as {kind === "sorter" ? "a sorter" : "an inspector"} ({done} of {session.roster.length} done). Only {kind === "sorter" ? "a sorter" : "an inspector"} can continue it.
@@ -371,7 +400,8 @@ function ResumeModal({ session, onResume, onDiscard, role = "", onSetAside, onSi
   );
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--k-page)", zIndex: 2100, display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-blue)", padding: 40, width: 560, maxWidth: "90vw", textAlign: "center" }}>
+      <div style={{ position: "relative", background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-blue)", padding: 40, width: 560, maxWidth: "90vw", textAlign: "center" }}>
+        <CardBrand />
         <div style={{ fontSize: 48, marginBottom: 8 }}>🔄</div>
         <div style={{ ...titleSt, fontSize: 30, marginBottom: 6 }}>Resume order {session.orderNumber || "—"}?</div>
         <div style={{ fontSize: 17, color: "var(--k-ink-2)", marginBottom: 4 }}>
@@ -529,16 +559,7 @@ function SignInModal({ onSignIn, initial, onCancel, title }) {   // onCancel + t
           who and where on the left with the Sign in button, the PIN and its
           keypad on the right. On a narrow screen the columns stack. */}
       <div style={{ ...modalCard, padding: "24px 32px", width: 940, maxWidth: "94vw", maxHeight: "96%", overflowY: "auto", boxSizing: "border-box" }}>
-        {/* The letterhead (the co-op, 27 Nov 2026): a white band across the card's top in both themes, a brand-blue rule
-            under it, the logo on the left and the title on the right. The logo is a JPEG on white, so the white belongs to
-            the band and dark mode shows no white patch around it. The band's colours are the light brand set on purpose. */}
-        <div style={{ margin: "-24px -32px 20px", padding: "14px 32px", background: "#FFFFFF", borderBottom: "3px solid #00519B", borderRadius: "10px 10px 0 0", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px 24px", flexWrap: "wrap" }}>
-          <img src={akLogo} alt="Athletic Knit" style={{ height: 44, width: "auto", display: "block", flexShrink: 0 }} />
-          <div style={{ textAlign: "right", marginLeft: "auto" }}>
-            <div style={{ fontFamily: FONT_DISPLAY, fontWeight: 800, fontSize: 30, lineHeight: 1, color: "#00519B", whiteSpace: "nowrap" }}>Jersey QC Scanner</div>
-            <div style={{ fontSize: 16, color: "#55607A", marginTop: 4 }}>{title || "Sign in once per shift"}</div>
-          </div>
-        </div>
+        <Letterhead line={title || "Sign in once per shift"} />
         {/* The role row is the same on every choice (the co-op, 27 Nov 2026: switching roles must not move or
             resize what every choice shares): full width under the letterhead, so each tile has room for its word.
             The card keeps one width and one body height whatever is picked; only the part under the row changes. */}
@@ -886,14 +907,18 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
   const onEnter = e => { if (e.key === "Enter") handleStart(); };
 
   return (
-    <div style={modalBg}>
-      <div style={modalCard}>
-        <div style={{ fontSize: 40, marginBottom: 6, textAlign: "center" }}>📋</div>
-        <div style={{ ...titleBig, fontSize: 32, textAlign: "center", marginBottom: 4 }}>Set up the order</div>
-        <div style={{ fontSize: 17, color: "var(--k-ink-3)", textAlign: "center", marginBottom: 24, display: "flex", gap: 8, justifyContent: "center", alignItems: "center", flexWrap: "wrap" }}>
-          <span>{operatorName} · {cap(role || "")}</span>
-          <button onClick={onSignOut} style={{ ...btnGhost, padding: "5px 12px", fontSize: 14 }}>Sign out</button>
-          {onPrint && <button onClick={onPrint} title="Print the labels of an order done before: find it by its number" style={{ ...btnGhost, padding: "5px 12px", fontSize: 14 }}>🖨 Print</button>}
+    // The whole width of the screen (the owner, 30 Nov 2026: a narrow column in the middle with empty
+    // space on both sides felt congested): the letterhead, the title row, the three order buttons in
+    // one row, then two columns, the order on the left and the garment on the right. On a narrow
+    // screen the columns stack (auto-fit). The card is centred with margin: auto, not by the
+    // backdrop's align-items, so a card taller than the screen scrolls instead of losing its top.
+    <div style={{ ...modalBg, alignItems: "flex-start", padding: "16px 0", boxSizing: "border-box" }}>
+      <div style={{ ...modalCard, margin: "auto", width: 1360, maxWidth: "96vw", padding: "24px 36px 28px", boxSizing: "border-box" }}>
+        <Letterhead line={`${operatorName} · ${cap(role || "")}`} pad={[24, 36]} />
+        <div style={{ display: "flex", alignItems: "center", gap: "8px 12px", flexWrap: "wrap", marginBottom: 16 }}>
+          <div style={{ ...titleBig, fontSize: 34, flex: 1, whiteSpace: "nowrap" }}>📋 Set up the order</div>
+          {onPrint && <button onClick={onPrint} title="Print the labels of an order done before: find it by its number" style={{ ...btnGhost, padding: "8px 16px", fontSize: 16 }}>🖨 Print</button>}
+          <button onClick={onSignOut} style={{ ...btnGhost, padding: "8px 16px", fontSize: 16 }}>Sign out</button>
         </div>
         {/* The orders the supervisor sent are behind a button, beside Unfinished orders (the owner,
             19 Nov 2026: they used to fill the top of this screen). Picked, the order shows here. */}
@@ -953,35 +978,33 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
             </div>
           </div>
         )}
-        <div style={{ marginBottom: 12 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 460px), 1fr))", gap: "4px 44px", alignItems: "start" }}>
+        {/* Left: the order (number, customer, ships with, how it is sorted, the roster file). */}
+        <div style={{ minWidth: 0 }}>
+        <div style={{ marginBottom: 14 }}>
           <label style={labelSt}>Order number</label>
           <input ref={orderRef} value={order} onChange={e => setOrder(e.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder="From the roster file, or tap to type it" onKeyDown={onEnter} style={inputSt}
             onFocus={() => setOrderKeys(true)} onBlur={() => setOrderKeys(false)} />
           {orderKeys && <ScreenKeys layout="digits" onKey={k => setOrder(v => typeKey(v, k))} onEnter={() => orderRef.current?.blur()} enterLabel="Done" />}   {/* order numbers are digits: a keypad, no letters (the owner, 17 Nov 2026) */}
         </div>
-        <div style={{ marginBottom: 12 }}>
+        <div style={{ marginBottom: 14 }}>
           {/* The customer is printed on the box's outside label and the sign-off ticket (the owner, 25 Nov 2026); the supervisor's roster brings it, the Paragon site will fill it later. Empty: the box's team name. */}
           <label style={labelSt}>Customer <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— on the box's outside label; empty prints the team name{picked?.customer ? <span style={{ color: "var(--k-blue-ink)" }}> · set by the supervisor</span> : null}</span></label>
           <input ref={customerRef} value={customer} onChange={e => setCustomer(e.target.value)} placeholder="Tap to type it" onKeyDown={e => { if (e.key === "Enter") customerRef.current?.blur(); }} style={inputSt}
             onFocus={() => setCustomerKeys(true)} onBlur={() => setCustomerKeys(false)} />
           {customerKeys && <ScreenKeys layout="search" onKey={k => setCustomer(v => typeKey(v, k))} onEnter={() => customerRef.current?.blur()} enterLabel="Done" />}
         </div>
-        <div style={{ marginBottom: 12 }}>
+        <div style={{ marginBottom: 14 }}>
           {/* Orders that ship together share boxes (the owner, 20 Nov 2026): a box that is not full is left open at Finish order for them. */}
           <label style={labelSt}>Ships with <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— the other order numbers on the order form; empty when it ships alone</span></label>
           {/* A number keypad only (the owner, 20 Nov 2026); a comma goes in by itself after every six digits, and "Next number" ends a shorter one. Each number is a chip with an ✕ (25 Nov 2026). */}
           <ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" />
         </div>
-        <div style={{ marginBottom: 12 }}>
-          {/* No order-notes box here (the owner, 17 Nov 2026): the notes come with the supervisor's roster, when there are any. */}
-          <label style={labelSt}>Garment type <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— sets the flag reasons and the reports; leave it unset to offer every reason</span></label>
-          <JerseyTypePicker value={jerseyType} onChange={setJerseyType} />
-          <label style={{ ...labelSt, marginTop: 12 }}>Garment <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— the outline the operator taps to show where the damage is</span></label>
-          <GarmentPicker value={garment} onChange={g => { garmentByHand.current = true; setGarment(g); }} />
-          <label style={{ ...labelSt, marginTop: 12 }}>Boxes — how the order is sorted{picked?.binBy ? <span style={{ color: "var(--k-blue-ink)", fontWeight: 400 }}> · set by the supervisor</span> : null}</label>
+        <div style={{ marginBottom: 14 }}>
+          <label style={labelSt}>Boxes — how the order is sorted{picked?.binBy ? <span style={{ color: "var(--k-blue-ink)", fontWeight: 400 }}> · set by the supervisor</span> : null}</label>
           <BinByPicker value={binBy} onChange={setBinBy} />
         </div>
-        <div style={{ marginBottom: 18 }}>
+        <div style={{ marginBottom: 14 }}>
           <label style={labelSt}>{hubRosters.length ? "Or a roster file" : "Roster file"}</label>
           <div onClick={() => fileRef.current.click()}
             style={{ padding: "10px 12px", borderRadius: 8, border: `1px solid ${file ? "var(--k-green)" : "var(--k-rule-2)"}`, background: "var(--k-field)", color: file ? "var(--k-green)" : "var(--k-ink-3)", fontSize: 17, cursor: "pointer", display: "flex", alignItems: "center", gap: 10 }}>
@@ -990,8 +1013,22 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
           </div>
           <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.tsv,.txt" style={{ display: "none" }} onChange={handleFile} />
         </div>
-        {error && <div style={errSt}>{error}</div>}
-        <button onClick={handleStart} disabled={loading} style={{ ...bigBtn, cursor: loading ? "wait" : "pointer", opacity: loading ? 0.7 : 1 }}>
+        </div>
+        {/* Right: the garment (its type, for the flag reasons, and the outline for the damage). */}
+        <div style={{ minWidth: 0 }}>
+        <div style={{ marginBottom: 14 }}>
+          {/* No order-notes box here (the owner, 17 Nov 2026): the notes come with the supervisor's roster, when there are any. */}
+          <label style={labelSt}>Garment type <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— sets the flag reasons and the reports; leave it unset to offer every reason</span></label>
+          <JerseyTypePicker value={jerseyType} onChange={setJerseyType} />
+        </div>
+        <div style={{ marginBottom: 14 }}>
+          <label style={labelSt}>Garment <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— the outline the operator taps to show where the damage is</span></label>
+          <GarmentPicker value={garment} onChange={g => { garmentByHand.current = true; setGarment(g); }} />
+        </div>
+        </div>
+        </div>
+        {error && <div style={{ ...errSt, marginTop: 4 }}>{error}</div>}
+        <button onClick={handleStart} disabled={loading} style={{ ...bigBtn, marginTop: 6, cursor: loading ? "wait" : "pointer", opacity: loading ? 0.7 : 1 }}>
           {loading ? "Loading…" : "Start order →"}
         </button>
       </div>
@@ -1576,7 +1613,7 @@ function SupervisorPanel({ operatorName, onSignOut }) {
       <div onClick={() => setWall(false)} style={{ position: "fixed", inset: 0, zIndex: 1950, background: "#0D1424", color: "#fff", fontFamily: FONT_UI, display: "flex", flexDirection: "column", padding: "2cqh 2cqw", boxSizing: "border-box", containerType: "size", cursor: "pointer", userSelect: "none" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "1.5cqh", flexShrink: 0 }}>
           <div style={{ fontFamily: FONT_DISPLAY, fontSize: "7cqh", fontWeight: 900, lineHeight: 1, color: openCount > 0 ? "#FF6B75" : "#6FD08C" }}>{openCount > 0 ? `${openCount} NEED YOU` : "ALL CLEAR"}</div>
-          <div style={{ fontSize: "3cqh", color: "#A2ADC6", display: "flex", alignItems: "center", gap: "1.5cqw" }}><img src={akLogo} alt="Athletic Knit" style={{ height: "4.5cqh", background: "#fff", padding: "0.5cqh 0.8cqh", borderRadius: "0.8cqh" }} /><span>{todayTotal} {todayTotal === 1 ? "garment" : "garments"} today · {liveCount} of {active.length} live · {new Date(clock).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></div>
+          <div style={{ fontSize: "3cqh", color: "#A2ADC6", display: "flex", alignItems: "center", gap: "1.5cqw" }}><img src={akLogo} alt="Athletic Knit" style={{ height: "4.5cqh", background: "#fff", padding: "0.5cqh 0.8cqh", borderRadius: "0.8cqh" }} /><span style={{ fontFamily: FONT_DISPLAY, fontWeight: 800, color: "#fff" }}>Jersey QC</span><span>{todayTotal} {todayTotal === 1 ? "garment" : "garments"} today · {liveCount} of {active.length} live · {new Date(clock).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></div>
         </div>
         {hubDown && <div style={{ background: "#3B1420", color: "#FFCDD1", fontSize: "3cqh", fontWeight: 700, padding: "1cqh 2cqw", borderRadius: "1cqh", marginBottom: "1.5cqh" }}>⚠ The hub stopped answering at {new Date(hubDown).toLocaleTimeString()} — nothing here is live.</div>}
         <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateRows: `repeat(${rows}, 1fr)`, gap: "1.2cqh" }}>
@@ -1615,7 +1652,7 @@ function SupervisorPanel({ operatorName, onSignOut }) {
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--k-page)", zIndex: 1800, display: "flex", flexDirection: "column", color: "var(--k-ink-1)", fontFamily: FONT_UI }}>
       <div style={{ background: "var(--k-card)", borderBottom: "1px solid var(--k-rule)", padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0 }}>
-        <div><div style={{ display: "flex", alignItems: "center", gap: 12, fontWeight: 800, fontSize: 15 }}><BrandMark height={26} size={20} title="Supervisor" /> <span style={{ fontWeight: 700 }}>stations</span> {openCount > 0 && <Pill color="var(--k-red)">{openCount} need you</Pill>}</div><div style={{ fontSize: 13, color: "var(--k-ink-3)" }}><strong style={{ color: "var(--k-ink-1)", fontSize: 15 }}>{todayTotal}</strong> {todayTotal === 1 ? "garment" : "garments"} today · {liveCount} of {active.length} {active.length === 1 ? "station" : "stations"} live{parked.length ? ` · ${parked.length} not reporting` : ""}</div></div>
+        <div><div style={{ display: "flex", alignItems: "center", gap: 12, fontWeight: 800, fontSize: 15 }}><BrandMark height={26} size={20} /> <span style={{ fontWeight: 700 }}>Supervisor · stations</span> {openCount > 0 && <Pill color="var(--k-red)">{openCount} need you</Pill>}</div><div style={{ fontSize: 13, color: "var(--k-ink-3)" }}><strong style={{ color: "var(--k-ink-1)", fontSize: 15 }}>{todayTotal}</strong> {todayTotal === 1 ? "garment" : "garments"} today · {liveCount} of {active.length} {active.length === 1 ? "station" : "stations"} live{parked.length ? ` · ${parked.length} not reporting` : ""}</div></div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <button onClick={() => setShowPile(true)} title="Orders parked with Finish later: search, assign to a station, check off" style={{ ...btnGhost, padding: "6px 12px", borderColor: pileCount ? "var(--k-amber)" : "var(--k-rule-2)", color: pileCount ? "var(--k-amber-ink-2)" : "var(--k-blue)" }}>⏸ Unfinished · {pileCount}</button>
           <button onClick={toggleFull} title={fullScreen ? "Leave full screen (Esc also works)" : "Full screen: hides the browser's tabs and address bar (F11 does the same)"} style={{ ...btnGhost, padding: "6px 12px" }}>{fullScreen ? "⛶ Exit" : "⛶ Full screen"}</button>
@@ -2907,7 +2944,8 @@ function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, o
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 1500, display: "flex", alignItems: "center", justifyContent: "center" }}>
       {/* Fits any screen height: the title, words and buttons always show, only the list of boxes scrolls (it ran off a screen with the taskbar showing, 20 Nov 2026). */}
-      <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-blue)", padding: "28px 44px", maxWidth: 680, width: "90vw", maxHeight: "96%", display: "flex", flexDirection: "column", textAlign: "center", boxSizing: "border-box" }}>
+      <div style={{ position: "relative", background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-blue)", padding: "28px 44px", maxWidth: 680, width: "90vw", maxHeight: "96%", display: "flex", flexDirection: "column", textAlign: "center", boxSizing: "border-box" }}>
+        <CardBrand />
         <div style={{ fontSize: 48, marginBottom: 4, flexShrink: 0 }}>🗂️</div>
         {/* Since Start packing (the owner, 30 Nov 2026) no box is set out when the order starts: one label a team or size marks
             where its jerseys wait on the table; the operator starts the boxes from the Packing screen. */}
@@ -2923,16 +2961,21 @@ function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, o
             <div style={{ fontFamily: FONT_DISPLAY, fontSize: 34, fontWeight: 900, color: "var(--k-red-ink)", minWidth: 150, flexShrink: 0, textAlign: "center", lineHeight: 1, whiteSpace: "nowrap" }}>DAMAGED</div>
             <div style={{ textAlign: "left", fontSize: 17, color: "var(--k-red-ink-3)" }}>One more box, off to the side, for flagged garments. It is the same box all day: print its label from the Print menu when you need one.</div>
           </div>
-          {entries.map(({ key, label, bin, total = 0, boxes = 1, carried = 0, from = "" }) => (
+          {entries.map(({ key, label, bin, total = 0, boxes = 1, carried = 0, from = "" }) => {
+            // No box yet: the big word is where the garments wait. On an order sorted by size it is the garment's
+            // size ("A-M"), what the operator reads off the tag (the owner, 30 Nov 2026); by team it stays "Spot".
+            const noBox = bin === null || bin === undefined, sizeSpot = noBox && by === "size";
+            return (
             <div key={key ?? bin} style={{ display: "flex", alignItems: "center", gap: 18, padding: "14px 22px", borderRadius: 12, background: "var(--k-field)", border: "1px solid var(--k-rule-3)" }}>
-              <div style={{ fontFamily: FONT_DISPLAY, fontSize: 44, fontWeight: 900, color: "var(--k-blue-ink)", minWidth: 150, textAlign: "center", lineHeight: 1, whiteSpace: "nowrap" }}>{bin === null || bin === undefined ? "Spot" : `Box ${bin}`}</div>
+              <div style={{ fontFamily: FONT_DISPLAY, fontSize: 44, fontWeight: 900, color: "var(--k-blue-ink)", minWidth: 150, textAlign: "center", lineHeight: 1, whiteSpace: "nowrap" }}>{noBox ? (sizeSpot ? label : "Spot") : `Box ${bin}`}</div>
               <div style={{ textAlign: "left" }}>
-                <div style={{ fontSize: 26, fontWeight: 700, color: "var(--k-ink-1)" }}>{label}</div>
+                <div style={{ fontSize: 26, fontWeight: 700, color: "var(--k-ink-1)" }}>{sizeSpot ? `Size ${label}` : label}</div>
                 <div style={{ fontSize: 16, color: "var(--k-ink-3)" }}>{total} {total === 1 ? "garment" : "garments"} to go{bin === null || bin === undefined ? " · no box yet" : boxes === 1 ? " · 1 box" : twoPartBox(bin) ? ` · ${boxes} boxes: ${bin} to ${boxParts(bin)[0]}.${boxParts(bin)[1] + boxes - 1}` : ""}</div>
                 {carried > 0 && <div style={{ fontSize: 16, fontWeight: 800, color: "var(--k-sky-ink)" }}>📦 Already open: {carried} from order {from} in it. Use that box, no new label.</div>}
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
         <div style={{ display: "flex", gap: 14, justifyContent: "center", flexWrap: "wrap" }}>
           <button onClick={onBack || onConfirm} style={{ padding: "16px 40px", borderRadius: 10, border: "none", background: "var(--k-blue)", color: "var(--k-on-blue)", fontWeight: 700, fontSize: 21, cursor: "pointer" }}>
@@ -3359,7 +3402,8 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 2400, display: "flex", alignItems: "center", justifyContent: "center" }}>{/* above the done screen (2300) and the Finish confirm (1600), which open it; below the Print menu (2500) */}
       <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-green)", padding: 30, maxWidth: 1100, width: "96vw", maxHeight: "94%", overflowY: "auto", boxSizing: "border-box" }}>
-        <div style={{ ...STICKY_HEAD, alignItems: "center", gap: 12 }}>
+        <div style={{ ...STICKY_HEAD, paddingTop: 40, alignItems: "center", gap: 12 }}>
+          <CardBrand top={10} left={30} />
           <div role="tablist" aria-label="Packing or summary" style={{ display: "flex", borderRadius: 12, border: "2px solid var(--k-blue)", overflow: "hidden" }}>
             {[["packing", "📦 Packing"], ["summary", "📋 Summary"]].map(([id, label]) => (
               <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
@@ -3708,7 +3752,8 @@ function FinishedModal({ orderNumber, status, onReprint, onPrint, onPacking, onN
   const busy = status?.status === "printing" || sendingLast;
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 2300, display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-green)", padding: 44, maxWidth: 680, width: "90vw", textAlign: "center", boxSizing: "border-box" }}>
+      <div style={{ position: "relative", background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-green)", padding: 44, maxWidth: 680, width: "90vw", textAlign: "center", boxSizing: "border-box" }}>
+        <CardBrand />
         <div style={{ fontSize: 56, marginBottom: 10 }}>🏁</div>
         <div style={{ ...titleBig, fontSize: 40, marginBottom: 12 }}>Order {orderNumber || "—"} is done</div>
         <div style={{ fontSize: 19, fontWeight: 700, color: colour, marginBottom: 26, minHeight: 26 }}>{status?.status === "printing" ? "🖨 " : ""}{status?.text || ""}</div>
@@ -3810,7 +3855,8 @@ function PrintModal({ current = null, tagOf, onClose }) {
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 2500, display: "flex", alignItems: "center", justifyContent: "center" }}>
       <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-blue)", padding: 30, maxWidth: 860, width: "94vw", maxHeight: "94%", overflowY: "auto", boxSizing: "border-box" }}>
-        <div style={STICKY_HEAD}>
+        <div style={{ ...STICKY_HEAD, paddingTop: 40 }}>
+          <CardBrand top={10} left={30} />
           <div style={{ ...titleBig, fontSize: 36 }}>🖨 Print</div>
           <div style={{ fontSize: 19, color: "var(--k-ink-1)", fontWeight: 700, flex: 1 }}>
             {pack ? <>Order {pack.orderNumber || "—"}{past ? <span style={{ color: "var(--k-amber-ink-2)", fontWeight: 400 }}> · a past order{pack.past?.date ? `, ${pack.past.date}` : ""}{pack.past?.station ? `, ${String(pack.past.station).replace(/^st-/, "")}` : ""}</span> : <span style={{ color: "var(--k-ink-3)", fontWeight: 400 }}> · the order on this station</span>}</> : <span style={{ color: "var(--k-ink-3)", fontWeight: 400 }}>No order is open: find one by its number</span>}
@@ -5962,7 +6008,8 @@ export default function App() {
       )}
       {showPark && (
         <div style={modalBg}>
-          <div style={{ ...modalCard, maxWidth: 640, width: "92vw" }}>
+          <div style={{ ...modalCard, position: "relative", maxWidth: 640, width: "92vw" }}>
+            <CardBrand />
             <div style={{ ...titleSt, fontSize: 32, marginBottom: 8 }}>⏸ Finish order {orderNumber} later?</div>
             {/* Plain words and big numbers (the owner, 19 Nov 2026: "Still out" was confusing). */}
             {(() => { const s = outOf(roster); const tiles = [
@@ -6033,7 +6080,7 @@ export default function App() {
       <div className="k-head" style={{ "--k-card": "var(--k-head-chip)", background: "repeating-linear-gradient(120deg, var(--k-head-stripe) 0 10px, transparent 10px 26px), linear-gradient(100deg, var(--k-head-bg) 30%, var(--k-head-bg-2))", borderBottom: "3px solid var(--k-head-accent)", padding: "0 16px", height: 58, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "nowrap", flexShrink: 0, overflow: "hidden" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 14, flexShrink: 0 }}>
           <div>
-            <BrandMark height={22} title="" />
+            <BrandMark height={22} size={19} color="var(--k-head-ink)" />{/* the logo and the app's name (the owner, 30 Nov 2026) */}
             {rosterFile && (
               <div style={{ fontSize: 13, color: "var(--k-head-ink-dim)", whiteSpace: "nowrap", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", marginTop: 2 }}>
                 {rosterFile}{operatorName ? ` · ${operatorName}` : ""}{role ? ` (${role})` : ""}
