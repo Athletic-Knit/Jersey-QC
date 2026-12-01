@@ -3820,19 +3820,19 @@ function MissingAskModal({ row, reads, rowBox = null, rowGroup = "", onLook, onA
   const box = read ? read.box : has(rowBox) ? rowBox : undefined;
   const group = (read && read.group) || rowGroup;
   const exact = e => e.rowId === row._id;
-  const mayBe = box !== undefined ? `Box ${box}${group ? " · " + group : ""}` : "a box";
+  const mayBe = box !== undefined ? `in Box ${box}${group ? " · " + group : ""}` : group ? `with ${group} (its spot on the table, or its box)` : "in a box";
   return (
     <div data-testid="missing-ask" style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 1600, display: "flex", alignItems: "center", justifyContent: "center" }}>
       <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-amber)", padding: "28px 36px", maxWidth: 860, width: "94vw", maxHeight: "94%", overflowY: "auto", boxSizing: "border-box" }}>
         <div style={{ ...titleBig, fontSize: 36, marginBottom: 12, color: "var(--k-amber-ink)" }}>Wait — is #{row.number || "?"} really missing?</div>
         {reads.length === 1
-          ? <div style={{ fontSize: 22, color: "var(--k-ink-1)", lineHeight: 1.4 }}>{rowName(row)} {exact(reads[0]) ? "was read" : "may be the garment read"} at {readTime(reads[0].at)} ({how(reads[0])}). It may already be in {mayBe}.</div>
+          ? <div style={{ fontSize: 22, color: "var(--k-ink-1)", lineHeight: 1.4 }}>{rowName(row)} {exact(reads[0]) ? "was read" : "may be the garment read"} at {readTime(reads[0].at)} ({how(reads[0])}). It may already be {mayBe}.</div>
           : <>
               <div style={{ fontSize: 22, color: "var(--k-ink-1)", lineHeight: 1.4 }}>{rowName(row)} was read {reads.length} times, newest first:</div>
               <ul style={{ fontSize: 20, color: "var(--k-ink-1)", lineHeight: 1.5, margin: "8px 0", paddingLeft: 26 }}>
                 {reads.map(e => <li key={e.id}>{readTime(e.at)}{exact(e) ? "" : " (one of a list)"} · {how(e)}{e.box !== null && e.box !== undefined ? ` · Box ${e.box}` : ""}</li>)}
               </ul>
-              <div style={{ fontSize: 22, color: "var(--k-ink-1)" }}>It may already be in {mayBe}.</div>
+              <div style={{ fontSize: 22, color: "var(--k-ink-1)" }}>It may already be {mayBe}.</div>
             </>}
         <div style={{ display: "flex", gap: 12, marginTop: 22, flexWrap: "wrap", justifyContent: "center" }}>
           <button onClick={onLook} style={{ ...btnPri, fontSize: 20, padding: "14px 28px", background: "var(--k-amber)", color: "var(--k-page)" }}>Look at the card</button>
@@ -3972,8 +3972,11 @@ function FinishCheckModal({ closedBins = [], orderNumber, entries, roster, binMa
     const { rows, marked } = likelyHere(e, roster); if (!rows.length) return null;
     const box = e.box !== null && e.box !== undefined ? String(e.box) : "";
     const closed = box && (closedBins || []).some(c => String(c.bin) === box);
-    const where = box ? `Box ${box}${closed ? " (closed since: open it)" : ""}` : "";
-    const tail = `${where ? ` and is most likely in ${where}` : ""}. Find it and tap Pass it.`;
+    // No box started yet (teams set out as spots on the table before packing): name the team or size, so the
+    // operator still knows where to look (checked on the test server, 1 Dec 2026).
+    const group = e.group || (rows.length === 1 && groupOf ? groupOf(rows[0]) : "");
+    const where = box ? `in Box ${box}${closed ? " (closed since: open it)" : ""}` : group ? `with ${group} (its spot on the table, or its box)` : "";
+    const tail = `${where ? ` and is most likely ${where}` : ""}. Find it and tap Pass it.`;
     const t = readTime(e.at);
     return rows.length === 1
       ? `${rowName(rows[0])} ${marked ? "is marked missing, but it" : "is not missing: it"} was read at ${t}${tail}`
