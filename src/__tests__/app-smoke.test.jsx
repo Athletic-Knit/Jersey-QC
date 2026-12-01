@@ -231,6 +231,45 @@ describe("the station screen", () => {
     expect(face.teams.map(t => t.team)).toEqual(["Navy", "Red"]);
     expect(hubCalls.some(c => c.url.includes("/api/hub/boxweights"))).toBe(false);
   });
+  // A box whose list printed from the Packing screen: Finish prints again only the part that changed (the owner,
+  // 2 Dec 2026: a box printed with a jersey out for repair printed its whole paperwork again at Finish).
+  const navyBox = async rows => {
+    await resumeOrder({ roster: rows, binMap: { navy: null }, boxLabelled: [] });
+    fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
+    fireEvent.click((await screen.findAllByRole("button", { name: /▶ Start packing/ }))[0]);
+    fireEvent.click(screen.getByRole("button", { name: /^Large box$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Navy/ }));
+    fireEvent.click(screen.getByRole("button", { name: /▶ Start the box/ }));
+    await screen.findByText(/Box 1 started/);
+    fireEvent.click(screen.getByRole("button", { name: /🖨 Print list/ }));
+    await screen.findByText(/The box stays open/); await settle();
+    const printed = prints("binlist").flatMap(c => c.body.labels);
+    await act(async () => { fireEvent.keyDown(window, { key: "Escape" }); });
+    hubCalls.length = 0;
+    fireEvent.click(screen.getAllByRole("button", { name: /🏁 Finish order/ })[0]);
+    fireEvent.click(await screen.findByRole("button", { name: /✓ Finish order/ }));
+    await screen.findByText(/is done/); await settle();
+    return { printed, finish: prints("binlist").flatMap(c => c.body.labels) };
+  };
+  const paperwork = l => l.kind === "packlist" || l.kind === "boxface" || l.title;
+  const notIn = l => /^NOT IN BOX/.test(l.head || "");
+  it("Finish after Print list, nothing changed in the box: nothing of the box prints again", async () => {
+    const { printed, finish } = await navyBox([{ ...roster[0], scanned: "pass" }, { ...roster[1], scanned: "pass" }]);
+    expect(printed.some(paperwork)).toBe(true);
+    expect(finish.filter(l => paperwork(l) || notIn(l))).toEqual([]);
+  });
+  it("a jersey out for repair, on the box's NOT IN BOX when the list printed: Finish prints nothing of the box again", async () => {
+    const { printed, finish } = await navyBox([{ ...roster[0], scanned: "pass" }, { ...roster[1], scanned: "flag" }]);
+    expect(printed.some(notIn)).toBe(true);                                                    // the list printed with what it lacks
+    expect(finish.filter(l => paperwork(l) || notIn(l))).toEqual([]);
+    expect(finish.at(-1)).toMatchObject({ head: "MISSING" });                                   // the order's MISSING list, as always
+  });
+  it("what the box lacks changed since its list printed (a jersey still to scan then): Finish prints only its NOT IN BOX", async () => {
+    const { printed, finish } = await navyBox([{ ...roster[0], scanned: "pass" }, { ...roster[1], scanned: false }]);
+    expect(printed.some(notIn)).toBe(false);                                                   // not the box's last then: no NOT IN BOX
+    expect(finish.some(notIn)).toBe(true);
+    expect(finish.some(paperwork)).toBe(false);                                                // the packing list, count and outside labels not again
+  });
   // Finish later on the Packing screen too (the owner, 1 Dec 2026: it was only in the header, behind this screen)
   it("the Packing screen has Finish later beside Finish order: it closes Packing and opens the Finish later dialog", async () => {
     await resumeOrder(noBoxes);

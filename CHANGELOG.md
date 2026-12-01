@@ -1074,3 +1074,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** app-smoke: out and back, a taken-out garment not in the box when it closes, a whole team out (never the box's last), the size picker; shared-boxes: `binOfRow` with `outOf`. eslint clean; 76 test files pass.
 - **Help:** openbox
 - **Not done:** not merged into development (the owner: show it first); not on testing or the floor.
+
+## 2026-12-02 · Finish order no longer prints a box's paperwork again (fix/finish-reprint)
+- **Asked for:** a box's list printed from the Packing screen (with its NOT IN BOX: a jersey out for repair) printed again, whole, at Finish order; Finish should print only the NOT IN BOX label for that box.
+- **Cause:** the record of what a list printed holds the jerseys in the box and those its NOT IN BOX names; Finish compared the two together, so a change in what the box lacks (here: a jersey still to scan when the list printed, counted as not scanned at Finish) reprinted the packing list, count label and outside labels too.
+- **Changed:** Finish compares the two parts apart (`partUnchanged` in src/lib/packing.js): the box's paperwork prints again only if the jerseys in it changed, its NOT IN BOX only if what it lacks changed. "Print the lists again" on the done screen still prints everything.
+- **Tests:** app-smoke: Print list then Finish with nothing changed (nothing of the box again), with a jersey out for repair already on the NOT IN BOX (nothing again), with a jersey still to scan when the list printed (only the NOT IN BOX; this one failed before the fix). eslint clean; every test file passes.
+- **Help:** finish
+- **Not done:** not on testing or the floor.

@@ -18,6 +18,14 @@ export function listUnchanged(printedIds, currentIds) {
   const was = printedIds.map(String), now = (currentIds || []).map(String);
   return was.length === now.length && now.every(id => was.includes(id));
 }
+// The same, for one part of the list: "in" (the jerseys in the box: its packing list, count label and outside
+// labels) or "out" (its NOT IN BOX list). Finish order reprints only the part that changed (the owner, 2 Dec 2026:
+// a box printed with a jersey out for repair printed its whole paperwork again at Finish; only what it lacks
+// should print).
+const partOf = (ids, part) => (ids || []).map(String).filter(id => (part === "out") === id.startsWith("out:"));
+export function partUnchanged(printedIds, currentIds, part) {
+  return Array.isArray(printedIds) && listUnchanged(partOf(printedIds, part), partOf(currentIds, part));
+}
 
 // What to do now.
 //   toScan      jerseys still to scan (every row with no status)

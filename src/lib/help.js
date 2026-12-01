@@ -559,7 +559,7 @@ export const HELP_TOPICS = [
     words: ["reprint", "label", "sticker", "ticket", "again"],
   }),
   T({
-    id: "finish", group: "howto", screens: ["finish"],
+    id: "finish", group: "howto", screens: ["finish"], updated: "2026-12-02",
     title: "Finish the order",
     when: "Every garment is scanned, flagged or marked missing, and the boxes are packed.",
     steps: [
@@ -567,7 +567,7 @@ export const HELP_TOPICS = [
       "Garments read but never passed or flagged come first: **Check them**, or **Finish anyway**.",
       "Read the confirm: the counts; a red block of garments **still on the table** (go back to Packing and Start packing for them); an amber block of garments in no box.",
       "Ships with other orders? For each open box: **Leave open** or **Full — close it**.",
-      "Press **✓ Finish order**. The paperwork of every open box prints, then the MISSING list.",
+      "Press **✓ Finish order**. The paperwork of every open box prints, then the MISSING list. A box whose list you already printed with Print list does not print again: only its NOT IN BOX label, if what it lacks changed since.",
     ],
     watch: "A box still open at Finish prints with the weight square blank: close it with Box done first to have its weight printed.",
     next: ["done", "notconfirmed", "summary"],

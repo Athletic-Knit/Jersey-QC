@@ -320,7 +320,7 @@ A box still open at Finish order prints its labels with the weight square blank.
    **📋 See the summary first** opens the Packing screen on its Summary tab.
 3. If the order **ships with** other orders, choose for each open box **Leave open** (it waits for the next order of the group; its paperwork does not print) or **Full — close it**.
 4. Press **✓ Finish order**. What prints:
-   - for every open box with garments in it: its NOT IN BOX list, packing list, count label and outside labels ("Box 3 of 5", the weight square blank), except a box whose list you already printed with Print list and that has not changed since;
+   - for every open box with garments in it: its NOT IN BOX list, packing list, count label and outside labels ("Box 3 of 5", the weight square blank), except a box whose list you already printed with Print list: its packing list, count label and outside labels do not print again while the garments in it are the same, and its NOT IN BOX label prints again only if what it lacks changed since (a garment flagged, marked missing, or still not scanned when the list printed);
    - a NOT IN BOX list for a team or size that has no open box but still lacks garments;
    - last the **MISSING list** (it comes off the printer first), when any garment of the order is in no box.
 

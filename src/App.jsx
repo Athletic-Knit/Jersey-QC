@@ -54,7 +54,7 @@ import { jerseyLabel, flagLabel, listChunks, cleanSpots, printJob, isTallTicket,
 import { LIST_COPIES } from "./lib/packlabels.js";
 // The status line of a print with a packing list in it: each of its pages comes out four times (the owner, 25 Nov 2026).
 const copiesNote = labels => (labels.some(l => l?.kind === "packlist") ? `, the packing list ${LIST_COPIES} copies` : "");
-import { nowStep, listUnchanged, listIds } from "./lib/packing.js";
+import { nowStep, listUnchanged, partUnchanged, listIds } from "./lib/packing.js";
 import { photoSet, photoCaption } from "./lib/photoset.js";
 import { A4_SECTIONS, a4Sections, a4Html } from "./lib/a4.js";
 import { packBoxes, boxLabelJobs, teamLabelJobs, boxListJobs, boxListLabels, boxFaceJobs, stickerRows, stickerJobs, flagJobs, packFromRecord, damagedItems, damagedBoxLabel, orderSummary, missingJobs, notInBox, notInBoxJobs, finishNotInBoxJobs, isLastBox, teamsNotInBoxJobs } from "./lib/printjobs.js";
@@ -6116,8 +6116,14 @@ export default function App() {
   // `again` (the done screen's "Print the lists again"): every list, the ones printed from Packing too
   // (the Fable check, 25 Nov 2026: "again" went through the skip and left those boxes out).
   const finishListsOf = useCallback(again => !settings.binLists ? []
-    : [...(!binMap ? [] : [...openBins.flatMap(b => !again && b.count > 0 && listUnchanged(listPrinted[b.bin], listIdsOf(b.bin, true)) ? []   // printed from the Packing screen and nothing on it changed since, its NOT IN BOX list included: not again (the owner, 25 Nov 2026)
-         : [...finishNotInBoxJobs(packNow, b.bin, b.label, b.count), ...(b.count > 0 ? listOf(b.bin, b.label, true) : [])]),
+    : [...(!binMap ? [] : [...openBins.flatMap(b => {
+         // A box whose list printed from the Packing screen: each part prints again only if it changed since (the owner,
+         // 2 Dec 2026). The jerseys in it the same: no packing list, count label or outside labels again. What it lacks
+         // changed (a jersey flagged, marked missing, or still not scanned when the list printed): its NOT IN BOX list only.
+         const was = again ? undefined : listPrinted[b.bin], now = b.count > 0 ? listIdsOf(b.bin, true) : [];
+         const sameIn = b.count > 0 && partUnchanged(was, now, "in"), sameOut = b.count > 0 && partUnchanged(was, now, "out");
+         return [...(sameOut ? [] : finishNotInBoxJobs(packNow, b.bin, b.label, b.count)), ...(b.count > 0 && !sameIn ? listOf(b.bin, b.label, true) : [])];
+       }),
        ...teamsNotInBoxJobs({ ...packNow, finished: true }, { finish: true })]),   // a team with no open box: what it lacks (review, 30 Nov 2026)   // an empty open box: what its team lacks, under the name of the box on the floor, only when Box full did not print it already (printjobs.js; the third check, 24 Nov 2026)
        // The MISSING list goes LAST, so it comes off the printer first.
        ...missingJobs(packNow)],
