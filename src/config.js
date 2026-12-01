@@ -26,13 +26,13 @@ export const OPERATORS = String(import.meta.env.VITE_OPERATORS || "Person 1,Pers
 // `reasons`: the flag reasons that ask for the check on the next garments (REASON_CHECK below).
 // The admin panel's Floor rules can replace the whole list (src/lib/checks.js, the co-op, 27 Nov 2026).
 // The flag menu's areas (1 Dec 2026): Decoration and Sublimation faults (and Bad artwork) ask for
-// Decoration, the Sewing faults for Thread damage (Wrong label for Size tag), Spill or dirty and
+// Decoration, the Sewing faults for Thread damage (Wrong label and Missing label for Size tag), Spill or dirty and
 // Marker or pen for Fabric damage, Holes in garment for Holes; Wrong order form and Other for none.
 // An admin-saved list from before the areas does not name the new ids: checkOfReason (checks.js)
 // falls back to these.
 export const CHECKS = [
   { id: "decoration", label: "Decoration",    quick: true, reasons: ["missing_name", "missing_number", "missing_logo", "wrong_logo", "wrong_thread", "mismatch", "placing", "pressing", "deco_stitching", "twill", "other_decoration", "print", "colour_mismatch", "bad_artwork"] },   // the name, the number, a logo or crest, sublimated graphics
-  { id: "size",       label: "Size tag",      quick: true, reasons: ["label", "no_size_tag"] },
+  { id: "size",       label: "Size tag",      quick: true, reasons: ["label", "missing_label", "no_size_tag"] },
   { id: "fabric",     label: "Fabric damage",              reasons: ["mark", "mark_stays", "marker"] },
   { id: "holes",      label: "Holes",                      reasons: ["fabric"] },
   { id: "thread",     label: "Thread damage",              reasons: ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "missing_operation", "missing_tape", "stitching", "loose_thread", "other_sewing", "thread_stays"] },
@@ -94,6 +94,7 @@ export const REASONS = [
   { id: "loose_thread", label: "Loose thread", group: "sewing", route: "Fix in place", cat: "Sewing",          // cut at the station, a flag resolved at once: the "Cut it now" screen (the owner, 25 Nov 2026); not asked where (fixed in place), its `stays` flag is
     inPlace: { emoji: "✂️", title: "CUT IT NOW", text: "Cut the loose thread off.", done: "✓ It is cut now", fail: "🚩 It needs the stitcher", note: "Loose thread, cut at the station", stays: THREAD_STAYS } },
   { id: "label",               label: "Wrong label",                   group: "sewing", route: STITCHER, cat: "Label" },   // was "Size label"
+  { id: "missing_label",       label: "Missing label",                 group: "sewing", route: STITCHER, cat: "Label" },   // the user, 1 Dec 2026: Wrong label alone did not cover a label that is not there
   { id: "other_sewing",        label: "Other sewing",                  group: "sewing", route: STITCHER, cat: "Sewing" },
   // Decoration
   { id: "missing_name",     label: "Missing name",               group: "decoration", route: DECO, cat: "Decoration", where: true, inScan: true },

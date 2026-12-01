@@ -1050,3 +1050,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Docs:** `docs/SCAN-JOURNAL.md`, `docs/OPERATOR-GUIDE.md`, CLAUDE.md scan-journal section.
 - **Help:** notconfirmed, missing
 - **Not done:** not on testing or the floor; not tried on the test server.
+
+## 2026-12-01 · Missing label in Sewing (feature/flag-areas)
+- **Asked for (the user):** "in sewing have a missing label as well, because right now we only have wrong label".
+- **Changed:** Sewing has **Missing label** after Wrong label (`missing_label` in config.js: route stitcher, category Label, not asked where, like Wrong label). It asks for the Size tag check on the next garments, as Wrong label does. Sewing now shows 10 faults (in three columns, as Decoration).
+- **Tests:** `config.test.js` (the Sewing list, the wording, its route, category and area, not asked where), `admin.test.js` (REASON_CHECK: Missing label → Size tag).
+- **Docs:** operator guide (the Sewing row, the checks, which faults ask where), CLAUDE.md (the faults, the checks, the where step).
+- **Help:** flag, board-tags
+- **Not done:** not on testing or the floor; not tried in the browser.

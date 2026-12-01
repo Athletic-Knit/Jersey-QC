@@ -27,7 +27,7 @@ describe("jersey types and their reason menus", () => {
   // (sublimated orders only), General. A sublimated order's Decoration hides the
   // four stitched-only faults.
   const AREAS = {
-    sewing: ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "missing_operation", "missing_tape", "stitching", "loose_thread", "label", "other_sewing"],
+    sewing: ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "missing_operation", "missing_tape", "stitching", "loose_thread", "label", "missing_label", "other_sewing"],
     decoration: ["missing_name", "missing_number", "missing_logo", "wrong_logo", "wrong_thread", "mismatch", "placing", "pressing", "deco_stitching", "twill", "marker", "other_decoration"],
     sublimation: ["print", "colour_mismatch"],
     general: ["mark", "fabric", "bad_artwork", "wrong_order_form", "other"],
@@ -75,7 +75,7 @@ describe("jersey types and their reason menus", () => {
   it("the wording of the menu", () => {
     expect(Object.fromEntries(REASONS.map(r => [r.id, r.label]))).toEqual({
       missing_neck_stitch: "Missing neck top stitch", missing_hem_bottom: "Missing stitching, bottom hem", missing_hem_sleeve: "Missing stitching, sleeve hem",
-      missing_operation: "Missing operation", missing_tape: "Missing tape", stitching: "Bad stitching", loose_thread: "Loose thread", label: "Wrong label", other_sewing: "Other sewing",
+      missing_operation: "Missing operation", missing_tape: "Missing tape", stitching: "Bad stitching", loose_thread: "Loose thread", label: "Wrong label", missing_label: "Missing label", other_sewing: "Other sewing",
       missing_name: "Missing name", missing_number: "Missing number", missing_logo: "Missing logo", wrong_logo: "Wrong logo", wrong_thread: "Wrong thread",
       mismatch: "Names and numbers mismatch", placing: "Bad placing or spacing", pressing: "Bad pressing", deco_stitching: "Missing stitching", twill: "Twill peeling",
       marker: "Marker or pen on garment", other_decoration: "Other decoration",
@@ -87,6 +87,7 @@ describe("jersey types and their reason menus", () => {
     const by = id => REASONS.find(r => r.id === id);
     for (const id of ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "missing_operation", "missing_tape", "stitching", "other_sewing"]) expect([id, by(id).route, by(id).cat]).toEqual([id, "Supervisor → stitcher", "Sewing"]);
     expect([by("label").route, by("label").cat]).toEqual(["Supervisor → stitcher", "Label"]);
+    expect([by("missing_label").route, by("missing_label").cat, by("missing_label").group, !!by("missing_label").where]).toEqual(["Supervisor → stitcher", "Label", "sewing", false]);   // the user, 1 Dec 2026
     for (const id of AREAS.decoration.filter(x => x !== "marker")) expect([id, by(id).route, by(id).cat]).toEqual([id, "Supervisor → pink slip → decoration", "Decoration"]);
     expect([by("marker").route, by("marker").cat]).toEqual(["Supervisor → back to cleaning", "Cleaning"]);
     for (const id of ["print", "colour_mismatch", "bad_artwork"]) expect([id, by(id).route, by(id).cat]).toEqual([id, "Supervisor → full remake", "Artwork"]);
@@ -241,7 +242,7 @@ describe("where is the damage: which reasons ask", () => {
   it("the physical defects ask (and Dirt that will not come out); No size tag, Wrong label, the in-place two, Wrong order form and the Others do not", async () => {
     const { REASONS, MARK_STAYS, NO_SIZE_TAG, GARMENT_MENU, DEFAULT_ORDER_GARMENT } = await import("../../config.js");
     const { GARMENT_IDS, GARMENTS } = await import("../garments.js");
-    expect(REASONS.filter(r => !r.where).map(r => r.id)).toEqual(["loose_thread", "label", "other_sewing", "other_decoration", "mark", "wrong_order_form", "other"]);
+    expect(REASONS.filter(r => !r.where).map(r => r.id)).toEqual(["loose_thread", "label", "missing_label", "other_sewing", "other_decoration", "mark", "wrong_order_form", "other"]);
     expect(REASONS.filter(r => r.inScan).map(r => r.id)).toEqual(["missing_name", "missing_number", "mismatch", "wrong_order_form"]);   // already in the scan photo: FLAGGED opens on Continue
     expect(MARK_STAYS.where).toBe(true);
     expect(NO_SIZE_TAG.where).toBeFalsy();

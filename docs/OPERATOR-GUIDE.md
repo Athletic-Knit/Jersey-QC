@@ -115,7 +115,7 @@ The screen shows the number, name and team on the left, and the **SIZE** and **B
 
 1. Check the garment. The pill in the header says which look you are on:
    - **Inspect fully** (the first 5 garments of an order, the 5 after a flag for "Other" or "Wrong order form", and a spot check after every 10): every check is a button you tick: Decoration, Size tag, Fabric damage, Holes, Thread damage.
-   - **Quick look** (the rest): nothing to tick. "Look at: Decoration · Size tag" shows big, the other three small. After a flag, the check that goes with it (a Decoration or Sublimation fault → Decoration, Wrong label → Size tag, Holes in garment → Holes, a Sewing fault → Thread damage, Spill or dirty or Marker or pen → Fabric damage …) is a tick button on the next 5 garments.
+   - **Quick look** (the rest): nothing to tick. "Look at: Decoration · Size tag" shows big, the other three small. After a flag, the check that goes with it (a Decoration or Sublimation fault → Decoration, Wrong label and Missing label → Size tag, Holes in garment → Holes, a Sewing fault → Thread damage, Spill or dirty or Marker or pen → Fabric damage …) is a tick button on the next 5 garments.
 2. Press the pedal once per tick button: it ticks the next one (yellow outline). Or tap any check.
 3. When every tick button is ticked (on a quick look there is usually none), **✓ Confirm** unlocks. Press the pedal (or tap Confirm).
 4. Put the garment in the box shown, or on its spot on the table when no box is shown.
@@ -183,14 +183,14 @@ Garments with no name and no number cannot be read by the camera. When the roste
 
    | Area | Faults |
    |---|---|
-   | Sewing | Missing neck top stitch · Missing stitching, bottom hem · Missing stitching, sleeve hem · Missing operation · Missing tape · Bad stitching · Loose thread (see below: cut off at the station) · Wrong label (the size label is wrong or missing) · Other sewing |
+   | Sewing | Missing neck top stitch · Missing stitching, bottom hem · Missing stitching, sleeve hem · Missing operation · Missing tape · Bad stitching · Loose thread (see below: cut off at the station) · Wrong label (the label is the wrong one) · Missing label (no label sewn in) · Other sewing |
    | Decoration | Missing name · Missing number · Missing logo · Wrong logo · Wrong thread · Names and numbers mismatch · Bad placing or spacing · Bad pressing · Missing stitching · Twill peeling · Marker or pen on garment · Other decoration |
    | Sublimation (sublimated orders only) | Bad sublimation · Color mismatch |
    | General | Spill or dirty (see below: cleaned at the station) · Holes in garment · Bad artwork · Wrong order form · Other |
 
    On a sublimated order, Decoration leaves out the four that only happen on stitched garments: Wrong thread, Bad pressing, Missing stitching and Twill peeling. With no garment type set on the order, every area but Sublimation is offered (Sublimation comes only on a sublimated order). **Other sewing**, **Other decoration** and **Other** flag at once, with nothing to type.
 
-4. For a fault you can point to (every fault except Loose thread, Wrong label, Spill or dirty, Wrong order form and the three Others; also Dirt that will not come out and Loose thread that needs the stitcher) the app asks **where the damage is** (below). The others go straight on.
+4. For a fault you can point to (every fault except Loose thread, Wrong label, Missing label, Spill or dirty, Wrong order form and the three Others; also Dirt that will not come out and Loose thread that needs the stitcher) the app asks **where the damage is** (below). The others go straight on.
 5. The **FLAGGED** screen shows the garment and the reason, and the outline with your marks. Two flag tickets print (a black column with the garment in white, and the reason; on the tall labels also the outline with your marks).
 6. Stick a ticket on the garment and put it in the **DAMAGED** box.
 7. Press **Continue**.
