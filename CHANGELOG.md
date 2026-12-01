@@ -1059,3 +1059,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** app-smoke "a non-rostered order": Mis · Dup · Flag, Pass and Print each close back to the count screen on the same size; the new button name.
 - **Help:** blanks, typed-order, setup
 - **Not done:** not on testing or the floor.
+
+## 2026-12-01 · Screen tests no longer fail now and then on a busy PC (fix/setout-esc-test)
+- **Asked for:** "Esc on the set-out screen" (setout-back.test.jsx) failed in some full runs and passed on its own.
+- **Found:** not one test but the time limits. Timed under load, screen tests took up to 8 s; in one run 5 of 119 failed: four out of time (5 s per test), one "expected 0 to be 1" because `waitFor` gives up after the testing library's default 1 s. Which test failed changed from run to run (set-out Esc, the count screen, Help, the order summary, the scan journal). Nothing in the app was wrong.
+- **Changed:** `src/test-setup.js` (new, loaded by `vitest.config.js`): every wait for something on screen may take 10 s. `vitest.config.js`: 30 s per test and per hook. The shorter per-test limits in setout-back and a4-print were taken out so the shared ones apply. The set-out Esc test lets the screen finish settling (`await act(async () => {})`) before pressing Esc, since the screen listens for Esc from an effect that runs just after it is drawn.
+- **Tests:** the 119 screen tests 5 times in a row under load: 0 failures (slowest 6.1 s). The full suite twice: 76 files pass. Lint clean.
+- **Not done:** the app itself is unchanged.
+- **Help:** none — a change to the tests only; nothing an operator or the supervisor sees changed.
