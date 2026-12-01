@@ -47,6 +47,7 @@ import { brandName } from "./lib/brand.js";
 import { replaySteps, findReplayRow, sameReplayRow, placeholderFrame } from "./lib/replay.js";
 import { PRIOR as BOX_PRIOR, BOXES, predictBox, binCounts, blindBox, loadOf, weightOf } from "./lib/boxmodel.js";
 import { duplicateOptions } from "./lib/dupoptions.js";
+import { HELP_GROUPS, HELP_SCREENS, helpFor, helpTopic, searchHelp, whatsNew, helpParts, helpSteps, helpScreenOfOverlay } from "./lib/help.js";
 import { matchRead, screenFor, tapOnly, holdBack } from "./lib/scanpolicy.js";
 import { journalEntry, openJournal, endJournal, endOpen, reopenJournal, resumeJournal, unsettled, settleEntry, unsettleEntry, settleByRow, unsettleByRow, settleRescanned, isRowless, trimJournal, missedFor, SETTLED, SCREEN_WORDS, ENDED_WORDS } from "./lib/scanjournal.js";
 import { jerseyLabel, flagLabel, listChunks, cleanSpots, printJob, isTallTicket, labelSize as labelDots, DEFAULT_FLAG_LABEL_SIZE } from "./lib/labels.js";
@@ -1639,7 +1640,7 @@ function UnfinishedPile({ by, onClose }) {
 // supervisor, rosters to send, the orders of a chosen day with their sheets,
 // the unfinished pile and the wall view. A supervisor's sign-in is this and
 // nothing else.
-function SupervisorPanel({ operatorName, onSignOut }) {
+function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
   const [showPile, setShowPile] = useState(false);   // the unfinished orders
   const [pileCount, setPileCount] = useState(0);
   useEffect(() => { let on = true; const load = () => hub.unfinished().then(r => { if (on) setPileCount((r.orders || []).length); }).catch(() => {}); load(); const t = setInterval(load, 15000); return () => { on = false; clearInterval(t); }; }, []);
@@ -1809,6 +1810,7 @@ function SupervisorPanel({ operatorName, onSignOut }) {
           <button onClick={() => setShowPile(true)} title="Orders parked with Finish later: search, assign to a station, check off" style={{ ...btnGhost, padding: "6px 12px", borderColor: pileCount ? "var(--k-amber)" : "var(--k-rule-2)", color: pileCount ? "var(--k-amber-ink-2)" : "var(--k-blue)" }}>⏸ Unfinished · {pileCount}</button>
           <button onClick={toggleFull} title={fullScreen ? "Leave full screen (Esc also works)" : "Full screen: hides the browser's tabs and address bar (F11 does the same)"} style={{ ...btnGhost, padding: "6px 12px" }}>{fullScreen ? "⛶ Exit" : "⛶ Full screen"}</button>
           <button onClick={() => setWall(true)} title="One row per station in big letters, for a TV on the floor. Click or Esc comes back; ?view=wall in the address opens straight into it." style={{ ...btnGhost, padding: "6px 12px" }}>📺 Wall</button>
+          {onHelp && <button onClick={onHelp} title="Help: the board, sending rosters, reports, the Unfinished pile" data-testid="help-board" style={{ ...btnGhost, padding: "6px 14px", fontWeight: 800 }}>❓ Help</button>}
           <button onClick={onSignOut} title="End your shift on this PC" style={{ ...btnGhost, padding: "6px 14px" }}>Sign out</button>
         </div>
       </div>
@@ -2210,7 +2212,7 @@ function GarmentMap({ kind, spots = [], onTap, onRemove, fit = null, stackFit = 
 // counts.
 const STOP_CHECK = { id: "stopsign", label: "STOP sign", quick: true, reasons: [] };
 
-export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyType = "", stopSign = false, inspect = null, sorter = false, confirmKey, cancelKey, upKey = "ArrowUp", retryKey, byHandKey, stream, rotation, embedded, canPhoto = false, ticket = null, reprintTicket, listSort = "size", lastSize = "", paused = false }) {
+export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyType = "", stopSign = false, inspect = null, sorter = false, confirmKey, cancelKey, upKey = "ArrowUp", retryKey, byHandKey, stream, rotation, embedded, canPhoto = false, ticket = null, reprintTicket, listSort = "size", lastSize = "", paused = false, onHelp = null }) {
   const reasons = reasonsFor(jerseyType);
   // Runs an option: a click, the Select key or the pedal.
   const fire = useCallback(o => o?.run(), []);
@@ -2523,6 +2525,9 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
 
   return (
     <div style={{ position: embedded ? "absolute" : "fixed", inset: 0, zIndex: 1000, background: bg, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "safe center", userSelect: "none", padding: compact ? "12px 0" : state.scan?.thumb && !isGreen && !isList && !isSizePick && !isLocate ? "16px 0 116px" : "16px 0", overflowY: "auto", containerType: "size" }}>
+
+      {/* Help on this screen's topics (the owner, 1 Dec 2026): a tap only, the pedal and the arrows never reach it. */}
+      {onHelp && <HelpChip onClick={() => onHelp(helpScreenOfOverlay(mode))} style={{ position: "absolute", top: 10, left: 12, zIndex: 4 }} />}   {/* top left: the green screen's SIZE box fills the top right */}
 
       {/* ── GREEN ── */}
       {nudge && (
@@ -2966,6 +2971,291 @@ function ResultCard({ result, onResolve, canResolve = true }) {
         </div>
       )}
     </div>
+  );
+}
+
+// ── Help ──────────────────────────────────────────────────────────────────────
+// The cheat sheet inside the app (the owner, 1 Dec 2026). The topics are data in src/lib/help.js; this draws them.
+// Opened from the header's ❓ Help (every station topic), the board's (every board topic), the ? Help on a result
+// screen and the ? Help over every dialog (only that screen's topics: helpFor(screen)).
+//
+// Keys: every dialog listens on window in the capture phase, so a listener added when Help opens would run after
+// theirs and the pedal would act on the dialog under Help. This one is added when the module loads, before any
+// dialog's, and hands every key to the open Help (window.__jqcHelpKey), which stops it there: under Help no key
+// reaches anything else. Kept on window so a hot reload does not leave a guard that reads an old variable.
+if (typeof window !== "undefined" && !window.__jqcHelpGuard) {
+  window.__jqcHelpGuard = true;
+  window.addEventListener("keydown", e => { const h = window.__jqcHelpKey; if (h) h(e); }, true);
+}
+
+// A text with its **buttons** drawn as buttons.
+function HelpText({ text }) {
+  return helpParts(text).map((p, i) => p.button
+    ? <span key={i} style={{ display: "inline-block", border: "1px solid var(--k-rule-3)", background: "var(--k-field)", borderRadius: 6, padding: "0 8px", margin: "1px 1px", fontWeight: 700, whiteSpace: "nowrap", color: "var(--k-ink-0)" }}>{p.t}</span>
+    : <Fragment key={i}>{p.t}</Fragment>);
+}
+
+// Small drawings of the screens a topic talks about, drawn here in the station's colours (no screenshots to keep up).
+function HelpPicture({ kind }) {
+  const frame = (bg, children, line = "var(--k-rule-3)") => (
+    <div aria-hidden="true" style={{ width: 280, flexShrink: 0, background: bg, border: `2px solid ${line}`, borderRadius: 12, padding: 12, boxSizing: "border-box", fontSize: 13, color: "var(--k-ink-1)", lineHeight: 1.3, userSelect: "none" }}>{children}</div>
+  );
+  const btn = (t, primary = false, colour = "var(--k-blue)") => (
+    <span style={{ display: "inline-block", padding: "4px 10px", borderRadius: 7, fontWeight: 700, fontSize: 12, border: `1.5px solid ${colour}`, background: primary ? colour : "var(--k-card)", color: primary ? "var(--k-on-blue)" : colour, marginRight: 6, marginTop: 6 }}>{t}</span>
+  );
+  const big = (t, colour, size = 30) => <div style={{ fontFamily: FONT_DISPLAY, fontWeight: 800, fontSize: size, color: colour, lineHeight: 1 }}>{t}</div>;
+  const row = (l, r, on = false) => (
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 8px", borderRadius: 6, marginTop: 4, background: on ? "var(--k-card)" : "transparent", border: on ? "2px solid var(--k-amber)" : "1px solid var(--k-rule-2)" }}>
+      <span><b style={{ fontFamily: FONT_DISPLAY, fontSize: 18 }}>{l[0]}</b> {l[1]}</span><b style={{ fontFamily: FONT_DISPLAY, fontSize: 18 }}>{r}</b>
+    </div>
+  );
+  switch (kind) {
+    case "green": return frame("var(--k-bg-green)", <>
+      <div style={{ display: "flex", justifyContent: "space-between" }}>
+        <div>{big("#23", "var(--k-green-ink)", 40)}<div style={{ fontWeight: 800, fontSize: 16 }}>SMITH</div><div>Hawks</div></div>
+        <div style={{ textAlign: "right" }}><div style={{ fontSize: 11 }}>SIZE</div>{big("A-L", "var(--k-ink-0)", 26)}<div style={{ fontSize: 11, marginTop: 4 }}>BOX</div>{big("3", "var(--k-ink-0)", 26)}</div>
+      </div>
+      {btn("✓ Confirm", true, "var(--k-green)")}{btn("🚩 Flag", false, "var(--k-red)")}
+    </>, "var(--k-green)");
+    case "stop": return frame("var(--k-bg-stop)", <>
+      {big("#23", "var(--k-ink-0)", 34)}<div style={{ fontWeight: 800 }}>SMITH · Hawks</div>
+      <div style={{ marginTop: 6, fontWeight: 800 }}>🛑 No STOP sign seen</div>
+      {btn("STOP sign", false, "var(--k-ink-0)")}{btn("✓ Confirm", false, "var(--k-ink-3)")}
+    </>, "var(--k-amber)");
+    case "yellow": return frame("var(--k-bg-amber)", <>
+      <div style={{ fontWeight: 800, fontSize: 16 }}>#23 · SMITH <span style={{ color: "var(--k-amber-ink)" }}>?</span></div>
+      {row(["23", "SMITH Hawks"], "A-L", true)}{row(["23", "SMITH Wolves"], "Y-M")}{row(["23", "SMYTH Hawks"], "A-S")}
+      {btn("↻ Retry scan")}{btn("🚩 Flag", false, "var(--k-red)")}
+    </>, "var(--k-amber)");
+    case "red": return frame("var(--k-bg-red)", <>
+      {big("NOT FOUND", "var(--k-red-ink)", 30)}<div style={{ marginTop: 4 }}>Read: #88 · JONES</div>
+      {btn("↻ Retry scan", true, "var(--k-red)")}{btn("🚩 Flag", false, "var(--k-red)")}{btn("⌨ By hand", false, "var(--k-ink-3)")}
+    </>, "var(--k-red)");
+    case "already": return frame("var(--k-bg-red)", <>
+      {big("ALREADY DONE", "var(--k-red-ink)", 26)}<div style={{ marginTop: 4 }}>#23 SMITH passed at 10:42</div>
+      {btn("Skip", true, "var(--k-red)")}{btn("↻ Retry", false, "var(--k-red)")}{btn("Duplicate", false, "var(--k-red)")}
+    </>, "var(--k-red)");
+    case "flagged": return frame("var(--k-bg-red)", <>
+      {big("FLAGGED", "var(--k-red-ink)", 30)}<div style={{ fontWeight: 800 }}>#23 SMITH · Holes</div>
+      <div style={{ marginTop: 4 }}>Stick a ticket on it and put it in the DAMAGED box.</div>
+      {btn("Continue", true, "var(--k-red)")}{btn("Photo of the damage", false, "var(--k-red)")}
+    </>, "var(--k-red)");
+    case "clean": return frame("var(--k-bg-sky)", <>
+      {big("CLEAN IT NOW", "var(--k-sky-ink-3)", 28)}<div style={{ marginTop: 4 }}>Wipe the dirt or mark off. The garment is not flagged.</div>
+      {btn("It is clean now", true, "var(--k-sky-ink-2)")}{btn("It will not come out", false, "var(--k-sky-ink-2)")}
+    </>, "var(--k-sky)");
+    case "locate": return frame("var(--k-bg-violet)", <>
+      <div style={{ fontWeight: 800 }}>Where is the damage?</div>
+      <div style={{ display: "flex", gap: 10, marginTop: 6 }}>
+        {["FRONT", "BACK"].map((s, i) => (
+          <div key={s} style={{ flex: 1, textAlign: "center" }}>
+            <div style={{ position: "relative", height: 70, border: "2px solid var(--k-ink-3)", borderRadius: "18px 18px 6px 6px", background: "var(--k-card)" }}>
+              {i === 1 && <span style={{ position: "absolute", top: 22, left: 34, width: 20, height: 20, borderRadius: "50%", background: "var(--k-red)", color: "#fff", fontWeight: 800, fontSize: 12, display: "flex", alignItems: "center", justifyContent: "center" }}>1</span>}
+            </div>
+            <div style={{ fontSize: 11, fontWeight: 700, marginTop: 2 }}>{s}</div>
+          </div>
+        ))}
+      </div>
+      {btn("✓ Done · 1 marked", true, "var(--k-violet)")}{btn("Skip — no mark", false, "var(--k-violet)")}
+    </>, "var(--k-violet)");
+    case "setout": return frame("var(--k-card)", <>
+      <div style={{ fontWeight: 800, fontSize: 15 }}>Set out 3 teams</div>
+      {row(["Hawks", "· Spot"], "12")}{row(["Wolves", "· Spot"], "9")}{row(["Tigers", "· Spot"], "15")}
+      {btn("🖨 Print team labels")}{btn("Spots ready — start scanning", true)}
+    </>);
+    case "packing": return frame("var(--k-card)", <>
+      <div style={{ background: "var(--k-tint-green)", border: "1px solid var(--k-tint-green-line)", borderRadius: 8, padding: 8, fontWeight: 700, color: "var(--k-green-ink-3)" }}>Now: put the 8 garments on the table in a box {btn("▶ Start packing", true, "var(--k-green)")}</div>
+      <div style={{ marginTop: 8, fontWeight: 700 }}>Box 1 · Hawks · Medium box</div>
+      <div style={{ height: 10, borderRadius: 5, background: "var(--k-field)", marginTop: 4, overflow: "hidden" }}><div style={{ width: "78%", height: "100%", background: "var(--k-amber)" }} /></div>
+      {btn("🖨 Print list")}{btn("Box done")}
+    </>);
+    case "boxlabel": return frame("var(--k-card)", (
+      <div style={{ display: "flex", justifyContent: "center", padding: "6px 0" }}>
+        <div style={{ width: 180, height: 120, background: "#fff", color: "#000", border: "1px solid #999", borderRadius: 4, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", transform: "rotate(-90deg) scale(0.8)" }}>
+          <div style={{ fontFamily: FONT_DISPLAY, fontWeight: 800, fontSize: 38, lineHeight: 1 }}>BOX 3</div>
+          <div style={{ fontWeight: 700 }}>HAWKS</div><div style={{ fontSize: 11 }}>264247</div>
+        </div>
+      </div>
+    ));
+    case "notconfirmed": return frame("var(--k-card)", <>
+      <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ width: 70, height: 56, background: "var(--k-field)", borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22 }}>📷</div>
+        <div><div style={{ fontWeight: 800 }}>#23 SMITH · A-L</div><div>Look in → <b>Box 3</b></div><div style={{ fontSize: 11, color: "var(--k-ink-3)" }}>Retry, 10:42</div></div>
+      </div>
+      {btn("✓ Pass it", true, "var(--k-green)")}{btn("🚩 Flag", false, "var(--k-red)")}{btn("Not this order", false, "var(--k-ink-3)")}
+    </>, "var(--k-amber)");
+    case "pills": return frame("var(--k-head-bg)", (
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        <Pill color="var(--k-green)">12 Pass</Pill>
+        <Pill color="var(--k-amber)">⚠ Mis 0 · Dup 0 · Flag 1</Pill>
+        <Pill color="var(--k-amber)">Not confirmed · 1</Pill>
+        <Pill color="var(--k-blue-ink)">Checking · 3</Pill>
+        <Pill color="var(--k-ink-3)">Quick look</Pill>
+      </div>
+    ));
+    default: return null;
+  }
+}
+
+// The Help screen. `screen`: "main" (every station topic), "board" (every board topic), or one screen's id
+// (only its topics, with "Show all help" at the foot of the list).
+function HelpModal({ screen = "main", onClose }) {
+  const board = screen === "board";
+  const scoped = screen !== "main" && screen !== "board";
+  const [all, setAll] = useState(false);
+  const base = useMemo(() => helpFor(all || !scoped ? (board ? "board" : "main") : screen), [all, scoped, board, screen]);
+  const [query, setQuery] = useState("");
+  const [keys, setKeys] = useState(false);
+  const found = useMemo(() => (query.trim() ? searchHelp(query, base) : base), [query, base]);
+  const news = useMemo(() => (query.trim() ? [] : whatsNew(base)), [query, base]);
+  // The list as drawn: What's new first, then each group in its order (search results in one run, best first).
+  const sections = useMemo(() => {
+    if (query.trim()) return [{ id: "found", label: found.length ? `Found · ${found.length}` : "Nothing found", items: found.map(t => ({ t })) }];
+    const out = [];
+    if (news.length) out.push({ id: "new", label: HELP_GROUPS[0].label, items: news.map(n => ({ t: n.topic, tag: n.tag })) });
+    for (const g of HELP_GROUPS.slice(1)) {
+      const items = found.filter(t => t.group === g.id).map(t => ({ t }));
+      if (items.length) out.push({ id: g.id, label: g.label, items });
+    }
+    return out;
+  }, [query, found, news]);
+  const flat = useMemo(() => sections.flatMap(s => s.items.map(i => i.t)), [sections]);
+  // Opened on a screen, the topic about that screen first (on a red screen, "Red screen", not the first in its group).
+  const [cur, setCur] = useState(() => ((scoped && flat.find(t => t.screens[0] === screen)) || flat[0])?.id || null);
+  const [back, setBack] = useState([]);
+  // A search that leaves the open topic out of the list shows its best match.
+  const shown = query.trim() && flat.length && !flat.some(t => t.id === cur) ? flat[0].id : cur;
+  const topic = helpTopic(shown);
+  const inScope = id => base.some(t => t.id === id);
+  const open = useCallback(id => { setBack(b => (shown && shown !== id ? [...b, shown] : b)); setCur(id); }, [shown]);
+  const goBack = () => setBack(b => { if (!b.length) return b; setCur(b[b.length - 1]); return b.slice(0, -1); });
+  const bodyRef = useRef(null), searchRef = useRef(null), listRef = useRef(null);
+  useEffect(() => { bodyRef.current?.scrollTo?.(0, 0); }, [shown]);
+  useEffect(() => { listRef.current?.querySelector?.(`[data-topic="${shown}"]`)?.scrollIntoView?.({ block: "nearest" }); }, [shown]);
+  // Every key while Help is open (see the guard above): Esc closes (or leaves the search box), ↑ ↓ move between
+  // topics, Enter or the pedal does nothing (it must not click whatever has the focus, or anything under Help).
+  const keyRef = useRef(null);
+  const onKey = e => {
+    e.stopImmediatePropagation();
+    const inBox = e.target === searchRef.current;
+    if (e.key === "Escape") { e.preventDefault(); if (inBox || keys) { setKeys(false); searchRef.current?.blur(); } else onClose(); return; }
+    if (inBox) { if (e.key === "Enter") { e.preventDefault(); setKeys(false); searchRef.current?.blur(); } return; }   // letters type into the box as usual
+    if (e.key === "Enter" || e.key === " " || e.code === "Space" || e.code === "NumpadEnter") { e.preventDefault(); document.activeElement?.blur?.(); return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const i = flat.findIndex(t => t.id === shown), j = Math.max(0, Math.min(flat.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)));
+      if (flat[j]) setCur(flat[j].id);
+    }
+  };
+  useLayoutEffect(() => { keyRef.current = onKey; });   // the newest state for the guard's next key
+  useEffect(() => {
+    const h = e => keyRef.current?.(e);
+    window.__jqcHelpKey = h;
+    document.activeElement?.blur?.();   // a button under Help must not keep the focus
+    return () => { if (window.__jqcHelpKey === h) window.__jqcHelpKey = null; };
+  }, []);
+  const typeKey = k => setQuery(q => (k === "⌫" ? q.slice(0, -1) : k === "⌧" ? "" : k === "␣" ? q + " " : q + k.toLowerCase()));
+  const label = { fontSize: 13, fontWeight: 800, letterSpacing: 0.6, color: "var(--k-ink-3)", textTransform: "uppercase", margin: "18px 0 6px" };
+  const steps = topic ? helpSteps(topic.steps) : [];
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Help" data-testid="help"
+      style={{ position: "fixed", inset: 0, zIndex: 3100, background: "var(--k-page)", color: "var(--k-ink-1)", fontFamily: FONT_UI, display: "flex", flexDirection: "column" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 18px", borderBottom: "1px solid var(--k-rule)", background: "var(--k-card)", flexShrink: 0 }}>
+        <div style={{ ...titleSt, fontSize: 30, whiteSpace: "nowrap" }}>❓ Help{scoped && !all ? <span style={{ color: "var(--k-ink-2)" }}> · {HELP_SCREENS[screen] || screen}</span> : board ? <span style={{ color: "var(--k-ink-2)" }}> · Supervisor board</span> : null}</div>
+        <input ref={searchRef} value={query} onChange={e => setQuery(e.target.value)} onFocus={() => setKeys(true)} placeholder={board ? "Type a word: roster, report, unfinished…" : "Type a word: printer, yellow, missing…"} aria-label="Search help"
+          style={{ ...inputSt, flex: 1, minWidth: 160, fontSize: 18 }} />
+        {query && <button type="button" onClick={() => setQuery("")} style={{ ...btnGhost, fontSize: 16 }}>Clear</button>}
+        <button type="button" onClick={goBack} disabled={!back.length} style={{ ...btnGhost, fontSize: 16, opacity: back.length ? 1 : 0.4 }}>← Back</button>
+        <button type="button" onClick={onClose} style={{ ...btnGhost, fontSize: 16, borderColor: "var(--k-ink-3)", color: "var(--k-ink-1)" }}>✕ Close</button>
+      </div>
+      {keys && (
+        <div style={{ padding: "0 18px 12px", borderBottom: "1px solid var(--k-rule)", background: "var(--k-card)", flexShrink: 0 }}>
+          <ScreenKeys layout="search" onKey={typeKey} onEnter={() => { setKeys(false); searchRef.current?.blur(); }} enterLabel="Done" />
+        </div>
+      )}
+      <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "minmax(260px, 340px) minmax(0, 1fr)" }}>
+        <div ref={listRef} style={{ overflowY: "auto", borderRight: "1px solid var(--k-rule)", padding: "4px 12px 16px" }}>
+          {sections.map(s => (
+            <div key={s.id}>
+              <div style={{ ...label, margin: "16px 4px 6px" }}>{s.label}</div>
+              {s.items.map(({ t, tag }) => {
+                const on = t.id === shown;
+                return (
+                  <button key={s.id + t.id} type="button" data-topic={t.id} onClick={() => open(t.id)}
+                    style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left", padding: "11px 12px", marginBottom: 5, borderRadius: 8, cursor: "pointer", fontSize: 17, lineHeight: 1.25, fontFamily: FONT_UI,
+                      border: on ? "2px solid var(--k-blue)" : "1px solid var(--k-rule-2)", background: on ? "var(--k-tint-blue)" : "var(--k-card)", color: on ? "var(--k-blue-ink-3)" : "var(--k-ink-1)", fontWeight: on ? 800 : 600 }}>
+                    <span style={{ flex: 1 }}>{t.title}</span>
+                    {tag && <span style={{ fontSize: 12, fontWeight: 800, padding: "2px 8px", borderRadius: 999, background: tag === "New" ? "var(--k-tint-green)" : "var(--k-tint-amber)", color: tag === "New" ? "var(--k-green-ink-3)" : "var(--k-amber-ink-3)" }}>{tag}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+          {scoped && !all && !query && (
+            <button type="button" onClick={() => setAll(true)} style={{ ...btnGhost, width: "100%", marginTop: 14, fontSize: 15 }}>Show all help</button>
+          )}
+        </div>
+        <div ref={bodyRef} style={{ overflowY: "auto", padding: "22px 32px 32px" }}>
+          {!topic ? <div style={{ fontSize: 20, color: "var(--k-ink-3)", marginTop: 30 }}>Nothing found for "{query}". Try another word, or press Clear.</div> : (
+            <div style={{ maxWidth: 1000 }}>
+              <div style={{ display: "flex", gap: 24, alignItems: "flex-start", flexWrap: "wrap" }}>
+                <div style={{ flex: "1 1 380px", minWidth: 0 }}>
+                  <div style={{ ...titleSt, fontSize: 38, lineHeight: 1.1 }}>{topic.title}</div>
+                  <div style={label}>When you see this</div>
+                  <div style={{ fontSize: 20, lineHeight: 1.45 }}><HelpText text={topic.when} /></div>
+                </div>
+                <HelpPicture kind={topic.picture} />
+              </div>
+              <div style={label}>What to do</div>
+              <ol style={{ listStyle: "none", padding: 0, margin: 0 }}>
+                {steps.map(s => (
+                  <li key={s.n} style={{ display: "flex", gap: 14, marginBottom: 12, fontSize: 20, lineHeight: 1.45 }}>
+                    <span style={{ flex: "0 0 34px", height: 34, borderRadius: "50%", background: "var(--k-blue)", color: "var(--k-on-blue)", fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>{s.n}</span>
+                    <div style={{ paddingTop: 2 }}>
+                      <HelpText text={s.text} />
+                      {s.points.length > 0 && (
+                        <ul style={{ margin: "6px 0 0", paddingLeft: 22 }}>
+                          {s.points.map((p, i) => <li key={i} style={{ marginBottom: 4 }}><HelpText text={p} /></li>)}
+                        </ul>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              {topic.watch && (
+                <div style={{ marginTop: 14, padding: "12px 16px", borderLeft: "6px solid var(--k-amber)", background: "var(--k-tint-amber-faint)", fontSize: 19, lineHeight: 1.45 }}>
+                  <b style={{ color: "var(--k-amber-ink-3)" }}>Watch out: </b><HelpText text={topic.watch} />
+                </div>
+              )}
+              {topic.next.filter(inScope).length > 0 && (
+                <>
+                  <div style={label}>Next, or see also</div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    {topic.next.filter(inScope).map(id => (
+                      <button key={id} type="button" onClick={() => open(id)} style={{ ...btnGhost, fontSize: 16 }}>{helpTopic(id)?.title} →</button>
+                    ))}
+                  </div>
+                </>
+              )}
+              <div style={{ marginTop: 26, paddingTop: 12, borderTop: "1px solid var(--k-rule)", fontSize: 17, color: "var(--k-ink-2)" }}>
+                {board ? "Something not covered here? Ask IT." : "Still stuck? Fetch the supervisor."}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// The ? Help button over a dialog or a result screen: opens Help on that screen's topics. A click or a tap only:
+// the pedal and the arrows never reach it (tabIndex -1, and the result screen's keys do not list it).
+function HelpChip({ onClick, style }) {
+  return (
+    <button type="button" tabIndex={-1} onMouseDown={e => e.preventDefault()} onClick={onClick} title="Help for this screen" data-testid="help-chip"
+      style={{ padding: "6px 14px", borderRadius: 999, border: "2px solid var(--k-blue)", background: "var(--k-card)", color: "var(--k-blue)", fontWeight: 800, fontSize: 16, cursor: "pointer", fontFamily: FONT_UI, boxShadow: "0 2px 8px rgba(0,0,0,0.25)", ...style }}>
+      ? Help
+    </button>
   );
 }
 
@@ -4726,6 +5016,7 @@ export default function App() {
   const [error,              setError]              = useState(null);
   const [xlsxReady,          setXlsxReady]          = useState(!!window.XLSX);
   const [showSettings,       setShowSettings]       = useState(false);
+  const [showHelp,           setShowHelp]           = useState(null);    // Help open on this screen ("main", "packing", a result screen…), or null
   const [bigPhoto,           setBigPhoto]           = useState(null);    // a flag photo from the log, shown large
   const [showRosterComplete, setShowRosterComplete] = useState(false);
   const [idleSpells,         setIdleSpells]         = useState([]);      // { start, end, minutes } — the station sat untouched
@@ -5868,11 +6159,31 @@ export default function App() {
     || showPark                             // "Finish later" dialog
     || !!showNotConfirmed                   // the Not confirmed cards (the scan journal)
     || showFinishCheck                      // Finish order's check of the reads not confirmed
+    || !!showHelp                           // Help (it also takes every key while it is open: see HelpModal)
     || !!bigPhoto;                          // a flag photo shown large
   // Blanks is the one dialog kept out of dialogOverResult: the Blanks screen is not drawn while a result is up
   // (`showBlanks && … && !overlay` below), so it can never sit over a result, and its own "Flag one" opens the
   // reasons menu while showBlanks stays true (that menu needs its keys).
   const anyDialogOpen = dialogOverResult || showBlanks;   // the blank-jersey counting screen is a dialog too
+  // The screen a ? Help chip over a dialog opens Help on (the top dialog first, as they stack), or null when no
+  // dialog is up: the station's own screen has ❓ Help in its header, a result screen its own chip, the board its own.
+  const dialogHelpScreen = !signedIn ? "signin"
+    : showSupervisor ? null
+    : showResume ? "resume"
+    : showPrint ? "print"
+    : showPacking ? "packing"
+    : finished ? "done"
+    : showSettings ? "settings"
+    : showNotConfirmed ? "notconfirmed"
+    : showFinishCheck || showFinish || showRosterComplete ? "finish"
+    : showPark ? "later"
+    : showStillOut ? "stillout"
+    : showIssues ? "issues"
+    : showHistory ? "history"
+    : showBinSetup ? "setout"
+    : showBlanks && !overlay ? "blanks"
+    : !sessionStarted ? "setup"
+    : null;
   // A result screen (green, yellow, red, flagged) that is up while a dialog is open must not take the pedal either:
   // the operator could tap History, Packing or Issues over a pick list, press the pedal, and pass a jersey unseen
   // (code review of 23 Nov 2026, H1, second half). ScanOverlay ignores its keys while this is true; the mouse still works.
@@ -6690,7 +7001,7 @@ export default function App() {
       {signedIn && showResume && <ResumeModal session={savedSession} role={role} onResume={() => resumeSession()} onDiscard={discardSession} onSetAside={setAsideSaved} error={asideErr} onSignOut={signOut} />}
 
 
-      {showSupervisor && <SupervisorPanel operatorName={operatorName} onSignOut={signOut} />}
+      {showSupervisor && <SupervisorPanel operatorName={operatorName} onSignOut={signOut} onHelp={() => setShowHelp("board")} />}
 
       {sessionStarted && !showSupervisor && <IdleWatch pulse={log.filter(l => l.status === S_PASS || l.status === S_MANUAL || l.status === S_FLAGGED).length} onSpell={recordIdle} />}
 
@@ -6741,6 +7052,11 @@ export default function App() {
         <SettingsPanel settings={settings} cameras={cameras} onSave={changeSettings} onClose={saved => closeDialog(() => setShowSettings(false), saved ? saved.autoScan : undefined)} />
       )}
       {bigPhoto && <PhotoLightbox photo={bigPhoto} onClose={() => closeDialog(() => setBigPhoto(null))} />}
+
+      {/* Help (the owner, 1 Dec 2026). Over a dialog or a screen of its own, a ? Help chip in the top right corner opens
+          Help on that screen's topics only; the header's ❓ Help opens every topic; a result screen has its own chip. */}
+      {dialogHelpScreen && !showHelp && <HelpChip onClick={() => setShowHelp(dialogHelpScreen)} style={{ position: "fixed", top: 12, right: 12, zIndex: 2600 }} />}
+      {showHelp && <HelpModal key={showHelp} screen={showHelp} onClose={() => closeDialog(() => setShowHelp(null))} />}
 
       {retried && !overlay && !noJersey && (
         <div style={{ position: "fixed", top: 72, left: "50%", transform: "translateX(-50%)", zIndex: 1950, background: "var(--k-field)", color: "var(--k-amber-ink-2)", border: "2px solid var(--k-amber)", borderRadius: 999, padding: "10px 22px", fontSize: 20, fontWeight: 800, boxShadow: "0 8px 30px rgba(0,0,0,0.5)", whiteSpace: "nowrap" }}>
@@ -6906,6 +7222,7 @@ export default function App() {
           {signedIn && <button onClick={signOut} title="End your shift at this station" style={{ ...btnGhost, ...headChip }}>Sign out</button>}
           <button onClick={toggleFullscreen} title={isFullscreen ? "Leave full screen (Esc also works)" : "Full screen — hides the browser's tabs and address bar (F11 does the same)"} style={{ ...btnGhost, ...headChip }}>{isFullscreen ? "⛶ Exit" : "⛶"}</button>
           {fsHint && <span style={{ fontSize: 14, color: "var(--k-head-ink)" }}>{fsHint}</span>}
+          <button onClick={() => setShowHelp("main")} title="Help: what every screen means and what to do next" data-testid="help-header" style={{ ...btnGhost, ...headChip, fontWeight: 800 }}>❓ Help</button>
           <button onClick={() => setShowSettings(true)} title="Settings" style={{ ...btnGhost, ...headChip, fontSize: 16 }}>⚙</button>
         </div>
       </div>
@@ -7091,7 +7408,7 @@ export default function App() {
         {/* RIGHT: Info panel — the result screen takes this half so the camera stays in view */}
         <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0, position: "relative" }}>
           {overlay && (   /* the result screen takes this half, so the camera stays in view: one layout on every PC */
-            <ScanOverlay key={overlayKey} inspect={sorting ? null : inspect} sorter={sorting} embedded state={overlay} actions={actions} binMap={binMap} extraCols={extraCols} notes={notes} jerseyType={jerseyType} stopSign={stopSign} confirmKey={confirmKey} cancelKey={cancelKey} upKey={upKey} retryKey={retryKey} byHandKey={byHandKey} ticket={overlay?.mode === "supervisor" ? ticketFor(overlay.entryId) : null} reprintTicket={reprintTicket} listSort={settings.listSort} lastSize={lastConfirmed?.match?.size || ""} paused={overlayPaused}
+            <ScanOverlay key={overlayKey} inspect={sorting ? null : inspect} sorter={sorting} embedded state={overlay} actions={actions} binMap={binMap} extraCols={extraCols} notes={notes} jerseyType={jerseyType} stopSign={stopSign} confirmKey={confirmKey} cancelKey={cancelKey} upKey={upKey} retryKey={retryKey} byHandKey={byHandKey} ticket={overlay?.mode === "supervisor" ? ticketFor(overlay.entryId) : null} reprintTicket={reprintTicket} listSort={settings.listSort} lastSize={lastConfirmed?.match?.size || ""} paused={overlayPaused} onHelp={setShowHelp}
               stream={cameraOn ? streamRef.current : null} rotation={settings.rotation} canPhoto={cameraOn && inputMode === "camera" && !sorting} />
           )}
 

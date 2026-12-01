@@ -12,6 +12,8 @@ A few words used throughout:
 
 Every screen shows the Athletic Knit logo and "Jersey QC".
 
+**Help on the screen.** Stuck? Tap **❓ Help** in the header (beside ⚙): what every screen means and what to do next, step by step, with a small drawing of the screen. Topics are listed down the left (On my screen now, How do I…, Something is wrong, What does this mean); tap one to read it. **Type a word** at the top (printer, yellow, missing…) to search, with the keys on the screen. Every result screen and every dialog (Packing, Print, Finish order, sign-in …) has a **? Help** chip in its top right corner: it opens Help on that screen's topics only ("Help · Packing"); **Show all help** at the foot of the list shows the rest. **✕ Close** or Esc goes back to exactly where you were. While Help is open the pedal does nothing: nothing is scanned, ticked or confirmed behind it. The supervisor board has its own **❓ Help** with the board's topics. Topics changed in the last two weeks are at the top under **What's new**.
+
 ---
 
 ## Part 1: at the station

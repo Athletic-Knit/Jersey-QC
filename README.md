@@ -13,6 +13,7 @@ A web app for checking finished sports jerseys on the finishing floor before the
 - **Packing.** Passed jerseys wait on the table by team or size (a team label marks each spot). The packer starts a box (small, medium or large) for one or more teams or sizes; the app numbers it (Box 1, 2, 3 …) and prints its label. More teams go in the same box with one tap. **Box done** asks what went in and the weight, then prints the packing list, the customer's count label and the two outside labels. A fill bar shows how full each box is. See [docs/PACKING.md](docs/PACKING.md).
 - Labels print on a Zebra label printer, on the 2 x 3 in roll, most of them sideways. The station prints the box paperwork, the NOT IN BOX lists and one MISSING list (every jersey in no box, and why).
 - A jersey with a fault is **flagged**: the operator picks a reason and, for damage that can be pointed to, taps where it is on a drawing of the garment (front and back, up to 3 spots); the app prints two black flag tickets with the garment and the spots, and the jersey goes in the DAMAGED box.
+- **Help on the screen.** **❓ Help** in the station's header (and on the supervisor board) opens a cheat sheet: what each screen means and what to do next, step by step, with a search. A **? Help** chip on every result screen and dialog opens Help on that screen's topics only. The topics are in `src/lib/help.js`.
 - **No scan without a record.** Every read is kept until the garment is passed or flagged. A read that was retried, skipped, or left on screen through a reload, sign-out or new order shows under **Not confirmed · N**, with its photo and the box to look in. Finish order lists them first. See [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md).
 - A **supervisor board** on another PC shows every station live: what each one is on, what needs attention, and Excel reports for an order, a day or a range of days. The supervisor prints an order's paperwork on A4: the order summary with signature lines, the Missing list, the DAMAGED list, and the extras and duplicates.
 - An **admin panel** (`?view=admin`, developers only) shows how the server is doing and holds the floor's settings.
@@ -116,6 +117,7 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 | `src/lib/dupoptions.js` | The buttons of the ALREADY DONE screen |
 | `src/lib/export.js` | Excel and CSV exports: order results, scan log, day sheet, comparison of days |
 | `src/lib/garments.js`, `garment-shapes.js` | The garment outlines (hockey by default) the damage is marked on, and the catalogue's style codes; the shapes are generated from `assets/garments/*.svg` |
+| `src/lib/help.js` | The in-app Help's topics (what each screen means, what to do next), its search and What's new; `helpcheck.js` checks every CHANGELOG entry names the Help topics it changed |
 | `src/lib/hub.js` | How a station and the board talk to the server |
 | `src/lib/labels.js` | The label layouts in ZPL (the Zebra printer's own language): sticker, flag ticket, box label, lists, count label; `printJob` turns a request into ZPL for a roll |
 | `src/lib/packlabels.js` | The packing list, the outside labels and the sign-off, laid out on the tall roll (sideways), every field measured as the printer prints it |
@@ -168,7 +170,8 @@ A change is not finished until someone new could understand it from the document
 - **CLAUDE.md**: the section for that part of the app. Add the rule, why it exists, and the names to look for in the code.
 - **docs/OPERATOR-GUIDE.md**: if what the operator or supervisor sees or presses changed.
 - **docs/<FEATURE>.md**: for a feature with more than a few moving parts, a guide of its own. Use [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md) as the pattern: why, the idea in one paragraph, words, data, where the code is, the rules, how to test, open decisions.
-- **CHANGELOG.md**: one entry saying what changed, why, the tests, and the commit.
+- **CHANGELOG.md**: one entry saying what changed, why, the tests, and the commit. It ends with a `- **Help:**` line: the in-app Help topics the change updated, or `none — why`.
+- **src/lib/help.js** (the in-app Help): a new feature, or anything the operator or supervisor now sees or does differently, updates its Help topics and their `updated` date. The tests fail on a CHANGELOG entry without its Help line (`src/lib/__tests__/help.test.js`).
 
 ## Settings in `.env.local`
 
