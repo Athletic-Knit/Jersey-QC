@@ -611,50 +611,56 @@ describe("the STOP sign question", () => {
 // ── Non-rostered orders (the co-op, 1 Dec 2026) ──────────────────────────────
 describe("a non-rostered order", () => {
   const keypad = digits => { for (const d of digits) fireEvent.click(screen.getAllByRole("button", { name: d }).at(-1)); };
-  it("typed on the order screen: the count screen opens, Count several counts a bundle, Undo takes it back whole", async () => {
+  it("typed on the order screen (a goalie size too, one removed): the count screen works one size at a time", async () => {
     saveSignIn({ role: "inspector", name: "Pat" });
     render(createElement(App));
     fireEvent.click(await screen.findByRole("button", { name: /No roster — type the sizes/ }));
     await screen.findByText(/Sizes and quantities/, { selector: "div" });
-    // Adult L × 24, then Youth M × 6
-    fireEvent.click(screen.getAllByRole("button", { name: /^L$/ })[1]); keypad("24");
+    fireEvent.click(screen.getByRole("button", { name: "A-L" })); keypad("24");
     fireEvent.click(screen.getByRole("button", { name: /^Add A-L × 24$/ }));
-    fireEvent.click(screen.getAllByRole("button", { name: /^M$/ })[0]); keypad("6");
+    fireEvent.click(screen.getByRole("button", { name: "Y-M" })); keypad("6");
     fireEvent.click(screen.getByRole("button", { name: /^Add Y-M × 6$/ }));
-    expect(screen.getByText("2 sizes · 30 pcs")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Goalie/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Goalie A-XL" })); keypad("3");
+    fireEvent.click(screen.getByRole("button", { name: /^Add A-XL Goalie × 3$/ }));
+    expect(screen.getByText("3 sizes · 33 pcs")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Y-M" }));          // a size typed by mistake comes off
+    expect(screen.getByText("2 sizes · 27 pcs")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Done/ }));
     fireEvent.click(screen.getByRole("button", { name: "Hockey socks" }));
     fireEvent.change(screen.getByPlaceholderText(/From the roster file/), { target: { value: "777001" } });
     fireEvent.click(screen.getByRole("button", { name: /Start order/ }));
     fireEvent.click(await screen.findByRole("button", { name: /Sizes ready — start scanning/ }));
     await screen.findByText("Count the hockey socks");
-    expect(screen.getByText(/0 of 24 counted/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /By hand/ })).toBeNull();   // nothing to type on a non-rostered order
-    // Inspect fully for the first garments: every check ticked before Count one counts, and no bundles.
-    expect(screen.getByTestId("count-checks").textContent).toMatch(/Inspect fully · 5 to go/);
-    const several = () => screen.getAllByRole("button", { name: /Count several/ });
-    expect(several()[1].disabled).toBe(true);
-    const countOne = () => screen.getAllByRole("button", { name: /Count one/ })[1];   // A-L comes after Y-M
-    expect(countOne().textContent).toMatch(/5 to check/);
-    fireEvent.click(countOne());   // ticks the first check, counts nothing
-    expect(screen.getByText(/0 of 24 counted/)).toBeTruthy();
-    for (let g = 0; g < 5; g++) {
-      for (const b of screen.getAllByRole("button", { pressed: false }).filter(b => /^☐/.test(b.textContent))) fireEvent.click(b);
-      fireEvent.click(countOne());
-      await screen.findByText(new RegExp(`${g + 1} of 24 counted`));
-    }
-    // Quick look: nothing to tick, a bundle up to the spot check (10).
-    expect(screen.getByTestId("count-checks").textContent).toMatch(/Quick look · 0\/10/);
-    fireEvent.click(several()[1]);
-    keypad("12");
-    expect(screen.getByRole("button", { name: /^✓ Count 10 A-L$/ })).toBeTruthy();   // at most 10 now
-    fireEvent.click(screen.getByRole("button", { name: /^✓ Count 10 A-L$/ }));
-    await screen.findByText(/15 of 24 counted/);
-    expect(screen.getByTestId("count-checks").textContent).toMatch(/spot check/);
-    expect(several()[1].disabled).toBe(true);
-    vi.spyOn(window, "confirm").mockReturnValue(true);
-    fireEvent.click(screen.getByRole("button", { name: "Undo all 10" }));
-    await screen.findByText(/5 of 24 counted/);
+    expect(screen.queryByRole("button", { name: /Count several/ })).toBeNull();
+    const panel = () => screen.getByTestId("count-panel");
+    expect(panel().textContent).toMatch(/Working on\s*A-L/);
+    // Inspect fully, no Size tag: 4 checks; the pedal ticks them one by one, then passes.
+    const checks = screen.getByTestId("count-checks").textContent;
+    expect(checks).toMatch(/Inspect fully · 5 to go/);
+    expect(checks).not.toMatch(/Size tag/);
+    expect(screen.getByRole("button", { name: /Pass A-L · 4 to check/ })).toBeTruthy();
+    for (let i = 0; i < 5; i++) await pressEnter();
+    await waitFor(() => expect(panel().textContent).toMatch(/1 passed/));
+    // Switching size clears the ticks and moves the panel.
+    fireEvent.click(screen.getByRole("tab", { name: /A-XL Goalie/ }));
+    expect(panel().textContent).toMatch(/Working on\s*A-XL Goalie/);
+    expect(screen.getByRole("button", { name: /Pass A-XL Goalie · 4 to check/ })).toBeTruthy();
+    // Duplicate: flagged as the size in hand, with no row; then Extra, its size picked.
+    fireEvent.click(screen.getByRole("button", { name: /Flag…/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Duplicate/ }));
+    await screen.findByText("FLAGGED");
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
+    await screen.findByText("Count the hockey socks");
+    fireEvent.click(screen.getByRole("button", { name: /Flag…/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Extra/ }));
+    expect(screen.queryAllByRole("button", { name: /^L$/ }).length).toBeGreaterThan(0);   // sizes the order does not have
+    fireEvent.click(screen.getAllByRole("button", { name: /^S$/ })[1]);   // Adult S
+    await screen.findByText("FLAGGED");
+    await waitFor(() => expect(flagPrints()).toHaveLength(2));
+    const reasons = flagPrints().map(c => c.body.labels[0].reason);
+    expect(reasons).toEqual(["Duplicate — Hockey socks A-XL Goalie", "Extra — Hockey socks A-S"]);
   });
 
 });

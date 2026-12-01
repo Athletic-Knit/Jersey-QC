@@ -235,17 +235,6 @@ export function checksFor(cur, checks) {
   return { required: checks.filter(added), look: checks.filter(c => !added(c) && c.quick), remind: checks.filter(c => !added(c) && !c.quick) };
 }
 
-// How many garments can be counted at once without a tick (Count several on a non-rostered
-// order's count screen, the co-op, 1 Dec 2026): none while a check must be ticked (Inspect
-// fully, a spot check, a check a flag added), else the quick look's garments up to its spot
-// check, which is inspected and ticked on its own. No inspection (a sorter): no limit.
-export function untickedRun(cur, checks) {
-  if (!cur) return Infinity;
-  if (checksFor(cur, checks).required.length) return 0;
-  if (cur.phase !== "quick") return 0;
-  return Math.max(0, (Number(cur.every) || 0) - (Number(cur.clean) || 0));
-}
-
 // The words on the header pill and the green screen.
 export function inspectLabel(cur, checks = []) {
   if (!cur) return "";

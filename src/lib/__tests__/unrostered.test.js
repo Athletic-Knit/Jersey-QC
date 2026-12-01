@@ -4,7 +4,8 @@
 import { describe, it, expect } from "vitest";
 import { typedRoster, typedLines, allBlank, blankGroups, isBlankRow, MAX_QUANTITY, carriedKey, isCarriedKey, openBoxKeys, ALL_KEY, groupEntries, buildBinMap, addToBox } from "../roster.js";
 import { binListLabels } from "../labels.js";
-import { untickedRun, createInspection } from "../vigilance.js";
+import { routeOfReason, reasonCategory } from "../../config.js";
+import { orderSummary } from "../printjobs.js";
 import { packListLabel } from "../packlabels.js";
 import { boxFaceLabel, missingJobs, notInBoxJobs, packBoxes } from "../printjobs.js";
 
@@ -114,23 +115,23 @@ describe("the labels of a box with socks in it", () => {
   });
 });
 
-describe("counting a bundle on the count screen", () => {
-  const checks = [{ id: "decoration", label: "Decoration", quick: true, reasons: [] }, { id: "holes", label: "Holes", quick: false, reasons: [] }];
-  it("none while inspecting fully, up to the spot check on a quick look, none on the spot check", () => {
-    const ins = createInspection({ full: 2, every: 4, checks });
-    expect(untickedRun(ins.current(), checks)).toBe(0);
-    ins.jerseyDone(); ins.jerseyDone();
-    expect(untickedRun(ins.current(), checks)).toBe(4);
-    ins.jerseyDone();
-    expect(untickedRun(ins.current(), checks)).toBe(3);
-    ins.jerseyDone(); ins.jerseyDone(); ins.jerseyDone();
-    expect(ins.current().phase).toBe("sample");
-    expect(untickedRun(ins.current(), checks)).toBe(0);
+describe("goalie sizes and extra flags", () => {
+  it("a goalie size is a size of its own, after the plain one, marked goalie", () => {
+    const r = typedRoster([{ size: "A-XL", qty: 2 }, { size: "A-XL Goalie", qty: 1 }], { item: "Hockey socks" });
+    expect(r.map(x => [x.size, !!x.goalie])).toEqual([["A-XL", false], ["A-XL", false], ["A-XL Goalie", true]]);
+    expect(blankGroups(r).map(g => [g.size, g.total])).toEqual([["A-XL", 2], ["A-XL Goalie", 1]]);
   });
-  it("none while a flag's check must be ticked; no limit without inspection (a sorter)", () => {
-    const ins = createInspection({ full: 1, every: 10, checks });
-    ins.jerseyDone(); ins.defect("holes");
-    expect(untickedRun(ins.current(), checks)).toBe(0);
-    expect(untickedRun(null, checks)).toBe(Infinity);
+  it("Extra and Duplicate are order problems, counted as extras, not missing", () => {
+    expect(routeOfReason("Extra — Hockey socks A-S")).toBe("Supervisor → check the order");
+    expect(reasonCategory("Extra — Hockey socks A-S")).toBe("Order");
+    expect(routeOfReason("Duplicate — Hockey socks A-L")).toBe("Supervisor → check the order");
+    const roster = typedRoster([{ size: "A-L", qty: 2 }], { item: "Hockey socks" }).map(r => ({ ...r, scanned: "pass" }));
+    const log = [
+      { id: 2, status: "flagged", reason: "Extra — Hockey socks A-S", match: { number: "", name: "", size: "A-S", item: "Hockey socks", noRow: true } },
+      { id: 1, status: "flagged", reason: "Duplicate — Hockey socks A-L", match: { number: "", name: "", size: "A-L", item: "Hockey socks", noRow: true } },
+    ];
+    const s = orderSummary({ roster, binMap: { "a-l": "1", __by: "size" }, closedBins: [], log, flags: log });
+    expect(s.counts.extra).toBe(2);
+    expect(s.counts.missing).toBe(0);
   });
 });

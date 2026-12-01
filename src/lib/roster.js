@@ -245,7 +245,8 @@ export function typedRoster(lines, { item = "", style = "" } = {}) {
   const it = String(item || "").trim(), st = String(style || "").trim(), rows = [];
   for (const { size, n } of [...qty.values()].sort((a, b) => bySize(a.size, b.size))) {
     const copies = Math.min(n, MAX_QUANTITY, MAX_ROSTER - rows.length);
-    for (let i = 0; i < copies; i++) rows.push({ name: "", number: "", team: "", size, ...(it ? { item: it } : {}), ...(st ? { style: st } : {}) });
+    const goalie = /\bgoalie$/i.test(size);   // "A-XL Goalie": a goalie garment, as the rostered flags write it
+    for (let i = 0; i < copies; i++) rows.push({ name: "", number: "", team: "", size, ...(it ? { item: it } : {}), ...(st ? { style: st } : {}), ...(goalie ? { goalie: true } : {}) });
     if (rows.length >= MAX_ROSTER) break;
   }
   return normaliseRosterRows(rows);

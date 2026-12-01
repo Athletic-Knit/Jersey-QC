@@ -323,7 +323,7 @@ export const missingJobs = pack => listLabels(linesOf(missingItems(pack)), { tit
 // size tag; a line each with what it is: "#29 A-M: Not on the roster", "#7 SMITH A-L: Duplicate". The
 // garment's own number, name, team and size say which (the reason's " — #29 A-M" is the same again), so
 // only the kind is kept of those two reasons. The station does not print it: the supervisor does.
-const extraKind = reason => { const t = String(reason || "").trim(); const m = t.match(/^(Not on the roster|Duplicate)\b/); return m ? m[1] : t || "Extra"; };
+const extraKind = reason => { const t = String(reason || "").trim(); const m = t.match(/^(Not on the roster|Duplicate|Extra)\b/); return m ? m[1] : t || "Extra"; };
 export const extraItems = pack => orderSummary(pack).extra.map(x => ({ row: x, what: extraKind(x.reason) }));
 export const extrasJobs = pack => listLabels(extraItems(pack).map(x => ({ who: who(x.row), why: x.what })), { title: "EXTRAS & DUPLICATES", orderNumber: pack?.orderNumber });
 
