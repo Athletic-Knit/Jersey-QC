@@ -821,7 +821,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
   const [showReplay, setShowReplay] = useState(false);   // development and testing only: replay a floor order
   const [order,   setOrder]   = useState("");
   const [notes,   setNotes]   = useState("");
-  const [customer, setCustomer] = useState("");     // printed on the box's outside label and the sign-off ticket; empty: the box's team name
+  const [customer, setCustomer] = useState("");     // printed on the box's outside label and the supervisor's A4 order summary; empty: the box's team name
   const [customerKeys, setCustomerKeys] = useState(false);   // on-screen keys under the customer while the cursor is in it
   const customerRef = useRef(null);
   const [jerseyType, setJerseyType] = useState("");
@@ -1036,7 +1036,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
           {orderKeys && !sideBySide && <ScreenKeys layout="digits" onKey={k => setOrder(v => typeKey(v, k))} onEnter={() => orderRef.current?.blur()} enterLabel="Done" />}   {/* order numbers are digits: a keypad, no letters (the owner, 17 Nov 2026) */}
         </div>
         <div style={{ marginBottom: 14 }}>
-          {/* The customer is printed on the box's outside label and the sign-off ticket (the owner, 25 Nov 2026); the supervisor's roster brings it, the Paragon site will fill it later. Empty: the box's team name. */}
+          {/* The customer is printed on the box's outside label and the supervisor's A4 order summary (the owner, 25 Nov 2026); the supervisor's roster brings it, the Paragon site will fill it later. Empty: the box's team name. */}
           <label style={labelSt}>Customer <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— on the box's outside label; empty prints the team name{picked?.customer ? <span style={{ color: "var(--k-blue-ink)" }}> · set by the supervisor</span> : null}</span></label>
           <input ref={customerRef} value={customer} onChange={e => setCustomer(e.target.value)} placeholder="Tap to type it" onKeyDown={e => { if (e.key === "Enter") customerRef.current?.blur(); }} style={inputSt}
             onFocus={() => setCustomerKeys(true)} onBlur={() => setCustomerKeys(false)} />
@@ -1692,7 +1692,7 @@ function SupervisorPanel({ operatorName, onSignOut }) {
   }).catch(() => setMsg("Could not fetch that order from the hub."));
   const [order,   setOrder]   = useState("");
   const [notes,   setNotes]   = useState("");
-  const [customer, setCustomer] = useState("");   // printed on the box's outside label and the sign-off ticket
+  const [customer, setCustomer] = useState("");   // printed on the box's outside label and the supervisor's A4 order summary
   const [jerseyType, setJerseyType] = useState("");
   const [garment, setGarment] = useState(DEFAULT_ORDER_GARMENT);   // the outline of "where is the damage" at the station
   const garmentByHand = useRef(false);   // picked on the form: a roster file chosen later leaves it alone
@@ -1991,7 +1991,7 @@ function SupervisorPanel({ operatorName, onSignOut }) {
           </div>
           <div style={{ marginBottom: 10 }}><label style={labelSt}>Order number</label><input value={order} onChange={e => setOrder(e.target.value)} placeholder="e.g. 25" style={inputSt} /></div>
           <div style={{ marginBottom: 10 }}><label style={labelSt}>Ships with <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— other order numbers on the order form; their boxes are filled together</span></label><ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248 (read from the file when it says)" /></div>
-          <div style={{ marginBottom: 10 }}><label style={labelSt}>Customer <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— on the box's outside label and the sign-off ticket; empty prints the team name</span></label><input value={customer} onChange={e => setCustomer(e.target.value)} placeholder="e.g. Source for Sports" style={inputSt} /></div>
+          <div style={{ marginBottom: 10 }}><label style={labelSt}>Customer <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— on the box's outside label and the supervisor's A4 summary; empty prints the team name</span></label><input value={customer} onChange={e => setCustomer(e.target.value)} placeholder="e.g. Source for Sports" style={inputSt} /></div>
           <div style={{ marginBottom: 10 }}><label style={labelSt}>Order notes</label><textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2} placeholder="remarks from the order paper" style={{ ...inputSt, resize: "vertical", fontSize: 13 }} /></div>
           <div style={{ marginBottom: 10 }}><label style={labelSt}>Garment type <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— sets the station's flag reasons; unset offers every reason</span></label><JerseyTypePicker value={jerseyType} onChange={setJerseyType} /></div>
           <div style={{ marginBottom: 10 }}><label style={labelSt}>Garment <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— the outline the station marks the damage on</span></label><GarmentPicker value={garment} onChange={g => { garmentByHand.current = true; setGarment(g); }} /></div>
@@ -3513,7 +3513,7 @@ function flaggedAs(o) {
 //   Start packing  the operator takes a box off the shelf: its size, and the teams or sizes that go in it (the owner,
 //                  30 Nov 2026). It gets the next free number and its label prints, for inside the box.
 //   Print list     prints the list of what is in the open box now; nothing closes.
-//   Box done       Keep it open (and say what goes in next) or Close it: the weight off the scale, then the box's
+//   Box done       closes the box: what went in, the weight off the scale, then the box's
 //                  lists and outside labels print, with the weight in the WEIGHT square.
 const BOX_CHOICES = BOXES;   // a box on the floor is one box: small, medium or large
 const sizeName = id => BOX_CHOICES.find(c => c.id === id)?.label || "";
@@ -3627,7 +3627,7 @@ function PackDialog({ title, onBack, children, wide = false }) {
     </div>
   );
 }
-// The teams or sizes with no open box, to choose from (Start packing; Keep it open → what goes in next).
+// The teams or sizes with no open box, to choose from (Start packing).
 function TeamPicks({ groups, picked, onToggle, noun = "team" }) {
   if (!groups.length) return <div style={{ fontSize: 18, color: "var(--k-ink-3)" }}>Every {noun} already has an open box.</div>;
   return (
@@ -4694,7 +4694,7 @@ export default function App() {
   const [notes,              setNotes]              = useState("");
   const [jerseyType,         setJerseyType]         = useState("");   // echl | echl_replica | sublimated | ""
   const [stopSign,           setStopSign]           = useState(false);   // the order's garments carry the STOP patch: the green says what the camera saw
-  const [orderCustomer,      setOrderCustomer]      = useState("");   // the customer, for the box's outside label and the sign-off ticket (empty: the box's team name)
+  const [orderCustomer,      setOrderCustomer]      = useState("");   // the customer, for the box's outside label and the supervisor's A4 order summary (empty: the box's team name)
   const [orderGarment,       setOrderGarment]       = useState(DEFAULT_ORDER_GARMENT);   // the order's garment kind (garments.js): the outline of "where is the damage"
   const [cameraOn,           setCameraOn]           = useState(false);
   const [cameras,            setCameras]            = useState([]);
@@ -7080,7 +7080,7 @@ export default function App() {
                 <div style={{ padding: "8px 14px", borderTop: "1px solid var(--k-rule)", display: "flex", alignItems: "center", gap: 8, flexShrink: 0, minWidth: 0, overflow: "hidden" }}>{/* one line, short labels, never under the roster (the owner, 19 Nov 2026) */}
                   {stillOut.total > 0 && <button onClick={() => setShowStillOut(true)} title="The garments this order is waiting for: back from repair, missing, extra. Scan one when it comes back, or pass it here" style={{ ...btnGhost, padding: "7px 14px", fontSize: 15, fontWeight: 800, whiteSpace: "nowrap", borderColor: "var(--k-sky)", color: "var(--k-sky-ink)" }}>🔧 Still out · {stillOut.total}</button>}
                   <button onClick={() => setShowHistory(true)} title="Every garment scanned this order, latest first — flag one after the fact" style={{ ...btnGhost, padding: "7px 14px", fontSize: 15, fontWeight: 700, whiteSpace: "nowrap" }}>🕘 History · {new Set(log.filter(l => l.match && l.match._id !== undefined && (l.status === S_PASS || l.status === S_FLAGGED || l.status === S_MANUAL)).map(l => l.match._id)).size}</button>
-                  <button onClick={() => setShowPacking(true)} title="Packing: what to do next, each box with its list (Print list, Box full), and the order summary" style={{ ...btnGhost, padding: "7px 14px", fontSize: 15, fontWeight: 700, whiteSpace: "nowrap", ...(heavyBin ? { background: "var(--k-red)", borderColor: "var(--k-red)", color: "var(--k-on-red)" } : { borderColor: "var(--k-green)", color: "var(--k-green-ink-2)" }) }}>{heavyBin ? `📦 Box ${heavyBin.bin} ~${Math.round(heavyBin.weight)} lb — close it` : "📦 Packing / Summary"}</button>
+                  <button onClick={() => setShowPacking(true)} title="Packing: what to do next, each open box with its list (Print list, Box done), and the order summary" style={{ ...btnGhost, padding: "7px 14px", fontSize: 15, fontWeight: 700, whiteSpace: "nowrap", ...(heavyBin ? { background: "var(--k-red)", borderColor: "var(--k-red)", color: "var(--k-on-red)" } : { borderColor: "var(--k-green)", color: "var(--k-green-ink-2)" }) }}>{heavyBin ? `📦 Box ${heavyBin.bin} ~${Math.round(heavyBin.weight)} lb — close it` : "📦 Packing / Summary"}</button>
                 </div>
               )}
 

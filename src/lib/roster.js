@@ -589,7 +589,7 @@ export function startBox(binMap, closed, keys) {
   const bin = nextBinNumber(binMap, closed, null);
   return { binMap: { ...binMap, ...Object.fromEntries(keys.map(k => [k, bin])) }, bin };
 }
-// Put more teams or sizes in an open box (Box done → Keep it open → what goes in next).
+// Put more teams or sizes in an open box (one tap on the open box's row, the owner, 1 Dec 2026).
 export const addToBox = (binMap, bin, keys) => ({ ...binMap, ...Object.fromEntries(keys.map(k => [k, bin])) });
 
 // `row` is a roster row (or a match); a bare string is taken as the keyed field's value.
