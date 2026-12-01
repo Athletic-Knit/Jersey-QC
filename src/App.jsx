@@ -25,7 +25,7 @@
 //                                    order start and finish, the station layout
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo, Fragment } from "react";
 import { flushSync } from "react-dom";
-import { parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, startBox, addToBox, binCount, binFieldOf, binOfRow, binContents, closeBin, bySize, dropFromClosed, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY } from "./lib/roster.js";
+import { parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, startBox, addToBox, binCount, binFieldOf, binOfRow, binContents, closeBin, bySize, dropFromClosed, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, typedRoster, allBlank, SIZE_GROUPS } from "./lib/roster.js";
 import { findMatches, differingFields, isDone } from "./lib/match.js";
 import { normNum, norm, nameMatches } from "./lib/text.js";
 import { summarise, summariseLog, exportRosterXLSX, exportLogCSV, exportDaySheetXLSX, exportCompareXLSX, localTimeStamp } from "./lib/export.js";
@@ -811,6 +811,90 @@ function UnfinishedOrders({ onPickUp, stationLabel, tall = false, role = "" }) {
 // an order the supervisor sent, behind "Assigned orders"), the jersey type, how
 // it is sorted into boxes, the orders it ships with, and the way to an
 // unfinished order or (development and testing only) a replay.
+// ── A non-rostered order: the sizes typed in (the co-op, 1 Dec 2026) ─────────
+// Socks and other garments with no name or number come with an order number and no
+// roster file: the operator types how many of each size. A size tile, then its
+// quantity on the keypad, then Add; a size added again takes the new quantity; a
+// chip's ✕ takes the size off. "Other size" types a size the tiles do not have.
+function TypedSizesModal({ lines, item, onChange, onClose }) {
+  const [size, setSize] = useState("");
+  const [qty, setQty] = useState("");
+  const [other, setOther] = useState(false);   // typing a size of its own on the keys
+  useEffect(() => { const h = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } }; window.addEventListener("keydown", h, true); return () => window.removeEventListener("keydown", h, true); }, [onClose]);
+  const n = parseInt(qty, 10);
+  const canAdd = !!size.trim() && n > 0;
+  const add = () => {
+    if (!canAdd) return;
+    const k = teamKey(size);
+    onChange([...lines.filter(l => teamKey(l.size) !== k), { size: size.trim(), qty: Math.min(n, 1000) }].sort((a, b) => bySize(a.size, b.size)));
+    setSize(""); setQty(""); setOther(false);
+  };
+  const total = lines.reduce((t, l) => t + l.qty, 0);
+  const onTiles = v => SIZE_GROUPS.some(g => g.sizes.some(x => teamKey(`${g.key}-${x}`) === teamKey(v))) || teamKey(v) === "osfa";
+  const tile = (value, label) => {
+    const on = !other && teamKey(size) === teamKey(value), had = lines.find(l => teamKey(l.size) === teamKey(value));
+    return (
+      <button key={value} type="button" onClick={() => { setOther(false); setSize(value); setQty(had ? String(had.qty) : ""); }}
+        style={{ ...btnGhost, minWidth: 64, padding: "8px 10px", fontSize: 18, fontWeight: 800, borderColor: on ? "var(--k-blue-ink)" : had ? "var(--k-green)" : "var(--k-rule-3)", background: on ? "var(--k-tint-blue)" : had ? "var(--k-tint-green)" : "transparent", color: "var(--k-strong)" }}>
+        {label}{had ? <span style={{ display: "block", fontSize: 13, fontWeight: 700, color: "var(--k-green-ink)" }}>× {had.qty}</span> : null}
+      </button>
+    );
+  };
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 2300, display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-blue-ink)", padding: "22px 28px", maxWidth: 1100, width: "96vw", maxHeight: "96%", overflowY: "auto", boxSizing: "border-box" }}>
+        <div style={STICKY_HEAD}>
+          <div style={{ ...titleSt, fontSize: 30, flex: 1 }}>✎ Sizes and quantities{item ? <span style={{ fontSize: 20, fontWeight: 600, color: "var(--k-ink-3)" }}> · {item}</span> : null}</div>
+          <button onClick={onClose} style={{ ...btnGhost, fontSize: 15 }}>Done <Kbd light>Esc</Kbd></button>
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", margin: "12px 0", minHeight: 40 }}>
+          {lines.length === 0 ? <span style={{ fontSize: 17, color: "var(--k-ink-3)" }}>No sizes yet: tap a size, type how many, then Add.</span> : lines.map(l => (
+            <span key={l.size} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 6px 6px 14px", borderRadius: 999, border: "2px solid var(--k-green)", background: "var(--k-tint-green)", fontSize: 18, fontWeight: 800, color: "var(--k-strong)" }}>
+              {shortSize(l.size)} × {l.qty}
+              <button type="button" aria-label={`Take ${l.size} off`} onClick={() => onChange(lines.filter(x => x !== l))} style={{ ...btnGhost, padding: "2px 9px", fontSize: 15, borderRadius: 999 }}>✕</button>
+            </span>
+          ))}
+          {lines.length > 0 && <span style={{ fontSize: 18, fontWeight: 800, color: "var(--k-blue-ink-2)", marginLeft: "auto" }}>{lines.length} {lines.length === 1 ? "size" : "sizes"} · {total} pcs</span>}
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 420px), 1fr))", gap: "8px 28px", alignItems: "start" }}>
+          <div>
+            {SIZE_GROUPS.map(g => (
+              <div key={g.key} style={{ marginBottom: 10 }}>
+                <div style={{ fontSize: 14, fontWeight: 700, color: "var(--k-ink-3)", marginBottom: 4 }}>{g.label}</div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{g.sizes.map(x => tile(`${g.key}-${x}`, x))}</div>
+              </div>
+            ))}
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+              {tile("OSFA", "OSFA")}
+              {lines.filter(l => !onTiles(l.size)).map(l => tile(l.size, l.size))}
+              <button type="button" onClick={() => { setOther(true); setSize(""); setQty(""); }}
+                style={{ ...btnGhost, padding: "8px 12px", fontSize: 16, borderColor: other ? "var(--k-blue-ink)" : "var(--k-rule-3)", background: other ? "var(--k-tint-blue)" : "transparent" }}>Other size…</button>
+            </div>
+          </div>
+          <div>
+            {other ? (
+              <>
+                <label style={labelSt}>The size, as on the order form</label>
+                <input value={size} readOnly placeholder="e.g. JUNIOR" style={inputSt} />
+                <ScreenKeys layout="search" onKey={k => setSize(v => typeKey(v, k).toUpperCase())} onEnter={() => setOther(false)} enterLabel="Next" />
+              </>
+            ) : (
+              <>
+                <label style={labelSt}>{size ? `How many ${shortSize(size)}?` : "Tap a size first"}</label>
+                <input value={qty} readOnly placeholder="0" style={{ ...inputSt, fontSize: 26, fontWeight: 800 }} />
+                <ScreenKeys layout="digits" onKey={k => setQty(v => typeKey(v, k).replace(/\D/g, "").replace(/^0+/, "").slice(0, 4))} onEnter={add} enterLabel="Add" />
+              </>
+            )}
+            <button type="button" onClick={add} disabled={!canAdd} style={{ ...bigBtn, marginTop: 10, opacity: canAdd ? 1 : 0.45, cursor: canAdd ? "pointer" : "default" }}>
+              {canAdd ? `Add ${shortSize(size)} × ${n}` : "Add"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, onPrint, onPickUp, onReplay, stationLabel = id => String(id || "").replace(/^st-/, "") }) {
   const [showReplay, setShowReplay] = useState(false);   // development and testing only: replay a floor order
   const [order,   setOrder]   = useState("");
@@ -862,6 +946,13 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
   const [picked,  setPicked]  = useState(null);     // a roster the supervisor sent
   const [shipText, setShipText] = useState("");     // the orders this one ships with ("264248, 264249"), from the order form
   const fileRef = useRef(null);
+  // A non-rostered order (the co-op, 1 Dec 2026): no roster file, the sizes and quantities typed in.
+  const [typed, setTyped] = useState(false);
+  const [lines, setLines] = useState([]);           // [{ size, qty }]
+  const [showSizes, setShowSizes] = useState(false);
+  const itemName = garmentShape(garment).label;     // what the garments are, on the count screen and the lists: the garment picked
+  const typedTotal = lines.reduce((t, l) => t + l.qty, 0);
+  const chooseTyped = on => { setTyped(on); setError(null); if (on) { setFile(null); setPicked(null); setBinBy("size"); if (!lines.length) setShowSizes(true); } };
   const loadRef = useRef(() => {});   // the roster list refresh, for after a refused start
 
   // Rosters the supervisor has sent to the hub, if a hub is running.
@@ -917,6 +1008,18 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
   const starting = useRef(false);
   const handleStart = async () => {
     if (starting.current) return;
+    if (typed && !picked) {
+      if (!order.trim()) { setError("Type the order number: a non-rostered order has no file to take it from."); return; }
+      const rows = typedRoster(lines, { item: itemName });
+      if (!rows.length) { setError("Type the sizes first: tap Sizes and quantities, a size, how many, then Add."); return; }
+      setLoading(true); starting.current = true;
+      try {
+        const num = order.trim(), shipWith = orderList(shipText).filter(n => n !== num);
+        const carried = await takeOpenBoxes({ order: num, shipWith, rows, binBy, station: stationId(), anyBy: true });
+        onStart({ roster: rows, orderNumber: num, notes: "", customer: customer.trim(), jerseyType: "", stopSign: false, garment, binBy, rosterFile: `${itemName}: typed sizes (${rows.length} pcs)`, shipWith, carried });
+      } catch (err) { setError("Could not start the order: " + err.message); setLoading(false); starting.current = false; }
+      return;
+    }
     if (!order.trim() && !picked) { setError("Enter the order number, or use a roster file that has it."); return; }
     if (!file && !picked) { setError(canSupervise ? "Upload a roster file, or pick one the supervisor sent." : "Pick the order the supervisor sent, or load a roster file."); return; }
     setLoading(true); starting.current = true;
@@ -1046,6 +1149,26 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
           <label style={labelSt}>Boxes — how the order is sorted{picked?.binBy ? <span style={{ color: "var(--k-blue-ink)", fontWeight: 400 }}> · set by the supervisor</span> : null}</label>
           <BinByPicker value={binBy} onChange={setBinBy} />
         </div>
+        {!picked && (
+          <div style={{ marginBottom: 10, display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {[[false, "📂 Roster file", "names and numbers: scanned"], [true, "✎ No roster — type the sizes", "socks and other garments counted by size"]].map(([v, label, hint]) => (
+              <button key={String(v)} type="button" onClick={() => chooseTyped(v)} aria-pressed={typed === v}
+                style={{ ...btnGhost, padding: "9px 14px", fontSize: 16, borderColor: typed === v ? "var(--k-blue-ink)" : "var(--k-rule-3)", background: typed === v ? "var(--k-tint-blue)" : "transparent", color: typed === v ? "var(--k-blue-ink-2)" : "var(--k-ink-2)", fontWeight: typed === v ? 700 : 400 }}>
+                {label} <span style={{ fontSize: 14, color: "var(--k-ink-3)", fontWeight: 400 }}>· {hint}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {typed && !picked ? (
+        <div style={{ marginBottom: 14 }}>
+          <label style={labelSt}>Sizes and quantities <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— the garments are “{itemName}”: pick another on the right</span></label>
+          <div onClick={() => setShowSizes(true)} data-testid="typed-sizes"
+            style={{ padding: "10px 12px", borderRadius: 8, border: `1px solid ${lines.length ? "var(--k-green)" : "var(--k-rule-2)"}`, background: "var(--k-field)", color: lines.length ? "var(--k-strong)" : "var(--k-ink-3)", fontSize: 17, cursor: "pointer", display: "flex", alignItems: "center", gap: 10 }}>
+            <span style={{ fontSize: 20 }}>{lines.length ? "✓" : "✎"}</span>
+            <span style={{ flex: 1, minWidth: 0 }}>{lines.length ? `${lines.map(l => `${shortSize(l.size)} × ${l.qty}`).join(" · ")}  —  ${typedTotal} pcs` : "Tap to type the sizes and how many of each"}</span>
+          </div>
+        </div>
+        ) : (
         <div style={{ marginBottom: 14 }}>
           <label style={labelSt}>{hubRosters.length ? "Or a roster file" : "Roster file"}</label>
           <div onClick={() => fileRef.current.click()}
@@ -1055,6 +1178,8 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
           </div>
           <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.tsv,.txt" style={{ display: "none" }} onChange={handleFile} />
         </div>
+        )}
+        {showSizes && <TypedSizesModal lines={lines} item={itemName} onChange={setLines} onClose={() => setShowSizes(false)} />}
         </div>
         {/* Right: the garment (its type, for the flag reasons, and the outline for the damage); while a box on the left
             is being typed in, its keypad instead, so the page keeps its size (the co-op, 30 Nov 2026). */}
@@ -3290,7 +3415,10 @@ function StillOutModal({ orderNumber, groups, rowOf, binOf, onPass, onClose }) {
 // order: every box the hub keeps open for this order or one it ships with, of the
 // same sort (team, size or the whole order) and a team or size this order has, is
 // taken (one station each) and becomes this order's open box for that team or size.
-async function takeOpenBoxes({ order, shipWith = [], rows = [], binBy = "team", station = "" }) {
+// `anyBy` (a non-rostered order, the co-op, 1 Dec 2026): a box left open that was sorted another way
+// is taken too, under a key of its own (carriedKey), so the operator can fill it with this order's
+// sizes; on an order that is not sorted, one such box takes the whole order.
+async function takeOpenBoxes({ order, shipWith = [], rows = [], binBy = "team", station = "", anyBy = false }) {
   const want = [order, ...shipWith].map(String).filter(Boolean);
   if (!want.length) return [];
   let boxes = [];
@@ -3299,10 +3427,7 @@ async function takeOpenBoxes({ order, shipWith = [], rows = [], binBy = "team", 
   const keys = new Set(field === "all" ? [ALL_KEY] : rows.map(r => teamKey(r[field]) || BLANK_KEY));
   const out = [], used = new Set();
   for (const b of boxes) {
-    const by = b.by === "size" ? "size" : b.by === "team" ? "team" : "all";
-    // A box of several teams (Start packing) is taken when this order has any of them, and holds those it has.
-    const bk = (Array.isArray(b.keys) && b.keys.length ? b.keys : [b.key]).filter(k => keys.has(k) && !used.has(k));
-    if (by !== field || !bk.length) continue;
+    const bk = openBoxKeys(b, { field, keys, used, anyBy }); if (!bk) continue;
     try { const r = await hub.takeOpenBox(b.id, { station, order }); out.push({ ...r.box, keys: bk }); bk.forEach(k => used.add(k)); } catch { /* another station took it first */ }
   }
   return out;
@@ -3986,25 +4111,31 @@ function HistoryModal({ log, roster, binOf, onFlag, onClose }) {
 // passes the next row of that kind, prints its sticker and puts it in its
 // box, like a green confirmed. The scan key (the pedal) or Enter counts one
 // more of the kind last pressed, so a stack of one size is one press each.
-function BlanksModal({ groups, boxOf, last, sticker, scanKey, onCount, onFlag, onUndo, onClose }) {
+// `onCountMany(g, n)` counts a bundle at once (Count several, the co-op, 1 Dec 2026: socks come
+// in dozens); `batch` is the bundle counted last, which Undo takes back whole. `title` and `intro`
+// name a non-rostered order's garments ("Hockey socks").
+function BlanksModal({ groups, boxOf, last, sticker, scanKey, onCount, onCountMany, batch, onUndo, onUndoBatch, onFlag, onClose, title = "Blank garments" }) {
   const [sel, setSel] = useState(null);
+  const [many, setMany] = useState(null);   // { key, qty }: the Count several keypad open on a row
   const open = groups.filter(g => g.next);
   const current = groups.find(g => g.key === sel && g.next) || null;
   useEffect(() => {
     const h = e => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); return; }
+      if (many) return;   // typing a bundle on the keypad: its own Count button counts it
       if (e.code === scanKey || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (current && !e.repeat) onCount(current); }
     };
     window.addEventListener("keydown", h, true);
     return () => window.removeEventListener("keydown", h, true);
-  }, [current, scanKey, onCount, onClose]);
-  const name = g => [g.team, shortSize(g.size), g.style].filter(Boolean).join(" · ") || "Blank garment";
+  }, [current, scanKey, onCount, onClose, many]);
+  const items = new Set(groups.map(g => g.item).filter(Boolean));
+  const name = g => [items.size > 1 ? g.item : "", g.team, shortSize(g.size), g.style].filter(Boolean).join(" · ") || "Blank garment";
   const left = groups.reduce((t, g) => t + (g.total - g.done - g.flagged), 0);
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 1500, display: "flex", alignItems: "center", justifyContent: "center" }}>
       <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-blue)", padding: 30, maxWidth: 860, width: "94vw", maxHeight: "94%", overflowY: "auto", boxSizing: "border-box" }}>
         <div style={STICKY_HEAD}>
-          <div style={{ ...titleBig, fontSize: 36 }}>Blank garments</div>
+          <div style={{ ...titleBig, fontSize: 36 }}>{title}</div>
           <div style={{ fontSize: 17, color: "var(--k-ink-3)", flex: 1 }}>{left} still to count</div>
           <button onClick={onClose} style={{ ...btnGhost, fontSize: 15 }}>Close <Kbd light>Esc</Kbd></button>
         </div>
@@ -4013,8 +4144,8 @@ function BlanksModal({ groups, boxOf, last, sticker, scanKey, onCount, onFlag, o
         </div>
         {last && (
           <div style={{ marginBottom: 14, padding: "10px 14px", borderRadius: 8, background: "var(--k-tint-green)", border: "1px solid var(--k-green)", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", fontSize: 17, color: "var(--k-ink-1)" }}>
-            <span style={{ flex: 1 }}><strong style={{ color: "var(--k-green-ink)" }}>Counted:</strong> {[last.match?.team, shortSize(last.match?.size), last.match?.style].filter(Boolean).join(" · ")}{boxOf(last.match) !== null ? <> → <strong style={{ color: "var(--k-blue-ink)" }}>Box {boxOf(last.match)}</strong></> : null}{sticker ? <span style={{ color: "var(--k-ink-3)" }}> · {sticker}</span> : null}</span>
-            <button onClick={() => onUndo(last.match._id)} style={{ ...btnGhost, fontSize: 14, padding: "6px 12px" }}>Undo</button>
+            <span style={{ flex: 1 }}><strong style={{ color: "var(--k-green-ink)" }}>Counted:</strong> {batch?.ids?.length > 1 ? `${batch.ids.length} × ` : ""}{[last.match?.team, shortSize(last.match?.size), last.match?.style].filter(Boolean).join(" · ")}{boxOf(last.match) !== null ? <> → <strong style={{ color: "var(--k-blue-ink)" }}>Box {boxOf(last.match)}</strong></> : null}{sticker ? <span style={{ color: "var(--k-ink-3)" }}> · {sticker}</span> : null}</span>
+            <button onClick={() => (batch?.ids?.length > 1 ? onUndoBatch(batch) : onUndo(last.match._id))} style={{ ...btnGhost, fontSize: 14, padding: "6px 12px" }}>{batch?.ids?.length > 1 ? `Undo all ${batch.ids.length}` : "Undo"}</button>
           </div>
         )}
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -4027,12 +4158,27 @@ function BlanksModal({ groups, boxOf, last, sticker, scanKey, onCount, onFlag, o
                   <div style={{ fontSize: 15, color: "var(--k-ink-3)" }}>{g.done} of {g.total} counted{g.flagged ? ` · ${g.flagged} flagged` : ""}{rest ? ` · ${rest} to go` : " · done"}{g.next && boxOf(g.next) !== null ? ` · Box ${boxOf(g.next)}` : ""}</div>
                 </div>
                 <button onClick={() => { setSel(g.key); onCount(g); }} disabled={!g.next} style={{ ...btnPri, fontSize: 20, padding: "14px 26px", background: "var(--k-green)", color: "var(--k-page)", opacity: g.next ? 1 : 0.4 }}>✓ Count one{on ? <> <Kbd>pedal</Kbd></> : null}</button>
+                {onCountMany && <button onClick={() => { setSel(g.key); setMany(m => (m?.key === g.key ? null : { key: g.key, qty: "" })); }} disabled={!g.next} style={{ ...btnGhost, fontSize: 16, padding: "14px 16px", borderColor: "var(--k-green)", color: "var(--k-green-ink)", opacity: g.next ? 1 : 0.4 }}>✓ Count several…</button>}
                 <button onClick={() => { setSel(g.key); onFlag(g); }} disabled={!g.next} style={{ ...btnGhost, fontSize: 16, padding: "14px 16px", borderColor: "var(--k-red)", color: "var(--k-red-ink)", opacity: g.next ? 1 : 0.4 }}>🚩 Flag one</button>
+                {many?.key === g.key && g.next && (() => {
+                  const n = Math.min(parseInt(many.qty, 10) || 0, rest);
+                  return (
+                    <div style={{ flexBasis: "100%", display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.2fr)", gap: 16, alignItems: "start", paddingTop: 4 }}>
+                      <div>
+                        <div style={{ fontSize: 16, color: "var(--k-ink-2)" }}>How many {shortSize(g.size)} to count? {rest} still to go.</div>
+                        <input value={many.qty} readOnly placeholder="0" style={{ ...inputSt, fontSize: 26, fontWeight: 800, marginTop: 6 }} />
+                        <button onClick={() => { if (n > 0) { onCountMany(g, n); setMany(null); } }} disabled={n <= 0} style={{ ...btnPri, marginTop: 8, width: "100%", fontSize: 20, padding: "12px 0", background: "var(--k-green)", color: "var(--k-page)", opacity: n > 0 ? 1 : 0.4 }}>✓ Count {n > 0 ? n : ""} {shortSize(g.size)}</button>
+                        <button onClick={() => onCountMany && (setMany(null), onCountMany(g, rest))} style={{ ...btnGhost, marginTop: 8, width: "100%", fontSize: 15 }}>Count all {rest}</button>
+                      </div>
+                      <ScreenKeys layout="digits" onKey={k => setMany(m => ({ ...m, qty: typeKey(m.qty, k).replace(/\D/g, "").replace(/^0+/, "").slice(0, 4) }))} onEnter={() => { if (n > 0) { onCountMany(g, n); setMany(null); } }} enterLabel="Count" />
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}
         </div>
-        {open.length === 0 && <div style={{ marginTop: 14, fontSize: 18, fontWeight: 800, color: "var(--k-green-ink)" }}>Every blank garment is counted.</div>}
+        {open.length === 0 && <div style={{ marginTop: 14, fontSize: 18, fontWeight: 800, color: "var(--k-green-ink)" }}>Every garment is counted. Pack them from 📦 Packing / Summary.</div>}
       </div>
     </div>
   );
@@ -4965,6 +5111,7 @@ export default function App() {
     const s = from || savedSession;
     setPickedUp(s.pickedUp || null); setOrderRole(kindOfSession(s));
     setRoster(s.roster); setRosterFile(s.rosterFile || null);
+    setShowBlanks(!s.finishedAt && allBlank(s.roster) && blankGroups(s.roster).some(g => g.next));   // a non-rostered order goes back to its count screen
     setOrderNumber(s.orderNumber || ""); setOrderRun(s.orderRun || s.savedAt || 0); setFinishedAt(s.finishedAt || null); setHubRosterId(s.hubRosterId || null); setNotes(s.notes || ""); setJerseyType(s.jerseyType || ""); setStopSign(s.stopSign === true);
     // A flag left on "where is the damage" (the page reloaded there, or the order was parked)
     // is cleared, unmarked: its ticket never printed, so it prints now, once, wherever it is in
@@ -5213,7 +5360,7 @@ export default function App() {
         const prev = carried.filter(c => c.bin === b.bin), own = binContents(roster, binMap, closedBins, b.bin);
         return { orders: [...new Set([...prev.flatMap(c => c.orders || []), String(orderNumber), ...shipWith].map(String).filter(Boolean))], by: binFieldOf(binMap),
           key: b.keys?.[0] || "", keys: b.keys || [], label: b.label, bin: b.bin, size: boxInfo[b.bin]?.size || "",   // a box of several teams: all of them (review, 30 Nov 2026)
-          items: [...prev.flatMap(c => c.items || []), ...own.map(r => ({ order: String(orderNumber), number: r.number, name: r.name, size: r.size, team: r.team }))] };
+          items: [...prev.flatMap(c => c.items || []), ...own.map(r => ({ order: String(orderNumber), number: r.number, name: r.name, size: r.size, team: r.team, ...(r.item ? { item: r.item } : {}) }))] };
       });
       // run: finished again, the same boxes are replaced on the hub, not added twice (M15).
       try {
@@ -6062,15 +6209,45 @@ export default function App() {
   // is: a log entry, the last pass (so its sticker prints), the inspection count.
   const isBlank = r => !!r && !String(r.name ?? "").trim() && !String(r.number ?? "").trim();
   const blanks = useMemo(() => blankGroups(roster), [roster]);
+  // A non-rostered order (the co-op, 1 Dec 2026): every row a blank one. Its count screen opens by itself
+  // when the spots are set out (BinSetupModal's confirm) and on resume.
+  const typedOrder = useMemo(() => allBlank(roster), [roster]);
+  const typedItem  = useMemo(() => [...new Set(roster.map(r => String(r.item || "").trim()).filter(Boolean))].join(" and ") || "garments", [roster]);
   const countBlank = g => {
     const row = g?.next && roster.find(r => r._id === g.next._id && !r.scanned); if (!row) return;
     const entry = { id: Date.now(), detected: null, thumb: null, match: row, status: S_PASS, reason: "Counted — blank garment, nothing to read", ...stamp() };
+    setBlankBatch(null);
     if (!firstScanTime) setFirstScanTime(Date.now());
     setRoster(prev => prev.map(r => r._id === row._id ? { ...r, scanned: "pass" } : r));
     setLog(prev => [entry, ...prev]);
     setLastResult(entry); setLastConfirmed(entry);
     inspectRef.current.jerseyDone(); syncInspect();
     playTone("pass");
+  };
+  // A bundle counted at once (Count several, the co-op, 1 Dec 2026): each garment a pass of its
+  // own, as Count one makes it, in one update; Undo takes the bundle back whole.
+  const [blankBatch, setBlankBatch] = useState(null);   // { ids, at }: the bundle counted last
+  const countBlanks = (g, n) => {
+    const ids = new Set((g?.open || []).slice(0, Math.max(0, n)));
+    const rows = roster.filter(r => ids.has(r._id) && !r.scanned); if (!rows.length) return;
+    const t = Date.now(), entries = rows.map((row, i) => ({ id: t + i, detected: null, thumb: null, match: row, status: S_PASS, reason: rows.length > 1 ? `Counted — ${rows.length} at once, nothing to read` : "Counted — blank garment, nothing to read", ...stamp() })).reverse();
+    if (!firstScanTime) setFirstScanTime(t);
+    setRoster(prev => prev.map(r => ids.has(r._id) && !r.scanned ? { ...r, scanned: "pass" } : r));
+    setLog(prev => [...entries, ...prev]);
+    setLastResult(entries[0]); setLastConfirmed(entries[0]);
+    rows.forEach(() => inspectRef.current.jerseyDone()); syncInspect();
+    setBlankBatch(rows.length > 1 ? { ids: rows.map(r => r._id), at: t } : null);
+    playTone("pass");
+  };
+  const undoBlankBatch = b => {
+    const ids = new Set((b?.ids || []).filter(id => roster.find(r => r._id === id)?.scanned === "pass")); if (!ids.size) { setBlankBatch(null); return; }
+    const one = roster.find(r => ids.has(r._id));
+    if (!window.confirm(`Take back the ${ids.size} × ${shortSize(one?.size || "")} just counted?`)) return;
+    setRoster(prev => prev.map(r => ids.has(r._id) ? { ...r, scanned: false } : r));
+    setClosedBins(prev => [...ids].reduce((c, id) => dropFromClosed(c, id), prev));
+    setLog(prev => [{ id: Date.now(), match: { ...one, scanned: false }, status: "undo", reason: `Un-checked — ${ids.size} counted at once; count them again`, ...stamp() }, ...prev]);
+    setLastResult(r => (ids.has(r?.match?._id) ? null : r)); setLastConfirmed(c => (ids.has(c?.match?._id) ? null : c));
+    setBlankBatch(null);
   };
   const flagRow = (r) => {
     const l = log.find(x => x.match?._id === r._id && (x.status === S_PASS || x.status === S_MANUAL));
@@ -6275,7 +6452,7 @@ export default function App() {
       )}
 
       {showBinSetup && binMap && (
-        <BinSetupModal entries={teamPlan} by={binFieldOf(binMap)} labels={teamLabels} autoPrint={boxAuto} onPrinted={boxesLabelled} onConfirm={() => { setShowBinSetup(false); setBoxAuto(false); }}
+        <BinSetupModal entries={teamPlan} by={binFieldOf(binMap)} labels={teamLabels} autoPrint={boxAuto} onPrinted={boxesLabelled} onConfirm={() => { setShowBinSetup(false); setBoxAuto(false); if (typedOrder && blanks.some(g => g.next)) setShowBlanks(true); }}
           onBack={showBinSetup === "packing" ? () => { setShowBinSetup(false); setShowPacking(true); } : null} />
       )}
 
@@ -6391,7 +6568,8 @@ export default function App() {
       {showBlanks && blanks.length > 0 && !overlay && (
         <BlanksModal groups={blanks} boxOf={binOf} scanKey={scanKey} last={lastConfirmed && isBlank(lastConfirmed.match) ? lastConfirmed : null}
           sticker={lastConfirmed && sticker?.id === lastConfirmed.id ? (sticker.status === "done" ? "sticker printed" : sticker.status === "none" ? "no label printer" : "sticker NOT printed") : ""}
-          onCount={countBlank} onFlag={g => { if (g.next) flagRow(g.next); }} onUndo={unscan} onClose={() => closeDialog(() => setShowBlanks(false))} />
+          onCount={countBlank} onCountMany={countBlanks} batch={blankBatch} onUndoBatch={undoBlankBatch} title={typedOrder ? `Count the ${typedItem.toLowerCase()}` : "Blank garments"}
+          onFlag={g => { if (g.next) flagRow(g.next); }} onUndo={unscan} onClose={() => closeDialog(() => setShowBlanks(false))} />
       )}
       {showPrint && (
         <PrintModal current={printPack} tagOf={flagTag} onClose={() => closeDialog(() => setShowPrint(false))} />

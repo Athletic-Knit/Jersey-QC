@@ -203,22 +203,58 @@ export const MAX_QUANTITY = 1000, MAX_ROSTER = 5000;
 // station counts them instead: the operator looks the jersey over and presses
 // the button of its team and size, and the next row of that kind is passed.
 export const isBlankRow = r => !!r && !String(r.name ?? "").trim() && !String(r.number ?? "").trim();
-// The blank rows grouped by team, size and style: [{ key, team, size, style,
-// total, done, flagged, next }] — `next` is the row a count would pass, null
-// when the group is done. In team order, sizes in rack order.
+// The blank rows grouped by item, team, size and style: [{ key, item, team, size,
+// style, total, done, flagged, next, open }] — `next` is the row a count would pass, null
+// when the group is done. `item` is what a typed non-rostered order calls its
+// garments ("Socks"; the co-op, 1 Dec 2026), "" on a roster file. In item and
+// team order, sizes in rack order.
 export function blankGroups(roster) {
   const groups = new Map();
   (roster || []).filter(isBlankRow).forEach(r => {
-    const team = String(r.team ?? "").trim(), size = String(r.size ?? "").trim(), style = String(r.style ?? "").trim();
-    const key = [team, size, style].map(x => x.toLowerCase()).join("|");
-    const g = groups.get(key) || { key, team, size, style, total: 0, done: 0, flagged: 0, next: null };
+    const item = String(r.item ?? "").trim(), team = String(r.team ?? "").trim(), size = String(r.size ?? "").trim(), style = String(r.style ?? "").trim();
+    const key = [item, team, size, style].map(x => x.toLowerCase()).join("|");
+    const g = groups.get(key) || { key, item, team, size, style, total: 0, done: 0, flagged: 0, next: null, open: [] };
     g.total++;
     if (r.scanned === "pass" || r.scanned === "manual") g.done++;
     else if (r.scanned === "flag") g.flagged++;
-    else if (!r.scanned && !g.next) g.next = r;
+    else if (!r.scanned) { if (!g.next) g.next = r; g.open.push(r._id); }   // open: the rows still to count, in roster order (Count several)
     groups.set(key, g);
   });
-  return [...groups.values()].sort((a, b) => a.team.localeCompare(b.team, undefined, { sensitivity: "base" }) || bySize(a.size, b.size) || a.style.localeCompare(b.style));
+  const abc = (a, b) => a.localeCompare(b, undefined, { sensitivity: "base" });
+  return [...groups.values()].sort((a, b) => abc(a.item, b.item) || abc(a.team, b.team) || bySize(a.size, b.size) || a.style.localeCompare(b.style));
+}
+// Every roster row is a blank one: an order counted, not scanned (a typed
+// non-rostered order, or a blanks file).
+export const allBlank = roster => Array.isArray(roster) && roster.length > 0 && roster.every(isBlankRow);
+
+// ── Non-rostered orders (the co-op, 1 Dec 2026) ─────────────────────────────
+// Socks and other garments with no name or number come with an order number
+// and no roster file: the operator types how many of each size. `lines` is
+// [{ size, qty }]; each becomes that many blank rows (the quantity column's
+// limits: MAX_QUANTITY a line, MAX_ROSTER in all), carrying `item` (what the
+// garments are, "Socks") and `style` when given. Lines of the same size add up;
+// a line with no size or no quantity is dropped. Sizes in rack order.
+export function typedRoster(lines, { item = "", style = "" } = {}) {
+  const qty = new Map();
+  for (const l of lines || []) {
+    const size = String(l?.size ?? "").trim(), n = Math.floor(Number(l?.qty));
+    if (!size || !Number.isFinite(n) || n <= 0) continue;
+    const k = teamKey(size), had = qty.get(k);
+    qty.set(k, { size: had ? had.size : size, n: (had ? had.n : 0) + n });
+  }
+  const it = String(item || "").trim(), st = String(style || "").trim(), rows = [];
+  for (const { size, n } of [...qty.values()].sort((a, b) => bySize(a.size, b.size))) {
+    const copies = Math.min(n, MAX_QUANTITY, MAX_ROSTER - rows.length);
+    for (let i = 0; i < copies; i++) rows.push({ name: "", number: "", team: "", size, ...(it ? { item: it } : {}), ...(st ? { style: st } : {}) });
+    if (rows.length >= MAX_ROSTER) break;
+  }
+  return normaliseRosterRows(rows);
+}
+// The typed lines again from such a roster: [{ size, qty }] in rack order.
+export function typedLines(roster) {
+  const m = new Map();
+  (roster || []).filter(isBlankRow).forEach(r => { const k = teamKey(r.size); const had = m.get(k); m.set(k, { size: had ? had.size : r.size, qty: (had ? had.qty : 0) + 1 }); });
+  return [...m.values()].sort((a, b) => bySize(a.size, b.size));
 }
 
 // The order number a parsed roster carried, or "".
@@ -571,9 +607,30 @@ export function groupEntries(roster, binMap) {
   if (!binMap) return [];
   const field = binFieldOf(binMap), label = {};
   roster.forEach(r => { const k = teamKey(r[field]); if (k && !label[k]) label[k] = String(r[field]).trim(); });
-  const name = k => field === "all" ? ALL_LABEL : k === BLANK_KEY ? blankLabel(field) : field === "size" ? shortSize(label[k] || k) : label[k] || k;
+  const name = k => isCarriedKey(k) ? k.slice(1) : field === "all" ? ALL_LABEL : k === BLANK_KEY ? blankLabel(field) : field === "size" ? shortSize(label[k] || k) : label[k] || k;
   return Object.entries(binMap).filter(([k]) => k !== "__by").map(([k, bin]) => ({ key: k, label: name(k), bin: bin ?? null }))
     .sort((a, b) => field === "size" ? bySize(a.label, b.label) : a.label.localeCompare(b.label, undefined, { sensitivity: "base" }));
+}
+// A box another order left open that was sorted another way (a jersey order's team box, taken
+// by a non-rostered socks order sorted by size; the co-op, 1 Dec 2026) is kept in the bin map
+// under a key of its own, "@" and its label ("@Hawks"): no row of this order has that key, so
+// the box holds only what the operator puts in it (What goes in next) and what it carried.
+export const carriedKey = label => `@${String(label || "").trim() || "Box"}`;
+export const isCarriedKey = k => typeof k === "string" && k.startsWith("@");
+// The keys a box left open by a ship-with order is taken under at an order's start (takeOpenBoxes in
+// App.jsx), or null when this order does not take it. `field` is this order's sort ("team", "size",
+// "all"), `keys` its teams or sizes, `used` the keys already taken. A box sorted the same way is
+// taken when the order has any of its teams or sizes, and holds those. `anyBy` (a non-rostered order,
+// the co-op, 1 Dec 2026): a box sorted another way is taken too, under a key of its own (carriedKey,
+// its label and the order it came from), so the operator fills it with this order's sizes; on an
+// order that is not sorted it takes the whole order (ALL_KEY).
+export function openBoxKeys(b, { field, keys, used = new Set(), anyBy = false }) {
+  const by = b?.by === "size" ? "size" : b?.by === "team" ? "team" : "all";
+  const bk = (Array.isArray(b?.keys) && b.keys.length ? b.keys : [b?.key]).filter(k => keys.has(k) && !used.has(k));
+  if (by === field && bk.length) return bk;
+  if (!anyBy) return null;
+  const k = field === "all" ? ALL_KEY : carriedKey(`${b?.label || `Box ${b?.bin}`}${b?.from ? ` · ${b.from}` : ""}`);
+  return used.has(k) ? null : [k];
 }
 // The keys a box holds: the open box's keys in the map, else the closed entry's (`keys`, or `key` on an older one).
 export function keysOfBin(binMap, closed, bin) {

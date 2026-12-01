@@ -607,3 +607,36 @@ describe("the STOP sign question", () => {
     expect(screen.queryByTestId("stop-ask")).toBeNull();
   });
 });
+
+// ── Non-rostered orders (the co-op, 1 Dec 2026) ──────────────────────────────
+describe("a non-rostered order", () => {
+  const keypad = digits => { for (const d of digits) fireEvent.click(screen.getAllByRole("button", { name: d }).at(-1)); };
+  it("typed on the order screen: the count screen opens, Count several counts a bundle, Undo takes it back whole", async () => {
+    saveSignIn({ role: "inspector", name: "Pat" });
+    render(createElement(App));
+    fireEvent.click(await screen.findByRole("button", { name: /No roster — type the sizes/ }));
+    await screen.findByText(/Sizes and quantities/, { selector: "div" });
+    // Adult L × 24, then Youth M × 6
+    fireEvent.click(screen.getAllByRole("button", { name: /^L$/ })[1]); keypad("24");
+    fireEvent.click(screen.getByRole("button", { name: /^Add A-L × 24$/ }));
+    fireEvent.click(screen.getAllByRole("button", { name: /^M$/ })[0]); keypad("6");
+    fireEvent.click(screen.getByRole("button", { name: /^Add Y-M × 6$/ }));
+    expect(screen.getByText("2 sizes · 30 pcs")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Done/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Hockey socks" }));
+    fireEvent.change(screen.getByPlaceholderText(/From the roster file/), { target: { value: "777001" } });
+    fireEvent.click(screen.getByRole("button", { name: /Start order/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Sizes ready — start scanning/ }));
+    await screen.findByText("Count the hockey socks");
+    expect(screen.getByText(/0 of 24 counted/)).toBeTruthy();
+    const counts = screen.getAllByRole("button", { name: /Count several/ });
+    fireEvent.click(counts[1]);   // A-L comes after Y-M
+    keypad("12");
+    fireEvent.click(screen.getByRole("button", { name: /^✓ Count 12 A-L$/ }));
+    await screen.findByText(/12 of 24 counted/);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Undo all 12" }));
+    await screen.findByText(/0 of 24 counted/);
+  });
+
+});

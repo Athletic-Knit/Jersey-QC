@@ -88,6 +88,9 @@ const sizeOf = size => ({ w: Number(size?.w) || 406, h: Number(size?.h) || 609 }
 // can); in each group a section a size in rack order, the rows by number, the
 // sizes in their short form. On a box sorted by SIZE every row has the same
 // size, so the sections are the teams instead.
+// A size section whose garments have no number and no name (a non-rostered order's socks) is one
+// row, how many: "×12" in the number's place.
+const qtyRows = s => (s.rows.length > 0 && s.rows.every(x => !x.number && !x.name) ? { ...s, rows: [{ number: `×${s.rows.length}`, name: "", qty: s.rows.length }] } : s);
 export function packListLabel(rows, { bin, label = "", orderNumber = "", by = "team", copies = LIST_COPIES } = {}) {
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) return null;
@@ -96,16 +99,18 @@ export function packListLabel(rows, { bin, label = "", orderNumber = "", by = "t
     // A by-size box groups by the jersey's own size: a box of several sizes (Start packing: L-S + L-M) lists each size
     // with its teams under it; before, the whole box was one group named "L-S + L-M" and no number said its size
     // (the run of order 266145, 30 Nov 2026). A box of one size reads as before.
-    const team = sizeBox ? shortSize(String(r.size ?? "").trim()) || String(label || "") : String(r.team ?? "").trim() || String(label || ""), gk = team.toLowerCase();
+    // A non-rostered garment (socks, the co-op, 1 Dec 2026) is grouped by what it is in place of a team.
+    const item = !String(r.number ?? "").trim() && !String(r.name ?? "").trim() ? String(r.item ?? "").trim() : "";
+    const team = sizeBox ? shortSize(String(r.size ?? "").trim()) || String(label || "") : item || String(r.team ?? "").trim() || String(label || ""), gk = team.toLowerCase();
     const g = groups.get(gk) || { team, sections: new Map() };
-    const head = sizeBox ? String(r.team ?? "").trim() || "No team" : shortSize(String(r.size ?? "").trim()) || "No size", sk = head.toLowerCase();
+    const head = sizeBox ? item || String(r.team ?? "").trim() || "No team" : shortSize(String(r.size ?? "").trim()) || "No size", sk = head.toLowerCase();
     const s = g.sections.get(sk) || { size: head, rows: [] };
     s.rows.push({ number: String(r.number ?? "").trim(), name: String(r.name ?? "").trim() });
     g.sections.set(sk, s); groups.set(gk, g);
   }
   const order = sizeBox ? (a, b) => a.size.localeCompare(b.size, undefined, { sensitivity: "base" }) : (a, b) => bySize(a.size, b.size);
   const gs = [...groups.values()].sort((a, b) => (sizeBox ? bySize(a.team, b.team) : a.team.localeCompare(b.team, undefined, { sensitivity: "base" })))
-    .map(g => { const sizes = [...g.sections.values()].sort(order); return { team: g.team, pcs: sizes.reduce((n, s) => n + s.rows.length, 0), sizes }; });
+    .map(g => { const sizes = [...g.sections.values()].sort(order); return { team: g.team, pcs: sizes.reduce((n, s) => n + s.rows.length, 0), sizes: sizes.map(qtyRows) }; });
   return { kind: "packlist", bin, team: String(label || gs[0].team), orderNumber: String(orderNumber ?? ""), pcs: list.length, copies, groups: gs, ...(sizeBox ? { by: "size" } : {}) };
 }
 
