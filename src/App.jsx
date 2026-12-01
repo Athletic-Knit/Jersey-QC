@@ -12,7 +12,7 @@
 //   station chrome                   IdleWatch, RosterRow, CompareDays, ResumeModal
 //   sign-in and order setup          SignInModal, BinByPicker, JerseyTypePicker,
 //                                    UnfinishedOrders, OrderSetupModal
-//   on the result screens            LivePreview, ReasonTextForm, ManualEntryForm
+//   on the result screens            LivePreview, ManualEntryForm
 //   supervisor board                 PhotoThumbs, PhotoLightbox, OrderView, RouteTag,
 //                                    UnfinishedPile, SupervisorPanel
 //   the result screens               CandidateRow, ScanOverlay
@@ -1281,29 +1281,6 @@ function LiveFrame({ stream, rotation, maxWidth = "100%" }) {
   );
 }
 
-// ── A defect the reason list does not cover: the operator types it ───────────
-// Reached only by a reason marked `custom`, and no reason in config.js is one now:
-// each area's Other flags at once, with nothing to type (the owner, 17 Nov 2026; "Others" until 1 Dec 2026).
-function ReasonTextForm({ match, onSubmit, onBack }) {
-  const [text, setText] = useState("");
-  const onKey = e => {
-    if (e.key === "Enter")  { e.preventDefault(); if (text.trim()) onSubmit(text); }
-    if (e.key === "Escape") { e.preventDefault(); onBack(); }
-  };
-  return (
-    <div style={{ width: "100%", maxWidth: 560, padding: "0 24px", boxSizing: "border-box" }}>
-      <div style={{ fontSize: 56, textAlign: "center", lineHeight: 1 }}>✎</div>
-      <div style={{ fontSize: "clamp(26px, 4vw, 40px)", fontWeight: 900, color: "var(--k-violet)", textAlign: "center", marginBottom: 6 }}>What's wrong with it?</div>
-      {match && <div style={{ fontSize: 18, color: "var(--k-violet-ink-2)", textAlign: "center", marginBottom: 10 }}>#{match.number}{match.name ? <> · <span style={{ fontFamily: FONT_READ }}>{match.name}</span></> : ""}{match.size ? ` · ${shortSize(match.size)}` : ""}</div>}
-      <input value={text} onChange={e => setText(e.target.value)} onKeyDown={onKey} autoFocus placeholder="e.g. hole under the left arm" maxLength={120} style={{ ...inputSt, fontSize: 22, padding: "12px 14px", marginBottom: 14 }} />
-      <div style={{ display: "flex", gap: 12, justifyContent: "center" }}>
-        <button disabled={!text.trim()} onClick={() => onSubmit(text)} style={{ ...bigBtn, width: "auto", padding: "14px 30px", background: "var(--k-violet)", color: "var(--k-page)", opacity: text.trim() ? 1 : 0.5 }}>✓ Send to supervisor <Kbd>Enter</Kbd></button>
-        <button onClick={onBack} style={{ ...btnGhost, fontSize: 18, padding: "14px 22px" }}>← Back <Kbd light>Esc</Kbd></button>
-      </div>
-    </div>
-  );
-}
-
 // ── Manual entry: the camera could not read it, or it is not on the roster ───
 function ManualEntryForm({ detected, initial = null, teams, onSubmit, onBack }) {
   const [number, setNumber] = useState(initial?.number ?? detected?.number ?? "");
@@ -2457,7 +2434,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
   const isList  = mode === "pick" || mode === "close";
   const isSizePick = mode === "offSize" || mode === "listFlag";   // Flag on the list: what is wrong, then (duplicate, not on the roster) what size is it?
   const isRed   = mode === "flag" || mode === "duplicate" || mode === "supervisor";
-  const isMenu  = mode === "reasons" || mode === "reasonText";
+  const isMenu  = mode === "reasons";
   // The area open on the flag menu (`state.group`, actions.reasonGroup); none: the areas themselves.
   const openGroup = mode === "reasons" && state.group ? reasonGroups.find(g => g.id === state.group) || null : null;
   const isManual = mode === "manual";
@@ -2622,7 +2599,6 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
       const undo = { id: "undo", label: "↶ Undo last mark", disabled: n === 0, run: actions.locateUndo };
       return [done, skip, undo];
     }
-    if (mode === "reasonText") return [];   // typing, not navigating
     return [];
   }, [state.spots, allTicked, toTick.length, tickNext, mode, isList, candidates, actions, state.typed, state.sizes, state.goalie, state.sizeBack, reasonGroups, openGroup, damagePhotos.length, canPhoto, state.photoFirst, takePhoto, frameAgain, canFrame, framing, shooting, sorter, state.match, state.fromList, fixIn]);
 
@@ -2649,7 +2625,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
       if (stopAsk) { e.preventDefault(); return; }   // "Is there a STOP sign?": Yes, No and Back are a click or a tap only
       if (paused) return;   // a dialog is open over this result: the pedal must not pick, tick or confirm behind it (code review of 23 Nov 2026, H1)
       if (mode === "done") return;
-      if (mode === "manual" || mode === "reasonText") { if (e.code === "Escape") { e.preventDefault(); actions.back(); } return; }   // typing, not navigating
+      if (mode === "manual") { if (e.code === "Escape") { e.preventDefault(); actions.back(); } return; }   // typing, not navigating
       if ((mode === "offSize" || mode === "listFlag") && e.code === "Escape") { e.preventDefault(); actions.back(); return; }
       if (mode === "locate" && e.code === "Escape") { e.preventDefault(); actions.locateSkip(); return; }   // Esc = Skip: the flag stands, with no mark
       if (mode === "reasons" && state.group && e.code === "Escape" && e.code !== cancelKey && e.code !== upKey) { e.preventDefault(); actions.back(); return; }   // an open area of the flag menu: Esc goes back to the areas
@@ -3054,11 +3030,6 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
         </>
       )}
 
-      {/* ── A reason the list does not cover ── */}
-      {mode === "reasonText" && (
-        <ReasonTextForm match={match} onSubmit={actions.reasonSubmit} onBack={actions.back} />
-      )}
-
       {/* ── MANUAL entry and its confirmation ── */}
       {mode === "manual" && (
         <ManualEntryForm detected={detected} initial={state.initial} teams={state.teams || []} onSubmit={actions.manualSubmit} onBack={actions.back} />
@@ -3131,7 +3102,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
           <img src={state.scan.thumb} alt="" style={{ width: isGreen ? 80 : 120, height: isGreen ? 60 : 90, objectFit: "cover", borderRadius: 8 }} />
         </div>
       )}
-      {!embedded && mode !== "manual" && mode !== "reasonText" && !compact && <LivePreview stream={stream} rotation={rotation} />}
+      {!embedded && mode !== "manual" && !compact && <LivePreview stream={stream} rotation={rotation} />}
     </div>
   );
 }
@@ -7036,12 +7007,11 @@ export default function App() {
     },
     chooseReason(r) {
       const o = overlay; if (!o) return;
-      if (!r.custom && !r.stopSpot) { inspectRef.current.defect(checkOfReason(r.id, inspectRef.current.current().checks || CHECKS, CHECKS)); syncInspect(); }   // a missing STOP patch is the decoration's miss, not a workmanship fault: the inspection goes on as it was
+      if (!r.stopSpot) { inspectRef.current.defect(checkOfReason(r.id, inspectRef.current.current().checks || CHECKS, CHECKS)); syncInspect(); }   // a missing STOP patch is the decoration's miss, not a workmanship fault: the inspection goes on as it was
       // Dirt or a mark is cleaned at the station (a flag resolved at once, 5j): say so, and ask.
       // (Before 17 Nov 2026 the menu just closed, and nobody could tell what had happened.)
       // `journalId`: a flag started from a Not confirmed card rides on, so "It will not come out" settles that card too.
       if (r.inPlace) { setOverlay({ mode: "clean", fixing: r, scan: o.scan, match: o.match || null, returnTo: o.returnTo || null, reopened: !!o.reopened, late: o.late, journalId: o.journalId ?? null }); return; }
-      if (r.custom)  { setOverlay({ mode: "reasonText", scan: o.scan, match: o.match || null, returnTo: o, reopened: !!o.reopened, late: o.late, journalId: o.journalId ?? null }); return; }   // the list did not cover it: type it
       // A physical defect asks where on the garment it is (`where` in config.js; the plan,
       // 23 Nov 2026) before the FLAGGED screen. The flag is in the log at once, as before;
       // `locating` holds its ticket back until the spots are on it (Done) or Skip.
@@ -7085,17 +7055,6 @@ export default function App() {
       setOverlay({ ...o.returnTo, note: o.fixing.inPlace.note });
     },
     cleanFailed() { if (overlay?.fixing) actions.chooseReason(overlay.fixing.inPlace.stays); },   // MARK_STAYS, THREAD_STAYS
-    reasonSubmit(text) {
-      const o = overlay; if (!o) return;
-      const label = String(text || "").trim(); if (!label) return;
-      inspectRef.current.defect(); syncInspect();
-      const entry = { id: o.reopened ? Date.now() : (o.scan?.id || Date.now()), detected: o.scan?.detected, thumb: o.scan?.smallThumb, photo: o.scan?.photo || null, match: o.match || null, status: S_FLAGGED, reason: o.reopened && o.late !== false ? `${label} — found after it passed` : label, reasonId: "other", ...stamp() };
-      if (o.match) { setRoster(prev => prev.map(x => x._id === o.match._id ? { ...x, scanned: "flag" } : x)); setClosedBins(prev => dropFromClosed(prev, o.match._id)); }
-      setLog(prev => [entry, ...prev]); setLastResult(entry); if (o.reopened) setLastConfirmed(c => (c?.match?._id === o.match?._id ? null : c));
-      journalFlagged(o);
-      setOverlay({ mode: "supervisor", scan: o.scan, match: o.match || null, reason: label, route: "Supervisor decides", entryId: entry.id, photoFirst: true, damagePhotos: [] });
-      playTone("flag");
-    },
     flagContinue() {
       const o = overlay; if (!o?.scan) return;
       const entry = { id: o.scan.id || Date.now(), detected: o.scan.detected, thumb: o.scan.smallThumb, photo: o.scan.photo || null, match: null, status: S_FLAGGED, reason: o.reason || "Flagged by operator", ...stamp() };
@@ -7576,7 +7535,7 @@ export default function App() {
         case "flag":       a.manual(); break;                            // could not read / not found: typed in
         case "supervisor": a.continueSupervisor(); break;
         case "locate":     a.locateSkip(); break;                         // the ledger has no spots to replay
-        case "reasons": case "clean": case "reasonText": a.back(); break;
+        case "reasons": case "clean": a.back(); break;
         default: break;
       }
     }, replay.delay);

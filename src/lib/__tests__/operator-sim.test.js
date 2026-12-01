@@ -232,7 +232,7 @@ async function workOrder(r, seed, k, stats, findings) {
   const binMap = buildBinMap(roster);
   const binOf = team => binFor(binMap, team);
   const operator = pick(r, ["Arshil", "Sam O'Neil", "Priya"]);
-  const reasons = reasonsFor(order.jerseyType).filter(x => !x.inPlace && !x.custom);
+  const reasons = reasonsFor(order.jerseyType).filter(x => !x.inPlace);
   let log = [];
   let nextId = 1;
   let seconds = 0, away = 0;   // away: the order put aside (H), not working time

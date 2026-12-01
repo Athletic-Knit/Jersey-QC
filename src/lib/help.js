@@ -72,7 +72,7 @@ const OVERLAY_SCREEN = {
   flag: "red",
   duplicate: "already",
   supervisor: "flagged",
-  locate: "flag", reasons: "flag", reasonText: "flag", listFlag: "flag", offSize: "flag",
+  locate: "flag", reasons: "flag", listFlag: "flag", offSize: "flag",
   clean: "clean",
   manual: "byhand",
 };

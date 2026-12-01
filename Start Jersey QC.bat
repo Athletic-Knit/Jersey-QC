@@ -41,7 +41,7 @@ if errorlevel 1 (
 
 if not exist "node_modules" (
   echo    First run - installing dependencies...
-  call npm install
+  call npm ci
 )
 
 rem ---- Already running (the log-on task, or another window)? Then only show the links. ----

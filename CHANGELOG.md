@@ -1089,3 +1089,14 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** packlabels.test.js rewritten for the upright page (no ^A0R, every field inside 406 × 609, the header's two lines, 14 rows a column, 13/13/13/1 for 40 garments of one size, the bands); the four `packlist-*.zpl` fixtures regenerated (every other fixture byte-identical, so the sideways labels did not move); the 300-order fuzz checks an upright page and three columns. eslint clean; 76 files, 1658 tests pass.
 - **Help:** boxlabels
 - **Not done:** not printed on the Zebra, not tried on the test server (5174); not merged into development (the co-op merges).
+
+## 2026-12-02 · Leftovers from the 23 Nov code review (Noam-Testing)
+- **Asked for:** Noam: clean up the follow-ups the code review's phases left open.
+- **Changed:**
+  - `ReasonTextForm`, the `reasonText` overlay mode, `reasonSubmit` and the `custom` reason path removed from App.jsx (no reason in config.js is `custom`; every Other flags at once since 17 Nov 2026), with their entries in help.js, help.test.js and the operator simulation's filter.
+  - `putOrder`, `getOrder` and `orderKey` removed from `src/lib/orderstore.js` (nothing called them).
+  - `Start Jersey QC.bat` installs with `npm ci` (the lock file's exact packages), not `npm install`.
+  - `tools/setup-production.ps1`'s closing message names `promote.ps1 -Production`.
+  - `tools/break-it.js` step 9 and `tools/browser-harness.js`'s by-hand run expect the green screen and confirm it, not the gone ENTERED BY HAND screen; CLAUDE.md and docs/DEPLOY.md say the rest of those tools is still out of date.
+- **Not done:** ScanOverlay's `!embedded` branches (left: they need a closer look); the rest of break-it.js / browser-harness.js (scan key, screen words). Not on development, testing or the floor.
+- **Help:** none — nothing an operator or the supervisor sees changed.

@@ -272,5 +272,5 @@ The open order is saved in the station browser's storage, keyed by station, so a
 - In PowerShell use `npm.cmd` / `npx.cmd`: the script policy on these PCs blocks plain `npm`.
 - After editing anything in `src/lib`, hard-reload open station pages: the live reload keeps old objects in memory.
 - `.claude/launch.json` has a `jersey-qc-test` entry that runs `vite.config.diag.js` on 5174 (that file is not in git; it uses `data\hub-test.json` and still prints on the Zebra). It and `Development server.bat` use the same port, so run one at a time.
-- `tools\browser-harness.js` (a fake camera) and `tools\break-it.js` (a scenario suite) run in a browser tab against the test server. Their by-hand checks still expect the old "ENTERED BY HAND" screen and need updating.
+- `tools\browser-harness.js` (a fake camera) and `tools\break-it.js` (a scenario suite) run in a browser tab against the test server. Their by-hand checks now expect the green screen; the rest is still written for the station before 17-20 Nov 2026 (scan key B, the old screen words) and needs updating.
 - Details of every rule are in `CLAUDE.md`; the latest decisions are in `CHANGELOG.md`.

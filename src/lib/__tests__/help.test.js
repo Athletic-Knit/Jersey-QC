@@ -57,7 +57,7 @@ describe("the Help topics", () => {
     const used = [...def.matchAll(/"([a-z]+)"/g)].map(m => m[1]);
     expect(used.length).toBeGreaterThan(10);
     for (const s of used) expect(s in HELP_SCREENS, s).toBe(true);
-    for (const mode of ["confirm", "done", "pick", "close", "flag", "duplicate", "supervisor", "locate", "reasons", "reasonText", "listFlag", "offSize", "clean", "manual"]) {
+    for (const mode of ["confirm", "done", "pick", "close", "flag", "duplicate", "supervisor", "locate", "reasons", "listFlag", "offSize", "clean", "manual"]) {
       expect(helpScreenOfOverlay(mode), mode).not.toBe("main");
     }
     expect(app).toContain('setShowHelp("main")');
