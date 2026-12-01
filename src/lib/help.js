@@ -430,12 +430,12 @@ export const HELP_TOPICS = [
     words: ["after", "late", "later", "already passed"],
   }),
   T({
-    id: "missing", group: "howto", screens: ["main", "issues"],
+    id: "missing", group: "howto", screens: ["main", "issues"], updated: "2026-12-01",
     title: "Mark a garment missing, or un-check one",
     when: "A garment of the roster is not here, or one was passed by mistake.",
     steps: [
       "In the roster table, open the row's **Mark** menu.",
-      "**Missing**: the garment is not here.",
+      "**Missing**: the garment is not here. If it was read earlier, a screen asks \"Wait — is #N really missing?\": **Look at the card** (Not confirmed), **Mark missing anyway**, or **Back**.",
       "On a passed row: **Un-check** (it goes back to be scanned) or **🚩 Flag / damage**.",
     ],
     next: ["find", "issues"],
@@ -571,7 +571,7 @@ export const HELP_TOPICS = [
     words: ["finish", "end", "close order", "complete"],
   }),
   T({
-    id: "notconfirmed", group: "howto", screens: ["notconfirmed", "finish", "later", "main"], picture: "notconfirmed",
+    id: "notconfirmed", group: "howto", screens: ["notconfirmed", "finish", "later", "main"], picture: "notconfirmed", updated: "2026-12-01",
     title: "Not confirmed · N",
     when: "An amber pill in the header: garments the camera read that were never passed or flagged (a Retry, a Skip, a reload, a sign-out with a result up).",
     steps: [
@@ -582,7 +582,7 @@ export const HELP_TOPICS = [
       "Not from this order: **Not this order** (tap again to be sure).",
       "Already scanned again and passed (red reads): **Scanned again — clear it**.",
     ],
-    watch: "The pedal never passes, flags or clears a card: these are taps only.",
+    watch: "The pedal never passes, flags or clears a card: these are taps only. A garment that was read is not missing: at Finish order its card says \"is not missing: it was read at … most likely in Box …\". Find it and Pass it.",
     next: ["retry", "already"],
     words: ["unconfirmed", "not confirmed", "journal", "read"],
   }),

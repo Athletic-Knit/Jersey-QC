@@ -348,3 +348,52 @@ describe("the scan journal, after the review", () => {
     expect((last.body.events || []).find(ev => ev.id === "r-190")).toMatchObject({ status: "read", ended: "retry", settled: null });
   });
 });
+
+describe("Missing on a garment that was read (the owner, 1 Dec 2026)", () => {
+  const markMissing = name => fireEvent.change(screen.getByText(name).closest("tr").querySelector("select"), { target: { value: "missing" } });
+  const rowState = id => loadSession().roster.find(r => r._id === id).scanned;
+
+  it("opens a warning, the pedal does nothing, Back marks nothing", async () => {
+    await resumeOrder({ journal: [kept(113, roster[1])] });
+    markMissing("Jones");
+    await screen.findByText(/Wait — is #7 really missing\?/);
+    expect(screen.getByText(/#7 Jones A-M was read at/)).toBeTruthy();
+    expect(screen.getByText(/It may already be in Box 1\.1/)).toBeTruthy();
+    await pressEnter(); await pressEnter();
+    expect(screen.getByTestId("missing-ask")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
+    expect(screen.queryByTestId("missing-ask")).toBeNull();
+    await wait(50);
+    expect(screen.queryByText("❓")).toBeNull();
+    expect(rowState(1)).toBeFalsy();
+  });
+
+  it("Mark missing anyway marks it", async () => {
+    await resumeOrder({ journal: [kept(113, roster[1])] });
+    markMissing("Jones");
+    fireEvent.click(await screen.findByRole("button", { name: /Mark missing anyway/ }));
+    await waitFor(() => expect(rowState(1)).toBe("missing"));
+    expect(screen.queryByTestId("missing-ask")).toBeNull();
+  });
+
+  it("Look at the card opens Not confirmed and marks nothing", async () => {
+    await resumeOrder({ journal: [kept(113, roster[1])] });
+    markMissing("Jones");
+    fireEvent.click(await screen.findByRole("button", { name: /Look at the card/ }));
+    await screen.findByRole("button", { name: /✓ Pass it/ });
+    expect(rowState(1)).toBeFalsy();
+  });
+
+  it("a row with no read is marked at once", async () => {
+    await resumeOrder({ journal: [kept(113, roster[1])] });
+    markMissing("Smith");
+    await waitFor(() => expect(rowState(0)).toBe("missing"));
+    expect(screen.queryByTestId("missing-ask")).toBeNull();
+  });
+
+  it("Finish check says a retried green is not missing", async () => {
+    await resumeOrder({ journal: [kept(113, roster[1])] });
+    fireEvent.click(screen.getByRole("button", { name: /🏁 Finish order/ }));
+    await screen.findByText(/#7 Jones A-M is not missing: it was read at .* and is most likely in Box 1\.1\. Find it and tap Pass it\./);
+  });
+});
