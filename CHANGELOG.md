@@ -973,3 +973,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `src/__tests__/setout-back.test.jsx`: team names and their sizes, Back to a refilled form (file and sorting) and starting again, Esc, and the give-back route (only the station that took it, the box offered again with its items). eslint clean; 73 test files pass.
 - **Help:** setout, setup
 - **Not done:** not on testing or the floor. After a page reload the form is not refilled (the form is kept in memory only).
+
+## 2026-12-01 · Finish later on the Packing screen (feature/packing-later)
+- **Asked for:** the Packing screen had Finish order but not Finish later.
+- **Changed:** "⏸ Finish later" at the bottom of the Packing screen, beside "🏁 Finish order": it closes Packing and opens the same Finish later dialog as the header's button. Not offered once the order is finished (the done screen's Packing).
+- **Tests:** app-smoke: the button is on the Packing screen, closes it and opens "Finish order N later?". eslint clean, every test file passes.
+- **Help:** later
+- **Not done:** not on testing or the floor.

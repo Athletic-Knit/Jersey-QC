@@ -5,7 +5,7 @@
 // model), the sounds, the image resizing and the hub server. Everything else is
 // the real app: the matcher, the result screens, the checklist, the roster.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, act, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act, cleanup, within } from "@testing-library/react";
 
 // The camera's read: each scan takes the next one queued here.
 const reads = [];
@@ -221,6 +221,16 @@ describe("the station screen", () => {
     expect(face).toMatchObject({ bin: "1" }); expect(face.weight).toBeUndefined();
     expect(face.teams.map(t => t.team)).toEqual(["Navy", "Red"]);
     expect(hubCalls.some(c => c.url.includes("/api/hub/boxweights"))).toBe(false);
+  });
+  // Finish later on the Packing screen too (the owner, 1 Dec 2026: it was only in the header, behind this screen)
+  it("the Packing screen has Finish later beside Finish order: it closes Packing and opens the Finish later dialog", async () => {
+    await resumeOrder(noBoxes);
+    fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
+    const card = (await screen.findByRole("tablist", { name: "Packing or summary" })).closest('div[style*="position: fixed"]');
+    expect(within(card).getByRole("button", { name: /🏁 Finish order/ })).toBeTruthy();
+    fireEvent.click(within(card).getByRole("button", { name: /⏸ Finish later/ }));
+    await screen.findByText(/Finish order 999100 later\?/);
+    expect(screen.queryByRole("tablist", { name: "Packing or summary" })).toBeNull();
   });
   it("the row's buttons: a team that still fits the box says fits and comes first; one that would overflow it does not", async () => {
     // Navy (2) in a small box; Red has 1 garment (fits), Green 60 (no small box takes them)

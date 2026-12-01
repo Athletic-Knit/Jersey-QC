@@ -333,7 +333,7 @@ If the server does not answer when you press New order, the screen keeps the ord
 
 When an order cannot be finished today (garments out for repair, missing, unscanned):
 
-1. Tap **⏸ Finish later** in the header.
+1. Tap **⏸ Finish later** in the header, or at the bottom of the 📦 Packing screen (beside 🏁 Finish order).
 2. Read the summary: "N of M garments are done", and what is still out. If some garments are under Not confirmed, it says so, with **Check them**.
 3. Confirm. The whole order is saved on the server, and the station is free.
 
