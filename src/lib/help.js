@@ -554,11 +554,11 @@ export const HELP_TOPICS = [
     words: ["unconfirmed", "not confirmed", "journal", "read"],
   }),
   T({
-    id: "later", group: "howto", screens: ["later"],
+    id: "later", group: "howto", screens: ["later", "packing"], updated: "2026-12-01",
     title: "Finish later",
     when: "The order cannot be finished today (garments out for repair, missing, not scanned).",
     steps: [
-      "Tap **⏸ Finish later** in the header.",
+      "Tap **⏸ Finish later** in the header, or at the bottom of the 📦 Packing screen, beside Finish order.",
       "Read the summary: how many are done, what is still out, any Not confirmed.",
       "Confirm. The whole order is saved on the server and the station is free.",
     ],

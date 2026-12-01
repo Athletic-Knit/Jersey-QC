@@ -974,6 +974,13 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Help:** setout, setup
 - **Not done:** not on testing or the floor. After a page reload the form is not refilled (the form is kept in memory only).
 
+## 2026-12-01 · Finish later on the Packing screen (feature/packing-later)
+- **Asked for:** the Packing screen had Finish order but not Finish later.
+- **Changed:** "⏸ Finish later" at the bottom of the Packing screen, beside "🏁 Finish order": it closes Packing and opens the same Finish later dialog as the header's button. Not offered once the order is finished (the done screen's Packing).
+- **Tests:** app-smoke: the button is on the Packing screen, closes it and opens "Finish order N later?". eslint clean, every test file passes.
+- **Help:** later
+- **Not done:** not on testing or the floor.
+
 ## 2026-12-01 · Call the supervisor from Help (feature/call-supervisor)
 - **Asked for:** Help said "Still stuck? Fetch the supervisor." The owner: it should tell the supervisor instead, with a button that pings the supervisor's screen, "Station 2 is having problems". A short tone on the board was chosen (an exception to the board's no-sound rule of 4 Nov 2026).
 - **Changed:**
