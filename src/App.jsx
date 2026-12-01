@@ -25,7 +25,7 @@
 //                                    order start and finish, the station layout
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo, Fragment } from "react";
 import { flushSync } from "react-dom";
-import { parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, startBox, addToBox, binCount, binFieldOf, binOfRow, binContents, closeBin, bySize, dropFromClosed, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, typedRoster, allBlank, SIZE_GROUPS } from "./lib/roster.js";
+import { parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, startBox, addToBox, binCount, binFieldOf, binOfRow, binContents, closeBin, bySize, dropFromClosed, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS } from "./lib/roster.js";
 import { findMatches, differingFields, isDone } from "./lib/match.js";
 import { normNum, norm, nameMatches } from "./lib/text.js";
 import { summarise, summariseLog, exportRosterXLSX, exportLogCSV, exportDaySheetXLSX, exportCompareXLSX, localTimeStamp } from "./lib/export.js";
@@ -3255,7 +3255,7 @@ function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, o
         <div style={{ fontSize: 48, marginBottom: 4, flexShrink: 0 }}>🗂️</div>
         {/* Since Start packing (the owner, 30 Nov 2026) no box is set out when the order starts: one label a team or size marks
             where its jerseys wait on the table; the operator starts the boxes from the Packing screen. */}
-        <div style={{ ...titleBig, fontSize: 40, marginBottom: 8 }}>{by === "all" ? "One spot for the whole order" : `Set out ${entries.length} ${by === "size" ? (entries.length === 1 ? "size" : "sizes") : (entries.length === 1 ? "team" : "teams")}`}</div>
+        <div style={{ ...titleBig, fontSize: 40, marginBottom: 8 }}>{by === "all" ? "One spot for the whole order" : (n => `Set out ${n} ${by === "size" ? (n === 1 ? "size" : "sizes") : (n === 1 ? "team" : "teams")}`)(entries.filter(e => !isCarriedKey(e.key)).length)}</div>
         <div style={{ fontSize: 19, color: "var(--k-ink-2)", marginBottom: 26 }}>
           {by === "all"
             ? <>This order is <strong style={{ color: "var(--k-ink-1)" }}>not sorted</strong>. </>
@@ -3618,7 +3618,8 @@ function WeightPad({ value, onChange }) {
 // The garments of a box in groups for "What went in?": one a size (on an order sorted by size, one a team), the team
 // in front when the box holds several teams (the size in front when it holds several sizes). [{ key, label, rows }].
 function boxGroups(rows, by) {
-  const team = r => String(r.team ?? "").trim() || "No team", size = r => shortSize(String(r.size ?? "").trim()) || "No size";
+  // A non-rostered garment (socks, 1 Dec 2026) has no team: it is named by what it is.
+  const team = r => String(r.team ?? "").trim() || (!String(r.number ?? "").trim() && !String(r.name ?? "").trim() && String(r.item ?? "").trim()) || "No team", size = r => shortSize(String(r.size ?? "").trim()) || "No size";
   const many = f => new Set(rows.map(r => f(r).toLowerCase())).size > 1;
   const parts = by === "size" ? [many(size) ? size : null, team] : [many(team) ? team : null, size];
   const num = r => { const v = parseInt(String(r.number ?? "").replace(/\D/g, ""), 10); return Number.isFinite(v) ? v : 1e9; };
@@ -3692,7 +3693,7 @@ function BoxDoneModal({ box, groups, onKeep, onClose, onBack, noun = "team", by 
                     <span style={{ fontSize: 14, color: "var(--k-ink-2)" }}>{state === "all" ? `${g.rows.length} passed` : `${g.rows.length - n} stay on the table`}</span>
                   </span>
                 </button>
-                {g.rows.length > 1 && <button onClick={() => { setPickKey(g.key); setStep("pick"); }} style={{ ...btnGhost, fontSize: 15, padding: "8px 12px", whiteSpace: "nowrap" }}>Pick jerseys</button>}
+                {g.rows.length > 1 && <button onClick={() => { setPickKey(g.key); setStep("pick"); }} style={{ ...btnGhost, fontSize: 15, padding: "8px 12px", whiteSpace: "nowrap" }}>{g.rows.some(r => String(r.number ?? "").trim() || String(r.name ?? "").trim()) ? "Pick jerseys" : "Pick garments"}</button>}
               </div>
             );
           })}

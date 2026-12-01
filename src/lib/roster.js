@@ -757,7 +757,8 @@ export function binEntries(roster, binMap) {
   for (const g of groupEntries(roster, binMap)) {
     if (g.bin === null) continue;
     const e = out.get(g.bin);
-    if (e) { e.keys.push(g.key); e.label += ` + ${g.label}`; } else out.set(g.bin, { label: g.label, bin: g.bin, key: g.key, keys: [g.key] });
+    // A box carried in from another order is named by it first ("Navy · 999200 + A-L"), then what went in.
+    if (e) { e.keys.push(g.key); e.label = isCarriedKey(g.key) ? `${g.label} + ${e.label}` : `${e.label} + ${g.label}`; } else out.set(g.bin, { label: g.label, bin: g.bin, key: g.key, keys: [g.key] });
   }
   return [...out.values()].sort((a, b) => binOrder(a.bin, b.bin));
 }
