@@ -150,6 +150,10 @@ export async function importHub(db, state, { reference = null, photosDir = null 
         garment_type  = CASE WHEN EXCLUDED.garment_type  <> '' THEN EXCLUDED.garment_type  ELSE orders.garment_type END,
         garment_kind  = CASE WHEN EXCLUDED.garment_kind  <> '' THEN EXCLUDED.garment_kind  ELSE orders.garment_kind END,
         sort_by       = coalesce(EXCLUDED.sort_by, orders.sort_by),
+        -- A value the station chose that differs from Paragon's guess is the station's now: Paragon no longer fills it.
+        prefilled     = orders.prefilled - array_remove(ARRAY[
+          CASE WHEN EXCLUDED.garment_type <> '' AND EXCLUDED.garment_type <> orders.garment_type THEN 'garment_type' END,
+          CASE WHEN EXCLUDED.garment_kind <> '' AND EXCLUDED.garment_kind <> orders.garment_kind THEN 'garment_kind' END], NULL),
         updated_at    = now()
       RETURNING id, order_number`, [JSON.stringify(orderRows)])).rows : [];
     const orderId = new Map(ord.map(o => [o.order_number, Number(o.id)]));

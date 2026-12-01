@@ -33,8 +33,10 @@ export function randomHub(seed, { days = 2, stations = 3, start = new Date(2026,
         const num = String(order++), run = t, operator = r.pick(["Pat", "Lee", "Sam", ""]);
         const by = r.pick(["team", "size", "all"]);
         const rows = Array.from({ length: r.int(3, 30) }, (_, i) => ({ _id: i, number: String(r.int(0, 99)), name: r.pick(NAMES), team: r.pick(TEAMS), size: r.pick(SIZES), scanned: false }));
-        const bins = by === "all" ? { "*": "1", __by: "all" } : by === "size" ? { __by: "size", ...Object.fromEntries([...new Set(rows.map(x => x.size || "?"))].map((v, i) => [v, String(i + 1)])) }
-          : Object.fromEntries([...new Set(rows.map(x => x.team || "?"))].map((v, i) => [v, String(i + 1)]));
+        // Keyed as the app keys a bin map (roster.js teamKey: lower case; "?" for a blank).
+        const key = v => String(v || "").trim().toLowerCase() || "?";
+        const bins = by === "all" ? { "*": "1", __by: "all" } : by === "size" ? { __by: "size", ...Object.fromEntries([...new Set(rows.map(x => key(x.size)))].map((v, i) => [v, String(i + 1)])) }
+          : Object.fromEntries([...new Set(rows.map(x => key(x.team)))].map((v, i) => [v, String(i + 1)]));
         const evs = [];
         const ev = (status, row, extra = {}) => {
           t += r.chance(0.04) ? r.int(11, 40) * 60000 : r.int(0, 140) * 1000;   // now and then a break (over the 10 min gap)

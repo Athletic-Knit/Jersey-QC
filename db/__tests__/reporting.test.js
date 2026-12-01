@@ -9,6 +9,7 @@ import { migrate } from "../migrate.js";
 import { importHub } from "../import-hub.js";
 import { reference } from "../reference.js";
 import { summarise } from "../../src/lib/export.js";
+import { binOfRow, inBin } from "../../src/lib/roster.js";
 import { randomHub } from "./fixtures.js";
 
 const SEEDS = Number(process.env.JQC_DB_SEEDS) || 6;
@@ -71,6 +72,14 @@ describe("reporting views agree with the day sheet", () => {
         expect(num(s.flagged), order).toBe(c("flag"));
         expect(num(s.missing), order).toBe(c("missing") + c("short"));
         expect(num(s.not_scanned), order).toBe(rec.rows.filter(x => !x.scanned).length);
+      }
+
+      // Boxes: every passed or by-hand garment is in the box the station's own rule (roster.js binOfRow) puts it in.
+      const inBoxDb = new Map((await db.query(`SELECT o.order_number, g.row_key, b.box_no FROM garment g JOIN orders o ON o.id = g.order_id
+        LEFT JOIN box b ON b.id = g.box_id WHERE g.on_roster`)).rows.map(r => [`${r.order_number}|${r.row_key}`, r.box_no]));
+      for (const [order, rec] of latest) for (const row of rec.rows) {
+        const want = inBin(row) ? binOfRow(rec.bins, rec.closedBins || [], row) : null;
+        expect(inBoxDb.get(`${order}|${row._id}`) ?? null, `${order} row ${row._id}`).toBe(want === null ? null : String(want));
       }
 
       // Defects: one row per flag, the off-roster ones under Order.

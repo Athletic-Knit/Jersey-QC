@@ -12,6 +12,9 @@ CREATE FUNCTION reporting.active_gap_seconds() RETURNS numeric LANGUAGE sql STAB
   SELECT coalesce((SELECT (value #>> '{}')::numeric FROM public.setting WHERE key = 'active_gap_minutes'), 10) * 60
 $$;
 
+-- JavaScript's Math.round: the nearest whole number, a half up (Postgres's round() on a double rounds a half to even).
+CREATE FUNCTION reporting.js_round(x float8) RETURNS float8 LANGUAGE sql IMMUTABLE AS $$ SELECT floor(x + 0.5) $$;
+
 -- Every scan event (not the reads), with what each report groups by. gkey is the
 -- garment as the day sheet counts it: a roster garment in its run, or the event
 -- itself for a flag with no roster row (extra, duplicate, not on the roster).
@@ -83,16 +86,18 @@ cnt AS (
          string_agg(DISTINCT station_id, ', ') AS stations
   FROM ev GROUP BY day, station
 )
+-- The arithmetic is the day sheet's, in doubles as JavaScript does it, and reporting.js_round is
+-- Math.round (a half goes up), so a rate on an exact half rounds the same way in both.
 SELECT c.*,
-       round(a.active_s / 60.0)::int AS active_minutes,
-       CASE WHEN a.active_s >= 120 THEN round(c.passed / (a.active_s / 3600.0))::int END AS per_active_hour,
-       round(m.median_s::numeric)::int AS median_seconds,
+       reporting.js_round((a.active_s * 1000)::float8 / 60000)::int AS active_minutes,
+       CASE WHEN a.active_s >= 120 THEN reporting.js_round(c.passed::float8 / ((a.active_s * 1000)::float8 / 3600000))::int END AS per_active_hour,
+       reporting.js_round(m.median_s::float8)::int AS median_seconds,
        coalesce(f.flagged_garments, 0) AS flagged_garments,
        c.passed + c.by_hand + coalesce(f.flagged_only, 0) AS inspected,
        CASE WHEN c.passed + c.by_hand + coalesce(f.flagged_only, 0) > 0
-            THEN round(coalesce(f.flagged_garments, 0) * 1000.0 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0))) / 10 END AS flag_rate,
+            THEN reporting.js_round(coalesce(f.flagged_garments, 0)::float8 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0)) * 1000) / 10 END AS flag_rate,
        CASE WHEN c.passed + c.by_hand + coalesce(f.flagged_only, 0) > 0
-            THEN round(c.passed * 1000.0 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0))) / 10 END AS pass_rate
+            THEN reporting.js_round(c.passed::float8 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0)) * 1000) / 10 END AS pass_rate
 FROM cnt c
 LEFT JOIN act a ON a.day IS NOT DISTINCT FROM c.day AND a.station IS NOT DISTINCT FROM c.station
 LEFT JOIN med m ON m.day IS NOT DISTINCT FROM c.day AND m.station IS NOT DISTINCT FROM c.station
@@ -148,16 +153,18 @@ cnt AS (
          string_agg(DISTINCT station_id, ', ') AS stations
   FROM ev GROUP BY day, operator_name
 )
+-- The arithmetic is the day sheet's, in doubles as JavaScript does it, and reporting.js_round is
+-- Math.round (a half goes up), so a rate on an exact half rounds the same way in both.
 SELECT c.*,
-       round(a.active_s / 60.0)::int AS active_minutes,
-       CASE WHEN a.active_s >= 120 THEN round(c.passed / (a.active_s / 3600.0))::int END AS per_active_hour,
-       round(m.median_s::numeric)::int AS median_seconds,
+       reporting.js_round((a.active_s * 1000)::float8 / 60000)::int AS active_minutes,
+       CASE WHEN a.active_s >= 120 THEN reporting.js_round(c.passed::float8 / ((a.active_s * 1000)::float8 / 3600000))::int END AS per_active_hour,
+       reporting.js_round(m.median_s::float8)::int AS median_seconds,
        coalesce(f.flagged_garments, 0) AS flagged_garments,
        c.passed + c.by_hand + coalesce(f.flagged_only, 0) AS inspected,
        CASE WHEN c.passed + c.by_hand + coalesce(f.flagged_only, 0) > 0
-            THEN round(coalesce(f.flagged_garments, 0) * 1000.0 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0))) / 10 END AS flag_rate,
+            THEN reporting.js_round(coalesce(f.flagged_garments, 0)::float8 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0)) * 1000) / 10 END AS flag_rate,
        CASE WHEN c.passed + c.by_hand + coalesce(f.flagged_only, 0) > 0
-            THEN round(c.passed * 1000.0 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0))) / 10 END AS pass_rate
+            THEN reporting.js_round(c.passed::float8 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0)) * 1000) / 10 END AS pass_rate
 FROM cnt c
 LEFT JOIN act a ON a.day IS NOT DISTINCT FROM c.day AND a.operator_name IS NOT DISTINCT FROM c.operator_name
 LEFT JOIN med m ON m.day IS NOT DISTINCT FROM c.day AND m.operator_name IS NOT DISTINCT FROM c.operator_name
@@ -213,16 +220,18 @@ cnt AS (
          string_agg(DISTINCT station_id, ', ') AS stations
   FROM ev GROUP BY day
 )
+-- The arithmetic is the day sheet's, in doubles as JavaScript does it, and reporting.js_round is
+-- Math.round (a half goes up), so a rate on an exact half rounds the same way in both.
 SELECT c.*,
-       round(a.active_s / 60.0)::int AS active_minutes,
-       CASE WHEN a.active_s >= 120 THEN round(c.passed / (a.active_s / 3600.0))::int END AS per_active_hour,
-       round(m.median_s::numeric)::int AS median_seconds,
+       reporting.js_round((a.active_s * 1000)::float8 / 60000)::int AS active_minutes,
+       CASE WHEN a.active_s >= 120 THEN reporting.js_round(c.passed::float8 / ((a.active_s * 1000)::float8 / 3600000))::int END AS per_active_hour,
+       reporting.js_round(m.median_s::float8)::int AS median_seconds,
        coalesce(f.flagged_garments, 0) AS flagged_garments,
        c.passed + c.by_hand + coalesce(f.flagged_only, 0) AS inspected,
        CASE WHEN c.passed + c.by_hand + coalesce(f.flagged_only, 0) > 0
-            THEN round(coalesce(f.flagged_garments, 0) * 1000.0 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0))) / 10 END AS flag_rate,
+            THEN reporting.js_round(coalesce(f.flagged_garments, 0)::float8 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0)) * 1000) / 10 END AS flag_rate,
        CASE WHEN c.passed + c.by_hand + coalesce(f.flagged_only, 0) > 0
-            THEN round(c.passed * 1000.0 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0))) / 10 END AS pass_rate
+            THEN reporting.js_round(c.passed::float8 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0)) * 1000) / 10 END AS pass_rate
 FROM cnt c
 LEFT JOIN act a ON a.day IS NOT DISTINCT FROM c.day
 LEFT JOIN med m ON m.day IS NOT DISTINCT FROM c.day
@@ -278,16 +287,18 @@ cnt AS (
          string_agg(DISTINCT station_id, ', ') AS stations
   FROM ev GROUP BY day, run
 )
+-- The arithmetic is the day sheet's, in doubles as JavaScript does it, and reporting.js_round is
+-- Math.round (a half goes up), so a rate on an exact half rounds the same way in both.
 SELECT c.*,
-       round(a.active_s / 60.0)::int AS active_minutes,
-       CASE WHEN a.active_s >= 120 THEN round(c.passed / (a.active_s / 3600.0))::int END AS per_active_hour,
-       round(m.median_s::numeric)::int AS median_seconds,
+       reporting.js_round((a.active_s * 1000)::float8 / 60000)::int AS active_minutes,
+       CASE WHEN a.active_s >= 120 THEN reporting.js_round(c.passed::float8 / ((a.active_s * 1000)::float8 / 3600000))::int END AS per_active_hour,
+       reporting.js_round(m.median_s::float8)::int AS median_seconds,
        coalesce(f.flagged_garments, 0) AS flagged_garments,
        c.passed + c.by_hand + coalesce(f.flagged_only, 0) AS inspected,
        CASE WHEN c.passed + c.by_hand + coalesce(f.flagged_only, 0) > 0
-            THEN round(coalesce(f.flagged_garments, 0) * 1000.0 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0))) / 10 END AS flag_rate,
+            THEN reporting.js_round(coalesce(f.flagged_garments, 0)::float8 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0)) * 1000) / 10 END AS flag_rate,
        CASE WHEN c.passed + c.by_hand + coalesce(f.flagged_only, 0) > 0
-            THEN round(c.passed * 1000.0 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0))) / 10 END AS pass_rate
+            THEN reporting.js_round(c.passed::float8 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0)) * 1000) / 10 END AS pass_rate
 FROM cnt c
 LEFT JOIN act a ON a.day IS NOT DISTINCT FROM c.day AND a.run IS NOT DISTINCT FROM c.run
 LEFT JOIN med m ON m.day IS NOT DISTINCT FROM c.day AND m.run IS NOT DISTINCT FROM c.run
@@ -343,16 +354,18 @@ cnt AS (
          string_agg(DISTINCT station_id, ', ') AS stations
   FROM ev GROUP BY run
 )
+-- The arithmetic is the day sheet's, in doubles as JavaScript does it, and reporting.js_round is
+-- Math.round (a half goes up), so a rate on an exact half rounds the same way in both.
 SELECT c.*,
-       round(a.active_s / 60.0)::int AS active_minutes,
-       CASE WHEN a.active_s >= 120 THEN round(c.passed / (a.active_s / 3600.0))::int END AS per_active_hour,
-       round(m.median_s::numeric)::int AS median_seconds,
+       reporting.js_round((a.active_s * 1000)::float8 / 60000)::int AS active_minutes,
+       CASE WHEN a.active_s >= 120 THEN reporting.js_round(c.passed::float8 / ((a.active_s * 1000)::float8 / 3600000))::int END AS per_active_hour,
+       reporting.js_round(m.median_s::float8)::int AS median_seconds,
        coalesce(f.flagged_garments, 0) AS flagged_garments,
        c.passed + c.by_hand + coalesce(f.flagged_only, 0) AS inspected,
        CASE WHEN c.passed + c.by_hand + coalesce(f.flagged_only, 0) > 0
-            THEN round(coalesce(f.flagged_garments, 0) * 1000.0 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0))) / 10 END AS flag_rate,
+            THEN reporting.js_round(coalesce(f.flagged_garments, 0)::float8 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0)) * 1000) / 10 END AS flag_rate,
        CASE WHEN c.passed + c.by_hand + coalesce(f.flagged_only, 0) > 0
-            THEN round(c.passed * 1000.0 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0))) / 10 END AS pass_rate
+            THEN reporting.js_round(c.passed::float8 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0)) * 1000) / 10 END AS pass_rate
 FROM cnt c
 LEFT JOIN act a ON a.run IS NOT DISTINCT FROM c.run
 LEFT JOIN med m ON m.run IS NOT DISTINCT FROM c.run
@@ -458,6 +471,7 @@ BEGIN
   GRANT USAGE ON SCHEMA reporting TO jqc_reader;
   GRANT SELECT ON ALL TABLES IN SCHEMA reporting TO jqc_reader;
   GRANT EXECUTE ON FUNCTION reporting.active_gap_seconds() TO jqc_reader;
+  GRANT EXECUTE ON FUNCTION reporting.js_round(float8) TO jqc_reader;
 EXCEPTION WHEN insufficient_privilege THEN
   RAISE NOTICE 'jqc_reader not set up: %', SQLERRM;
 END $$;
