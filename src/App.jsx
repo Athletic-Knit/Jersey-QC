@@ -3062,8 +3062,8 @@ function HelpPicture({ kind }) {
     </>, "var(--k-violet)");
     case "setout": return frame("var(--k-card)", <>
       <div style={{ fontWeight: 800, fontSize: 15 }}>Set out 3 teams</div>
-      {row(["Hawks", "· Spot"], "12")}{row(["Wolves", "· Spot"], "9")}{row(["Tigers", "· Spot"], "15")}
-      {btn("🖨 Print team labels")}{btn("Spots ready — start scanning", true)}
+      {row(["Hawks", "· Team Hawks"], "12")}{row(["Wolves", "· Team Wolves"], "9")}{row(["Tigers", "· Team Tigers"], "15")}
+      {btn("← Back")}{btn("🖨 Print team labels")}{btn("Teams ready — start scanning", true)}
     </>);
     case "packing": return frame("var(--k-card)", <>
       <div style={{ background: "var(--k-tint-green)", border: "1px solid var(--k-tint-green-line)", borderRadius: 8, padding: 8, fontWeight: 700, color: "var(--k-green-ink-3)" }}>Now: put the 8 garments on the table in a box {btn("▶ Start packing", true, "var(--k-green)")}</div>
