@@ -16,5 +16,12 @@ import { defineConfig, configDefaults } from 'vitest/config'
 export default defineConfig({
   esbuild: { jsx: 'automatic' },
   oxc: { jsx: { runtime: 'automatic' } },
-  test: { exclude: [...configDefaults.exclude, '.claude/**'] },
+  test: {
+    exclude: [...configDefaults.exclude, '.claude/**'],
+    // Room for the screen tests when the whole suite runs at once (see src/test-setup.js):
+    // 10 s to wait for something on screen, 30 s per test. A broken test still fails.
+    setupFiles: ['./src/test-setup.js'],
+    testTimeout: 30000,
+    hookTimeout: 30000,
+  },
 })

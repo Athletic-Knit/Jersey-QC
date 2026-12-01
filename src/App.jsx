@@ -1176,36 +1176,33 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
           <label style={labelSt}>Boxes — how the order is sorted{picked?.binBy ? <span style={{ color: "var(--k-blue-ink)", fontWeight: 400 }}> · set by the supervisor</span> : null}</label>
           <BinByPicker value={binBy} onChange={setBinBy} />
         </div>
-        {!picked && (
-          <div style={{ marginBottom: 10, display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {[[false, "📂 Roster file", "names and numbers: scanned"], [true, "✎ No roster — type the sizes", "socks and other garments counted by size"]].map(([v, label, hint]) => (
-              <button key={String(v)} type="button" onClick={() => chooseTyped(v)} aria-pressed={typed === v}
-                style={{ ...btnGhost, padding: "9px 14px", fontSize: 16, borderColor: typed === v ? "var(--k-blue-ink)" : "var(--k-rule-3)", background: typed === v ? "var(--k-tint-blue)" : "transparent", color: typed === v ? "var(--k-blue-ink-2)" : "var(--k-ink-2)", fontWeight: typed === v ? 700 : 400 }}>
-                {label} <span style={{ fontSize: 14, color: "var(--k-ink-3)", fontWeight: 400 }}>· {hint}</span>
+        {/* The roster file and No roster share ONE row (the co-op, 1 Dec 2026: a row of its own for the choice
+            made the order screen scroll; plain words, "No roster - type qty for each size"). */}
+        <div style={{ marginBottom: 14 }}>
+          <label style={labelSt}>{typed && !picked ? <>Sizes and quantities <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— “{itemName}”</span></> : hubRosters.length ? "Or a roster file" : "Roster file"}</label>
+          <div style={{ display: "flex", gap: 8 }}>
+            {typed && !picked ? (
+              <div onClick={() => setShowSizes(true)} data-testid="typed-sizes"
+                style={{ flex: 1, minWidth: 0, padding: "10px 12px", borderRadius: 8, border: `1px solid ${lines.length ? "var(--k-green)" : "var(--k-rule-2)"}`, background: "var(--k-field)", color: lines.length ? "var(--k-strong)" : "var(--k-ink-3)", fontSize: 17, cursor: "pointer", display: "flex", alignItems: "center", gap: 10 }}>
+                <span style={{ fontSize: 20 }}>{lines.length ? "✓" : "✎"}</span>
+                <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{lines.length ? `${lines.map(l => `${shortSize(l.size)} × ${l.qty}`).join(" · ")}  —  ${typedTotal} pcs` : "Tap to type the qty for each size"}</span>
+              </div>
+            ) : (
+              <div onClick={() => fileRef.current.click()}
+                style={{ flex: 1, minWidth: 0, padding: "10px 12px", borderRadius: 8, border: `1px solid ${file ? "var(--k-green)" : "var(--k-rule-2)"}`, background: "var(--k-field)", color: file ? "var(--k-green)" : "var(--k-ink-3)", fontSize: 17, cursor: "pointer", display: "flex", alignItems: "center", gap: 10 }}>
+                <span style={{ fontSize: 20 }}>{file ? "✓" : "📂"}</span>
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file ? file.name : picked ? `Using the supervisor's roster (${picked.rows.length} garments)` : `Choose CSV${xlsxReady ? " or Excel" : ""} file…`}</span>
+              </div>
+            )}
+            {!picked && (
+              <button type="button" onClick={() => chooseTyped(!typed)} aria-pressed={typed}
+                style={{ ...btnGhost, flexShrink: 0, padding: "9px 14px", fontSize: 16 }}>
+                {typed ? "📂 Roster file instead" : "✎ No roster - type qty for each size"}
               </button>
-            ))}
-          </div>
-        )}
-        {typed && !picked ? (
-        <div style={{ marginBottom: 14 }}>
-          <label style={labelSt}>Sizes and quantities <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— the garments are “{itemName}”: pick another on the right</span></label>
-          <div onClick={() => setShowSizes(true)} data-testid="typed-sizes"
-            style={{ padding: "10px 12px", borderRadius: 8, border: `1px solid ${lines.length ? "var(--k-green)" : "var(--k-rule-2)"}`, background: "var(--k-field)", color: lines.length ? "var(--k-strong)" : "var(--k-ink-3)", fontSize: 17, cursor: "pointer", display: "flex", alignItems: "center", gap: 10 }}>
-            <span style={{ fontSize: 20 }}>{lines.length ? "✓" : "✎"}</span>
-            <span style={{ flex: 1, minWidth: 0 }}>{lines.length ? `${lines.map(l => `${shortSize(l.size)} × ${l.qty}`).join(" · ")}  —  ${typedTotal} pcs` : "Tap to type the sizes and how many of each"}</span>
-          </div>
-        </div>
-        ) : (
-        <div style={{ marginBottom: 14 }}>
-          <label style={labelSt}>{hubRosters.length ? "Or a roster file" : "Roster file"}</label>
-          <div onClick={() => fileRef.current.click()}
-            style={{ padding: "10px 12px", borderRadius: 8, border: `1px solid ${file ? "var(--k-green)" : "var(--k-rule-2)"}`, background: "var(--k-field)", color: file ? "var(--k-green)" : "var(--k-ink-3)", fontSize: 17, cursor: "pointer", display: "flex", alignItems: "center", gap: 10 }}>
-            <span style={{ fontSize: 20 }}>{file ? "✓" : "📂"}</span>
-            <span>{file ? file.name : picked ? `Using the supervisor's roster (${picked.rows.length} garments)` : `Choose CSV${xlsxReady ? " or Excel" : ""} file…`}</span>
+            )}
           </div>
           <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.tsv,.txt" style={{ display: "none" }} onChange={handleFile} />
         </div>
-        )}
         {showSizes && <TypedSizesModal lines={lines} item={itemName} onChange={setLines} onClose={() => setShowSizes(false)} />}
         </div>
         {/* Right: the garment (its type, for the flag reasons, and the outline for the damage); while a box on the left
@@ -4838,7 +4835,7 @@ function HistoryModal({ log, roster, binOf, onFlag, onClose }) {
 // The head and foot (the co-op, 1 Dec 2026): the logo, the order's Pass and Mis · Dup · Flag counts as in the station
 // header (`counts`), and History, Still out, Packing / Summary and Finish later at the foot, so the operator never has to
 // close this screen to see or reach them. One screen, no scrolling: the sizes are in units of the card's height (cqh).
-function BlanksModal({ groups, boxOf, last, sticker, scanKey, onCount, onUndo, onFlag, onDuplicate, onExtra, onClose, onPacking, onLater, onHistory, onStillOut, counts = null, title = "Count garments", inspect = null }) {
+function BlanksModal({ groups, boxOf, last, sticker, scanKey, onCount, onUndo, onFlag, onDuplicate, onExtra, onClose, onPacking, onLater, onHistory, onStillOut, onPrint, counts = null, title = "Count garments", inspect = null }) {
   const items = new Set(groups.map(g => g.item).filter(Boolean));
   const name = g => [items.size > 1 ? g.item : "", g.team, shortSize(g.size), g.style].filter(Boolean).join(" · ") || "Blank garment";
   // The size in hand: the first one with garments left when the screen opens, then only a tap on another size moves it
@@ -4880,7 +4877,7 @@ function BlanksModal({ groups, boxOf, last, sticker, scanKey, onCount, onUndo, o
           <div style={{ fontSize: H(2.2, 20), color: "var(--k-ink-3)" }}>{left} still to pass</div>
           {counts && (
             <div data-testid="count-totals" style={{ display: "flex", gap: 8, marginLeft: "auto", alignItems: "center" }}>
-              <Pill color="var(--k-green)" onClick={counts.onPass} title="Show the passed garments in the roster">{counts.pass} Pass</Pill>
+              <Pill color="var(--k-green)" onClick={counts.onPass} title="Every garment passed or flagged, latest first (History); closing it comes back here">{counts.pass} Pass</Pill>
               <Pill color={counts.mis + counts.dup + counts.flag ? "var(--k-amber)" : "var(--k-ink-4)"} onClick={counts.onIssues} title="The lists of what is missing, what came twice and what is flagged">
                 ⚠ Mis <span style={{ color: "var(--k-amber-ink)" }}>{counts.mis}</span> · Dup <span style={{ color: "var(--k-purple)" }}>{counts.dup}</span> · Flag <span style={{ color: "var(--k-red-ink)" }}>{counts.flag}</span>
               </Pill>
@@ -4995,6 +4992,7 @@ function BlanksModal({ groups, boxOf, last, sticker, scanKey, onCount, onUndo, o
           </div>
           {onHistory && <button type="button" onClick={onHistory.open} title="Every garment passed or flagged this order, latest first" style={footBtn}>🕘 History · {onHistory.count}</button>}
           {onStillOut && <button type="button" onClick={onStillOut.open} title="The garments this order is waiting for: back from repair, missing, extra" style={{ ...footBtn, borderColor: "var(--k-sky)", color: "var(--k-sky-ink)", fontWeight: 800 }}>🔧 Still out · {onStillOut.count}</button>}
+          {onPrint && <button type="button" onClick={onPrint} title="Print any label of this order again: size labels, box labels and lists, stickers, flag tickets" style={footBtn}>🖨 Print</button>}
           {onPacking && <button type="button" onClick={onPacking} title="The boxes: start one, put sizes in, Box done" style={footBtn}>📦 Packing / Summary</button>}
           {onLater && <button type="button" onClick={onLater} title="Put this order aside: it is saved on the server and any station picks it up again" style={{ ...footBtn, borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }}>⏸ Finish later</button>}
         </div>
@@ -5719,6 +5717,9 @@ export default function App() {
   const [boxAuto,     setBoxAuto]     = useState(false);   // the box screen is open for a new order on a station with boxAutoPrint on: its labels print by themselves
   const [showPrint,   setShowPrint]   = useState(false);   // the Print menu
   const [showBlanks,  setShowBlanks]  = useState(false);   // the blank-jersey counting screen
+  // A list opened from the count screen (its pills, History, Still out, Print) goes back to it when closed
+  // (the co-op, 1 Dec 2026: closing it left the roster on screen and the count screen had to be opened again).
+  const [countBack, setCountBack] = useState(false);
   const [boxLabelled, setBoxLabelled] = useState([]);   // the boxes whose label has been printed (saved in the session)
   const boxesLabelled = useCallback(() => {}, []);   // team labels name no box: nothing to remember
 
@@ -6811,6 +6812,9 @@ export default function App() {
     if (overlay || !autoScan || handsFreePaused || remaining === 0 || !cameraOn || inputMode !== "camera" || waitPedalRef.current) return;
     gateRef.current.arm(lastScanFrameRef.current); setArmed(true);
   }, [overlay, settings.autoScan, handsFreePaused, remaining, cameraOn, inputMode]);
+  // A list opened from the count screen hides it and remembers to bring it back (countBack); the list's close calls backToCount.
+  const fromCount = open => () => { setShowBlanks(false); setCountBack(true); open(); };
+  const backToCount = () => { if (countBack) { setCountBack(false); setShowBlanks(true); } };
   // Pause/resume hands-free from the camera panel: the camera stays on and the scan key still scans.
   // One button, three states: off in Settings → turn it on; running → pause; paused → resume.
   // Resume is the operator's word that the table is ready, so it also ends the wait for the pedal after a flag.
@@ -7726,7 +7730,7 @@ export default function App() {
         </div>
       )}
       {showStillOut && <StillOutModal orderNumber={orderNumber} groups={stillOut} rowOf={id => roster.find(r => r._id === id)} binOf={binMap ? binOf : null}
-        onPass={id => { if (resultUp) return; setShowStillOut(false); actions.passBack(id); }} onClose={() => closeDialog(() => setShowStillOut(false))} />}{/* nothing while a result is up: it would be replaced unrecorded */}
+        onPass={id => { if (resultUp) return; setShowStillOut(false); setCountBack(false); actions.passBack(id); }} onClose={() => closeDialog(() => { setShowStillOut(false); backToCount(); })} />}{/* nothing while a result is up: it would be replaced unrecorded */}
       {showNotConfirmed && (
         <NotConfirmedModal entries={notConfirmed} rowOf={rowOfId} binOf={binOf} groupOf={groupOf} busy={journalBusy} photoOpen={!!bigPhoto} repaired={repairedRead}
           onPass={passFromJournal} onFlag={flagFromJournal} onDismiss={dismissJournal} onRescanned={rescannedJournal} onPhoto={journalPhoto}
@@ -7746,10 +7750,10 @@ export default function App() {
           onCheck={() => { setShowFinishCheck(false); setShowNotConfirmed("finish"); }} onAnyway={finishAnyway}
           onClose={() => closeDialog(() => setShowFinishCheck(false))} />
       )}
-      {showIssues && <IssuesModal missing={issues.missing} dups={issues.dups} flagged={issues.flagged} binOf={binOf} onClose={() => closeDialog(() => setShowIssues(false))} />}
+      {showIssues && <IssuesModal missing={issues.missing} dups={issues.dups} flagged={issues.flagged} binOf={binOf} onClose={() => closeDialog(() => { setShowIssues(false); backToCount(); })} />}
       {showHistory && (
-        <HistoryModal log={log} roster={roster} binOf={binOf} onClose={() => closeDialog(() => setShowHistory(false))}
-          onFlag={l => { if (resultUp) return; setShowHistory(false); actions.reopen(l); }} />
+        <HistoryModal log={log} roster={roster} binOf={binOf} onClose={() => closeDialog(() => { setShowHistory(false); backToCount(); })}
+          onFlag={l => { if (resultUp) return; setShowHistory(false); setCountBack(false); actions.reopen(l); }} />
       )}
       {showRosterComplete && (
         <RosterCompleteModal roster={roster} offRosterFlags={summaryNow.counts.extra} canExport={canSupervise}
@@ -7765,15 +7769,16 @@ export default function App() {
           sticker={lastConfirmed && sticker?.id === lastConfirmed.id ? (sticker.status === "done" ? "sticker printed" : sticker.status === "none" ? "no label printer" : "sticker NOT printed") : ""}
           onCount={countBlank} title={typedOrder ? `Count the ${typedItem.toLowerCase()}` : "Count garments (no name or number)"} inspect={sorting ? null : inspect}
           counts={{ pass: passCount, mis: issues.missing.length, dup: issues.dups.length, flag: issues.flagged.length,
-            onPass: () => { setShowBlanks(false); setRosterFilter("pass"); setView("roster"); }, onIssues: () => { setShowBlanks(false); setShowIssues(true); } }}
-          onHistory={{ count: historyCount, open: () => { setShowBlanks(false); setShowHistory(true); } }}
-          onStillOut={stillOut.total > 0 ? { count: stillOut.total, open: () => { setShowBlanks(false); setShowStillOut(true); } } : null}
+            onPass: fromCount(() => setShowHistory(true)), onIssues: fromCount(() => setShowIssues(true)) }}
+          onHistory={{ count: historyCount, open: fromCount(() => setShowHistory(true)) }}
+          onStillOut={stillOut.total > 0 ? { count: stillOut.total, open: fromCount(() => setShowStillOut(true)) } : null}
+          onPrint={fromCount(() => setShowPrint(true))}
           onFlag={g => { if (g.next) flagRow(g.next); }} onDuplicate={g => flagBlankNoRow("dup", g)} onExtra={(g, size) => flagBlankNoRow("extra", g, size)}
           onUndo={unscan} onClose={() => closeDialog(() => setShowBlanks(false))}
           onPacking={() => { setShowBlanks(false); setShowPacking(true); }} onLater={() => { setShowBlanks(false); setShowPark(true); }} />
       )}
       {showPrint && (
-        <PrintModal current={printPack} tagOf={flagTag} onClose={() => closeDialog(() => setShowPrint(false))} />
+        <PrintModal current={printPack} tagOf={flagTag} onClose={() => closeDialog(() => { setShowPrint(false); backToCount(); })} />
       )}
       {showFinish && (
         <FinishOrderModal orderNumber={orderNumber} roster={roster} offRosterFlags={summaryNow.counts.extra} scans={log.length} binLists={finishLists.length} bins={binSummary.filter(b => b.count > 0)} short={shortList} shipWith={shipWith} unboxed={teamPlan.filter(g => g.bin === null && g.onTable > 0)}

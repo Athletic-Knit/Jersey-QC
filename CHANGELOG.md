@@ -1051,6 +1051,23 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Help:** notconfirmed, missing
 - **Not done:** not on testing or the floor; not tried on the test server.
 
+## 2026-12-01 · Count screen Print and back; No roster on the roster file's row
+- **Asked for:** a Print menu on the count garments screen; closing what its Pass and Mis · Dup · Flag pills open must come back to the count screen, not the roster; on the order screen, plain words for typing the sizes ("No roster - type qty for each size", no "socks and other garments…") and no scrolling.
+- **Changed:**
+  - Count screen: **🖨 Print** at its foot opens the Print menu. Whatever it opens (Pass → History, Mis · Dup · Flag → the Issues lists, History, Still out, Print) brings the count screen back on its close (`countBack`, `fromCount`, `backToCount` in App.jsx); a pass from Still out or a flag from History goes on as before.
+  - Order screen: the roster file and **✎ No roster - type qty for each size** share one row (the button beside the file field; "📂 Roster file instead" when typing), so the choice adds no line and the screen does not scroll.
+- **Tests:** app-smoke "a non-rostered order": Mis · Dup · Flag, Pass and Print each close back to the count screen on the same size; the new button name.
+- **Help:** blanks, typed-order, setup
+- **Not done:** not on testing or the floor.
+
+## 2026-12-01 · Screen tests no longer fail now and then on a busy PC (fix/setout-esc-test)
+- **Asked for:** "Esc on the set-out screen" (setout-back.test.jsx) failed in some full runs and passed on its own.
+- **Found:** not one test but the time limits. Timed under load, screen tests took up to 8 s; in one run 5 of 119 failed: four out of time (5 s per test), one "expected 0 to be 1" because `waitFor` gives up after the testing library's default 1 s. Which test failed changed from run to run (set-out Esc, the count screen, Help, the order summary, the scan journal). Nothing in the app was wrong.
+- **Changed:** `src/test-setup.js` (new, loaded by `vitest.config.js`): every wait for something on screen may take 10 s. `vitest.config.js`: 30 s per test and per hook. The shorter per-test limits in setout-back and a4-print were taken out so the shared ones apply. The set-out Esc test lets the screen finish settling (`await act(async () => {})`) before pressing Esc, since the screen listens for Esc from an effect that runs just after it is drawn.
+- **Tests:** the 119 screen tests 5 times in a row under load: 0 failures (slowest 6.1 s). The full suite twice: 76 files pass. Lint clean.
+- **Not done:** the app itself is unchanged.
+- **Help:** none — a change to the tests only; nothing an operator or the supervisor sees changed.
+
 ## 2026-12-02 · An open box: what is in it, take out, put back, change its size (feature/box-edit)
 - **Asked for:** garments could go into a box but not come out; no way to see each garment in a box; and a box taken as a medium could not be changed to a large.
 - **Changed:** on each open box's row, **▼ What's in it (N)** lists every garment, a group a team or size, each with ✕ to take it out (it waits on the table, under "Taken out" with ↩ Put back; it goes in the team's next box when that opens); **Take all X out** for a whole team or size in a box that holds another; the box size is a picker (Small / Medium / Large) while the box is open. Box done's Pick jerseys is unchanged. A taken-out garment is `outOf` on its roster row, read by `binOfRow`.

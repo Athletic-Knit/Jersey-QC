@@ -88,7 +88,7 @@ Run these in the development folder before every commit:
 | Command | What it checks |
 |---|---|
 | `npx eslint src hub-plugin.js` | Code style and common mistakes (must be clean) |
-| `npx vitest run` | Every unit test (over 1,500 of them) |
+| `npx vitest run` | Every unit test (over 1,500 of them). The screen tests may wait up to 10 s for something to appear and run up to 30 s each (`src/test-setup.js`), so a busy PC does not make them fail |
 | `$env:SIM_ORDERS=3000; npx vitest run operator-sim` | The operator simulation: thousands of whole orders through the real matching code, with a camera that misreads and an operator who makes mistakes, and is sometimes distracted (`SIM_DISTRACT`). It must report **WRONG GREEN 0** and **LOST 0** |
 
 None of these call the Anthropic API or spend tokens: the camera is simulated.

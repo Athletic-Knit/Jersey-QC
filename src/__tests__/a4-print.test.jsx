@@ -44,7 +44,7 @@ describe("Print on A4 from the board's order view", () => {
       return el;
     });
     fireEvent.click(screen.getByRole("button", { name: /^🖨 Print$/ }));
-    await waitFor(() => expect(printed).toBe(1), { timeout: 6000 });
+    await waitFor(() => expect(printed).toBe(1));
     spy.mockRestore();
     const html = document.querySelector('iframe[title="A4 print"]').contentDocument.documentElement.outerHTML;
     expect(html).toContain("Missing list");
@@ -53,7 +53,7 @@ describe("Print on A4 from the board's order view", () => {
     expect(html).not.toContain("Order summary");
     await waitFor(() => expect(screen.queryAllByRole("checkbox").length).toBe(0));   // the dialog closes
     expect(onClose).not.toHaveBeenCalled();                                        // the order view stays
-  }, 15000);
+  });
   it("Esc closes the dialog first, then the order view", async () => {
     const onClose = vi.fn();
     render(createElement(OrderView, { station: "st-1", order: "264247", run: 1, stationLabel: s => s, onClose, onDownload: () => {} }));

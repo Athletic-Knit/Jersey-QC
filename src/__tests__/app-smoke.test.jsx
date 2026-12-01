@@ -769,7 +769,7 @@ describe("a non-rostered order", () => {
   it("a size finished stays on screen; the pedal passes nothing of the next size until it is tapped", async () => {
     saveSignIn({ role: "inspector", name: "Pat" });
     render(createElement(App));
-    fireEvent.click(await screen.findByRole("button", { name: /No roster — type the sizes/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /No roster - type qty for each size/ }));
     fireEvent.click(await screen.findByRole("button", { name: "A-M" })); keypad("1");
     fireEvent.click(screen.getByRole("button", { name: /^Add A-M × 1$/ }));
     fireEvent.click(screen.getByRole("button", { name: "A-L" })); keypad("2");
@@ -787,20 +787,28 @@ describe("a non-rostered order", () => {
     expect(screen.getByRole("tab", { name: /A-L/ }).textContent).toMatch(/0 of 2/);
     fireEvent.click(screen.getByRole("tab", { name: /A-L/ }));
     expect(panel().textContent).toMatch(/Working on\s*A-L/);
-    // The head's pills open what they open in the station header.
+    // The head's pills open their lists, and closing a list comes back to the count screen, on the same size.
     const totals = () => screen.getByTestId("count-totals");
     fireEvent.click(within(totals()).getByText(/Mis/));
     await screen.findByText("Missing · Duplicate · Flagged");
+    expect(screen.queryByTestId("count-panel")).toBeNull();
     fireEvent.keyDown(window, { key: "Escape", code: "Escape" });
-    fireEvent.click(screen.getByRole("button", { name: /Count garments/ }));
-    fireEvent.click(within(await screen.findByTestId("count-totals")).getByText(/Pass/));
+    await waitFor(() => expect(panel().textContent).toMatch(/Working on\s*A-L/));
+    fireEvent.click(within(totals()).getByText(/Pass/));
     await waitFor(() => expect(screen.queryByTestId("count-panel")).toBeNull());
+    fireEvent.keyDown(window, { key: "Escape", code: "Escape" });
+    await screen.findByTestId("count-panel");
+    // Print from the count screen, and back.
+    fireEvent.click(screen.getByTitle(/Print any label of this order again: size labels/));
+    await waitFor(() => expect(screen.queryByTestId("count-panel")).toBeNull());
+    fireEvent.keyDown(window, { key: "Escape", code: "Escape" });
+    await screen.findByTestId("count-panel");
   });
 
   it("typed on the order screen (a goalie size too, one removed): the count screen works one size at a time", async () => {
     saveSignIn({ role: "inspector", name: "Pat" });
     render(createElement(App));
-    fireEvent.click(await screen.findByRole("button", { name: /No roster — type the sizes/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /No roster - type qty for each size/ }));
     await screen.findByText(/Sizes and quantities/, { selector: "div" });
     fireEvent.click(screen.getByRole("button", { name: "A-L" })); keypad("24");
     fireEvent.click(screen.getByRole("button", { name: /^Add A-L × 24$/ }));
