@@ -1100,3 +1100,9 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
   - `tools/break-it.js` step 9 and `tools/browser-harness.js`'s by-hand run expect the green screen and confirm it, not the gone ENTERED BY HAND screen; CLAUDE.md and docs/DEPLOY.md say the rest of those tools is still out of date.
 - **Not done:** ScanOverlay's `!embedded` branches (left: they need a closer look); the rest of break-it.js / browser-harness.js (scan key, screen words). Not on development, testing or the floor.
 - **Help:** none — nothing an operator or the supervisor sees changed.
+
+## 2026-12-01 · The website's Rosters API guide in docs (Noam-Testing)
+- **Asked for:** Noam: add the website API's documentation to the repo.
+- **Changed:** `docs/Rosters-REST-API-Integration-Guide.pdf` (Adrian, 18 Nov 2026: three read-only GET endpoints under `https://www.athleticknit.com/rest/V1/ak/rosters`, a Bearer token); CLAUDE.md names it. The guide's examples are illustrative; no token is in it. CLAUDE.md also records that the owner confirmed Finish order is a click only (the open question from the 23 Nov review).
+- **Not done:** the app does not call the API yet.
+- **Help:** none.
