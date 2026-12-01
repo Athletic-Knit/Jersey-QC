@@ -113,7 +113,7 @@ export const REASONS = [
   { id: "colour_mismatch", label: "Color mismatch",  group: "sublimation", route: REMAKE, cat: "Artwork", where: true, only: "sublimated" },
   // General
   { id: "mark", label: "Spill or dirty", group: "general", route: "Clean in place", cat: "Cleaning",       // cleaned at the station, a flag resolved at once: the "Clean it now" screen (was "Dirt or mark")
-    inPlace: { emoji: "🧽", title: "CLEAN IT NOW", text: "Wipe the dirt or mark off.", done: "✓ It is clean now", fail: "🚩 It will not come out", note: "Dirt or mark, cleaned at the station", stays: MARK_STAYS } },
+    inPlace: { emoji: "🧽", title: "CLEAN IT NOW", text: "Wipe the dirt or mark off.", done: "✓ It is clean now", fail: "🚩 It will not come out", note: "Spill or dirty, cleaned at the station", stays: MARK_STAYS } },
   { id: "fabric",           label: "Holes in garment",  group: "general", route: REMAKE, cat: "Fabric", where: true },   // was "Holes"
   { id: "bad_artwork",      label: "Bad artwork",       group: "general", route: REMAKE, cat: "Artwork", where: true },
   { id: "wrong_order_form", label: "Wrong order form",  group: "general", route: "Supervisor → check the order", cat: "Order", inScan: true },
