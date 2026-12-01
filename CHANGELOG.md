@@ -1113,3 +1113,15 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `db/__tests__`: migrations; every pace view against `summarise()` on random ledgers (60 seeds); the boxes against `binOfRow`; a station's session through the real hub into the database; Paragon and the Rosters API; the review's findings. Lint clean.
 - **Not done:** nothing on the floor uses it; not run against a real Postgres server (Docker was not running here: PGlite, real Postgres 18 in WebAssembly, ran every test); no Paragon pull scheduled; no Rosters API token yet.
 - **Help:** none — no screen changed; the database is behind the scenes.
+
+## 2026-12-02 · The database tried on real orders (Noam-Testing)
+- **Asked for:** Noam: take some website orders from the Paragon data, fetch their rosters with the website API and test with real data.
+- **Found and changed:**
+  - **Rosters by Paragon order.** A web order is often split into several Paragon orders, and each item names its own. `rosters.js` now keeps only the order's own items (`itemsOf`) and takes the customer from the order's account.
+  - **Goalie cut.** Arrives as `A-4XL Goalie`.
+  - **Garment types.** Sub Acc and C&S Hat are garments, and Sub TW … is twill (`import-paragon.js`, checked against Paragon's 45 production types).
+  - **Web order number.** The pull takes `attributes_magento_order_no_of_0`, the same number as the website's `increment_id`.
+  - **Result.** On 10 real orders, the 9 rosters agree with Paragon's garment quantities size by size (241 garments).
+- **Tests:** sources.test.js: the 45 production types, the goalie cut, a split web order (made-up names).
+- **Not done:** no customer data is in git (the real responses stay on this PC); the token is not in any file.
+- **Help:** none — no screen changed; the database is behind the scenes.

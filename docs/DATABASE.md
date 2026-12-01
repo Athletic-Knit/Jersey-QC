@@ -107,7 +107,7 @@ npm run db -- help
 
 1. **Run it as a shadow on the testing server.** Start `npm run db -- watch-hub` beside the testing hub, and compare `reporting.pace_day_station` with the Excel day sheet for a few days.
 2. **Paragon.** Schedule `db/paragon/pull.sql` (the same service account and table as 4D-MPC), or reuse the 4D-MPC staging pull, and feed it with `npm run db -- paragon`.
-3. **Rosters.** Ask Adrian for a token and settle how floor order numbers map to `magId` / `paragonNumber`. Then the order screen can offer the website's roster.
+3. **Rosters.** Tried on real orders on 2 Dec 2026 (below). The floor's six-digit order number is the API's `paragonNumber`. Ask for the website's roster by it (`npm run db -- roster 276752`). The token goes in `.env.local` as `AK_ROSTERS_TOKEN`. Next: the order screen offers the website's roster.
 4. **4D-MPC.** Decide pull (ODBC on `reporting.productivity_*`) or push, and the level of detail (to discuss with Noam).
 5. **Stations on the database.** Lift the hub out of Vite into its own Node server, make stations send events instead of whole snapshots, and make the database the source of truth. This is the big step.
 6. **Docker for the app.** This needs a small Windows print agent, because the Zebras are USB on the station PCs.
@@ -115,4 +115,13 @@ npm run db -- help
 **Open questions:**
 - Extras and duplicates as garment rows: built that way for now (`on_roster` false), to confirm with Noam.
 - 4D-MPC: pull or push, and at what detail.
-- The floor's six-digit order numbers against the website's `magId`.
+- No-roster orders (socks, 276761): make their garments from Paragon's garment lines and sizes?
+- Sub Acc (sublimated accessories): are they inspected at the station? They are garments here; 4D-MPC does not take them.
+
+## Tried on real orders (2 Dec 2026)
+
+Ten recent web orders were taken from Paragon (BigQuery), and their rosters fetched from the website API: hockey, baseball, volleyball, jackets, accessories and socks; custom, sublimated and stock-and-personalized.
+- **The rosters agree with Paragon.** For every order with a roster (9 of 10), the website's players match Paragon's garment quantities size by size. That is 241 garments, including 177 baseball jerseys in adult and youth sizes, ladies sizes, and a goalie cut (`A-4XL Goalie`). The tenth order (socks) has no roster on the website.
+- **A web order is often several Paragon orders.** Web order 000505324 is Paragon 276434 and 276435, and each item names its own Paragon order. Asked by `paragonNumber`, the API returns that order's items only. Asked by `magId`, it returns every sibling's items, and the importer keeps only the order's own (`itemsOf`).
+- **Real rosters have gaps.** 16 of 241 players had no number and 52 no name. A roster also carries the sport, a `sort_by` code (0, 2: meaning not known yet), colour and notes, all kept in `extra`.
+- **Production types.** Paragon used 45 production types in the last 120 days (all in the tests). The STOP patch is its own line: "TT Acc" / STOP. "Sub Acc" and "C&S Hat" are garments, and "Sub TW …" is sublimated twill.

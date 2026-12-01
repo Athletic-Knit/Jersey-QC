@@ -35,24 +35,35 @@ export async function fetchOrderRosters({ magId = "", paragonNumber = "", token 
   return Array.isArray(data?.orders) ? data.orders : [];
 }
 
-// The website's size → the station's words: A-M, Y-L, L-S (Adult, Youth, Ladies).
-const GROUP = { adult_sizes: "A", youth_sizes: "Y", ladies_sizes: "L" };
+// The website's size → the station's words: A-M, Y-L, L-S (Adult, Youth, Ladies), and an adult goalie cut as the
+// station types it, "A-4XL Goalie" (the website's group goalie_cut_sizes, "Adult Goalie Cut": seen 2 Dec 2026).
+const GROUP = { adult_sizes: "A", youth_sizes: "Y", ladies_sizes: "L", goalie_cut_sizes: "A" };
 export function sizeOf(p) {
-  const g = GROUP[S(p?.size_group)] || (/^youth/i.test(S(p?.size_group_label)) ? "Y" : /^ladies|^women/i.test(S(p?.size_group_label)) ? "L" : /^adult/i.test(S(p?.size_group_label)) ? "A" : "");
+  const label = S(p?.size_group_label);
+  const goalie = S(p?.size_group) === "goalie_cut_sizes" || /goalie/i.test(label);
+  const g = GROUP[S(p?.size_group)] || (/^youth/i.test(label) ? "Y" : /^ladies|^women/i.test(label) ? "L" : /^adult/i.test(label) ? "A" : "");
   const sz = S(p?.size_label || p?.size).toUpperCase();
   if (!sz) return "";
-  return g && !/^[AYL]-/.test(sz) ? `${g}-${sz}` : sz;
+  const size = g && !/^[AYL]-/.test(sz) ? `${g}-${sz}` : sz;
+  return goalie ? `${size} Goalie` : size;
 }
-// One API order → its roster lines, item by item. An item with no roster (socks, a stock line) has none.
-export function rosterLinesOf(apiOrder) {
+// The items of an API order that are this Paragon order's. A web order is often split into several Paragon orders
+// (jerseys, socks, twill: "276745,276746,276747"), each item naming its own (item.paragon_number); asked by the
+// Magento number the API returns every sibling's items (seen 2 Dec 2026). No order number: every item.
+export const itemsOf = (apiOrder, orderNumber = "") => (apiOrder?.items || []).filter(i => !S(orderNumber) || !S(i?.paragon_number)
+  || S(i.paragon_number).split(",").map(x => x.trim()).includes(S(orderNumber)));
+// One API order → its roster lines, item by item (only this Paragon order's items when it is given). An item with
+// no roster (socks, a stock line) has none.
+export function rosterLinesOf(apiOrder, orderNumber = "") {
   const out = [];
-  for (const item of apiOrder?.items || []) {
+  for (const item of itemsOf(apiOrder, orderNumber)) {
     const roster = item?.roster;
     if (!roster) continue;
     for (const p of roster.players || []) {
       out.push({ roster_id: S(roster.id), roster_name: S(roster.name), source_ref: S(p.id), number: S(p.number), name: S(p.name),
         team: S(p._team_name) || S(roster.name), size: sizeOf(p), style: S(item.sku), qty: 1,
-        extra: Object.fromEntries(Object.entries({ ca: p.ca, sponsor: p.sponsor_name, size_code: p.size, size_group: p.size_group, item_id: item.item_id }).filter(([, v]) => v !== null && v !== undefined && v !== "")) });
+        extra: Object.fromEntries(Object.entries({ ca: p.ca, sponsor: p.sponsor_name, color: p.color, notes: p.notes, size_code: p.size, size_group: p.size_group,
+          item_id: item.item_id, sport: roster.sport, sort_by: roster.sort_by }).filter(([, v]) => v !== null && v !== undefined && v !== "")) });
     }
   }
   return out;
@@ -80,15 +91,15 @@ export async function importWebsiteRosters(db, orderNumber, apiOrders, { now = n
       // The web order number (the increment id, leading zeros kept) and the Paragon number tie the two together.
       await t.query(`UPDATE orders SET web_order_id = coalesce(web_order_id, $2), paragon_id = coalesce(paragon_id, $3), synced_at = $4 WHERE id = $1`,
         [orderId, S(ao.increment_id) || null, Number(ao.paragon_id) || null, now.toISOString()]);
-      // The customer from the website only when Paragon has not given one (Paragon wins).
-      const acct = (ao.items || []).map(i => i?.roster).find(r => S(r?.account_no));
+      // The customer from the website only when Paragon has not given one (Paragon wins): the order's account, else a roster's.
+      const acct = S(ao.account_no) ? ao : itemsOf(ao, num).map(i => i?.roster).find(r => S(r?.account_no));
       if (acct && !o.customer_id) {
         const c = (await t.query(`INSERT INTO customer (account_no, name) VALUES ($1, $2)
           ON CONFLICT (account_no) DO UPDATE SET name = CASE WHEN customer.name = '' THEN EXCLUDED.name ELSE customer.name END RETURNING id`, [S(acct.account_no), S(acct.account_name)])).rows[0];
         await t.query("UPDATE orders SET customer_id = $2 WHERE id = $1 AND customer_id IS NULL", [orderId, c.id]);
         o.customer_id = c.id;
       }
-      const ls = rosterLinesOf(ao);
+      const ls = rosterLinesOf(ao, num);
       const rosters = [...new Set(ls.map(l => l.roster_id))];
       for (const rid of rosters) {
         const mine = ls.filter(l => l.roster_id === rid);

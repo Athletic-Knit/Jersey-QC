@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS orders (
   order_type       text NOT NULL DEFAULT '',    -- Paragon attributes_order_type_0
   paragon_status   text NOT NULL DEFAULT '',    -- complete, issued, void, temp, on_hold
   paragon_id       bigint,                      -- Paragon order_id
-  web_order_id     text,                        -- Magento entity id (from Paragon) or increment id (website API)
+  web_order_id     text,                        -- the web order number (000505324): Paragon magento_order_no, the website increment_id
   web_order_url    text,
   team_reference   text NOT NULL DEFAULT '',
   garment_type     text NOT NULL DEFAULT '',    -- JERSEY_TYPES id: echl, sublimated …

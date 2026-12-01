@@ -23,7 +23,8 @@ SELECT
   FORMAT_TIMESTAMP('%Y-%m-%d', attributes_due_date_0, 'America/New_York') AS due,
   IFNULL(attributes_rush_order_0, FALSE) AS rush,
   FORMAT_TIMESTAMP('%Y-%m-%d %H:%M', modified_on, 'America/New_York') AS modified,
-  REGEXP_EXTRACT(attributes_magento_internal_notes_0, r'Magento Catalog Order Id:[[:space:]]*([0-9]+)') AS magento_id,
+  REGEXP_EXTRACT(attributes_magento_internal_notes_0, r'Magento Catalog Order Id:[[:space:]]*([0-9]+)') AS magento_id,   -- Magento's entity id: the admin print link
+  attributes_magento_order_no_of_0 AS magento_order_no,   -- the web order number (000505324): the website API's increment_id / magId
   attributes_team_name_reference_0 AS team,
   attributes_notepad_0 AS notepad,
   attributes_salesrep_verified_0 AS salesrep,

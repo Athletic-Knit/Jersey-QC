@@ -21,22 +21,25 @@
 import crypto from "node:crypto";
 import { styleKind } from "../src/lib/garments.js";
 
-// The production types that are garments (4D-MPC BQ_Convert_Order.4dm:35). Anything else is a
-// decoration (TT Names/Num, EMB FL/SL, SP Logo, DTF, PT …), except Misc or blank: "other".
-export const GARMENT_TYPES = new Set(["Sub Jer", "Sub Socks", "C&S Jer", "C&S Socks", "Sub PS", "Knit Socks", "Sub Pants", "Sub Shorts", "C&S Pants", "C&S Shorts", "Knit Toque", "Stock"]);
+// The production types that are garments: 4D-MPC's list (BQ_Convert_Order.4dm:35) and the two garment types it does
+// not take, seen in Paragon's items on 2 Dec 2026 (Sub Acc, sublimated accessories such as ZAA501, with rosters on the
+// website; C&S Hat). Anything else is a decoration (TT …, Sub TW …, EMB FL/SL, SP …, DTF …, PT …, TT Acc STOP,
+// Braid), except Misc or blank: "other". The 45 types of the last 120 days are in db/__tests__/sources.test.js.
+export const GARMENT_TYPES = new Set(["Sub Jer", "Sub Socks", "C&S Jer", "C&S Socks", "Sub PS", "Knit Socks", "Sub Pants", "Sub Shorts", "C&S Pants", "C&S Shorts", "Knit Toque", "Stock",
+  "Sub Acc", "C&S Hat"]);
 const S = v => (v === null || v === undefined ? "" : String(v).trim());
 
 export function decorationKind(pt, code = "") {
   const p = `${S(pt)} ${S(code)}`.toUpperCase();
   if (/\bSTOP\b/.test(p)) return "stop_sign";
-  if (/^TT|\bTWILL\b|\bTT\b/.test(p)) return "twill";
+  if (/^TT|\bTWILL\b|\bTT\b|\bTW\b/.test(p)) return "twill";   // TT … (tackle twill), Sub TW … (sublimated twill)
   if (/EMB/.test(p)) return "embroidery";
   if (/DTF/.test(p)) return "dtf";
   if (/^SP\b|SCREEN/.test(p)) return "screen_print";
   if (/^PT|PATCH/.test(p)) return "patch";
   return "other";
 }
-const lineKind = pt => (GARMENT_TYPES.has(S(pt)) ? "garment" : !S(pt) || /^misc$/i.test(S(pt)) ? "other" : "decoration");
+export const lineKind = pt => (GARMENT_TYPES.has(S(pt)) ? "garment" : !S(pt) || /^misc$/i.test(S(pt)) ? "other" : "decoration");
 // Paragon's order type → the station's garment type, only where it is sure.
 const garmentTypeOf = otype => (/^Sublimation/i.test(S(otype)) ? "sublimated" : "");
 export const webOrderUrl = id => (S(id) ? `https://www.athleticknit.com/clients/sales/adminprint/order_id/${S(id)}/` : null);
@@ -103,7 +106,7 @@ export async function importParagonRows(db, rows, { now = new Date() } = {}) {
       const kind = [...pieces].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
       const stop = decos.some(l => decorationKind(l.pt, S(l.style) || S(l.item_name)) === "stop_sign");
       const gtype = garmentTypeOf(o.otype);
-      const info = [customerId, S(o.customer_name), S(o.team), webOrderUrl(o.magento_id), S(o.magento_id) || null, Number(o.order_id) || null, status, now.toISOString()];
+      const info = [customerId, S(o.customer_name), S(o.team), webOrderUrl(o.magento_id), S(o.magento_order_no) || S(o.magento_id) || null, Number(o.order_id) || null, status, now.toISOString()];
 
       let orderId, writeLines = false;
       if (!have) {

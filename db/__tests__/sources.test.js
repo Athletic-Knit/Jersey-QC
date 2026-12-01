@@ -150,3 +150,42 @@ describe("website Rosters API", () => {
     expect((await db.query("SELECT c.account_no FROM orders o JOIN customer c ON c.id = o.customer_id")).rows[0].account_no).toBe("PARA1");
   });
 });
+
+// What real data showed on 2 Dec 2026 (10 recent web orders from Paragon, their rosters from the website; the shapes
+// below are those, with the names and accounts made up).
+describe("real data, 2 Dec 2026", () => {
+  it("every Paragon production type of the last 120 days is a garment, a decoration or other, as the floor means it", async () => {
+    const { lineKind } = await import("../import-paragon.js");
+    const garments = ["Stock", "Sub Jer", "Sub Socks", "C&S Jer", "Sub PS", "Sub Pants", "Sub Shorts", "C&S Socks", "Knit Socks", "C&S Pants", "Sub Acc", "Knit Toque", "C&S Hat", "C&S Shorts"];
+    const decorations = ["EMB FL", "TT Num B", "TT Names", "TT Num SL", "TT Acc", "SP Logo", "EMB SL", "TT FL", "DTF FL", "SP Num B", "Sub TW Names", "Sub TW FL", "Sub TW SL", "DTF SL",
+      "DTF Num B", "DTF Num SL", "DTF Names", "Sub TW Num B", "Sub TW Num SL", "PT Num B", "SP Num SL", "SP Names", "PT FL", "PT Num SL", "PT Names", "PT SL", "TT SL", "Braid", "SP Acc"];
+    for (const pt of garments) expect(lineKind(pt), pt).toBe("garment");
+    for (const pt of decorations) expect(lineKind(pt), pt).toBe("decoration");
+    for (const pt of ["Misc", "", null]) expect(lineKind(pt), String(pt)).toBe("other");
+    expect(decorationKind("TT Acc", "STOP")).toBe("stop_sign");   // the STOP patch: 988 lines in 120 days
+    expect(decorationKind("Sub TW Names", "ZNAMEBAR")).toBe("twill");
+    expect(decorationKind("DTF Num B", "DTFN10")).toBe("dtf");
+    expect(decorationKind("SP Logo", "SCP03")).toBe("screen_print");
+  });
+
+  it("a goalie cut is 'A-4XL Goalie', as the station writes it; one size stays one size", () => {
+    expect(sizeOf({ size_group: "goalie_cut_sizes", size_group_label: "Adult Goalie Cut", size: "4XL", size_label: "4XL" })).toBe("A-4XL Goalie");
+    expect(sizeOf({ size_group: "adult_sizes", size_group_label: "Adult", size: "OS", size_label: "OS" })).toBe("A-OS");
+  });
+
+  it("a web order split into several Paragon orders: each takes only its own items' rosters, and the order's account", async () => {
+    const web = { order_id: 1, increment_id: "000505324", paragon_number: "276434,276435", paragon_numbers: ["276434", "276435"], account_no: "SPO1", account_name: "Sports Co", status: "sync_erp_issued",
+      items: [
+        { item_id: 11, sku: "H840-X", paragon_number: "276434", roster: { id: "91737", name: "A", sport: "Hockey", sort_by: 0, players: [{ id: "1", name: "ONE", number: "7", _team_name: "A", size_group: "adult_sizes", size_label: "L" }] } },
+        { item_id: 12, sku: "H840-X", paragon_number: "276435", roster: { id: "91738", name: "B", sport: "Hockey", sort_by: 0, players: [{ id: "2", name: "TWO", number: "9", _team_name: "B", size_group: "adult_sizes", size_label: "L" }, { id: "3", name: "", number: null, _team_name: "B", size_group: "youth_sizes", size_label: "M" }] } },
+      ] };
+    expect(rosterLinesOf(web, "276435").map(l => l.source_ref)).toEqual(["2", "3"]);
+    expect(rosterLinesOf(web).map(l => l.source_ref)).toEqual(["1", "2", "3"]);
+    expect(rosterLinesOf(web, "276435")[0].extra).toMatchObject({ sport: "Hockey", sort_by: 0 });
+    const out = await importWebsiteRosters(db, "276435", [web]);
+    expect(out).toMatchObject({ imports: 1, lines: 2 });
+    expect(await startOrderFromRoster(db, "276435")).toBe(2);
+    expect((await db.query("SELECT number, size FROM garment ORDER BY row_key")).rows).toEqual([{ number: "9", size: "A-L" }, { number: "", size: "Y-M" }]);
+    expect((await db.query("SELECT c.account_no FROM orders o JOIN customer c ON c.id = o.customer_id")).rows[0].account_no).toBe("SPO1");
+  });
+});
