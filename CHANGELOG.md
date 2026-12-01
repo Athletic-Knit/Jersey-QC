@@ -1089,3 +1089,16 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** packlabels.test.js rewritten for the upright page (no ^A0R, every field inside 406 × 609, the header's two lines, 14 rows a column, 13/13/13/1 for 40 garments of one size, the bands); the four `packlist-*.zpl` fixtures regenerated (every other fixture byte-identical, so the sideways labels did not move); the 300-order fuzz checks an upright page and three columns. eslint clean; 76 files, 1658 tests pass.
 - **Help:** boxlabels
 - **Not done:** not printed on the Zebra, not tried on the test server (5174); not merged into development (the co-op merges).
+
+## 2026-12-02 · Packing checks: the count at Box done, garments left on the table, sealed boxes (feature/packing-checks)
+- **Asked for:** the co-op: critique the packing walkthrough ("Packing, step by step"), say what is missing and where it could go wrong, and whether garments should be added and removed one by one.
+- **Changed:**
+  - **Box done counts the box.** Before the weight the operator types how many garments are in the box. The same as the list: on to the weight. Different: the list is shown with Count again, Change what went in, or Go on with the list (the count is kept with the box, "counted 8 when it was sealed").
+  - **The box size on the weight step** is a button: a box swapped for another size can be put right before the weight teaches the app the wrong empty box.
+  - **Garments finished on the table** (passed, never put in a box) were on no list. The Finish confirm's red block has **📦 Pack them first**; finished anyway, the MISSING list names them "passed, in no box".
+  - **A garment un-checked or flagged after its box was sealed**: the un-check question says the box is sealed, and the closed box's row turns red until **Print list again**.
+  - **Back from repair after its box was sealed**: the On the table row says so, with the sealed box's number.
+  - **Single garments:** take one out and put it back stays as it is; no free "add any garment to any box" (a box holds teams, and the lists work by team); a team's left-over garments go in an open box with its one tap.
+- **Tests:** packing-checks.test.js (new: on the table in the summary, not missing while open, on a finished order's MISSING list; `left` and `listReprinted`); app-smoke: a count that differs, the size changed on the weight step, Finish with garments on the table; the Box done tests count the box. eslint clean; 77 files, 1667 tests pass; operator sim 500 orders: wrong greens 0, lost 0.
+- **Help:** boxdone, finish
+- **Not done:** not tried on the test server (5174) yet; not merged into development; not on testing or the floor. The box names 1.1 / 1.2 the floor still shows are the old production code: whole numbers (Box 1, 2, 3) are on development since 27 Nov (49f61a1) and reach the floor with the next promotion.

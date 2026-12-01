@@ -502,18 +502,19 @@ export const HELP_TOPICS = [
     words: ["fill", "full", "short", "add", "also put in", "print list", "remove", "take out", "put back", "what is in", "contents", "box size", "change size", "bigger box"],
   }),
   T({
-    id: "boxdone", group: "howto", screens: ["packing"],
+    id: "boxdone", group: "howto", screens: ["packing"], updated: "2026-12-02",
     title: "Close a box: Box done",
     when: "A box is full, or its teams are all in it.",
     steps: [
       "Tap **Box done** on the box's row.",
       "\"What went in Box N?\": every size is ticked. Tap a size to take it out; **Pick jerseys** to tick single garments. What you leave out stays on the table. Press **Next**.",
-      "Put the box on the scale and type its weight, then **Close and print labels**. No scale? **No scale right now** (the weight square prints blank).",
+      "Count the garments in the box and type how many, then **Check the count**. A different count shows the list: **Count again**, **Change what went in**, or go on with the list.",
+      "Put the box on the scale and type its weight, then **Close and print labels**. No scale? **No scale right now** (the weight square prints blank). The box is another size? Tap **… box ▾ not this size?** first.",
       "Put one packing list inside the box. Tape it. Stick the two outside labels on the outside.",
     ],
-    watch: "Garments that stayed on the table wait for the team's next box: **Start packing** again for them.",
+    watch: "Garments that stayed on the table wait for the team's next box: **Start packing** again for them. A closed box turns red when a garment in it was un-checked or flagged after it was sealed: open the box, take it out, **Print list again**.",
     next: ["boxlabels", "packing"],
-    words: ["close", "seal", "weight", "scale", "full"],
+    words: ["close", "seal", "weight", "scale", "full", "count", "miscount", "sealed", "un-check"],
   }),
   T({
     id: "boxlabels", group: "howto", screens: ["packing", "print", "setout"], picture: "boxlabel", updated: "2026-12-01",
@@ -565,7 +566,7 @@ export const HELP_TOPICS = [
     steps: [
       "Tap **🏁 Finish order** in the header (a click only; the pedal never finishes an order).",
       "Garments read but never passed or flagged come first: **Check them**, or **Finish anyway**.",
-      "Read the confirm: the counts; a red block of garments **still on the table** (go back to Packing and Start packing for them); an amber block of garments in no box.",
+      "Read the confirm: the counts; a red block of garments **still on the table** (**📦 Pack them first** opens Packing; finished anyway, they go on the MISSING list as \"passed, in no box\"); an amber block of garments in no box.",
       "Ships with other orders? For each open box: **Leave open** or **Full — close it**.",
       "Press **✓ Finish order**. The paperwork of every open box prints, then the MISSING list. A box whose list you already printed with Print list does not print again: only its NOT IN BOX label, if what it lacks changed since.",
     ],

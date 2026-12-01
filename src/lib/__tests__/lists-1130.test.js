@@ -50,7 +50,7 @@ describe("the MISSING list", () => {
   });
   it("is built from orderSummary, whose shape the board keeps", () => {
     const s = orderSummary(pack);
-    expect(Object.keys(s)).toEqual(["passed", "failed", "extra", "missing", "counts"]);
+    expect(Object.keys(s)).toEqual(["passed", "failed", "extra", "onTable", "missing", "counts"]);
     expect(missingItems(pack)).toHaveLength(s.counts.failed + s.counts.missing);
   });
 });
