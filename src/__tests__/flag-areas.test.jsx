@@ -17,18 +17,18 @@ const match = { _id: 1, number: "12", name: "LEACH", team: "", size: "L-S" };
 
 // The overlay's state is the App's: this stand-in keeps it the way actions.reasonGroup and
 // actions.back do there (an open area shut first, then off the menu).
-function Harness({ jerseyType, chooseReason, offMenu, scan }) {
-  const [state, setState] = useState({ mode: "reasons", scan: scan || {}, match, returnTo: { mode: "confirm" } });
+function Harness({ jerseyType, chooseReason, offMenu, scan, row = match, rosterHas = null }) {
+  const [state, setState] = useState({ mode: "reasons", scan: scan || {}, match: row, returnTo: { mode: "confirm" } });
   const actions = useMemo(() => ({
     reasonGroup: id => setState(s => ({ ...s, group: id })),
     back: () => setState(s => { if (s.group) return { ...s, group: null }; offMenu(); return s; }),
     chooseReason,
   }), [chooseReason, offMenu]);
-  return createElement(ScanOverlay, { state, actions, jerseyType, binMap: { "*": 1, __by: "all" }, extraCols: [], confirmKey: "Enter", cancelKey: "KeyA", retryKey: "KeyR", byHandKey: "KeyH" });
+  return createElement(ScanOverlay, { state, actions, jerseyType, rosterHas, binMap: { "*": 1, __by: "all" }, extraCols: [], confirmKey: "Enter", cancelKey: "KeyA", retryKey: "KeyR", byHandKey: "KeyH" });
 }
-const draw = (jerseyType = "echl", scan) => {
+const draw = (jerseyType = "echl", scan, more = {}) => {
   const chooseReason = vi.fn(), offMenu = vi.fn();
-  render(createElement(Harness, { jerseyType, chooseReason, offMenu, scan }));
+  render(createElement(Harness, { jerseyType, chooseReason, offMenu, scan, ...more }));
   return { chooseReason, offMenu };
 };
 const tiles = () => [...screen.getByTestId("reason-tiles").children].map(el => el.firstChild.firstChild.textContent);
@@ -131,5 +131,35 @@ describe("the flag menu by area", () => {
     while (root && root.style.position !== "fixed") root = root.parentElement;   // the overlay's root
     expect(root.style.paddingBottom).toBe("16px");
     expect(document.querySelector("img[src='data:image/jpeg;base64,AAAA']")).toBeNull();
+  });
+});
+
+// The name and number faults follow the garment (the user, 1 Dec 2026): "it shouldn't show that flag option when
+// the order doesn't have numbers or names, just like sublimation".
+describe("Missing name, Missing number and the mismatch only for a garment that has them", () => {
+  const nameNum = ["Missing name", "Missing number", "Names and numbers mismatch"];
+  const decoration = () => { fireEvent.click(screen.getByText("Decoration")); return tiles(); };
+  it("a garment with a name and a number: all three", () => {
+    draw("echl");
+    expect(decoration()).toEqual(expect.arrayContaining(nameNum));
+  });
+  it("a blank garment (no name, no number, a socks or count-screen order): none of the three, the rest of Decoration stays", () => {
+    draw("echl", undefined, { row: { _id: 3, number: "", name: "", size: "A-L" } });
+    expect(screen.getByText("9 faults")).toBeTruthy();
+    const t = decoration();
+    for (const l of nameNum) expect(t).not.toContain(l);
+    expect(t).toEqual(expect.arrayContaining(["Missing logo", "Wrong logo", "Marker or pen on garment", "Other decoration"]));
+  });
+  it("numbers only: Missing number, no Missing name, no mismatch", () => {
+    draw("echl", undefined, { row: { _id: 4, number: "7", name: "", size: "A-M" } });
+    const t = decoration();
+    expect(t).toContain("Missing number");
+    expect(t).not.toContain("Missing name");
+    expect(t).not.toContain("Names and numbers mismatch");
+  });
+  it("no row (a flag of a read): what the order's roster has decides", () => {
+    draw("echl", undefined, { row: null, rosterHas: { name: false, number: false } });
+    const t = decoration();
+    for (const l of nameNum) expect(t).not.toContain(l);
   });
 });

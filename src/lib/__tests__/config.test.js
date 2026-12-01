@@ -4,7 +4,7 @@
 // goes and what it weighs on the supervisor board.
 import { describe, it, expect } from "vitest";
 import { pinFor } from "../pins.js";
-import { JERSEY_TYPES, reasonsFor, reasonGroupsFor, REASON_GROUPS, jerseyTypeLabel, REASONS, REASON_CHECK, MARK_STAYS, THREAD_STAYS, reasonCategory, routeOfReason, severityOf, STATIONS, stationOf, ROLES } from "../../config.js";
+import { JERSEY_TYPES, reasonsFor, reasonGroupsFor, hasWhatItNeeds, REASON_GROUPS, jerseyTypeLabel, REASONS, REASON_CHECK, MARK_STAYS, THREAD_STAYS, MARKER_STAYS, reasonCategory, routeOfReason, severityOf, STATIONS, stationOf, ROLES } from "../../config.js";
 
 describe("stations", () => {
   it("three stations, each with its own PIN, none equal to the supervisor's", () => {
@@ -89,7 +89,9 @@ describe("jersey types and their reason menus", () => {
     expect([by("label").route, by("label").cat]).toEqual(["Supervisor → stitcher", "Label"]);
     expect([by("missing_label").route, by("missing_label").cat, by("missing_label").group, !!by("missing_label").where]).toEqual(["Supervisor → stitcher", "Label", "sewing", false]);   // the user, 1 Dec 2026
     for (const id of AREAS.decoration.filter(x => x !== "marker")) expect([id, by(id).route, by(id).cat]).toEqual([id, "Supervisor → pink slip → decoration", "Decoration"]);
-    expect([by("marker").route, by("marker").cat]).toEqual(["Supervisor → back to cleaning", "Cleaning"]);
+    expect([by("marker").route, by("marker").cat]).toEqual(["Clean in place", "Cleaning"]);   // cleaned at the station first (the user, 1 Dec 2026)
+    expect([MARKER_STAYS.route, MARKER_STAYS.cat, MARKER_STAYS.where]).toEqual(["Supervisor → back to cleaning", "Cleaning", true]);
+    expect(severityOf(MARKER_STAYS.label).tag).toBe("CLEANING");
     for (const id of ["print", "colour_mismatch", "bad_artwork"]) expect([id, by(id).route, by(id).cat]).toEqual([id, "Supervisor → full remake", "Artwork"]);
     expect([by("fabric").route, by("fabric").cat]).toEqual(["Supervisor → full remake", "Fabric"]);
     expect([by("wrong_order_form").route, by("wrong_order_form").cat]).toEqual(["Supervisor → check the order", "Order"]);
@@ -99,14 +101,37 @@ describe("jersey types and their reason menus", () => {
     expect(severityOf("Wrong order form").tag).toBe("CHECK ORDER");
     expect(severityOf("Missing tape").tag).toBe("STITCHER");
   });
-  it("every menu keeps the two in-place options; each Other flags at once: nothing to type", () => {
+  it("every menu keeps the three in-place options; each Other flags at once: nothing to type", () => {
     for (const t of ["echl", "sublimated", ""]) {
       const rs = reasonsFor(t);
       expect(rs.at(-1).id).toBe("other");
       expect(rs.some(r => r.custom)).toBe(false);
-      expect(rs.filter(r => r.inPlace).map(r => r.id)).toEqual(["loose_thread", "mark"]);
+      expect(rs.filter(r => r.inPlace).map(r => r.id)).toEqual(["loose_thread", "marker", "mark"]);
       for (const g of reasonGroupsFor(t)) if (g.id !== "sublimation") expect(g.reasons.at(-1).id).toMatch(/^other/);   // every area but Sublimation ends with its Other
     }
+  });
+  it("Marker or pen on garment is cleaned at the station first; MARKER_STAYS is the flag when it will not come out (the user, 1 Dec 2026)", () => {
+    const m = REASONS.find(r => r.id === "marker");
+    expect(m).toMatchObject({ group: "decoration", label: "Marker or pen on garment", cat: "Cleaning" });
+    expect(m.where).toBeFalsy();                                   // asked on its "stays" flag, after the clean failed
+    expect(m.inPlace).toMatchObject({ title: "CLEAN IT NOW", text: "Take the marker or pen off.", done: "✓ It is clean now", fail: "🚩 It will not come out", note: "Marker or pen, cleaned at the station", stays: MARKER_STAYS });
+    expect(MARKER_STAYS).toMatchObject({ id: "marker_stays", label: "Marker or pen that will not come out", where: true });
+    expect(reasonCategory(MARKER_STAYS.label)).toBe("Cleaning");
+    expect(routeOfReason(MARKER_STAYS.label)).toBe("Supervisor → back to cleaning");
+    expect(REASON_CHECK.marker_stays).toBe("fabric");
+  });
+  it("Missing name, Missing number and Names and numbers mismatch only for a garment that has a name / a number / both (the user, 1 Dec 2026)", () => {
+    const deco = has => reasonGroupsFor("echl", has).find(g => g.id === "decoration").reasons.map(r => r.id);
+    const nameNum = ["missing_name", "missing_number", "mismatch"];
+    expect(deco(null)).toEqual(expect.arrayContaining(nameNum));                                  // not said: nothing left out
+    expect(deco({ name: true, number: true })).toEqual(expect.arrayContaining(nameNum));
+    expect(deco({ name: false, number: false }).filter(id => nameNum.includes(id))).toEqual([]);   // a blank garment, socks
+    expect(deco({ name: false, number: true }).filter(id => nameNum.includes(id))).toEqual(["missing_number"]);
+    expect(deco({ name: true, number: false }).filter(id => nameNum.includes(id))).toEqual(["missing_name"]);
+    expect(deco({ name: false, number: false })).toEqual(expect.arrayContaining(["missing_logo", "wrong_logo", "marker", "other_decoration"]));   // the rest stay
+    expect(reasonGroupsFor("sublimated", { name: false, number: false }).map(g => g.id)).toEqual(["sewing", "decoration", "sublimation", "general"]);
+    expect(hasWhatItNeeds({ needs: "both" }, { name: true, number: false })).toBe(false);
+    expect(hasWhatItNeeds({}, { name: false, number: false })).toBe(true);
   });
   it("Loose thread is cut at the station; THREAD_STAYS is the flag when it needs the stitcher", () => {
     const lt = REASONS.find(r => r.id === "loose_thread");
@@ -242,7 +267,7 @@ describe("where is the damage: which reasons ask", () => {
   it("the physical defects ask (and Dirt that will not come out); No size tag, Wrong label, the in-place two, Wrong order form and the Others do not", async () => {
     const { REASONS, MARK_STAYS, NO_SIZE_TAG, GARMENT_MENU, DEFAULT_ORDER_GARMENT } = await import("../../config.js");
     const { GARMENT_IDS, GARMENTS } = await import("../garments.js");
-    expect(REASONS.filter(r => !r.where).map(r => r.id)).toEqual(["loose_thread", "label", "missing_label", "other_sewing", "other_decoration", "mark", "wrong_order_form", "other"]);
+    expect(REASONS.filter(r => !r.where).map(r => r.id)).toEqual(["loose_thread", "label", "missing_label", "other_sewing", "marker", "other_decoration", "mark", "wrong_order_form", "other"]);
     expect(REASONS.filter(r => r.inScan).map(r => r.id)).toEqual(["missing_name", "missing_number", "mismatch", "wrong_order_form"]);   // already in the scan photo: FLAGGED opens on Continue
     expect(MARK_STAYS.where).toBe(true);
     expect(NO_SIZE_TAG.where).toBeFalsy();

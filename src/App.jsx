@@ -2385,10 +2385,15 @@ function GarmentMap({ kind, spots = [], onTap, onRemove, fit = null, stackFit = 
 // counts.
 const STOP_CHECK = { id: "stopsign", label: "STOP sign", quick: true, reasons: [] };
 
-export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyType = "", stopSign = false, inspect = null, sorter = false, confirmKey, cancelKey, upKey = "ArrowUp", retryKey, byHandKey, stream, rotation, embedded, canPhoto = false, ticket = null, reprintTicket, listSort = "size", lastSize = "", paused = false, onHelp = null }) {
+export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyType = "", rosterHas = null, stopSign = false, inspect = null, sorter = false, confirmKey, cancelKey, upKey = "ArrowUp", retryKey, byHandKey, stream, rotation, embedded, canPhoto = false, ticket = null, reprintTicket, listSort = "size", lastSize = "", paused = false, onHelp = null }) {
   // The flag menu by area (the owner, 1 Dec 2026): Sewing, Decoration, Sublimation (sublimated
-  // orders only), General; the order's type decides which faults each holds.
-  const reasonGroups = useMemo(() => reasonGroupsFor(jerseyType), [jerseyType]);
+  // orders only), General; the order's type decides which faults each holds. Missing name,
+  // Missing number and Names and numbers mismatch only for a garment whose row has a name / a
+  // number / both (the user, 1 Dec 2026); with no row, what the order's roster has (`rosterHas`).
+  const flagRow = state.match || null;
+  const rowName = flagRow ? !!String(flagRow.name ?? "").trim() : null;
+  const rowNumber = flagRow ? !!String(flagRow.number ?? "").trim() : null;
+  const reasonGroups = useMemo(() => reasonGroupsFor(jerseyType, rowName === null ? rosterHas : { name: rowName, number: rowNumber }), [jerseyType, rosterHas, rowName, rowNumber]);
   // Runs an option: a click, the Select key or the pedal.
   const fire = useCallback(o => o?.run(), []);
   const mode    = state.mode;
@@ -2620,11 +2625,15 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
       const skip = { id: "skip", label: "Skip — no mark", run: actions.locateSkip };
       const done = { id: "locdone", label: n ? `✓ Done · ${n} marked` : "✓ Done · tap the damage", primary: n > 0, disabled: n === 0, run: actions.locateDone };
       const undo = { id: "undo", label: "↶ Undo last mark", disabled: n === 0, run: actions.locateUndo };
-      return [done, skip, undo];
+      // Back to the screen the reason was picked on (the user, 1 Dec 2026: a wrong reason tapped had
+      // no way back). Nothing is recorded until Done or Skip, so Back leaves no flag behind. Last, so
+      // Done, Skip and Undo stay where they were.
+      const back = { id: "back", label: "← Back", run: actions.locateBack };
+      return state.backTo ? [done, skip, undo, back] : [done, skip, undo];
     }
     if (mode === "reasonText") return [];   // typing, not navigating
     return [];
-  }, [state.spots, allTicked, toTick.length, tickNext, mode, isList, candidates, actions, state.typed, state.sizes, state.goalie, state.sizeBack, reasonGroups, openGroup, damagePhotos.length, canPhoto, state.photoFirst, takePhoto, frameAgain, canFrame, framing, shooting, sorter, state.match, state.fromList, fixIn]);
+  }, [state.spots, allTicked, toTick.length, tickNext, mode, isList, candidates, actions, state.typed, state.sizes, state.goalie, state.sizeBack, reasonGroups, openGroup, damagePhotos.length, canPhoto, state.photoFirst, takePhoto, frameAgain, canFrame, framing, shooting, sorter, state.match, state.fromList, fixIn, state.backTo]);
 
   const selectedIdx = picked ?? Math.max(0, options.findIndex(o => !o.disabled && !o.mouseOnly));
   const lastKeyRef = useRef(0);
@@ -2651,7 +2660,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
       if (mode === "done") return;
       if (mode === "manual" || mode === "reasonText") { if (e.code === "Escape") { e.preventDefault(); actions.back(); } return; }   // typing, not navigating
       if ((mode === "offSize" || mode === "listFlag") && e.code === "Escape") { e.preventDefault(); actions.back(); return; }
-      if (mode === "locate" && e.code === "Escape") { e.preventDefault(); actions.locateSkip(); return; }   // Esc = Skip: the flag stands, with no mark
+      if (mode === "locate" && e.code === "Escape") { e.preventDefault(); if (state.backTo) actions.locateBack(); else actions.locateSkip(); return; }   // Esc = Back, as on every other screen (1 Dec 2026; it was Skip while the flag was already recorded)
       if (mode === "reasons" && state.group && e.code === "Escape" && e.code !== cancelKey && e.code !== upKey) { e.preventDefault(); actions.back(); return; }   // an open area of the flag menu: Esc goes back to the areas
       if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
       if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target?.tagName)) return;   // the Enter that submitted the form is still bubbling: it must not also pick the first row of the list it opened
@@ -2668,7 +2677,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [options, selectedIdx, mode, confirmKey, cancelKey, upKey, retryKey, byHandKey, actions, showNudge, fire, paused, stopAsk, state.group]);
+  }, [options, selectedIdx, mode, confirmKey, cancelKey, upKey, retryKey, byHandKey, actions, showNudge, fire, paused, stopAsk, state.group, state.backTo]);
 
   // Where is the damage: the first spot puts the highlight on Done (the first
   // option), and taking the last one off puts it back on Skip (the second).
@@ -2953,7 +2962,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
             </div>
           )}
           <div style={{ fontSize: 26, color: "var(--k-sky-ink-3)", marginTop: 14, textAlign: "center", padding: "0 40px", maxWidth: 820, lineHeight: 1.4 }}>
-            {fixIn?.text} It <strong>stays passed</strong>; the record keeps the flag.{/* fixed at the station is still a flag, resolved at once (the owner, 25 Nov 2026) */}
+            {fixIn?.text} {state.reopened && state.late !== false ? <>It <strong>stays passed</strong></> : <>Clean, it goes back to the <strong>green screen</strong></>}; the record keeps the flag.{/* fixed at the station is still a flag, resolved at once (the owner, 25 Nov 2026); "stays passed" only for a garment that had passed (1 Dec 2026: it said so on a green too) */}
           </div>
           <div style={{ marginTop: 28, display: "flex", gap: 14, flexWrap: "wrap", justifyContent: "center" }}>
             {options.map((o, i) => optionButton(o, i))}
@@ -3798,9 +3807,10 @@ const readTime = t => (t ? new Date(t).toLocaleTimeString([], { hour: "2-digit",
 const rowName = r => `#${r.number || "?"}${r.name ? " " + r.name : ""}${r.size ? " " + shortSize(r.size) : ""}`;
 const timeOf = t => (t ? new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "");
 const isDoneRow = r => !!r && (r.scanned === "pass" || r.scanned === "manual");
-// Overlay modes that are already on the record (the pass flash, the FLAGGED screen, "where is the damage"):
-// every other mode is a result still waiting for its answer, and Finish order waits for it.
-const RECORDED_MODES = ["done", "supervisor", "locate"];
+// Overlay screens that are already on the record (the pass flash, the FLAGGED screen, "where is the damage"
+// of a flag recorded before 1 Dec 2026): every other screen is a result still waiting for its answer, and
+// Finish order waits for it. "Where is the damage" now records its flag only at Done or Skip (`pending`).
+const isRecordedScreen = o => !!o && (o.mode === "done" || o.mode === "supervisor" || (o.mode === "locate" && !o.pending));
 // Missing was picked for a garment that was read and never confirmed (the owner, 1 Dec 2026): ask first, by tap only.
 // `reads`: its not-confirmed reads, newest first (readsForRow). Esc and Back mark nothing; the pedal does nothing.
 // `rowBox` / `rowGroup`: the row's own box and team or size, for a read that carries no box (a list read
@@ -5854,7 +5864,10 @@ export default function App() {
   // the result comes back under Not confirmed.
   const resultUp = !!overlay && overlay.mode !== "done";   // a result screen is up (the green flash after a pass is not one: it is recorded)
   // A screen still waiting for its answer: not the pass flash, the FLAGGED screen or "where is the damage" (those are recorded).
-  const unanswered = !!overlay && !RECORDED_MODES.includes(overlay.mode);
+  const unanswered = !!overlay && !isRecordedScreen(overlay);
+  // Whether the order's roster has names and numbers at all: the flag menu's name and number faults
+  // for a flag with no row (ScanOverlay `rosterHas`; a row decides by itself).
+  const rosterHas = useMemo(() => ({ name: roster.some(r => String(r.name ?? "").trim()), number: roster.some(r => String(r.number ?? "").trim()) }), [roster]);
   const mustWarn = sessionStarted && (log.length > 0 || resultUp || notConfirmed.length > 0);
   useEffect(() => {
     if (!mustWarn) return;
@@ -6198,6 +6211,11 @@ export default function App() {
   // cleared by "New order" there, not before, so the lists can be printed
   // again and a reload still has the order.
   const [finished,   setFinished]   = useState(null);    // { status: "printing" | "done" | "error" | "none", text }
+  // "Where is the damage" with its flag not yet recorded (`pending`, since 1 Dec 2026): the last such
+  // screen, and whether it was left by its own Back, Done or Skip (`locateLeft`). Left any other way
+  // (the roster's Mark menu, a new scan over it), its flag is recorded unmarked, as Skip would.
+  const pendingLocate = useRef(null);
+  const locateLeft = useRef(false);
   // The end of "where is the damage" (Done or Skip): see actions.locateDone.
   const finishLocate = useCallback((o, spots) => {
     const marked = cleanSpots(spots);
@@ -6213,7 +6231,7 @@ export default function App() {
   // one is up, as Upload & scan and Flag it do (review, 30 Nov 2026: a list left up was not counted by the check step,
   // and the order finished with the garment boxed and no pass). The header's button is greyed and says so.
   const askFinish    = useCallback(() => {
-    if (overlay && !RECORDED_MODES.includes(overlay.mode)) { setError("A scan result is on the screen: answer it first (pass, pick, flag or retry), then Finish order."); return; }
+    if (overlay && !isRecordedScreen(overlay)) { setError("A scan result is on the screen: answer it first (pass, pick, flag or retry), then Finish order."); return; }
     if (overlay?.mode === "locate") finishLocate(overlay, []);
     setShowRosterComplete(false);
     if (notConfirmed.length > 0) { setShowNotConfirmed(false); setShowFinishCheck(true); return; }
@@ -6857,6 +6875,30 @@ export default function App() {
       if (o?.match?._id !== undefined) settleRow(o.match._id, "flagged");
       if (o?.journalId !== undefined && o?.journalId !== null) setJournal(j => settleEntry(j, o.journalId, SETTLED.flagged, operatorName));
     };
+    // The inspection on a flag: the check that goes with the reason is asked on the next garments.
+    const defectOf = r => { inspectRef.current.defect(checkOfReason(r.id, inspectRef.current.current().checks || CHECKS, CHECKS)); syncInspect(); };
+    // A reason recorded: the flag in the log, its row out of its box, the journal settled, the
+    // FLAGGED screen. `o` is the screen the reason was picked on (scan, match, reopened, late,
+    // journalId); `mark` ({ garment, spots }) is what "where is the damage" gave, or null when it
+    // was not asked. A missing STOP patch is the decoration's miss, not a workmanship fault: the
+    // inspection goes on as it was.
+    // `quiet`: "where is the damage" was left another way: the flag goes in the log as one still being
+    // marked (`locating`), so the effect that lets go of such flags prints its ticket once, and the
+    // screen that replaced the step stays.
+    const recordReason = (o, r, mark, quiet = false) => {
+      if (mark && !r.custom && !r.stopSpot) defectOf(r);   // asked where: its defect waited for Done or Skip (chooseReason)
+      const kind = garmentOf(o.match, orderGarment);
+      // Missing STOP sign (the co-op, 30 Nov 2026): never asked where; its one spot is the
+      // patch's place, the back just below the collar, on the ticket and the board.
+      const fixed = r.stopSpot ? { garment: kind, spots: [stopSpot(kind)] } : mark ? { garment: mark.garment || kind, spots: mark.spots || [] } : null;
+      const entry = { id: o.reopened ? Date.now() : (o.scan?.id || Date.now()), detected: o.scan?.detected, thumb: o.scan?.smallThumb, photo: o.scan?.photo || null, match: o.match || null, status: S_FLAGGED, reason: o.reopened && o.late !== false ? `${r.label} — found after it passed` : r.label, reasonId: r.id, ...(fixed || {}), ...(quiet ? { locating: true } : {}), ...stamp() };
+      if (o.match) { setRoster(prev => prev.map(x => x._id === o.match._id ? { ...x, scanned: "flag" } : x)); setClosedBins(prev => dropFromClosed(prev, o.match._id)); }   // flagged: it is out of the bin it was in, closed or not
+      setLog(prev => [entry, ...prev]); setLastResult(entry); if (o.reopened) setLastConfirmed(c => (c?.match?._id === o.match?._id ? null : c));
+      journalFlagged(o);
+      if (quiet) return;
+      setOverlay({ mode: "supervisor", scan: o.scan, match: o.match || null, reason: r.label, route: r.route, entryId: entry.id, photoFirst: !r.inScan, damagePhotos: [], ...(fixed || {}) });
+      playTone("flag");
+    };
     return {
     confirm() {
       if (!overlay?.match) return;
@@ -6938,28 +6980,28 @@ export default function App() {
     },
     chooseReason(r) {
       const o = overlay; if (!o) return;
-      if (!r.custom && !r.stopSpot) { inspectRef.current.defect(checkOfReason(r.id, inspectRef.current.current().checks || CHECKS, CHECKS)); syncInspect(); }   // a missing STOP patch is the decoration's miss, not a workmanship fault: the inspection goes on as it was
+      // A physical defect asks where on the garment it is (`where` in config.js; the plan,
+      // 23 Nov 2026) before the FLAGGED screen. Nothing is recorded yet (the user, 1 Dec 2026:
+      // a wrong reason tapped had no way back): the flag, its inspection defect, the row, the
+      // journal and the ticket all wait for Done or Skip (recordReason), so "← Back" (`backTo`,
+      // the screen the reason was picked on) leaves no flag behind on the station or the hub.
+      const where = !!r.where && !sortingRef.current;
+      if (!r.custom && !r.stopSpot && !where) defectOf(r);
       // Dirt or a mark is cleaned at the station (a flag resolved at once, 5j): say so, and ask.
       // (Before 17 Nov 2026 the menu just closed, and nobody could tell what had happened.)
       // `journalId`: a flag started from a Not confirmed card rides on, so "It will not come out" settles that card too.
       if (r.inPlace) { setOverlay({ mode: "clean", fixing: r, scan: o.scan, match: o.match || null, returnTo: o.returnTo || null, reopened: !!o.reopened, late: o.late, journalId: o.journalId ?? null }); return; }
       if (r.custom)  { setOverlay({ mode: "reasonText", scan: o.scan, match: o.match || null, returnTo: o, reopened: !!o.reopened, late: o.late, journalId: o.journalId ?? null }); return; }   // the list did not cover it: type it
-      // A physical defect asks where on the garment it is (`where` in config.js; the plan,
-      // 23 Nov 2026) before the FLAGGED screen. The flag is in the log at once, as before;
-      // `locating` holds its ticket back until the spots are on it (Done) or Skip.
-      const where = !!r.where && !sortingRef.current;
-      const kind = garmentOf(o.match, orderGarment);
-      // Missing STOP sign (the co-op, 30 Nov 2026): never asked where; its one spot is the
-      // patch's place, the back just below the collar, on the ticket and the board.
-      const fixed = r.stopSpot ? { garment: kind, spots: [stopSpot(kind)] } : null;
-      const entry = { id: o.reopened ? Date.now() : (o.scan?.id || Date.now()), detected: o.scan?.detected, thumb: o.scan?.smallThumb, photo: o.scan?.photo || null, match: o.match || null, status: S_FLAGGED, reason: o.reopened && o.late !== false ? `${r.label} — found after it passed` : r.label, reasonId: r.id, ...(where ? { locating: true, garment: kind } : {}), ...(fixed || {}), ...stamp() };
-      if (o.match) { setRoster(prev => prev.map(x => x._id === o.match._id ? { ...x, scanned: "flag" } : x)); setClosedBins(prev => dropFromClosed(prev, o.match._id)); }   // flagged: it is out of the bin it was in, closed or not
-      setLog(prev => [entry, ...prev]); setLastResult(entry); if (o.reopened) setLastConfirmed(c => (c?.match?._id === o.match?._id ? null : c));
-      journalFlagged(o);
-      const flagged = { mode: "supervisor", scan: o.scan, match: o.match || null, reason: r.label, route: r.route, entryId: entry.id, photoFirst: !r.inScan, damagePhotos: [], ...(fixed || {}) };
-      setOverlay(where ? { ...flagged, mode: "locate", garment: kind, spots: [] } : flagged);
-      playTone("flag");
+      if (where) {
+        setOverlay({ mode: "locate", scan: o.scan, match: o.match || null, reason: r.label, route: r.route, garment: garmentOf(o.match, orderGarment), spots: [], pending: r, backTo: o });
+        return;
+      }
+      recordReason(o, r, null);
     },
+    // Where is the damage: Back to the screen the reason was picked on, nothing recorded.
+    locateBack() { const o = overlay; if (o?.mode === "locate" && o.backTo) { locateLeft.current = true; setOverlay(o.backTo); } },
+    // "Where is the damage" replaced by another screen before Back, Done or Skip (the effect below).
+    recordPendingQuietly(o) { if (o?.pending) recordReason(o.backTo || o, o.pending, { garment: o.garment, spots: [] }, true); },
     // Where is the damage: a tap on the garment adds a spot (at most MAX_SPOTS), a tap on a
     // spot takes it off, Undo takes the last one off.
     locateTap(spot) { setOverlay(o => (o?.mode === "locate" && spot && (o.spots || []).length < MAX_SPOTS ? { ...o, spots: [...(o.spots || []), spot] } : o)); },
@@ -6968,8 +7010,10 @@ export default function App() {
     // Done (with a spot or more) or Skip (none): the spots go on the flag, `locating` is
     // cleared, which prints its ticket (the effect on the newest entry), and the FLAGGED
     // screen follows exactly as it always did (the damage photo, Continue, the pedal).
-    locateDone() { const o = overlay; if (o?.mode === "locate" && (o.spots || []).length) finishLocate(o, o.spots); },
-    locateSkip() { const o = overlay; if (o?.mode === "locate") finishLocate(o, []); },
+    // A flag picked since 1 Dec 2026 (`pending`) is recorded here, with its spots; one recorded at
+    // once before then (`locating` on its entry) has its spots put on it (finishLocate).
+    locateDone() { const o = overlay; if (o?.mode !== "locate" || !(o.spots || []).length) return; if (o.pending) locateLeft.current = true; if (o.pending) recordReason(o.backTo || o, o.pending, { garment: o.garment, spots: cleanSpots(o.spots) }); else finishLocate(o, o.spots); },
+    locateSkip() { const o = overlay; if (o?.mode !== "locate") return; if (o.pending) locateLeft.current = true; if (o.pending) recordReason(o.backTo || o, o.pending, { garment: o.garment, spots: [] }); else finishLocate(o, []); },
     // The "Clean it now" screen. Cleaned: the jersey carries on as it was — back
     // to the screen it came from, with a note for the record; one that had
     // already passed stays passed. Not cleaned: flagged like any other defect.
@@ -7159,6 +7203,19 @@ export default function App() {
     },
     };
   }, [overlay, stamp, armAutoScan, pedalNext, roster, scanRoster, teamNames, noteMistake, lastConfirmed, syncInspect, captureFrame, settings.flagTickets, log, orderGarment, finishLocate, endJ, settleRow, operatorName]);
+
+  // "Where is the damage" of a flag not yet recorded, replaced by another screen before its own Back,
+  // Done or Skip (the roster's Mark menu, a scan over it): the flag is recorded unmarked, as Skip would,
+  // and its ticket prints once (review of 24 Nov 2026: "exactly one ticket per flag"). A new spot or
+  // an Undo is the same step (same reason, same screen behind it), not a new one.
+  useEffect(() => {
+    const prev = pendingLocate.current;
+    const now = overlay?.mode === "locate" && overlay.pending ? overlay : null;
+    pendingLocate.current = now;
+    if (!prev || (now && now.pending === prev.pending && now.backTo === prev.backTo)) return;
+    if (locateLeft.current) { locateLeft.current = false; return; }
+    actions.recordPendingQuietly(prev);
+  }, [overlay, actions]);
 
   // ── Flag resolution (from the result card) ────────────────────────────────
   const resolveFlag = useCallback((logId, decision, note) => {
@@ -7935,7 +7992,7 @@ export default function App() {
         {/* RIGHT: Info panel — the result screen takes this half so the camera stays in view */}
         <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0, position: "relative" }}>
           {overlay && (   /* the result screen takes this half, so the camera stays in view: one layout on every PC */
-            <ScanOverlay key={overlayKey} inspect={sorting ? null : inspect} sorter={sorting} embedded state={overlay} actions={actions} binMap={binMap} extraCols={extraCols} notes={notes} jerseyType={jerseyType} stopSign={stopSign} confirmKey={confirmKey} cancelKey={cancelKey} upKey={upKey} retryKey={retryKey} byHandKey={byHandKey} ticket={overlay?.mode === "supervisor" ? ticketFor(overlay.entryId) : null} reprintTicket={reprintTicket} listSort={settings.listSort} lastSize={lastConfirmed?.match?.size || ""} paused={overlayPaused} onHelp={setShowHelp}
+            <ScanOverlay key={overlayKey} inspect={sorting ? null : inspect} sorter={sorting} embedded state={overlay} actions={actions} binMap={binMap} extraCols={extraCols} notes={notes} jerseyType={jerseyType} rosterHas={rosterHas} stopSign={stopSign} confirmKey={confirmKey} cancelKey={cancelKey} upKey={upKey} retryKey={retryKey} byHandKey={byHandKey} ticket={overlay?.mode === "supervisor" ? ticketFor(overlay.entryId) : null} reprintTicket={reprintTicket} listSort={settings.listSort} lastSize={lastConfirmed?.match?.size || ""} paused={overlayPaused} onHelp={setShowHelp}
               stream={cameraOn ? streamRef.current : null} rotation={settings.rotation} canPhoto={cameraOn && inputMode === "camera" && !sorting} />
           )}
 

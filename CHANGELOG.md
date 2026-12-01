@@ -1075,3 +1075,15 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Docs:** operator guide (the Sewing row, the checks, which faults ask where), CLAUDE.md (the faults, the checks, the where step).
 - **Help:** flag, board-tags
 - **Not done:** not on testing or the floor; not tried in the browser.
+
+## 2026-12-01 · Back on Where is the damage; Marker or pen cleaned first; name and number faults only when there is a name or number (feature/flag-areas)
+- **Asked for (the user):** "on the jersey outline there is no option to go back when you mis-select a wrong option"; "marker or pen straight up flags, there should be a cleaning option, does it come out or not; it records both but prints a ticket only when the mark does not go"; "it shouldn't show the name/number flag when the order doesn't have numbers or names, just like sublimation".
+- **Changed:**
+  - Where is the damage has **← Back** (after Done, Skip and Undo, so they do not move); Esc does the same (it was Skip). It returns to the list the fault was picked from. Nothing is recorded until Done or Skip now (before, the flag went in the log, to the hub and onto the row the moment the fault was tapped), so Back leaves no flag behind anywhere. While the step is up it counts as a result waiting for its answer: the roster's Mark → pass it waits, and Finish order says to answer it first.
+  - **Marker or pen on garment** opens CLEAN IT NOW ("Take the marker or pen off."), as Spill or dirty does: It is clean now writes a flag resolved at once ("Fixed at the station", no ticket, the garment carries on); It will not come out flags "Marker or pen that will not come out" (back to cleaning, asks where, prints its ticket).
+  - CLEAN IT NOW and CUT IT NOW said "It stays passed" also on a garment flagged from the green, which had not passed: there it now says "Clean, it goes back to the green screen"; "stays passed" only for one that had passed (seen in the browser check).
+  - **Missing name**, **Missing number** and **Names and numbers mismatch** show only for a garment whose roster row has a name / a number / both (`needs` in config.js); with no row, what the order's roster has. A blank garment or a socks order sees none of them.
+- **Tests:** app-smoke (Back and Esc on the step record nothing, then the right fault prints one ticket; Mark → pass it waits while the step is up; Marker or pen cleaned and not cleaned), scan-journal (flags from a card are recorded at Skip), flag-areas (the name and number faults by row and by roster), config (`MARKER_STAYS`, `needs`, `hasWhatItNeeds`), admin (`REASON_CHECK`).
+- **Docs:** operator guide (Where is the damage, CLEAN IT NOW), CLAUDE.md (where is the damage, the faults).
+- **Help:** locate, clean, flag, board-tags
+- **Not done:** not on development, testing or the floor.

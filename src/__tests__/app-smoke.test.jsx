@@ -424,13 +424,54 @@ describe("where is the damage", () => {
     expect(flagPrints()[0].body.labels[0].garment).toBe("hockey");
   });
 
-  it("Esc is Skip", async () => {
+  it("← Back and Esc go back to the faults, with nothing recorded (the user, 1 Dec 2026: a wrong fault tapped had no way back)", async () => {
     await resumeOrder();
     await flagWith("Wrong logo");
     await screen.findByText("Where is the damage?");
+    tapGarment("front", 0.5, 0.5);
+    await screen.findByRole("button", { name: /Done · 1 marked/ });
+    fireEvent.click(screen.getByRole("button", { name: /^← Back$/ }));
+    await screen.findByText("Decoration — what's wrong?");                       // the area it was picked in
+    await wait(50);
+    expect(flagPrints()).toHaveLength(0);
+    expect(loadSession().log.filter(l => l.status === "flagged")).toHaveLength(0);
+    expect(loadSession().roster.find(r => r._id === 0).scanned).not.toBe("flag");
+    expect(hubCalls.some(c => c.body?.events?.some(e => e.status === "flagged"))).toBe(false);
+    // Another fault, then Esc on its step: back again, still nothing.
+    fireEvent.click(within(screen.getByTestId("reason-tiles")).getByText("Missing logo"));
+    await screen.findByText("Where is the damage?");
     await act(() => { fireEvent.keyDown(window, { key: "Escape", code: "Escape" }); });
+    await screen.findByText("Decoration — what's wrong?");
+    await wait(50);
+    expect(flagPrints()).toHaveLength(0);
+    // The right one this time: one flag, one ticket.
+    fireEvent.click(within(screen.getByTestId("reason-tiles")).getByText("Wrong logo"));
+    fireEvent.click(await screen.findByRole("button", { name: /Skip — no mark/ }));
     await screen.findByText("FLAGGED");
     await waitFor(() => expect(flagPrints()).toHaveLength(1));
+    expect(flagPrints()[0].body.labels[0].reason).toBe("Wrong logo");
+    expect(loadSession().log.filter(l => l.status === "flagged")).toHaveLength(1);
+  });
+
+  it("Marker or pen on garment: CLEAN IT NOW first; cleaned is a resolved flag with no ticket, not cleaned asks where and prints one (the user, 1 Dec 2026)", async () => {
+    await resumeOrder();
+    await flagWith("Marker or pen on garment");
+    await screen.findByText("CLEAN IT NOW");
+    expect(screen.getByText(/Take the marker or pen off/)).toBeTruthy();
+    fireEvent.click(screen.getByText(/It is clean now/));
+    await screen.findByText(/Confirm · \d+ to check/);                          // back on the green
+    await wait(50);
+    expect(flagPrints()).toHaveLength(0);
+    expect(loadSession().log[0]).toMatchObject({ status: "flagged", reason: "Marker or pen on garment", resolution: "Fixed at the station" });
+    // The same garment, and this time the mark stays.
+    fireEvent.click(screen.getByRole("button", { name: /^🚩 Flag$/ }));
+    await pickReason("Marker or pen on garment");
+    fireEvent.click(await screen.findByText(/It will not come out/));
+    await screen.findByText("Where is the damage?");
+    fireEvent.click(screen.getByRole("button", { name: /Skip — no mark/ }));
+    await screen.findByText("FLAGGED");
+    await waitFor(() => expect(flagPrints()).toHaveLength(1));
+    expect(flagPrints()[0].body.labels[0].reason).toBe("Marker or pen that will not come out");
   });
 
   it("the pedal on the step never scans: it skips", async () => {
@@ -495,9 +536,9 @@ describe("where is the damage", () => {
     await waitFor(() => expect(flagPrints()).toHaveLength(1));
   });
 
-  it("a flag whose step is left another way still prints its ticket, once", async () => {
-    // #7 is missing; while #12's step is up, #7 is passed from the roster's Mark menu (Found — pass it):
-    // the step is gone and a new entry is on top of the flag.
+  it("while the step is up its flag is not recorded yet: the roster's Found — pass it waits, and Skip then prints one ticket", async () => {
+    // #7 is missing; while #12's step is up, "pass it" on #7 from the roster's Mark menu does nothing
+    // (a result waiting for its answer is never replaced, the scan journal); the step stays.
     await resumeOrder({ roster: [roster[0], { ...roster[1], scanned: "missing" }] });
     await flagWith("Holes in garment");
     await screen.findByText("Where is the damage?");
@@ -506,7 +547,10 @@ describe("where is the damage", () => {
       const select = screen.getByText("Jones").closest("tr").querySelector("select");
       fireEvent.change(select, { target: { value: "back" } });
     } finally { window.confirm = confirm; }
-    await waitFor(() => expect(screen.queryByText("Where is the damage?")).toBeNull());
+    await wait(50);
+    expect(screen.getByText("Where is the damage?")).toBeTruthy();
+    expect(flagPrints()).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: /Skip — no mark/ }));
     await waitFor(() => expect(flagPrints()).toHaveLength(1));
     expect(flagPrints()[0].body.labels[0]).toMatchObject({ reason: "Holes in garment", spots: [], garment: "hockey" });
     await wait(50);

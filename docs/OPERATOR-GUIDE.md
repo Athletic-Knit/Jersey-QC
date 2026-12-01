@@ -204,14 +204,14 @@ The pedal waits a moment after an area opens or closes, so a double press on an 
 3. Tapped the wrong place? Tap the spot to take it off, or press **↶ Undo last mark**.
 4. Press **✓ Done · N marked**. The tickets print with the spots.
 
-**Skip — no mark** (or Esc) flags the garment with no marks (on the tall labels the tickets print an empty garment and "Not marked"). Esc is Skip also when spots are on: they are dropped. The pedal cannot tap the garment, so with nothing marked the pedal presses Skip; once a spot is on, the pedal presses Done. While this screen is up, Finish order, Finish later and By hand are greyed: finish the flag first.
+**Skip — no mark** flags the garment with no marks (on the tall labels the tickets print an empty garment and "Not marked"). **← Back** (or Esc) goes back to the list the fault was picked from, when the wrong fault was tapped: nothing is flagged and no ticket prints until Done or Skip. The pedal cannot tap the garment, so with nothing marked the pedal presses Skip; once a spot is on, the pedal presses Done. While this screen is up, Finish order, Finish later and By hand are greyed: finish the flag first.
 
 The same step comes up when you flag a garment after it passed (Last passed, History, the roster's Mark menu) and when you flag a blank garment.
 
-**Spill or dirty** (General) opens a blue **CLEAN IT NOW** screen first (it does not ask where). Wipe the mark off. **Back** flags nothing and returns to where you pressed Flag.
+**Spill or dirty** (General) and **Marker or pen on garment** (Decoration) open a blue **CLEAN IT NOW** screen first (they do not ask where). Wipe the dirt or the marker off. **Back** flags nothing and returns to where you pressed Flag.
 
 - **It is clean now**: the garment is not put in the DAMAGED box and no ticket prints. It goes back to the green screen (or stays passed). It is still written down as a flag, marked "Fixed at the station", so the reports count it.
-- **It will not come out**: it is flagged as "Dirt that will not come out", and the app asks where the mark is.
+- **It will not come out**: it is flagged as "Dirt that will not come out" (or "Marker or pen that will not come out"), the app asks where the mark is, and its ticket prints.
 
 **Loose thread** (Sewing) works the same way: a blue **CUT IT NOW** screen. Cut the thread off.
 

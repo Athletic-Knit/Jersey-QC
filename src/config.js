@@ -33,7 +33,7 @@ export const OPERATORS = String(import.meta.env.VITE_OPERATORS || "Person 1,Pers
 export const CHECKS = [
   { id: "decoration", label: "Decoration",    quick: true, reasons: ["missing_name", "missing_number", "missing_logo", "wrong_logo", "wrong_thread", "mismatch", "placing", "pressing", "deco_stitching", "twill", "other_decoration", "print", "colour_mismatch", "bad_artwork"] },   // the name, the number, a logo or crest, sublimated graphics
   { id: "size",       label: "Size tag",      quick: true, reasons: ["label", "missing_label", "no_size_tag"] },
-  { id: "fabric",     label: "Fabric damage",              reasons: ["mark", "mark_stays", "marker"] },
+  { id: "fabric",     label: "Fabric damage",              reasons: ["mark", "mark_stays", "marker", "marker_stays"] },
   { id: "holes",      label: "Holes",                      reasons: ["fabric"] },
   { id: "thread",     label: "Thread damage",              reasons: ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "missing_operation", "missing_tape", "stitching", "loose_thread", "other_sewing", "thread_stays"] },
 ];
@@ -53,6 +53,9 @@ export const FIXED_AT_STATION = "Fixed at the station";
 export const MARK_STAYS = { id: "mark_stays", label: "Dirt that will not come out", route: "Supervisor → back to cleaning", cat: "Cleaning", where: true };
 // "Loose thread" is cut at the station. This is the flag when it needs the stitcher.
 export const THREAD_STAYS = { id: "thread_stays", label: "Loose thread — to the stitcher", route: "Supervisor → stitcher", cat: "Sewing", where: true };
+// "Marker or pen on garment" is cleaned at the station first (the user, 1 Dec 2026: "there should be a
+// cleaning option, does it come out or not"). This is the flag when it will not come out.
+export const MARKER_STAYS = { id: "marker_stays", label: "Marker or pen that will not come out", route: "Supervisor → back to cleaning", cat: "Cleaning", where: true };
 
 // One tap on the "not right" menu. `route` is where the jersey goes (the board
 // weighs it, routeOfReason); every reason flags the jersey (the FLAGGED
@@ -97,17 +100,20 @@ export const REASONS = [
   { id: "missing_label",       label: "Missing label",                 group: "sewing", route: STITCHER, cat: "Label" },   // the user, 1 Dec 2026: Wrong label alone did not cover a label that is not there
   { id: "other_sewing",        label: "Other sewing",                  group: "sewing", route: STITCHER, cat: "Sewing" },
   // Decoration
-  { id: "missing_name",     label: "Missing name",               group: "decoration", route: DECO, cat: "Decoration", where: true, inScan: true },
-  { id: "missing_number",   label: "Missing number",             group: "decoration", route: DECO, cat: "Decoration", where: true, inScan: true },
+  // `needs`: offered only for a garment whose roster row has a name / a number / both (the user, 1 Dec
+  // 2026: an order with no names or numbers must not be offered them, as Sublimation is not on a stitched one).
+  { id: "missing_name",     label: "Missing name",               group: "decoration", route: DECO, cat: "Decoration", where: true, inScan: true, needs: "name" },
+  { id: "missing_number",   label: "Missing number",             group: "decoration", route: DECO, cat: "Decoration", where: true, inScan: true, needs: "number" },
   { id: "missing_logo",     label: "Missing logo",               group: "decoration", route: DECO, cat: "Decoration", where: true },
   { id: "wrong_logo",       label: "Wrong logo",                 group: "decoration", route: DECO, cat: "Decoration", where: true },
   { id: "wrong_thread",     label: "Wrong thread",               group: "decoration", route: DECO, cat: "Decoration", where: true, only: "stitched" },
-  { id: "mismatch",         label: "Names and numbers mismatch", group: "decoration", route: DECO, cat: "Decoration", where: true, inScan: true },
+  { id: "mismatch",         label: "Names and numbers mismatch", group: "decoration", route: DECO, cat: "Decoration", where: true, inScan: true, needs: "both" },
   { id: "placing",          label: "Bad placing or spacing",     group: "decoration", route: DECO, cat: "Decoration", where: true },
   { id: "pressing",         label: "Bad pressing",               group: "decoration", route: DECO, cat: "Decoration", where: true, only: "stitched" },
   { id: "deco_stitching",   label: "Missing stitching",          group: "decoration", route: DECO, cat: "Decoration", where: true, only: "stitched" },
   { id: "twill",            label: "Twill peeling",              group: "decoration", route: DECO, cat: "Decoration", where: true, only: "stitched" },
-  { id: "marker",           label: "Marker or pen on garment",   group: "decoration", route: "Supervisor → back to cleaning", cat: "Cleaning", where: true },
+  { id: "marker",           label: "Marker or pen on garment",   group: "decoration", route: "Clean in place", cat: "Cleaning",   // cleaned at the station like Spill or dirty: a resolved flag when it comes out, MARKER_STAYS (asked where, ticket) when not
+    inPlace: { emoji: "🧽", title: "CLEAN IT NOW", text: "Take the marker or pen off.", done: "✓ It is clean now", fail: "🚩 It will not come out", note: "Marker or pen, cleaned at the station", stays: MARKER_STAYS } },
   { id: "other_decoration", label: "Other decoration",           group: "decoration", route: DECO, cat: "Decoration" },
   // Sublimation (sublimated orders only)
   { id: "print",           label: "Bad sublimation", group: "sublimation", route: REMAKE, cat: "Artwork", where: true, only: "sublimated" },   // was "Sublimation error"
@@ -169,8 +175,16 @@ export function reasonsFor(jerseyType) {
 }
 // The same menu by area, as the station shows it: [{ id, label, only?, reasons }],
 // an area with no fault for this type left out (no Sublimation on a stitched order).
-export function reasonGroupsFor(jerseyType) {
-  const leaves = reasonsFor(jerseyType);
+// `has` ({ name, number }, booleans): what the garment's roster row carries; a fault that
+// `needs` a name or a number it does not have is left out (Missing name on a garment with no
+// name, Names and numbers mismatch unless it has both). Not given: nothing is left out.
+export function hasWhatItNeeds(r, has) {
+  if (!r.needs || !has) return true;
+  if (r.needs === "both") return !!has.name && !!has.number;
+  return !!has[r.needs];
+}
+export function reasonGroupsFor(jerseyType, has = null) {
+  const leaves = reasonsFor(jerseyType).filter(r => hasWhatItNeeds(r, has));
   return REASON_GROUPS.map(g => ({ ...g, reasons: leaves.filter(r => r.group === g.id) })).filter(g => g.reasons.length);
 }
 
@@ -261,7 +275,7 @@ const OLD_REASONS = [
   ["Holes", "Supervisor → full remake", "Fabric"],
   ["Others", "Supervisor decides", "Other"],
 ].map(([label, route, cat]) => ({ label, route, cat }));
-const ALL_REASONS = [...REASONS, MARK_STAYS, THREAD_STAYS, NO_SIZE_TAG, STOP_MISSING, STOP_MISPLACED, STOP_TURNED, ...OLD_REASONS];
+const ALL_REASONS = [...REASONS, MARK_STAYS, THREAD_STAYS, MARKER_STAYS, NO_SIZE_TAG, STOP_MISSING, STOP_MISPLACED, STOP_TURNED, ...OLD_REASONS];
 // The defect category of a flag, from its reason's label, for the reports'
 // breakdown. A reason typed by the operator is "Other"; a jersey that is not
 // on the roster, or a duplicate, is an order problem, not a defect.

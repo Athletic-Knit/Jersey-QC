@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { brandName } from "../lib/brand.js";
 import akLogo from "../assets/ak-logo.jpg";
 import { THEMES, loadTheme, saveTheme } from "../lib/theme.js";
-import { DEFAULT_SETTINGS, MODEL, EFFORT, THINKING, SEND_MAX_PX, CHECKS, REASONS, REASON_GROUPS, MARK_STAYS, THREAD_STAYS, NO_SIZE_TAG } from "../config.js";
+import { DEFAULT_SETTINGS, MODEL, EFFORT, THINKING, SEND_MAX_PX, CHECKS, REASONS, REASON_GROUPS, MARK_STAYS, THREAD_STAYS, MARKER_STAYS, NO_SIZE_TAG } from "../config.js";
 import { cleanChecks, checkIdFor, placeNewReasons, MAX_CHECKS, CHECK_LABEL_MAX } from "../lib/checks.js";
 import { SIZE_CLASSES, FEATURES, PRIOR, BOXES, WEIGHT_READY } from "../lib/boxmodel.js";
 
@@ -600,7 +600,7 @@ const PIN_LABEL = { inspector: "Inspector", sorter: "Sorter", packer: "Packer", 
 // on no menu: a fix at the station that did not work, and No size tag from the pick list.
 const FLAG_REASON_GROUPS = [
   ...REASON_GROUPS.map(g => ({ id: g.id, label: g.only ? `${g.label} (${g.only} only)` : g.label, reasons: REASONS.filter(r => r.group === g.id) })),
-  { id: "more", label: "Other flags", reasons: [MARK_STAYS, THREAD_STAYS, NO_SIZE_TAG] },
+  { id: "more", label: "Other flags", reasons: [MARK_STAYS, THREAD_STAYS, MARKER_STAYS, NO_SIZE_TAG] },
 ];
 const FLAG_REASON_IDS = new Set(FLAG_REASON_GROUPS.flatMap(g => g.reasons.map(r => r.id)));
 const APP_CHECKS = CHECKS.map(c => ({ id: c.id, label: c.label, ...(c.quick ? { quick: true } : {}), reasons: [...c.reasons] }));
