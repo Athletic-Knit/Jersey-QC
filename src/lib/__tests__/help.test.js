@@ -82,7 +82,9 @@ describe("the Help topics", () => {
   });
 
   it("What's new lists topics changed after the launch, for 14 days", () => {
-    expect(whatsNew(HELP_TOPICS, HELP_LAUNCH)).toEqual([]);   // at the launch the whole Help is new: nothing is singled out
+    // at the launch the whole Help is new: nothing is singled out (the topics as they were then; a topic updated since
+    // is meant to show under What's new, 2 Dec 2026)
+    expect(whatsNew(HELP_TOPICS.filter(t => t.added === HELP_LAUNCH && t.updated === HELP_LAUNCH), HELP_LAUNCH)).toEqual([]);
     const topics = [
       { id: "a", added: "2026-12-05", updated: "2026-12-05" },
       { id: "b", added: HELP_LAUNCH, updated: "2026-12-10" },

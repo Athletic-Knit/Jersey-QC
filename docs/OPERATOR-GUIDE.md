@@ -255,6 +255,8 @@ If the label did not print, write BOX and the number on the box, or print it fro
 
 Each open box has a row: **Box 3**, the teams or sizes in it, its size (Small box, Medium box, Large box), "12 in it · 3 to scan", and a **fill bar**: how full the box is, worked out from the sizes of the garments. It is **green**, **amber** from 75% ("nearly full"), and **red** at 100% ("Full … Close it"; the **Box done** button turns red too). The fill bar never closes a box by itself.
 
+- **▼ What's in it (N)** lists every garment in the box, one group per team (or size). Tap **✕** on one to take it out: it waits on the table and shows under **Taken out, on the table** with **↩ Put back**. When the team's next box opens, it goes in that one. **Take all Red out** takes a whole team or size out of a box that holds another one (a box's only team stays in it).
+- **The box size** ("Medium box ▾") can be changed while the box is open: took a medium and it was too small? Pick **Large box**. The fill bar follows.
 - **▼ Show the N left** lists the garments still to scan for this box.
 - **⚠ Short N: …** means garments of its team or size are flagged or marked missing, so they will not arrive by scanning. Check before you seal.
 - **Also put in Box 3:** along the bottom of the row, a button for each team or size that has no box yet ("12 on the table · 4 to scan"). One tap puts it in this box; nothing prints. A green **fits** tag means all of it (on the table and still to scan) should fit in the room left; those come first. The line under the Now strip says "Red goes in Box 3 now." with **↶ Undo** if you tapped the wrong one (Undo works only for the last tap, until you do something else).

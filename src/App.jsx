@@ -4120,9 +4120,19 @@ function FillBar({ fill, size }) {
 }
 // A plain function, not memo: `open` and `short` are rebuilt on every roster change, and an
 // order has a handful of open boxes (review, 25 Nov 2026).
-function PackingRow({ b, sh, unfolded, onUnfold, onDone, onList, waiting = [], noun = "team", onAdd }) {
+function PackingRow({ b, sh, unfolded, onUnfold, onDone, onList, waiting = [], noun = "team", onAdd, inside = false, onInside, onTakeOut, onPutBack, onTakeKeyOut, onSize }) {
   const toScan = sh?.toScan || 0, shortN = sh?.short?.length || 0, st = b.listState;
   const full = (b.fill?.frac || 0) >= 1;
+  // What is in the box, a group a size (or team), and what was taken out of it (the owner, 2 Dec 2026: jerseys could
+  // go into a box but not come out, and nobody could see which ones were in it). A whole group can come out only while
+  // the box holds another: a box with no team or size left would lose its number.
+  // One group a team (or size, on an order sorted by size) the box holds, as it went in: so "Take all Navy out" is all of Navy.
+  const num = r => { const n = parseInt(String(r.number ?? "").replace(/\D/g, ""), 10); return Number.isFinite(n) ? n : 1e9; };
+  const groups = !inside ? [] : (b.keys || []).map(k => ({ key: k, label: b.keyLabels?.[k] || k, rows: (b.garments || []).filter(r => b.keyOf?.[r._id] === k).sort((x, y) => num(x) - num(y)) }))
+    .filter(g => g.rows.length);
+  const keysIn = b.keys || [], keyOfGroup = g => g.key;
+  const chip = { display: "inline-flex", alignItems: "center", gap: 6, fontSize: 16, color: "var(--k-ink-1)", padding: "4px 6px 4px 10px", borderRadius: 8, background: "var(--k-card)", border: "1px solid var(--k-rule-3)" };
+  const who = r => <><strong style={{ fontFamily: FONT_DISPLAY, fontSize: 20 }}>#{r.number || "—"}</strong>{r.name ? <span style={{ fontFamily: FONT_READ }}>{` ${r.name}`}</span> : ""}{r.size ? <span style={{ color: "var(--k-green-ink)", fontWeight: 700 }}> {shortSize(r.size)}</span> : ""}</>;
   // The teams or sizes with no box yet, to put in this one with one tap (the owner, 1 Dec 2026: Box done → Keep it
   // open → pick → Add was too much). The ones whose garments still fit the room left (`b.fits`, worked out with the
   // fill bar's measure) first, then the most on the table.
@@ -4133,13 +4143,61 @@ function PackingRow({ b, sh, unfolded, onUnfold, onDone, onList, waiting = [], n
       <div style={{ flex: 1, minWidth: 220 }}>
         <div style={{ fontSize: 22, fontWeight: 700, color: "var(--k-ink-1)", overflowWrap: "anywhere" }}>{b.label}</div>
         <div style={{ fontSize: 18, color: "var(--k-ink-2)", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <span style={{ fontWeight: 800, border: "1px solid var(--k-rule-3)", borderRadius: 999, padding: "1px 12px", fontSize: 15, whiteSpace: "nowrap" }}>{b.size ? sizeName(b.size) : "Size not set"}</span>
+          {/* The box size, changeable while the box is open (the owner, 2 Dec 2026: a medium taken that turns out too small
+              is swapped for a large). The fill bar follows it. */}
+          {onSize ? (
+            <select value={b.size || ""} onChange={e => e.target.value && onSize(b.bin, e.target.value)} aria-label={`Box ${b.bin} size`} title="The box you took. Took a bigger one instead? Change it here."
+              style={{ fontWeight: 800, font: "inherit", fontSize: 15, border: "1px solid var(--k-blue)", color: "var(--k-blue-ink)", background: "var(--k-card)", borderRadius: 999, padding: "2px 10px", cursor: "pointer" }}>
+              {!b.size && <option value="">Size not set</option>}
+              {BOX_CHOICES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+            </select>
+          ) : <span style={{ fontWeight: 800, border: "1px solid var(--k-rule-3)", borderRadius: 999, padding: "1px 12px", fontSize: 15, whiteSpace: "nowrap" }}>{b.size ? sizeName(b.size) : "Size not set"}</span>}
           <span><strong style={{ color: "var(--k-green-ink)" }}>{b.count}</strong> in it · <strong style={{ color: toScan > 0 ? "var(--k-amber-ink)" : "var(--k-green-ink)" }}>{toScan}</strong> to scan</span>
+          {onInside && (b.count > 0 || (b.takenOut || []).length > 0) && <button onClick={() => onInside(b.bin)} aria-expanded={inside} title="Every garment in this box: take one out, or put one back" style={{ ...btnGhost, fontSize: 15, padding: "4px 12px" }}>{inside ? "▲ Hide" : "▼ What's in it"} ({b.count})</button>}
           {st === "printed" && <span style={{ fontSize: 16, fontWeight: 800, color: "var(--k-green-ink-2)", border: "1px solid var(--k-green)", borderRadius: 999, padding: "2px 12px", background: "var(--k-tint-green)", whiteSpace: "nowrap" }}>✓ List printed · {b.count} pcs</span>}
           {st === "changed" && <span style={{ fontSize: 16, fontWeight: 800, color: "var(--k-amber-ink-2)", whiteSpace: "nowrap" }}>List changed since it printed</span>}
           {toScan > 0 && <button onClick={() => onUnfold(b.bin)} title="The garments still to scan for this box" style={{ ...btnGhost, fontSize: 15, padding: "4px 12px" }}>{unfolded ? "▲ Hide" : "▼ Show"} the {toScan} left</button>}
         </div>
         {b.count > 0 && <FillBar fill={b.fill} size={b.size} />}
+        {inside && (
+          <div style={{ marginTop: 8, display: "grid", gap: 10, padding: "10px 12px", borderRadius: 10, background: "var(--k-page)", border: "1px solid var(--k-rule-3)" }}>
+            {groups.map(g => {
+              const key = keyOfGroup(g), canAll = onTakeKeyOut && key && keysIn.length > 1 && keysIn.includes(key);
+              return (
+                <div key={g.key} style={{ display: "grid", gap: 6 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                    <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 900, fontSize: 24, lineHeight: 1 }}>{g.label}</span>
+                    <span style={{ fontSize: 15, color: "var(--k-ink-2)" }}>{g.rows.length} in the box</span>
+                    {canAll && <button onClick={() => onTakeKeyOut(b.bin, key)} title={`All of ${g.label} out of this box, back on the table`} style={{ ...btnGhost, fontSize: 14, padding: "3px 10px" }}>Take all {g.label} out</button>}
+                  </div>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    {g.rows.map(r => (
+                      <span key={r._id} style={chip}>
+                        {who(r)}
+                        {onTakeOut && <button onClick={() => onTakeOut(b.bin, r._id)} aria-label={`Take #${r.number || "—"} out of Box ${b.bin}`} title="Out of this box: it waits on the table"
+                          style={{ ...btnGhost, fontSize: 14, padding: "1px 8px", lineHeight: 1.2, borderColor: "var(--k-red)", color: "var(--k-red-ink)" }}>✕</button>}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+            {!groups.length && <div style={{ fontSize: 15, color: "var(--k-ink-3)" }}>Nothing in this box yet.</div>}
+            {(b.takenOut || []).length > 0 && (
+              <div style={{ display: "grid", gap: 6, borderTop: "1px dashed var(--k-rule-3)", paddingTop: 8 }}>
+                <div style={{ fontSize: 14, fontWeight: 800, color: "var(--k-ink-3)", textTransform: "uppercase", letterSpacing: 0.5 }}>Taken out, on the table</div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {b.takenOut.map(r => (
+                    <span key={r._id} style={{ ...chip, borderStyle: "dashed", color: "var(--k-ink-2)" }}>
+                      {who(r)}
+                      {onPutBack && <button onClick={() => onPutBack(r._id)} aria-label={`Put #${r.number || "—"} back in Box ${b.bin}`} style={{ ...btnGhost, fontSize: 14, padding: "1px 8px", lineHeight: 1.2 }}>↩ Put back</button>}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         {unfolded && (sh?.waiting || []).length > 0 && (
           <div style={{ marginTop: 6, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 4 }}>
             {sh.waiting.map(r => (
@@ -4439,8 +4497,9 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team" }) {
 // `finished`: opened from the "Order N is done" screen; the Now strip only says so (the lists
 // printed at Finish are not in `listPrinted`, and nothing is left to scan or finish).
 function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, damaged = [], toScan = 0, summary, stats, status, missingLabels = 0, finished = false, startTab = "packing",
-  groups = [], onStart, onAdd, onUndo, onPrintList, onPrintAll, onFull, onReprint, onLabels, onExport, onPrintMissing, onFinish, onFinishLater, onClose }) {
+  groups = [], onStart, onAdd, onUndo, onTakeOut, onPutBack, onTakeKeyOut, onSize, onPrintList, onPrintAll, onFull, onReprint, onLabels, onExport, onPrintMissing, onFinish, onFinishLater, onClose }) {
   const [unfolded, setUnfolded] = useState(null);   // the box whose jerseys still to scan are listed
+  const [inside, setInside]     = useState(null);   // the box whose "What's in it" list is open
   const [starting, setStarting] = useState(false);  // the Start packing dialog
   const [doneFor, setDoneFor]   = useState(null);   // the open box whose Box done dialog is up
   const sub = useRef(false);   // a dialog over this screen has Esc
@@ -4458,6 +4517,7 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
     return () => window.removeEventListener("keydown", h, true);
   }, [onClose]);
   const onUnfold = bin => setUnfolded(u => (u === bin ? null : bin));
+  const onInside = bin => setInside(u => (u === bin ? null : bin));
   // "size" on an order sorted by size, "team" by team (the run of order 266145: every dialog said teams).
   const noun = by === "size" ? "size" : by === "all" ? "part" : "team", nouns = `${noun}s`;
   // The teams or sizes with no open box: on the table (passed, no box yet) or still to scan; Start packing offers them.
@@ -4539,7 +4599,8 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {open.map(b => (
             <PackingRow key={b.bin} b={b} sh={short[b.bin]} unfolded={unfolded === b.bin} onUnfold={onUnfold} onDone={setDoneFor} onList={onPrintList}
-              waiting={finished ? [] : waiting} noun={noun} onAdd={onAdd} />
+              waiting={finished ? [] : waiting} noun={noun} onAdd={onAdd} by={by} inside={inside === b.bin} onInside={onInside}
+              onTakeOut={finished ? null : onTakeOut} onPutBack={finished ? null : onPutBack} onTakeKeyOut={finished ? null : onTakeKeyOut} onSize={finished ? null : onSize} />
           ))}
         </div>
         {damaged.length > 0 && (
@@ -5595,7 +5656,11 @@ export default function App() {
   const openBins   = useMemo(() => binEntries(roster, binMap).map(e => { const rows = inBox(e.bin), b = boxOf(rows), show = suggestFor(e.bin), size = boxInfo[e.bin]?.size || "", from = [...new Set(carried.filter(c => c.bin === e.bin).map(c => c.from))];
     const toCome = roster.filter(r => !r.scanned && binMap[keyOfRow(binMap, r)] === e.bin);
     const fits = Object.fromEntries(Object.entries(noBoxRows).filter(([, rs]) => fillOf([...rows, ...toCome, ...rs], size).frac <= 1).map(([k]) => [k, true]));
-    return { ...e, garments: binContents(roster, binMap, closedBins, e.bin), count: rows.length, box: show ? b?.label || "" : "", boxId: b?.id || "", suggestId: show ? b?.id || "" : "", size, fill: fillOf(rows, size), fits, weight: b?.weight || 0, heavy: b?.heavy || 0, room: b?.room ?? 0, by: b?.by || "", open: true, from, carriedCount: carriedIn(e.bin).length }; }), [roster, binMap, closedBins, inBox, boxOf, carried, carriedIn, suggestFor, boxInfo, fillOf, noBoxRows]);
+    const keys = Object.entries(binMap || {}).filter(([k, v]) => k !== "__by" && v === e.bin).map(([k]) => k);
+    const garments = binContents(roster, binMap, closedBins, e.bin), keyOf = Object.fromEntries(garments.map(r => [r._id, keyOfRow(binMap, r)]));
+    const takenOut = roster.filter(r => (r.scanned === "pass" || r.scanned === "manual") && r.outOf !== undefined && String(r.outOf) === String(e.bin) && binFor(binMap, r) === e.bin);
+    const keyLabels = Object.fromEntries(groupEntries(roster, binMap).filter(g => keys.includes(g.key)).map(g => [g.key, g.label]));
+    return { ...e, garments, keys, keyOf, keyLabels, takenOut, count: rows.length, box: show ? b?.label || "" : "", boxId: b?.id || "", suggestId: show ? b?.id || "" : "", size, fill: fillOf(rows, size), fits, weight: b?.weight || 0, heavy: b?.heavy || 0, room: b?.room ?? 0, by: b?.by || "", open: true, from, carriedCount: carriedIn(e.bin).length }; }), [roster, binMap, closedBins, inBox, boxOf, carried, carriedIn, suggestFor, boxInfo, fillOf, noBoxRows]);
   // `box` is what is shown: the size the operator said at Box full, else the model's only when it is trusted (boxReady).
   const closedList = useMemo(() => closedBins.map(c => { const rows = binContents(roster, binMap, closedBins, c.bin), b = boxOf(rows); return { bin: c.bin, label: c.label, count: rows.length, box: c.box || (boxReady ? b?.label || "" : ""), size: c.size || "", weighed: Number.isFinite(c.weight) ? c.weight : null, weight: b?.weight || 0, open: false, closedAt: c.closedAt }; }), [roster, binMap, closedBins, boxOf, boxReady]);
   const heavyBin   = openBins.find(b => b.heavy >= 0.95) || null;   // an open bin at the weight limit
@@ -6107,6 +6172,33 @@ export default function App() {
   }, [binMap, roster]);
   // Undo the last one-tap add: the team or size goes back to no box (its garments back on the table). Safe while the
   // box is open: nothing was printed or closed. A box closed since, or a key moved since, is left alone.
+  // Out of an open box and back (the owner, 2 Dec 2026). A garment taken out keeps the box it came out of
+  // (`outOf` on its roster row, saved with the order): while that box is open it is on the table, in no box
+  // (binOfRow in roster.js); when its team's next box opens it goes in that one. Put back clears it.
+  const takeOutOfBox = useCallback((bin, id) => {
+    const r = roster.find(x => x._id === id); if (!r) return;
+    setRoster(rs => rs.map(x => (x._id === id ? { ...x, outOf: String(bin) } : x)));
+    setBinPrint({ status: "done", text: `#${r.number || "—"}${r.name ? " " + r.name : ""} is out of Box ${bin}: it waits on the table.` });
+  }, [roster]);
+  const putBackInBox = useCallback(id => {
+    const r = roster.find(x => x._id === id); if (!r) return;
+    setRoster(rs => rs.map(x => { if (x._id !== id) return x; const { outOf: _was, ...rest } = x; return rest; }));
+    setBinPrint({ status: "done", text: `#${r.number || "—"}${r.name ? " " + r.name : ""} is back in Box ${r.outOf}.` });
+  }, [roster]);
+  // A whole team or size out of a box that holds others: back on the table, as before the one-tap add.
+  const takeKeyOutOfBox = useCallback((bin, key) => {
+    if (!binMap || binMap[key] !== bin) return;
+    if (Object.entries(binMap).filter(([k, v]) => k !== "__by" && v === bin).length < 2) return;   // the box's last team keeps it
+    const label = groupEntries(roster, binMap).find(g => g.key === key)?.label || key;
+    setBinMap({ ...binMap, [key]: null });
+    setBinPrint({ status: "done", text: `${label} is out of Box ${bin}: back on the table.` });
+  }, [binMap, roster]);
+  // The box size, changed while it is open (a medium swapped for a large): the fill bar and Box done follow it.
+  const setOpenBoxSize = useCallback((bin, size) => {
+    if (!BOX_CHOICES.some(c => c.id === size)) return;
+    setBoxInfo(prev => ({ ...prev, [bin]: { ...(prev[bin] || { openedAt: Date.now() }), size } }));
+    setBinPrint({ status: "done", text: `Box ${bin} is a ${(BOX_CHOICES.find(c => c.id === size)?.label || size).toLowerCase()} now.` });
+  }, []);
   const undoAddToBox = useCallback(() => {
     const u = binPrint?.undo;
     if (!u || !binMap) return;
@@ -7314,7 +7406,7 @@ export default function App() {
     const was = { pass: "passed", manual: "entered by hand", flag: "with the supervisor", missing: "marked missing", short: "marked short-shipped" }[row.scanned] || row.scanned;
     if (!window.confirm(`Un-check #${row.number}${row.name ? " · " + row.name : ""} (${was})?`)) return;
     if (row.scanned === "pass") noteMistake("unchecked");   // a pass taken back: the app, or the operator, got it wrong — check the next ones
-    setRoster(prev => prev.map(r => r._id === id ? { ...r, scanned: false } : r));
+    setRoster(prev => prev.map(r => { if (r._id !== id) return r; const { outOf: _out, ...rest } = r; return { ...rest, scanned: false }; }));   // scanned again, it goes in its box like any pass (no "taken out" left on it)
     // A pass taken back: the reads it settled by themselves are not confirmed again (the scan journal, review 30 Nov 2026).
     if (row.scanned === "pass" || row.scanned === "manual") setJournal(j => unsettleByRow(j, id));
     setClosedBins(prev => dropFromClosed(prev, id));   // taken back: it is no longer in the closed bin it was in
@@ -7577,6 +7669,7 @@ export default function App() {
         <PackingScreen startTab={showPacking === "summary" ? "summary" : "packing"} orderNumber={orderNumber} by={binFieldOf(binMap)} open={packOpen} closed={closedList} cap={boxCap} short={shortByBox} damaged={flaggedRows}
           toScan={summaryNow.counts.notScanned} summary={summaryNow} stats={summaryStats} status={binPrint} missingLabels={missingCount} finished={!!finished}
           groups={teamPlan} onStart={startPacking} onAdd={addToOpenBox} onUndo={undoAddToBox}
+          onTakeOut={takeOutOfBox} onPutBack={putBackInBox} onTakeKeyOut={takeKeyOutOfBox} onSize={setOpenBoxSize}
           onPrintList={printBoxList} onPrintAll={printAllLists} onFull={binFull} onReprint={reprintBinList}
           onLabels={finished ? null : () => { setShowPacking(false); setBoxAuto(false); setShowBinSetup("packing"); }}
           onExport={canSupervise ? () => exportRosterXLSX(roster, log, exportMeta, rosterCols, binOf) : null}

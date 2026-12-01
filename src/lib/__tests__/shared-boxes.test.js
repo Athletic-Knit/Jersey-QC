@@ -125,3 +125,18 @@ describe("review: NOT IN BOX by time, and teams with no box", () => {
     expect(teamsNotInBoxJobs(printed, { finish: true }).filter(l => /Hawks/.test(l.head))).toEqual([]);
   });
 });
+
+// A garment taken out of its open box (the owner, 2 Dec 2026): `outOf` on the row is the box it came out of.
+describe("a garment taken out of an open box", () => {
+  const rows = [{ _id: 1, team: "Hawks", scanned: "pass" }, { _id: 2, team: "Hawks", scanned: "pass", outOf: "3" }];
+  it("is in no box while that box is open, and in the team's next box once it opens", () => {
+    const open = { hawks: "3" };
+    expect(binOfRow(open, [], rows[0])).toBe("3");
+    expect(binOfRow(open, [], rows[1])).toBeNull();
+    expect(binOfRow({ hawks: "7" }, [], rows[1])).toBe("7");   // the team's next box
+    expect(binOfRow({ hawks: null }, [], rows[1])).toBeNull();
+  });
+  it("a closed box that lists it still holds it (it was in when the box closed)", () => {
+    expect(binOfRow({ hawks: null }, [{ bin: "3", ids: [2] }], rows[1])).toBe("3");
+  });
+});

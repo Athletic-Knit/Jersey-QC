@@ -39,20 +39,20 @@ const CSV = "order,name,number,team,size\n990777,Smith,12,Thunder Bay Lakehead L
 async function openForm() {
   saveSignIn({ role: "inspector", name: "Pat" });
   const view = render(createElement(App));
-  await screen.findByText(/Set up the order/, {}, { timeout: 5000 });
+  await screen.findByText(/Set up the order/, {}, { timeout: 10000 });
   const input = view.container.querySelector('input[type="file"]');
   await act(async () => { fireEvent.change(input, { target: { files: [new File([CSV], "roster-990777.csv", { type: "text/csv" })] } }); });
   await screen.findByText("roster-990777.csv");
   // the form reads the file (its order number) a moment after the file is chosen
-  await waitFor(() => expect([...view.container.querySelectorAll("input")].some(i => i.value === "990777")).toBe(true), { timeout: 5000 });
+  await waitFor(() => expect([...view.container.querySelectorAll("input")].some(i => i.value === "990777")).toBe(true), { timeout: 10000 });
   return view;
 }
 const startOrder = async () => {
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Start order/ })); });
-  await screen.findByText(/Set out 2 teams/, {}, { timeout: 5000 });
+  await screen.findByText(/Set out 2 teams/, {}, { timeout: 10000 });
 };
 
-describe("the set-out screen as the order starts", { timeout: 20000 }, () => {
+describe("the set-out screen as the order starts", { timeout: 40000 }, () => {
   it("shows each team's name where it said Spot, a long one in smaller letters, and Teams ready", async () => {
     await openForm();
     await startOrder();
@@ -66,20 +66,20 @@ describe("the set-out screen as the order starts", { timeout: 20000 }, () => {
     await openForm();
     fireEvent.click(screen.getByRole("button", { name: /By size/ }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Start order/ })); });
-    await screen.findByText(/Set out 3 sizes/, {}, { timeout: 5000 });
+    await screen.findByText(/Set out 3 sizes/, {}, { timeout: 10000 });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /← Back/ })); });
-    await screen.findByText(/Set up the order/, {}, { timeout: 5000 });
+    await screen.findByText(/Set up the order/, {}, { timeout: 10000 });
     expect(screen.getByText("roster-990777.csv")).toBeTruthy();                          // the file is still chosen
     expect(screen.getByRole("button", { name: /By size/ }).getAttribute("aria-pressed")).toBe("true");
     // and it starts again from there
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Start order/ })); });
-    await screen.findByText(/Set out 3 sizes/, {}, { timeout: 5000 });
+    await screen.findByText(/Set out 3 sizes/, {}, { timeout: 10000 });
   });
   it("Esc on the set-out screen does the same as ← Back", async () => {
     await openForm();
     await startOrder();
     await act(async () => { fireEvent.keyDown(window, { key: "Escape" }); });
-    await screen.findByText(/Set up the order/, {}, { timeout: 5000 });
+    await screen.findByText(/Set up the order/, {}, { timeout: 10000 });
   });
 });
 

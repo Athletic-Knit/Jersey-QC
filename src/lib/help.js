@@ -485,18 +485,20 @@ export const HELP_TOPICS = [
     words: ["new box", "open box", "start packing"],
   }),
   T({
-    id: "openbox", group: "howto", screens: ["packing"],
-    title: "An open box: fill bar, Also put in, Print list",
+    id: "openbox", group: "howto", screens: ["packing"], updated: "2026-12-02",
+    title: "An open box: what is in it, fill bar, Also put in, Print list",
     when: "Each open box has a row on the Packing screen.",
     steps: [
       "The fill bar: green, amber from 75% (nearly full), red at 100% (\"Full … Close it\"). It never closes a box by itself.",
+      "**▼ What's in it (N)**: every garment in the box, a group a team or size. **✕** takes one out: it waits on the table (under \"Taken out\", with **↩ Put back**). **Take all … out** takes a whole team or size out of a box that holds another.",
+      "The box size (**Medium box ▾**): took a bigger box? Change it here; the fill bar follows.",
       "**▼ Show the N left**: the garments still to scan for this box.",
       "**⚠ Short N**: garments of its team or size are flagged or missing. Check before you seal.",
       "**Also put in Box N**: one tap puts another team or size in this box (a green \"fits\" tag means all of it should fit). **↶ Undo** takes back the last tap.",
       "**🖨 Print list** prints the box's paperwork now and leaves the box open.",
     ],
     next: ["boxdone", "boxlabels"],
-    words: ["fill", "full", "short", "add", "also put in", "print list"],
+    words: ["fill", "full", "short", "add", "also put in", "print list", "remove", "take out", "put back", "what is in", "contents", "box size", "change size", "bigger box"],
   }),
   T({
     id: "boxdone", group: "howto", screens: ["packing"],

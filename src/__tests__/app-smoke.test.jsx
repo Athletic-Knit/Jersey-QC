@@ -178,7 +178,7 @@ describe("the station screen", () => {
     await waitFor(() => expect(prints("binticket")).toHaveLength(1));
     expect(prints("binticket")[0].body.labels).toEqual([expect.objectContaining({ bin: "1", label: "Navy", orderNumber: "999100" })]);
     await screen.findByText(/Box 1 started: Navy in a large box/);
-    await screen.findByText(/^Large box$/, { selector: "span" });
+    expect((await screen.findByRole("combobox", { name: "Box 1 size" })).value).toBe("large");   // the size, changeable while the box is open
     // Box done (it only closes the box since 1 Dec 2026: straight to What went in?) → 38.4 on the keypad → Close and print labels
     hubCalls.length = 0;
     fireEvent.click(screen.getByRole("button", { name: /^Box done$/ }));
@@ -256,6 +256,58 @@ describe("the station screen", () => {
     expect(greenBtn.textContent).not.toMatch(/fits/);
     expect(greenBtn.textContent).toMatch(/60 on the table/);
     expect(red.compareDocumentPosition(greenBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();   // the one that fits first
+  });
+  // An open box can be looked into and changed (the owner, 2 Dec 2026): a garment out and back, a whole team out, its size.
+  const startNavy = async (size = "Medium box") => {
+    await resumeOrder(noBoxes);
+    fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
+    fireEvent.click((await screen.findAllByRole("button", { name: /▶ Start packing/ }))[0]);
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${size}$`) }));
+    fireEvent.click(screen.getByRole("button", { name: /^Navy/ }));
+    fireEvent.click(screen.getByRole("button", { name: /▶ Start the box/ }));
+    await screen.findByText(/Box 1 started/);
+  };
+  it("What's in it: every garment in the box; one taken out waits on the table, Put back puts it in again", async () => {
+    await startNavy();
+    fireEvent.click(screen.getByRole("button", { name: /What's in it \(2\)/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Take #12 out of Box 1" }));
+    await screen.findByText(/#12 Smith is out of Box 1: it waits on the table/);
+    expect(screen.getByRole("button", { name: /Hide \(1\)/ })).toBeTruthy();                // the list stays open: 1 in it now
+    expect(screen.getByText(/Taken out, on the table/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Put #12 back in Box 1" }));
+    await screen.findByText(/#12 Smith is back in Box 1/);
+    expect(screen.getByRole("button", { name: /Hide \(2\)/ })).toBeTruthy();
+    expect(screen.queryByText(/Taken out, on the table/)).toBeNull();
+  });
+  it("a garment taken out is not in the box when it closes: What went in lists the rest, it stays on the table", async () => {
+    await startNavy();
+    fireEvent.click(screen.getByRole("button", { name: /What's in it \(2\)/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Take #12 out of Box 1" }));
+    await screen.findByText(/is out of Box 1/);
+    fireEvent.click(screen.getByRole("button", { name: /^Box done$/ }));
+    await screen.findByText(/1 in Box 1/);
+    fireEvent.click(screen.getByRole("button", { name: /Next: the weight/ }));
+    fireEvent.click(screen.getByRole("button", { name: /No scale right now/ }));
+    await screen.findByText(/Box 1 closed with 1 garment/);
+    expect(screen.getByText(/On the table, no box yet/)).toBeTruthy();
+  });
+  it("a whole team out of a box that holds two; a box's only team cannot come out", async () => {
+    await startNavy();
+    fireEvent.click(screen.getByRole("button", { name: /What's in it/ }));
+    expect(screen.queryByRole("button", { name: /Take all Navy out/ })).toBeNull();     // the box's last team keeps it
+    fireEvent.click(screen.getByRole("button", { name: "Put team Red in Box 1" }));
+    await screen.findByText(/Red goes in Box 1 now/);
+    fireEvent.click(screen.getByRole("button", { name: /Take all Red out/ }));
+    await screen.findByText(/Red is out of Box 1: back on the table/);
+    expect(screen.getByText(/On the table, no box yet/)).toBeTruthy();
+  });
+  it("the box size can be changed while the box is open", async () => {
+    await startNavy("Medium box");
+    const pick = screen.getByRole("combobox", { name: "Box 1 size" });
+    expect(pick.value).toBe("medium");
+    fireEvent.change(pick, { target: { value: "large" } });
+    await screen.findByText(/Box 1 is a large box now/);
+    expect(screen.getByRole("combobox", { name: "Box 1 size" }).value).toBe("large");
   });
   it("What went in? (a team that needs more than one box): a group left out stays on the table, the lists name only what went in", async () => {
     await resumeOrder(noBoxes);

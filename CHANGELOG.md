@@ -1050,3 +1050,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Docs:** `docs/SCAN-JOURNAL.md`, `docs/OPERATOR-GUIDE.md`, CLAUDE.md scan-journal section.
 - **Help:** notconfirmed, missing
 - **Not done:** not on testing or the floor; not tried on the test server.
+
+## 2026-12-02 · An open box: what is in it, take out, put back, change its size (feature/box-edit)
+- **Asked for:** garments could go into a box but not come out; no way to see each garment in a box; and a box taken as a medium could not be changed to a large.
+- **Changed:** on each open box's row, **▼ What's in it (N)** lists every garment, a group a team or size, each with ✕ to take it out (it waits on the table, under "Taken out" with ↩ Put back; it goes in the team's next box when that opens); **Take all X out** for a whole team or size in a box that holds another; the box size is a picker (Small / Medium / Large) while the box is open. Box done's Pick jerseys is unchanged. A taken-out garment is `outOf` on its roster row, read by `binOfRow`.
+- **Tests:** app-smoke: out and back, a taken-out garment not in the box when it closes, a whole team out (never the box's last), the size picker; shared-boxes: `binOfRow` with `outOf`. eslint clean; 76 test files pass.
+- **Help:** openbox
+- **Not done:** not merged into development (the owner: show it first); not on testing or the floor.

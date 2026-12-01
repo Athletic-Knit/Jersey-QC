@@ -52,6 +52,8 @@ Which box a jersey is in: `binOfRow(binMap, closedBins, row)`: a closed box that
 | Groups and their boxes | `buildBinMap(rows, {}, by, [], { open: false })`, `groupEntries`, `binEntries`, `keyOfRow`, `binFor` | src/lib/roster.js |
 | Start packing | `startPacking` → `startBox` (the next free number: `nextBinNumber`) | App.jsx, roster.js |
 | One-tap add, Undo | `addToOpenBox` → `addToBox`; `undoAddToBox` sets the group back to `null` | App.jsx, roster.js |
+| What's in it, take out, put back | `takeOutOfBox` / `putBackInBox` (`outOf` on the row, read by `binOfRow`), `takeKeyOutOfBox` (a whole group, never the box's last) | App.jsx, roster.js |
+| Change the box size | `setOpenBoxSize` → `boxInfo[bin].size` | App.jsx |
 | "fits" on the row | `noBoxRows`, `fits` on `openBins`, measured with `fillOf` (the fill bar's own measure) | App.jsx |
 | Fill bar | `fillOf(rows, size)` → `loadOf`, `weightOf` against the box size's capacity and the 45 lb cap | App.jsx, src/lib/boxmodel.js |
 | Box done | `BoxDoneModal` (what went in → size → weight) → `binFull(bin, { size, weight, ids })` → `closeBin(…, { next: false, ids })` | App.jsx, roster.js |
