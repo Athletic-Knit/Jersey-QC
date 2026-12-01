@@ -185,8 +185,9 @@ function packListBuild(l, size) {
         const y = PACK_TOP + i * PACK_STEP;
         if (it.band !== undefined) {
           P.fill(x, y + 1, colW - 10, 30);
-          // An upright column is narrow (123 dots on 2 x 3 in): the team's letters may get smaller (to 14 high) before its name is cut.
-          fitLine(P, upper(it.band), ` · ${it.pcs ?? ""} pcs`, x + 6, y + 5, colW - 20, 22, 14, { reverse: true });
+          // An upright column is narrow (123 dots on 2 x 3 in): the band's text takes all of the band but 4 dots each side,
+          // down to 16 high with narrower letters, then the team's name is cut (never its pieces).
+          fitLine(P, upper(it.band), ` · ${it.pcs ?? ""} pcs`, x + 6, y + 5, colW - 20, 22, 16, { reverse: true });
         } else if (it.head !== undefined) {
           P.fit(it.head || "-", x, y + 2, colW - 10, 28, { minH: 18 });
           P.rule(x, y + 30, colW - 10, 2);
