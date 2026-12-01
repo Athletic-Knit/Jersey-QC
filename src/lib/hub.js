@@ -142,6 +142,11 @@ export const hub = {
   releaseUnfinished:  id        => call(`/api/hub/unfinished/${id}/release`, { method: "POST" }),                         // → { entry }
   checkOffUnfinished: (id, { ids = [], all = false, by = "", as = "pass" } = {}) => call(`/api/hub/unfinished/${id}/checkoff`, { method: "POST", body: JSON.stringify({ ids, all, by, as }) }),   // the jerseys still out count as passed → { entry }
   dropUnfinished:     id        => call(`/api/hub/unfinished/${id}`, { method: "DELETE" }),                               // the station finished it the normal way
+  // Call the supervisor from Help (the owner, 1 Dec 2026): one open call a station, shown on the board until Done.
+  helpCalls:      ()            => call("/api/hub/help"),                                                                  // { now, calls: [{ station, operator, order, screen, topic, at, coming }] }
+  callSupervisor: body          => call("/api/hub/help", { method: "POST", body: JSON.stringify(body) }),                // { station, operator, order, screen, topic } → { call }
+  helpComing:     (station, by) => call(`/api/hub/help/${encodeURIComponent(station)}/coming`, { method: "POST", body: JSON.stringify({ by }) }),
+  endHelpCall:    (station, how = "done") => call(`/api/hub/help/${encodeURIComponent(station)}?how=${how}`, { method: "DELETE" }),   // how: "done" (the supervisor) or "cancelled" (the station)
   unfinishedOrder:    id        => call(`/api/hub/unfinished/${id}/order`),                                             // { session, entry } — the whole order, kept on the server's disk; 404 when it is not there
   takeUnfinished:     (id, station, operator) => call(`/api/hub/unfinished/${id}/take`, { method: "POST", body: JSON.stringify({ station, operator }) }),   // a station opens it; 409 { openOn } while another station has it open
 };

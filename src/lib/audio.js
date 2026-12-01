@@ -28,6 +28,13 @@ export function playTone(type) {
       gain.gain.setValueAtTime(0.35, t); gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
       gain.gain.setValueAtTime(0.35, t + 0.18); gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
       osc.start(t); osc.stop(t + 0.3);
+    } else if (type === "call") {             // a station calls the supervisor (the board, 1 Dec 2026): three rising notes, louder than the station's sounds
+      osc.type = "triangle";
+      [[660, 0], [880, 0.22], [1100, 0.44]].forEach(([f, d]) => {
+        osc.frequency.setValueAtTime(f, t + d);
+        gain.gain.setValueAtTime(0.5, t + d); gain.gain.exponentialRampToValueAtTime(0.01, t + d + 0.2);
+      });
+      osc.start(t); osc.stop(t + 0.7);
     } else if (type === "shutter") {          // the photo is taken: two quick rising blips
       osc.frequency.setValueAtTime(1200, t); osc.frequency.setValueAtTime(1800, t + 0.08);
       gain.gain.setValueAtTime(0.35, t); gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);

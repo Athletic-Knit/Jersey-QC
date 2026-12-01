@@ -1704,6 +1704,7 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
   const [msg,     setMsg]     = useState(null);
   const [bigPhoto, setBigPhoto] = useState(null); // a flag photo shown large
   const [hubDown, setHubDown] = useState(null);   // when the hub stopped answering, or null
+  const [helpCalls, setHelpCalls] = useState({ calls: [], skew: 0 });   // stations calling the supervisor from Help; skew: the hub's clock minus this PC's
   const fileRef = useRef(null);
 
   const refresh = useCallback(() => {
@@ -1711,7 +1712,26 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
       setData(d); setHubDown(null);
     }).catch(() => setHubDown(t => t || Date.now()));
     hub.rosters().then(r => setRosters(r.rosters || [])).catch(() => {});
+    hub.helpCalls().then(r => setHelpCalls({ calls: r.calls || [], skew: (r.now || Date.now()) - Date.now() })).catch(() => {});
   }, []);
+  // Stations calling the supervisor from Help (the owner, 1 Dec 2026): a red strip above the cards, the card in red,
+  // and a tone (three rising notes) when a call comes in and every minute until someone taps On my way. The board
+  // is otherwise silent (4 Nov 2026); a call is the one sound it makes, by the owner's decision of 1 Dec 2026.
+  const calls = helpCalls.calls;
+  const callOf = id => calls.find(c => c.station === id) || null;
+  const callMin = c => Math.max(0, Math.round((Date.now() + helpCalls.skew - c.at) / 60000));
+  const toned = useRef({});
+  useEffect(() => {
+    const now = Date.now(); let ring = false;
+    for (const c of calls) {
+      if (c.coming) continue;
+      const last = toned.current[c.station] || 0;
+      if (now - last >= 60000) { toned.current[c.station] = now; ring = true; }
+    }
+    for (const k of Object.keys(toned.current)) if (!calls.some(c => c.station === k && !c.coming)) delete toned.current[k];
+    if (ring) playTone("call");
+  }, [calls]);
+  const answerCall = (c, coming) => (coming ? hub.helpComing(c.station, operatorName) : hub.endHelpCall(c.station, "done")).then(refresh).catch(() => setMsg("Could not update the hub."));
   const markCarriedDone = (stationIdValue, key) => hub.clearCarried(stationIdValue, key).then(refresh).catch(() => setMsg("Could not update the hub."));
   const removeStation = s => { if (window.confirm(`Remove ${stationLabel(s.id)} · ${s.operatorName || "—"} from the board? It comes back by itself if that station reports again.`)) hub.removeStation(s.id).then(refresh).catch(() => setMsg("Could not update the hub.")); };
   useEffect(() => { refresh(); const t = setInterval(refresh, 4000); return () => clearInterval(t); }, [refresh]);
@@ -1765,17 +1785,18 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
     return (
       <div onClick={() => setWall(false)} style={{ position: "fixed", inset: 0, zIndex: 1950, background: "#0D1424", color: "#fff", fontFamily: FONT_UI, display: "flex", flexDirection: "column", padding: "2cqh 2cqw", boxSizing: "border-box", containerType: "size", cursor: "pointer", userSelect: "none" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "1.5cqh", flexShrink: 0 }}>
-          <div style={{ fontFamily: FONT_DISPLAY, fontSize: "7cqh", fontWeight: 900, lineHeight: 1, color: openCount > 0 ? "#FF6B75" : "#6FD08C" }}>{openCount > 0 ? `${openCount} NEED YOU` : "ALL CLEAR"}</div>
+          <div style={{ fontFamily: FONT_DISPLAY, fontSize: "7cqh", fontWeight: 900, lineHeight: 1, color: openCount > 0 || calls.length ? "#FF6B75" : "#6FD08C" }}>{calls.length ? `🙋 ${calls.length} CALLING` : openCount > 0 ? `${openCount} NEED YOU` : "ALL CLEAR"}</div>
           <div style={{ fontSize: "3cqh", color: "#A2ADC6", display: "flex", alignItems: "center", gap: "1.5cqw" }}><img src={akLogo} alt="Athletic Knit" style={{ height: "4.5cqh", background: "#fff", padding: "0.5cqh 0.8cqh", borderRadius: "0.8cqh" }} /><span style={{ fontFamily: FONT_DISPLAY, fontWeight: 800, color: "#fff", ...brandName(4.5, "cqh") }}>Jersey QC</span><span>{todayTotal} {todayTotal === 1 ? "garment" : "garments"} today · {liveCount} of {active.length} live · {new Date(clock).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></div>
         </div>
         {hubDown && <div style={{ background: "#3B1420", color: "#FFCDD1", fontSize: "3cqh", fontWeight: 700, padding: "1cqh 2cqw", borderRadius: "1cqh", marginBottom: "1.5cqh" }}>⚠ The hub stopped answering at {new Date(hubDown).toLocaleTimeString()} — nothing here is live.</div>}
         <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateRows: `repeat(${rows}, 1fr)`, gap: "1.2cqh" }}>
           {active.slice().sort(byName).map(s => {
-            const open = openOn(s), stale = age(s) > 30, c = s.counts || {};
+            const open = openOn(s), stale = age(s) > 30, c = s.counts || {}, call = callOf(s.id);
             const total = c.total ?? 0, done = total - (c.remaining ?? 0);
-            const col = open ? "#FF6B75" : stale ? "#5B6C9C" : (c.manual > 0 || c.missing > 0 || c.short > 0) ? "#FFB547" : "#6FD08C";
+            const col = call ? "#FF6B75" : open ? "#FF6B75" : stale ? "#5B6C9C" : (c.manual > 0 || c.missing > 0 || c.short > 0) ? "#FFB547" : "#6FD08C";
             const top = (s.attention || []).filter(a => !a.resolution).sort(bySeverity)[0];
-            const line = open
+            const line = call ? `🙋 NEEDS HELP${call.screen ? " · " + call.screen : ""}${call.coming ? " · " + (call.coming.by || "someone") + " on the way" : ""}`
+              : open
               ? (top ? <><RouteTag item={top} size={f(0.2)} /> {top.jersey} — {top.reason}{open > 1 ? ` · +${open - 1} more` : ""}</> : `${open} still open from earlier orders`)
               : s.signedOut ? `signed out · ${s.signedOut.operator || "—"}`
               : stale ? `not reporting · last seen ${fmtMin(Math.round(age(s) / 60))} ago`
@@ -1805,7 +1826,7 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--k-page)", zIndex: 1800, display: "flex", flexDirection: "column", color: "var(--k-ink-1)", fontFamily: FONT_UI }}>
       <div style={{ background: "var(--k-card)", borderBottom: "1px solid var(--k-rule)", padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0 }}>
-        <div><div style={{ display: "flex", alignItems: "center", gap: 12, fontWeight: 800, fontSize: 15 }}><BrandMark height={26} /> <span style={{ fontWeight: 700 }}>Supervisor · stations</span> {openCount > 0 && <Pill color="var(--k-red)">{openCount} need you</Pill>}</div><div style={{ fontSize: 13, color: "var(--k-ink-3)" }}><strong style={{ color: "var(--k-ink-1)", fontSize: 15 }}>{todayTotal}</strong> {todayTotal === 1 ? "garment" : "garments"} today · {liveCount} of {active.length} {active.length === 1 ? "station" : "stations"} live{parked.length ? ` · ${parked.length} not reporting` : ""}</div></div>
+        <div><div style={{ display: "flex", alignItems: "center", gap: 12, fontWeight: 800, fontSize: 15 }}><BrandMark height={26} /> <span style={{ fontWeight: 700 }}>Supervisor · stations</span> {calls.length > 0 && <Pill alert color="var(--k-red)">🙋 {calls.length} calling</Pill>} {openCount > 0 && <Pill color="var(--k-red)">{openCount} need you</Pill>}</div><div style={{ fontSize: 13, color: "var(--k-ink-3)" }}><strong style={{ color: "var(--k-ink-1)", fontSize: 15 }}>{todayTotal}</strong> {todayTotal === 1 ? "garment" : "garments"} today · {liveCount} of {active.length} {active.length === 1 ? "station" : "stations"} live{parked.length ? ` · ${parked.length} not reporting` : ""}</div></div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <button onClick={() => setShowPile(true)} title="Orders parked with Finish later: search, assign to a station, check off" style={{ ...btnGhost, padding: "6px 12px", borderColor: pileCount ? "var(--k-amber)" : "var(--k-rule-2)", color: pileCount ? "var(--k-amber-ink-2)" : "var(--k-blue)" }}>⏸ Unfinished · {pileCount}</button>
           <button onClick={toggleFull} title={fullScreen ? "Leave full screen (Esc also works)" : "Full screen: hides the browser's tabs and address bar (F11 does the same)"} style={{ ...btnGhost, padding: "6px 12px" }}>{fullScreen ? "⛶ Exit" : "⛶ Full screen"}</button>
@@ -1821,6 +1842,15 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
           <button onClick={refresh} style={{ ...btnGhost, padding: "4px 10px", color: "var(--k-on-red)", borderColor: "var(--k-on-red)" }}>Retry</button>
         </div>
       )}
+      {calls.map(c => (
+        <div key={c.station} data-testid="help-call" style={{ background: c.coming ? "var(--k-tint-amber)" : "var(--k-red)", color: c.coming ? "var(--k-amber-ink-3)" : "var(--k-on-red)", borderBottom: "1px solid var(--k-rule)", padding: "10px 16px", display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", flexShrink: 0 }}>
+          <span style={{ fontSize: 19, fontWeight: 900 }}>🙋 {stationLabel(c.station)} needs help</span>
+          <span style={{ fontSize: 14 }}>{c.operator || "—"}{c.screen ? ` · on the ${c.screen}` : ""}{c.topic ? ` · reading "${c.topic}"` : ""}{c.order ? ` · order ${c.order}` : ""} · {callMin(c) < 1 ? "just now" : `${callMin(c)} min ago`}{c.coming ? ` · ${c.coming.by || "someone"} is on the way` : ""}</span>
+          <span style={{ flex: 1 }} />
+          {!c.coming && <button onClick={() => answerCall(c, true)} title="Tell the station someone is coming; the tone stops" style={{ ...btnSm, background: "var(--k-card)", color: "var(--k-blue-ink-2)", border: "2px solid var(--k-card)" }}>On my way</button>}
+          <button onClick={() => answerCall(c, false)} title="The problem is sorted: the call is taken off the board and the station" style={{ ...btnSm, background: "transparent", color: "inherit", border: "2px solid currentColor" }}>Done</button>
+        </div>
+      ))}
       {openOrder && <OrderView station={openOrder.station} order={openOrder.order} run={openOrder.run || 0} date={openOrder.date ?? day} stationLabel={stationLabel} onClose={() => setOpenOrder(null)} onDownload={downloadOrderSheet} onPhoto={setBigPhoto} />}
       {bigPhoto && <PhotoLightbox photo={bigPhoto} onClose={() => setBigPhoto(null)} />}
       <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
@@ -1893,12 +1923,13 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
             </div>
           )}
           {active.slice().sort(byName).map(s => {   /* a fixed order: cards must not jump as reports arrive */
-            const stale = age(s) > 30;
+            const stale = age(s) > 30, call = callOf(s.id);
             return (
-              <div key={s.id} id={"card-" + s.id} style={{ ...card, padding: 14, border: `1px solid ${stale ? "var(--k-rule-2)" : s.counts?.flag ? "var(--k-red)" : "var(--k-rule)"}`, opacity: stale ? 0.6 : 1 }}>
+              <div key={s.id} id={"card-" + s.id} style={{ ...card, padding: 14, border: call ? "3px solid var(--k-red)" : `1px solid ${stale ? "var(--k-rule-2)" : s.counts?.flag ? "var(--k-red)" : "var(--k-rule)"}`, opacity: stale && !call ? 0.6 : 1 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
                   <div style={{ fontWeight: 800, fontSize: 17 }}><span style={{ color: "var(--k-blue-ink)" }}>{stationLabel(s.id)}</span> · {s.operatorName || "—"}</div>
                   <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    {call && <Pill alert color="var(--k-red)">🙋 {call.coming ? "help on the way" : "needs help"} · {callMin(call)} min</Pill>}
                     <div style={{ fontSize: 11, color: s.signedOut ? "var(--k-ink-3)" : stale ? "var(--k-red-ink)" : "var(--k-green)" }}>{s.signedOut ? `signed out ${new Date(s.signedOut.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : stale ? `last seen ${fmtMin(Math.round(age(s) / 60))} ago` : "● live"}</div>
                     {(stale || orderDone(s)) && (
                       <button onClick={() => removeStation(s)}
@@ -3099,7 +3130,8 @@ function HelpPicture({ kind }) {
 
 // The Help screen. `screen`: "main" (every station topic), "board" (every board topic), or one screen's id
 // (only its topics, with "Show all help" at the foot of the list).
-function HelpModal({ screen = "main", onClose }) {
+// `call` (a station's Help): { open: the station's open call or null, error, onCall({ screen, topic }), onCancel }.
+function HelpModal({ screen = "main", onClose, call = null }) {
   const board = screen === "board";
   const scoped = screen !== "main" && screen !== "board";
   const [all, setAll] = useState(false);
@@ -3237,11 +3269,27 @@ function HelpModal({ screen = "main", onClose }) {
                   </div>
                 </>
               )}
-              <div style={{ marginTop: 26, paddingTop: 12, borderTop: "1px solid var(--k-rule)", fontSize: 17, color: "var(--k-ink-2)" }}>
-                {board ? "Something not covered here? Ask IT." : "Still stuck? Fetch the supervisor."}
-              </div>
             </div>
           )}
+          {/* The foot of every topic (and of "nothing found"): on the board a line, at a station the call to the
+              supervisor (the owner, 1 Dec 2026: an operator who cannot sort it out tells the board, "Station 2 needs help"). */}
+          <div style={{ maxWidth: 1000, marginTop: 26, padding: "14px 0", borderTop: "1px solid var(--k-rule)", fontSize: 18, color: "var(--k-ink-2)", position: "sticky", bottom: -32, background: "var(--k-page)" }}>{/* pinned to the foot of the column: a long topic never hides the call */}
+            {board || !call ? (board ? "Something not covered here? Ask IT." : "Still stuck? Tell the supervisor.") : call.open ? (
+              <div data-testid="help-called" style={{ padding: "12px 16px", borderRadius: 10, background: call.open.coming ? "var(--k-tint-green)" : "var(--k-tint-blue)", border: `2px solid ${call.open.coming ? "var(--k-green)" : "var(--k-blue)"}`, color: "var(--k-ink-1)", lineHeight: 1.45 }}>
+                <div style={{ fontSize: 20, fontWeight: 800 }}>{call.open.coming ? `✓ ${call.open.coming.by || "The supervisor"} is on the way.` : "✓ The supervisor has been told this station needs help."}</div>
+                <div>{call.open.coming ? "Stay with the garment." : "It shows on the supervisor's board, with a sound. Stay with the garment; they will come to you."}</div>
+                <button type="button" onClick={call.onCancel} style={{ ...btnGhost, marginTop: 10, fontSize: 16 }}>Sorted it myself — cancel the call</button>
+              </div>
+            ) : (
+              <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+                <span>Still stuck?</span>
+                <button type="button" data-testid="help-call-button" onClick={() => call.onCall({ screen, topic: topic?.title || "" })}
+                  style={{ padding: "12px 22px", borderRadius: 10, border: "none", background: "var(--k-red)", color: "var(--k-on-red)", fontWeight: 800, fontSize: 20, cursor: "pointer", fontFamily: FONT_UI }}>🙋 Call the supervisor</button>
+                <span style={{ fontSize: 15, color: "var(--k-ink-3)" }}>It shows on the supervisor's board, with a sound.</span>
+              </div>
+            )}
+            {call?.error && <div style={{ ...errSt, marginTop: 10, marginBottom: 0 }}>{call.error}</div>}
+          </div>
         </div>
       </div>
     </div>
@@ -5017,6 +5065,8 @@ export default function App() {
   const [xlsxReady,          setXlsxReady]          = useState(!!window.XLSX);
   const [showSettings,       setShowSettings]       = useState(false);
   const [showHelp,           setShowHelp]           = useState(null);    // Help open on this screen ("main", "packing", a result screen…), or null
+  const [helpCall,           setHelpCall]           = useState(null);    // this station's open call to the supervisor (from Help): { at, coming }, or null
+  const [helpCallErr,        setHelpCallErr]        = useState("");
   const [bigPhoto,           setBigPhoto]           = useState(null);    // a flag photo from the log, shown large
   const [showRosterComplete, setShowRosterComplete] = useState(false);
   const [idleSpells,         setIdleSpells]         = useState([]);      // { start, end, minutes } — the station sat untouched
@@ -6184,6 +6234,24 @@ export default function App() {
     : showBlanks && !overlay ? "blanks"
     : !sessionStarted ? "setup"
     : null;
+  // Call the supervisor (the owner, 1 Dec 2026): the button at the foot of Help. The board shows the call (and rings)
+  // until the supervisor taps Done; the station asks the hub every 5 s while its call is open (every 30 s otherwise,
+  // so a call made before a reload still shows), to show "on the way" and to clear it when it is done.
+  const calling = !!helpCall;
+  useEffect(() => {
+    if (!signedIn || showSupervisor) return;
+    let on = true;
+    const load = () => hub.helpCalls().then(r => { if (on) setHelpCall((r.calls || []).find(c => c.station === stationId()) || null); }).catch(() => {});
+    load(); const t = setInterval(load, calling ? 5000 : 30000);
+    return () => { on = false; clearInterval(t); };
+  }, [signedIn, showSupervisor, calling]);
+  const callSupervisor = ({ screen, topic }) => {
+    setHelpCallErr("");
+    hub.callSupervisor({ station: stationId(), operator: operatorName, order: orderNumber, screen: HELP_SCREENS[screen] && screen !== "main" ? HELP_SCREENS[screen] : "", topic })
+      .then(r => setHelpCall(r.call || { at: Date.now() }))
+      .catch(() => setHelpCallErr("The board could not be reached. Go and tell the supervisor."));
+  };
+  const cancelHelpCall = () => hub.endHelpCall(stationId(), "cancelled").then(() => setHelpCall(null)).catch(() => setHelpCallErr("The board could not be reached to cancel the call."));
   // A result screen (green, yellow, red, flagged) that is up while a dialog is open must not take the pedal either:
   // the operator could tap History, Packing or Issues over a pick list, press the pedal, and pass a jersey unseen
   // (code review of 23 Nov 2026, H1, second half). ScanOverlay ignores its keys while this is true; the mouse still works.
@@ -7056,7 +7124,8 @@ export default function App() {
       {/* Help (the owner, 1 Dec 2026). Over a dialog or a screen of its own, a ? Help chip in the top right corner opens
           Help on that screen's topics only; the header's ❓ Help opens every topic; a result screen has its own chip. */}
       {dialogHelpScreen && !showHelp && <HelpChip onClick={() => setShowHelp(dialogHelpScreen)} style={{ position: "fixed", top: 12, right: 12, zIndex: 2600 }} />}
-      {showHelp && <HelpModal key={showHelp} screen={showHelp} onClose={() => closeDialog(() => setShowHelp(null))} />}
+      {showHelp && <HelpModal key={showHelp} screen={showHelp} onClose={() => closeDialog(() => setShowHelp(null))}
+        call={showHelp === "board" ? undefined : { open: helpCall, error: helpCallErr, onCall: callSupervisor, onCancel: cancelHelpCall }} />}
 
       {retried && !overlay && !noJersey && (
         <div style={{ position: "fixed", top: 72, left: "50%", transform: "translateX(-50%)", zIndex: 1950, background: "var(--k-field)", color: "var(--k-amber-ink-2)", border: "2px solid var(--k-amber)", borderRadius: 999, padding: "10px 22px", fontSize: 20, fontWeight: 800, boxShadow: "0 8px 30px rgba(0,0,0,0.5)", whiteSpace: "nowrap" }}>
@@ -7211,6 +7280,7 @@ export default function App() {
           {!sorting && checksLeft > 0 && <span title="After a mistake the next garments are read twice and must agree before a green"><Pill color="var(--k-blue-ink)">Checking · {checksLeft}</Pill></span>}
           {!sorting && sessionStarted && <span title={`After a defect, inspect the next ${inspect.full} fully; after ${inspect.every} clean, one spot check`}><Pill color={inspect.phase === "quick" ? "var(--k-ink-3)" : "var(--k-amber)"}>{inspectLabel(inspect, inspect.checks || CHECKS)}</Pill></span>}
           {manualCount > 0 && <Pill color="var(--k-amber)" active={rosterFilter === "manual"} onClick={() => filterRoster("manual")} title="Show the garments entered by hand">{manualCount} By hand</Pill>}
+          {helpCall && <Pill alert={!helpCall.coming} color={helpCall.coming ? "var(--k-green)" : "var(--k-red)"} onClick={() => setShowHelp("main")} title="You called the supervisor from Help. Tap to open Help (Cancel the call is at its foot).">🙋 {helpCall.coming ? "Supervisor is coming" : `Supervisor called · ${Math.max(0, Math.round((Date.now() - helpCall.at) / 60000))} min`}</Pill>}
           {hubOk === false && <Pill alert color="var(--k-red-ink)" title="The supervisor's board cannot be reached; scanning still works">Board offline</Pill>}
           {saveOk === false && <Pill alert color="var(--k-red-ink)" title="This PC's storage is full or blocked: the order is not being saved, so a reload or a crash would lose the work since. Tell the supervisor; do not close or reload this page.">⚠ NOT SAVING — tell the supervisor</Pill>}
 

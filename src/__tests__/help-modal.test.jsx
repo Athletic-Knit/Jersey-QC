@@ -101,6 +101,33 @@ describe("Help on the station", () => {
     expect(topicTiles(help)).toContain("yellow");
   });
 
+  it("Call the supervisor: the call goes to the hub, the header shows it, and the station can cancel it", async () => {
+    // A hub that keeps the calls (the station polls GET /api/hub/help right after calling).
+    let calls = [];
+    const base = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url, opts = {}) => {
+      const u = String(url), m = opts.method || "GET";
+      if (u.startsWith("/api/hub/help")) {
+        if (m === "POST" && u === "/api/hub/help") { const b = JSON.parse(opts.body); const c = { ...b, at: Date.now(), coming: null }; calls = [c]; return { ok: true, status: 200, json: async () => ({ call: c }) }; }
+        if (m === "DELETE") { calls = []; return { ok: true, status: 200, json: async () => ({ ok: true }) }; }
+        return { ok: true, status: 200, json: async () => ({ now: Date.now(), calls }) };
+      }
+      return base(url, opts);
+    });
+    await resumeOrder();
+    fireEvent.click(screen.getByTestId("help-header"));
+    const help = await screen.findByTestId("help");
+    fireEvent.click(within(help).getByTestId("help-call-button"));
+    await within(help).findByTestId("help-called");
+    expect(calls[0]).toMatchObject({ operator: "Pat", order: "999100" });
+    expect(calls[0].station).toMatch(/^st-/);
+    expect(screen.getByText(/Supervisor called · 0 min/)).toBeTruthy();
+    fireEvent.click(within(help).getByRole("button", { name: /cancel the call/ }));
+    await waitFor(() => expect(screen.queryByText(/Supervisor called/)).toBeNull());
+    expect(calls).toEqual([]);
+    expect(within(help).getByTestId("help-call-button")).toBeTruthy();
+  });
+
   it("no scan while Help is open", async () => {
     await resumeOrder();
     fireEvent.click(screen.getByTestId("help-header"));

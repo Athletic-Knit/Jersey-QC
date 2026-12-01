@@ -32,7 +32,11 @@
 //   POST   /api/hub/openboxes           { boxes: [{ orders, by, key, label, bin, items }], station, order, run } — a station finishes an order and leaves these boxes open (the same order, run and box again replaces its entry) → { ids }
 //   POST   /api/hub/openboxes/:id/take  { station, order } — the next order takes the box (it is then that order's); 404 when another station took it first → { box }
 //   DELETE /api/hub/openboxes/:id       the supervisor (or a station) gives the box up
-//   GET    /api/hub/boxes               { model, answers } — the box model (src/lib/boxmodel.js) fitted to every answer so far
+//   GET    /api/hub/help                { now, calls } — the stations calling the supervisor from Help (the owner, 1 Dec 2026), oldest first
+//   POST   /api/hub/help                { station, operator, order, screen, topic } — a station calls the supervisor (one call a station: calling again keeps the first time)
+//   POST   /api/hub/help/:station/coming { by } — the supervisor is on the way
+//   DELETE /api/hub/help/:station?how=done|cancelled   the supervisor marks it done, or the station cancels it
+//   GET    /api/hub/boxes              { model, answers } — the box model (src/lib/boxmodel.js) fitted to every answer so far
 //   POST   /api/hub/boxes               { counts, box, station, order, bin, suggested } — a bin was closed and went in this box; → { model, answers }
 //   GET    /api/hub/print?station=…     { printer, printers, labelSize, flagPrinter, flagLabelSize } — the label printer for that station (JERSEY_PRINTER_<STATION>), else the hub's (JERSEY_PRINTER, else the first Zebra queue); the flag-ticket printer likewise (JERSEY_FLAG_PRINTER_<STATION>, JERSEY_FLAG_PRINTER), else the label printer; the ticket roll JERSEY_FLAG_LABEL_SIZE_<STATION>, else JERSEY_FLAG_LABEL_SIZE
 //   POST   /api/hub/print               { labels, kind, station } — prints one label per entry (labels.js: kind "jersey" = the sticker on a pass, "flag" = the ticket on a flag, on the flag printer and the station's ticket roll, "bin" = a bin label) → { ok, printer, count } (count: the labels that came out, after a tall roll's lists were re-paged); 503 when there is no label printer
@@ -843,6 +847,38 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
             console.log(`[hub] ${time} ${u.station}: ${off.length} garment${off.length === 1 ? "" : "s"} of unfinished order ${u.order} ${as === "short" ? "shipped short" : "checked off"}${by ? " by " + by : ""}${u.closed ? ", order closed" : ""}`);
           }
           return json(res, 200, { entry: u });
+        }
+      }
+      // Call the supervisor (the owner, 1 Dec 2026): an operator stuck on a screen presses
+      // "🙋 Call the supervisor" in Help; the board shows a red strip and plays a tone until
+      // someone taps On my way, and the call stays until Done (or the station cancels it).
+      // One call a station; a call left over 8 hours is dropped (a station left on overnight).
+      if (kind === "help") {
+        const pool = (state.helpCalls ||= {});
+        const time = new Date(now_()).toLocaleTimeString();
+        for (const [k, c] of Object.entries(pool)) if (now_() - (c.at || 0) > 8 * 3600000) delete pool[k];
+        const text = (v, n = 120) => String(v ?? "").trim().slice(0, n);
+        if (req.method === "GET" && !id) return json(res, 200, { now: now_(), calls: Object.values(pool).sort((a, b) => a.at - b.at) });
+        if (req.method === "POST" && !id) {
+          const body = await readBody(req);
+          const station = text(body.station, 40); if (!station || UNSAFE_KEYS.has(station)) return json(res, 400, { error: "station required" });
+          const prev = pool[station];
+          pool[station] = { station, operator: text(body.operator, 60), order: text(body.order, 40), screen: text(body.screen), topic: text(body.topic), at: prev?.at || now_(), coming: prev?.coming || null };
+          save();
+          console.log(`[hub] ${time} ${station}: called the supervisor${body.screen ? " (" + text(body.screen) + ")" : ""}`);
+          return json(res, 200, { call: pool[station] });
+        }
+        const c = id ? pool[id] : null;
+        if (req.method === "POST" && id && parts[2] === "coming") {
+          if (!c) return json(res, 404, { error: "no call from this station" });
+          const body = await readBody(req);
+          c.coming = { at: now_(), by: text(body.by, 60) }; save();
+          console.log(`[hub] ${time} ${id}: ${c.coming.by || "the supervisor"} is on the way`);
+          return json(res, 200, { call: c });
+        }
+        if (req.method === "DELETE" && id) {
+          if (c) { delete pool[id]; save(); console.log(`[hub] ${time} ${id}: help call ${new URL(req.url, "http://hub").searchParams.get("how") === "cancelled" ? "cancelled by the station" : "done"}`); }
+          return json(res, 200, { ok: true });
         }
       }
       // Boxes left open for an order that ships with this one (the owner, 20 Nov 2026: a
