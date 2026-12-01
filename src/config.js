@@ -232,7 +232,7 @@ export const DEFAULT_SETTINGS = {
 // "— found after it passed" suffix does not change where it goes.
 // The wordings used before 17 Nov 2026, so that a flag recorded then still
 // has its route and its category on the board and in the reports.
-const OLD_REASONS = [
+export const OLD_REASONS = [   // exported for the database (db/reference.js): old flags keep their category
   ["Wrong name, number or team", "Supervisor → pink slip → decoration", "Decoration"],
   ["Missing or wrong logo", "Supervisor → pink slip → decoration", "Decoration"],
   ["Missing, wrong or crooked crest or logo", "Supervisor → pink slip → decoration", "Decoration"],
