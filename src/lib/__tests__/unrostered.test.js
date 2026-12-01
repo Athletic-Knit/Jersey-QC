@@ -4,6 +4,7 @@
 import { describe, it, expect } from "vitest";
 import { typedRoster, typedLines, allBlank, blankGroups, isBlankRow, MAX_QUANTITY, carriedKey, isCarriedKey, openBoxKeys, ALL_KEY, groupEntries, buildBinMap, addToBox } from "../roster.js";
 import { binListLabels } from "../labels.js";
+import { untickedRun, createInspection } from "../vigilance.js";
 import { packListLabel } from "../packlabels.js";
 import { boxFaceLabel, missingJobs, notInBoxJobs, packBoxes } from "../printjobs.js";
 
@@ -110,5 +111,26 @@ describe("the labels of a box with socks in it", () => {
     expect(miss).toEqual(["Hockey socks A-L: 3 not scanned"]);
     const nib = notInBoxJobs(pack, "1", "A-L", ["a-l"]).flatMap(l => l.items || []).map(x => (typeof x === "string" ? x : x.text));
     expect(nib).toEqual(["Hockey socks A-L: 3 not scanned"]);
+  });
+});
+
+describe("counting a bundle on the count screen", () => {
+  const checks = [{ id: "decoration", label: "Decoration", quick: true, reasons: [] }, { id: "holes", label: "Holes", quick: false, reasons: [] }];
+  it("none while inspecting fully, up to the spot check on a quick look, none on the spot check", () => {
+    const ins = createInspection({ full: 2, every: 4, checks });
+    expect(untickedRun(ins.current(), checks)).toBe(0);
+    ins.jerseyDone(); ins.jerseyDone();
+    expect(untickedRun(ins.current(), checks)).toBe(4);
+    ins.jerseyDone();
+    expect(untickedRun(ins.current(), checks)).toBe(3);
+    ins.jerseyDone(); ins.jerseyDone(); ins.jerseyDone();
+    expect(ins.current().phase).toBe("sample");
+    expect(untickedRun(ins.current(), checks)).toBe(0);
+  });
+  it("none while a flag's check must be ticked; no limit without inspection (a sorter)", () => {
+    const ins = createInspection({ full: 1, every: 10, checks });
+    ins.jerseyDone(); ins.defect("holes");
+    expect(untickedRun(ins.current(), checks)).toBe(0);
+    expect(untickedRun(null, checks)).toBe(Infinity);
   });
 });

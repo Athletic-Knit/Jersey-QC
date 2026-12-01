@@ -35,7 +35,7 @@ import { createAwayWatch } from "./lib/attention.js";
 import { playTone } from "./lib/audio.js";
 import { readJersey, uprightRotation } from "./lib/vision.js";
 import { sampleFrame, createMotionGate } from "./lib/motion.js";
-import { createVigilance, reconcile, turnMatters, settleTurned, createInspection, inspectLabel, checksFor } from "./lib/vigilance.js";
+import { createVigilance, reconcile, turnMatters, settleTurned, createInspection, inspectLabel, checksFor, untickedRun } from "./lib/vigilance.js";
 import { checkOfReason } from "./lib/checks.js";
 import { hub, stationId, snapshotOf, stationUse, holdPrints, setPrintRolls, rollFor, cachedFloorConfig, loadFloorConfig, operatorsFrom, checkPin } from "./lib/hub.js";
 import { baseSettings, effectiveSettings, recordOwn, loadOwn, saveOwn, loadFloorInUse, saveFloorInUse } from "./lib/floorsettings.js";
@@ -4115,20 +4115,37 @@ function HistoryModal({ log, roster, binOf, onFlag, onClose }) {
 // `onCountMany(g, n)` counts a bundle at once (Count several, the co-op, 1 Dec 2026: socks come
 // in dozens); `batch` is the bundle counted last, which Undo takes back whole. `title` and `intro`
 // name a non-rostered order's garments ("Hockey socks").
-function BlanksModal({ groups, boxOf, last, sticker, scanKey, onCount, onCountMany, batch, onUndo, onUndoBatch, onFlag, onClose, title = "Blank garments" }) {
+// `inspect`: the order's inspection now (null for a sorter). Every garment is inspected as on the
+// green screen (the co-op, 1 Dec 2026: "when they inspect each thing they check it off"): the
+// checks to tick before Count one counts (every one on Inspect fully and a spot check, the ones a
+// flag added on a quick look), the common faults to look at; the pedal ticks the next check, then
+// counts. Count several counts at most the garments up to the next one that must be ticked
+// (untickedRun): on Inspect fully, one at a time.
+function BlanksModal({ groups, boxOf, last, sticker, scanKey, onCount, onCountMany, batch, onUndo, onUndoBatch, onFlag, onClose, title = "Blank garments", inspect = null }) {
   const [sel, setSel] = useState(null);
   const [many, setMany] = useState(null);   // { key, qty }: the Count several keypad open on a row
+  const checkList = inspect?.checks || CHECKS;
+  const { required: mustTick, look: lookAt, remind: alsoLook } = checksFor(inspect, checkList);
+  const run = untickedRun(inspect, checkList);
+  // The ticks belong to the garment on the table: a count (a new `last`) clears them.
+  const stamp = last?.id ?? 0;
+  const [ticks, setTicks] = useState({ at: stamp, ids: [] });
+  const ticked = ticks.at === stamp ? ticks.ids : [];
+  const toTick = mustTick.filter(c => !ticked.includes(c.id));
+  const tick = id => setTicks(t => { const ids = t.at === stamp ? t.ids : []; return { at: stamp, ids: ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id] }; });
+  // The pedal and Count one: the next check first, then the count.
+  const countOne = g => { if (!g?.next) return; if (toTick.length) { tick(toTick[0].id); return; } onCount(g); };
   const open = groups.filter(g => g.next);
   const current = groups.find(g => g.key === sel && g.next) || null;
   useEffect(() => {
     const h = e => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); return; }
       if (many) return;   // typing a bundle on the keypad: its own Count button counts it
-      if (e.code === scanKey || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (current && !e.repeat) onCount(current); }
+      if (e.code === scanKey || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (current && !e.repeat) countOne(current); }
     };
     window.addEventListener("keydown", h, true);
     return () => window.removeEventListener("keydown", h, true);
-  }, [current, scanKey, onCount, onClose, many]);
+  });
   const items = new Set(groups.map(g => g.item).filter(Boolean));
   const name = g => [items.size > 1 ? g.item : "", g.team, shortSize(g.size), g.style].filter(Boolean).join(" · ") || "Blank garment";
   const left = groups.reduce((t, g) => t + (g.total - g.done - g.flagged), 0);
@@ -4141,8 +4158,31 @@ function BlanksModal({ groups, boxOf, last, sticker, scanKey, onCount, onCountMa
           <button onClick={onClose} style={{ ...btnGhost, fontSize: 15 }}>Close <Kbd light>Esc</Kbd></button>
         </div>
         <div style={{ fontSize: 16, color: "var(--k-ink-2)", margin: "8px 0 16px", lineHeight: 1.4 }}>
-          Nothing is printed on these, so the camera has nothing to read. Look the garment over, then press the button of its {groups.some(g => g.team) ? "team and " : ""}size. Each press counts one, prints its sticker and puts it in its box. The pedal counts one more of the kind you pressed last.
+          Nothing is printed on these, so the camera has nothing to read. Look each garment over{inspect ? ", tick its checks when they are asked" : ""}, then press Count one on its {groups.some(g => g.team) ? "team and " : ""}size: it is counted, its sticker prints and it goes in its box. The pedal does the same for the size you pressed last{inspect ? ", ticking the next check first" : ""}.
         </div>
+        {inspect && (
+          <div data-testid="count-checks" style={{ marginBottom: 14, padding: "10px 14px", borderRadius: 10, border: `2px solid ${mustTick.length ? "var(--k-amber)" : "var(--k-rule-3)"}`, background: mustTick.length ? "var(--k-tint-amber)" : "var(--k-field)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <span style={{ fontWeight: 900, fontSize: 18, color: "var(--k-strong)" }}>🔍 {inspectLabel(inspect, checkList)}</span>
+              {mustTick.length > 0 && <span style={{ fontSize: 15, color: "var(--k-ink-2)" }}>tick each check on this garment, then count it</span>}
+            </div>
+            {mustTick.length > 0 && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+                {mustTick.map(c => {
+                  const on = ticked.includes(c.id), next = !on && toTick[0]?.id === c.id;
+                  return (
+                    <button key={c.id} type="button" onClick={() => tick(c.id)} aria-pressed={on}
+                      style={{ padding: "7px 16px", borderRadius: 999, cursor: "pointer", border: `3px solid ${on ? "var(--k-green)" : next ? "var(--k-amber-ink-2)" : "var(--k-tint-green-line)"}`, background: on ? "var(--k-green)" : "var(--k-tint-green)", color: on ? "var(--k-page)" : "var(--k-strong)", fontWeight: 800, fontSize: 18, whiteSpace: "nowrap", fontFamily: "inherit" }}>
+                      {on ? "☑" : "☐"} {c.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {lookAt.length > 0 && <div style={{ marginTop: 6, fontSize: 17, color: "var(--k-strong)" }}><strong>Look at:</strong> {lookAt.map(c => c.label).join(" · ")}</div>}
+            {alsoLook.length > 0 && <div style={{ marginTop: 2, fontSize: 15, color: "var(--k-ink-3)" }}>Also look for: {alsoLook.map(c => c.label).join(" · ")}</div>}
+          </div>
+        )}
         {last && (
           <div style={{ marginBottom: 14, padding: "10px 14px", borderRadius: 8, background: "var(--k-tint-green)", border: "1px solid var(--k-green)", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", fontSize: 17, color: "var(--k-ink-1)" }}>
             <span style={{ flex: 1 }}><strong style={{ color: "var(--k-green-ink)" }}>Counted:</strong> {batch?.ids?.length > 1 ? `${batch.ids.length} × ` : ""}{[last.match?.team, shortSize(last.match?.size), last.match?.style].filter(Boolean).join(" · ")}{boxOf(last.match) !== null ? <> → <strong style={{ color: "var(--k-blue-ink)" }}>Box {boxOf(last.match)}</strong></> : null}{sticker ? <span style={{ color: "var(--k-ink-3)" }}> · {sticker}</span> : null}</span>
@@ -4158,18 +4198,21 @@ function BlanksModal({ groups, boxOf, last, sticker, scanKey, onCount, onCountMa
                   <div style={{ fontSize: 24, fontWeight: 800, color: "var(--k-ink-1)" }}>{name(g)}</div>
                   <div style={{ fontSize: 15, color: "var(--k-ink-3)" }}>{g.done} of {g.total} counted{g.flagged ? ` · ${g.flagged} flagged` : ""}{rest ? ` · ${rest} to go` : " · done"}{g.next && boxOf(g.next) !== null ? ` · Box ${boxOf(g.next)}` : ""}</div>
                 </div>
-                <button onClick={() => { setSel(g.key); onCount(g); }} disabled={!g.next} style={{ ...btnPri, fontSize: 20, padding: "14px 26px", background: "var(--k-green)", color: "var(--k-page)", opacity: g.next ? 1 : 0.4 }}>✓ Count one{on ? <> <Kbd>pedal</Kbd></> : null}</button>
-                {onCountMany && <button onClick={() => { setSel(g.key); setMany(m => (m?.key === g.key ? null : { key: g.key, qty: "" })); }} disabled={!g.next} style={{ ...btnGhost, fontSize: 16, padding: "14px 16px", borderColor: "var(--k-green)", color: "var(--k-green-ink)", opacity: g.next ? 1 : 0.4 }}>✓ Count several…</button>}
+                <button onClick={() => { setSel(g.key); countOne(g); }} disabled={!g.next} title={toTick.length ? "Tick the checks first: each press ticks the next one" : undefined}
+                  style={{ ...btnPri, fontSize: 20, padding: "14px 26px", background: toTick.length ? "var(--k-green-locked)" : "var(--k-green)", color: "var(--k-page)", opacity: g.next ? 1 : 0.4 }}>✓ Count one{toTick.length ? ` · ${toTick.length} to check` : ""}{on ? <> <Kbd>pedal</Kbd></> : null}</button>
+                {onCountMany && <button onClick={() => { setSel(g.key); setMany(m => (m?.key === g.key ? null : { key: g.key, qty: "" })); }} disabled={!g.next || run < 2}
+                  title={run < 2 ? "Inspecting fully: count them one at a time, ticking the checks" : undefined}
+                  style={{ ...btnGhost, fontSize: 16, padding: "14px 16px", borderColor: "var(--k-green)", color: "var(--k-green-ink)", opacity: g.next && run >= 2 ? 1 : 0.4 }}>✓ Count several…</button>}
                 <button onClick={() => { setSel(g.key); onFlag(g); }} disabled={!g.next} style={{ ...btnGhost, fontSize: 16, padding: "14px 16px", borderColor: "var(--k-red)", color: "var(--k-red-ink)", opacity: g.next ? 1 : 0.4 }}>🚩 Flag one</button>
-                {many?.key === g.key && g.next && (() => {
-                  const n = Math.min(parseInt(many.qty, 10) || 0, rest);
+                {many?.key === g.key && g.next && run >= 2 && (() => {
+                  const most = Math.min(rest, run), n = Math.min(parseInt(many.qty, 10) || 0, most);
                   return (
                     <div style={{ flexBasis: "100%", display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.2fr)", gap: 16, alignItems: "start", paddingTop: 4 }}>
                       <div>
-                        <div style={{ fontSize: 16, color: "var(--k-ink-2)" }}>How many {shortSize(g.size)} to count? {rest} still to go.</div>
+                        <div style={{ fontSize: 16, color: "var(--k-ink-2)" }}>How many {shortSize(g.size)} to count? {rest} still to go.{most < rest ? ` At most ${most} now: then a spot check, inspected on its own.` : ""}</div>
                         <input value={many.qty} readOnly placeholder="0" style={{ ...inputSt, fontSize: 26, fontWeight: 800, marginTop: 6 }} />
                         <button onClick={() => { if (n > 0) { onCountMany(g, n); setMany(null); } }} disabled={n <= 0} style={{ ...btnPri, marginTop: 8, width: "100%", fontSize: 20, padding: "12px 0", background: "var(--k-green)", color: "var(--k-page)", opacity: n > 0 ? 1 : 0.4 }}>✓ Count {n > 0 ? n : ""} {shortSize(g.size)}</button>
-                        <button onClick={() => onCountMany && (setMany(null), onCountMany(g, rest))} style={{ ...btnGhost, marginTop: 8, width: "100%", fontSize: 15 }}>Count all {rest}</button>
+                        <button onClick={() => onCountMany && (setMany(null), onCountMany(g, most))} style={{ ...btnGhost, marginTop: 8, width: "100%", fontSize: 15 }}>{most < rest ? `Count ${most} (up to the spot check)` : `Count all ${rest}`}</button>
                       </div>
                       <ScreenKeys layout="digits" onKey={k => setMany(m => ({ ...m, qty: typeKey(m.qty, k).replace(/\D/g, "").replace(/^0+/, "").slice(0, 4) }))} onEnter={() => { if (n > 0) { onCountMany(g, n); setMany(null); } }} enterLabel="Count" />
                     </div>
@@ -6286,6 +6329,9 @@ export default function App() {
       // The By hand key (W by default) on the camera screen opens the form, as the
       // ⌨ By hand button does (the co-op, 25 Nov 2026: the key was set in Settings
       // but only the result screens read it, and none of them offers By hand any more).
+      // A non-rostered order has nothing to read or type (the co-op, 1 Dec 2026): the pedal opens its
+      // count screen, and By hand is not offered.
+      if (typedOrder) { if (e.code === scanKey) { e.preventDefault(); setShowBlanks(true); } return; }
       if (byHandKey && e.code === byHandKey && e.code !== scanKey) {
         if (scanning || locatingUp) return;
         e.preventDefault();
@@ -6304,7 +6350,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [overlay, anyDialogOpen, sessionStarted, scanKey, byHandKey, scanning, locatingUp, actions, doTriggerScan]);
+  }, [overlay, anyDialogOpen, sessionStarted, scanKey, byHandKey, scanning, locatingUp, actions, doTriggerScan, typedOrder]);
 
   // ── Replay (development only): yesterday's scans through today's screens ──
   // The station page with ?replay=<order> loads public/sim/replay-<order>.json
@@ -6570,6 +6616,7 @@ export default function App() {
         <BlanksModal groups={blanks} boxOf={binOf} scanKey={scanKey} last={lastConfirmed && isBlank(lastConfirmed.match) ? lastConfirmed : null}
           sticker={lastConfirmed && sticker?.id === lastConfirmed.id ? (sticker.status === "done" ? "sticker printed" : sticker.status === "none" ? "no label printer" : "sticker NOT printed") : ""}
           onCount={countBlank} onCountMany={countBlanks} batch={blankBatch} onUndoBatch={undoBlankBatch} title={typedOrder ? `Count the ${typedItem.toLowerCase()}` : "Blank garments"}
+          inspect={sorting ? null : inspect}
           onFlag={g => { if (g.next) flagRow(g.next); }} onUndo={unscan} onClose={() => closeDialog(() => setShowBlanks(false))} />
       )}
       {showPrint && (
@@ -6739,8 +6786,8 @@ export default function App() {
                           </button>
                         </>
                     }
-                    <button onClick={() => { gateRef.current.disarm(); setArmed(false); actions.manual(); }} disabled={scanning || anyDialogOpen || locatingUp} title="Type the garment in — when the camera cannot read it"
-                      style={{ ...btnGhost, padding: "0 14px", fontSize: 16, fontWeight: 700, whiteSpace: "nowrap" }}>⌨ By hand{byHandKey ? <> <Kbd>{formatKey(byHandKey)}</Kbd></> : null}</button>
+                    {!typedOrder && <button onClick={() => { gateRef.current.disarm(); setArmed(false); actions.manual(); }} disabled={scanning || anyDialogOpen || locatingUp} title="Type the garment in — when the camera cannot read it"
+                      style={{ ...btnGhost, padding: "0 14px", fontSize: 16, fontWeight: 700, whiteSpace: "nowrap" }}>⌨ By hand{byHandKey ? <> <Kbd>{formatKey(byHandKey)}</Kbd></> : null}</button>}
                     {blanks.length > 0 && (
                       <button onClick={() => { gateRef.current.disarm(); setArmed(false); setShowBlanks(true); }} title="Garments with no name and no number: count them in by team and size"
                         style={{ ...btnGhost, padding: "0 14px", fontSize: 16, fontWeight: 700, whiteSpace: "nowrap", borderColor: "var(--k-green)", color: "var(--k-green-ink)" }}>Blanks · {blanks.reduce((t, g) => t + (g.total - g.done - g.flagged), 0)}</button>

@@ -629,14 +629,32 @@ describe("a non-rostered order", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Sizes ready — start scanning/ }));
     await screen.findByText("Count the hockey socks");
     expect(screen.getByText(/0 of 24 counted/)).toBeTruthy();
-    const counts = screen.getAllByRole("button", { name: /Count several/ });
-    fireEvent.click(counts[1]);   // A-L comes after Y-M
+    expect(screen.queryByRole("button", { name: /By hand/ })).toBeNull();   // nothing to type on a non-rostered order
+    // Inspect fully for the first garments: every check ticked before Count one counts, and no bundles.
+    expect(screen.getByTestId("count-checks").textContent).toMatch(/Inspect fully · 5 to go/);
+    const several = () => screen.getAllByRole("button", { name: /Count several/ });
+    expect(several()[1].disabled).toBe(true);
+    const countOne = () => screen.getAllByRole("button", { name: /Count one/ })[1];   // A-L comes after Y-M
+    expect(countOne().textContent).toMatch(/5 to check/);
+    fireEvent.click(countOne());   // ticks the first check, counts nothing
+    expect(screen.getByText(/0 of 24 counted/)).toBeTruthy();
+    for (let g = 0; g < 5; g++) {
+      for (const b of screen.getAllByRole("button", { pressed: false }).filter(b => /^☐/.test(b.textContent))) fireEvent.click(b);
+      fireEvent.click(countOne());
+      await screen.findByText(new RegExp(`${g + 1} of 24 counted`));
+    }
+    // Quick look: nothing to tick, a bundle up to the spot check (10).
+    expect(screen.getByTestId("count-checks").textContent).toMatch(/Quick look · 0\/10/);
+    fireEvent.click(several()[1]);
     keypad("12");
-    fireEvent.click(screen.getByRole("button", { name: /^✓ Count 12 A-L$/ }));
-    await screen.findByText(/12 of 24 counted/);
+    expect(screen.getByRole("button", { name: /^✓ Count 10 A-L$/ })).toBeTruthy();   // at most 10 now
+    fireEvent.click(screen.getByRole("button", { name: /^✓ Count 10 A-L$/ }));
+    await screen.findByText(/15 of 24 counted/);
+    expect(screen.getByTestId("count-checks").textContent).toMatch(/spot check/);
+    expect(several()[1].disabled).toBe(true);
     vi.spyOn(window, "confirm").mockReturnValue(true);
-    fireEvent.click(screen.getByRole("button", { name: "Undo all 12" }));
-    await screen.findByText(/0 of 24 counted/);
+    fireEvent.click(screen.getByRole("button", { name: "Undo all 10" }));
+    await screen.findByText(/5 of 24 counted/);
   });
 
 });
