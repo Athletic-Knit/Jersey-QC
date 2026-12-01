@@ -665,7 +665,7 @@ describe("the flag menu's areas in the App", () => {
     await screen.findByText("Decoration — what's wrong?");
     await escape();
     await screen.findByText("What's wrong with it?");
-    expect(areaTiles()).toEqual(["Sewing", "Decoration", "Sublimation", "General", "← Back"]);   // no jersey type: every area
+    expect(areaTiles()).toEqual(["Sewing", "Decoration", "General", "← Back"]);   // no jersey type: no Sublimation, it comes only on a sublimated order
     fireEvent.click(within(screen.getByTestId("reason-tiles")).getByText("← Back"));
     await waitFor(() => expect(screen.queryByTestId("reason-tiles")).toBeNull());
     await wait(30);

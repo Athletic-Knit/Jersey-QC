@@ -158,9 +158,10 @@ export const REASONS_BY_CONSTRUCTION = {
   sublimated: REASONS.filter(r => !r.only || r.only === "sublimated"),
 };
 // The "not right" menu for an order, as the flat list of faults: by its type (a
-// stitched order is never offered "Bad sublimation"). With no type set, the
-// whole list: nothing is ruled out when nobody said what the order is made of.
-export const ALL_REASONS_MENU = REASONS;
+// stitched order is never offered "Bad sublimation"). With no type set, every
+// fault but the Sublimation ones: those come only on an order marked sublimated
+// (the user, 1 Dec 2026). The stitched-only faults stay, as nobody ruled them out.
+export const ALL_REASONS_MENU = REASONS.filter(r => r.only !== "sublimated");
 export function reasonsFor(jerseyType) {
   const t = jerseyTypeOf(jerseyType);
   return t ? REASONS_BY_CONSTRUCTION[t.construction] : ALL_REASONS_MENU;

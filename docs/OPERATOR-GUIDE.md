@@ -50,7 +50,7 @@ The "Set up the order" screen uses the whole width: the buttons for the order at
    - **Ships with**: if this order ships together with other orders, type their numbers (the comma goes in by itself after every six digits; **Next number** ends a shorter one). Each number shows as a chip: tap its **✕** to take it out. Leave it empty if it ships alone.
    - **Boxes, how the order is sorted**: **By team**, **By size**, or **Not sorted** (the whole order together). If the supervisor already chose, it says "set by the supervisor".
 3. Right column, the garment:
-   - **Garment type**: ECHL, ECHL replica (stitched) or Sublimated (printed). This decides which flag reasons you are offered (the Sublimation area only on a sublimated order; Twill peeling and the other stitched-only faults only on a stitched one). Leave it unset to be offered every reason.
+   - **Garment type**: ECHL, ECHL replica (stitched) or Sublimated (printed). This decides which flag reasons you are offered (the Sublimation area only on a sublimated order; Twill peeling and the other stitched-only faults only on a stitched one). Left unset, you are offered every reason except the Sublimation ones: those come only on an order set to Sublimated.
    - **STOP sign**: choose **🛑 Has a STOP sign** when the order's garments carry the red STOP patch. The camera then looks for it on every garment (see "The green screen").
    - **Garment**: what the order is. The kinds are in four rows: Hockey (Hockey jersey, Hockey pant shell, Hockey socks), Basketball (jersey, pants), Baseball (jersey, pants) and Apparel (Hoodie, Jacket, Long-sleeve shirt, Pants, Shorts, Garment bag). This is the outline you tap when you flag a garment to show where the damage is. **Hockey jersey** is chosen to begin with. When the roster file has a Style column, the app picks the garment from it by itself; change it if it is wrong. A garment whose style the app knows always gets its own outline (socks on a hockey order are drawn as socks).
 4. Press **Start order →**.
@@ -186,7 +186,7 @@ Garments with no name and no number cannot be read by the camera. When the roste
    | Sublimation (sublimated orders only) | Bad sublimation · Color mismatch |
    | General | Spill or dirty (see below: cleaned at the station) · Holes in garment · Bad artwork · Wrong order form · Other |
 
-   On a sublimated order, Decoration leaves out the four that only happen on stitched garments: Wrong thread, Bad pressing, Missing stitching and Twill peeling. With no garment type set on the order, every area and every fault is offered. **Other sewing**, **Other decoration** and **Other** flag at once, with nothing to type.
+   On a sublimated order, Decoration leaves out the four that only happen on stitched garments: Wrong thread, Bad pressing, Missing stitching and Twill peeling. With no garment type set on the order, every area but Sublimation is offered (Sublimation comes only on a sublimated order). **Other sewing**, **Other decoration** and **Other** flag at once, with nothing to type.
 
 4. For a fault you can point to (every fault except Loose thread, Wrong label, Spill or dirty, Wrong order form and the three Others; also Dirt that will not come out and Loose thread that needs the stitcher) the app asks **where the damage is** (below). The others go straight on.
 5. The **FLAGGED** screen shows the garment and the reason, and the outline with your marks. Two flag tickets print (a black column with the garment in white, and the reason; on the tall labels also the outline with your marks).
