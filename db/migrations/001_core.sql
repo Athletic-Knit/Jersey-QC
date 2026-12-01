@@ -141,7 +141,13 @@ CREATE TABLE IF NOT EXISTS garment (
   id                bigserial PRIMARY KEY,
   order_id          bigint NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
   roster_import_id  bigint REFERENCES roster_import(id),
-  row_key           text NOT NULL,              -- the station's row id (_id), or x<event key> for an extra
+  -- One garment per run of the order, as the hub keeps one record per run and the day sheet keys a garment
+  -- by order, run and row (an order started again by mistake must not overwrite the finished one).
+  -- row_key: <run stamp>|<the station's row id> for a roster row, x<event key> for an extra,
+  -- s<roster id>|<row id> for a roster the supervisor sent that no run has started yet,
+  -- w<import>.<line>.<n> for a garment made from a website roster.
+  row_key           text NOT NULL,
+  run_stamp         bigint NOT NULL DEFAULT 0,  -- the station's orderRun; 0 before a run
   on_roster         boolean NOT NULL DEFAULT true,
   number            text NOT NULL DEFAULT '',
   name              text NOT NULL DEFAULT '',
@@ -290,7 +296,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS photo_link_read ON photo_link(read_id, photo_i
 -- Boxes belong to a ship group, so orders that ship together can share one.
 CREATE TABLE IF NOT EXISTS box (
   id             bigserial PRIMARY KEY,
-  source_key     text NOT NULL UNIQUE,          -- run key|box name|closed at
+  source_key     text NOT NULL UNIQUE,          -- order|run stamp|box name
   ship_group_id  bigint REFERENCES ship_group(id),
   order_id       bigint REFERENCES orders(id),  -- the order it was opened for
   run_id         bigint REFERENCES run(id) ON DELETE SET NULL,
@@ -364,8 +370,9 @@ CREATE TABLE IF NOT EXISTS help_call (
   topic        text NOT NULL DEFAULT '',
   order_number text NOT NULL DEFAULT '',
   called_at    timestamptz,
-  answered_at  timestamptz,
-  done_at      timestamptz
+  answered_at  timestamptz,                    -- the supervisor tapped On my way
+  answered_by  text NOT NULL DEFAULT '',
+  done_at      timestamptz                     -- gone from the hub (Done or cancelled); seen at the next import
 );
 CREATE TABLE IF NOT EXISTS print_job (
   id          bigserial PRIMARY KEY,

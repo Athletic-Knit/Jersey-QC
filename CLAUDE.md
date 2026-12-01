@@ -583,6 +583,23 @@ The ledger keeps the text of every read ("#93? BOZZ [not flat]") and the row the
 - Each read is handed to `doRunScan` in place of the camera (`replayReadRef`, checked first in `readOne`, so the self-check reads it too) with a drawn stand-in frame. After the pause the replay acts as the operator did (confirms the green, picks the same row, "Not on the roster" for an extra, types what was on no list); marks from the table (missing, un-check) are replayed too; a flag on a jersey that had passed is skipped. The panel counts the first screen of every scan: green, lists (and rows per list), red, duplicate.
 - While a replay is loaded nothing prints (`holdPrints`: "Replay: nothing is printed"), held at once because the set-out screen prints in its own first effect.
 
+## The database (Noam-Testing, 1–2 Dec 2026; not used by the floor yet)
+
+PostgreSQL beside the hub, as a shadow copy: `db/` and [docs/DATABASE.md](docs/DATABASE.md) (the tables, the reporting views, the commands, what is next). Noam's decisions (1 Dec 2026):
+- **Hosting:** Docker on a desktop server PC first, a VM later (`docker-compose.yml`: Postgres 17 and a nightly backup). Docker Desktop's licence is still open; Docker Engine in WSL2 or Podman are free.
+- **Who owns what:** Paragon owns the order header, due date, styles, decoration and the customer (Paragon wins over the website). The website owns rosters. Jersey QC owns the packing method and the floor's data. 4D-MPC receives the timing data (`reporting.productivity_*`).
+- **No offline mode:** stations stop when the server is down (every read goes through it anyway).
+- **Readers:** managers, Power BI, 4D-MPC and maybe the ERP read the `reporting` views through the read-only `jqc_reader` login.
+- **Photos:** kept 30 days by default (`setting` `photo_retention_days`, `npm run db -- purge-photos`).
+- **Rosters:** a roster that changes after the order starts is a warning (`roster_warning`), never merged.
+
+How it is built:
+- **Paragon:** `db/import-paragon.js` follows 4D-MPC's import (AK-MPC `BQ_Pull_Orders` / `BQ_Order_Upsert`): one row per line from `AK-Orders_Detail_Report_STORED`, a content hash, void skipped, temp and on_hold held, and nothing changed on an order Jersey QC has started (a note instead). The pull is `db/paragon/pull.sql`.
+- **Website rosters:** `db/rosters.js` reads the Rosters API (token `AK_ROSTERS_TOKEN` in `.env.local`).
+- **Reporting views:** `db/gen-reporting.mjs` generates them, and they count what the day sheet's `summarise()` counts. `db/__tests__/reporting.test.js` checks that on random ledgers.
+- **Reference data:** `db/reference.js` loads `src/config.js`, so the db tools run through vite-node: `npm run db -- <command>`.
+- **Schema changes** go in a new migration file. `migrate` refuses an applied file that changed.
+
 ## Security note
 
 The API key was once hardcoded in `src/App.jsx` and has been **revoked**. The key lives only in `.env.local` as `CLAUDE_API_KEY`, read by the server's proxy; never put it in code or in a `VITE_` variable (those reach every browser). GitHub push protection blocks any commit containing an Anthropic API key.

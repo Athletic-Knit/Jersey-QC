@@ -57,7 +57,15 @@ export function rosterLinesOf(apiOrder) {
   }
   return out;
 }
-const lineSig = l => `${l.number}|${l.name.toUpperCase()}|${l.team.toUpperCase()}|${l.size}`;
+// A line as it is compared: case does not count; the item (style) does, so a roster used by two items is two lines a player.
+const lineSig = l => `${S(l.number)}|${S(l.name).toUpperCase()}|${S(l.team).toUpperCase()}|${S(l.size)}|${S(l.style)}`;
+// What a roster gained and lost, counted line by line (two identical lines are two).
+function changes(was, is) {
+  const left = was.map(l => ({ l, k: lineSig(l) }));
+  const added = [];
+  for (const l of is) { const i = left.findIndex(x => x.k === lineSig(l)); if (i >= 0) left.splice(i, 1); else added.push(l); }
+  return { added, removed: left.map(x => x.l) };
+}
 
 export async function importWebsiteRosters(db, orderNumber, apiOrders, { now = new Date() } = {}) {
   const num = S(orderNumber);
@@ -88,23 +96,25 @@ export async function importWebsiteRosters(db, orderNumber, apiOrders, { now = n
         const hash = crypto.createHash("sha256").update(JSON.stringify(body)).digest("hex");
         const pay = (await t.query(`INSERT INTO source_payload (source, ref, body_hash, body, fetched_at) VALUES ('website', $1, $2, $3, $4)
           ON CONFLICT (source, ref, body_hash) DO UPDATE SET fetched_at = EXCLUDED.fetched_at RETURNING id`, [`${num}|${rid}`, hash, JSON.stringify(body), now.toISOString()])).rows[0];
-        const before = (await t.query(`SELECT ri.id, ri.payload_id, rl.number, rl.name, rl.team, rl.size FROM roster_import ri
+        const before = (await t.query(`SELECT ri.id, ri.payload_id, rl.number, rl.name, rl.team, rl.size, rl.style FROM roster_import ri
           LEFT JOIN roster_line rl ON rl.roster_import_id = ri.id WHERE ri.order_id = $1 AND ri.source = 'website' AND ri.source_ref = $2`, [orderId, rid])).rows;
         if (before.length && Number(before[0].payload_id) === Number(pay.id)) continue;   // the same roster as last time
-        const imp = (await t.query(`INSERT INTO roster_import (order_id, source, source_ref, line_count, payload_id, imported_at) VALUES ($1, 'website', $2, $3, $4, $5)
-          ON CONFLICT (order_id, source, source_ref) DO UPDATE SET line_count = EXCLUDED.line_count, payload_id = EXCLUDED.payload_id, imported_at = EXCLUDED.imported_at
-          RETURNING id`, [orderId, rid, mine.length, pay.id, now.toISOString()])).rows[0];
         if (before.length && started) {
-          // Compared without case; said as it was written.
-          const was = before.filter(r => r.number !== null), wasSig = was.map(lineSig), isSig = mine.map(lineSig);
-          const added = mine.filter((l, i) => !wasSig.includes(isSig[i])), removed = was.filter((l, i) => !isSig.includes(wasSig[i]));
+          // The order has started from the roster it has: that roster stays as it is (its garments point at its
+          // lines). The new one is only compared, and the supervisor warned once per new version.
+          const was = before.filter(r => r.number !== null);
+          const { added, removed } = changes(was, mine);
           if (added.length || removed.length) {
             const words = xs => xs.slice(0, 12).map(l => `#${l.number}${l.name ? " " + l.name : ""} ${l.size}`.trim()).join(", ");
             warning = { added: added.length, removed: removed.length, detail: [added.length ? `added: ${words(added)}` : "", removed.length ? `removed: ${words(removed)}` : ""].filter(Boolean).join("; ") };
-            await t.query("INSERT INTO roster_warning (order_id, roster_import_id, added, removed, detail, at) VALUES ($1, $2, $3, $4, $5, $6)",
-              [orderId, imp.id, warning.added, warning.removed, warning.detail, now.toISOString()]);
+            await t.query(`INSERT INTO roster_warning (order_id, roster_import_id, payload_id, added, removed, detail, at) VALUES ($1, $2, $3, $4, $5, $6, $7)
+              ON CONFLICT (order_id, payload_id) DO NOTHING`, [orderId, before[0].id, pay.id, warning.added, warning.removed, warning.detail, now.toISOString()]);
           }
+          continue;
         }
+        const imp = (await t.query(`INSERT INTO roster_import (order_id, source, source_ref, line_count, payload_id, imported_at) VALUES ($1, 'website', $2, $3, $4, $5)
+          ON CONFLICT (order_id, source, source_ref) DO UPDATE SET line_count = EXCLUDED.line_count, payload_id = EXCLUDED.payload_id, imported_at = EXCLUDED.imported_at
+          RETURNING id`, [orderId, rid, mine.length, pay.id, now.toISOString()])).rows[0];
         await t.query("DELETE FROM roster_line WHERE roster_import_id = $1", [imp.id]);
         await t.query(`INSERT INTO roster_line (roster_import_id, line_no, source_ref, number, name, team, size, style, qty, extra)
           SELECT $1, line_no, source_ref, number, name, team, size, style, qty, extra FROM jsonb_to_recordset($2::jsonb)

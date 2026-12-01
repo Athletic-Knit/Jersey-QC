@@ -30,22 +30,26 @@ export async function openDb({ url = process.env.DATABASE_URL, pglite = null } =
   // midnight shifted by the time zone.
   pgmod.types.setTypeParser(1082, v => v);
   const pool = new pgmod.Pool({ connectionString: url, max: 5 });
+  // An idle connection the server dropped (a restart, the network) is reported here; without a listener
+  // it would end the process. The next query opens a new connection.
+  pool.on("error", e => console.error("database connection lost:", e.message));
   return {
     kind: "pg",
     query: (sql, params = []) => pool.query(sql, params),
     exec: sql => pool.query(sql),
     async tx(fn) {
       const c = await pool.connect();
+      let broken = null;   // a connection whose ROLLBACK failed is not handed back to the pool
       try {
         await c.query("BEGIN");
         const out = await fn({ query: (sql, params = []) => c.query(sql, params), exec: sql => c.query(sql) });
         await c.query("COMMIT");
         return out;
       } catch (e) {
-        await c.query("ROLLBACK").catch(() => {});
+        await c.query("ROLLBACK").catch(err => { broken = err; });
         throw e;
       } finally {
-        c.release();
+        c.release(broken || undefined);
       }
     },
     close: () => pool.end(),

@@ -17,7 +17,7 @@
 //     (Paragon is right for most things, not all: the operator's choice is never overwritten), and
 //     `orders.prefilled` says which ones came from Paragon.
 //
-//   importParagonRows(db, rows, { now }) → { orders, added, updated, unchanged, held, skipped, changedAfterStart }
+//   importParagonRows(db, rows, { now }) → { orders, added, linked (first seen on the floor), updated, unchanged, held, skipped, changedAfterStart }
 import crypto from "node:crypto";
 import { styleKind } from "../src/lib/garments.js";
 
@@ -49,32 +49,41 @@ export function contentHash(o) {
   return crypto.createHash("md5").update(JSON.stringify([S(o.order_status), S(o.otype), dateOf(o.due), bool(o.rush), lines])).digest("hex");
 }
 
-// The dump's rows → one object per order number.
+// The dump's rows → one object per order number. A row is a LINE only when it has a line id or an item: an
+// order with no lines comes as one header row with lines_id null (JSON) or "" (CSV), which is no line.
 export function groupOrders(rows) {
   const by = new Map();
   for (const r of rows || []) {
     const n = S(r.number); if (!n) continue;
     const o = by.get(n) || { ...r, number: n, lines: [] };
-    if (!isNaN(Number(r.lines_id)) || S(r.item_name)) o.lines.push(r);
+    if (S(r.lines_id) !== "" || S(r.item_name)) o.lines.push(r);
     by.set(n, o);
   }
   return [...by.values()];
 }
+const lineWords = l => `${S(l.item_name || l.sku)} x ${Number(l.qty) || 0}`;
+// What changed between two lists of lines, as words: "+ZH101-055-XL x 12, -ZH101-055-XL x 10".
+function linesDiff(was, is) {
+  const left = [...was];
+  const added = [];
+  for (const x of is) { const i = left.indexOf(x); if (i >= 0) left.splice(i, 1); else added.push(x); }
+  return [...added.map(x => `+${x}`), ...left.map(x => `-${x}`)].slice(0, 12).join(", ");
+}
 
 export async function importParagonRows(db, rows, { now = new Date() } = {}) {
   const orders = groupOrders(rows);
-  const out = { orders: orders.length, added: 0, updated: 0, unchanged: 0, held: 0, skipped: 0, changedAfterStart: 0 };
+  const out = { orders: orders.length, added: 0, linked: 0, updated: 0, unchanged: 0, held: 0, skipped: 0, changedAfterStart: 0 };
   return db.tx(async t => {
     const log = (await t.query("INSERT INTO sync_log (source, started_at) VALUES ('paragon', $1) RETURNING id", [now.toISOString()])).rows[0].id;
     for (const o of orders) {
       const status = S(o.order_status).toLowerCase();
       const hash = contentHash(o);
-      const have = (await t.query(`SELECT o.id, o.content_hash, o.garment_type, o.garment_kind, o.has_stop_sign, o.prefilled,
+      const have = (await t.query(`SELECT o.id, o.content_hash, o.paragon_status, o.due_date, o.rush, o.order_type, o.garment_type, o.garment_kind, o.has_stop_sign, o.prefilled,
           EXISTS (SELECT 1 FROM run r WHERE r.order_id = o.id) AS started FROM orders o WHERE order_number = $1`, [o.number])).rows[0];
       if (!have && status === "void") { out.skipped++; continue; }
       if (status === "temp" || status === "on_hold") out.held++;
 
-      // The customer: Paragon's account code and name.
+      // The customer: Paragon's account code and name (Paragon wins over the website).
       let customerId = null;
       if (S(o.customer)) {
         customerId = Number((await t.query(`INSERT INTO customer (account_no, name) VALUES ($1, $2)
@@ -96,35 +105,44 @@ export async function importParagonRows(db, rows, { now = new Date() } = {}) {
       const gtype = garmentTypeOf(o.otype);
       const info = [customerId, S(o.customer_name), S(o.team), webOrderUrl(o.magento_id), S(o.magento_id) || null, Number(o.order_id) || null, status, now.toISOString()];
 
-      let orderId;
+      let orderId, writeLines = false;
       if (!have) {
         const prefilled = { ...(gtype ? { garment_type: true } : {}), ...(kind ? { garment_kind: true } : {}), ...(stop ? { has_stop_sign: true } : {}) };
         orderId = Number((await t.query(`INSERT INTO orders (order_number, customer_id, customer_name, team_reference, web_order_url, web_order_id, paragon_id, paragon_status, synced_at,
             due_date, rush, order_type, garment_type, garment_kind, has_stop_sign, content_hash, source, prefilled)
           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'paragon', $17) RETURNING id`,
           [o.number, ...info, dateOf(o.due), bool(o.rush), S(o.otype), gtype, kind, stop || null, hash, JSON.stringify(prefilled)])).rows[0].id);
-        out.added++;
+        out.added++; writeLines = true;
       } else {
         orderId = Number(have.id);
-        // Information fields always follow Paragon.
+        // Information fields always follow Paragon, started or not.
         await t.query(`UPDATE orders SET customer_id = coalesce($2, customer_id), customer_name = CASE WHEN $3 <> '' THEN $3 ELSE customer_name END,
             team_reference = $4, web_order_url = coalesce($5, web_order_url), web_order_id = coalesce($6, web_order_id), paragon_id = coalesce($7, paragon_id),
             paragon_status = $8, synced_at = $9, updated_at = now() WHERE id = $1`, [orderId, ...info]);
-        if (have.content_hash === hash) { out.unchanged++; }
-        else if (have.started) {
-          // Jersey QC is working on it: change nothing, say what Paragon changed.
+        const firstSight = have.content_hash === null;   // the floor (or the website) made this order before Paragon's first pull
+        if (have.content_hash === hash) out.unchanged++;
+        else if (have.started && !firstSight) {
+          // Jersey QC is working on it: nothing of Paragon's on it changes; a note says what Paragon changed.
           out.changedAfterStart++;
-          const was = (await t.query(`SELECT due_date, rush, order_type FROM orders WHERE id = $1`, [orderId])).rows[0];
-          const diff = [
-            dateOf(o.due) !== (was.due_date ? String(was.due_date).slice(0, 10) : null) ? `due ${was.due_date ? String(was.due_date).slice(0, 10) : "none"} → ${dateOf(o.due) || "none"}` : "",
-            bool(o.rush) !== was.rush ? `rush ${was.rush ? "yes" : "no"} → ${bool(o.rush) ? "yes" : "no"}` : "",
-            S(o.otype) !== was.order_type ? `type ${was.order_type || "none"} → ${S(o.otype)}` : "",
-            status === "void" ? "VOID in Paragon" : "",
-          ].filter(Boolean);
-          await t.query(`INSERT INTO order_note (order_id, source, source_ref, body, at) VALUES ($1, 'paragon_change', $2, $3, $4) ON CONFLICT DO NOTHING`,
-            [orderId, hash, `Changed in Paragon after Jersey QC started it: ${diff.length ? diff.join("; ") : "the lines (styles or quantities)"}. Nothing was changed here.`, now.toISOString()]);
-          continue;
+          const wasLines = (await t.query("SELECT sku, qty FROM order_item WHERE order_id = $1 AND source = 'paragon'", [orderId])).rows.map(l => lineWords(l));
+          const day = v => (v ? String(v).slice(0, 10) : null);
+          const lines = linesDiff(wasLines, o.lines.map(lineWords));
+          const statusOnly = !lines && dateOf(o.due) === day(have.due_date) && bool(o.rush) === have.rush && S(o.otype) === have.order_type;
+          // A started order moving to complete (shipped, billed) tells the floor nothing.
+          if (!(statusOnly && status === "complete")) {
+            const diff = [
+              S(have.paragon_status) !== status ? `status ${have.paragon_status || "none"} → ${status}${status === "void" ? " (VOID in Paragon)" : ""}` : "",
+              dateOf(o.due) !== day(have.due_date) ? `due ${day(have.due_date) || "none"} → ${dateOf(o.due) || "none"}` : "",
+              bool(o.rush) !== have.rush ? `rush ${have.rush ? "yes" : "no"} → ${bool(o.rush) ? "yes" : "no"}` : "",
+              S(o.otype) !== have.order_type ? `type ${have.order_type || "none"} → ${S(o.otype)}` : "",
+              lines ? `lines ${lines}` : "",
+            ].filter(Boolean);
+            await t.query(`INSERT INTO order_note (order_id, source, source_ref, body, at) VALUES ($1, 'paragon_change', $2, $3, $4) ON CONFLICT DO NOTHING`,
+              [orderId, hash, `Changed in Paragon after Jersey QC started it: ${diff.join("; ")}. Nothing was changed here.`, now.toISOString()]);
+          }
         } else {
+          // Not started, or Paragon's first sight of an order the floor made: Paragon's columns are written and the
+          // operator's choices kept (prefilled says which values are Paragon's guesses).
           const pre = have.prefilled || {};
           const keep = (col, mine, theirs) => (theirs && (!mine || pre[col]) ? { v: theirs, pre: true } : { v: mine, pre: !!pre[col] && mine === theirs });
           const ty = keep("garment_type", have.garment_type, gtype), ki = keep("garment_kind", have.garment_kind, kind);
@@ -133,13 +151,13 @@ export async function importParagonRows(db, rows, { now = new Date() } = {}) {
           await t.query(`UPDATE orders SET due_date = $2, rush = $3, order_type = $4, garment_type = $5, garment_kind = $6, has_stop_sign = $7, content_hash = $8, prefilled = $9 WHERE id = $1`,
             [orderId, dateOf(o.due), bool(o.rush), S(o.otype), ty.v || "", ki.v || "", st.v, hash, JSON.stringify(prefilled)]);
           await t.query(`DELETE FROM order_item WHERE order_id = $1 AND source = 'paragon'`, [orderId]);
-          out.updated++;
+          if (firstSight) out.linked++; else out.updated++;
+          writeLines = true;
         }
       }
-      // The lines (only for an order not started: see above).
-      if (!have || have.content_hash !== hash) {
-        for (const l of o.lines) {
-          const ref = S(l.lines_id) || `${S(l.item_name)}#${o.lines.indexOf(l)}`;
+      if (writeLines) {
+        for (const [i, l] of o.lines.entries()) {
+          const ref = S(l.lines_id) || `${S(l.item_name)}#${i}`;
           const item = (await t.query(`INSERT INTO order_item (order_id, source, source_line_ref, sku, style_code, master_style, production_type, is_garment, gender, size, color, qty)
             VALUES ($1, 'paragon', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
             ON CONFLICT (order_id, source, source_line_ref) DO UPDATE SET sku = EXCLUDED.sku, style_code = EXCLUDED.style_code, master_style = EXCLUDED.master_style,
@@ -152,10 +170,11 @@ export async function importParagonRows(db, rows, { now = new Date() } = {}) {
           }
         }
       }
-      // The order's notepad (customer service writes here; there is no separate field: 4D-MPC).
+      // The order's notepad (customer service writes here; there is no separate field: 4D-MPC). Always refreshed.
       if (S(o.notepad)) {
         await t.query(`INSERT INTO order_note (order_id, source, source_ref, body, author, at) VALUES ($1, 'paragon', 'notepad', $2, $3, $4)
-          ON CONFLICT (order_id, source, source_ref) DO UPDATE SET body = EXCLUDED.body, author = EXCLUDED.author, at = CASE WHEN order_note.body = EXCLUDED.body THEN order_note.at ELSE EXCLUDED.at END`,
+          ON CONFLICT (order_id, source, source_ref) DO UPDATE SET body = EXCLUDED.body, author = EXCLUDED.author, at = EXCLUDED.at
+          WHERE order_note.body IS DISTINCT FROM EXCLUDED.body OR order_note.author IS DISTINCT FROM EXCLUDED.author`,
           [orderId, S(o.notepad), S(o.csr), now.toISOString()]);
       }
     }
@@ -164,3 +183,4 @@ export async function importParagonRows(db, rows, { now = new Date() } = {}) {
     return out;
   });
 }
+

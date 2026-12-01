@@ -47,8 +47,8 @@ gaps AS (
   FROM ev WHERE at IS NOT NULL
 ),
 act AS (
-  SELECT day, station, coalesce(sum(gap_s) FILTER (WHERE gap_s <= reporting.active_gap_seconds()), 0) AS active_s
-  FROM gaps GROUP BY day, station
+  SELECT day, station, coalesce(sum(gap_s) FILTER (WHERE gap_s <= lim.s), 0) AS active_s
+  FROM gaps CROSS JOIN (SELECT reporting.active_gap_seconds() AS s) lim GROUP BY day, station
 ),
 pgaps AS (
   SELECT day, station, extract(epoch FROM at - lag(at) OVER (PARTITION BY day, station ORDER BY at)) AS g
@@ -67,7 +67,7 @@ fl AS (
   SELECT f.day, f.station,
          count(DISTINCT f.gkey) AS flagged_garments,
          count(DISTINCT f.gkey) FILTER (WHERE coalesce(n.n, 0) <= 0) AS flagged_only
-  FROM ev f LEFT JOIN net n ON n.day IS NOT DISTINCT FROM f.day AND n.station IS NOT DISTINCT FROM f.station AND n.gkey = f.gkey
+  FROM ev f LEFT JOIN net n ON n.day = f.day AND n.station = f.station AND n.gkey = f.gkey
   WHERE f.kind = 'flagged' GROUP BY f.day, f.station
 ),
 cnt AS (
@@ -89,7 +89,7 @@ cnt AS (
 -- The arithmetic is the day sheet's, in doubles as JavaScript does it, and reporting.js_round is
 -- Math.round (a half goes up), so a rate on an exact half rounds the same way in both.
 SELECT c.*,
-       reporting.js_round((a.active_s * 1000)::float8 / 60000)::int AS active_minutes,
+       reporting.js_round((coalesce(a.active_s, 0) * 1000)::float8 / 60000)::int AS active_minutes,
        CASE WHEN a.active_s >= 120 THEN reporting.js_round(c.passed::float8 / ((a.active_s * 1000)::float8 / 3600000))::int END AS per_active_hour,
        reporting.js_round(m.median_s::float8)::int AS median_seconds,
        coalesce(f.flagged_garments, 0) AS flagged_garments,
@@ -99,9 +99,9 @@ SELECT c.*,
        CASE WHEN c.passed + c.by_hand + coalesce(f.flagged_only, 0) > 0
             THEN reporting.js_round(c.passed::float8 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0)) * 1000) / 10 END AS pass_rate
 FROM cnt c
-LEFT JOIN act a ON a.day IS NOT DISTINCT FROM c.day AND a.station IS NOT DISTINCT FROM c.station
-LEFT JOIN med m ON m.day IS NOT DISTINCT FROM c.day AND m.station IS NOT DISTINCT FROM c.station
-LEFT JOIN fl f ON f.day IS NOT DISTINCT FROM c.day AND f.station IS NOT DISTINCT FROM c.station;
+LEFT JOIN act a ON a.day = c.day AND a.station = c.station
+LEFT JOIN med m ON m.day = c.day AND m.station = c.station
+LEFT JOIN fl f ON f.day = c.day AND f.station = c.station;
 
 
 -- The day sheet's Operators tab: a row per operator and day.
@@ -114,8 +114,8 @@ gaps AS (
   FROM ev WHERE at IS NOT NULL
 ),
 act AS (
-  SELECT day, operator_name, coalesce(sum(gap_s) FILTER (WHERE gap_s <= reporting.active_gap_seconds()), 0) AS active_s
-  FROM gaps GROUP BY day, operator_name
+  SELECT day, operator_name, coalesce(sum(gap_s) FILTER (WHERE gap_s <= lim.s), 0) AS active_s
+  FROM gaps CROSS JOIN (SELECT reporting.active_gap_seconds() AS s) lim GROUP BY day, operator_name
 ),
 pgaps AS (
   SELECT day, operator_name, extract(epoch FROM at - lag(at) OVER (PARTITION BY day, operator_name ORDER BY at)) AS g
@@ -134,7 +134,7 @@ fl AS (
   SELECT f.day, f.operator_name,
          count(DISTINCT f.gkey) AS flagged_garments,
          count(DISTINCT f.gkey) FILTER (WHERE coalesce(n.n, 0) <= 0) AS flagged_only
-  FROM ev f LEFT JOIN net n ON n.day IS NOT DISTINCT FROM f.day AND n.operator_name IS NOT DISTINCT FROM f.operator_name AND n.gkey = f.gkey
+  FROM ev f LEFT JOIN net n ON n.day = f.day AND n.operator_name = f.operator_name AND n.gkey = f.gkey
   WHERE f.kind = 'flagged' GROUP BY f.day, f.operator_name
 ),
 cnt AS (
@@ -156,7 +156,7 @@ cnt AS (
 -- The arithmetic is the day sheet's, in doubles as JavaScript does it, and reporting.js_round is
 -- Math.round (a half goes up), so a rate on an exact half rounds the same way in both.
 SELECT c.*,
-       reporting.js_round((a.active_s * 1000)::float8 / 60000)::int AS active_minutes,
+       reporting.js_round((coalesce(a.active_s, 0) * 1000)::float8 / 60000)::int AS active_minutes,
        CASE WHEN a.active_s >= 120 THEN reporting.js_round(c.passed::float8 / ((a.active_s * 1000)::float8 / 3600000))::int END AS per_active_hour,
        reporting.js_round(m.median_s::float8)::int AS median_seconds,
        coalesce(f.flagged_garments, 0) AS flagged_garments,
@@ -166,9 +166,9 @@ SELECT c.*,
        CASE WHEN c.passed + c.by_hand + coalesce(f.flagged_only, 0) > 0
             THEN reporting.js_round(c.passed::float8 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0)) * 1000) / 10 END AS pass_rate
 FROM cnt c
-LEFT JOIN act a ON a.day IS NOT DISTINCT FROM c.day AND a.operator_name IS NOT DISTINCT FROM c.operator_name
-LEFT JOIN med m ON m.day IS NOT DISTINCT FROM c.day AND m.operator_name IS NOT DISTINCT FROM c.operator_name
-LEFT JOIN fl f ON f.day IS NOT DISTINCT FROM c.day AND f.operator_name IS NOT DISTINCT FROM c.operator_name;
+LEFT JOIN act a ON a.day = c.day AND a.operator_name = c.operator_name
+LEFT JOIN med m ON m.day = c.day AND m.operator_name = c.operator_name
+LEFT JOIN fl f ON f.day = c.day AND f.operator_name = c.operator_name;
 
 
 -- The day sheet's All stations row: a row per day.
@@ -181,8 +181,8 @@ gaps AS (
   FROM ev WHERE at IS NOT NULL
 ),
 act AS (
-  SELECT day, coalesce(sum(gap_s) FILTER (WHERE gap_s <= reporting.active_gap_seconds()), 0) AS active_s
-  FROM gaps GROUP BY day
+  SELECT day, coalesce(sum(gap_s) FILTER (WHERE gap_s <= lim.s), 0) AS active_s
+  FROM gaps CROSS JOIN (SELECT reporting.active_gap_seconds() AS s) lim GROUP BY day
 ),
 pgaps AS (
   SELECT day, extract(epoch FROM at - lag(at) OVER (PARTITION BY day ORDER BY at)) AS g
@@ -201,7 +201,7 @@ fl AS (
   SELECT f.day,
          count(DISTINCT f.gkey) AS flagged_garments,
          count(DISTINCT f.gkey) FILTER (WHERE coalesce(n.n, 0) <= 0) AS flagged_only
-  FROM ev f LEFT JOIN net n ON n.day IS NOT DISTINCT FROM f.day AND n.gkey = f.gkey
+  FROM ev f LEFT JOIN net n ON n.day = f.day AND n.gkey = f.gkey
   WHERE f.kind = 'flagged' GROUP BY f.day
 ),
 cnt AS (
@@ -223,7 +223,7 @@ cnt AS (
 -- The arithmetic is the day sheet's, in doubles as JavaScript does it, and reporting.js_round is
 -- Math.round (a half goes up), so a rate on an exact half rounds the same way in both.
 SELECT c.*,
-       reporting.js_round((a.active_s * 1000)::float8 / 60000)::int AS active_minutes,
+       reporting.js_round((coalesce(a.active_s, 0) * 1000)::float8 / 60000)::int AS active_minutes,
        CASE WHEN a.active_s >= 120 THEN reporting.js_round(c.passed::float8 / ((a.active_s * 1000)::float8 / 3600000))::int END AS per_active_hour,
        reporting.js_round(m.median_s::float8)::int AS median_seconds,
        coalesce(f.flagged_garments, 0) AS flagged_garments,
@@ -233,9 +233,9 @@ SELECT c.*,
        CASE WHEN c.passed + c.by_hand + coalesce(f.flagged_only, 0) > 0
             THEN reporting.js_round(c.passed::float8 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0)) * 1000) / 10 END AS pass_rate
 FROM cnt c
-LEFT JOIN act a ON a.day IS NOT DISTINCT FROM c.day
-LEFT JOIN med m ON m.day IS NOT DISTINCT FROM c.day
-LEFT JOIN fl f ON f.day IS NOT DISTINCT FROM c.day;
+LEFT JOIN act a ON a.day = c.day
+LEFT JOIN med m ON m.day = c.day
+LEFT JOIN fl f ON f.day = c.day;
 
 
 -- The day sheet's Orders tab: a row per run of an order and day.
@@ -248,8 +248,8 @@ gaps AS (
   FROM ev WHERE at IS NOT NULL
 ),
 act AS (
-  SELECT day, run, coalesce(sum(gap_s) FILTER (WHERE gap_s <= reporting.active_gap_seconds()), 0) AS active_s
-  FROM gaps GROUP BY day, run
+  SELECT day, run, coalesce(sum(gap_s) FILTER (WHERE gap_s <= lim.s), 0) AS active_s
+  FROM gaps CROSS JOIN (SELECT reporting.active_gap_seconds() AS s) lim GROUP BY day, run
 ),
 pgaps AS (
   SELECT day, run, extract(epoch FROM at - lag(at) OVER (PARTITION BY day, run ORDER BY at)) AS g
@@ -268,7 +268,7 @@ fl AS (
   SELECT f.day, f.run,
          count(DISTINCT f.gkey) AS flagged_garments,
          count(DISTINCT f.gkey) FILTER (WHERE coalesce(n.n, 0) <= 0) AS flagged_only
-  FROM ev f LEFT JOIN net n ON n.day IS NOT DISTINCT FROM f.day AND n.run IS NOT DISTINCT FROM f.run AND n.gkey = f.gkey
+  FROM ev f LEFT JOIN net n ON n.day = f.day AND n.run = f.run AND n.gkey = f.gkey
   WHERE f.kind = 'flagged' GROUP BY f.day, f.run
 ),
 cnt AS (
@@ -290,7 +290,7 @@ cnt AS (
 -- The arithmetic is the day sheet's, in doubles as JavaScript does it, and reporting.js_round is
 -- Math.round (a half goes up), so a rate on an exact half rounds the same way in both.
 SELECT c.*,
-       reporting.js_round((a.active_s * 1000)::float8 / 60000)::int AS active_minutes,
+       reporting.js_round((coalesce(a.active_s, 0) * 1000)::float8 / 60000)::int AS active_minutes,
        CASE WHEN a.active_s >= 120 THEN reporting.js_round(c.passed::float8 / ((a.active_s * 1000)::float8 / 3600000))::int END AS per_active_hour,
        reporting.js_round(m.median_s::float8)::int AS median_seconds,
        coalesce(f.flagged_garments, 0) AS flagged_garments,
@@ -300,9 +300,9 @@ SELECT c.*,
        CASE WHEN c.passed + c.by_hand + coalesce(f.flagged_only, 0) > 0
             THEN reporting.js_round(c.passed::float8 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0)) * 1000) / 10 END AS pass_rate
 FROM cnt c
-LEFT JOIN act a ON a.day IS NOT DISTINCT FROM c.day AND a.run IS NOT DISTINCT FROM c.run
-LEFT JOIN med m ON m.day IS NOT DISTINCT FROM c.day AND m.run IS NOT DISTINCT FROM c.run
-LEFT JOIN fl f ON f.day IS NOT DISTINCT FROM c.day AND f.run IS NOT DISTINCT FROM c.run;
+LEFT JOIN act a ON a.day = c.day AND a.run = c.run
+LEFT JOIN med m ON m.day = c.day AND m.run = c.run
+LEFT JOIN fl f ON f.day = c.day AND f.run = c.run;
 
 
 -- A row per run of an order, every day it ran.
@@ -315,8 +315,8 @@ gaps AS (
   FROM ev WHERE at IS NOT NULL
 ),
 act AS (
-  SELECT run, coalesce(sum(gap_s) FILTER (WHERE gap_s <= reporting.active_gap_seconds()), 0) AS active_s
-  FROM gaps GROUP BY run
+  SELECT run, coalesce(sum(gap_s) FILTER (WHERE gap_s <= lim.s), 0) AS active_s
+  FROM gaps CROSS JOIN (SELECT reporting.active_gap_seconds() AS s) lim GROUP BY run
 ),
 pgaps AS (
   SELECT run, extract(epoch FROM at - lag(at) OVER (PARTITION BY run ORDER BY at)) AS g
@@ -335,7 +335,7 @@ fl AS (
   SELECT f.run,
          count(DISTINCT f.gkey) AS flagged_garments,
          count(DISTINCT f.gkey) FILTER (WHERE coalesce(n.n, 0) <= 0) AS flagged_only
-  FROM ev f LEFT JOIN net n ON n.run IS NOT DISTINCT FROM f.run AND n.gkey = f.gkey
+  FROM ev f LEFT JOIN net n ON n.run = f.run AND n.gkey = f.gkey
   WHERE f.kind = 'flagged' GROUP BY f.run
 ),
 cnt AS (
@@ -357,7 +357,7 @@ cnt AS (
 -- The arithmetic is the day sheet's, in doubles as JavaScript does it, and reporting.js_round is
 -- Math.round (a half goes up), so a rate on an exact half rounds the same way in both.
 SELECT c.*,
-       reporting.js_round((a.active_s * 1000)::float8 / 60000)::int AS active_minutes,
+       reporting.js_round((coalesce(a.active_s, 0) * 1000)::float8 / 60000)::int AS active_minutes,
        CASE WHEN a.active_s >= 120 THEN reporting.js_round(c.passed::float8 / ((a.active_s * 1000)::float8 / 3600000))::int END AS per_active_hour,
        reporting.js_round(m.median_s::float8)::int AS median_seconds,
        coalesce(f.flagged_garments, 0) AS flagged_garments,
@@ -367,9 +367,9 @@ SELECT c.*,
        CASE WHEN c.passed + c.by_hand + coalesce(f.flagged_only, 0) > 0
             THEN reporting.js_round(c.passed::float8 / (c.passed + c.by_hand + coalesce(f.flagged_only, 0)) * 1000) / 10 END AS pass_rate
 FROM cnt c
-LEFT JOIN act a ON a.run IS NOT DISTINCT FROM c.run
-LEFT JOIN med m ON m.run IS NOT DISTINCT FROM c.run
-LEFT JOIN fl f ON f.run IS NOT DISTINCT FROM c.run;
+LEFT JOIN act a ON a.run = c.run
+LEFT JOIN med m ON m.run = c.run
+LEFT JOIN fl f ON f.run = c.run;
 
 
 -- ── For 4D-MPC (productivity) ───────────────────────────────────────────────
@@ -418,8 +418,10 @@ FROM box b LEFT JOIN orders o ON o.id = b.order_id;
 
 -- ── For managers ────────────────────────────────────────────────────────────
 
--- An order now: its garments by status, and what came in from Paragon.
+-- An order now: the garments of its LATEST run by status (an order started again is counted once, as
+-- its newest run has it), and what came in from Paragon.
 CREATE VIEW reporting.order_summary AS
+WITH latest AS (SELECT order_id, max(run_stamp) AS run_stamp FROM garment GROUP BY order_id)
 SELECT o.order_number, o.due_date, o.rush, o.order_type, o.paragon_status, o.garment_type, o.garment_kind, o.sort_by,
        coalesce(c.name, o.customer_name) AS customer,
        count(g.id) FILTER (WHERE g.on_roster) AS on_roster,
@@ -428,12 +430,14 @@ SELECT o.order_number, o.due_date, o.rush, o.order_type, o.paragon_status, o.gar
        count(g.id) FILTER (WHERE g.on_roster AND g.status = 'flag') AS flagged,
        count(g.id) FILTER (WHERE g.on_roster AND g.status IN ('missing', 'short')) AS missing,
        count(g.id) FILTER (WHERE g.on_roster AND g.status = 'open') AS not_scanned,
-       count(g.id) FILTER (WHERE NOT g.on_roster) AS extras,
+       count(g.id) FILTER (WHERE NOT g.on_roster AND g.status <> 'removed') AS extras,
        (SELECT max(r.finished_at) FROM run r WHERE r.order_id = o.id) AS finished_at,
-       (SELECT count(*) FROM box b WHERE b.order_id = o.id) AS boxes
+       (SELECT count(*) FROM box b WHERE b.order_id = o.id) AS boxes,
+       (SELECT count(*) FROM run r WHERE r.order_id = o.id) AS runs
 FROM orders o
 LEFT JOIN customer c ON c.id = o.customer_id
-LEFT JOIN garment g ON g.order_id = o.id
+LEFT JOIN latest l ON l.order_id = o.id
+LEFT JOIN garment g ON g.order_id = o.id AND g.run_stamp = l.run_stamp
 GROUP BY o.id, c.name;
 
 -- Every flag by day, category and reason (the day sheet's Defects tab).

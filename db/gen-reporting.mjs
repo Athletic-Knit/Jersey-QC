@@ -15,7 +15,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), "migrations", "002_reporting.sql");
+// Where it writes: the file named on the command line, else 002_reporting.sql. An existing file is
+// never overwritten without --force: once a migration has been applied anywhere, rewriting it makes
+// `migrate` refuse to run (its checksum changes). A view change after that goes in a new migration
+// (write the views to it, after DROP SCHEMA reporting CASCADE and CREATE SCHEMA reporting).
+const argv = process.argv.slice(2);
+const force = argv.includes("--force");
+const OUT = path.resolve(argv.find(a => !a.startsWith("--")) || path.join(path.dirname(fileURLToPath(import.meta.url)), "migrations", "002_reporting.sql"));
+if (fs.existsSync(OUT) && !force) { console.error(`${OUT} exists: pass --force to write over it (only while it has been applied nowhere)`); process.exit(1); }
 
 // One pace view. `keys`: [column expression, output name] pairs taken from reporting.event_base.
 function paceView(name, keys, comment) {
@@ -23,7 +30,9 @@ function paceView(name, keys, comment) {
   // A key that is already a column of event_base under its own name is not selected twice.
   const sel = keys.filter(([e, n]) => e !== `e.${n}`).map(([e, n]) => `${e} AS ${n}, `).join("");
   const by = k.join(", ");
-  const on = (a, b) => k.map(c => `${a}.${c} IS NOT DISTINCT FROM ${b}.${c}`).join(" AND ");
+  // The keys are never NULL (event_base coalesces station, operator and run), so the joins are plain equalities
+  // the planner can hash.
+  const on = (a, b) => k.map(c => `${a}.${c} = ${b}.${c}`).join(" AND ");
   return `
 -- ${comment}
 CREATE VIEW reporting.${name} AS
@@ -35,8 +44,8 @@ gaps AS (
   FROM ev WHERE at IS NOT NULL
 ),
 act AS (
-  SELECT ${by}, coalesce(sum(gap_s) FILTER (WHERE gap_s <= reporting.active_gap_seconds()), 0) AS active_s
-  FROM gaps GROUP BY ${by}
+  SELECT ${by}, coalesce(sum(gap_s) FILTER (WHERE gap_s <= lim.s), 0) AS active_s
+  FROM gaps CROSS JOIN (SELECT reporting.active_gap_seconds() AS s) lim GROUP BY ${by}
 ),
 pgaps AS (
   SELECT ${by}, extract(epoch FROM at - lag(at) OVER (PARTITION BY ${by} ORDER BY at)) AS g
@@ -77,7 +86,7 @@ cnt AS (
 -- The arithmetic is the day sheet's, in doubles as JavaScript does it, and reporting.js_round is
 -- Math.round (a half goes up), so a rate on an exact half rounds the same way in both.
 SELECT c.*,
-       reporting.js_round((a.active_s * 1000)::float8 / 60000)::int AS active_minutes,
+       reporting.js_round((coalesce(a.active_s, 0) * 1000)::float8 / 60000)::int AS active_minutes,
        CASE WHEN a.active_s >= 120 THEN reporting.js_round(c.passed::float8 / ((a.active_s * 1000)::float8 / 3600000))::int END AS per_active_hour,
        reporting.js_round(m.median_s::float8)::int AS median_seconds,
        coalesce(f.flagged_garments, 0) AS flagged_garments,
@@ -183,8 +192,10 @@ FROM box b LEFT JOIN orders o ON o.id = b.order_id;
 
 -- ── For managers ────────────────────────────────────────────────────────────
 
--- An order now: its garments by status, and what came in from Paragon.
+-- An order now: the garments of its LATEST run by status (an order started again is counted once, as
+-- its newest run has it), and what came in from Paragon.
 CREATE VIEW reporting.order_summary AS
+WITH latest AS (SELECT order_id, max(run_stamp) AS run_stamp FROM garment GROUP BY order_id)
 SELECT o.order_number, o.due_date, o.rush, o.order_type, o.paragon_status, o.garment_type, o.garment_kind, o.sort_by,
        coalesce(c.name, o.customer_name) AS customer,
        count(g.id) FILTER (WHERE g.on_roster) AS on_roster,
@@ -193,12 +204,14 @@ SELECT o.order_number, o.due_date, o.rush, o.order_type, o.paragon_status, o.gar
        count(g.id) FILTER (WHERE g.on_roster AND g.status = 'flag') AS flagged,
        count(g.id) FILTER (WHERE g.on_roster AND g.status IN ('missing', 'short')) AS missing,
        count(g.id) FILTER (WHERE g.on_roster AND g.status = 'open') AS not_scanned,
-       count(g.id) FILTER (WHERE NOT g.on_roster) AS extras,
+       count(g.id) FILTER (WHERE NOT g.on_roster AND g.status <> 'removed') AS extras,
        (SELECT max(r.finished_at) FROM run r WHERE r.order_id = o.id) AS finished_at,
-       (SELECT count(*) FROM box b WHERE b.order_id = o.id) AS boxes
+       (SELECT count(*) FROM box b WHERE b.order_id = o.id) AS boxes,
+       (SELECT count(*) FROM run r WHERE r.order_id = o.id) AS runs
 FROM orders o
 LEFT JOIN customer c ON c.id = o.customer_id
-LEFT JOIN garment g ON g.order_id = o.id
+LEFT JOIN latest l ON l.order_id = o.id
+LEFT JOIN garment g ON g.order_id = o.id AND g.run_stamp = l.run_stamp
 GROUP BY o.id, c.name;
 
 -- Every flag by day, category and reason (the day sheet's Defects tab).

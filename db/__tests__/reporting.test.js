@@ -79,7 +79,7 @@ describe("reporting views agree with the day sheet", () => {
         LEFT JOIN box b ON b.id = g.box_id WHERE g.on_roster`)).rows.map(r => [`${r.order_number}|${r.row_key}`, r.box_no]));
       for (const [order, rec] of latest) for (const row of rec.rows) {
         const want = inBin(row) ? binOfRow(rec.bins, rec.closedBins || [], row) : null;
-        expect(inBoxDb.get(`${order}|${row._id}`) ?? null, `${order} row ${row._id}`).toBe(want === null ? null : String(want));
+        expect(inBoxDb.get(`${order}|${rec.run}|${row._id}`) ?? null, `${order} row ${row._id}`).toBe(want === null ? null : String(want));
       }
 
       // Defects: one row per flag, the off-roster ones under Order.

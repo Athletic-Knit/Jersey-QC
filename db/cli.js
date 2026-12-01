@@ -16,6 +16,7 @@
 //
 // Options: --photos <dir> (default data/photos), --pglite <dir> (default data/pg).
 import fs from "node:fs";
+import path from "node:path";
 import { openDb } from "./client.js";
 import { migrate } from "./migrate.js";
 import { importHub } from "./import-hub.js";
@@ -69,42 +70,49 @@ export async function main(argv = process.argv.slice(2)) {
     return;
   }
   const url = process.env.DATABASE_URL;
-  if (!url) fs.mkdirSync(pgliteDir, { recursive: true });
-  const db = await openDb(url ? { url } : { pglite: pgliteDir });
   const say = (...x) => console.log(new Date().toLocaleTimeString(), ...x);
+  // PGlite is one process at a time: a second command on the same folder would lose the first one's writes.
+  let release = () => {};
+  if (!url) { fs.mkdirSync(pgliteDir, { recursive: true }); release = lockFolder(pgliteDir); }
+  let db;
+  try { db = await openDb(url ? { url } : { pglite: pgliteDir }); } catch (e) { release(); throw e; }
+  say(url ? `database: Postgres at ${url.replace(/\/\/[^@]*@/, "//…@")}` : `database: PGlite in ${path.resolve(pgliteDir)}`);
   try {
     await migrate(db, { log: say });
     if (cmd === "migrate") { say(`database ready (${db.kind})`); return; }
     if (cmd === "import-hub" || cmd === "watch-hub") {
       const file = a1 || "data/hub.json";
+      // One import. Nothing in it ends the watch: a hub.json caught mid-write (or held by OneDrive) and a database
+      // that is down for a moment are both tried again next time; the database keeps what it had. → true when it worked.
       const once = async () => {
-        const started = new Date();
-        const log = (await db.query("INSERT INTO sync_log (source, started_at, message) VALUES ('hub', $1, $2) RETURNING id", [started.toISOString(), file])).rows[0].id;
+        let log = null;
         try {
+          log = (await db.query("INSERT INTO sync_log (source, started_at, message) VALUES ('hub', now(), $1) RETURNING id", [file])).rows[0].id;
           const state = JSON.parse(fs.readFileSync(file, "utf8"));
           const out = await importHub(db, state, { reference: reference(), photosDir: photos });
           await db.query("UPDATE sync_log SET finished_at = now(), ok = true, rows_in = $2, message = $3 WHERE id = $1", [log, out.events + out.reads, JSON.stringify(out)]);
           say("hub imported:", JSON.stringify(out));
+          return true;
         } catch (e) {
-          // A hub.json caught mid-write (or held by OneDrive) is tried again next time; the database keeps what it had.
-          await db.query("UPDATE sync_log SET finished_at = now(), ok = false, message = $2 WHERE id = $1", [log, String(e.message || e).slice(0, 500)]);
           say("hub import failed:", e.message || e);
-          if (cmd === "import-hub") process.exitCode = 1;
+          if (log) await db.query("UPDATE sync_log SET finished_at = now(), ok = false, message = $2 WHERE id = $1", [log, String(e.message || e).slice(0, 500)]).catch(() => {});
+          return false;
         }
       };
-      await once();
-      if (cmd === "watch-hub") {
-        if (!(every >= 10)) throw new Error("--every must be 10 seconds or more");
-        say(`watching ${file} every ${every} s (Ctrl+C stops)`);
-        for (;;) { await new Promise(r => setTimeout(r, every * 1000)); await once(); }
-      }
-      return;
+      if (cmd === "watch-hub" && !(every >= 10)) throw new Error("--every must be 10 seconds or more");
+      const ok = await once();
+      if (cmd === "import-hub") { if (!ok) process.exitCode = 1; return; }
+      say(`watching ${file} every ${every} s (Ctrl+C stops)`);
+      for (;;) { await new Promise(r => setTimeout(r, every * 1000)); await once(); }
     }
     if (cmd === "paragon") {
       if (!a1) throw new Error("paragon needs the dump file (.json or .csv)");
       const text = fs.readFileSync(a1, "utf8");
-      const rows = /\.csv$/i.test(a1) ? parseCsv(text) : JSON.parse(text);
-      say("paragon:", JSON.stringify(await importParagonRows(db, Array.isArray(rows) ? rows : rows.rows || [])));
+      const parsed = /\.csv$/i.test(a1) ? parseCsv(text) : JSON.parse(text);
+      const rows = Array.isArray(parsed) ? parsed : parsed.rows || [];
+      // A pull that reached the query's LIMIT may have cut the last order short (4D-MPC refuses it too).
+      if (rows.length >= PARAGON_LIMIT) throw new Error(`${rows.length} rows: the pull reached its limit (${PARAGON_LIMIT}) and the last order may be cut short; pull a shorter window`);
+      say("paragon:", JSON.stringify(await importParagonRows(db, rows)));
       return;
     }
     if (cmd === "roster") {
@@ -126,5 +134,32 @@ export async function main(argv = process.argv.slice(2)) {
     throw new Error(`unknown command "${cmd}" (try: npm run db -- help)`);
   } finally {
     await db.close();
+    release();
   }
+}
+
+// The LIMIT in db/paragon/pull.sql.
+export const PARAGON_LIMIT = 500000;
+
+// A lock file in the PGlite folder holding this process's id; one left by a process that has ended is taken over.
+// → the function that lets it go.
+export function lockFolder(dir) {
+  const file = path.join(dir, ".jqc-lock");
+  const take = () => { fs.writeFileSync(file, String(process.pid), { flag: "wx" }); };
+  try { take(); } catch (e) {
+    if (e.code !== "EEXIST") throw e;
+    const pid = Number(fs.readFileSync(file, "utf8"));
+    let alive = false;
+    try { process.kill(pid, 0); alive = true; } catch (err) { alive = err.code === "EPERM"; }
+    if (alive && pid !== process.pid) throw new Error(`the database in ${dir} is in use by process ${pid} (one db command at a time on PGlite; use a Postgres server for more)`);
+    fs.unlinkSync(file); take();
+  }
+  let done = false;
+  const release = () => {
+    if (done) return; done = true;
+    try { if (Number(fs.readFileSync(file, "utf8")) === process.pid) fs.unlinkSync(file); } catch { /* gone already */ }
+  };
+  process.once("exit", release);
+  for (const sig of ["SIGINT", "SIGTERM"]) process.once(sig, () => { release(); process.exit(130); });
+  return release;
 }

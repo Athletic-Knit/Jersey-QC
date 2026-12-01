@@ -19,11 +19,13 @@ CREATE TABLE IF NOT EXISTS roster_line (
 
 -- What a roster changed when it came in again for an order already started
 -- (Noam, 1 Dec 2026: after finishing starts a roster rarely changes, so a
--- change is a warning for the supervisor, never merged into the garments).
+-- change is a warning for the supervisor, never merged into the garments; the roster the order
+-- started from stays as it was). One warning per new version.
 CREATE TABLE IF NOT EXISTS roster_warning (
   id                bigserial PRIMARY KEY,
   order_id          bigint NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-  roster_import_id  bigint REFERENCES roster_import(id) ON DELETE CASCADE,
+  roster_import_id  bigint REFERENCES roster_import(id) ON DELETE CASCADE,   -- the roster the order runs on
+  payload_id        bigint REFERENCES source_payload(id),                     -- the new version that differs
   at                timestamptz NOT NULL DEFAULT now(),
   added             integer NOT NULL DEFAULT 0,
   removed           integer NOT NULL DEFAULT 0,
@@ -32,6 +34,7 @@ CREATE TABLE IF NOT EXISTS roster_warning (
   seen_at           timestamptz
 );
 CREATE INDEX IF NOT EXISTS roster_warning_open ON roster_warning(order_id) WHERE seen_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS roster_warning_once ON roster_warning(order_id, payload_id);
 
 -- A Paragon pull's derived fields are guesses where Paragon is imperfect (Noam,
 -- 1 Dec 2026): which ones were filled from Paragon, so the station can show

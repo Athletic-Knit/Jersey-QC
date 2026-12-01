@@ -1,0 +1,118 @@
+# The Jersey QC database
+
+PostgreSQL for Jersey QC, built on the `Noam-Testing` branch (1–2 Dec 2026). **The floor does not use it yet.** The app still runs on the hub's `data/hub.json`. The database sits beside it as a **shadow copy**: an importer copies the hub's data in every couple of minutes. It also takes in Paragon orders and website rosters, and gives managers, Power BI and 4D-MPC read-only reports. Nothing on the floor changes until the stations are moved onto it (see [What is next](#what-is-next)).
+
+## Who owns what
+
+| Data | Owner | In the database |
+|---|---|---|
+| Order number, due date, rush, order type, style codes, decoration, customer, customer-service notepad, web order link | **Paragon** (a daily dump, 4D-MPC's query) | `orders` (Paragon's columns), `order_item`, `decoration`, `order_note`, `customer` |
+| Rosters (players: number, name, team, size, C/A, sponsor) | **The website** (Rosters REST API) | `roster_import`, `roster_line` |
+| Packing method, ship-with, everything on the floor | **Jersey QC** | `run`, `garment`, `garment_event`, `scan_read`, `flag`, `box` … |
+| Productivity timing | Jersey QC → **4D-MPC** | `reporting.productivity_*` views |
+
+Noam's rules (1 Dec 2026):
+- **Customer:** Paragon wins over the website.
+- **Rosters:** a roster that changes after the order has started is a **warning** (`roster_warning`), never merged in.
+- **Paragon's guesses** of garment type, garment kind and STOP sign fill only what the station has not set. The operator's choice always wins (`orders.prefilled` says which values came from Paragon).
+- **Photos:** kept 30 days by default (`setting` `photo_retention_days`).
+
+## The tables
+
+Every `*_at` column is a timestamp with time zone. The `day` columns are the floor's own date of the stamp, so a report by day never shifts. Nothing is deleted: un-checks, take-backs and resolutions are new rows. Only photo files expire.
+
+| Group | Table | One row per | Key columns |
+|---|---|---|---|
+| Orders | `customer` | Paragon account | `account_no` (unique), `name` |
+| | `ship_group` | set of orders that ship together (a group of one by default) | |
+| | `orders` | order number | `order_number` (unique), `customer_id`, `ship_group_id`, `due_date`, `rush`, `order_type`, `paragon_status`, `web_order_url`, `garment_type`, `garment_kind`, `sort_by`, `has_stop_sign`, `content_hash`, `prefilled` |
+| | `order_item` | Paragon line | `sku`, `style_code`, `production_type`, `is_garment`, `size`, `qty` |
+| | `decoration` | decoration line | `kind` (twill, embroidery, screen_print, dtf, patch, stop_sign, other), `code` |
+| | `order_note` | note | `source` (paragon, paragon_change, website, station, supervisor), `body` |
+| | `source_payload` | sync response, as received | `source`, `ref`, `body` (json) |
+| | `roster_import` / `roster_line` | roster as received / its lines | `source` (website, file, supervisor, typed, hub), lines with number, name, team, size (A-M, Y-L, L-S), style, qty |
+| | `roster_warning` | roster that changed after the order started | `added`, `removed`, `detail`, `seen_by` |
+| Floor | `station`, `operator` | station / operator name | |
+| | `run` | one start of an order on a station (`orderRun`) | `run_key` (station\|order\|run), `started_at`, `finished_at`, `state` (open, parked, finished) |
+| | `garment` | piece expected (a quantity of 3 is three rows), plus each extra or duplicate flagged with no roster row (`on_roster` false) | `row_key`, `number`, `name`, `team`, `size`, `status` (open, pass, manual, flag, missing, short), `box_id` |
+| | `garment_event` | scan event, only ever added to | `kind` (pass, manual, flagged, missing, short, undo), `at`, `day`, `reason`, `resolution`, `undid_pass` |
+| | `scan_read` | camera read (the scan journal) | `camera_read`, `screen`, `ended`, `settled`, `at`, `decided_at` |
+| Flags | `reason` | reason, current and retired | `label`, `area`, `category`, `route` |
+| | `flag` | flag event | `reason_id`, `category`, `route`, `resolution` |
+| | `flag_spot` | spot marked on the garment | `side`, `x`, `y` |
+| | `photo`, `photo_link` | picture on disk | `path` (under `data/photos`), `sha256`, `purged_at` |
+| Packing | `box` | box | `box_no`, `group_key`, `size`, `weight_lb`, `closed_at` |
+| | `box_item` | garment's time in a box | `in_at`, `out_at` |
+| Settings and learning | `inspection_check`, `setting`, `box_answer`, `box_weight` | | |
+| Logs | `attention_spell`, `help_call`, `print_job`, `ai_usage`, `audit_log`, `sync_log` | | |
+
+The links: an order has many garments, runs, items and notes. A garment event belongs to a garment and a run, and often to a read. A flag is a garment event. A box belongs to a ship group, so orders that ship together can share one, and `box_item` says which garments are in it.
+
+## The reporting views (for managers, Power BI and 4D-MPC)
+
+Everything outside tools read is in the `reporting` schema. They get the `jqc_reader` login, which can read those views and nothing else, so the app's own tables can change without breaking their reports.
+
+| View | One row per |
+|---|---|
+| `pace_day_station`, `pace_day_operator`, `pace_day`, `pace_day_run`, `pace_run` | station and day, operator and day, day, run and day, run: passed, by hand, flagged, off roster, un-checked, missing, first and last scan, active minutes, garments per active hour, median seconds, inspected, flag rate, pass rate |
+| `productivity_run` | run, for 4D-MPC: who, when, how long, how fast, idle and away seconds |
+| `productivity_garment` | scan event, for 4D-MPC: seconds since the previous event of the run, seconds from the read to the decision |
+| `productivity_day_station`, `productivity_day_operator`, `productivity_day` | the pace views under 4D's names |
+| `productivity_box` | box: opened to closed, garments |
+| `order_summary` | order: garments by status, extras, boxes, finished |
+| `defects` | flag: category, reason (as the day sheet's Defects tab) |
+| `not_confirmed` | read never passed, flagged or settled (or left open over 30 minutes) |
+
+The pace views count exactly what the Excel day sheet counts. They are the same rules as `summarise()` in `src/lib/export.js`, including JavaScript's rounding. `db/__tests__/reporting.test.js` checks every view against `summarise()` on random ledgers; `JQC_DB_SEEDS=60 npx vitest run db` runs 60 of them.
+
+To give 4D-MPC or Power BI a login on the server:
+
+```sql
+ALTER ROLE jqc_reader LOGIN PASSWORD '<a long password>';
+```
+
+## Running it
+
+```powershell
+npm run db -- help
+```
+
+| Command | What it does |
+|---|---|
+| `migrate` | apply `db/migrations` (every command does this first) |
+| `import-hub [data/hub.json]` | copy the hub's data in; run again any time, it only adds and updates |
+| `watch-hub [data/hub.json] [--every 120]` | `import-hub` every N seconds, as a shadow copy beside the hub. A `hub.json` caught mid-write is tried again next time |
+| `paragon <dump.json or dump.csv>` | Paragon orders, as `db/paragon/pull.sql` returns them |
+| `roster <order> [--mag 000503393] [--paragon SO-118204]` | fetch the order's rosters from the website (`AK_ROSTERS_TOKEN`) |
+| `start-order <order>` | make the order's garments from its rosters |
+| `purge-photos` | delete photo files older than `photo_retention_days` |
+| `status` | row counts and each source's last sync |
+
+**Which database it uses:**
+- With `DATABASE_URL` set (in `.env.local` or the environment), a real Postgres server.
+- Without it, **PGlite**: real Postgres compiled to WebAssembly, kept in `data/pg`. That's enough for a trial with no server, one process at a time.
+
+**With Docker (Postgres 17 and a nightly backup):** see the header of `docker-compose.yml`.
+1. Set `JQC_DB_PASSWORD` and `DATABASE_URL` in `.env.local`.
+2. Run `docker compose --env-file .env.local up -d`.
+3. Run `npm run db -- migrate`.
+
+## Changing the schema
+
+- **New migration file for every change.** Add `db/migrations/004_….sql`; never edit one that has been applied anywhere. `migrate` refuses a file whose checksum changed (line endings don't count, so Windows checkouts are fine).
+- **Views are generated.** Edit the template in `db/gen-reporting.mjs`, not `002_reporting.sql`. Once 002 has been applied on a real server, a view change goes in a new migration (`CREATE OR REPLACE VIEW …`).
+- **Reference data follows the app.** The reasons and checks come from `src/config.js` on every import (`db/reference.js`), so a new reason in the app reaches the database by itself.
+
+## What is next
+
+1. **Run it as a shadow on the testing server.** Start `npm run db -- watch-hub` beside the testing hub, and compare `reporting.pace_day_station` with the Excel day sheet for a few days.
+2. **Paragon.** Schedule `db/paragon/pull.sql` (the same service account and table as 4D-MPC), or reuse the 4D-MPC staging pull, and feed it with `npm run db -- paragon`.
+3. **Rosters.** Ask Adrian for a token and settle how floor order numbers map to `magId` / `paragonNumber`. Then the order screen can offer the website's roster.
+4. **4D-MPC.** Decide pull (ODBC on `reporting.productivity_*`) or push, and the level of detail (to discuss with Noam).
+5. **Stations on the database.** Lift the hub out of Vite into its own Node server, make stations send events instead of whole snapshots, and make the database the source of truth. This is the big step.
+6. **Docker for the app.** This needs a small Windows print agent, because the Zebras are USB on the station PCs.
+
+**Open questions:**
+- Extras and duplicates as garment rows: built that way for now (`on_roster` false), to confirm with Noam.
+- 4D-MPC: pull or push, and at what detail.
+- The floor's six-digit order numbers against the website's `magId`.

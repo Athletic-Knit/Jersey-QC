@@ -77,13 +77,14 @@ describe("a station's session, through the real hub, into the database", () => {
     const out = await importHub(db, hub.state(), { reference: reference(), photosDir: photos });
     expect(out).toMatchObject({ orders: 1, runs: 1, events: 6, reads: 2, flags: 2, orphans: 0 });
 
-    const g = (await db.query("SELECT row_key, on_roster, status, number FROM garment ORDER BY on_roster DESC, row_key")).rows;
-    expect(g.filter(x => x.on_roster).map(x => [x.row_key, x.status])).toEqual([["0", "pass"], ["1", "pass"], ["2", "flag"], ["3", "manual"], ["4", "missing"], ["5", "open"]]);
+    const g = (await db.query("SELECT row_key, run_stamp::text AS run_stamp, on_roster, status, number FROM garment ORDER BY on_roster DESC, row_key")).rows;
+    expect(g.filter(x => x.on_roster).map(x => [x.row_key, x.status])).toEqual([0, 1, 2, 3, 4, 5].map(i => `${run}|${i}`).map((k, i) => [k, ["pass", "pass", "flag", "manual", "missing", "open"][i]]));
+    expect(g.every(x => x.run_stamp === String(run))).toBe(true);
     expect(g.filter(x => !x.on_roster).map(x => [x.status, x.number])).toEqual([["flag", "88"]]);
     const flag = (await db.query(`SELECT f.reason_id, f.category, f.route, s.side, s.x, p.path, p.bytes FROM flag f
       JOIN garment_event e ON e.id = f.event_id JOIN garment gm ON gm.id = e.garment_id
       LEFT JOIN flag_spot s ON s.flag_event_id = f.event_id LEFT JOIN photo_link l ON l.event_id = f.event_id LEFT JOIN photo p ON p.id = l.photo_id
-      WHERE gm.row_key = '2'`)).rows[0];
+      WHERE gm.row_key = '${run}|2'`)).rows[0];
     expect(flag).toMatchObject({ reason_id: "stitching", category: "Sewing", route: "Supervisor → stitcher", side: "back" });
     expect(flag.x).toBeCloseTo(0.4);
     expect(fs.existsSync(path.join(photos, flag.path))).toBe(true);
@@ -109,7 +110,7 @@ describe("a station's session, through the real hub, into the database", () => {
     expect(again).toMatchObject({ events: 7, reads: 2 });
     expect((await db.query("SELECT count(*)::int AS n FROM garment_event")).rows[0].n).toBe(7);
     expect((await db.query("SELECT state, finished_at IS NOT NULL AS f FROM run")).rows[0]).toEqual({ state: "finished", f: true });
-    expect((await db.query("SELECT status FROM garment WHERE row_key = '5'")).rows[0].status).toBe("pass");
+    expect((await db.query(`SELECT status FROM garment WHERE row_key = '${run}|5'`)).rows[0].status).toBe("pass");
     expect((await db.query("SELECT count(*)::int AS n FROM photo")).rows[0].n).toBe(1);
 
     // Photos older than 30 days lose their file, not their row.

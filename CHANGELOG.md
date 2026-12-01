@@ -1105,4 +1105,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Asked for:** Noam: add the website API's documentation to the repo.
 - **Changed:** `docs/Rosters-REST-API-Integration-Guide.pdf` (Adrian, 18 Nov 2026: three read-only GET endpoints under `https://www.athleticknit.com/rest/V1/ak/rosters`, a Bearer token); CLAUDE.md names it. The guide's examples are illustrative; no token is in it. CLAUDE.md also records that the owner confirmed Finish order is a click only (the open question from the 23 Nov review).
 - **Not done:** the app does not call the API yet.
-- **Help:** none.
+- **Help:** none — a document in docs/, nothing on the screens changed.
+
+## 2026-12-02 · A PostgreSQL database beside the hub (Noam-Testing)
+- **Asked for:** Noam, 1 Dec 2026: design the database Jersey QC should sit on (Docker on a desktop server PC, later a VM; no offline stations; managers, Power BI, 4D-MPC and maybe the ERP read it; photos kept a month by default), then build it with Postgres, test, validate, review with a workflow and fix.
+- **Changed:** `db/` (new): the schema (`db/migrations`), reporting views that count what the day sheet counts (`db/gen-reporting.mjs`), the hub importer (a shadow copy of hub.json, run again any time), the Paragon importer with 4D-MPC's rules (`db/paragon/pull.sql`), the website Rosters API (`db/rosters.js`), photo purge, the command line (`npm run db -- …`), `docker-compose.yml` (Postgres 17 and a nightly backup), `docs/DATABASE.md`, a CLAUDE.md section. `src/config.js` exports OLD_REASONS (nothing else in the app changed). Packages: pg 8.23.1, @electric-sql/pglite 0.5.16 (tests). A review workflow (four reviewers and a skeptic each) confirmed 21 findings, all fixed with a test each (`db/__tests__/review-fixes.test.js`); the worst: a garment was keyed by order instead of by run, so an order started again wiped the finished run's passes and boxes.
+- **Tests:** `db/__tests__`: migrations; every pace view against `summarise()` on random ledgers (60 seeds); the boxes against `binOfRow`; a station's session through the real hub into the database; Paragon and the Rosters API; the review's findings. Lint clean.
+- **Not done:** nothing on the floor uses it; not run against a real Postgres server (Docker was not running here: PGlite, real Postgres 18 in WebAssembly, ran every test); no Paragon pull scheduled; no Rosters API token yet.
+- **Help:** none — no screen changed; the database is behind the scenes.
