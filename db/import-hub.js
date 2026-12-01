@@ -369,6 +369,13 @@ export async function importHub(db, state, { reference = null, photosDir = null,
         WHERE g.id = bi.garment_id AND bi.out_at IS NULL AND g.status NOT IN ('pass', 'manual') RETURNING bi.garment_id)
       UPDATE garment g SET box_id = NULL, updated_at = now() FROM gone WHERE g.id = gone.garment_id`, [now.toISOString()]);
 
+    // A start taken back (← Back on the set-out screen) or left at once for a new start of the same order on the same
+    // station: a run with no scans and no reads, a later run after it. It stays in the record, marked abandoned, so
+    // productivity (4D-MPC) and the order summary see the real run only (seen in the mock order of 2 Dec 2026).
+    await t.query(`UPDATE run r SET state = 'abandoned' WHERE r.state = 'open'
+      AND NOT EXISTS (SELECT 1 FROM garment_event e WHERE e.run_id = r.id) AND NOT EXISTS (SELECT 1 FROM scan_read s WHERE s.run_id = r.id)
+      AND EXISTS (SELECT 1 FROM run later WHERE later.order_id = r.order_id AND later.station_id IS NOT DISTINCT FROM r.station_id AND later.run_stamp > r.run_stamp)`);
+
     // ── Idle and away spells ──────────────────────────────────────────────
     const spells = [];
     for (const rec of runRecs) {

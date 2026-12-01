@@ -162,7 +162,8 @@ FROM run r
 JOIN orders o ON o.id = r.order_id
 LEFT JOIN station s ON s.id = r.station_id
 LEFT JOIN operator op ON op.id = r.operator_id
-LEFT JOIN reporting.pace_run p ON p.run = r.id;
+LEFT JOIN reporting.pace_run p ON p.run = r.id
+WHERE r.state <> 'abandoned';   -- a start taken back is not work done
 
 -- Every scan event with its timing: seconds since the previous event of the
 -- same run, and for a camera scan the seconds from the read to the decision.
@@ -207,7 +208,7 @@ SELECT o.order_number, o.due_date, o.rush, o.order_type, o.paragon_status, o.gar
        count(g.id) FILTER (WHERE NOT g.on_roster AND g.status <> 'removed') AS extras,
        (SELECT max(r.finished_at) FROM run r WHERE r.order_id = o.id) AS finished_at,
        (SELECT count(*) FROM box b WHERE b.order_id = o.id) AS boxes,
-       (SELECT count(*) FROM run r WHERE r.order_id = o.id) AS runs
+       (SELECT count(*) FROM run r WHERE r.order_id = o.id AND r.state <> 'abandoned') AS runs
 FROM orders o
 LEFT JOIN customer c ON c.id = o.customer_id
 LEFT JOIN latest l ON l.order_id = o.id

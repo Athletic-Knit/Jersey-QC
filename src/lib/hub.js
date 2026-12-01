@@ -118,6 +118,9 @@ export const hub = {
   clearCarried:  (id, key)      => call(`/api/hub/stations/${id}/carried?key=${encodeURIComponent(key)}`, { method: "DELETE" }),
   rosters:       ()             => call("/api/hub/rosters"),
   roster:        id             => call(`/api/hub/rosters/${id}`),
+  // The order screen's lookup (db-plugin.js, on the development and testing servers): Paragon's order and the
+  // website's roster for an order number. A server without it answers 404.
+  orderLookup:   number         => call(`/api/orders/lookup?${new URLSearchParams({ number: String(number || "") })}`),
   sendRoster:    body           => call("/api/hub/rosters", { method: "POST", body: JSON.stringify(body) }),
   takeRoster:    (id, body)     => call(`/api/hub/rosters/${id}/take`, { method: "POST", body: JSON.stringify(body) }),     // a station starts it; throws "already taken" with .takenBy
   releaseRoster: id             => call(`/api/hub/rosters/${id}/release`, { method: "POST" }),                            // supervisor frees it for another station

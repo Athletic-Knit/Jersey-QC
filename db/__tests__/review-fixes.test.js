@@ -187,3 +187,15 @@ describe("tools", () => {
     again();
   });
 });
+
+describe("the mock order of 2 Dec 2026", () => {
+  it("a start taken back (← Back on the set-out screen, then Start again) is an abandoned run, out of productivity", async () => {
+    const first = T0, second = T0 + 60000;
+    const rows = [{ _id: 0, number: "11", name: "A", team: "Navy", size: "A-M", scanned: false }];
+    const state = hubOf([ev(1, 90, "pass", 0, { run: second })], [rec(first, rows, { lastSeen: first + 1000 }), rec(second, rows.map(r => ({ ...r, scanned: "pass" })), { lastSeen: second + 100000 })]);
+    await importHub(db, state, { reference: ref });
+    expect(await q("SELECT run_stamp::text AS r, state FROM run ORDER BY run_stamp")).toEqual([{ r: String(first), state: "abandoned" }, { r: String(second), state: "open" }]);
+    expect((await q("SELECT count(*)::int AS n FROM reporting.productivity_run"))[0].n).toBe(1);
+    expect((await q("SELECT runs::int, passed::int FROM reporting.order_summary"))[0]).toEqual({ runs: 1, passed: 1 });
+  });
+});

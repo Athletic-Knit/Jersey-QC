@@ -83,6 +83,7 @@ CREATE TABLE IF NOT EXISTS order_item (
   production_type  text NOT NULL DEFAULT '',
   is_garment       boolean NOT NULL DEFAULT true,
   gender           text NOT NULL DEFAULT '',
+  scale            text NOT NULL DEFAULT '',     -- Paragon's size scale: Adult, Youth, Ladies, One Size
   size             text NOT NULL DEFAULT '',
   color            text NOT NULL DEFAULT '',
   qty              numeric NOT NULL DEFAULT 0,

@@ -161,11 +161,11 @@ export async function importParagonRows(db, rows, { now = new Date() } = {}) {
       if (writeLines) {
         for (const [i, l] of o.lines.entries()) {
           const ref = S(l.lines_id) || `${S(l.item_name)}#${i}`;
-          const item = (await t.query(`INSERT INTO order_item (order_id, source, source_line_ref, sku, style_code, master_style, production_type, is_garment, gender, size, color, qty)
-            VALUES ($1, 'paragon', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+          const item = (await t.query(`INSERT INTO order_item (order_id, source, source_line_ref, sku, style_code, master_style, production_type, is_garment, gender, scale, size, color, qty)
+            VALUES ($1, 'paragon', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
             ON CONFLICT (order_id, source, source_line_ref) DO UPDATE SET sku = EXCLUDED.sku, style_code = EXCLUDED.style_code, master_style = EXCLUDED.master_style,
-              production_type = EXCLUDED.production_type, is_garment = EXCLUDED.is_garment, gender = EXCLUDED.gender, size = EXCLUDED.size, color = EXCLUDED.color, qty = EXCLUDED.qty
-            RETURNING id`, [orderId, ref, S(l.item_name), S(l.style), S(l.ms), S(l.pt), lineKind(l.pt) === "garment", S(l.gender), S(l.size), S(l.color), Number(l.qty) || 0])).rows[0];
+              production_type = EXCLUDED.production_type, is_garment = EXCLUDED.is_garment, gender = EXCLUDED.gender, scale = EXCLUDED.scale, size = EXCLUDED.size, color = EXCLUDED.color, qty = EXCLUDED.qty
+            RETURNING id`, [orderId, ref, S(l.item_name), S(l.style), S(l.ms), S(l.pt), lineKind(l.pt) === "garment", S(l.gender), S(l.scale), S(l.size), S(l.color), Number(l.qty) || 0])).rows[0];
           if (lineKind(l.pt) === "decoration") {
             await t.query(`INSERT INTO decoration (order_item_id, kind, code, production_type) VALUES ($1, $2, $3, $4)
               ON CONFLICT (order_item_id) DO UPDATE SET kind = EXCLUDED.kind, code = EXCLUDED.code, production_type = EXCLUDED.production_type`,

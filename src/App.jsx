@@ -38,6 +38,7 @@ import { sampleFrame, createMotionGate } from "./lib/motion.js";
 import { createVigilance, reconcile, turnMatters, settleTurned, createInspection, inspectLabel, checksFor } from "./lib/vigilance.js";
 import { checkOfReason } from "./lib/checks.js";
 import { hub, stationId, snapshotOf, stationUse, holdPrints, setPrintRolls, rollFor, cachedFloorConfig, loadFloorConfig, operatorsFrom, checkPin } from "./lib/hub.js";
+import { lookupNotes } from "./lib/orderlookup.js";
 import { baseSettings, effectiveSettings, recordOwn, loadOwn, saveOwn, loadFloorInUse, saveFloorInUse } from "./lib/floorsettings.js";
 import { applyTheme, THEMES } from "./lib/theme.js";
 import { orderDone, doneAt, eventsAsLog, orderOfLedger, isRead, notRead } from "./lib/ledgerview.js";
@@ -922,6 +923,34 @@ function TypedSizesModal({ lines, item, onChange, onClose }) {
 
 // `initial`: the form as it was when the order was started, given back by "← Back" on the set-out screen (the owner,
 // 1 Dec 2026), so nothing has to be typed or picked again. Every start hands the form on as `form`.
+// What the order number found (OrderSetupModal's lookup): a card under the order number, or a line saying it is
+// being looked up, was not found, or could not be asked. Nothing at all on a server without the lookup.
+function OrderLookupNote({ look, r, usingRoster }) {
+  if (!look || look.state === "unavailable") return null;
+  const line = (text, color = "var(--k-ink-3)") => <div data-testid="order-lookup" style={{ marginTop: 6, fontSize: 15, color, lineHeight: 1.35 }}>{text}</div>;
+  if (look.state === "looking") return line(`⏳ Looking up order ${look.number} in Paragon and on the website…`);
+  if (look.state === "none") return line(`Order ${look.number} is not in Paragon or on the website: load its roster file, or type the sizes.`, "var(--k-amber-ink-2)");
+  if (look.state === "error" || !r) return line(`Could not look up order ${look.number}${look.note ? `: ${look.note}` : ""}. Load its roster file instead.`, "var(--k-amber-ink-2)");
+  const o = r.order || {};
+  const sizes = list => list.map(g => `${shortSize(g.size)} × ${g.qty}`).join(" · ");
+  const bySize = {};
+  for (const x of r.roster || []) bySize[x.size || "?"] = (bySize[x.size || "?"] || 0) + 1;
+  const deco = [...new Set((r.decorations || []).map(d => d.words))];
+  const total = (r.garments || []).reduce((t, g) => t + g.qty, 0);
+  return (
+    <div data-testid="order-lookup" style={{ marginTop: 8, padding: "10px 14px", borderRadius: 10, border: "2px solid var(--k-green)", background: "var(--k-tint-green)", fontSize: 15, lineHeight: 1.45, color: "var(--k-strong)" }}>
+      <div style={{ fontWeight: 800, fontSize: 16 }}>✓ Order {r.number} found{r.sources?.paragon ? " in Paragon" : ""}{r.sources?.paragon && r.sources?.website ? " and" : ""}{r.sources?.website ? " on the website" : ""}</div>
+      {o.customer && <div>Customer: <b>{o.customer}</b>{o.team ? ` · team ${o.team}` : ""}</div>}
+      {(o.due || o.type) && <div>{o.due ? <>Due <b>{o.due}</b>{o.rush ? <b style={{ color: "var(--k-red)" }}> · RUSH</b> : null}</> : null}{o.due && o.type ? " · " : ""}{o.type}{o.status && o.status !== "issued" ? ` · ${o.status}` : ""}</div>}
+      {total > 0 && <div>Paragon: {total} garments — {sizes(r.garments)}</div>}
+      {r.roster?.length > 0 && <div>{usingRoster ? "Roster" : "Website roster"}: {r.roster.length} players — {Object.entries(bySize).map(([s, n]) => `${shortSize(s)} × ${n}`).join(" · ")}</div>}
+      {!r.roster?.length && total > 0 && <div>No roster on the website: the sizes and quantities are filled in from Paragon.</div>}
+      {deco.length > 0 && <div>Decoration: {deco.join(", ")}</div>}
+      {(r.warnings || []).map((w, i) => <div key={i} style={{ color: "var(--k-amber-ink-2)", fontWeight: 700 }}>⚠ {w}</div>)}
+    </div>
+  );
+}
+
 function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, onPrint, onPickUp, onReplay, initial = null, stationLabel = id => String(id || "").replace(/^st-/, "") }) {
   const [showReplay, setShowReplay] = useState(false);   // development and testing only: replay a floor order
   const [order,   setOrder]   = useState(initial?.order ?? "");
@@ -981,6 +1010,62 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
   const typedTotal = lines.reduce((t, l) => t + l.qty, 0);
   const chooseTyped = on => { setTyped(on); setError(null); if (on) { setFile(null); setPicked(null); setBinBy("size"); if (!lines.length) setShowSizes(true); } };
   const loadRef = useRef(() => {});   // the roster list refresh, for after a refused start
+
+  // The order looked up as soon as its number is complete (Noam, 2 Dec 2026: "when an order number is entered
+  // the details are filled automatically"): Paragon's order and the website's roster (db/lookup.js, on the
+  // development and testing servers) fill what is still empty; what the operator chose stays. A roster file or
+  // the supervisor's roster always wins over it. `look`: { number, state: looking | found | none | error |
+  // unavailable, note }; a server without the lookup (the floor's today) answers 404 and nothing shows.
+  const [looked, setLooked] = useState(initial?.looked || null);
+  const [look, setLook] = useState(initial?.looked ? { number: initial.looked.number, state: "found" } : null);
+  const lookSeq = useRef(0);
+  const lookedNumber = useRef(initial?.looked?.number || "");   // the number last found: not asked again
+  // What the lookup itself put in each box. Another order number replaces those values (or clears them when it
+  // finds nothing); a value the operator changed since is theirs and stays (the mock order of 2 Dec 2026: the
+  // customer of the order looked up first stayed on the next one).
+  const filled = useRef(initial?.looked ? { ...(initial.filled || {}) } : {});
+  const fillFrom = r => {
+    const o = r?.order || {}, was = filled.current, now = {};
+    const take = (key, setter, value, empty = "") => {
+      now[key] = value ?? empty;
+      setter(cur => (cur === empty || (typeof cur === "string" && !cur.trim()) || (key in was && cur === was[key]) ? now[key] : cur));
+    };
+    take("customer", setCustomer, o.customer || "");
+    take("jerseyType", setJerseyType, o.garmentType || "");
+    take("notes", setNotes, lookupNotes(r));
+    take("stopSign", setStopSign, !!o.stopSign, false);
+    if (o.garmentKind && !garmentByHand.current) setGarment(orderGarmentOf(o.garmentKind));
+    // No roster on the website but Paragon's sizes (a socks order): the order is a typed one, its sizes filled in.
+    const lines0 = !r?.roster?.length && r?.garments?.length ? r.garments.map(g => ({ size: g.size, qty: g.qty })) : null;
+    const sameLines = l => JSON.stringify(l) === JSON.stringify(was.lines || null);
+    if (lines0) { setFile(null); setTyped(true); setBinBy("size"); setLines(l => (!l.length || sameLines(l) ? lines0 : l)); now.lines = lines0; }
+    else {
+      if (was.lines) { setLines(l => (sameLines(l) ? [] : l)); setTyped(t => (t && was.typed ? false : t)); }
+      if (r?.roster?.length) setTyped(false);
+    }
+    now.typed = !!lines0;
+    filled.current = now;
+  };
+  useEffect(() => {
+    const num = order.trim();
+    if (picked || !/^\d{6,}$/.test(num) || lookedNumber.current === num) return;
+    const seq = ++lookSeq.current;
+    const t = setTimeout(async () => {
+      setLook({ number: num, state: "looking" });
+      try {
+        const r = await hub.orderLookup(num);
+        if (seq !== lookSeq.current) return;
+        if (!r.found) { fillFrom(null); lookedNumber.current = ""; setLooked(null); setLook({ number: num, state: r.warnings?.length ? "error" : "none", note: (r.warnings || []).join(" ") }); return; }
+        lookedNumber.current = num;
+        setLooked(r); setLook({ number: num, state: "found" });
+        fillFrom(r);
+      } catch (e) {
+        if (seq === lookSeq.current) setLook({ number: num, state: e.status === 404 ? "unavailable" : "error", note: e.message });
+      }
+    }, 450);
+    return () => clearTimeout(t);
+  }, [order, picked]);
+  const lookedNow = looked && looked.number === order.trim() && !picked ? looked : null;
 
   // Rosters the supervisor has sent to the hub, if a hub is running.
   useEffect(() => {
@@ -1043,7 +1128,17 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
       try {
         const num = order.trim(), shipWith = orderList(shipText).filter(n => n !== num);
         const carried = await takeOpenBoxes({ order: num, shipWith, rows, binBy, station: stationId(), anyBy: true });
-        onStart({ roster: rows, orderNumber: num, notes: "", customer: customer.trim(), jerseyType: "", stopSign: false, garment, binBy, rosterFile: `${itemName}: typed sizes (${rows.length} pcs)`, shipWith, carried, form: { order, notes, customer, jerseyType, stopSign, garment, binBy, shipText, typed: true, lines } });
+        onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType: "", stopSign: false, garment, binBy, rosterFile: `${itemName}: typed sizes (${rows.length} pcs)`, shipWith, carried, form: { order, notes, customer, jerseyType, stopSign, garment, binBy, shipText, typed: true, lines, looked: lookedNow, filled: filled.current } });
+      } catch (err) { setError("Could not start the order: " + err.message); setLoading(false); starting.current = false; }
+      return;
+    }
+    // The website's roster, found by the order number (no file chosen, no supervisor's roster).
+    if (!file && !picked && lookedNow?.roster?.length) {
+      setLoading(true); starting.current = true;
+      try {
+        const rows = normaliseRosterRows(lookedNow.roster), num = order.trim(), shipWith = orderList(shipText).filter(n => n !== num);
+        const carried = await takeOpenBoxes({ order: num, shipWith, rows, binBy, station: stationId() });
+        onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, stopSign, garment, binBy, rosterFile: `website roster of ${num} (${rows.length} garments)`, shipWith, carried, form: { order, notes, customer, jerseyType, stopSign, garment, binBy, shipText, looked: lookedNow, filled: filled.current } });
       } catch (err) { setError("Could not start the order: " + err.message); setLoading(false); starting.current = false; }
       return;
     }
@@ -1158,6 +1253,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
           <input ref={orderRef} value={order} onChange={e => setOrder(e.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder="From the roster file, or tap to type it" onKeyDown={onEnter} style={inputSt}
             onFocus={() => setOrderKeys(true)} onBlur={() => setOrderKeys(false)} />
           {orderKeys && !sideBySide && <ScreenKeys layout="digits" onKey={k => setOrder(v => typeKey(v, k))} onEnter={() => orderRef.current?.blur()} enterLabel="Done" />}   {/* order numbers are digits: a keypad, no letters (the owner, 17 Nov 2026) */}
+          {!picked && <OrderLookupNote look={look?.number === order.trim() ? look : null} r={lookedNow} usingRoster={!file && !typed} />}
         </div>
         <div style={{ marginBottom: 14 }}>
           {/* The customer is printed on the box's outside label and the supervisor's A4 order summary (the owner, 25 Nov 2026); the supervisor's roster brings it, the Paragon site will fill it later. Empty: the box's team name. */}
@@ -1191,7 +1287,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
               <div onClick={() => fileRef.current.click()}
                 style={{ flex: 1, minWidth: 0, padding: "10px 12px", borderRadius: 8, border: `1px solid ${file ? "var(--k-green)" : "var(--k-rule-2)"}`, background: "var(--k-field)", color: file ? "var(--k-green)" : "var(--k-ink-3)", fontSize: 17, cursor: "pointer", display: "flex", alignItems: "center", gap: 10 }}>
                 <span style={{ fontSize: 20 }}>{file ? "✓" : "📂"}</span>
-                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file ? file.name : picked ? `Using the supervisor's roster (${picked.rows.length} garments)` : `Choose CSV${xlsxReady ? " or Excel" : ""} file…`}</span>
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file ? file.name : picked ? `Using the supervisor's roster (${picked.rows.length} garments)` : lookedNow?.roster?.length ? `Using the website's roster (${lookedNow.roster.length} garments) — or choose a file` : `Choose CSV${xlsxReady ? " or Excel" : ""} file…`}</span>
               </div>
             )}
             {!picked && (

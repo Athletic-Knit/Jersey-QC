@@ -15,6 +15,7 @@ import replayPlugin from './replay-plugin.js'
 import adminPlugin from './admin-plugin.js'
 import guardPlugin from './guard-plugin.js'
 import aiProxyPlugin from './ai-proxy.js'
+import dbPlugin from './db-plugin.js'   // the database beside the hub, and the order lookup (development and testing only)
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
@@ -49,7 +50,7 @@ export default defineConfig(({ mode }) => {
   return {
     root: here,
     cacheDir: path.join(here, `.vite-${name}`),
-    plugins: [guardPlugin(), react(), basicSsl(), hubPlugin({ file: dataFile, ...printerEnv(env), ...(printOn ? {} : { print: noPrint }) }), replayPlugin({ files: replayFiles }), adminPlugin({ dataFile, stage: name, port: stage.port, env, root: here }), aiProxyPlugin({ env, dataFile, ownKeyFromAnyPc: true })],
+    plugins: [guardPlugin(), react(), basicSsl(), hubPlugin({ file: dataFile, ...printerEnv(env), ...(printOn ? {} : { print: noPrint }) }), replayPlugin({ files: replayFiles }), adminPlugin({ dataFile, stage: name, port: stage.port, env, root: here }), aiProxyPlugin({ env, dataFile, ownKeyFromAnyPc: true }), dbPlugin({ env, dataFile, stage: name, root: here })],
     server: {
       host: true, port: stage.port, strictPort: true,
     },
