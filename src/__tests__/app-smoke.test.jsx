@@ -620,7 +620,11 @@ describe("a non-rostered order", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Add A-L × 24$/ }));
     fireEvent.click(screen.getByRole("button", { name: "Y-M" })); keypad("6");
     fireEvent.click(screen.getByRole("button", { name: /^Add Y-M × 6$/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Goalie/ }));
+    fireEvent.click(screen.getByRole("button", { name: "A-L" }));                // A-L × 24 again: its quantity comes back
+    expect(screen.getByRole("button", { name: /^Change A-L × 24$/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Goalie/ }));             // now A-L Goalie, another size: the box empties
+    expect(screen.getByText("How many A-L Goalie?")).toBeTruthy();
+    expect(screen.getByPlaceholderText("0").value).toBe("");
     fireEvent.click(screen.getByRole("button", { name: "Goalie A-XL" })); keypad("3");
     fireEvent.click(screen.getByRole("button", { name: /^Add A-XL Goalie × 3$/ }));
     expect(screen.getByText("3 sizes · 33 pcs")).toBeTruthy();

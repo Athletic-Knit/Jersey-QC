@@ -877,7 +877,12 @@ function TypedSizesModal({ lines, item, onChange, onClose }) {
               <button type="button" onClick={() => { setOther(true); setSize(""); setQty(""); }}
                 style={{ ...btnGhost, padding: "8px 12px", fontSize: 16, borderColor: other ? "var(--k-blue-ink)" : "var(--k-rule-3)", background: other ? "var(--k-tint-blue)" : "transparent" }}>Other size…</button>
             </div>
-            <button type="button" aria-pressed={goalie} onClick={() => setGoalie(v => !v)}
+            <button type="button" aria-pressed={goalie} onClick={() => {
+                // Another size now (A-XL and A-XL Goalie are two): its own quantity, or an empty box (the co-op, 1 Dec 2026).
+                const g = !goalie, k = size.trim() ? teamKey(g && !/\bgoalie$/i.test(size.trim()) ? `${size.trim()} Goalie` : size.trim().replace(/\s+goalie$/i, "")) : "";
+                const have = k ? lines.find(l => teamKey(l.size) === k) : null;
+                setGoalie(g); setQty(have ? String(have.qty) : "");
+              }}
               style={{ ...btnGhost, marginTop: 10, padding: "8px 14px", fontSize: 17, fontWeight: 700, borderColor: goalie ? "var(--k-blue-ink)" : "var(--k-rule-3)", background: goalie ? "var(--k-tint-blue)" : "transparent" }}>
               {goalie ? "☑" : "☐"} Goalie <span style={{ fontWeight: 400, fontSize: 14, color: "var(--k-ink-3)" }}>· the size picked is a goalie one ("A-XL Goalie")</span>
             </button>
