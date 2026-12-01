@@ -914,7 +914,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
             if (same?.takenBy) { taken.push({ bin: same.bin, order: same.takenBy.order, station: same.takenBy.station }); return null; }
             const bid = same?.id || now_().toString(36) + i.toString(36) + Math.random().toString(36).slice(2, 5);
             pool[bid] = { run, id: bid, orders: [...new Set((b.orders || []).map(String).filter(Boolean))].slice(0, 20), by: String(b.by ?? "team"), key: String(b.key ?? ""), keys: (Array.isArray(b.keys) ? b.keys : []).slice(0, 50).map(String), size: ["small", "medium", "large"].includes(b.size) ? b.size : "", label: String(b.label ?? ""), bin: String(b.bin ?? ""),
-              items: (Array.isArray(b.items) ? b.items : []).slice(0, 500).map(x => ({ order: String(x?.order ?? ""), number: String(x?.number ?? ""), name: String(x?.name ?? ""), size: String(x?.size ?? ""), team: String(x?.team ?? "") })),
+              items: (Array.isArray(b.items) ? b.items : []).slice(0, 500).map(x => ({ order: String(x?.order ?? ""), number: String(x?.number ?? ""), name: String(x?.name ?? ""), size: String(x?.size ?? ""), team: String(x?.team ?? ""), ...(x?.item ? { item: String(x.item).slice(0, 60) } : {}) })),   // item: a non-rostered order's garments ("Socks"), 1 Dec 2026
               station: String(body.station ?? ""), from: String(body.order ?? ""), at: now_() };
             return bid;
           }).filter(Boolean);

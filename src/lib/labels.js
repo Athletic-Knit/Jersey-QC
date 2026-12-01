@@ -558,7 +558,13 @@ export const byNumber = (a, b) => {
 // count label ({ title: true, bin, label, orderNumber, count, pages }).
 // `of`: how many jerseys the team (or size) has in all; the count label then reads "36/50 pcs".
 export function binListLabels(rows, { bin, label = "", orderNumber = "", by = "team", of = 0 } = {}) {
-  const items = [...(rows || [])].sort(byNumber).map(binListItem);
+  // A non-rostered order's garments (socks, the co-op, 1 Dec 2026) are one line a kind and size,
+  // with how many, after the named ones: "12x Hockey socks-AL". A list with none prints as before.
+  const blank = r => !String(r?.number ?? "").trim() && !String(r?.name ?? "").trim() && String(r?.item ?? "").trim();
+  const qty = new Map();
+  (rows || []).filter(blank).forEach(r => { const k = `${String(r.item).trim()}|${shortSize(r.size)}`.toLowerCase(), t = qty.get(k) || { item: String(r.item).trim(), size: r.size, n: 0 }; t.n++; qty.set(k, t); });
+  const items = [...[...(rows || [])].filter(r => !blank(r)).sort(byNumber).map(binListItem),
+    ...[...qty.values()].sort((a, b) => a.item.localeCompare(b.item) || bySize(a.size, b.size)).map(t => [`${t.n}x ${t.item}`, squash(shortSize(t.size))].filter(Boolean).join("-"))];
   if (!items.length) return [];
   const per = (rows || []).some(r => String(r?.name ?? "").trim()) ? BIN_LIST_PER_LABEL : BIN_LIST_PER_LABEL_NUMBERS;
   const cols = per / BIN_LIST_ROWS;                                 // no name on any row: three columns of seven
@@ -567,12 +573,13 @@ export function binListLabels(rows, { bin, label = "", orderNumber = "", by = "t
   // an order sorted by size, of each team). "Y-M 4   A-L 12   A-XL 8".
   const other = by === "size" ? "team" : "size", tally = new Map();
   (rows || []).forEach(r => {   // "Navy" and "navy " are one team, as they are one box: counted together under the first spelling met
-    const raw = String(r?.[other] ?? "").trim(), shown = other === "size" ? shortSize(raw) : raw; if (!shown) return;   // sizes in the short form: "Ladies-S" and "L-S" are one count
+    const it = blank(r) ? String(r.item).trim() : "";   // socks counted apart from the jerseys of the same size: "Hockey socks A-L 12"
+    const raw = String(r?.[other] ?? "").trim() || (other === "team" ? it : ""), shown = other === "size" ? [it, shortSize(raw)].filter(Boolean).join(" ") : raw; if (!shown) return;   // sizes in the short form: "Ladies-S" and "L-S" are one count
     const k = shown.toLowerCase(), t = tally.get(k) || { shown, n: 0 };
     t.n++; tally.set(k, t);
   });
   const mix = [...tally.values()].sort((a, b) => (other === "size" ? bySize(a.shown, b.shown) : a.shown.localeCompare(b.shown, undefined, { sensitivity: "base" }))).map(t => `${t.shown} ${t.n}`).join("   ");
-  const base  = { bin, label: String(label || ""), orderNumber: String(orderNumber || ""), pages, count: items.length, by, mix, of: Number(of) || 0, cols };
+  const base  = { bin, label: String(label || ""), orderNumber: String(orderNumber || ""), pages, count: (rows || []).length, by, mix, of: Number(of) || 0, cols };
   const lists = Array.from({ length: pages }, (_, i) => ({ ...base, page: i + 1, items: items.slice(i * per, (i + 1) * per) }));
   return [...lists.reverse(), { ...base, title: true, page: 0, items: [] }];
 }

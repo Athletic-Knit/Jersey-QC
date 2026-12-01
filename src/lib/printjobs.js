@@ -92,8 +92,11 @@ export function boxFaceLabel(pack, b, boxes = packBoxes(pack)) {
   const roster = pack?.roster || [], by = binFieldOf(pack?.binMap);
   const rows = b?.rows || [], label = String(b?.label || "");
   const count = (list, key) => { const m = new Map(); list.forEach(r => { const v = key(r); if (!v.k) return; const t = m.get(v.k) || { name: v.name, n: 0 }; t.n++; m.set(v.k, t); }); return m; };
-  const teamOf = r => { const t = String(r.team ?? "").trim(); return { k: teamKey(t) || teamKey(label), name: t || label }; };
-  const sizeOf = r => { const z = shortSize(String(r.size ?? "").trim()); return { k: teamKey(z), name: z }; };
+  // A non-rostered garment (socks, 1 Dec 2026) counts under what it is ("Hockey socks 12/24"), and its sizes apart
+  // from the jerseys' ("A-L socks"), so a box with both says how many of each.
+  const itemOf = r => String(r.item ?? "").trim();
+  const teamOf = r => { const t = String(r.team ?? "").trim() || itemOf(r); return { k: teamKey(t) || teamKey(label), name: t || label }; };
+  const sizeOf = r => { const z = shortSize(String(r.size ?? "").trim()), it = itemOf(r), word = it ? it.split(/\s+/).pop().toLowerCase() : ""; return { k: teamKey(z) + (it ? `|${teamKey(it)}` : ""), name: word ? `${z} ${word}` : z }; };
   // "Of order" is counted within the box's own team (or size, on a box sorted by size): a box of U11 Tigers reads
   // "A-M 3 / 4", the Tigers' A-M garments, not the A-M of the other teams (the paper trial of 25 Nov 2026 did the same).
   // A box of several teams (Start packing) counts within all of them: Hawks 12/24, Tigers 10/14.
@@ -206,7 +209,7 @@ export function notInBoxJobs(pack, bin, label = "", keys) {
   // No order number in the header: with a long team name it squeezed the header to 1.4 mm type
   // (review, 24 Nov 2026); the box's count label and its rows carry the order.
   const title = bin === null ? `NOT IN BOX ${label} (no box)` : `NOT IN BOX ${bin}${label ? " " + label : ""}`;
-  return listLabels(notInBox(pack, bin, keys).map(x => ({ who: who(x.row), why: x.why })), { title })
+  return listLabels(linesOf(notInBox(pack, bin, keys)), { title })
     .map(l => ({ ...l, box: bin === null ? "" : String(bin) }));
 }
 // The teams or sizes with NO open box that still lack garments (Start packing, review of 30 Nov 2026: before, every team
@@ -267,7 +270,21 @@ const defaultKeys = (pack, bin) => { const l = lastKeysOf(pack, bin); return l.l
 //   missing  marked missing by the operator, and not scanned yet, side by side.
 const byNumber = (a, b) => { const n = x => { const v = parseInt(String(x.number ?? "").replace(/\D/g, ""), 10); return Number.isFinite(v) ? v : 1e9; }; return n(a) - n(b) || String(a.name ?? "").localeCompare(String(b.name ?? "")); };
 // "#7 SMITH White A-L": a jersey on one line of a label.
-const who = x => [String(x?.number ?? "").trim() ? `#${String(x.number).trim()}` : "", x?.name, x?.team, shortSize(x?.size)].map(v => String(v ?? "").trim()).filter(Boolean).join(" ") || "Garment";
+const who = x => [String(x?.number ?? "").trim() ? `#${String(x.number).trim()}` : "", x?.name, x?.team, x?.item, shortSize(x?.size)].map(v => String(v ?? "").trim()).filter(Boolean).join(" ") || "Garment";
+// The garments of a non-rostered order (the co-op, 1 Dec 2026: socks counted by size, no name or
+// number) are one line a kind on the line lists, with how many: "Hockey socks A-L: 2 not scanned",
+// not a line each. `list` is [{ row, why }]; a named garment keeps its own line.
+const blankItem = r => !String(r?.number ?? "").trim() && !String(r?.name ?? "").trim();
+function linesOf(list) {
+  const out = [], seen = new Map();
+  for (const x of list) {
+    if (!blankItem(x.row)) { out.push({ who: who(x.row), why: x.why }); continue; }
+    const k = `${who(x.row)}|${x.why}`.toLowerCase(), had = seen.get(k);
+    if (had) { had.n++; continue; }
+    const e = { who: who(x.row), why: x.why, n: 1 }; seen.set(k, e); out.push(e);
+  }
+  return out.map(e => (e.n > 1 ? { who: e.who, why: `${e.n} ${e.why}` } : { who: e.who, why: e.why }));
+}
 export function orderSummary(pack) {
   const roster = pack?.roster || [], binMap = pack?.binMap || null, closed = pack?.closedBins || [];
   const passed = roster.filter(inBin).sort(byNumber).map(row => ({ row, bin: binMap ? binOfRow(binMap, closed, row) : null }));
@@ -300,13 +317,13 @@ export function missingItems(pack) {
 }
 // Its labels (kind "binlist"): "MISSING  Order 264247" and a line a garment. Finish order prints it,
 // and the station prints it on request (the Print menu, the Packing screen's Summary tab).
-export const missingJobs = pack => listLabels(missingItems(pack).map(x => ({ who: who(x.row), why: x.why })), { title: "MISSING", orderNumber: pack?.orderNumber });
+export const missingJobs = pack => listLabels(linesOf(missingItems(pack)), { title: "MISSING", orderNumber: pack?.orderNumber });
 // ── The EXTRAS & DUPLICATES list (the owner, 30 Nov 2026) ───────────────────
 // The flags with no roster row of their own (orderSummary's `extra`): not on the roster, a duplicate, no
 // size tag; a line each with what it is: "#29 A-M: Not on the roster", "#7 SMITH A-L: Duplicate". The
 // garment's own number, name, team and size say which (the reason's " — #29 A-M" is the same again), so
 // only the kind is kept of those two reasons. The station does not print it: the supervisor does.
-const extraKind = reason => { const t = String(reason || "").trim(); const m = t.match(/^(Not on the roster|Duplicate)\b/); return m ? m[1] : t || "Extra"; };
+const extraKind = reason => { const t = String(reason || "").trim(); const m = t.match(/^(Not on the roster|Duplicate|Extra)\b/); return m ? m[1] : t || "Extra"; };
 export const extraItems = pack => orderSummary(pack).extra.map(x => ({ row: x, what: extraKind(x.reason) }));
 export const extrasJobs = pack => listLabels(extraItems(pack).map(x => ({ who: who(x.row), why: x.what })), { title: "EXTRAS & DUPLICATES", orderNumber: pack?.orderNumber });
 

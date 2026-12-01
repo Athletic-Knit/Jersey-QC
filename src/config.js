@@ -269,7 +269,7 @@ export function reasonCategory(reason) {
   const label = String(reason || "").replace(/ — found after it passed$/, "").trim().toLowerCase();
   const r = ALL_REASONS.find(x => x.label.toLowerCase() === label);
   if (r) return r.cat || "Other";
-  if (/not on the roster|duplicate/.test(label)) return "Order";
+  if (/not on the roster|duplicate|^extra\b/.test(label)) return "Order";
   return "Other";
 }
 export function routeOfReason(reason) {
@@ -277,7 +277,7 @@ export function routeOfReason(reason) {
   if (!label) return "Supervisor decides";
   const r = ALL_REASONS.find(x => x.label.toLowerCase() === label);
   if (r) return r.route;
-  if (/not on the roster|duplicate/.test(label)) return "Supervisor → check the order";
+  if (/not on the roster|duplicate|^extra\b/.test(label)) return "Supervisor → check the order";
   if (/could not read|entered by operator/.test(label)) return "Supervisor → sign off";
   return "Supervisor decides";
 }

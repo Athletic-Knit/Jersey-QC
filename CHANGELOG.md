@@ -993,6 +993,38 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tried:** on a test server from the branch (port 5176) with a station tab and a board tab: the station called from Packing's Help; the board showed the strip, "1 calling" and the red card within 4 s and played the tone once; On my way turned the station's pill green ("Sam is on the way") within 5 s; Done cleared both.
 - **Not done:** not merged into development, not on testing or production. The tone was checked as played, not listened to on the floor's board PC (its speakers or volume may be off).
 - **Help:** call, board-calls, board-cards, scanfailed, done, offline, camera
+## 2026-12-01 · Non-rostered orders (feature/unrostered-orders)
+- **Asked for:** orders with no names or numbers (socks and the like) come with an order number and how many of each size, no roster file, sorted by size or not. They are inspected (with flags and photos), counted, and packed by size, in boxes of their own or in a jersey order's last half-full box when they ship together.
+- **Changed:**
+  - Order screen: **✎ No roster — type the sizes** opens a sizes window (size tiles, OSFA, Other size, a Goalie switch for "A-XL Goalie", a keypad, Add / Change / Remove). The garments are what the Garment picker says. ← Back on the set-out screen brings the typed sizes back.
+  - The count screen (also for blank garments on a roster) works one size at a time: size tabs, a "Working on" panel with its count, the checks to tick (the green screen's rule, no Size tag), ✓ Pass (the pedal ticks the next check, then passes), 🚩 Flag… with Damaged, Duplicate (one more of the size in hand) and Extra (a size the order does not have, its size picked), Packing / Summary and Finish later at its foot. It opens by itself on a non-rostered order. No By hand there; the pedal on the camera screen opens it.
+  - Ship with: a non-rostered order takes a box left open by its ship-with order whatever that box was sorted by ("Navy · 5586"); the one-tap "Also put in Box N" adds its sizes.
+  - Labels: garments with no number and no name print as one line a kind and size with how many ("12x Hockey socks-AL", a HOCKEY SOCKS band with "×12" on the packing list, "Hockey socks 12/24" on the outside label, "Hockey socks A-L: 3 not scanned" on NOT IN BOX and MISSING). Lists with none print as before.
+- **Tests:** `src/lib/__tests__/unrostered.test.js` (typed roster, goalie, groups, the carried box key, the labels, Extra and Duplicate as order problems); app-smoke: a typed order with a goalie size and a removed one, the count screen's checks and Pass, Duplicate and Extra each printing a ticket.
+- **Help:** blanks, typed-order, socks-in-box, setup
+- **Not done:** not on development, testing or the floor. The box model counts a sock as a jersey of its size class (the fill bar shows boxes fuller than they are). The supervisor's send form cannot type one yet.
+
+## 2026-12-01 · The count screen fills the screen, and stays on the size in hand (feature/unrostered-orders)
+- **Asked for:** on a 27" monitor the count screen sat small in the middle; the size being worked on and what to look for should be big and clear; finishing a size must not move to the next one by itself.
+- **Changed:** the count screen (`BlanksModal`) takes the whole screen (97% wide, 95% high). The size in hand is a big blue block ("WORKING ON" over the size, 120 px), the size tabs are bigger with the one in hand solid blue, the checks and "Look at" are large chips on an amber panel, Pass and Flag are big. The size in hand is the first one with garments left when the screen opens, then only a tap changes it: a finished size stays, "Every A-M is done: tap the next size above", and the pedal passes nothing until another size is tapped.
+- **Tests:** app-smoke: a size finished stays on screen and six more pedal presses pass nothing of the next size; the tap moves it.
+- **Help:** blanks
+- **Not done:** not on development, testing or the floor.
+
+## 2026-12-01 · Count garments: one screen with the order's counts and every way out (feature/unrostered-orders)
+- **Asked for:** History and Still out beside Packing / Summary and Finish later; the logo and the green Pass and Mis · Dup · Flag counts at the top, as in the station header, so the count screen need not be closed to see them; no scrolling; a better name than "Blanks"; that button as big as Start camera, the two sharing the row.
+- **Changed:** the count screen has the logo, its title, the Pass pill and the Mis · Dup · Flag pill in its head; its foot has Last passed (with Undo), 🕘 History · N, 🔧 Still out · N (when something is out), 📦 Packing / Summary and ⏸ Finish later. It never scrolls: the card is fixed to the window and every size is in units of its height (`cqh`), the panel taking what is left. "Blanks · N" is now **✋ Count garments · N**, a green button as big as Start camera, each half of the row; the screen's title on a roster with blank lines is "Count garments (no name or number)".
+- **Tests:** the app smoke tests (the count screen's flow) and the whole suite.
+- **Help:** blanks
+- **Not done:** not on development, testing or the floor.
+
+## 2026-12-01 · The count screen's Pass and Mis · Dup · Flag pills open their lists (development)
+- **Asked for:** the two pills at the top of the count screen did nothing when tapped.
+- **Changed:** as in the station header, "N Pass" closes the count screen and shows the passed garments in the roster; "⚠ Mis · Dup · Flag" closes it and opens the Missing · Duplicate · Flagged lists.
+- **Tests:** app-smoke: both pills from the count screen.
+- **Help:** none — the Help already says the top shows the order's counts; tapping them works as in the header.
+- **Not done:** not on testing or the floor.
+
 ## 2026-12-01 · The flag menu in areas: Sewing, Decoration, Sublimation, General (feature/flag-areas)
 - **Asked for:** the flag screen in subsections, like the floor's own defect lists: the operator picks Sewing, Decoration and so on first, and a sub-list of that area's faults opens. Bad sublimation and Color mismatch go in a Sublimation area that is shown only on sublimated garments. Decided with the owner the same day: keep the two fix-at-station screens (General › Spill or dirty opens CLEAN IT NOW, Sewing › Loose thread opens CUT IT NOW); a sublimated order's Decoration hides the stitched-only faults; today's reasons are folded in (Twill peeling → Decoration, Size label → Sewing › Wrong label, Holes → General › Holes in garment); each "Other" flags at once, with nothing to type.
 - **Changed:**
@@ -1008,4 +1040,4 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Also fixed in the Help:** the CLEAN IT NOW topic said Back returns to the reasons; it returns to where Flag was pressed (the green screen).
 - **Tried:** on a throwaway plain-HTTP server from the branch (port 5177, its own data file, no printing) at 1920 x 1080: an ECHL order shows Sewing (9), Decoration (12, in three columns, nothing scrolls) and General (5), no Sublimation; Esc in Decoration returns to the areas with the highlight on Sewing; General › Spill or dirty › It is clean now returns to the green with its note (which said "Dirt or mark, cleaned at the station"; now "Spill or dirty, …"); Decoration › Missing name asks where, then FLAGGED opens on Continue. A sublimated order shows Sublimation (Bad sublimation, Color mismatch) and Decoration without the four stitched-only faults (8).
 - **Then (the user, same day): "the sublimation should only come for orders that are sublimated."** An order with no garment type set no longer offers the Sublimation area (`ALL_REASONS_MENU` leaves out the `only: "sublimated"` faults); it still offers the stitched-only Decoration faults. The setup forms' hint says "Sublimation faults only on Sublimated" instead of "unset offers every reason". Tests: `config.test.js` (no type: no Sublimation, stitched-only kept), `app-smoke.test.jsx` (the App's areas with no type). Docs: operator guide (Garment type, Flag a garment), CLAUDE.md.
-- **Not done:** not merged into development, not on testing or the floor.
+- **Not done:** not on testing or the floor.

@@ -710,3 +710,95 @@ describe("the flag menu's areas in the App", () => {
     expect(loadSession().journal.map(e => e.ended)).toEqual(["passed"]);
   });
 });
+
+// ── Non-rostered orders (the co-op, 1 Dec 2026) ──────────────────────────────
+describe("a non-rostered order", () => {
+  const keypad = digits => { for (const d of digits) fireEvent.click(screen.getAllByRole("button", { name: d }).at(-1)); };
+  it("a size finished stays on screen; the pedal passes nothing of the next size until it is tapped", async () => {
+    saveSignIn({ role: "inspector", name: "Pat" });
+    render(createElement(App));
+    fireEvent.click(await screen.findByRole("button", { name: /No roster — type the sizes/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "A-M" })); keypad("1");
+    fireEvent.click(screen.getByRole("button", { name: /^Add A-M × 1$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "A-L" })); keypad("2");
+    fireEvent.click(screen.getByRole("button", { name: /^Add A-L × 2$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Done/ }));
+    fireEvent.change(screen.getByPlaceholderText(/From the roster file/), { target: { value: "777050" } });
+    fireEvent.click(screen.getByRole("button", { name: /Start order/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Sizes ready — start scanning/ }));
+    const panel = () => screen.getByTestId("count-panel");
+    await waitFor(() => expect(panel().textContent).toMatch(/Working on\s*A-M/));
+    for (let i = 0; i < 5; i++) await pressEnter();          // 4 checks, then the pass
+    await waitFor(() => expect(panel().textContent).toMatch(/Every A-M is done/));
+    for (let i = 0; i < 6; i++) await pressEnter();          // nothing happens: A-L waits for a tap
+    expect(panel().textContent).toMatch(/Working on\s*A-M/);
+    expect(screen.getByRole("tab", { name: /A-L/ }).textContent).toMatch(/0 of 2/);
+    fireEvent.click(screen.getByRole("tab", { name: /A-L/ }));
+    expect(panel().textContent).toMatch(/Working on\s*A-L/);
+    // The head's pills open what they open in the station header.
+    const totals = () => screen.getByTestId("count-totals");
+    fireEvent.click(within(totals()).getByText(/Mis/));
+    await screen.findByText("Missing · Duplicate · Flagged");
+    fireEvent.keyDown(window, { key: "Escape", code: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: /Count garments/ }));
+    fireEvent.click(within(await screen.findByTestId("count-totals")).getByText(/Pass/));
+    await waitFor(() => expect(screen.queryByTestId("count-panel")).toBeNull());
+  });
+
+  it("typed on the order screen (a goalie size too, one removed): the count screen works one size at a time", async () => {
+    saveSignIn({ role: "inspector", name: "Pat" });
+    render(createElement(App));
+    fireEvent.click(await screen.findByRole("button", { name: /No roster — type the sizes/ }));
+    await screen.findByText(/Sizes and quantities/, { selector: "div" });
+    fireEvent.click(screen.getByRole("button", { name: "A-L" })); keypad("24");
+    fireEvent.click(screen.getByRole("button", { name: /^Add A-L × 24$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Y-M" })); keypad("6");
+    fireEvent.click(screen.getByRole("button", { name: /^Add Y-M × 6$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "A-L" }));                // A-L × 24 again: its quantity comes back
+    expect(screen.getByRole("button", { name: /^Change A-L × 24$/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Goalie/ }));             // now A-L Goalie, another size: the box empties
+    expect(screen.getByText("How many A-L Goalie?")).toBeTruthy();
+    expect(screen.getByPlaceholderText("0").value).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Goalie A-XL" })); keypad("3");
+    fireEvent.click(screen.getByRole("button", { name: /^Add A-XL Goalie × 3$/ }));
+    expect(screen.getByText("3 sizes · 33 pcs")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Y-M" }));          // a size typed by mistake comes off
+    expect(screen.getByText("2 sizes · 27 pcs")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Done/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Hockey socks" }));
+    fireEvent.change(screen.getByPlaceholderText(/From the roster file/), { target: { value: "777001" } });
+    fireEvent.click(screen.getByRole("button", { name: /Start order/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Sizes ready — start scanning/ }));
+    await screen.findByText("Count the hockey socks");
+    expect(screen.queryByRole("button", { name: /By hand/ })).toBeNull();   // nothing to type on a non-rostered order
+    expect(screen.queryByRole("button", { name: /Count several/ })).toBeNull();
+    const panel = () => screen.getByTestId("count-panel");
+    expect(panel().textContent).toMatch(/Working on\s*A-L/);
+    // Inspect fully, no Size tag: 4 checks; the pedal ticks them one by one, then passes.
+    const checks = screen.getByTestId("count-checks").textContent;
+    expect(checks).toMatch(/Inspect fully · 5 to go/);
+    expect(checks).not.toMatch(/Size tag/);
+    expect(screen.getByRole("button", { name: /Pass A-L · 4 to check/ })).toBeTruthy();
+    for (let i = 0; i < 5; i++) await pressEnter();
+    await waitFor(() => expect(panel().textContent).toMatch(/1 passed/));
+    // Switching size clears the ticks and moves the panel.
+    fireEvent.click(screen.getByRole("tab", { name: /A-XL Goalie/ }));
+    expect(panel().textContent).toMatch(/Working on\s*A-XL Goalie/);
+    expect(screen.getByRole("button", { name: /Pass A-XL Goalie · 4 to check/ })).toBeTruthy();
+    // Duplicate: flagged as the size in hand, with no row; then Extra, its size picked.
+    fireEvent.click(screen.getByRole("button", { name: /Flag…/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Duplicate/ }));
+    await screen.findByText("FLAGGED");
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
+    await screen.findByText("Count the hockey socks");
+    fireEvent.click(screen.getByRole("button", { name: /Flag…/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Extra/ }));
+    expect(screen.queryAllByRole("button", { name: /^L$/ }).length).toBeGreaterThan(0);   // sizes the order does not have
+    fireEvent.click(screen.getAllByRole("button", { name: /^S$/ })[1]);   // Adult S
+    await screen.findByText("FLAGGED");
+    await waitFor(() => expect(flagPrints()).toHaveLength(2));
+    const reasons = flagPrints().map(c => c.body.labels[0].reason);
+    expect(reasons).toEqual(["Duplicate — Hockey socks A-XL Goalie", "Extra — Hockey socks A-S"]);
+  });
+
+});
