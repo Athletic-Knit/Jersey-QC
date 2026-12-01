@@ -1,7 +1,7 @@
 // The scan journal (src/lib/scanjournal.js): every read that reached a screen is kept, ends with
 // how it left the screen, and stays "not confirmed" until it is passed, flagged or dismissed.
 import { describe, it, expect } from "vitest";
-import { journalEntry, openJournal, endJournal, endOpen, reopenJournal, resumeJournal, unsettled, isUnsettled, settleEntry, unsettleEntry, settleByRow, unsettleByRow, settleRescanned, trimJournal, missedFor, readText, screenOf, SETTLED, ENDED, SCREEN_WORDS, ENDED_WORDS } from "../scanjournal.js";
+import { journalEntry, openJournal, endJournal, endOpen, reopenJournal, resumeJournal, unsettled, isUnsettled, settleEntry, unsettleEntry, settleByRow, unsettleByRow, settleRescanned, trimJournal, missedFor, readsForRow, likelyHere, readText, screenOf, SETTLED, ENDED, SCREEN_WORDS, ENDED_WORDS } from "../scanjournal.js";
 import { applyCheckOff } from "../orderstore.js";
 import { sessionBody } from "../persist.js";
 
@@ -205,5 +205,39 @@ describe("settling, after the review", () => {
     expect(settleRescanned([red(1000, "")], null, "passed", { row: roster[0], at: 300000 })[0].settled).toBeNull();   // too long before
     const j = [red(250, "")];
     expect(settleRescanned(j, null, "passed", { at: 300 })).toBe(j);   // no row: nothing to go by
+  });
+});
+
+describe("a read of a garment that is about to be marked missing (1 Dec 2026)", () => {
+  const green = (id, r, ended = "retry", at = id) => ({ ...journalEntry({ scan: { id, at, detected: { number: r.number, name: r.name } }, mode: "confirm", match: r, at }), ended, endedAt: at + 1 });
+  const list = (id, rows, ended = "back") => ({ ...journalEntry({ scan: { id, at: id, detected: { number: "12", name: "" } }, mode: "pick", candidates: rows, at: id }), ended, endedAt: id + 1 });
+  it("readsForRow: the unsettled reads pointing at the row, newest first", () => {
+    const j = [green(300, roster[0]), green(100, roster[0], "back"), list(200, [roster[0], roster[1]]), green(50, roster[2])];
+    expect(readsForRow(j, 1).map(e => e.id)).toEqual([300, 200, 100]);
+    expect(readsForRow(j, 3).map(e => e.id)).toEqual([50]);
+    expect(readsForRow(j, 4)).toEqual([]);
+    expect(readsForRow(j, null)).toEqual([]);
+  });
+  it("readsForRow leaves out settled, passed, flagged and still-open reads", () => {
+    const settled = { ...green(10, roster[0]), settled: SETTLED.passed };
+    const open = journalEntry({ scan: { id: 11, detected: { number: "12", name: "SMITH" } }, mode: "confirm", match: roster[0] });
+    expect(readsForRow([settled, open, green(12, roster[0], "passed"), green(13, roster[0], "flagged")], 1)).toEqual([]);
+  });
+  it("likelyHere: a green read has its row; a row passed since has none", () => {
+    expect(likelyHere(green(1, roster[0]), roster)).toEqual({ rows: [roster[0]], marked: false });
+    expect(likelyHere(green(1, roster[0]), [{ ...roster[0], scanned: "pass" }])).toEqual({ rows: [], marked: false });
+    expect(likelyHere(green(1, roster[0]), [{ ...roster[0], scanned: "flag" }]).rows).toEqual([]);
+  });
+  it("likelyHere: marked missing is said; a list gives the rows still open", () => {
+    const miss = { ...roster[0], scanned: "missing" };
+    expect(likelyHere(green(1, roster[0]), [miss])).toEqual({ rows: [miss], marked: true });
+    const l = list(2, [roster[0], roster[1]]);
+    expect(likelyHere(l, roster).rows.map(r => r._id)).toEqual([1, 2]);
+    expect(likelyHere(l, [{ ...roster[0], scanned: "pass" }, roster[1]]).rows.map(r => r._id)).toEqual([2]);
+    expect(likelyHere(l, [miss, roster[1]]).marked).toBe(false);
+  });
+  it("likelyHere: a red read with no row gives nothing", () => {
+    const red = journalEntry({ scan: { id: 3, detected: { number: "99", name: "" } }, mode: "flag" });
+    expect(likelyHere({ ...red, ended: "retry" }, roster)).toEqual({ rows: [], marked: false });
   });
 });

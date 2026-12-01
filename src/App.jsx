@@ -49,7 +49,7 @@ import { PRIOR as BOX_PRIOR, BOXES, predictBox, binCounts, blindBox, loadOf, wei
 import { duplicateOptions } from "./lib/dupoptions.js";
 import { HELP_GROUPS, HELP_SCREENS, helpFor, helpTopic, searchHelp, whatsNew, helpParts, helpSteps, helpScreenOfOverlay } from "./lib/help.js";
 import { matchRead, screenFor, tapOnly, holdBack } from "./lib/scanpolicy.js";
-import { journalEntry, openJournal, endJournal, endOpen, reopenJournal, resumeJournal, unsettled, settleEntry, unsettleEntry, settleByRow, unsettleByRow, settleRescanned, isRowless, trimJournal, missedFor, SETTLED, SCREEN_WORDS, ENDED_WORDS } from "./lib/scanjournal.js";
+import { journalEntry, openJournal, endJournal, endOpen, reopenJournal, resumeJournal, unsettled, settleEntry, unsettleEntry, settleByRow, unsettleByRow, settleRescanned, isRowless, trimJournal, missedFor, readsForRow, likelyHere, SETTLED, SCREEN_WORDS, ENDED_WORDS } from "./lib/scanjournal.js";
 import { jerseyLabel, flagLabel, listChunks, cleanSpots, printJob, isTallTicket, labelSize as labelDots, DEFAULT_FLAG_LABEL_SIZE } from "./lib/labels.js";
 import { LIST_COPIES } from "./lib/packlabels.js";
 // The status line of a print with a packing list in it: each of its pages comes out four times (the owner, 25 Nov 2026).
@@ -3797,11 +3797,52 @@ function ReplayFinder({ onPick, onClose, stationLabel }) {
 // (Enter) and Space are swallowed while this is open, so nothing here is ever passed, flagged or dismissed
 // by a foot (the floor's rule). Pass it on a list asks which row first; on a row that has passed or been
 // flagged since, it only clears the card.
+const readTime = t => (t ? new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "");
+const rowName = r => `#${r.number || "?"}${r.name ? " " + r.name : ""}${r.size ? " " + shortSize(r.size) : ""}`;
 const timeOf = t => (t ? new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "");
 const isDoneRow = r => !!r && (r.scanned === "pass" || r.scanned === "manual");
 // Overlay modes that are already on the record (the pass flash, the FLAGGED screen, "where is the damage"):
 // every other mode is a result still waiting for its answer, and Finish order waits for it.
 const RECORDED_MODES = ["done", "supervisor", "locate"];
+// Missing was picked for a garment that was read and never confirmed (the owner, 1 Dec 2026): ask first, by tap only.
+// `reads`: its not-confirmed reads, newest first (readsForRow). Esc and Back mark nothing; the pedal does nothing.
+// `rowBox` / `rowGroup`: the row's own box and team or size, for a read that carries no box (a list read
+// whose rows go to different boxes; review of 1 Dec 2026).
+function MissingAskModal({ row, reads, rowBox = null, rowGroup = "", onLook, onAnyway, onClose }) {
+  useEffect(() => {
+    const h = swallowPedal(onClose, false);
+    window.addEventListener("keydown", h, true);
+    return () => window.removeEventListener("keydown", h, true);
+  }, [onClose]);
+  const how = e => `${SCREEN_WORDS[e.screen] || e.screen}, then ${ENDED_WORDS[e.ended] || e.ended}`;
+  const has = b => b !== null && b !== undefined && b !== "";
+  const read = reads.find(e => has(e.box));
+  const box = read ? read.box : has(rowBox) ? rowBox : undefined;
+  const group = (read && read.group) || rowGroup;
+  const exact = e => e.rowId === row._id;
+  const mayBe = box !== undefined ? `in Box ${box}${group ? " · " + group : ""}` : group ? `with ${group} (its spot on the table, or its box)` : "in a box";
+  return (
+    <div data-testid="missing-ask" style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 1600, display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-amber)", padding: "28px 36px", maxWidth: 860, width: "94vw", maxHeight: "94%", overflowY: "auto", boxSizing: "border-box" }}>
+        <div style={{ ...titleBig, fontSize: 36, marginBottom: 12, color: "var(--k-amber-ink)" }}>Wait — is #{row.number || "?"} really missing?</div>
+        {reads.length === 1
+          ? <div style={{ fontSize: 22, color: "var(--k-ink-1)", lineHeight: 1.4 }}>{rowName(row)} {exact(reads[0]) ? "was read" : "may be the garment read"} at {readTime(reads[0].at)} ({how(reads[0])}). It may already be {mayBe}.</div>
+          : <>
+              <div style={{ fontSize: 22, color: "var(--k-ink-1)", lineHeight: 1.4 }}>{rowName(row)} was read {reads.length} times, newest first:</div>
+              <ul style={{ fontSize: 20, color: "var(--k-ink-1)", lineHeight: 1.5, margin: "8px 0", paddingLeft: 26 }}>
+                {reads.map(e => <li key={e.id}>{readTime(e.at)}{exact(e) ? "" : " (one of a list)"} · {how(e)}{e.box !== null && e.box !== undefined ? ` · Box ${e.box}` : ""}</li>)}
+              </ul>
+              <div style={{ fontSize: 22, color: "var(--k-ink-1)" }}>It may already be {mayBe}.</div>
+            </>}
+        <div style={{ display: "flex", gap: 12, marginTop: 22, flexWrap: "wrap", justifyContent: "center" }}>
+          <button onClick={onLook} style={{ ...btnPri, fontSize: 20, padding: "14px 28px", background: "var(--k-amber)", color: "var(--k-page)" }}>Look at the card</button>
+          <button onClick={onAnyway} style={{ ...btnGhost, fontSize: 17, padding: "14px 22px", borderColor: "var(--k-red)", color: "var(--k-red-ink-2)" }}>Mark missing anyway</button>
+          <button onClick={onClose} style={{ ...btnGhost, fontSize: 17, padding: "14px 22px" }}>Back <Kbd light>Esc</Kbd></button>
+        </div>
+      </div>
+    </div>
+  );
+}
 function swallowPedal(onClose, photoOpen) {
   return e => {
     if (photoOpen) return;   // the photo viewer over it takes its own keys
@@ -3812,7 +3853,7 @@ function swallowPedal(onClose, photoOpen) {
 // `repaired(e, row)`: the row is flagged and this read came AFTER its flag, so the garment read is back from
 // repair and can pass (review, 30 Nov 2026: such a card offered only "It is flagged — clear it", which wrote
 // a false "flagged later"). A row flagged after the read only clears the card.
-function JournalCard({ e, rowOf, binOf, groupOf, busy, compact = false, missed = null, repaired = () => false, onPass, onFlag, onDismiss, onRescanned = () => {}, onPhoto }) {
+function JournalCard({ e, rowOf, binOf, groupOf, busy, compact = false, missed = null, here = null, repaired = () => false, onPass, onFlag, onDismiss, onRescanned = () => {}, onPhoto }) {
   const [step, setStep] = useState(null);   // { kind: "pass" | "flag" | "sure" | "dismiss" | "rescan", rowId }
   const row = e.rowId !== null && e.rowId !== undefined ? rowOf(e.rowId) : null;
   const cands = (e.candidateIds || []).map(id => rowOf(id)).filter(Boolean);
@@ -3844,6 +3885,7 @@ function JournalCard({ e, rowOf, binOf, groupOf, busy, compact = false, missed =
         <div style={{ fontSize: 16, color: "var(--k-ink-2)", marginTop: 6 }}>
           {timeOf(e.at)} · {SCREEN_WORDS[e.screen] || e.screen}{e.title ? ` (${e.title})` : ""} · <strong style={{ color: "var(--k-amber-ink-2)" }}>{ENDED_WORDS[e.ended] || e.ended}</strong>{e.auto ? " · hands-free" : ""}{e.operator ? ` · ${e.operator}` : ""}
         </div>
+        {here && <div style={{ fontSize: 20, fontWeight: 800, color: "var(--k-green-ink)", marginTop: 8, lineHeight: 1.35 }}>{here}</div>}
         {missed && <div style={{ fontSize: 16, color: "var(--k-ink-1)", marginTop: 6, lineHeight: 1.4 }}>{missed}</div>}
         {!compact && (
           <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap", alignItems: "center" }}>
@@ -3913,7 +3955,7 @@ function NotConfirmedModal({ entries, rowOf, binOf, groupOf, busy, photoOpen, re
 // Finish order with reads not confirmed: a check step before the confirm (the owner, 30 Nov 2026). Each read with
 // where to look (its box) and the roster rows of that team or size still not scanned, so a garment boxed unseen is
 // found. Check them opens the cards; Finish anyway goes on to the confirm. The pedal does not finish from here.
-function FinishCheckModal({ orderNumber, entries, roster, binMap, rowOf, binOf, groupOf, photoOpen, repaired, onPhoto, onCheck, onAnyway, onClose }) {
+function FinishCheckModal({ closedBins = [], orderNumber, entries, roster, binMap, rowOf, binOf, groupOf, photoOpen, repaired, onPhoto, onCheck, onAnyway, onClose }) {
   useEffect(() => {
     const h = swallowPedal(onClose, photoOpen);
     window.addEventListener("keydown", h, true);
@@ -3925,6 +3967,21 @@ function FinishCheckModal({ orderNumber, entries, roster, binMap, rowOf, binOf, 
     const what = m.by === "group" ? `Not scanned in ${groupOf(m.rows[0]) || "its group"}` : m.by === "number" ? "Not scanned with that number" : "Not scanned in the order";
     return <><strong style={{ color: "var(--k-amber-ink-2)" }}>{what} · {m.rows.length}:</strong> <span style={{ fontFamily: FONT_READ }}>{m.rows.slice(0, 10).map(r => `#${r.number || "?"}${r.name ? " " + r.name : ""}${r.size ? " " + shortSize(r.size) : ""}`).join(", ")}{m.rows.length > 10 ? ` and ${m.rows.length - 10} more` : ""}</span></>;
   };
+  // "#51 SMITH Y-M is not missing: it was read at 10:42 and is most likely in Box 3.1." (the owner, 1 Dec 2026)
+  const hereLine = e => {
+    const { rows, marked } = likelyHere(e, roster); if (!rows.length) return null;
+    const box = e.box !== null && e.box !== undefined ? String(e.box) : "";
+    const closed = box && (closedBins || []).some(c => String(c.bin) === box);
+    // No box started yet (teams set out as spots on the table before packing): name the team or size, so the
+    // operator still knows where to look (checked on the test server, 1 Dec 2026).
+    const group = e.group || (rows.length === 1 && groupOf ? groupOf(rows[0]) : "");
+    const where = box ? `in Box ${box}${closed ? " (closed since: open it)" : ""}` : group ? `with ${group} (its spot on the table, or its box)` : "";
+    const tail = `${where ? ` and is most likely ${where}` : ""}. Find it and tap Pass it.`;
+    const t = readTime(e.at);
+    return rows.length === 1
+      ? `${rowName(rows[0])} ${marked ? "is marked missing, but it" : "is not missing: it"} was read at ${t}${tail}`
+      : `One of ${rows.map(rowName).join(", ")} was read at ${t}${tail}`;
+  };
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 1600, display: "flex", alignItems: "center", justifyContent: "center" }}>
       <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-amber)", padding: "24px 32px", maxWidth: 1100, width: "94vw", maxHeight: "94%", display: "flex", flexDirection: "column", boxSizing: "border-box" }}>
@@ -3934,7 +3991,7 @@ function FinishCheckModal({ orderNumber, entries, roster, binMap, rowOf, binOf, 
           <div style={{ fontSize: 17, color: "var(--k-ink-2)", marginBottom: 14, lineHeight: 1.4 }}>One may be in a box without a pass. Look in the box each one would go to; beside it, what of its team or size is still not scanned.</div>
         </div>
         <div style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: 10, margin: "0 -8px", padding: "0 8px" }}>
-          {entries.map(e => <JournalCard key={e.id} e={e} compact rowOf={rowOf} binOf={binOf} groupOf={groupOf} busy repaired={repaired} missed={missedLine(e)} onPhoto={onPhoto} />)}
+          {entries.map(e => <JournalCard key={e.id} e={e} compact rowOf={rowOf} binOf={binOf} groupOf={groupOf} busy repaired={repaired} here={hereLine(e)} missed={missedLine(e)} onPhoto={onPhoto} />)}
         </div>
         <div style={{ flexShrink: 0, borderTop: "1px solid var(--k-rule)", paddingTop: 14, marginTop: 10, display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
           <button onClick={onCheck} style={{ ...btnPri, fontSize: 20, padding: "14px 32px", background: "var(--k-amber)", color: "var(--k-page)" }}>Check them</button>
@@ -5418,6 +5475,7 @@ export default function App() {
   const [journal, setJournal] = useState([]);
   const notConfirmed = useMemo(() => unsettled(journal), [journal]);
   const [showNotConfirmed, setShowNotConfirmed] = useState(false);   // the Not confirmed cards (true, or "finish" when opened from the Finish check)
+  const [missingAsk, setMissingAsk] = useState(null);   // Missing picked for a garment that was read: { row, reads } waits for a tap (the owner, 1 Dec 2026)
   const [showFinishCheck, setShowFinishCheck] = useState(false);     // Finish order with reads not confirmed: the check step before the confirm
   const savedRef = useRef(null);                                      // the session as last saved (Sign out saves it once more)
   // Where a new journal entry would go, and who reads it: kept current for doRunScan (set below, once binOf exists).
@@ -5939,7 +5997,7 @@ export default function App() {
     gateRef.current.disarm(); setArmed(false); setCameraOn(false);
     rosterVersion.current++;
     setSessionStarted(false); setResumeDecided(true); setPickedUp(null); setOrderRole("");
-    setRoster([]); setRosterFile(null); setOrderNumber(""); setOrderRun(0); setFinishedAt(null); setHubRosterId(null); setNotes(""); setStopSign(false); setOrderGarment(DEFAULT_ORDER_GARMENT); setOrderCustomer(""); setLog([]); setJournal([]); setShowNotConfirmed(false); setShowFinishCheck(false); setBinMap(null); setClosedBins([]); setBoxInfo({}); setShipWith([]); setCarried([]); keptOpen.current = new Set(); setBoxLabelled([]); setListPrinted({}); setBinPrint(null); setShowPacking(false); setFirstScanTime(null); setIdleSpells([]); setAwaySpells([]); setNewRosters([]); setOrderSetBy(null); setHandsFreePaused(false);
+    setRoster([]); setRosterFile(null); setOrderNumber(""); setOrderRun(0); setFinishedAt(null); setHubRosterId(null); setNotes(""); setStopSign(false); setOrderGarment(DEFAULT_ORDER_GARMENT); setOrderCustomer(""); setLog([]); setJournal([]); setShowNotConfirmed(false); setShowFinishCheck(false); setMissingAsk(null); setBinMap(null); setClosedBins([]); setBoxInfo({}); setShipWith([]); setCarried([]); keptOpen.current = new Set(); setBoxLabelled([]); setListPrinted({}); setBinPrint(null); setShowPacking(false); setFirstScanTime(null); setIdleSpells([]); setAwaySpells([]); setNewRosters([]); setOrderSetBy(null); setHandsFreePaused(false);
     setLastResult(null); setLastConfirmed(null); setOverlay(null); setThumb(null); setShowRosterComplete(false); setRetried(null);
     // the Packing screen, opened on the done screen, must not come back over the next order (review, 24 Nov 2026; setShowPacking above)
     waitPedalRef.current = false; setWaitPedal(false);
@@ -6544,6 +6602,7 @@ export default function App() {
     || showPark                             // "Finish later" dialog
     || !!showNotConfirmed                   // the Not confirmed cards (the scan journal)
     || showFinishCheck                      // Finish order's check of the reads not confirmed
+    || !!missingAsk                         // "Wait — is #N really missing?" (the garment was read)
     || !!showHelp                           // Help (it also takes every key while it is open: see HelpModal)
     || !!bigPhoto;                          // a flag photo shown large
   // Blanks is the one dialog kept out of dialogOverResult: the Blanks screen is not drawn while a result is up
@@ -6559,7 +6618,7 @@ export default function App() {
     : showPacking ? "packing"
     : finished ? "done"
     : showSettings ? "settings"
-    : showNotConfirmed ? "notconfirmed"
+    : showNotConfirmed || missingAsk ? "notconfirmed"
     : showFinishCheck || showFinish || showRosterComplete ? "finish"
     : showPark ? "later"
     : showStillOut ? "stillout"
@@ -7271,6 +7330,12 @@ export default function App() {
     if (v === "unscan") unscan(r._id);
     else if (v === "flag") flagRow(r);
     else if (v === "back") { if (unanswered) return; /* not over a result waiting for its answer: it would be replaced (the scan journal, review 30 Nov 2026) */ if (window.confirm(`Pass #${r.number}${r.name ? " · " + r.name : ""}${r.size ? " · " + shortSize(r.size) : ""}? ${r.scanned === "flag" ? "It is back from repair and fixed." : "It was missing and is here now."}${binMap && binOf(r) !== null ? " It goes in Box " + binOf(r) + "." : ""}`)) actions.passBack(r._id); }
+    else if (v === "missing") {
+      // A garment that was read and never confirmed may be in a box: ask before it is marked missing (the owner, 1 Dec 2026).
+      const reads = readsForRow(journal, r._id);
+      if (reads.length) { setMissingAsk({ row: r, reads }); return; }
+      markRow(r._id, v);
+    }
     else markRow(r._id, v || false);
   }; });
 
@@ -7575,8 +7640,16 @@ export default function App() {
           onFinish={showNotConfirmed === "finish" ? () => { setShowNotConfirmed(false); askFinish(); } : null}
           onClose={() => closeDialog(() => setShowNotConfirmed(false))} />
       )}
+      {missingAsk && (
+        <MissingAskModal row={missingAsk.row} reads={missingAsk.reads} rowBox={binOf(missingAsk.row)} rowGroup={groupOf(missingAsk.row)}
+          onLook={() => { setMissingAsk(null); setShowNotConfirmed(true); }}
+          // The row as it is NOW: one that passed or was flagged while the warning was up is never marked
+          // missing over that (review of 1 Dec 2026).
+          onAnyway={() => { const id = missingAsk.row._id; setMissingAsk(null); const now = roster.find(r => r._id === id); if (now && (!now.scanned || now.scanned === "missing" || now.scanned === "short")) markRow(id, "missing"); }}
+          onClose={() => closeDialog(() => setMissingAsk(null))} />
+      )}
       {showFinishCheck && (
-        <FinishCheckModal orderNumber={orderNumber} entries={notConfirmed} roster={roster} binMap={binMap} rowOf={rowOfId} binOf={binOf} groupOf={groupOf} photoOpen={!!bigPhoto} repaired={repairedRead} onPhoto={journalPhoto}
+        <FinishCheckModal closedBins={closedBins} orderNumber={orderNumber} entries={notConfirmed} roster={roster} binMap={binMap} rowOf={rowOfId} binOf={binOf} groupOf={groupOf} photoOpen={!!bigPhoto} repaired={repairedRead} onPhoto={journalPhoto}
           onCheck={() => { setShowFinishCheck(false); setShowNotConfirmed("finish"); }} onAnyway={finishAnyway}
           onClose={() => closeDialog(() => setShowFinishCheck(false))} />
       )}

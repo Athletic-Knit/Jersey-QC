@@ -247,3 +247,23 @@ export function missedFor(entry, roster, binMap) {
   if (n) return { by: "number", rows: open.filter(r => normNum(r.number) === n) };
   return { by: "order", rows: open };
 }
+
+// The reads of this garment not confirmed (the owner, 1 Dec 2026: #51 showed green, went in Box 3.1, the operator
+// pressed Retry instead of Confirm, and at the end it was "not scanned" and taken for missing). Every unsettled
+// entry that points at row `rowId` (a green or ALREADY DONE read of it, or a list that had it among its rows),
+// newest first. Marking the row Missing asks before it goes on when this is not empty.
+export function readsForRow(journal, rowId) {
+  if (rowId === undefined || rowId === null) return [];
+  return unsettled(journal).filter(e => rowsOf(e).includes(rowId)).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+}
+
+// Where a not-confirmed read most likely is, from the roster as it stands: { rows, marked }.
+// `rows`: the garments it could be that are still not scanned (or marked missing). A green or ALREADY DONE read
+// has its one row; a list read has its rows still open: one, or two or more (the read was one of them).
+// Rows passed or flagged since say nothing (the read is settled by them, or is another garment's evidence).
+// `marked`: every one of those rows is marked missing, so the operator has said "not here" of a garment that was read.
+export function likelyHere(entry, roster) {
+  const live = rowsOf(entry).map(id => (roster || []).find(r => r._id === id)).filter(Boolean)
+    .filter(r => !r.scanned || r.scanned === "missing" || r.scanned === "short");
+  return { rows: live, marked: live.length > 0 && live.every(r => r.scanned === "missing" || r.scanned === "short") };
+}
