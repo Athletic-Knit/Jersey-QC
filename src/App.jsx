@@ -4734,8 +4734,8 @@ function BlanksModal({ groups, boxOf, last, sticker, scanKey, onCount, onUndo, o
           <div style={{ fontSize: H(2.2, 20), color: "var(--k-ink-3)" }}>{left} still to pass</div>
           {counts && (
             <div data-testid="count-totals" style={{ display: "flex", gap: 8, marginLeft: "auto", alignItems: "center" }}>
-              <Pill color="var(--k-green)">{counts.pass} Pass</Pill>
-              <Pill color={counts.mis + counts.dup + counts.flag ? "var(--k-amber)" : "var(--k-ink-4)"}>
+              <Pill color="var(--k-green)" onClick={counts.onPass} title="Show the passed garments in the roster">{counts.pass} Pass</Pill>
+              <Pill color={counts.mis + counts.dup + counts.flag ? "var(--k-amber)" : "var(--k-ink-4)"} onClick={counts.onIssues} title="The lists of what is missing, what came twice and what is flagged">
                 ⚠ Mis <span style={{ color: "var(--k-amber-ink)" }}>{counts.mis}</span> · Dup <span style={{ color: "var(--k-purple)" }}>{counts.dup}</span> · Flag <span style={{ color: "var(--k-red-ink)" }}>{counts.flag}</span>
               </Pill>
             </div>
@@ -7560,7 +7560,8 @@ export default function App() {
         <BlanksModal groups={blanks} boxOf={binOf} scanKey={scanKey} last={lastConfirmed && isBlank(lastConfirmed.match) ? lastConfirmed : null}
           sticker={lastConfirmed && sticker?.id === lastConfirmed.id ? (sticker.status === "done" ? "sticker printed" : sticker.status === "none" ? "no label printer" : "sticker NOT printed") : ""}
           onCount={countBlank} title={typedOrder ? `Count the ${typedItem.toLowerCase()}` : "Count garments (no name or number)"} inspect={sorting ? null : inspect}
-          counts={{ pass: passCount, mis: issues.missing.length, dup: issues.dups.length, flag: issues.flagged.length }}
+          counts={{ pass: passCount, mis: issues.missing.length, dup: issues.dups.length, flag: issues.flagged.length,
+            onPass: () => { setShowBlanks(false); setRosterFilter("pass"); setView("roster"); }, onIssues: () => { setShowBlanks(false); setShowIssues(true); } }}
           onHistory={{ count: historyCount, open: () => { setShowBlanks(false); setShowHistory(true); } }}
           onStillOut={stillOut.total > 0 ? { count: stillOut.total, open: () => { setShowBlanks(false); setShowStillOut(true); } } : null}
           onFlag={g => { if (g.next) flagRow(g.next); }} onDuplicate={g => flagBlankNoRow("dup", g)} onExtra={(g, size) => flagBlankNoRow("extra", g, size)}

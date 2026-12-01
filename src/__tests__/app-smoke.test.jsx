@@ -665,6 +665,14 @@ describe("a non-rostered order", () => {
     expect(screen.getByRole("tab", { name: /A-L/ }).textContent).toMatch(/0 of 2/);
     fireEvent.click(screen.getByRole("tab", { name: /A-L/ }));
     expect(panel().textContent).toMatch(/Working on\s*A-L/);
+    // The head's pills open what they open in the station header.
+    const totals = () => screen.getByTestId("count-totals");
+    fireEvent.click(within(totals()).getByText(/Mis/));
+    await screen.findByText("Missing · Duplicate · Flagged");
+    fireEvent.keyDown(window, { key: "Escape", code: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: /Count garments/ }));
+    fireEvent.click(within(await screen.findByTestId("count-totals")).getByText(/Pass/));
+    await waitFor(() => expect(screen.queryByTestId("count-panel")).toBeNull());
   });
 
   it("typed on the order screen (a goalie size too, one removed): the count screen works one size at a time", async () => {

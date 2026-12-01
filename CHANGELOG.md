@@ -1018,3 +1018,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** the app smoke tests (the count screen's flow) and the whole suite.
 - **Help:** blanks
 - **Not done:** not on development, testing or the floor.
+
+## 2026-12-01 · The count screen's Pass and Mis · Dup · Flag pills open their lists (development)
+- **Asked for:** the two pills at the top of the count screen did nothing when tapped.
+- **Changed:** as in the station header, "N Pass" closes the count screen and shows the passed garments in the roster; "⚠ Mis · Dup · Flag" closes it and opens the Missing · Duplicate · Flagged lists.
+- **Tests:** app-smoke: both pills from the count screen.
+- **Help:** none — the Help already says the top shows the order's counts; tapping them works as in the header.
+- **Not done:** not on testing or the floor.
