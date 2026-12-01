@@ -28,9 +28,9 @@ import { flushSync } from "react-dom";
 import { parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, startBox, addToBox, binCount, binFieldOf, binOfRow, binContents, closeBin, bySize, dropFromClosed, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS } from "./lib/roster.js";
 import { findMatches, differingFields, isDone } from "./lib/match.js";
 import { normNum, norm, nameMatches } from "./lib/text.js";
-import { summarise, summariseLog, exportRosterXLSX, exportLogCSV, exportDaySheetXLSX, exportCompareXLSX, localTimeStamp } from "./lib/export.js";
+import { summarise, summariseLog, exportRosterXLSX, exportLogCSV, exportDaySheetXLSX, exportCompareXLSX, localTimeStamp, readRows } from "./lib/export.js";
 import { saveSession, loadSession, clearSession, saveSettings, loadSettings, saveSignIn, loadSignIn, clearSignIn, rememberName, shrinkDataUrl, downscaleImage, frameForUpload, cropDataUrl, rotateDataUrl } from "./lib/persist.js";
-import { buildDamageRows, exportDamageReportXLSX } from "./lib/damage.js";
+import { buildDamageRows, exportDamageReportXLSX, buildNotConfirmedRows, exportNotConfirmedXLSX } from "./lib/damage.js";
 import { createAwayWatch } from "./lib/attention.js";
 import { playTone } from "./lib/audio.js";
 import { readJersey, uprightRotation } from "./lib/vision.js";
@@ -40,14 +40,16 @@ import { checkOfReason } from "./lib/checks.js";
 import { hub, stationId, snapshotOf, stationUse, holdPrints, setPrintRolls, rollFor, cachedFloorConfig, loadFloorConfig, operatorsFrom, checkPin } from "./lib/hub.js";
 import { baseSettings, effectiveSettings, recordOwn, loadOwn, saveOwn, loadFloorInUse, saveFloorInUse } from "./lib/floorsettings.js";
 import { applyTheme, THEMES } from "./lib/theme.js";
-import { ofRun, pickRun, orderDone, doneAt, eventsAsLog } from "./lib/ledgerview.js";
+import { orderDone, doneAt, eventsAsLog, orderOfLedger, isRead, notRead } from "./lib/ledgerview.js";
 import { outOf, outList, outGroups, jerseyWords, dropOrder, listOrders, applyCheckOff, kindOfRole, kindOfSession, kindOfEntry, moveLocalToServer } from "./lib/orderstore.js";
 import akLogo from "./assets/ak-logo.jpg";
 import { brandName } from "./lib/brand.js";
 import { replaySteps, findReplayRow, sameReplayRow, placeholderFrame } from "./lib/replay.js";
 import { PRIOR as BOX_PRIOR, BOXES, predictBox, binCounts, blindBox, loadOf, weightOf } from "./lib/boxmodel.js";
 import { duplicateOptions } from "./lib/dupoptions.js";
+import { HELP_GROUPS, HELP_SCREENS, helpFor, helpTopic, searchHelp, whatsNew, helpParts, helpSteps, helpScreenOfOverlay } from "./lib/help.js";
 import { matchRead, screenFor, tapOnly, holdBack } from "./lib/scanpolicy.js";
+import { journalEntry, openJournal, endJournal, endOpen, reopenJournal, resumeJournal, unsettled, settleEntry, unsettleEntry, settleByRow, unsettleByRow, settleRescanned, isRowless, trimJournal, missedFor, SETTLED, SCREEN_WORDS, ENDED_WORDS } from "./lib/scanjournal.js";
 import { jerseyLabel, flagLabel, listChunks, cleanSpots, printJob, isTallTicket, labelSize as labelDots, DEFAULT_FLAG_LABEL_SIZE } from "./lib/labels.js";
 import { LIST_COPIES } from "./lib/packlabels.js";
 // The status line of a print with a packing list in it: each of its pages comes out four times (the owner, 25 Nov 2026).
@@ -414,6 +416,11 @@ function ResumeModal({ session, onResume, onDiscard, role = "", onSetAside, onSi
           {done} of {session.roster.length} garments done · {session.log.length} scans · started by {session.operatorName || "an unknown operator"}
         </div>
         <div style={{ fontSize: 15, color: "var(--k-ink-3)", marginBottom: 24 }}>Saved {new Date(session.savedAt).toLocaleString()}</div>
+        {/* The scan journal (review, 30 Nov 2026): reads never passed or flagged, a result on the screen when the page went among them. */}
+        {(() => { const j = Array.isArray(session.journal) ? session.journal : []; const n = j.filter(e => e.ended === null).length + unsettled(j).length; return n ? (
+          <div style={{ fontSize: 17, color: "var(--k-amber-ink-2)", fontWeight: 700, marginBottom: 18, lineHeight: 1.4 }}>⚠ {n} {n === 1 ? "garment was" : "garments were"} read and never passed or flagged. Resume to check {n === 1 ? "it" : "them"} under Not confirmed; Start a new order sends {n === 1 ? "it" : "them"} to the supervisor's board first.</div>
+        ) : null; })()}
+        {error && <div style={{ ...errSt, marginBottom: 14 }}>{error}</div>}
         <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
           <button onClick={onResume} style={{ ...btnPri, fontSize: 19, padding: "14px 32px" }}>▶ Resume</button>
           <button onClick={onDiscard} style={{ ...btnGhost, fontSize: 17, padding: "14px 22px" }}>Start a new order</button>
@@ -661,7 +668,7 @@ function BinByPicker({ value, onChange }) {
   return (
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
       {BIN_BY.map(t => (
-        <button key={t.id} type="button" onClick={() => onChange(t.id)} title={t.hint}
+        <button key={t.id} type="button" onClick={() => onChange(t.id)} aria-pressed={value === t.id} title={t.hint}
           style={{ ...btnGhost, padding: "9px 14px", fontSize: 16, borderColor: value === t.id ? "var(--k-blue-ink)" : "var(--k-rule-3)", background: value === t.id ? "var(--k-tint-blue)" : "transparent", color: value === t.id ? "var(--k-blue-ink-2)" : "var(--k-ink-2)", fontWeight: value === t.id ? 700 : 400 }}>
           {t.label} <span style={{ fontSize: 14, color: "var(--k-ink-3)", fontWeight: 400 }}>· {t.hint}</span>
         </button>
@@ -912,19 +919,21 @@ function TypedSizesModal({ lines, item, onChange, onClose }) {
   );
 }
 
-function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, onPrint, onPickUp, onReplay, stationLabel = id => String(id || "").replace(/^st-/, "") }) {
+// `initial`: the form as it was when the order was started, given back by "← Back" on the set-out screen (the owner,
+// 1 Dec 2026), so nothing has to be typed or picked again. Every start hands the form on as `form`.
+function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, onPrint, onPickUp, onReplay, initial = null, stationLabel = id => String(id || "").replace(/^st-/, "") }) {
   const [showReplay, setShowReplay] = useState(false);   // development and testing only: replay a floor order
-  const [order,   setOrder]   = useState("");
-  const [notes,   setNotes]   = useState("");
-  const [customer, setCustomer] = useState("");     // printed on the box's outside label and the sign-off ticket; empty: the box's team name
+  const [order,   setOrder]   = useState(initial?.order ?? "");
+  const [notes,   setNotes]   = useState(initial?.notes ?? "");
+  const [customer, setCustomer] = useState(initial?.customer ?? "");     // printed on the box's outside label and the supervisor's A4 order summary; empty: the box's team name
   const [customerKeys, setCustomerKeys] = useState(false);   // on-screen keys under the customer while the cursor is in it
   const customerRef = useRef(null);
-  const [jerseyType, setJerseyType] = useState("");
-  const [stopSign, setStopSign] = useState(false);   // the garments carry the STOP patch below the collar
-  const [garment, setGarment] = useState(DEFAULT_ORDER_GARMENT);   // the outline of "where is the damage"; a roster of known styles picks it
-  const garmentByHand = useRef(false);   // picked on the screen: a roster file chosen later leaves it alone
-  const [binBy, setBinBy] = useState("team");       // bins by team, by size, or none — the supervisor's roster brings its own
-  const [file,    setFile]    = useState(null);
+  const [jerseyType, setJerseyType] = useState(initial?.jerseyType ?? "");
+  const [stopSign, setStopSign] = useState(initial?.stopSign === true);   // the garments carry the STOP patch below the collar
+  const [garment, setGarment] = useState(initial?.garment || DEFAULT_ORDER_GARMENT);   // the outline of "where is the damage"; a roster of known styles picks it
+  const garmentByHand = useRef(!!initial?.garment);   // picked on the screen: a roster file chosen later leaves it alone
+  const [binBy, setBinBy] = useState(initial?.binBy || "team");       // bins by team, by size, or none — the supervisor's roster brings its own
+  const [file,    setFile]    = useState(initial?.file || null);
   const [error,   setError]   = useState(null);
   const [loading, setLoading] = useState(false);
   const [showUnfinished, setShowUnfinished] = useState(false);   // the unfinished orders, behind one button (the owner, 19 Nov 2026)
@@ -960,12 +969,12 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
     return () => ro.disconnect();
   }, []);
   const [hubRosters, setHubRosters] = useState([]);
-  const [picked,  setPicked]  = useState(null);     // a roster the supervisor sent
-  const [shipText, setShipText] = useState("");     // the orders this one ships with ("264248, 264249"), from the order form
+  const [picked,  setPicked]  = useState(initial?.picked || null);     // a roster the supervisor sent
+  const [shipText, setShipText] = useState(initial?.shipText ?? "");     // the orders this one ships with ("264248, 264249"), from the order form
   const fileRef = useRef(null);
   // A non-rostered order (the co-op, 1 Dec 2026): no roster file, the sizes and quantities typed in.
-  const [typed, setTyped] = useState(false);
-  const [lines, setLines] = useState([]);           // [{ size, qty }]
+  const [typed, setTyped] = useState(initial?.typed === true);
+  const [lines, setLines] = useState(Array.isArray(initial?.lines) ? initial.lines : []);   // [{ size, qty }]; ← Back on the set-out screen gives them back
   const [showSizes, setShowSizes] = useState(false);
   const itemName = garmentShape(garment).label;     // what the garments are, on the count screen and the lists: the garment picked
   const typedTotal = lines.reduce((t, l) => t + l.qty, 0);
@@ -1033,7 +1042,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
       try {
         const num = order.trim(), shipWith = orderList(shipText).filter(n => n !== num);
         const carried = await takeOpenBoxes({ order: num, shipWith, rows, binBy, station: stationId(), anyBy: true });
-        onStart({ roster: rows, orderNumber: num, notes: "", customer: customer.trim(), jerseyType: "", stopSign: false, garment, binBy, rosterFile: `${itemName}: typed sizes (${rows.length} pcs)`, shipWith, carried });
+        onStart({ roster: rows, orderNumber: num, notes: "", customer: customer.trim(), jerseyType: "", stopSign: false, garment, binBy, rosterFile: `${itemName}: typed sizes (${rows.length} pcs)`, shipWith, carried, form: { order, notes, customer, jerseyType, stopSign, garment, binBy, shipText, typed: true, lines } });
       } catch (err) { setError("Could not start the order: " + err.message); setLoading(false); starting.current = false; }
       return;
     }
@@ -1050,14 +1059,14 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
         }
         const rows = normaliseRosterRows(picked.rows), num = order.trim(), shipWith = orderList(shipText).filter(n => n !== num);
         const carried = await takeOpenBoxes({ order: num, shipWith, rows, binBy, station: stationId() });
-        onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, stopSign, garment, binBy, rosterFile: `${picked.fileName || "roster"} (from ${picked.by || "supervisor"})`, hubRosterId: picked.id, shipWith, carried }); return;
+        onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, stopSign, garment, binBy, rosterFile: `${picked.fileName || "roster"} (from ${picked.by || "supervisor"})`, hubRosterId: picked.id, shipWith, carried, form: { order, notes, customer, jerseyType, stopSign, garment, binBy, shipText, picked } }); return;
       }
       const isExcel = /\.(xlsx|xls)$/i.test(file.name);
       const parsed  = isExcel ? await parseExcel(file) : parseCSV(await file.text());
       if (parsed.length === 0) { setError("No valid rows found. The file needs a header row with name and/or number columns."); setLoading(false); starting.current = false; return; }
       const num = order.trim() || orderNumberOf(parsed) || file.name.replace(/\.[^.]+$/, ""), shipWith = orderList(shipText || shipWithOf(parsed).join(" ")).filter(n => n !== num);
       const carried = await takeOpenBoxes({ order: num, shipWith, rows: parsed, binBy, station: stationId() });
-      onStart({ roster: parsed, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, stopSign, garment, binBy, rosterFile: file.name, shipWith, carried });
+      onStart({ roster: parsed, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, stopSign, garment, binBy, rosterFile: file.name, shipWith, carried, form: { order, notes, customer, jerseyType, stopSign, garment, binBy, shipText, file } });
     } catch (err) {
       setError("Failed to parse roster: " + err.message);
       setLoading(false); starting.current = false;
@@ -1150,7 +1159,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
           {orderKeys && !sideBySide && <ScreenKeys layout="digits" onKey={k => setOrder(v => typeKey(v, k))} onEnter={() => orderRef.current?.blur()} enterLabel="Done" />}   {/* order numbers are digits: a keypad, no letters (the owner, 17 Nov 2026) */}
         </div>
         <div style={{ marginBottom: 14 }}>
-          {/* The customer is printed on the box's outside label and the sign-off ticket (the owner, 25 Nov 2026); the supervisor's roster brings it, the Paragon site will fill it later. Empty: the box's team name. */}
+          {/* The customer is printed on the box's outside label and the supervisor's A4 order summary (the owner, 25 Nov 2026); the supervisor's roster brings it, the Paragon site will fill it later. Empty: the box's team name. */}
           <label style={labelSt}>Customer <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— on the box's outside label; empty prints the team name{picked?.customer ? <span style={{ color: "var(--k-blue-ink)" }}> · set by the supervisor</span> : null}</span></label>
           <input ref={customerRef} value={customer} onChange={e => setCustomer(e.target.value)} placeholder="Tap to type it" onKeyDown={e => { if (e.key === "Enter") customerRef.current?.blur(); }} style={inputSt}
             onFocus={() => setCustomerKeys(true)} onBlur={() => setCustomerKeys(false)} />
@@ -1516,12 +1525,12 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
   const [a4,   setA4]   = useState(false);   // the Print on A4 dialog
   useEffect(() => {
     let on = true;
-    const load = () => hub.ledger(date).then(l => {
+    // The run asked for (else the newest, M12) and its events from EVERY day (30 Nov 2026: an order
+    // repaired on a later day lost its earlier flags here); the scan journal's reads apart.
+    const load = () => hub.orderLedger({ station, order, run, date }).then(l => {
       if (!on) return;
-      const runs = (l.orders || []).filter(x => x.station === station && x.order === order);
-      const rec = pickRun(runs, run);   // the run asked for, else the newest (M12)
-      const events = (l.events || []).filter(ofRun(rec)).sort((a, b) => String(b.t).localeCompare(String(a.t)));
-      setData({ rec, events });
+      const { rec, events } = orderOfLedger(l, station, order, run);
+      setData({ rec, events: events.filter(notRead), reads: events.filter(isRead) });
     }).catch(() => on && setErr("Could not fetch this order from the hub."));
     load();
     const t = setInterval(load, 5000);   // a running order keeps updating
@@ -1531,6 +1540,8 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
 
   const rec = data?.rec, rows = rec?.rows || [];
   const events = useMemo(() => data?.events || [], [data]);
+  // The reads never passed, flagged or settled (the scan journal): newest first, with the box to look in.
+  const notConf = useMemo(() => readRows(data?.reads || []).filter(r => r.notConfirmed).reverse(), [data]);
   // The A4 pages, from the same record and flag events as the summary; built while the dialog is open.
   const a4Data = useMemo(() => a4 && rec && rec.rows?.length ? a4Sections(packFromRecord({ ...rec, flags: events.filter(e => e.status === "flagged") }), {
     stationLabel, date, finishedAt: orderDone(rec) ? doneAt(rec) : null, firstSeen: rec.firstSeen,
@@ -1558,16 +1569,17 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 900, fontSize: 18 }}>Order {order} <span style={{ fontWeight: 400, color: "var(--k-ink-4)", fontSize: 14 }}>· {stationLabel(station)} · {rec?.operator || "—"}{rec?.jerseyType ? <span style={{ color: "var(--k-blue-ink-2)" }}> · {jerseyTypeLabel(rec.jerseyType)}</span> : null}</span></div>
             <div style={{ fontSize: 12, color: "var(--k-ink-3)", marginTop: 2 }}>
-              {rec ? <>{done} / {total} done · {c.pass ?? 0} pass · <span style={{ color: c.flag ? "var(--k-red-ink)" : undefined }}>{c.flag ?? 0} with supervisor</span> · <span style={{ color: c.manual ? "var(--k-amber-ink-2)" : undefined }}>{c.manual ?? 0} by hand</span>{offRoster.length ? <> · <span style={{ color: "var(--k-red-ink)" }}>{offRoster.length} not on roster</span></> : null} · started {hm(rec.firstSeen)}{orderDone(rec) ? <> · <span style={{ color: "var(--k-green)", fontWeight: 700 }}>finished {hm(doneAt(rec))}</span>{c.remaining > 0 ? <span style={{ color: "var(--k-amber-ink-2)" }}> with {c.remaining} unscanned</span> : null}</> : <> · in progress</>}{rec.notes ? <> · notes: <span style={{ color: "var(--k-amber-ink-2)" }}>{rec.notes}</span></> : null}</> : err || "Loading…"}
+              {rec ? <>{done} / {total} done · {c.pass ?? 0} pass · <span style={{ color: c.flag ? "var(--k-red-ink)" : undefined }}>{c.flag ?? 0} with supervisor</span> · <span style={{ color: c.manual ? "var(--k-amber-ink-2)" : undefined }}>{c.manual ?? 0} by hand</span>{offRoster.length ? <> · <span style={{ color: "var(--k-red-ink)" }}>{offRoster.length} not on roster</span></> : null}{notConf.length ? <> · <span style={{ color: "var(--k-amber-ink-2)", fontWeight: 700 }}>Not confirmed · {notConf.length}</span></> : null} · started {hm(rec.firstSeen)}{orderDone(rec) ? <> · <span style={{ color: "var(--k-green)", fontWeight: 700 }}>finished {hm(doneAt(rec))}</span>{c.remaining > 0 ? <span style={{ color: "var(--k-amber-ink-2)" }}> with {c.remaining} unscanned</span> : null}</> : <> · in progress</>}{rec.notes ? <> · notes: <span style={{ color: "var(--k-amber-ink-2)" }}>{rec.notes}</span></> : null}</> : err || "Loading…"}
             </div>
           </div>
           {rows.length > 0 && <button onClick={() => setA4(true)} title="The order summary with lines to sign, the Missing list, the DAMAGED list and the extras and duplicates, on the office printer" style={{ ...btnGhost, padding: "6px 12px" }}>🖨 Print on A4</button>}
           <button onClick={() => onDownload({ station, order, run: rec?.run || run, operator: rec?.operator, date })} style={{ ...btnGhost, padding: "6px 12px", borderColor: "var(--k-green)", color: "var(--k-green-ink)" }}>⬇ Order sheet (Excel)</button>
           {events.some(e => e.status === "flagged") && <button onClick={() => exportDamageReportXLSX(buildDamageRows(events, { stationLabel, typeLabel: jerseyTypeLabel }), { name: order, title: `Damage report — order ${order}` }).catch(e => setErr(e.message))} title="Every flagged garment of this order with its photo" style={{ ...btnGhost, padding: "6px 12px", borderColor: "var(--k-red)", color: "var(--k-red-ink)" }}>⬇ Damage report</button>}
+          {notConf.length > 0 && <button onClick={() => exportNotConfirmedXLSX(buildNotConfirmedRows(data?.reads || [], { stationLabel }), { name: order, title: `Not confirmed — order ${order}` }).catch(e => setErr(e.message))} title="Every garment of this order the camera read and nobody passed or flagged, with its picture and the box to look in" style={{ ...btnGhost, padding: "6px 12px", borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }}>⬇ Not confirmed</button>}
           <button onClick={onClose} style={{ ...btnGhost, padding: "6px 12px" }}>✕ Close <Kbd light>Esc</Kbd></button>
         </div>
         <div style={{ display: "flex", gap: 0, borderBottom: "1px solid var(--k-rule)", flexShrink: 0 }}>
-          {[["summary", "Summary"], ["roster", `Roster (${rows.length})`], ["problems", `Problems (${flaggedRows.length + byHandRows.length + offRoster.length})`], ["log", `Log (${events.length})`]].map(([id, t]) => (
+          {[["summary", "Summary"], ["roster", `Roster (${rows.length})`], ["problems", `Problems (${flaggedRows.length + byHandRows.length + offRoster.length})`], ["reads", `Not confirmed (${notConf.length})`], ["log", `Log (${events.length})`]].map(([id, t]) => (
             <button key={id} onClick={() => setTab(id)} style={{ background: "transparent", border: 0, borderBottom: `2px solid ${tab === id ? "var(--k-blue)" : "transparent"}`, color: tab === id ? "var(--k-blue-ink)" : "var(--k-ink-3)", padding: "10px 18px", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>{t}</button>
           ))}
         </div>
@@ -1609,6 +1621,24 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
                   </tr>
                 ))}
                 {tab === "problems" && flaggedRows.length + byHandRows.length + offRoster.length === 0 && <tr><td colSpan={9} style={{ ...td, color: "var(--k-green)", padding: 18 }}>No problems on this order — nothing went to the supervisor and nothing was entered by hand.</td></tr>}
+              </tbody>
+            </table>
+          )}
+          {rec && tab === "reads" && (
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead><tr><th style={th}>Read at</th><th style={th}>Camera read</th><th style={th}>Screen</th><th style={th}>How it ended</th><th style={th}>Garment it would be</th><th style={th}>Box to look in</th><th style={th}>Inspector</th><th style={th}>Photo</th></tr></thead>
+              <tbody>
+                {notConf.map((r, i) => (
+                  <tr key={r.id ?? i} style={{ background: "var(--k-tint-amber-faint)" }}>
+                    <td style={{ ...td, color: "var(--k-ink-4)", whiteSpace: "nowrap" }}>{String(r.t).slice(11)}</td>
+                    <td style={{ ...td, fontWeight: 700, fontFamily: FONT_READ }}>{r.read}</td>
+                    <td style={td}>{r.screenWords}</td><td style={{ ...td, color: "var(--k-amber-ink-2)" }}>{r.endedWords}</td>
+                    <td style={td}>{r.would || r.candidates}</td><td style={{ ...td, color: "var(--k-blue-ink)" }}>{r.box !== null && r.box !== "" ? `Box ${r.box}` : ""}</td>
+                    <td style={{ ...td, color: "var(--k-ink-3)" }}>{r.operator}</td>
+                    <td style={td}><PhotoThumbs photo={r.photo} onOpen={onPhoto} caption={photoCaption(r.number, r.name, `Not confirmed: ${r.endedWords}`)} /></td>
+                  </tr>
+                ))}
+                {notConf.length === 0 && <tr><td colSpan={8} style={{ ...td, color: "var(--k-green)", padding: 18 }}>Every read of this order was passed, flagged or settled.</td></tr>}
               </tbody>
             </table>
           )}
@@ -1754,7 +1784,7 @@ function UnfinishedPile({ by, onClose }) {
 // supervisor, rosters to send, the orders of a chosen day with their sheets,
 // the unfinished pile and the wall view. A supervisor's sign-in is this and
 // nothing else.
-function SupervisorPanel({ operatorName, onSignOut }) {
+function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
   const [showPile, setShowPile] = useState(false);   // the unfinished orders
   const [pileCount, setPileCount] = useState(0);
   useEffect(() => { let on = true; const load = () => hub.unfinished().then(r => { if (on) setPileCount((r.orders || []).length); }).catch(() => {}); load(); const t = setInterval(load, 15000); return () => { on = false; clearInterval(t); }; }, []);
@@ -1795,16 +1825,19 @@ function SupervisorPanel({ operatorName, onSignOut }) {
   // The same QC Results workbook the station exports, built from what the hub holds.
   // `o.date`: the day the order view or the orders list is showing ("" = today), never the
   // board's own day when the order came from a range of days (code review M11).
-  const downloadOrderSheet = (o) => hub.ledger(o.date ?? day).then(l => {
-    const rec = pickRun((l.orders || []).filter(x => x.station === o.station && x.order === o.order), o.run) || o;
+  // The order's events from every day it ran (30 Nov 2026), newest first as a station's log is,
+  // and its reads (the Scans sheet and the Summary's Not confirmed block).
+  const downloadOrderSheet = (o) => hub.orderLedger({ station: o.station, order: o.order, run: o.run || 0, date: o.date ?? day }).then(l => {
+    const got = orderOfLedger(l, o.station, o.order, o.run || 0);
+    const rec = got.rec || o;
     const rows = rec.rows || [];
     if (!rows.length) { setMsg(`The hub has no garment list for order ${o.order} on ${stationLabel(o.station)} — that station last reported before today's update, or the order was done before it. Press Export on the station for its sheet; reload the station page so future orders come through.`); return; }
-    const log = eventsAsLog((l.events || []).filter(ofRun(rec)));   // status included: the Summary sheet counts by it (M10)
-    exportRosterXLSX(rows, log, { orderNumber: rec.order, operatorName: rec.operator, notes: rec.notes || "", jerseyType: jerseyTypeLabel(rec.jerseyType), idleSpells: rec.idle?.spells || [], awaySpells: rec.away?.spells || [], bins: rec.binSummary || [], categoryOf: reasonCategory }, displayColumns(rows), row => binOfRow(rec.bins, rec.closedBins, row));
+    const log = eventsAsLog(got.events);   // status included: the Summary sheet counts by it (M10); the reads are left out
+    exportRosterXLSX(rows, log, { orderNumber: rec.order, operatorName: rec.operator, notes: rec.notes || "", jerseyType: jerseyTypeLabel(rec.jerseyType), idleSpells: rec.idle?.spells || [], awaySpells: rec.away?.spells || [], bins: rec.binSummary || [], categoryOf: reasonCategory, reads: got.events.filter(isRead) }, displayColumns(rows), row => binOfRow(rec.bins, rec.closedBins, row));
   }).catch(() => setMsg("Could not fetch that order from the hub."));
   const [order,   setOrder]   = useState("");
   const [notes,   setNotes]   = useState("");
-  const [customer, setCustomer] = useState("");   // printed on the box's outside label and the sign-off ticket
+  const [customer, setCustomer] = useState("");   // printed on the box's outside label and the supervisor's A4 order summary
   const [jerseyType, setJerseyType] = useState("");
   const [garment, setGarment] = useState(DEFAULT_ORDER_GARMENT);   // the outline of "where is the damage" at the station
   const garmentByHand = useRef(false);   // picked on the form: a roster file chosen later leaves it alone
@@ -1815,6 +1848,7 @@ function SupervisorPanel({ operatorName, onSignOut }) {
   const [msg,     setMsg]     = useState(null);
   const [bigPhoto, setBigPhoto] = useState(null); // a flag photo shown large
   const [hubDown, setHubDown] = useState(null);   // when the hub stopped answering, or null
+  const [helpCalls, setHelpCalls] = useState({ calls: [], skew: 0 });   // stations calling the supervisor from Help; skew: the hub's clock minus this PC's
   const fileRef = useRef(null);
 
   const refresh = useCallback(() => {
@@ -1822,7 +1856,26 @@ function SupervisorPanel({ operatorName, onSignOut }) {
       setData(d); setHubDown(null);
     }).catch(() => setHubDown(t => t || Date.now()));
     hub.rosters().then(r => setRosters(r.rosters || [])).catch(() => {});
+    hub.helpCalls().then(r => setHelpCalls({ calls: r.calls || [], skew: (r.now || Date.now()) - Date.now() })).catch(() => {});
   }, []);
+  // Stations calling the supervisor from Help (the owner, 1 Dec 2026): a red strip above the cards, the card in red,
+  // and a tone (three rising notes) when a call comes in and every minute until someone taps On my way. The board
+  // is otherwise silent (4 Nov 2026); a call is the one sound it makes, by the owner's decision of 1 Dec 2026.
+  const calls = helpCalls.calls;
+  const callOf = id => calls.find(c => c.station === id) || null;
+  const callMin = c => Math.max(0, Math.round((Date.now() + helpCalls.skew - c.at) / 60000));
+  const toned = useRef({});
+  useEffect(() => {
+    const now = Date.now(); let ring = false;
+    for (const c of calls) {
+      if (c.coming) continue;
+      const last = toned.current[c.station] || 0;
+      if (now - last >= 60000) { toned.current[c.station] = now; ring = true; }
+    }
+    for (const k of Object.keys(toned.current)) if (!calls.some(c => c.station === k && !c.coming)) delete toned.current[k];
+    if (ring) playTone("call");
+  }, [calls]);
+  const answerCall = (c, coming) => (coming ? hub.helpComing(c.station, operatorName) : hub.endHelpCall(c.station, "done")).then(refresh).catch(() => setMsg("Could not update the hub."));
   const markCarriedDone = (stationIdValue, key) => hub.clearCarried(stationIdValue, key).then(refresh).catch(() => setMsg("Could not update the hub."));
   const removeStation = s => { if (window.confirm(`Remove ${stationLabel(s.id)} · ${s.operatorName || "—"} from the board? It comes back by itself if that station reports again.`)) hub.removeStation(s.id).then(refresh).catch(() => setMsg("Could not update the hub.")); };
   useEffect(() => { refresh(); const t = setInterval(refresh, 4000); return () => clearInterval(t); }, [refresh]);
@@ -1876,17 +1929,18 @@ function SupervisorPanel({ operatorName, onSignOut }) {
     return (
       <div onClick={() => setWall(false)} style={{ position: "fixed", inset: 0, zIndex: 1950, background: "#0D1424", color: "#fff", fontFamily: FONT_UI, display: "flex", flexDirection: "column", padding: "2cqh 2cqw", boxSizing: "border-box", containerType: "size", cursor: "pointer", userSelect: "none" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "1.5cqh", flexShrink: 0 }}>
-          <div style={{ fontFamily: FONT_DISPLAY, fontSize: "7cqh", fontWeight: 900, lineHeight: 1, color: openCount > 0 ? "#FF6B75" : "#6FD08C" }}>{openCount > 0 ? `${openCount} NEED YOU` : "ALL CLEAR"}</div>
+          <div style={{ fontFamily: FONT_DISPLAY, fontSize: "7cqh", fontWeight: 900, lineHeight: 1, color: openCount > 0 || calls.length ? "#FF6B75" : "#6FD08C" }}>{calls.length ? `🙋 ${calls.length} CALLING` : openCount > 0 ? `${openCount} NEED YOU` : "ALL CLEAR"}</div>
           <div style={{ fontSize: "3cqh", color: "#A2ADC6", display: "flex", alignItems: "center", gap: "1.5cqw" }}><img src={akLogo} alt="Athletic Knit" style={{ height: "4.5cqh", background: "#fff", padding: "0.5cqh 0.8cqh", borderRadius: "0.8cqh" }} /><span style={{ fontFamily: FONT_DISPLAY, fontWeight: 800, color: "#fff", ...brandName(4.5, "cqh") }}>Jersey QC</span><span>{todayTotal} {todayTotal === 1 ? "garment" : "garments"} today · {liveCount} of {active.length} live · {new Date(clock).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></div>
         </div>
         {hubDown && <div style={{ background: "#3B1420", color: "#FFCDD1", fontSize: "3cqh", fontWeight: 700, padding: "1cqh 2cqw", borderRadius: "1cqh", marginBottom: "1.5cqh" }}>⚠ The hub stopped answering at {new Date(hubDown).toLocaleTimeString()} — nothing here is live.</div>}
         <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateRows: `repeat(${rows}, 1fr)`, gap: "1.2cqh" }}>
           {active.slice().sort(byName).map(s => {
-            const open = openOn(s), stale = age(s) > 30, c = s.counts || {};
+            const open = openOn(s), stale = age(s) > 30, c = s.counts || {}, call = callOf(s.id);
             const total = c.total ?? 0, done = total - (c.remaining ?? 0);
-            const col = open ? "#FF6B75" : stale ? "#5B6C9C" : (c.manual > 0 || c.missing > 0 || c.short > 0) ? "#FFB547" : "#6FD08C";
+            const col = call ? "#FF6B75" : open ? "#FF6B75" : stale ? "#5B6C9C" : (c.manual > 0 || c.missing > 0 || c.short > 0) ? "#FFB547" : "#6FD08C";
             const top = (s.attention || []).filter(a => !a.resolution).sort(bySeverity)[0];
-            const line = open
+            const line = call ? `🙋 NEEDS HELP${call.screen ? " · " + call.screen : ""}${call.coming ? " · " + (call.coming.by || "someone") + " on the way" : ""}`
+              : open
               ? (top ? <><RouteTag item={top} size={f(0.2)} /> {top.jersey} — {top.reason}{open > 1 ? ` · +${open - 1} more` : ""}</> : `${open} still open from earlier orders`)
               : s.signedOut ? `signed out · ${s.signedOut.operator || "—"}`
               : stale ? `not reporting · last seen ${fmtMin(Math.round(age(s) / 60))} ago`
@@ -1916,11 +1970,12 @@ function SupervisorPanel({ operatorName, onSignOut }) {
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--k-page)", zIndex: 1800, display: "flex", flexDirection: "column", color: "var(--k-ink-1)", fontFamily: FONT_UI }}>
       <div style={{ background: "var(--k-card)", borderBottom: "1px solid var(--k-rule)", padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0 }}>
-        <div><div style={{ display: "flex", alignItems: "center", gap: 12, fontWeight: 800, fontSize: 15 }}><BrandMark height={26} /> <span style={{ fontWeight: 700 }}>Supervisor · stations</span> {openCount > 0 && <Pill color="var(--k-red)">{openCount} need you</Pill>}</div><div style={{ fontSize: 13, color: "var(--k-ink-3)" }}><strong style={{ color: "var(--k-ink-1)", fontSize: 15 }}>{todayTotal}</strong> {todayTotal === 1 ? "garment" : "garments"} today · {liveCount} of {active.length} {active.length === 1 ? "station" : "stations"} live{parked.length ? ` · ${parked.length} not reporting` : ""}</div></div>
+        <div><div style={{ display: "flex", alignItems: "center", gap: 12, fontWeight: 800, fontSize: 15 }}><BrandMark height={26} /> <span style={{ fontWeight: 700 }}>Supervisor · stations</span> {calls.length > 0 && <Pill alert color="var(--k-red)">🙋 {calls.length} calling</Pill>} {openCount > 0 && <Pill color="var(--k-red)">{openCount} need you</Pill>}</div><div style={{ fontSize: 13, color: "var(--k-ink-3)" }}><strong style={{ color: "var(--k-ink-1)", fontSize: 15 }}>{todayTotal}</strong> {todayTotal === 1 ? "garment" : "garments"} today · {liveCount} of {active.length} {active.length === 1 ? "station" : "stations"} live{parked.length ? ` · ${parked.length} not reporting` : ""}</div></div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <button onClick={() => setShowPile(true)} title="Orders parked with Finish later: search, assign to a station, check off" style={{ ...btnGhost, padding: "6px 12px", borderColor: pileCount ? "var(--k-amber)" : "var(--k-rule-2)", color: pileCount ? "var(--k-amber-ink-2)" : "var(--k-blue)" }}>⏸ Unfinished · {pileCount}</button>
           <button onClick={toggleFull} title={fullScreen ? "Leave full screen (Esc also works)" : "Full screen: hides the browser's tabs and address bar (F11 does the same)"} style={{ ...btnGhost, padding: "6px 12px" }}>{fullScreen ? "⛶ Exit" : "⛶ Full screen"}</button>
           <button onClick={() => setWall(true)} title="One row per station in big letters, for a TV on the floor. Click or Esc comes back; ?view=wall in the address opens straight into it." style={{ ...btnGhost, padding: "6px 12px" }}>📺 Wall</button>
+          {onHelp && <button onClick={onHelp} title="Help: the board, sending rosters, reports, the Unfinished pile" data-testid="help-board" style={{ ...btnGhost, padding: "6px 14px", fontWeight: 800 }}>❓ Help</button>}
           <button onClick={onSignOut} title="End your shift on this PC" style={{ ...btnGhost, padding: "6px 14px" }}>Sign out</button>
         </div>
       </div>
@@ -1931,6 +1986,15 @@ function SupervisorPanel({ operatorName, onSignOut }) {
           <button onClick={refresh} style={{ ...btnGhost, padding: "4px 10px", color: "var(--k-on-red)", borderColor: "var(--k-on-red)" }}>Retry</button>
         </div>
       )}
+      {calls.map(c => (
+        <div key={c.station} data-testid="help-call" style={{ background: c.coming ? "var(--k-tint-amber)" : "var(--k-red)", color: c.coming ? "var(--k-amber-ink-3)" : "var(--k-on-red)", borderBottom: "1px solid var(--k-rule)", padding: "10px 16px", display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", flexShrink: 0 }}>
+          <span style={{ fontSize: 19, fontWeight: 900 }}>🙋 {stationLabel(c.station)} needs help</span>
+          <span style={{ fontSize: 14 }}>{c.operator || "—"}{c.screen ? ` · on the ${c.screen}` : ""}{c.topic ? ` · reading "${c.topic}"` : ""}{c.order ? ` · order ${c.order}` : ""} · {callMin(c) < 1 ? "just now" : `${callMin(c)} min ago`}{c.coming ? ` · ${c.coming.by || "someone"} is on the way` : ""}</span>
+          <span style={{ flex: 1 }} />
+          {!c.coming && <button onClick={() => answerCall(c, true)} title="Tell the station someone is coming; the tone stops" style={{ ...btnSm, background: "var(--k-card)", color: "var(--k-blue-ink-2)", border: "2px solid var(--k-card)" }}>On my way</button>}
+          <button onClick={() => answerCall(c, false)} title="The problem is sorted: the call is taken off the board and the station" style={{ ...btnSm, background: "transparent", color: "inherit", border: "2px solid currentColor" }}>Done</button>
+        </div>
+      ))}
       {openOrder && <OrderView station={openOrder.station} order={openOrder.order} run={openOrder.run || 0} date={openOrder.date ?? day} stationLabel={stationLabel} onClose={() => setOpenOrder(null)} onDownload={downloadOrderSheet} onPhoto={setBigPhoto} />}
       {bigPhoto && <PhotoLightbox photo={bigPhoto} onClose={() => setBigPhoto(null)} />}
       <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
@@ -2003,12 +2067,13 @@ function SupervisorPanel({ operatorName, onSignOut }) {
             </div>
           )}
           {active.slice().sort(byName).map(s => {   /* a fixed order: cards must not jump as reports arrive */
-            const stale = age(s) > 30;
+            const stale = age(s) > 30, call = callOf(s.id);
             return (
-              <div key={s.id} id={"card-" + s.id} style={{ ...card, padding: 14, border: `1px solid ${stale ? "var(--k-rule-2)" : s.counts?.flag ? "var(--k-red)" : "var(--k-rule)"}`, opacity: stale ? 0.6 : 1 }}>
+              <div key={s.id} id={"card-" + s.id} style={{ ...card, padding: 14, border: call ? "3px solid var(--k-red)" : `1px solid ${stale ? "var(--k-rule-2)" : s.counts?.flag ? "var(--k-red)" : "var(--k-rule)"}`, opacity: stale && !call ? 0.6 : 1 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
                   <div style={{ fontWeight: 800, fontSize: 17 }}><span style={{ color: "var(--k-blue-ink)" }}>{stationLabel(s.id)}</span> · {s.operatorName || "—"}</div>
                   <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    {call && <Pill alert color="var(--k-red)">🙋 {call.coming ? "help on the way" : "needs help"} · {callMin(call)} min</Pill>}
                     <div style={{ fontSize: 11, color: s.signedOut ? "var(--k-ink-3)" : stale ? "var(--k-red-ink)" : "var(--k-green)" }}>{s.signedOut ? `signed out ${new Date(s.signedOut.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : stale ? `last seen ${fmtMin(Math.round(age(s) / 60))} ago` : "● live"}</div>
                     {(stale || orderDone(s)) && (
                       <button onClick={() => removeStation(s)}
@@ -2035,6 +2100,8 @@ function SupervisorPanel({ operatorName, onSignOut }) {
                   {s.counts?.flag > 0 && <Pill color="var(--k-red)">{s.counts.flag} with supervisor</Pill>}
                   {s.counts?.manual > 0 && <Pill color="var(--k-amber)">{s.counts.manual} by hand</Pill>}
                   {(s.counts?.missing > 0 || s.counts?.short > 0) && <Pill color="var(--k-amber)">{(s.counts.missing || 0) + (s.counts.short || 0)} missing/short</Pill>}
+                  {/* Reads never passed or flagged (the scan journal, 30 Nov 2026): the order view's Not confirmed tab has each with its picture and box */}
+                  {s.counts?.notConfirmed > 0 && <Pill color="var(--k-amber)" onClick={s.orderNumber ? () => setOpenOrder({ station: s.id, order: s.orderNumber, run: s.orderRun || 0 }) : undefined} title={`Read by the camera and never passed or flagged:\n${(s.notConfirmed || []).slice(0, 8).map(n => `${n.time.slice(11, 16)} ${n.read}${n.box !== null && n.box !== undefined ? " · Box " + n.box : ""}`).join("\n")}`}>Not confirmed · {s.counts.notConfirmed}</Pill>}
                 </div>
                 <div style={{ fontSize: 12, color: "var(--k-ink-3)", marginTop: 8 }}>
                   <strong style={{ color: "var(--k-ink-1)" }}>{s.day?.date === todayStr ? s.day.done : 0}</strong> today
@@ -2084,7 +2151,9 @@ function SupervisorPanel({ operatorName, onSignOut }) {
           <button onClick={() => hub.ledger(day).then(l => exportDaySheetXLSX(l, stationLabel, undefined, { categoryOf: reasonCategory })).catch(() => setMsg("Could not fetch the day's scans from the hub."))}
             title="One Excel file for the whole day, every station: garments per hour, time per garment, flag rate, each operator, defects by category, every scan" style={{ ...bigBtn, fontSize: 14, marginBottom: 8, background: "var(--k-green)", color: "var(--k-page)" }}>⬇ Day sheet (Excel) — {day ? day : `${todayTotal} ${todayTotal === 1 ? "garment" : "garments"} so far`}</button>
           <button onClick={() => hub.ledger(day).then(l => exportDamageReportXLSX(buildDamageRows(l.events || [], { stationLabel, typeLabel: jerseyTypeLabel }), { name: "day_" + (l.date || ""), title: `Damage report — ${l.date || "today"}, every station` })).catch(e => setMsg(e.message || "Could not fetch the day's flags from the hub."))}
-            title="Every flagged garment of the day, every station, with its photo (photos are kept 14 days)" style={{ ...bigBtn, fontSize: 13, marginBottom: 16, background: "transparent", border: "1px solid var(--k-red)", color: "var(--k-red-ink)" }}>⬇ Damage report (Excel, with photos){day ? ` — ${day}` : ""}</button>
+            title="Every flagged garment of the day, every station, with its photo (photos are kept 14 days)" style={{ ...bigBtn, fontSize: 13, marginBottom: 8, background: "transparent", border: "1px solid var(--k-red)", color: "var(--k-red-ink)" }}>⬇ Damage report (Excel, with photos){day ? ` — ${day}` : ""}</button>
+          <button onClick={() => hub.ledger(day).then(l => exportNotConfirmedXLSX(buildNotConfirmedRows(l.events || [], { stationLabel }), { name: "day_" + (l.date || ""), title: `Not confirmed — ${l.date || "today"}, every station` })).catch(e => setMsg(e.message || "Could not fetch the day's reads from the hub."))}
+            title="Every garment the camera read today and nobody passed or flagged, every station, with its picture and the box to look in" style={{ ...bigBtn, fontSize: 13, marginBottom: 16, background: "transparent", border: "1px solid var(--k-amber)", color: "var(--k-amber-ink-2)" }}>⬇ Not confirmed (Excel, with photos){day ? ` — ${day}` : ""}</button>
           <CompareDays days={days} stationLabel={stationLabel} onProblem={setMsg} />
           <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 10 }}>Send a roster</div>
           <div style={{ marginBottom: 10 }}>
@@ -2099,7 +2168,7 @@ function SupervisorPanel({ operatorName, onSignOut }) {
           </div>
           <div style={{ marginBottom: 10 }}><label style={labelSt}>Order number</label><input value={order} onChange={e => setOrder(e.target.value)} placeholder="e.g. 25" style={inputSt} /></div>
           <div style={{ marginBottom: 10 }}><label style={labelSt}>Ships with <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— other order numbers on the order form; their boxes are filled together</span></label><ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248 (read from the file when it says)" /></div>
-          <div style={{ marginBottom: 10 }}><label style={labelSt}>Customer <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— on the box's outside label and the sign-off ticket; empty prints the team name</span></label><input value={customer} onChange={e => setCustomer(e.target.value)} placeholder="e.g. Source for Sports" style={inputSt} /></div>
+          <div style={{ marginBottom: 10 }}><label style={labelSt}>Customer <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— on the box's outside label and the supervisor's A4 summary; empty prints the team name</span></label><input value={customer} onChange={e => setCustomer(e.target.value)} placeholder="e.g. Source for Sports" style={inputSt} /></div>
           <div style={{ marginBottom: 10 }}><label style={labelSt}>Order notes</label><textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2} placeholder="remarks from the order paper" style={{ ...inputSt, resize: "vertical", fontSize: 13 }} /></div>
           <div style={{ marginBottom: 10 }}><label style={labelSt}>Garment type <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— sets the station's flag reasons; unset offers every reason</span></label><JerseyTypePicker value={jerseyType} onChange={setJerseyType} /></div>
           <div style={{ marginBottom: 10 }}><label style={labelSt}>Garment <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— the outline the station marks the damage on</span></label><GarmentPicker value={garment} onChange={g => { garmentByHand.current = true; setGarment(g); }} /></div>
@@ -2318,7 +2387,7 @@ function GarmentMap({ kind, spots = [], onTap, onRemove, fit = null, stackFit = 
 // counts.
 const STOP_CHECK = { id: "stopsign", label: "STOP sign", quick: true, reasons: [] };
 
-export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyType = "", stopSign = false, inspect = null, sorter = false, confirmKey, cancelKey, upKey = "ArrowUp", retryKey, byHandKey, stream, rotation, embedded, canPhoto = false, ticket = null, reprintTicket, listSort = "size", lastSize = "", paused = false }) {
+export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyType = "", stopSign = false, inspect = null, sorter = false, confirmKey, cancelKey, upKey = "ArrowUp", retryKey, byHandKey, stream, rotation, embedded, canPhoto = false, ticket = null, reprintTicket, listSort = "size", lastSize = "", paused = false, onHelp = null }) {
   const reasons = reasonsFor(jerseyType);
   // Runs an option: a click, the Select key or the pedal.
   const fire = useCallback(o => o?.run(), []);
@@ -2631,6 +2700,9 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
 
   return (
     <div style={{ position: embedded ? "absolute" : "fixed", inset: 0, zIndex: 1000, background: bg, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "safe center", userSelect: "none", padding: compact ? "12px 0" : state.scan?.thumb && !isGreen && !isList && !isSizePick && !isLocate ? "16px 0 116px" : "16px 0", overflowY: "auto", containerType: "size" }}>
+
+      {/* Help on this screen's topics (the owner, 1 Dec 2026): a tap only, the pedal and the arrows never reach it. */}
+      {onHelp && <HelpChip onClick={() => onHelp(helpScreenOfOverlay(mode))} style={{ position: "absolute", top: 10, left: 12, zIndex: 4 }} />}   {/* top left: the green screen's SIZE box fills the top right */}
 
       {/* ── GREEN ── */}
       {nudge && (
@@ -3077,6 +3149,308 @@ function ResultCard({ result, onResolve, canResolve = true }) {
   );
 }
 
+// ── Help ──────────────────────────────────────────────────────────────────────
+// The cheat sheet inside the app (the owner, 1 Dec 2026). The topics are data in src/lib/help.js; this draws them.
+// Opened from the header's ❓ Help (every station topic), the board's (every board topic), the ? Help on a result
+// screen and the ? Help over every dialog (only that screen's topics: helpFor(screen)).
+//
+// Keys: every dialog listens on window in the capture phase, so a listener added when Help opens would run after
+// theirs and the pedal would act on the dialog under Help. This one is added when the module loads, before any
+// dialog's, and hands every key to the open Help (window.__jqcHelpKey), which stops it there: under Help no key
+// reaches anything else. Kept on window so a hot reload does not leave a guard that reads an old variable.
+if (typeof window !== "undefined" && !window.__jqcHelpGuard) {
+  window.__jqcHelpGuard = true;
+  window.addEventListener("keydown", e => { const h = window.__jqcHelpKey; if (h) h(e); }, true);
+}
+
+// A text with its **buttons** drawn as buttons.
+function HelpText({ text }) {
+  return helpParts(text).map((p, i) => p.button
+    ? <span key={i} style={{ display: "inline-block", border: "1px solid var(--k-rule-3)", background: "var(--k-field)", borderRadius: 6, padding: "0 8px", margin: "1px 1px", fontWeight: 700, whiteSpace: "nowrap", color: "var(--k-ink-0)" }}>{p.t}</span>
+    : <Fragment key={i}>{p.t}</Fragment>);
+}
+
+// Small drawings of the screens a topic talks about, drawn here in the station's colours (no screenshots to keep up).
+function HelpPicture({ kind }) {
+  const frame = (bg, children, line = "var(--k-rule-3)") => (
+    <div aria-hidden="true" style={{ width: 280, flexShrink: 0, background: bg, border: `2px solid ${line}`, borderRadius: 12, padding: 12, boxSizing: "border-box", fontSize: 13, color: "var(--k-ink-1)", lineHeight: 1.3, userSelect: "none" }}>{children}</div>
+  );
+  const btn = (t, primary = false, colour = "var(--k-blue)") => (
+    <span style={{ display: "inline-block", padding: "4px 10px", borderRadius: 7, fontWeight: 700, fontSize: 12, border: `1.5px solid ${colour}`, background: primary ? colour : "var(--k-card)", color: primary ? "var(--k-on-blue)" : colour, marginRight: 6, marginTop: 6 }}>{t}</span>
+  );
+  const big = (t, colour, size = 30) => <div style={{ fontFamily: FONT_DISPLAY, fontWeight: 800, fontSize: size, color: colour, lineHeight: 1 }}>{t}</div>;
+  const row = (l, r, on = false) => (
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 8px", borderRadius: 6, marginTop: 4, background: on ? "var(--k-card)" : "transparent", border: on ? "2px solid var(--k-amber)" : "1px solid var(--k-rule-2)" }}>
+      <span><b style={{ fontFamily: FONT_DISPLAY, fontSize: 18 }}>{l[0]}</b> {l[1]}</span><b style={{ fontFamily: FONT_DISPLAY, fontSize: 18 }}>{r}</b>
+    </div>
+  );
+  switch (kind) {
+    case "green": return frame("var(--k-bg-green)", <>
+      <div style={{ display: "flex", justifyContent: "space-between" }}>
+        <div>{big("#23", "var(--k-green-ink)", 40)}<div style={{ fontWeight: 800, fontSize: 16 }}>SMITH</div><div>Hawks</div></div>
+        <div style={{ textAlign: "right" }}><div style={{ fontSize: 11 }}>SIZE</div>{big("A-L", "var(--k-ink-0)", 26)}<div style={{ fontSize: 11, marginTop: 4 }}>BOX</div>{big("3", "var(--k-ink-0)", 26)}</div>
+      </div>
+      {btn("✓ Confirm", true, "var(--k-green)")}{btn("🚩 Flag", false, "var(--k-red)")}
+    </>, "var(--k-green)");
+    case "stop": return frame("var(--k-bg-stop)", <>
+      {big("#23", "var(--k-ink-0)", 34)}<div style={{ fontWeight: 800 }}>SMITH · Hawks</div>
+      <div style={{ marginTop: 6, fontWeight: 800 }}>🛑 No STOP sign seen</div>
+      {btn("STOP sign", false, "var(--k-ink-0)")}{btn("✓ Confirm", false, "var(--k-ink-3)")}
+    </>, "var(--k-amber)");
+    case "yellow": return frame("var(--k-bg-amber)", <>
+      <div style={{ fontWeight: 800, fontSize: 16 }}>#23 · SMITH <span style={{ color: "var(--k-amber-ink)" }}>?</span></div>
+      {row(["23", "SMITH Hawks"], "A-L", true)}{row(["23", "SMITH Wolves"], "Y-M")}{row(["23", "SMYTH Hawks"], "A-S")}
+      {btn("↻ Retry scan")}{btn("🚩 Flag", false, "var(--k-red)")}
+    </>, "var(--k-amber)");
+    case "red": return frame("var(--k-bg-red)", <>
+      {big("NOT FOUND", "var(--k-red-ink)", 30)}<div style={{ marginTop: 4 }}>Read: #88 · JONES</div>
+      {btn("↻ Retry scan", true, "var(--k-red)")}{btn("🚩 Flag", false, "var(--k-red)")}{btn("⌨ By hand", false, "var(--k-ink-3)")}
+    </>, "var(--k-red)");
+    case "already": return frame("var(--k-bg-red)", <>
+      {big("ALREADY DONE", "var(--k-red-ink)", 26)}<div style={{ marginTop: 4 }}>#23 SMITH passed at 10:42</div>
+      {btn("Skip", true, "var(--k-red)")}{btn("↻ Retry", false, "var(--k-red)")}{btn("Duplicate", false, "var(--k-red)")}
+    </>, "var(--k-red)");
+    case "flagged": return frame("var(--k-bg-red)", <>
+      {big("FLAGGED", "var(--k-red-ink)", 30)}<div style={{ fontWeight: 800 }}>#23 SMITH · Holes</div>
+      <div style={{ marginTop: 4 }}>Stick a ticket on it and put it in the DAMAGED box.</div>
+      {btn("Continue", true, "var(--k-red)")}{btn("Photo of the damage", false, "var(--k-red)")}
+    </>, "var(--k-red)");
+    case "clean": return frame("var(--k-bg-sky)", <>
+      {big("CLEAN IT NOW", "var(--k-sky-ink-3)", 28)}<div style={{ marginTop: 4 }}>Wipe the dirt or mark off. The garment is not flagged.</div>
+      {btn("It is clean now", true, "var(--k-sky-ink-2)")}{btn("It will not come out", false, "var(--k-sky-ink-2)")}
+    </>, "var(--k-sky)");
+    case "locate": return frame("var(--k-bg-violet)", <>
+      <div style={{ fontWeight: 800 }}>Where is the damage?</div>
+      <div style={{ display: "flex", gap: 10, marginTop: 6 }}>
+        {["FRONT", "BACK"].map((s, i) => (
+          <div key={s} style={{ flex: 1, textAlign: "center" }}>
+            <div style={{ position: "relative", height: 70, border: "2px solid var(--k-ink-3)", borderRadius: "18px 18px 6px 6px", background: "var(--k-card)" }}>
+              {i === 1 && <span style={{ position: "absolute", top: 22, left: 34, width: 20, height: 20, borderRadius: "50%", background: "var(--k-red)", color: "#fff", fontWeight: 800, fontSize: 12, display: "flex", alignItems: "center", justifyContent: "center" }}>1</span>}
+            </div>
+            <div style={{ fontSize: 11, fontWeight: 700, marginTop: 2 }}>{s}</div>
+          </div>
+        ))}
+      </div>
+      {btn("✓ Done · 1 marked", true, "var(--k-violet)")}{btn("Skip — no mark", false, "var(--k-violet)")}
+    </>, "var(--k-violet)");
+    case "setout": return frame("var(--k-card)", <>
+      <div style={{ fontWeight: 800, fontSize: 15 }}>Set out 3 teams</div>
+      {row(["Hawks", "· Team Hawks"], "12")}{row(["Wolves", "· Team Wolves"], "9")}{row(["Tigers", "· Team Tigers"], "15")}
+      {btn("← Back")}{btn("🖨 Print team labels")}{btn("Teams ready — start scanning", true)}
+    </>);
+    case "packing": return frame("var(--k-card)", <>
+      <div style={{ background: "var(--k-tint-green)", border: "1px solid var(--k-tint-green-line)", borderRadius: 8, padding: 8, fontWeight: 700, color: "var(--k-green-ink-3)" }}>Now: put the 8 garments on the table in a box {btn("▶ Start packing", true, "var(--k-green)")}</div>
+      <div style={{ marginTop: 8, fontWeight: 700 }}>Box 1 · Hawks · Medium box</div>
+      <div style={{ height: 10, borderRadius: 5, background: "var(--k-field)", marginTop: 4, overflow: "hidden" }}><div style={{ width: "78%", height: "100%", background: "var(--k-amber)" }} /></div>
+      {btn("🖨 Print list")}{btn("Box done")}
+    </>);
+    case "boxlabel": return frame("var(--k-card)", (
+      <div style={{ display: "flex", justifyContent: "center", padding: "6px 0" }}>
+        <div style={{ width: 180, height: 120, background: "#fff", color: "#000", border: "1px solid #999", borderRadius: 4, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", transform: "rotate(-90deg) scale(0.8)" }}>
+          <div style={{ fontFamily: FONT_DISPLAY, fontWeight: 800, fontSize: 38, lineHeight: 1 }}>BOX 3</div>
+          <div style={{ fontWeight: 700 }}>HAWKS</div><div style={{ fontSize: 11 }}>264247</div>
+        </div>
+      </div>
+    ));
+    case "notconfirmed": return frame("var(--k-card)", <>
+      <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ width: 70, height: 56, background: "var(--k-field)", borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22 }}>📷</div>
+        <div><div style={{ fontWeight: 800 }}>#23 SMITH · A-L</div><div>Look in → <b>Box 3</b></div><div style={{ fontSize: 11, color: "var(--k-ink-3)" }}>Retry, 10:42</div></div>
+      </div>
+      {btn("✓ Pass it", true, "var(--k-green)")}{btn("🚩 Flag", false, "var(--k-red)")}{btn("Not this order", false, "var(--k-ink-3)")}
+    </>, "var(--k-amber)");
+    case "pills": return frame("var(--k-head-bg)", (
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        <Pill color="var(--k-green)">12 Pass</Pill>
+        <Pill color="var(--k-amber)">⚠ Mis 0 · Dup 0 · Flag 1</Pill>
+        <Pill color="var(--k-amber)">Not confirmed · 1</Pill>
+        <Pill color="var(--k-blue-ink)">Checking · 3</Pill>
+        <Pill color="var(--k-ink-3)">Quick look</Pill>
+      </div>
+    ));
+    default: return null;
+  }
+}
+
+// The Help screen. `screen`: "main" (every station topic), "board" (every board topic), or one screen's id
+// (only its topics, with "Show all help" at the foot of the list).
+// `call` (a station's Help): { open: the station's open call or null, error, onCall({ screen, topic }), onCancel }.
+function HelpModal({ screen = "main", onClose, call = null }) {
+  const board = screen === "board";
+  const scoped = screen !== "main" && screen !== "board";
+  const [all, setAll] = useState(false);
+  const base = useMemo(() => helpFor(all || !scoped ? (board ? "board" : "main") : screen), [all, scoped, board, screen]);
+  const [query, setQuery] = useState("");
+  const [keys, setKeys] = useState(false);
+  const found = useMemo(() => (query.trim() ? searchHelp(query, base) : base), [query, base]);
+  const news = useMemo(() => (query.trim() ? [] : whatsNew(base)), [query, base]);
+  // The list as drawn: What's new first, then each group in its order (search results in one run, best first).
+  const sections = useMemo(() => {
+    if (query.trim()) return [{ id: "found", label: found.length ? `Found · ${found.length}` : "Nothing found", items: found.map(t => ({ t })) }];
+    const out = [];
+    if (news.length) out.push({ id: "new", label: HELP_GROUPS[0].label, items: news.map(n => ({ t: n.topic, tag: n.tag })) });
+    for (const g of HELP_GROUPS.slice(1)) {
+      const items = found.filter(t => t.group === g.id).map(t => ({ t }));
+      if (items.length) out.push({ id: g.id, label: g.label, items });
+    }
+    return out;
+  }, [query, found, news]);
+  const flat = useMemo(() => sections.flatMap(s => s.items.map(i => i.t)), [sections]);
+  // Opened on a screen, the topic about that screen first (on a red screen, "Red screen", not the first in its group).
+  const [cur, setCur] = useState(() => ((scoped && flat.find(t => t.screens[0] === screen)) || flat[0])?.id || null);
+  const [back, setBack] = useState([]);
+  // A search that leaves the open topic out of the list shows its best match.
+  const shown = query.trim() && flat.length && !flat.some(t => t.id === cur) ? flat[0].id : cur;
+  const topic = helpTopic(shown);
+  const inScope = id => base.some(t => t.id === id);
+  const open = useCallback(id => { setBack(b => (shown && shown !== id ? [...b, shown] : b)); setCur(id); }, [shown]);
+  const goBack = () => setBack(b => { if (!b.length) return b; setCur(b[b.length - 1]); return b.slice(0, -1); });
+  const bodyRef = useRef(null), searchRef = useRef(null), listRef = useRef(null);
+  useEffect(() => { bodyRef.current?.scrollTo?.(0, 0); }, [shown]);
+  useEffect(() => { listRef.current?.querySelector?.(`[data-topic="${shown}"]`)?.scrollIntoView?.({ block: "nearest" }); }, [shown]);
+  // Every key while Help is open (see the guard above): Esc closes (or leaves the search box), ↑ ↓ move between
+  // topics, Enter or the pedal does nothing (it must not click whatever has the focus, or anything under Help).
+  const keyRef = useRef(null);
+  const onKey = e => {
+    e.stopImmediatePropagation();
+    const inBox = e.target === searchRef.current;
+    if (e.key === "Escape") { e.preventDefault(); if (inBox || keys) { setKeys(false); searchRef.current?.blur(); } else onClose(); return; }
+    if (inBox) { if (e.key === "Enter") { e.preventDefault(); setKeys(false); searchRef.current?.blur(); } return; }   // letters type into the box as usual
+    if (e.key === "Enter" || e.key === " " || e.code === "Space" || e.code === "NumpadEnter") { e.preventDefault(); document.activeElement?.blur?.(); return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const i = flat.findIndex(t => t.id === shown), j = Math.max(0, Math.min(flat.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)));
+      if (flat[j]) setCur(flat[j].id);
+    }
+  };
+  useLayoutEffect(() => { keyRef.current = onKey; });   // the newest state for the guard's next key
+  useEffect(() => {
+    const h = e => keyRef.current?.(e);
+    window.__jqcHelpKey = h;
+    document.activeElement?.blur?.();   // a button under Help must not keep the focus
+    return () => { if (window.__jqcHelpKey === h) window.__jqcHelpKey = null; };
+  }, []);
+  const typeKey = k => setQuery(q => (k === "⌫" ? q.slice(0, -1) : k === "⌧" ? "" : k === "␣" ? q + " " : q + k.toLowerCase()));
+  const label = { fontSize: 13, fontWeight: 800, letterSpacing: 0.6, color: "var(--k-ink-3)", textTransform: "uppercase", margin: "18px 0 6px" };
+  const steps = topic ? helpSteps(topic.steps) : [];
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Help" data-testid="help"
+      style={{ position: "fixed", inset: 0, zIndex: 3100, background: "var(--k-page)", color: "var(--k-ink-1)", fontFamily: FONT_UI, display: "flex", flexDirection: "column" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 18px", borderBottom: "1px solid var(--k-rule)", background: "var(--k-card)", flexShrink: 0 }}>
+        <div style={{ ...titleSt, fontSize: 30, whiteSpace: "nowrap" }}>❓ Help{scoped && !all ? <span style={{ color: "var(--k-ink-2)" }}> · {HELP_SCREENS[screen] || screen}</span> : board ? <span style={{ color: "var(--k-ink-2)" }}> · Supervisor board</span> : null}</div>
+        <input ref={searchRef} value={query} onChange={e => setQuery(e.target.value)} onFocus={() => setKeys(true)} placeholder={board ? "Type a word: roster, report, unfinished…" : "Type a word: printer, yellow, missing…"} aria-label="Search help"
+          style={{ ...inputSt, flex: 1, minWidth: 160, fontSize: 18 }} />
+        {query && <button type="button" onClick={() => setQuery("")} style={{ ...btnGhost, fontSize: 16 }}>Clear</button>}
+        <button type="button" onClick={goBack} disabled={!back.length} style={{ ...btnGhost, fontSize: 16, opacity: back.length ? 1 : 0.4 }}>← Back</button>
+        <button type="button" onClick={onClose} style={{ ...btnGhost, fontSize: 16, borderColor: "var(--k-ink-3)", color: "var(--k-ink-1)" }}>✕ Close</button>
+      </div>
+      {keys && (
+        <div style={{ padding: "0 18px 12px", borderBottom: "1px solid var(--k-rule)", background: "var(--k-card)", flexShrink: 0 }}>
+          <ScreenKeys layout="search" onKey={typeKey} onEnter={() => { setKeys(false); searchRef.current?.blur(); }} enterLabel="Done" />
+        </div>
+      )}
+      <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "minmax(260px, 340px) minmax(0, 1fr)" }}>
+        <div ref={listRef} style={{ overflowY: "auto", borderRight: "1px solid var(--k-rule)", padding: "4px 12px 16px" }}>
+          {sections.map(s => (
+            <div key={s.id}>
+              <div style={{ ...label, margin: "16px 4px 6px" }}>{s.label}</div>
+              {s.items.map(({ t, tag }) => {
+                const on = t.id === shown;
+                return (
+                  <button key={s.id + t.id} type="button" data-topic={t.id} onClick={() => open(t.id)}
+                    style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left", padding: "11px 12px", marginBottom: 5, borderRadius: 8, cursor: "pointer", fontSize: 17, lineHeight: 1.25, fontFamily: FONT_UI,
+                      border: on ? "2px solid var(--k-blue)" : "1px solid var(--k-rule-2)", background: on ? "var(--k-tint-blue)" : "var(--k-card)", color: on ? "var(--k-blue-ink-3)" : "var(--k-ink-1)", fontWeight: on ? 800 : 600 }}>
+                    <span style={{ flex: 1 }}>{t.title}</span>
+                    {tag && <span style={{ fontSize: 12, fontWeight: 800, padding: "2px 8px", borderRadius: 999, background: tag === "New" ? "var(--k-tint-green)" : "var(--k-tint-amber)", color: tag === "New" ? "var(--k-green-ink-3)" : "var(--k-amber-ink-3)" }}>{tag}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+          {scoped && !all && !query && (
+            <button type="button" onClick={() => setAll(true)} style={{ ...btnGhost, width: "100%", marginTop: 14, fontSize: 15 }}>Show all help</button>
+          )}
+        </div>
+        <div ref={bodyRef} style={{ overflowY: "auto", padding: "22px 32px 32px" }}>
+          {!topic ? <div style={{ fontSize: 20, color: "var(--k-ink-3)", marginTop: 30 }}>Nothing found for "{query}". Try another word, or press Clear.</div> : (
+            <div style={{ maxWidth: 1000 }}>
+              <div style={{ display: "flex", gap: 24, alignItems: "flex-start", flexWrap: "wrap" }}>
+                <div style={{ flex: "1 1 380px", minWidth: 0 }}>
+                  <div style={{ ...titleSt, fontSize: 38, lineHeight: 1.1 }}>{topic.title}</div>
+                  <div style={label}>When you see this</div>
+                  <div style={{ fontSize: 20, lineHeight: 1.45 }}><HelpText text={topic.when} /></div>
+                </div>
+                <HelpPicture kind={topic.picture} />
+              </div>
+              <div style={label}>What to do</div>
+              <ol style={{ listStyle: "none", padding: 0, margin: 0 }}>
+                {steps.map(s => (
+                  <li key={s.n} style={{ display: "flex", gap: 14, marginBottom: 12, fontSize: 20, lineHeight: 1.45 }}>
+                    <span style={{ flex: "0 0 34px", height: 34, borderRadius: "50%", background: "var(--k-blue)", color: "var(--k-on-blue)", fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>{s.n}</span>
+                    <div style={{ paddingTop: 2 }}>
+                      <HelpText text={s.text} />
+                      {s.points.length > 0 && (
+                        <ul style={{ margin: "6px 0 0", paddingLeft: 22 }}>
+                          {s.points.map((p, i) => <li key={i} style={{ marginBottom: 4 }}><HelpText text={p} /></li>)}
+                        </ul>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              {topic.watch && (
+                <div style={{ marginTop: 14, padding: "12px 16px", borderLeft: "6px solid var(--k-amber)", background: "var(--k-tint-amber-faint)", fontSize: 19, lineHeight: 1.45 }}>
+                  <b style={{ color: "var(--k-amber-ink-3)" }}>Watch out: </b><HelpText text={topic.watch} />
+                </div>
+              )}
+              {topic.next.filter(inScope).length > 0 && (
+                <>
+                  <div style={label}>Next, or see also</div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    {topic.next.filter(inScope).map(id => (
+                      <button key={id} type="button" onClick={() => open(id)} style={{ ...btnGhost, fontSize: 16 }}>{helpTopic(id)?.title} →</button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+          {/* The foot of every topic (and of "nothing found"): on the board a line, at a station the call to the
+              supervisor (the owner, 1 Dec 2026: an operator who cannot sort it out tells the board, "Station 2 needs help"). */}
+          <div style={{ maxWidth: 1000, marginTop: 26, padding: "14px 0", borderTop: "1px solid var(--k-rule)", fontSize: 18, color: "var(--k-ink-2)", position: "sticky", bottom: -32, background: "var(--k-page)" }}>{/* pinned to the foot of the column: a long topic never hides the call */}
+            {board || !call ? (board ? "Something not covered here? Ask IT." : "Still stuck? Tell the supervisor.") : call.open ? (
+              <div data-testid="help-called" style={{ padding: "12px 16px", borderRadius: 10, background: call.open.coming ? "var(--k-tint-green)" : "var(--k-tint-blue)", border: `2px solid ${call.open.coming ? "var(--k-green)" : "var(--k-blue)"}`, color: "var(--k-ink-1)", lineHeight: 1.45 }}>
+                <div style={{ fontSize: 20, fontWeight: 800 }}>{call.open.coming ? `✓ ${call.open.coming.by || "The supervisor"} is on the way.` : "✓ The supervisor has been told this station needs help."}</div>
+                <div>{call.open.coming ? "Stay with the garment." : "It shows on the supervisor's board, with a sound. Stay with the garment; they will come to you."}</div>
+                <button type="button" onClick={call.onCancel} style={{ ...btnGhost, marginTop: 10, fontSize: 16 }}>Sorted it myself — cancel the call</button>
+              </div>
+            ) : (
+              <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+                <span>Still stuck?</span>
+                <button type="button" data-testid="help-call-button" onClick={() => call.onCall({ screen, topic: topic?.title || "" })}
+                  style={{ padding: "12px 22px", borderRadius: 10, border: "none", background: "var(--k-red)", color: "var(--k-on-red)", fontWeight: 800, fontSize: 20, cursor: "pointer", fontFamily: FONT_UI }}>🙋 Call the supervisor</button>
+                <span style={{ fontSize: 15, color: "var(--k-ink-3)" }}>It shows on the supervisor's board, with a sound.</span>
+              </div>
+            )}
+            {call?.error && <div style={{ ...errSt, marginTop: 10, marginBottom: 0 }}>{call.error}</div>}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// The ? Help button over a dialog or a result screen: opens Help on that screen's topics. A click or a tap only:
+// the pedal and the arrows never reach it (tabIndex -1, and the result screen's keys do not list it).
+function HelpChip({ onClick, style }) {
+  return (
+    <button type="button" tabIndex={-1} onMouseDown={e => e.preventDefault()} onClick={onClick} title="Help for this screen" data-testid="help-chip"
+      style={{ padding: "6px 14px", borderRadius: 999, border: "2px solid var(--k-blue)", background: "var(--k-card)", color: "var(--k-blue)", fontWeight: 800, fontSize: 16, cursor: "pointer", fontFamily: FONT_UI, boxShadow: "0 2px 8px rgba(0,0,0,0.25)", ...style }}>
+      ? Help
+    </button>
+  );
+}
+
 // ── Settings panel ────────────────────────────────────────────────────────────
 function SettingsPanel({ settings, cameras, onSave, onClose }) {
   const [temp,      setTemp]      = useState(settings);
@@ -3243,13 +3617,17 @@ function SettingsPanel({ settings, cameras, onSave, onClose }) {
 // on a station whose Settings → Label printer switch is on, `boxAutoPrint`) they
 // print as the screen opens, as they all did from 12 Nov 2026, and the button
 // prints them again. Opened later from the Boxes dialog it only prints on the button.
-function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, onPrinted, onConfirm, onBack = null }) {   // onBack: opened from Packing, it goes back there
+// onBack: opened from Packing, it goes back there. onBackToSetup: opened as the order starts, "← Back" (and Esc) undoes
+// the start and returns to the order form, filled in as it was (the owner, 1 Dec 2026: there was no way back but to
+// start scanning, sign out and sign in again).
+function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, onPrinted, onConfirm, onBack = null, onBackToSetup = null }) {
   useEffect(() => {
-    if (!onBack) return;
-    const h = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onBack(); } };
+    const back = onBack || onBackToSetup;
+    if (!back) return;
+    const h = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); back(); } };
     window.addEventListener("keydown", h, true);
     return () => window.removeEventListener("keydown", h, true);
-  }, [onBack]);
+  }, [onBack, onBackToSetup]);
   const [print, setPrint] = useState({ status: autoPrint && labels.length ? "printing" : "idle" });
   const fired = useRef(false);
   const send = useCallback(() => hub.printLabels(labels, { kind: "binticket", station: stationId() })   // the 2 x 1 in roll, like the label of a bin opened when another was full
@@ -3272,7 +3650,7 @@ function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, o
         <div style={{ fontSize: 48, marginBottom: 4, flexShrink: 0 }}>🗂️</div>
         {/* Since Start packing (the owner, 30 Nov 2026) no box is set out when the order starts: one label a team or size marks
             where its jerseys wait on the table; the operator starts the boxes from the Packing screen. */}
-        <div style={{ ...titleBig, fontSize: 40, marginBottom: 8 }}>{by === "all" ? "One spot for the whole order" : (n => `Set out ${n} ${by === "size" ? (n === 1 ? "size" : "sizes") : (n === 1 ? "team" : "teams")}`)(entries.filter(e => !isCarriedKey(e.key)).length)}</div>
+        <div style={{ ...titleBig, fontSize: 40, marginBottom: 8 }}>{by === "all" ? "The whole order in one place" : (n => `Set out ${n} ${by === "size" ? (n === 1 ? "size" : "sizes") : (n === 1 ? "team" : "teams")}`)(entries.filter(e => !isCarriedKey(e.key)).length)}</div>
         <div style={{ fontSize: 19, color: "var(--k-ink-2)", marginBottom: 26 }}>
           {by === "all"
             ? <>This order is <strong style={{ color: "var(--k-ink-1)" }}>not sorted</strong>. </>
@@ -3281,18 +3659,21 @@ function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, o
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 22, flex: "1 1 auto", minHeight: 120, overflowY: "auto" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 18, padding: "12px 22px", borderRadius: 12, background: "var(--k-tint-red)", border: "1px solid var(--k-red)", order: 99 }}>
-            <div style={{ fontFamily: FONT_DISPLAY, fontSize: 34, fontWeight: 900, color: "var(--k-red-ink)", minWidth: 150, flexShrink: 0, textAlign: "center", lineHeight: 1, whiteSpace: "nowrap" }}>DAMAGED</div>
+            <div style={{ fontFamily: FONT_DISPLAY, fontSize: 34, fontWeight: 900, color: "var(--k-red-ink)", width: 190, flexShrink: 0, textAlign: "center", lineHeight: 1, whiteSpace: "nowrap" }}>DAMAGED</div>
             <div style={{ textAlign: "left", fontSize: 17, color: "var(--k-red-ink-3)" }}>One more box, off to the side, for flagged garments. It is the same box all day: print its label from the Print menu when you need one.</div>
           </div>
           {entries.map(({ key, label, bin, total = 0, boxes = 1, carried = 0, from = "" }) => {
-            // No box yet: the big word is where the garments wait. On an order sorted by size it is the garment's
-            // size ("A-M"), what the operator reads off the tag (the owner, 30 Nov 2026); by team it stays "Spot".
-            const noBox = bin === null || bin === undefined, sizeSpot = noBox && by === "size";
+            // No box yet: the big word is where the garments wait, the name on its label: the garment's size ("A-M") on an
+            // order sorted by size (30 Nov 2026), the team's name on one sorted by team (the owner, 1 Dec 2026: no "Spot"
+            // on either). A long team name gets smaller letters and may take two lines.
+            const noBox = bin === null || bin === undefined, name = String(label || "");
+            const bigSize = !noBox || name.length <= 6 ? 44 : name.length <= 10 ? 34 : name.length <= 16 ? 28 : 24;
+            const word = by === "size" ? "Size" : by === "team" ? "Team" : "";
             return (
             <div key={key ?? bin} style={{ display: "flex", alignItems: "center", gap: 18, padding: "14px 22px", borderRadius: 12, background: "var(--k-field)", border: "1px solid var(--k-rule-3)" }}>
-              <div style={{ fontFamily: FONT_DISPLAY, fontSize: 44, fontWeight: 900, color: "var(--k-blue-ink)", minWidth: 150, textAlign: "center", lineHeight: 1, whiteSpace: "nowrap" }}>{noBox ? (sizeSpot ? label : "Spot") : `Box ${bin}`}</div>
-              <div style={{ textAlign: "left" }}>
-                <div style={{ fontSize: 26, fontWeight: 700, color: "var(--k-ink-1)" }}>{sizeSpot ? `Size ${label}` : label}</div>
+              <div style={{ fontFamily: FONT_DISPLAY, fontSize: bigSize, fontWeight: 900, color: "var(--k-blue-ink)", width: 190, flexShrink: 0, textAlign: "center", lineHeight: 1.05, overflowWrap: "anywhere", whiteSpace: noBox ? "normal" : "nowrap" }}>{noBox ? name : `Box ${bin}`}</div>
+              <div style={{ textAlign: "left", minWidth: 0 }}>
+                <div style={{ fontSize: 26, fontWeight: 700, color: "var(--k-ink-1)" }}>{noBox && word ? `${word} ${name}` : name}</div>
                 <div style={{ fontSize: 16, color: "var(--k-ink-3)" }}>{total} {total === 1 ? "garment" : "garments"} to go{bin === null || bin === undefined ? " · no box yet" : boxes === 1 ? " · 1 box" : twoPartBox(bin) ? ` · ${boxes} boxes: ${bin} to ${boxParts(bin)[0]}.${boxParts(bin)[1] + boxes - 1}` : ""}</div>
                 {carried > 0 && <div style={{ fontSize: 16, fontWeight: 800, color: "var(--k-sky-ink)" }}>📦 Already open: {carried} from order {from} in it. Use that box, no new label.</div>}
               </div>
@@ -3301,8 +3682,14 @@ function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, o
           })}
         </div>
         <div style={{ display: "flex", gap: 14, justifyContent: "center", flexWrap: "wrap" }}>
+          {onBackToSetup && !onBack && (
+            <button onClick={onBackToSetup} title="Back to the order form to change it (order number, sorting, roster …). The order is not started."
+              style={{ padding: "16px 24px", borderRadius: 10, border: "1px solid var(--k-ink-5)", background: "var(--k-field)", color: "var(--k-ink-1)", fontWeight: 700, fontSize: 19, cursor: "pointer" }}>
+              ← Back <Kbd light>Esc</Kbd>
+            </button>
+          )}
           <button onClick={onBack || onConfirm} style={{ padding: "16px 40px", borderRadius: 10, border: "none", background: "var(--k-blue)", color: "var(--k-on-blue)", fontWeight: 700, fontSize: 21, cursor: "pointer" }}>
-            {onBack ? <>← Back to Packing <Kbd>Esc</Kbd></> : by === "size" ? "Sizes ready — start scanning" : "Spots ready — start scanning"}
+            {onBack ? <>← Back to Packing <Kbd>Esc</Kbd></> : by === "size" ? "Sizes ready — start scanning" : by === "team" ? "Teams ready — start scanning" : "Ready — start scanning"}
           </button>
           {labels.length > 0 && (
             <button onClick={doPrint} disabled={print.status === "printing"} title={`Print one label a ${by === "size" ? "size" : "team"} on the server's label printer`}
@@ -3376,6 +3763,161 @@ function ReplayFinder({ onPick, onClose, stationLabel }) {
 // What the order is still waiting for, in plain words: jerseys back from repair,
 // missing ones, extra ones with the supervisor, and how many are not scanned yet.
 // A jersey that comes back is scanned (it goes green, saying so) or passed here.
+// ── Not confirmed: the reads that never became a pass or a flag (the scan journal, 30 Nov 2026) ──
+// One card per read (src/lib/scanjournal.js): its picture, the read big, the size, the box it would go to,
+// when, what screen it got and how it left it. Pass it / Flag / Not this order are clicks only: the pedal
+// (Enter) and Space are swallowed while this is open, so nothing here is ever passed, flagged or dismissed
+// by a foot (the floor's rule). Pass it on a list asks which row first; on a row that has passed or been
+// flagged since, it only clears the card.
+const timeOf = t => (t ? new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "");
+const isDoneRow = r => !!r && (r.scanned === "pass" || r.scanned === "manual");
+// Overlay modes that are already on the record (the pass flash, the FLAGGED screen, "where is the damage"):
+// every other mode is a result still waiting for its answer, and Finish order waits for it.
+const RECORDED_MODES = ["done", "supervisor", "locate"];
+function swallowPedal(onClose, photoOpen) {
+  return e => {
+    if (photoOpen) return;   // the photo viewer over it takes its own keys
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); return; }
+    if (e.key === "Enter" || e.key === " " || e.code === "Space" || e.code === "NumpadEnter") { e.preventDefault(); e.stopPropagation(); document.activeElement?.blur?.(); }
+  };
+}
+// `repaired(e, row)`: the row is flagged and this read came AFTER its flag, so the garment read is back from
+// repair and can pass (review, 30 Nov 2026: such a card offered only "It is flagged — clear it", which wrote
+// a false "flagged later"). A row flagged after the read only clears the card.
+function JournalCard({ e, rowOf, binOf, groupOf, busy, compact = false, missed = null, repaired = () => false, onPass, onFlag, onDismiss, onRescanned = () => {}, onPhoto }) {
+  const [step, setStep] = useState(null);   // { kind: "pass" | "flag" | "sure" | "dismiss" | "rescan", rowId }
+  const row = e.rowId !== null && e.rowId !== undefined ? rowOf(e.rowId) : null;
+  const cands = (e.candidateIds || []).map(id => rowOf(id)).filter(Boolean);
+  const list = e.rowId === null && cands.length > 0;
+  const where = r => { const b = r ? binOf(r) : null, g = r ? groupOf(r) : ""; return `${b !== null && b !== undefined ? "Box " + b : "No box yet"}${g ? " · " + g : ""}`; };
+  const boxLine = row ? where(row) : list ? [...new Set(cands.map(where))].join("  /  ") : e.box !== null && e.box !== undefined ? `Box ${e.box}${e.group ? " · " + e.group : ""}` : e.group || "";
+  const size = shortSize(row?.size ?? e.size ?? "");
+  const pic = e.photo || e.smallThumb;
+  const rowWords = r => `#${r.number || "?"}${r.name ? " " + r.name : ""}${r.size ? " " + shortSize(r.size) : ""}`;
+  const state = r => (isDoneRow(r) ? "passed" : r.scanned === "flag" ? "flagged" : r.scanned === "missing" || r.scanned === "short" ? "missing" : "");
+  const back = r => r?.scanned === "flag" && repaired(e, r);   // flagged before this read: back from repair, it can pass
+  const stateWords = r => (isDoneRow(r) ? (e.screen === "duplicate" ? "passed before this read" : "passed since") : back(r) ? "flagged before this read" : state(r) === "flagged" ? "flagged since" : state(r) === "missing" ? "marked missing" : "");
+  const clearsOnly = r => isDoneRow(r) || (r?.scanned === "flag" && !back(r));   // its Pass it only clears the card
+  const btn = (colour, ink) => ({ ...btnGhost, fontSize: 17, padding: "12px 16px", fontWeight: 800, borderColor: colour, color: ink, opacity: busy ? 0.45 : 1, whiteSpace: "nowrap" });
+  const passWords = row ? (isDoneRow(row) ? "✓ It passed — clear it" : back(row) ? "✓ Pass it (back from repair)" : row.scanned === "flag" ? "It is flagged — clear it" : "✓ Pass it") : "✓ Pass it";
+  return (
+    <div style={{ display: "flex", gap: 16, padding: 14, borderRadius: 12, background: "var(--k-page)", border: "2px solid var(--k-amber)", alignItems: "flex-start" }}>
+      {pic
+        ? <img src={pic} alt="" title="Click to see it large" onClick={() => onPhoto(e)} style={{ width: compact ? 150 : 190, height: compact ? 112 : 142, objectFit: "cover", borderRadius: 8, flexShrink: 0, cursor: "zoom-in", border: "1px solid var(--k-rule-2)" }} />
+        : <div style={{ width: compact ? 150 : 190, height: compact ? 112 : 142, borderRadius: 8, flexShrink: 0, background: "var(--k-field)", color: "var(--k-ink-4)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15 }}>No picture</div>}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 14, flexWrap: "wrap" }}>
+          <span style={{ fontFamily: FONT_DISPLAY, fontSize: 44, fontWeight: 900, lineHeight: 1, color: "var(--k-strong)" }}>{e.read}</span>
+          {size && <span style={{ fontFamily: FONT_DISPLAY, fontSize: 32, fontWeight: 800, lineHeight: 1, color: "var(--k-amber-ink)" }}>{size}</span>}
+          {boxLine && <span style={{ fontFamily: FONT_DISPLAY, fontSize: 26, fontWeight: 800, lineHeight: 1, color: "var(--k-blue-ink)" }}>{boxLine}</span>}
+        </div>
+        {row && <div style={{ fontSize: 17, color: "var(--k-ink-1)", marginTop: 6, fontFamily: FONT_READ }}>Roster: {rowWords(row)}{row.team ? ` · ${row.team}` : ""}{state(row) ? <strong style={{ color: state(row) === "passed" ? "var(--k-green-ink)" : "var(--k-red-ink)" }}> · {stateWords(row)}</strong> : null}</div>}
+        {list && <div style={{ fontSize: 17, color: "var(--k-ink-1)", marginTop: 6, fontFamily: FONT_READ }}>On the list: {cands.map(rowWords).join(", ")}</div>}
+        <div style={{ fontSize: 16, color: "var(--k-ink-2)", marginTop: 6 }}>
+          {timeOf(e.at)} · {SCREEN_WORDS[e.screen] || e.screen}{e.title ? ` (${e.title})` : ""} · <strong style={{ color: "var(--k-amber-ink-2)" }}>{ENDED_WORDS[e.ended] || e.ended}</strong>{e.auto ? " · hands-free" : ""}{e.operator ? ` · ${e.operator}` : ""}
+        </div>
+        {missed && <div style={{ fontSize: 16, color: "var(--k-ink-1)", marginTop: 6, lineHeight: 1.4 }}>{missed}</div>}
+        {!compact && (
+          <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap", alignItems: "center" }}>
+            {!step && <>
+              {(row || list) && <button disabled={busy} onClick={() => (list ? setStep({ kind: "pass" }) : clearsOnly(row) ? onPass(e, row._id) : setStep({ kind: "sure", rowId: row._id }))} style={btn("var(--k-green)", "var(--k-green-ink-2)")}>{passWords}</button>}
+              {isRowless(e) && <button disabled={busy} onClick={() => setStep({ kind: "rescan" })} style={btn("var(--k-green)", "var(--k-green-ink-2)")}>↻ Scanned again — clear it</button>}
+              <button disabled={busy} onClick={() => (list ? setStep({ kind: "flag" }) : onFlag(e, row ? row._id : null))} style={btn("var(--k-red)", "var(--k-red-ink-2)")}>🚩 Flag</button>
+              <button disabled={busy} onClick={() => setStep({ kind: "dismiss" })} style={btn("var(--k-rule-3)", "var(--k-ink-2)")}>Not this order</button>
+              {!row && !list && <span style={{ fontSize: 15, color: "var(--k-ink-3)" }}>No roster row to pass: scan it again, or flag it.</span>}
+            </>}
+            {step?.kind === "rescan" && <>
+              <span style={{ fontSize: 17, color: "var(--k-ink-1)" }}>Was this garment scanned again and passed or flagged? It is cleared with your name.</span>
+              <button disabled={busy} onClick={() => { setStep(null); onRescanned(e); }} style={btn("var(--k-green)", "var(--k-green-ink-2)")}>Yes, scanned again</button>
+              <button onClick={() => setStep(null)} style={btn("var(--k-rule-3)", "var(--k-ink-2)")}>No</button>
+            </>}
+            {step?.kind === "sure" && (() => { const r = rowOf(step.rowId); return r ? <>
+              <button disabled={busy} onClick={() => { setStep(null); onPass(e, r._id); }} style={{ ...btnPri, fontSize: 18, padding: "12px 20px", background: "var(--k-green)", color: "var(--k-page)", opacity: busy ? 0.45 : 1 }}>✓ Yes, pass {rowWords(r)} → {where(r)}</button>
+              <button onClick={() => setStep(null)} style={btn("var(--k-rule-3)", "var(--k-ink-2)")}>No</button>
+            </> : null; })()}
+            {(step?.kind === "pass" || step?.kind === "flag") && <>
+              <span style={{ fontSize: 17, fontWeight: 800, color: "var(--k-ink-1)", width: "100%" }}>{step.kind === "pass" ? "Which one is it?" : "Flag which one?"}</span>
+              {cands.map(r => (
+                <button key={r._id} disabled={busy || (step.kind === "pass" && state(r) === "flagged" && !back(r))} onClick={() => (step.kind === "flag" ? onFlag(e, r._id) : isDoneRow(r) ? onPass(e, r._id) : setStep({ kind: "sure", rowId: r._id }))}
+                  style={{ ...btn(step.kind === "pass" ? "var(--k-green)" : "var(--k-red)", "var(--k-ink-1)"), fontFamily: FONT_READ }}>{rowWords(r)} · {where(r)}{state(r) ? ` (${back(r) ? "back from repair" : state(r)})` : ""}</button>
+              ))}
+              {step.kind === "flag" && <button disabled={busy} onClick={() => onFlag(e, null)} style={btn("var(--k-red)", "var(--k-red-ink-2)")}>None of these — flag the read</button>}
+              <button onClick={() => setStep(null)} style={btn("var(--k-rule-3)", "var(--k-ink-2)")}>Cancel</button>
+            </>}
+            {step?.kind === "dismiss" && <>
+              <span style={{ fontSize: 17, color: "var(--k-ink-1)" }}>Not a garment of this order? It is cleared with your name.</span>
+              <button disabled={busy} onClick={() => { setStep(null); onDismiss(e); }} style={btn("var(--k-amber)", "var(--k-amber-ink-2)")}>Yes, not this order</button>
+              <button onClick={() => setStep(null)} style={btn("var(--k-rule-3)", "var(--k-ink-2)")}>No</button>
+            </>}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+function NotConfirmedModal({ entries, rowOf, binOf, groupOf, busy, photoOpen, repaired, onPass, onFlag, onDismiss, onRescanned, onPhoto, onClose, onFinish = null }) {
+  useEffect(() => {
+    const h = swallowPedal(onClose, photoOpen);
+    window.addEventListener("keydown", h, true);
+    return () => window.removeEventListener("keydown", h, true);
+  }, [onClose, photoOpen]);
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 1600, display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-amber)", padding: 28, maxWidth: 1100, width: "94vw", maxHeight: "94%", overflowY: "auto", boxSizing: "border-box" }}>
+        <div style={STICKY_HEAD}>
+          <div style={{ ...titleSt, fontSize: 32, flex: 1, color: "var(--k-amber-ink)" }}>Not confirmed · {entries.length}</div>
+          {onFinish && <button onClick={onFinish} style={{ ...btnGhost, fontSize: 16, padding: "10px 16px", borderColor: "var(--k-green)", color: "var(--k-green-ink)" }}>🏁 Back to Finish order</button>}
+          <button onClick={onClose} style={{ ...btnGhost, fontSize: 15 }}>Close <Kbd light>Esc</Kbd></button>
+        </div>
+        <div style={{ fontSize: 17, color: "var(--k-ink-2)", marginTop: 10, lineHeight: 1.45 }}>
+          These garments were read and never passed or flagged. Find each one: <strong>Pass it</strong> if it is fine (it gets its sticker and goes in its box), <strong>Flag</strong> it if it is not, or <strong>Not this order</strong>. A garment scanned again and passed clears its card by itself.
+        </div>
+        {busy && <div style={{ ...errSt, marginTop: 12 }}>A scan result is on the screen: answer it first, then come back here.</div>}
+        {entries.length === 0
+          ? <div style={{ marginTop: 22, fontSize: 20, fontWeight: 800, color: "var(--k-green-ink)" }}>✓ Every read is passed, flagged or cleared.</div>
+          : <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 16 }}>
+              {entries.map(e => <JournalCard key={e.id} e={e} rowOf={rowOf} binOf={binOf} groupOf={groupOf} busy={busy} repaired={repaired} onPass={onPass} onFlag={onFlag} onDismiss={onDismiss} onRescanned={onRescanned} onPhoto={onPhoto} />)}
+            </div>}
+      </div>
+    </div>
+  );
+}
+// Finish order with reads not confirmed: a check step before the confirm (the owner, 30 Nov 2026). Each read with
+// where to look (its box) and the roster rows of that team or size still not scanned, so a garment boxed unseen is
+// found. Check them opens the cards; Finish anyway goes on to the confirm. The pedal does not finish from here.
+function FinishCheckModal({ orderNumber, entries, roster, binMap, rowOf, binOf, groupOf, photoOpen, repaired, onPhoto, onCheck, onAnyway, onClose }) {
+  useEffect(() => {
+    const h = swallowPedal(onClose, photoOpen);
+    window.addEventListener("keydown", h, true);
+    return () => window.removeEventListener("keydown", h, true);
+  }, [onClose, photoOpen]);
+  const missedLine = e => {
+    const m = missedFor(e, roster, binMap);
+    if (!m.rows.length) return <span style={{ color: "var(--k-ink-3)" }}>Nothing of {m.by === "group" ? "its team or size" : m.by === "number" ? "that number" : "the order"} is left unscanned.</span>;
+    const what = m.by === "group" ? `Not scanned in ${groupOf(m.rows[0]) || "its group"}` : m.by === "number" ? "Not scanned with that number" : "Not scanned in the order";
+    return <><strong style={{ color: "var(--k-amber-ink-2)" }}>{what} · {m.rows.length}:</strong> <span style={{ fontFamily: FONT_READ }}>{m.rows.slice(0, 10).map(r => `#${r.number || "?"}${r.name ? " " + r.name : ""}${r.size ? " " + shortSize(r.size) : ""}`).join(", ")}{m.rows.length > 10 ? ` and ${m.rows.length - 10} more` : ""}</span></>;
+  };
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 1600, display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-amber)", padding: "24px 32px", maxWidth: 1100, width: "94vw", maxHeight: "94%", display: "flex", flexDirection: "column", boxSizing: "border-box" }}>
+        <div style={{ flexShrink: 0 }}>
+          <div style={{ ...titleBig, fontSize: 36, marginBottom: 8, color: "var(--k-amber-ink)" }}>⚠ Before order {orderNumber || "—"} is finished</div>
+          <div style={{ fontSize: 20, color: "var(--k-ink-1)", fontWeight: 700, marginBottom: 6 }}>{entries.length} {entries.length === 1 ? "garment was" : "garments were"} read and never passed or flagged.</div>
+          <div style={{ fontSize: 17, color: "var(--k-ink-2)", marginBottom: 14, lineHeight: 1.4 }}>One may be in a box without a pass. Look in the box each one would go to; beside it, what of its team or size is still not scanned.</div>
+        </div>
+        <div style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: 10, margin: "0 -8px", padding: "0 8px" }}>
+          {entries.map(e => <JournalCard key={e.id} e={e} compact rowOf={rowOf} binOf={binOf} groupOf={groupOf} busy repaired={repaired} missed={missedLine(e)} onPhoto={onPhoto} />)}
+        </div>
+        <div style={{ flexShrink: 0, borderTop: "1px solid var(--k-rule)", paddingTop: 14, marginTop: 10, display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
+          <button onClick={onCheck} style={{ ...btnPri, fontSize: 20, padding: "14px 32px", background: "var(--k-amber)", color: "var(--k-page)" }}>Check them</button>
+          <button onClick={onAnyway} style={{ ...btnGhost, fontSize: 17, padding: "14px 22px", borderColor: "var(--k-rule-3)", color: "var(--k-ink-2)" }}>Finish anyway</button>
+          <button onClick={onClose} style={{ ...btnGhost, fontSize: 17, padding: "14px 22px" }}>← Keep going <Kbd light>Esc</Kbd></button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function StillOutModal({ orderNumber, groups, rowOf, binOf, onPass, onClose }) {
   const [sure, setSure] = useState(null);   // the row whose Pass it was tapped once
   useEffect(() => {
@@ -3466,7 +4008,7 @@ function flaggedAs(o) {
 //   Start packing  the operator takes a box off the shelf: its size, and the teams or sizes that go in it (the owner,
 //                  30 Nov 2026). It gets the next free number and its label prints, for inside the box.
 //   Print list     prints the list of what is in the open box now; nothing closes.
-//   Box done       Keep it open (and say what goes in next) or Close it: the weight off the scale, then the box's
+//   Box done       closes the box: what went in, the weight off the scale, then the box's
 //                  lists and outside labels print, with the weight in the WEIGHT square.
 const BOX_CHOICES = BOXES;   // a box on the floor is one box: small, medium or large
 const sizeName = id => BOX_CHOICES.find(c => c.id === id)?.label || "";
@@ -3493,9 +4035,13 @@ function FillBar({ fill, size }) {
 }
 // A plain function, not memo: `open` and `short` are rebuilt on every roster change, and an
 // order has a handful of open boxes (review, 25 Nov 2026).
-function PackingRow({ b, sh, unfolded, onUnfold, onDone, onList }) {
+function PackingRow({ b, sh, unfolded, onUnfold, onDone, onList, waiting = [], noun = "team", onAdd }) {
   const toScan = sh?.toScan || 0, shortN = sh?.short?.length || 0, st = b.listState;
   const full = (b.fill?.frac || 0) >= 1;
+  // The teams or sizes with no box yet, to put in this one with one tap (the owner, 1 Dec 2026: Box done → Keep it
+  // open → pick → Add was too much). The ones whose garments still fit the room left (`b.fits`, worked out with the
+  // fill bar's measure) first, then the most on the table.
+  const adds = onAdd ? [...waiting].sort((x, y) => (b.fits?.[y.key] ? 1 : 0) - (b.fits?.[x.key] ? 1 : 0) || y.onTable - x.onTable) : [];
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap", padding: "12px 18px", borderRadius: 12, background: "var(--k-field)", border: full ? "2px solid var(--k-red)" : "1px solid var(--k-rule-3)" }}>
       <div style={{ fontFamily: FONT_DISPLAY, fontSize: 44, fontWeight: 900, color: "var(--k-blue-ink)", minWidth: 120, lineHeight: 1 }}>Box {b.bin}</div>
@@ -3528,10 +4074,31 @@ function PackingRow({ b, sh, unfolded, onUnfold, onDone, onList }) {
         style={{ ...btnPri, fontSize: 18, padding: "12px 20px", whiteSpace: "nowrap", background: "var(--k-blue)", color: "var(--k-page)", opacity: b.count === 0 ? 0.4 : 1, cursor: b.count === 0 ? "not-allowed" : "pointer" }}>
         🖨 {st === "printed" ? "Print again" : "Print list"}
       </button>
-      <button onClick={() => onDone(b)} title="Keep the box open for another team, or close it: weigh it and print its labels"
+      <button onClick={() => onDone(b)} title="Close the box: say what went in it, weigh it, and its labels print"
         style={{ ...btnGhost, fontSize: 18, padding: "12px 20px", whiteSpace: "nowrap", ...(full ? { background: "var(--k-red)", borderColor: "var(--k-red)", color: "var(--k-page)" } : { borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }) }}>
         Box done
       </button>
+      {adds.length > 0 && (
+        <div style={{ flexBasis: "100%", borderTop: "1px dashed var(--k-rule-3)", paddingTop: 10, display: "grid", gap: 8 }}>
+          <div style={{ fontSize: 14, fontWeight: 800, color: "var(--k-ink-3)", textTransform: "uppercase", letterSpacing: 0.5 }}>Also put in Box {b.bin}:</div>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            {adds.map(g => {
+              const fits = !!b.fits?.[g.key];
+              return (
+                <button key={g.key} onClick={() => onAdd(b.bin, [g.key])} title={`Put ${g.label} in Box ${b.bin}${fits ? "" : ` (all of it may not fit: the fill bar shows how full the box gets)`}`}
+                  aria-label={`Put ${noun} ${g.label} in Box ${b.bin}`}
+                  style={{ display: "grid", gap: 2, textAlign: "left", minWidth: 150, padding: "8px 14px", borderRadius: 12, cursor: "pointer", font: "inherit", color: "var(--k-ink-1)", background: "var(--k-card)", border: `2px solid ${fits ? "var(--k-green)" : "var(--k-rule-3)"}` }}>
+                  <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                    <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 900, fontSize: 28, lineHeight: 1 }}>{g.label}</span>
+                    {fits && <span style={{ fontSize: 13, fontWeight: 800, color: "var(--k-green-ink)", background: "var(--k-tint-green)", borderRadius: 99, padding: "1px 9px" }}>fits</span>}
+                  </span>
+                  <span style={{ fontSize: 14, color: "var(--k-ink-2)", whiteSpace: "nowrap" }}>{g.onTable} on the table{g.total ? ` · ${g.total} to scan` : ""}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -3555,7 +4122,7 @@ function PackDialog({ title, onBack, children, wide = false }) {
     </div>
   );
 }
-// The teams or sizes with no open box, to choose from (Start packing; Keep it open → what goes in next).
+// The teams or sizes with no open box, to choose from (Start packing).
 function TeamPicks({ groups, picked, onToggle, noun = "team" }) {
   if (!groups.length) return <div style={{ fontSize: 18, color: "var(--k-ink-3)" }}>Every {noun} already has an open box.</div>;
   return (
@@ -3650,30 +4217,28 @@ function boxGroups(rows, by) {
   return [...m.values()].map(g => ({ ...g, rows: [...g.rows].sort((a, b) => num(a) - num(b)) }))
     .sort((a, b) => (by === "size" ? bySz(a, b) || byTeam(a, b) : byTeam(a, b) || bySz(a, b)));
 }
-// Box done: keep it open (what goes in next) or close it: what went in (the owner, 30 Nov 2026: a team that needs more
-// than one box; every garment ticked to start with, what is left out stays on the table for the team's next box), the
-// size if it has none, then the weight.
-function BoxDoneModal({ box, groups, onKeep, onClose, onBack, noun = "team", by = "team" }) {
-  const [step, setStep] = useState("choose");   // choose | next | what | pick | size | weight
-  const [picked, setPicked] = useState([]);
+// Box done closes the box (the owner, 1 Dec 2026: another team or size goes in an open box by one tap on its row, so
+// Box done no longer asks "keep it open or close it"): what went in (30 Nov 2026: a team that needs more than one box;
+// every garment ticked to start with, what is left out stays on the table for the team's next box), the size if it has
+// none, then the weight. A box with no garments of its own (one carried in) starts at the size or the weight.
+function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team" }) {
+  const garments = useMemo(() => box.garments || [], [box.garments]);
+  const first = garments.length ? "what" : box.size ? "weight" : "size";
+  const [step, setStep] = useState(first);   // what | pick | size | weight
   const [size, setSize] = useState(box.size || "");
   const [weight, setWeight] = useState("");
-  const garments = useMemo(() => box.garments || [], [box.garments]);
   const [inIds, setInIds] = useState(() => garments.map(r => r._id));
   const [pickKey, setPickKey] = useState(null);
   const ticked = new Set(inIds.map(String)), isIn = r => ticked.has(String(r._id));
   const chosen = garments.filter(isIn).length + (box.carriedCount || 0);
   const afterWhat = () => setStep(box.size ? "weight" : "size");
-  const close = () => (garments.length ? setStep("what") : afterWhat());
   const back = () => {
-    if (step === "choose") return onBack();
+    if (step === first) return onBack();
     if (step === "pick") return setStep("what");
     if (step === "weight" && !box.size) return setStep("size");
-    if ((step === "weight" || step === "size") && garments.length) return setStep("what");
-    setStep("choose");
+    setStep("what");
   };
   const finish = w => onClose(size, w, garments.length ? garments.filter(isIn).map(r => r._id) : null);
-  const head = `Box ${box.bin} · ${box.label} · ${box.count} in it`;
   const setGroup = (g, all) => setInIds(ids => { const gi = new Set(g.rows.map(r => String(r._id))), rest = ids.filter(id => !gi.has(String(id))); return all ? [...rest, ...g.rows.map(r => r._id)] : rest; });
   const tickSt = state => ({ width: 34, height: 34, borderRadius: 8, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 22, boxSizing: "border-box",
     ...(state === "all" ? { background: "var(--k-blue)", color: "var(--k-on-blue)" } : state === "some" ? { background: "var(--k-amber)", color: "var(--k-page)" } : { border: "2px solid var(--k-ink-4)" }) });
@@ -3761,15 +4326,6 @@ function BoxDoneModal({ box, groups, onKeep, onClose, onBack, noun = "team", by 
       </PackDialog>
     );
   }
-  if (step === "next") return (
-    <PackDialog title={`What goes in Box ${box.bin} next?`} onBack={back} wide>
-      <TeamPicks noun={noun} groups={groups} picked={picked} onToggle={k => setPicked(p => toggleIn(p, k))} />
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-        <button onClick={() => onKeep(picked)} disabled={!picked.length} style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: "var(--k-green)", color: "var(--k-page)", opacity: picked.length ? 1 : 0.45, cursor: picked.length ? "pointer" : "not-allowed" }}>Add to Box {box.bin}</button>
-        <button onClick={back} style={{ ...btnGhost, fontSize: 17, padding: "12px 18px" }}>Back <Kbd light>Esc</Kbd></button>
-      </div>
-    </PackDialog>
-  );
   if (step === "size") return (
     <PackDialog title={`What size is Box ${box.bin}?`} onBack={back}>
       <div style={{ fontSize: 17, color: "var(--k-ink-2)" }}>This box's size is not known on this station (it was started before 30 Nov, on another station, or came open from another order).</div>
@@ -3792,26 +4348,13 @@ function BoxDoneModal({ box, groups, onKeep, onClose, onBack, noun = "team", by 
       </div>
     </PackDialog>
   );
-  return (
-    <PackDialog title={head} onBack={back}>
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-        <button onClick={() => setStep("next")} disabled={!groups.length} title={groups.length ? "" : `Every ${noun} already has a box`}
-          style={{ ...btnGhost, flex: 1, minWidth: 220, textAlign: "left", display: "grid", gap: 2, fontSize: 22, padding: "18px 22px", opacity: groups.length ? 1 : 0.45 }}>
-          Keep it open<span style={{ fontSize: 15, fontWeight: 400 }}>Add another {noun} to this box</span>
-        </button>
-        <button onClick={close} style={{ ...btnPri, flex: 1, minWidth: 220, textAlign: "left", display: "grid", gap: 2, fontSize: 22, padding: "18px 22px", background: "var(--k-blue)", color: "var(--k-page)" }}>
-          Close it<span style={{ fontSize: 15, fontWeight: 400 }}>Weigh it and print its labels</span>
-        </button>
-      </div>
-      <button onClick={back} style={{ ...btnGhost, fontSize: 17, padding: "12px 18px", justifySelf: "start" }}>Back <Kbd light>Esc</Kbd></button>
-    </PackDialog>
-  );
+  return null;
 }
 
 // `finished`: opened from the "Order N is done" screen; the Now strip only says so (the lists
 // printed at Finish are not in `listPrinted`, and nothing is left to scan or finish).
 function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, damaged = [], toScan = 0, summary, stats, status, missingLabels = 0, finished = false, startTab = "packing",
-  groups = [], onStart, onAdd, onPrintList, onPrintAll, onFull, onReprint, onLabels, onExport, onPrintMissing, onFinish, onClose }) {
+  groups = [], onStart, onAdd, onUndo, onPrintList, onPrintAll, onFull, onReprint, onLabels, onExport, onPrintMissing, onFinish, onFinishLater, onClose }) {
   const [unfolded, setUnfolded] = useState(null);   // the box whose jerseys still to scan are listed
   const [starting, setStarting] = useState(false);  // the Start packing dialog
   const [doneFor, setDoneFor]   = useState(null);   // the open box whose Box done dialog is up
@@ -3881,8 +4424,9 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
           {now.step === "finish" && <button onClick={onFinish} style={bigBtn}>🏁 Finish order</button>}
         </div>
         {status && (
-          <div style={{ marginTop: 12, fontSize: 18, fontWeight: 600, color: status.status === "done" ? "var(--k-green-ink)" : status.status === "printing" ? "var(--k-ink-3)" : "var(--k-amber-ink)" }}>
-            {status.status === "printing" ? "🖨 Printing… " : "🖨 "}{status.text}
+          <div style={{ marginTop: 12, fontSize: 18, fontWeight: 600, color: status.status === "done" ? "var(--k-green-ink)" : status.status === "printing" ? "var(--k-ink-3)" : "var(--k-amber-ink)", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <span>{status.undo ? "✓ " : status.status === "printing" ? "🖨 Printing… " : "🖨 "}{status.text}</span>
+            {status.undo && onUndo && <button onClick={onUndo} title="Put it back on the table: it is not in this box" style={{ ...btnGhost, fontSize: 16, padding: "6px 16px" }}>↶ Undo</button>}
           </div>
         )}
         {!finished && onStart && (
@@ -3891,7 +4435,7 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
               <button onClick={() => setStarting(true)} disabled={!waiting.length} title={waiting.length ? `Take a box: say its size and which ${nouns} go in it` : `Every ${noun} has a box`}
                 style={{ ...btnPri, fontSize: 20, padding: "12px 24px", background: "var(--k-green)", color: "var(--k-page)", opacity: waiting.length ? 1 : 0.45, cursor: waiting.length ? "pointer" : "not-allowed" }}>▶ Start packing</button>
             )}
-            <div style={{ fontSize: 16, color: "var(--k-ink-3)", flex: 1, minWidth: 240 }}>{by === "all" ? "The whole order" : `Sorted by ${by}`}. Start packing takes a box and the {nouns} that go in it. Box done keeps it open for another {noun}, or closes it: weigh it and its labels print.</div>
+            <div style={{ fontSize: 16, color: "var(--k-ink-3)", flex: 1, minWidth: 240 }}>{by === "all" ? "The whole order" : `Sorted by ${by}`}. Start packing takes a box and the {nouns} that go in it. Another {noun} goes in an open box with one tap on its row. Box done closes the box: weigh it and its labels print.</div>
           </div>
         )}
         {waiting.length > 0 && (
@@ -3909,7 +4453,8 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
         {open.length > 0 && <div style={{ fontSize: 15, color: "var(--k-ink-3)", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5, margin: "16px 0 8px" }}>Open boxes</div>}
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {open.map(b => (
-            <PackingRow key={b.bin} b={b} sh={short[b.bin]} unfolded={unfolded === b.bin} onUnfold={onUnfold} onDone={setDoneFor} onList={onPrintList} />
+            <PackingRow key={b.bin} b={b} sh={short[b.bin]} unfolded={unfolded === b.bin} onUnfold={onUnfold} onDone={setDoneFor} onList={onPrintList}
+              waiting={finished ? [] : waiting} noun={noun} onAdd={onAdd} />
           ))}
         </div>
         {damaged.length > 0 && (
@@ -3932,15 +4477,17 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
             </div>
           </>
         )}
-        <div style={{ display: "flex", gap: 12, justifyContent: "flex-end", marginTop: 24 }}>
+        <div style={{ display: "flex", gap: 12, justifyContent: "flex-end", flexWrap: "wrap", marginTop: 24 }}>
+          {/* Finish later beside Finish order (the owner, 1 Dec 2026: it was only in the station's header, behind this screen) */}
+          {onFinishLater && <button onClick={onFinishLater} title="Put this order aside: it is saved on the server until the garments come back. Any station opens it again from Unfinished orders"
+            style={{ ...btnGhost, fontSize: 17, padding: "12px 24px", borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }}>⏸ Finish later</button>}
           {onFinish && <button onClick={onFinish} style={{ ...btnGhost, fontSize: 17, padding: "12px 24px", borderColor: "var(--k-green)", color: "var(--k-green-ink-2)" }}>🏁 Finish order</button>}
           <button onClick={onClose} style={{ ...btnGhost, fontSize: 17, padding: "12px 24px" }}>Close <Kbd light>Esc</Kbd></button>
         </div>
         </>}
       </div>
       {starting && <StartBoxModal noun={noun} groups={waiting} onBack={() => setStarting(false)} onStart={(size, keys) => { setStarting(false); onStart(size, keys); }} />}
-      {doneFor && <BoxDoneModal noun={noun} by={by} box={doneFor} groups={waiting} onBack={() => setDoneFor(null)}
-        onKeep={keys => { const b = doneFor.bin; setDoneFor(null); onAdd(b, keys); }}
+      {doneFor && <BoxDoneModal noun={noun} by={by} box={doneFor} onBack={() => setDoneFor(null)}
         onClose={(size, weight, ids) => { const b = doneFor.bin; setDoneFor(null); onFull(b, { size, weight, ids }); }} />}
     </div>
   );
@@ -4142,7 +4689,7 @@ function HistoryModal({ log, roster, binOf, onFlag, onClose }) {
 // Flag button: Damaged (the reasons menu, as before), Duplicate (one more of this size: flagged
 // as this size, no row) or Extra (a size this order does not have: its size is asked). Switching
 // size or passing a garment clears the ticks. No bundles: every garment is passed on its own.
-function BlanksModal({ groups, boxOf, last, sticker, scanKey, onCount, onUndo, onFlag, onDuplicate, onExtra, onClose, title = "Blank garments", inspect = null }) {
+function BlanksModal({ groups, boxOf, last, sticker, scanKey, onCount, onUndo, onFlag, onDuplicate, onExtra, onClose, onPacking, onLater, title = "Blank garments", inspect = null }) {
   const items = new Set(groups.map(g => g.item).filter(Boolean));
   const name = g => [items.size > 1 ? g.item : "", g.team, shortSize(g.size), g.style].filter(Boolean).join(" · ") || "Blank garment";
   const [pick, setPick] = useState(null);
@@ -4275,6 +4822,12 @@ function BlanksModal({ groups, boxOf, last, sticker, scanKey, onCount, onUndo, o
           </div>
         )}
         {groups.every(g => !g.next) && <div style={{ marginTop: 14, fontSize: 18, fontWeight: 800, color: "var(--k-green-ink)" }}>Every garment is done. Pack them from 📦 Packing / Summary.</div>}
+        {(onPacking || onLater) && (
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "flex-end", marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--k-rule-3)" }}>
+            {onPacking && <button type="button" onClick={onPacking} title="The boxes: start one, put sizes in, Box done" style={{ ...btnGhost, fontSize: 16, padding: "10px 16px" }}>📦 Packing / Summary</button>}
+            {onLater && <button type="button" onClick={onLater} title="Put this order aside: it is saved on the server and any station picks it up again" style={{ ...btnGhost, fontSize: 16, padding: "10px 16px", borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }}>⏸ Finish later</button>}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -4745,7 +5298,7 @@ export default function App() {
   const [notes,              setNotes]              = useState("");
   const [jerseyType,         setJerseyType]         = useState("");   // echl | echl_replica | sublimated | ""
   const [stopSign,           setStopSign]           = useState(false);   // the order's garments carry the STOP patch: the green says what the camera saw
-  const [orderCustomer,      setOrderCustomer]      = useState("");   // the customer, for the box's outside label and the sign-off ticket (empty: the box's team name)
+  const [orderCustomer,      setOrderCustomer]      = useState("");   // the customer, for the box's outside label and the supervisor's A4 order summary (empty: the box's team name)
   const [orderGarment,       setOrderGarment]       = useState(DEFAULT_ORDER_GARMENT);   // the order's garment kind (garments.js): the outline of "where is the damage"
   const [cameraOn,           setCameraOn]           = useState(false);
   const [cameras,            setCameras]            = useState([]);
@@ -4777,6 +5330,9 @@ export default function App() {
   const [error,              setError]              = useState(null);
   const [xlsxReady,          setXlsxReady]          = useState(!!window.XLSX);
   const [showSettings,       setShowSettings]       = useState(false);
+  const [showHelp,           setShowHelp]           = useState(null);    // Help open on this screen ("main", "packing", a result screen…), or null
+  const [helpCall,           setHelpCall]           = useState(null);    // this station's open call to the supervisor (from Help): { at, coming }, or null
+  const [helpCallErr,        setHelpCallErr]        = useState("");
   const [bigPhoto,           setBigPhoto]           = useState(null);    // a flag photo from the log, shown large
   const [showRosterComplete, setShowRosterComplete] = useState(false);
   const [idleSpells,         setIdleSpells]         = useState([]);      // { start, end, minutes } — the station sat untouched
@@ -4802,6 +5358,18 @@ export default function App() {
   const [checksLeft, setChecksLeft] = useState(0);
   const [noJersey, setNoJersey] = useState("");      // a scan-key press that read nothing: a quiet notice for a moment, no screen
   const [retried, setRetried] = useState(null);      // the last read dropped by Retry: { number, name }, shown until the next scan so a retry never passes for a pass
+  // The scan journal (src/lib/scanjournal.js, the owner, 30 Nov 2026): one entry per read that reached a
+  // screen, newest first. `ended: null` while its result is up; every way off a result ends it (endJ). One
+  // that ended any way but a pass or a flag is "Not confirmed" (`notConfirmed`) until its row passes or is
+  // flagged later, or the operator passes, flags or dismisses it from the Not confirmed cards. Saved in the
+  // session and in a parked order, and sent to the hub with every report (`journal` in snapshotOf's input).
+  const [journal, setJournal] = useState([]);
+  const notConfirmed = useMemo(() => unsettled(journal), [journal]);
+  const [showNotConfirmed, setShowNotConfirmed] = useState(false);   // the Not confirmed cards (true, or "finish" when opened from the Finish check)
+  const [showFinishCheck, setShowFinishCheck] = useState(false);     // Finish order with reads not confirmed: the check step before the confirm
+  const savedRef = useRef(null);                                      // the session as last saved (Sign out saves it once more)
+  // Where a new journal entry would go, and who reads it: kept current for doRunScan (set below, once binOf exists).
+  const journalCtx = useRef({ boxOf: () => null, groupOf: () => "", operator: "" });
   const noJerseyTimer = useRef(null);
   const sortingRef = useRef(false);   // a sorter: no double-check after a mistake (kept in a ref for the scan's callbacks)
   const noteMistake = useCallback(kind => { if (sortingRef.current) return; vigilRef.current.noteMistake(kind); setChecksLeft(vigilRef.current.remaining); }, []);
@@ -4851,6 +5419,14 @@ export default function App() {
   // shows that bin everywhere.
   const rowById        = useMemo(() => new Map(roster.map(r => [r._id, r])), [roster]);
   const binOf          = useCallback(row => binOfRow(binMap, closedBins, row && typeof row === "object" ? rowById.get(row._id) || row : row), [binMap, closedBins, rowById]);
+  // The team or size a row is boxed by ("" on an order that is not sorted), for the Not confirmed cards.
+  const groupOf        = useCallback(row => {
+    if (!binMap || !row) return "";
+    const f = binFieldOf(binMap); if (f === "all") return "";
+    const v = String(row[f] ?? "").trim();
+    return f === "size" ? (v ? shortSize(v) : "No size") : v || "No team";
+  }, [binMap]);
+  useEffect(() => { journalCtx.current = { boxOf: binOf, groupOf, operator: operatorName }; }, [binOf, groupOf, operatorName]);
   // Every bin with what is in it and the box that many jerseys go in (boxes.js).
   // The box by room and weight (boxmodel.js). The model is the hub's, fitted
   // to every "which box did it go in" answer from every station; the last one
@@ -4892,7 +5468,24 @@ export default function App() {
     const wt = boxCap ? lb / boxCap : 0;
     return { frac: Math.max(room, wt), by: wt > room ? "weight" : "room", room, lb };
   }, [stitched, boxModel, boxCap]);
-  const openBins   = useMemo(() => binEntries(roster, binMap).map(e => { const rows = inBox(e.bin), b = boxOf(rows), show = suggestFor(e.bin), size = boxInfo[e.bin]?.size || "", from = [...new Set(carried.filter(c => c.bin === e.bin).map(c => c.from))]; return { ...e, garments: binContents(roster, binMap, closedBins, e.bin), count: rows.length, box: show ? b?.label || "" : "", boxId: b?.id || "", suggestId: show ? b?.id || "" : "", size, fill: fillOf(rows, size), weight: b?.weight || 0, heavy: b?.heavy || 0, room: b?.room ?? 0, by: b?.by || "", open: true, from, carriedCount: carriedIn(e.bin).length }; }), [roster, binMap, closedBins, inBox, boxOf, carried, carriedIn, suggestFor, boxInfo, fillOf]);
+  // The garments of each team or size with no box: passed and on the table, or still to scan (what one tap on an open
+  // box's row would put in it, the owner, 1 Dec 2026).
+  const noBoxRows  = useMemo(() => {
+    const m = {};
+    if (!binMap) return m;
+    roster.forEach(r => {
+      const k = keyOfRow(binMap, r);
+      if (binMap[k] !== null) return;   // it has an open box (or the key is not in the map)
+      if (!r.scanned || ((r.scanned === "pass" || r.scanned === "manual") && binOfRow(binMap, closedBins, r) === null)) (m[k] = m[k] || []).push(r);
+    });
+    return m;
+  }, [roster, binMap, closedBins]);
+  // `fits`: { [key]: true } for the teams or sizes whose garments still fit this open box, by the fill bar's own measure
+  // (room, and weight once weights are on), counting what the box's own teams have still to scan.
+  const openBins   = useMemo(() => binEntries(roster, binMap).map(e => { const rows = inBox(e.bin), b = boxOf(rows), show = suggestFor(e.bin), size = boxInfo[e.bin]?.size || "", from = [...new Set(carried.filter(c => c.bin === e.bin).map(c => c.from))];
+    const toCome = roster.filter(r => !r.scanned && binMap[keyOfRow(binMap, r)] === e.bin);
+    const fits = Object.fromEntries(Object.entries(noBoxRows).filter(([, rs]) => fillOf([...rows, ...toCome, ...rs], size).frac <= 1).map(([k]) => [k, true]));
+    return { ...e, garments: binContents(roster, binMap, closedBins, e.bin), count: rows.length, box: show ? b?.label || "" : "", boxId: b?.id || "", suggestId: show ? b?.id || "" : "", size, fill: fillOf(rows, size), fits, weight: b?.weight || 0, heavy: b?.heavy || 0, room: b?.room ?? 0, by: b?.by || "", open: true, from, carriedCount: carriedIn(e.bin).length }; }), [roster, binMap, closedBins, inBox, boxOf, carried, carriedIn, suggestFor, boxInfo, fillOf, noBoxRows]);
   // `box` is what is shown: the size the operator said at Box full, else the model's only when it is trusted (boxReady).
   const closedList = useMemo(() => closedBins.map(c => { const rows = binContents(roster, binMap, closedBins, c.bin), b = boxOf(rows); return { bin: c.bin, label: c.label, count: rows.length, box: c.box || (boxReady ? b?.label || "" : ""), size: c.size || "", weighed: Number.isFinite(c.weight) ? c.weight : null, weight: b?.weight || 0, open: false, closedAt: c.closedAt }; }), [roster, binMap, closedBins, boxOf, boxReady]);
   const heavyBin   = openBins.find(b => b.heavy >= 0.95) || null;   // an open bin at the weight limit
@@ -5038,6 +5631,13 @@ export default function App() {
     const put = l => { if (!l || !ids.has(l.id)) return l; const { locating: _locating, ...rest } = l; return { ...rest, spots: [] }; };
     setLog(prev => prev.map(put)); setLastResult(put);
   }, [overlay, log]);
+  // The scan journal's safety net: a read still open whose result is no longer on the screen, taken off it by
+  // a way the actions do not name (they end it themselves, endJ), ends "replaced". No read leaves unrecorded.
+  useEffect(() => {
+    const keep = overlay?.scan?.jid;
+    if (!journal.some(e => e.ended === null && e.id !== keep)) return;
+    setJournal(j => j.reduce((acc, e) => (e.ended === null && e.id !== keep ? endJournal(acc, e.id, "replaced") : acc), j));
+  }, [overlay, journal]);
   // What the supervisor screen shows for its entry: how the ticket went, or that it is printing.
   const ticketFor = entryId => !settings.flagTickets || !entryId ? null : ticket?.id === entryId ? ticket : { id: entryId, status: "printing" };
   const reprintTicket = entryId => { const e = log.find(l => l.id === entryId); if (e) { setTicket(null); printTicket(e); } };
@@ -5131,28 +5731,37 @@ export default function App() {
   // Persist the session after every change; warn before leaving mid-order.
   useEffect(() => {
     if (!sessionStarted) return;
-    const saved = saveSession({ sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, garment: orderGarment, customer: orderCustomer, log, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole: orderRole || kindOfRole(role), vigil: vigilRef.current.state(), inspect: inspectRef.current.state() });
+    const s = { sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, garment: orderGarment, customer: orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole: orderRole || kindOfRole(role), vigil: vigilRef.current.state(), inspect: inspectRef.current.state() };
+    savedRef.current = s;   // Sign out saves it once more, with the read on screen ended "signout"
+    const saved = saveSession(s);
     const t = setTimeout(() => setSaveOk(prev => (prev === saved ? prev : saved)), 0);   // said in the header when it fails
     return () => clearTimeout(t);
-  }, [sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, orderGarment, orderCustomer, log, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole, checksLeft, inspect]);
+  }, [sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, orderGarment, orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole, checksLeft, inspect]);
 
-  // An order with scans in it asks "Leave site?" before the tab closes or reloads.
+  // An order with scans in it asks "Leave site?" before the tab closes or reloads; so does one with a
+  // result on screen or reads not confirmed (the scan journal, 30 Nov 2026), though nothing is lost:
+  // the result comes back under Not confirmed.
+  const resultUp = !!overlay && overlay.mode !== "done";   // a result screen is up (the green flash after a pass is not one: it is recorded)
+  // A screen still waiting for its answer: not the pass flash, the FLAGGED screen or "where is the damage" (those are recorded).
+  const unanswered = !!overlay && !RECORDED_MODES.includes(overlay.mode);
+  const mustWarn = sessionStarted && (log.length > 0 || resultUp || notConfirmed.length > 0);
   useEffect(() => {
-    if (!sessionStarted || log.length === 0) return;
+    if (!mustWarn) return;
     const h = e => { e.preventDefault(); e.returnValue = ""; };
     window.addEventListener("beforeunload", h);
     return () => window.removeEventListener("beforeunload", h);
-  }, [sessionStarted, log.length]);
+  }, [mustWarn]);
 
   // Report to the hub (if one is running) so a supervisor can see this station —
   // from sign-in on, so a station waiting for its first order is already on the
   // board and can be sent one. Supervisors on their own screen do not report.
   // What this station tells the hub, sent now. The 5-second report below uses it, and so does
   // New order, which waits for it to arrive before it clears the order (code review M16).
-  const reportNow = useCallback(() => hub.report(stationId(), snapshotOf({ operatorName, role, orderNumber: sessionStarted ? orderNumber : "", orderRun: sessionStarted ? orderRun : 0, notes, jerseyType, garment: orderGarment, customer: orderCustomer, rosterFile: sessionStarted ? rosterFile : null, roster: sessionStarted ? roster : [], log: sessionStarted ? log : [], lastConfirmed: sessionStarted ? lastConfirmed : null, binMap, closedBins: sessionStarted ? closedBins : [], binSummary: sessionStarted ? binSummary : [], idleSpells, awaySpells, finishedAt: sessionStarted ? finishedAt : null })), [sessionStarted, operatorName, role, orderNumber, orderRun, notes, jerseyType, orderGarment, orderCustomer, rosterFile, roster, log, lastConfirmed, binMap, closedBins, binSummary, idleSpells, awaySpells, finishedAt]);
+  // `over`: fields to send as they are about to be (New order sends the journal with the read on screen ended "neworder").
+  const reportNow = useCallback((over = {}) => hub.report(stationId(), snapshotOf({ operatorName, role, orderNumber: sessionStarted ? orderNumber : "", orderRun: sessionStarted ? orderRun : 0, notes, jerseyType, garment: orderGarment, customer: orderCustomer, rosterFile: sessionStarted ? rosterFile : null, roster: sessionStarted ? roster : [], log: sessionStarted ? log : [], journal: sessionStarted ? (over.journal || journal) : [], lastConfirmed: sessionStarted ? lastConfirmed : null, binMap, closedBins: sessionStarted ? closedBins : [], binSummary: sessionStarted ? binSummary : [], idleSpells, awaySpells, finishedAt: sessionStarted ? finishedAt : null })), [sessionStarted, operatorName, role, orderNumber, orderRun, notes, jerseyType, orderGarment, orderCustomer, rosterFile, roster, log, journal, lastConfirmed, binMap, closedBins, binSummary, idleSpells, awaySpells, finishedAt]);
   useEffect(() => {
     if (!signedIn || (role === "supervisor" && !sessionStarted)) return;
-    const send = () => reportNow()
+    const send = () => reportNow({})
       .then(r => {
         setHubOk(true);
         // The supervisor named this order from the board: take the number; the next report confirms it.
@@ -5177,7 +5786,7 @@ export default function App() {
     setRoster(parsed.map(r => ({ ...r, scanned: false })));
     setRosterFile(fileName);
     if (!keepLog) {
-      setLog([]); setLastResult(null); setLastConfirmed(null); setFirstScanTime(null); setIdleSpells([]); setAwaySpells([]);
+      setLog([]); setJournal([]); setLastResult(null); setLastConfirmed(null); setFirstScanTime(null); setIdleSpells([]); setAwaySpells([]);
       // A new order takes the floor's inspection counts as they are now (the admin panel,
       // phase 7; blank = the app's own 5 / 10 / 5) and its checklist (none saved = CHECKS); the
       // order keeps them to its end, a resume too.
@@ -5215,6 +5824,7 @@ export default function App() {
     const wasLocating = (s.log || []).filter(l => l?.locating).map(l => l.id);
     const loaded = (s.log || []).map(l => { if (!l?.locating) return l; const { locating: _locating, ...rest } = l; return { ...rest, spots: [] }; });
     heldTickets.current = new Set(wasLocating);
+    setJournal(resumeJournal(s.journal, s.savedAt || Date.now()));   // a result that was up when the page went: ended "reload", kept under Not confirmed
     setLog(loaded); setOrderGarment(orderGarmentOf(s.garment)); setOrderCustomer(s.customer || ""); setBinMap(modernBins(s.binMap || null)); setClosedBins(s.closedBins || []); setShipWith(s.shipWith || []); setCarried(s.carried || []); setBoxLabelled(s.boxLabelled || []); setBoxInfo(s.boxInfo || {}); setListPrinted(s.listPrinted || {}); setFirstScanTime(s.firstScanTime || null); setIdleSpells(s.idleSpells || []); setAwaySpells(s.awaySpells || []);
     ticketPrinted.current = new Set((s.log || []).filter(l => l && !l.locating).map(l => l.id));   // printed when they happened
     vigilRef.current.load(s.vigil); setChecksLeft(vigilRef.current.remaining);
@@ -5226,20 +5836,48 @@ export default function App() {
     setSessionStarted(true); setResumeDecided(true);
   }, [savedSession, syncInspect]);
 
-  const discardSession = useCallback(() => { clearSession(); setResumeDecided(true); }, []);
+  // One last report of a SAVED order (the one the Resume dialog offers), with its reads as `journal` has them:
+  // the hub's ledger then holds how each read ended, so a read open when the page went is never lost with the
+  // order (review, 30 Nov 2026). binSummary null: the hub keeps the one it has. At most 10 s.
+  const [asideErr, setAsideErr] = useState("");   // the Resume dialog's error line (Set it aside, Start a new order)
+  const reportSaved = useCallback((s, journal) => Promise.race([
+    hub.report(stationId(), snapshotOf({ operatorName: s.operatorName || operatorName, role, orderNumber: s.orderNumber || "", orderRun: s.orderRun || s.savedAt || 0, notes: s.notes || "", jerseyType: s.jerseyType || "", garment: s.garment || "", customer: s.customer || "",
+      rosterFile: s.rosterFile || null, roster: s.roster || [], log: s.log || [], journal, lastConfirmed: null, binMap: s.binMap || null, closedBins: s.closedBins || [], binSummary: null, idleSpells: s.idleSpells || [], awaySpells: s.awaySpells || [], finishedAt: s.finishedAt || null })),
+    new Promise((_, no) => setTimeout(() => no(new Error("no answer in 10 s")), 10000)),
+  ]), [operatorName, role]);
+  // Start a new order over a saved one: its reads that were open (on the screen when the page went) end "reload",
+  // and if any read is open or not confirmed the order goes to the hub once more first, so the board, the day sheet
+  // and the Not confirmed report keep them (review, 30 Nov 2026: clearSession deleted them with no trace). The hub
+  // away: said, and a second press discards anyway (a click, never a key).
+  const discardTried = useRef(false);
+  const discardSession = useCallback(async () => {
+    const s = savedSession;
+    const journal = Array.isArray(s?.journal) ? s.journal : [];
+    if (journal.some(e => e.ended === null) || unsettled(journal).length) {
+      try { await reportSaved(s, resumeJournal(journal, s.savedAt || Date.now())); }
+      catch (e) {
+        if (!discardTried.current) { discardTried.current = true; setAsideErr(`The server did not answer (${e.message}), so it may not have this order's reads that were never passed or flagged. Check the network and try again, or press Start a new order again to discard it anyway.`); return; }
+      }
+    }
+    discardTried.current = false; setAsideErr("");
+    clearSession(); setResumeDecided(true);
+  }, [savedSession, reportSaved]);
   // The saved order is of the other kind (a sorter's, and an inspector signed in, or the other way
   // round): it goes, whole, to the unfinished orders for its own role, and the station is free.
-  const [asideErr, setAsideErr] = useState("");
+  // Its reads go to the hub's ledger first, ended "parked" (review, 30 Nov 2026), and the parked copy
+  // keeps only the pictures of the reads not confirmed (the others are the log's, trimJournal level 1).
   const setAsideSaved = useCallback(async () => {
     const s = savedSession; if (!s) return;
     const st = stationId(), summary = outOf(s.roster), kind = kindOfSession(s);
-    const session = { ...s, orderRole: kind, hubRosterId: null, finishedAt: null };   // put aside unfinished: not finished
+    const parkedJournal = endOpen(s.journal || [], "parked");
+    const session = { ...s, orderRole: kind, hubRosterId: null, finishedAt: null, journal: trimJournal(parkedJournal, 1) };   // put aside unfinished: not finished
     setAsideErr("");
+    if (parkedJournal.length) await reportSaved(s, parkedJournal).catch(() => {});   // the park below says whether the server is there
     try { await hub.parkOrder({ id: s.pickedUp?.hubId || undefined, station: st, order: s.orderNumber, run: s.orderRun || s.savedAt || 0, operator: s.operatorName || "", jerseyType: s.jerseyType || "", kind: kind === "sorter" ? "sorter" : "", ...summary, out: outList(s.roster, s.log), session }); }
     catch (e) { setAsideErr(`It could NOT be saved on the server (${e.message}). Nothing was lost: try again, or sign out.`); return; }   // kept here until the server has it
     if (s.hubRosterId) hub.removeRoster(s.hubRosterId).catch(() => {});
     clearSession(); setResumeDecided(true);
-  }, [savedSession]);
+  }, [savedSession, reportSaved]);
 
   // Clears the order; the operator stays signed in and goes straight to order setup.
   // The camera pane unmounts with the roster, so the stream must be released too.
@@ -5249,11 +5887,27 @@ export default function App() {
     gateRef.current.disarm(); setArmed(false); setCameraOn(false);
     rosterVersion.current++;
     setSessionStarted(false); setResumeDecided(true); setPickedUp(null); setOrderRole("");
-    setRoster([]); setRosterFile(null); setOrderNumber(""); setOrderRun(0); setFinishedAt(null); setHubRosterId(null); setNotes(""); setStopSign(false); setOrderGarment(DEFAULT_ORDER_GARMENT); setOrderCustomer(""); setLog([]); setBinMap(null); setClosedBins([]); setBoxInfo({}); setShipWith([]); setCarried([]); keptOpen.current = new Set(); setBoxLabelled([]); setListPrinted({}); setBinPrint(null); setShowPacking(false); setFirstScanTime(null); setIdleSpells([]); setAwaySpells([]); setNewRosters([]); setOrderSetBy(null); setHandsFreePaused(false);
+    setRoster([]); setRosterFile(null); setOrderNumber(""); setOrderRun(0); setFinishedAt(null); setHubRosterId(null); setNotes(""); setStopSign(false); setOrderGarment(DEFAULT_ORDER_GARMENT); setOrderCustomer(""); setLog([]); setJournal([]); setShowNotConfirmed(false); setShowFinishCheck(false); setBinMap(null); setClosedBins([]); setBoxInfo({}); setShipWith([]); setCarried([]); keptOpen.current = new Set(); setBoxLabelled([]); setListPrinted({}); setBinPrint(null); setShowPacking(false); setFirstScanTime(null); setIdleSpells([]); setAwaySpells([]); setNewRosters([]); setOrderSetBy(null); setHandsFreePaused(false);
     setLastResult(null); setLastConfirmed(null); setOverlay(null); setThumb(null); setShowRosterComplete(false); setRetried(null);
     // the Packing screen, opened on the done screen, must not come back over the next order (review, 24 Nov 2026; setShowPacking above)
     waitPedalRef.current = false; setWaitPedal(false);
   }, []);
+  // "← Back" on the set-out screen as the order starts (the owner, 1 Dec 2026): the order is undone before anything
+  // happened in it and the order form comes back filled in as it was (`lastSetup`, kept in memory only: after a reload
+  // the form starts empty). The order the supervisor sent is released (another station may take it again), and any box
+  // borrowed from an order this one ships with is given back to the server as it was. Only while nothing has been
+  // scanned, marked or packed (`canBackToSetup`).
+  const lastSetup = useRef(null);
+  const [setupInitial, setSetupInitial] = useState(null);
+  const canBackToSetup = log.length === 0 && journal.length === 0 && roster.every(r => !r.scanned) && closedBins.length === 0;
+  const backToSetup = useCallback(() => {
+    if (!canBackToSetup) return;
+    if (hubRosterId) hub.releaseRoster(hubRosterId).catch(() => {});
+    carried.forEach(b => { if (b.id) hub.giveBackOpenBox(b.id, { station: stationId(), order: orderNumber, items: b.items || [] }).catch(() => {}); });
+    setSetupInitial(lastSetup.current);
+    setShowBinSetup(false); setBoxAuto(false);
+    resetOrder();
+  }, [canBackToSetup, hubRosterId, carried, orderNumber, resetOrder]);
 
   // Finish order: the confirm screen, then back to waiting for an order.
   // ── Bins: full, closed, listed ─────────────────────────────────────────────
@@ -5331,13 +5985,25 @@ export default function App() {
       .then(res => { setBoxLabelled(prev => [...new Set([...prev, r.bin])]); setBinPrint({ status: "done", text: `${what}. Its label printed on ${res.printer}: stick it inside the box.` }); })
       .catch(e => setBinPrint({ status: "error", text: `${what}. Its label did not print: write BOX ${r.bin} on it, or print it from the Print menu. ${printProblem(e)}` }));
   }, [binMap, closedBins, roster, orderNumber, settings.binLists]);
-  // Box done → Keep it open → what goes in next: more teams or sizes in the same box. Nothing prints.
+  // One tap on an open box's row (the owner, 1 Dec 2026; it was Box done → Keep it open → pick → Add): more teams or
+  // sizes in the same box. Nothing prints. The status line says what went in, with Undo for a wrong tap (`undo` on it:
+  // only this last add, and only while it is the last thing the status line says).
   const addToOpenBox = useCallback((bin, keys) => {
-    if (!binMap || !keys.length) return;
+    if (!binMap || !keys.length || keys.some(k => binMap[k] !== null)) return;   // only a team or size with no box
     const next = addToBox(binMap, bin, keys);
+    const label = groupEntries(roster, next).filter(g => keys.includes(g.key)).map(g => g.label).join(" + ");
     setBinMap(next);
-    setBinPrint({ status: "done", text: `Box ${bin} stays open: ${binEntries(roster, next).find(e => e.bin === bin)?.label || ""} go in it now.` });
+    setBinPrint({ status: "done", text: `${label} ${keys.length === 1 ? "goes" : "go"} in Box ${bin} now.`, undo: { bin, keys, label } });
   }, [binMap, roster]);
+  // Undo the last one-tap add: the team or size goes back to no box (its garments back on the table). Safe while the
+  // box is open: nothing was printed or closed. A box closed since, or a key moved since, is left alone.
+  const undoAddToBox = useCallback(() => {
+    const u = binPrint?.undo;
+    if (!u || !binMap) return;
+    if (!u.keys.every(k => binMap[k] === u.bin)) { setBinPrint(null); return; }
+    setBinMap({ ...binMap, ...Object.fromEntries(u.keys.map(k => [k, null])) });
+    setBinPrint({ status: "done", text: `Undone: ${u.label} back on the table, not in Box ${u.bin}.` });
+  }, [binPrint, binMap]);
   // Box done → Close it: the box size (from Start packing; asked at close only for a box that has none, a box carried
   // in from a ship-with order), and the weight off the scale (`weight` null: "No scale right now"). Every team in the
   // box is closed with it and waits for a new box if more of it comes; no next box is opened and no label prints for one.
@@ -5430,7 +6096,19 @@ export default function App() {
   }, []);
   // A flag still on "where is the damage" is let go unmarked first (Skip), so its ticket
   // prints here before the order can be cleared (review round 3, 24 Nov 2026).
-  const askFinish    = useCallback(() => { if (overlay?.mode === "locate") finishLocate(overlay, []); setShowRosterComplete(false); setShowFinish(true); }, [overlay, finishLocate]);
+  // Reads not confirmed (the scan journal) first get a check step, not the confirm (the owner, 30 Nov 2026: "give the
+  // operator a chance to check what's wrong and what was missed"): Check them, or Finish anyway (finishAnyway).
+  // A result on the screen (a green, a list, a red, ALREADY DONE) is answered first: Finish order does nothing while
+  // one is up, as Upload & scan and Flag it do (review, 30 Nov 2026: a list left up was not counted by the check step,
+  // and the order finished with the garment boxed and no pass). The header's button is greyed and says so.
+  const askFinish    = useCallback(() => {
+    if (overlay && !RECORDED_MODES.includes(overlay.mode)) { setError("A scan result is on the screen: answer it first (pass, pick, flag or retry), then Finish order."); return; }
+    if (overlay?.mode === "locate") finishLocate(overlay, []);
+    setShowRosterComplete(false);
+    if (notConfirmed.length > 0) { setShowNotConfirmed(false); setShowFinishCheck(true); return; }
+    setShowFinish(true);
+  }, [overlay, finishLocate, notConfirmed.length]);
+  const finishAnyway = useCallback(() => { setShowFinishCheck(false); setShowNotConfirmed(false); setShowFinish(true); }, []);
   // Boxes left open at Finish order for a ship-with order: their lists do not print (they are not full).
   const keptOpen = useRef(new Set());
   const printFinishLists = useCallback((note = "", again = false) => {
@@ -5480,10 +6158,13 @@ export default function App() {
   const [unsent, setUnsent] = useState("");
   const [sendingLast, setSendingLast] = useState(false);
   const newOrder     = useCallback(async (anyway = false) => {
+    // A result still on screen under the done screen ends "neworder" (the scan journal), in the last report too.
+    const lastJournal = endOpen(journal, "neworder");
+    if (lastJournal !== journal) setJournal(lastJournal);
     if (anyway !== true) {
       setSendingLast(true);
       // At most 10 s: a server that takes the call and never answers must not leave the screen stuck.
-      try { await Promise.race([reportNow(), new Promise((_, no) => setTimeout(() => no(new Error("no answer in 10 s")), 10000))]); }
+      try { await Promise.race([reportNow({ journal: lastJournal }), new Promise((_, no) => setTimeout(() => no(new Error("no answer in 10 s")), 10000))]); }
       catch (e) { setSendingLast(false); document.activeElement?.blur?.(); setUnsent(`The server did not answer (${e.message}), so it may not have this order's last scans. New order would delete the order from this station. Check the network and press New order again.`); return; }
       setSendingLast(false);
     }
@@ -5492,7 +6173,7 @@ export default function App() {
     if (hubRosterId) hub.removeRoster(hubRosterId).catch(() => {});   // the hub keeps the order's record and sheets in its ledger
     if (pickedUp) { dropOrder(pickedUp.key).catch(() => {}); if (pickedUp.hubId) hub.dropUnfinished(pickedUp.hubId).catch(() => {}); }   // finished: out of the unfinished pile, and its file off the server's disk
     resetOrder();
-  }, [resetOrder, hubRosterId, pickedUp, reportNow]);
+  }, [resetOrder, hubRosterId, pickedUp, reportNow, journal]);
   // ── Finish later (23, 24): the order, whole, goes to the server's disk; any station picks it up ──
   const [showPark, setShowPark] = useState(false);
   const [parkErr,  setParkErr]  = useState("");
@@ -5500,8 +6181,13 @@ export default function App() {
   const parkOrder = useCallback(async () => {
     const st = stationId(), summary = outOf(roster);
     const kind = orderRole || kindOfRole(role);
-    const session = { sessionStarted: true, role, orderRole: kind, roster, rosterFile, orderNumber, orderRun, hubRosterId: null, operatorName, notes, jerseyType, stopSign, garment: orderGarment, customer: orderCustomer, log, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, vigil: vigilRef.current.state(), inspect: inspectRef.current.state() };
+    // The read on screen ends "parked", and the hub's ledger hears it first (review, 30 Nov 2026: it kept the read
+    // open, so no Not confirmed count or report had it); the parked copy keeps only the not-confirmed reads' pictures
+    // (trimJournal level 1: the passed and flagged ones are the log's, and the body has a 20 MB cap).
+    const parkedJournal = endOpen(journal, "parked");   // not set here: the order is cleared once the server has it, and kept as it is if not
+    const session = { sessionStarted: true, role, orderRole: kind, roster, rosterFile, orderNumber, orderRun, hubRosterId: null, operatorName, notes, jerseyType, stopSign, garment: orderGarment, customer: orderCustomer, log, journal: trimJournal(parkedJournal, 1), binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, vigil: vigilRef.current.state(), inspect: inspectRef.current.state() };
     setParking(true); setParkErr("");
+    await Promise.race([reportNow({ journal: parkedJournal }), new Promise((_, no) => setTimeout(() => no(new Error("no answer in 10 s")), 10000))]).catch(() => {});   // the park below says whether the server is there
     try { await hub.parkOrder({ id: pickedUp?.hubId || undefined, station: st, order: orderNumber, run: orderRun, operator: operatorName, jerseyType, kind: kind === "sorter" ? "sorter" : "", ...summary, out: outList(roster, log), session }); }
     catch (e) { setParkErr(`The order could NOT be saved on the server (${e.message}). Nothing was lost: it is still open here. Try again, or call the supervisor.`); return; }
     finally { setParking(false); }
@@ -5509,7 +6195,7 @@ export default function App() {
     if (hubRosterId) hub.removeRoster(hubRosterId).catch(() => {});
     setShowPark(false); setParkErr("");
     resetOrder();
-  }, [roster, role, orderRole, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, orderGarment, orderCustomer, log, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, pickedUp, resetOrder]);
+  }, [roster, role, orderRole, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, orderGarment, orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, pickedUp, resetOrder, reportNow]);
   // Pick an unfinished order up again, at any station: the server says this station has it
   // now (another station gets "open on Station N"), then sends the whole order. One put
   // aside before the server kept them is taken from this PC, or rebuilt from the order's record.
@@ -5554,14 +6240,24 @@ export default function App() {
   // on this PC and is offered to the next person who signs in here (a mistaken
   // Sign out mid-order used to wipe it). The page reloads so nothing of the
   // previous operator lingers in memory.
-  const signOut = useCallback(() => {
-    if (sessionStarted && log.length > 0 && !window.confirm(`Sign out? Order ${orderNumber || "—"} stays on this station — the next person to sign in here can resume it.`)) return;
+  // A result on screen, or reads not confirmed (the scan journal, 30 Nov 2026), also ask first; the result
+  // on screen is saved ended "signout", so it comes back under Not confirmed.
+  const signOut = useCallback(async () => {
+    const open = resultUp ? " A scan result is on the screen and not confirmed: it is kept under Not confirmed." : "";
+    const nc = notConfirmed.length ? ` ${notConfirmed.length} ${notConfirmed.length === 1 ? "read is" : "reads are"} not confirmed.` : "";
+    if (sessionStarted && (log.length > 0 || resultUp || notConfirmed.length > 0) && !window.confirm(`Sign out? Order ${orderNumber || "—"} stays on this station — the next person to sign in here can resume it.${open}${nc}`)) return;
+    if (sessionStarted && savedRef.current && journal.some(e => e.ended === null)) {
+      const out = endOpen(journal, "signout");
+      saveSession({ ...savedRef.current, journal: out });
+      // …and the hub hears it before the page goes (review, 30 Nov 2026: nobody may resume here). At most 3 s, then on.
+      await Promise.race([reportNow({ journal: out }), new Promise(ok => setTimeout(ok, 3000))]).catch(() => {});
+    }
     clearSignIn();
     // Free the station at once (another PC may sign in on it), but keep it on the board with its
     // day tally and the flags still on their way to the supervisor: deleting it lost both (code review M8).
     hub.signOutStation(stationId()).catch(() => {});
     window.location.reload();
-  }, [sessionStarted, log.length, orderNumber]);
+  }, [sessionStarted, log.length, orderNumber, resultUp, notConfirmed.length, journal, reportNow]);
 
   // ── Camera ────────────────────────────────────────────────────────────────
   const stopCamera = useCallback(() => {
@@ -5611,6 +6307,7 @@ export default function App() {
     // second result replaced the first without recording it. This ref is set at once and checked first.
     if (scanBusyRef.current) return;
     scanBusyRef.current = true;
+    const takenAt = Date.now();   // when the frame was taken (the scan journal's `at`)
     const version = rosterVersion.current;
     if (!firstScanTime) setFirstScanTime(Date.now());
     gateRef.current.disarm(); setArmed(false);
@@ -5714,9 +6411,21 @@ export default function App() {
     // `shown` remembers what the app first put on the screen for this jersey,
     // so a correction later can be told apart from the operator answering a
     // question: a green overridden is a mistake, a pick from a list is not.
-    const scanObj  = { id: Date.now(), detected, thumb: dataUrl, smallThumb, photo, check, shown: null };
+    // `jid`: the read's scan-journal entry. It rides on `scan` through every screen that follows from
+    // this result (pick, reasons, by hand, the size screen…), so whatever takes the result off the screen
+    // ends that entry with how it went (endJ).
+    const scanId   = Date.now();
+    const scanObj  = { id: scanId, jid: scanId, detected, thumb: dataUrl, smallThumb, photo, check, shown: null };
     // Which screen this read gets: src/lib/scanpolicy.js (screenFor), shared with the operator simulation.
     const sc = screenFor({ error: apiError, read: detected, match: m });
+    // The scan journal: the read is kept before anything is shown (src/lib/scanjournal.js). A pedal read that
+    // saw a garment but no name or number is kept too (ended "noread"); hands-free and the empty table stay silent
+    // (the owner, 30 Nov 2026).
+    if (sc.mode !== null || (!auto && !sc.empty)) {
+      const ctx = journalCtx.current;
+      const entry = journalEntry({ scan: { ...scanObj, at: takenAt }, mode: sc.mode, match: sc.match || null, candidates: sc.candidates || [], title: sc.title || (sc.mode === "pick" || sc.mode === "close" ? sc.reason : "") || "", auto, operator: ctx.operator, boxOf: ctx.boxOf, groupOf: ctx.groupOf, at: scanId });
+      setJournal(j => openJournal(j, entry));
+    }
     // Nothing readable at all — an empty table, or fabric and hands with no
     // name or number in view. There is nothing to enter, so never a red
     // screen: an empty table is learned for hands-free, a pedal press gets a
@@ -5781,11 +6490,51 @@ export default function App() {
     || showStillOut                         // picked-up order: what is still out
     || showIssues                           // Missing / Duplicate / Flagged lists
     || showPark                             // "Finish later" dialog
+    || !!showNotConfirmed                   // the Not confirmed cards (the scan journal)
+    || showFinishCheck                      // Finish order's check of the reads not confirmed
+    || !!showHelp                           // Help (it also takes every key while it is open: see HelpModal)
     || !!bigPhoto;                          // a flag photo shown large
   // Blanks is the one dialog kept out of dialogOverResult: the Blanks screen is not drawn while a result is up
   // (`showBlanks && … && !overlay` below), so it can never sit over a result, and its own "Flag one" opens the
   // reasons menu while showBlanks stays true (that menu needs its keys).
   const anyDialogOpen = dialogOverResult || showBlanks;   // the blank-jersey counting screen is a dialog too
+  // The screen a ? Help chip over a dialog opens Help on (the top dialog first, as they stack), or null when no
+  // dialog is up: the station's own screen has ❓ Help in its header, a result screen its own chip, the board its own.
+  const dialogHelpScreen = !signedIn ? "signin"
+    : showSupervisor ? null
+    : showResume ? "resume"
+    : showPrint ? "print"
+    : showPacking ? "packing"
+    : finished ? "done"
+    : showSettings ? "settings"
+    : showNotConfirmed ? "notconfirmed"
+    : showFinishCheck || showFinish || showRosterComplete ? "finish"
+    : showPark ? "later"
+    : showStillOut ? "stillout"
+    : showIssues ? "issues"
+    : showHistory ? "history"
+    : showBinSetup ? "setout"
+    : showBlanks && !overlay ? "blanks"
+    : !sessionStarted ? "setup"
+    : null;
+  // Call the supervisor (the owner, 1 Dec 2026): the button at the foot of Help. The board shows the call (and rings)
+  // until the supervisor taps Done; the station asks the hub every 5 s while its call is open (every 30 s otherwise,
+  // so a call made before a reload still shows), to show "on the way" and to clear it when it is done.
+  const calling = !!helpCall;
+  useEffect(() => {
+    if (!signedIn || showSupervisor) return;
+    let on = true;
+    const load = () => hub.helpCalls().then(r => { if (on) setHelpCall((r.calls || []).find(c => c.station === stationId()) || null); }).catch(() => {});
+    load(); const t = setInterval(load, calling ? 5000 : 30000);
+    return () => { on = false; clearInterval(t); };
+  }, [signedIn, showSupervisor, calling]);
+  const callSupervisor = ({ screen, topic }) => {
+    setHelpCallErr("");
+    hub.callSupervisor({ station: stationId(), operator: operatorName, order: orderNumber, screen: HELP_SCREENS[screen] && screen !== "main" ? HELP_SCREENS[screen] : "", topic })
+      .then(r => setHelpCall(r.call || { at: Date.now() }))
+      .catch(() => setHelpCallErr("The board could not be reached. Go and tell the supervisor."));
+  };
+  const cancelHelpCall = () => hub.endHelpCall(stationId(), "cancelled").then(() => setHelpCall(null)).catch(() => setHelpCallErr("The board could not be reached to cancel the call."));
   // A result screen (green, yellow, red, flagged) that is up while a dialog is open must not take the pedal either:
   // the operator could tap History, Packing or Issues over a pick list, press the pedal, and pass a jersey unseen
   // (code review of 23 Nov 2026, H1, second half). ScanOverlay ignores its keys while this is true; the mouse still works.
@@ -5874,6 +6623,7 @@ export default function App() {
   const handlePhotoUpload = useCallback((e) => {
     const file = e.target.files[0]; if (!file) return;
     e.target.value = "";
+    if (overlay) return;   // a result is up: answer it first (the scan journal, 30 Nov 2026: an upload replaced it unrecorded)
     const reader = new FileReader();
     reader.onload = (ev) => {
       const img = new Image();
@@ -5881,7 +6631,7 @@ export default function App() {
       img.src = ev.target.result;
     };
     reader.readAsDataURL(file);
-  }, [doRunScan]);
+  }, [doRunScan, overlay]);
 
   // ── Roster replacement ────────────────────────────────────────────────────
   const handleRosterUpload = useCallback(async (e) => {
@@ -5931,6 +6681,20 @@ export default function App() {
 
   // ── Overlay actions ───────────────────────────────────────────────────────
   const stamp = useCallback(() => ({ timestamp: localTimeStamp(), operator: operatorName }), [operatorName]);
+  // The scan journal: end the read `jid` (the `jid` on a result's scan) with how it left the screen, and settle the
+  // not-confirmed reads of a row that passed or was flagged ("passed" | "flagged"). A list read settles only when the
+  // rest of its list is done too (scanjournal.js settleByRow).
+  // A read that passed or was flagged also settles the red reads right before it that were scanned again
+  // (Retry on NOT FOUND or SCAN FAILED, a pedal read with nothing read): the same garment (settleRescanned).
+  const endJ = useCallback((jid, how, row = null) => {
+    if (jid === undefined || jid === null) return;
+    setJournal(j => { const out = endJournal(j, jid, how, { row }); return how === "passed" || how === "flagged" ? settleRescanned(out, jid, how, { row, by: operatorName }) : out; });
+  }, [operatorName]);
+  const settleRow = useCallback((rowId, how) => {
+    if (rowId === undefined || rowId === null) return;
+    const done = id => { const r = orderNow.current.roster?.find(x => x._id === id); return !!r && (r.scanned === "pass" || r.scanned === "manual" || r.scanned === "flag"); };
+    setJournal(j => settleByRow(j, rowId, how, { isDone: done, by: operatorName }));
+  }, [operatorName]);
   // Idle and away spells name no one: they say the station's screen sat
   // untouched, or was left, not who was signed in (owner's decision, 9 Nov 2026).
   const recordIdle = useCallback(spell => setIdleSpells(prev => [...prev, spell]), []);
@@ -5967,9 +6731,16 @@ export default function App() {
       const label  = `#${number || "?"}${name ? " " + name : ""}${size ? " " + size : ""}${team ? " (" + team + ")" : ""}`;
       const reason = fromList ? `Not on the roster — ${label}` : `Not on the roster — operator typed ${label}`;   // from the pick list the size was picked at the station
       const entry  = { id: o.scan?.id || Date.now(), detected: o.scan?.detected, thumb: o.scan?.smallThumb, photo: o.scan?.photo || null, match: typedRow, status: S_FLAGGED, reason, ...stamp() };
-      setLog(prev => [entry, ...prev]); setLastResult(entry);
+      setLog(prev => [entry, ...prev]); setLastResult(entry); endJ(o.scan?.jid, "flagged");
       setOverlay({ mode: "supervisor", scan: o.scan, match: typedRow, reason: "Not on the roster.", route: "Supervisor → check the order", entryId: entry.id, photoFirst: false, damagePhotos: [] });
       playTone("flag");
+    };
+    // The scan journal on a flag: the read on screen ends "flagged", earlier reads of the row settle, and a
+    // flag started from a Not confirmed card (`journalId`) settles that card.
+    const journalFlagged = o => {
+      endJ(o?.scan?.jid, "flagged", o?.match || null);
+      if (o?.match?._id !== undefined) settleRow(o.match._id, "flagged");
+      if (o?.journalId !== undefined && o?.journalId !== null) setJournal(j => settleEntry(j, o.journalId, SETTLED.flagged, operatorName));
     };
     return {
     confirm() {
@@ -5981,6 +6752,9 @@ export default function App() {
       setRoster(prev => prev.map(r => r._id === row._id ? { ...r, scanned: "pass" } : r));
       setLog(prev => [entry, ...(back ? closeOpenFor(prev, row._id, back.was === "flag" ? "Back from repair — passed" : "Found — passed") : prev)]);
       setLastResult(entry); setLastConfirmed(entry);
+      endJ(scan.jid, "passed", row); settleRow(row._id, "passed");   // the scan journal: this read passed, and any earlier read of the row is settled
+      // Typed By hand with no read of its own (after the red screen's Retry): the red reads just before it are this garment.
+      if (scan.jid === undefined || scan.jid === null) setJournal(j => settleRescanned(j, null, "passed", { row, by: operatorName }));
       inspectRef.current.jerseyDone(); syncInspect();
       setOverlay({ mode: "done", scan, match: row });
       playTone("pass");
@@ -5995,7 +6769,8 @@ export default function App() {
       const entry = { id: Date.now(), detected: null, thumb: null, match: passed, status: S_PASS, reason: `${backWords(back)} — passed by hand`, ...stamp() };
       setRoster(prev => prev.map(r => r._id === id ? { ...r, scanned: "pass" } : r));
       setLog(prev => [entry, ...closeOpenFor(prev, id, back.was === "flag" ? "Back from repair — passed by hand" : "Found — passed by hand")]);
-      setLastResult(entry); setLastConfirmed(entry);
+      setLastResult(entry); setLastConfirmed(entry); settleRow(id, "passed");
+      if (overlay?.match?._id === id) endJ(overlay.scan?.jid, "passed", row);   // from its own ALREADY DONE screen ("Back from repair — pass it"): that read passed
       inspectRef.current.jerseyDone(); syncInspect();
       setOverlay({ mode: "done", scan: {}, match: passed });
       playTone("pass");
@@ -6003,6 +6778,7 @@ export default function App() {
     retry()  {
       const read = overlay?.match || overlay?.scan?.detected || {};
       setRetried({ number: read.number || "", name: read.name || "" });
+      endJ(overlay?.scan?.jid, "retry");   // kept under Not confirmed until the garment passes or is flagged
       setOverlay(null); playTone("retry"); armAutoScan();
     },
     // A row picked from a list, by key or by mouse. On a list the operator
@@ -6021,6 +6797,7 @@ export default function App() {
     // Back leaves it passed.
     reopen(c) {
       if (!c?.match || overlay?.mode === "locate") return;   // "where is the damage" is finished with Done or Skip first
+      if (overlay && overlay.mode !== "done") return;        // nor over a result: it would be replaced unrecorded (the scan journal, 30 Nov 2026)
       // also reached from the roster table (flagRow) and the history list
       const scan = { id: c.id, detected: c.detected, thumb: c.thumb, smallThumb: c.thumb, photo: null };
       // `late`: the jersey had passed before this flag. A blank jersey flagged from the
@@ -6032,14 +6809,16 @@ export default function App() {
     // "Is there a STOP sign?" answered No on the green: flag it Missing STOP sign, with its spot.
     // The camera saw it in the wrong place or turned: No flags that instead (the co-op, 30 Nov 2026).
     stopMissing(seen) { if (overlay?.mode === "confirm") actions.chooseReason(seen === "misplaced" ? STOP_MISPLACED : seen === "turned" ? STOP_TURNED : STOP_MISSING); },
-    back()   { setOverlay(o => o.returnTo || null); },
+    // Back with nowhere to go back to takes the result off the screen: the read ends "back" (the scan journal).
+    back()   { const o = overlay; if (!o) return; if (!o.returnTo) endJ(o.scan?.jid, "back"); setOverlay(o.returnTo || null); },
     chooseReason(r) {
       const o = overlay; if (!o) return;
       if (!r.custom && !r.stopSpot) { inspectRef.current.defect(checkOfReason(r.id, inspectRef.current.current().checks || CHECKS)); syncInspect(); }   // a missing STOP patch is the decoration's miss, not a workmanship fault: the inspection goes on as it was
       // Dirt or a mark is cleaned at the station (a flag resolved at once, 5j): say so, and ask.
       // (Before 17 Nov 2026 the menu just closed, and nobody could tell what had happened.)
-      if (r.inPlace) { setOverlay({ mode: "clean", fixing: r, scan: o.scan, match: o.match || null, returnTo: o.returnTo || null, reopened: !!o.reopened, late: o.late }); return; }
-      if (r.custom)  { setOverlay({ mode: "reasonText", scan: o.scan, match: o.match || null, returnTo: o }); return; }   // the list did not cover it: type it
+      // `journalId`: a flag started from a Not confirmed card rides on, so "It will not come out" settles that card too.
+      if (r.inPlace) { setOverlay({ mode: "clean", fixing: r, scan: o.scan, match: o.match || null, returnTo: o.returnTo || null, reopened: !!o.reopened, late: o.late, journalId: o.journalId ?? null }); return; }
+      if (r.custom)  { setOverlay({ mode: "reasonText", scan: o.scan, match: o.match || null, returnTo: o, reopened: !!o.reopened, late: o.late, journalId: o.journalId ?? null }); return; }   // the list did not cover it: type it
       // A physical defect asks where on the garment it is (`where` in config.js; the plan,
       // 23 Nov 2026) before the FLAGGED screen. The flag is in the log at once, as before;
       // `locating` holds its ticket back until the spots are on it (Done) or Skip.
@@ -6051,6 +6830,7 @@ export default function App() {
       const entry = { id: o.reopened ? Date.now() : (o.scan?.id || Date.now()), detected: o.scan?.detected, thumb: o.scan?.smallThumb, photo: o.scan?.photo || null, match: o.match || null, status: S_FLAGGED, reason: o.reopened && o.late !== false ? `${r.label} — found after it passed` : r.label, reasonId: r.id, ...(where ? { locating: true, garment: kind } : {}), ...(fixed || {}), ...stamp() };
       if (o.match) { setRoster(prev => prev.map(x => x._id === o.match._id ? { ...x, scanned: "flag" } : x)); setClosedBins(prev => dropFromClosed(prev, o.match._id)); }   // flagged: it is out of the bin it was in, closed or not
       setLog(prev => [entry, ...prev]); setLastResult(entry); if (o.reopened) setLastConfirmed(c => (c?.match?._id === o.match?._id ? null : c));
+      journalFlagged(o);
       const flagged = { mode: "supervisor", scan: o.scan, match: o.match || null, reason: r.label, route: r.route, entryId: entry.id, photoFirst: r.id !== "wrong_decoration", damagePhotos: [], ...(fixed || {}) };
       setOverlay(where ? { ...flagged, mode: "locate", garment: kind, spots: [] } : flagged);
       playTone("flag");
@@ -6078,7 +6858,7 @@ export default function App() {
         const f = o.fixing, entry = { id: Date.now(), detected: o.scan?.detected, thumb: o.scan?.smallThumb, photo: o.scan?.photo || null, match: o.match || null, status: S_FLAGGED, reason: f.label, reasonId: f.id, resolution: FIXED_AT_STATION, ...stamp() };
         setLog(prev => [entry, ...prev]);
       }
-      if (o.reopened || !o.returnTo) { setOverlay(null); armAutoScan(); return; }
+      if (o.reopened || !o.returnTo) { if (!o.reopened) endJ(o.scan?.jid, "back"); setOverlay(null); armAutoScan(); return; }
       setOverlay({ ...o.returnTo, note: o.fixing.inPlace.note });
     },
     cleanFailed() { if (overlay?.fixing) actions.chooseReason(overlay.fixing.inPlace.stays); },   // MARK_STAYS, THREAD_STAYS
@@ -6089,19 +6869,26 @@ export default function App() {
       const entry = { id: o.reopened ? Date.now() : (o.scan?.id || Date.now()), detected: o.scan?.detected, thumb: o.scan?.smallThumb, photo: o.scan?.photo || null, match: o.match || null, status: S_FLAGGED, reason: o.reopened && o.late !== false ? `${label} — found after it passed` : label, reasonId: "other", ...stamp() };
       if (o.match) { setRoster(prev => prev.map(x => x._id === o.match._id ? { ...x, scanned: "flag" } : x)); setClosedBins(prev => dropFromClosed(prev, o.match._id)); }
       setLog(prev => [entry, ...prev]); setLastResult(entry); if (o.reopened) setLastConfirmed(c => (c?.match?._id === o.match?._id ? null : c));
+      journalFlagged(o);
       setOverlay({ mode: "supervisor", scan: o.scan, match: o.match || null, reason: label, route: "Supervisor decides", entryId: entry.id, photoFirst: true, damagePhotos: [] });
       playTone("flag");
     },
     flagContinue() {
       const o = overlay; if (!o?.scan) return;
       const entry = { id: o.scan.id || Date.now(), detected: o.scan.detected, thumb: o.scan.smallThumb, photo: o.scan.photo || null, match: null, status: S_FLAGGED, reason: o.reason || "Flagged by operator", ...stamp() };
-      setLog(prev => [entry, ...prev]); setLastResult(entry); setOverlay(null); playTone("flag"); pedalNext();
+      setLog(prev => [entry, ...prev]); setLastResult(entry); endJ(o.scan.jid, "flagged"); setOverlay(null); playTone("flag"); pedalNext();
     },
-    skipDuplicate() { setOverlay(null); armAutoScan(); },
+    // Skip on ALREADY DONE (the pedal's default there): the read is kept under Not confirmed (the owner, 30 Nov 2026).
+    skipDuplicate() { endJ(overlay?.scan?.jid, "skipped"); setOverlay(null); armAutoScan(); },
+    // The duplicate is a SECOND garment, not the row that passed (review, 30 Nov 2026): its line carries the row's
+    // number, name, size and team but no row id (`noRow`, as "Duplicate" on a list does), and `dup`, so the reports
+    // count it as a garment of its own and never as a flag of the passed row, and Un-check or a repair of the row
+    // never resolves it.
     flagDuplicate() {
       const o = overlay; if (!o?.scan) return;
-      const entry = { id: o.scan.id || Date.now(), detected: o.scan.detected, thumb: o.scan.smallThumb, photo: o.scan.photo || null, match: o.match || null, status: S_FLAGGED, reason: "Duplicate — scanned again after passing", ...stamp() };
-      setLog(prev => [entry, ...prev]); setLastResult(entry); setOverlay(null); playTone("flag"); pedalNext();
+      const { _id: _rowId, scanned: _was, ...seen } = o.match || {};
+      const entry = { id: o.scan.id || Date.now(), detected: o.scan.detected, thumb: o.scan.smallThumb, photo: o.scan.photo || null, match: o.match ? { ...seen, noRow: true } : null, status: S_FLAGGED, reason: "Duplicate — scanned again after passing", dup: true, ...stamp() };
+      setLog(prev => [entry, ...prev]); setLastResult(entry); endJ(o.scan.jid, "flagged", o.match || null); setOverlay(null); playTone("flag"); pedalNext();
     },
     // Off the flagged screen: the flagged jersey is most likely still under the
     // camera, so hands-free stays off until the pedal scans the next one.
@@ -6137,7 +6924,7 @@ export default function App() {
       const row = { number: who.number, name: who.name, team: o.typed ? who.team : teams.length === 1 ? (o.candidates.find(c => c.team)?.team || "") : "", size: "", noRow: true };
       inspectRef.current.defect(checkOfReason(NO_SIZE_TAG.id, inspectRef.current.current().checks || CHECKS)); syncInspect();   // Size tag (the check that names No size tag) is ticked on the next 5 garments
       const entry = { id: o.scan?.id || Date.now(), detected: d, thumb: o.scan?.smallThumb, photo: o.scan?.photo || null, match: row, status: S_FLAGGED, reason: NO_SIZE_TAG.label, reasonId: NO_SIZE_TAG.id, ...stamp() };
-      setLog(prev => [entry, ...prev]); setLastResult(entry);
+      setLog(prev => [entry, ...prev]); setLastResult(entry); endJ(o.scan?.jid, "flagged");
       setOverlay({ mode: "supervisor", scan: o.scan, match: row, reason: NO_SIZE_TAG.label, route: NO_SIZE_TAG.route, entryId: entry.id, photoFirst: false, damagePhotos: [] });
       playTone("flag");
     },
@@ -6162,8 +6949,9 @@ export default function App() {
       if (o.kind === "dup") {   // one more of a number and size that has passed: flagged with no row, the size on the ticket
         const row = { number: who.number, name: who.name, team: who.team, size: sizeText, goalie: !!o.goalie, noRow: true };
         const reason = `Duplicate — #${row.number || "?"}${row.size ? " " + shortSize(row.size) : ""}`;
-        const entry = { id: o.scan?.id || Date.now(), detected: d, thumb: o.scan?.smallThumb, photo: o.scan?.photo || null, match: row, status: S_FLAGGED, reason, ...stamp() };
-        setLog(prev => [entry, ...prev]); setLastResult(entry);
+        const entry = { id: o.scan?.id || Date.now(), detected: d, thumb: o.scan?.smallThumb, photo: o.scan?.photo || null, match: row, status: S_FLAGGED, reason, dup: true, ...stamp() };
+        setLog(prev => [entry, ...prev]); setLastResult(entry); endJ(o.scan?.jid, "flagged");
+        if (o.journalId !== undefined && o.journalId !== null) setJournal(j => settleEntry(j, o.journalId, SETTLED.flagged, operatorName));   // flagged from its Not confirmed card
         setOverlay({ mode: "supervisor", scan: o.scan, match: row, reason: "Duplicate.", route: "Supervisor → check the order", entryId: entry.id, photoFirst: false, damagePhotos: [], sizeBack });
         playTone("flag"); return;
       }
@@ -6177,6 +6965,8 @@ export default function App() {
       const wrong = shortSize(o.match?.size || "") || "no size";
       setLog(prev => prev.map(l => l.id === o.entryId && l.status === S_FLAGGED ? { ...l, status: "undo", reason: `Taken back — wrong size picked (${wrong})` } : l));
       setLastResult(r => (r?.id === o.entryId ? null : r));
+      const jid = o.scan?.jid; if (jid !== undefined && jid !== null) setJournal(j => reopenJournal(j, jid));   // the flag is taken back: the read is open again (its `jid` rides on the new scan below)
+      const card = o.sizeBack.journalId; if (card !== undefined && card !== null) setJournal(j => unsettleEntry(j, card));   // a flag made from a Not confirmed card: the card is back until the size is picked again
       // A new id for the next try, on this screen and the ones behind it: the log, the ticket
       // printer (once per id) and the hub's ledger tell entries apart by it, so the right
       // size's ticket must not share the wrong one's id.
@@ -6243,7 +7033,7 @@ export default function App() {
       setOverlay({ mode: "manual", scan: o.scan, match: null, teams: teamNames, returnTo: null, initial: o.typed });
     },
     };
-  }, [overlay, stamp, armAutoScan, pedalNext, roster, scanRoster, teamNames, noteMistake, lastConfirmed, syncInspect, captureFrame, settings.flagTickets, log, orderGarment, finishLocate]);
+  }, [overlay, stamp, armAutoScan, pedalNext, roster, scanRoster, teamNames, noteMistake, lastConfirmed, syncInspect, captureFrame, settings.flagTickets, log, orderGarment, finishLocate, endJ, settleRow, operatorName]);
 
   // ── Flag resolution (from the result card) ────────────────────────────────
   const resolveFlag = useCallback((logId, decision, note) => {
@@ -6264,13 +7054,14 @@ export default function App() {
     // through the camera, so its row opens again; until then a rescan shows FLAGGED.
     if (entry?.match?._id !== undefined && decision === "accept") {
       setRoster(prev => prev.map(r => r._id === entry.match._id ? { ...r, scanned: "pass" } : r));
+      settleRow(entry.match._id, "passed");
     } else if (entry?.match?._id !== undefined && decision === "reject") {
       setRoster(prev => prev.map(r => r._id === entry.match._id && r.scanned === "flag" ? { ...r, scanned: false } : r));
     }
     if (entry?.match?._id !== undefined && decision === "reject") {
       setRoster(prev => prev.map(r => r._id === entry.match._id && r.scanned === "manual" ? { ...r, scanned: "flag" } : r));   // a rejected hand entry goes to the supervisor
     }
-  }, [log]);
+  }, [log, settleRow]);
 
   // Manual marks on roster rows: missing / clear. A missing mark goes to the
   // log the moment it is made, so the supervisor's board hears about it like
@@ -6315,7 +7106,7 @@ export default function App() {
     if (!firstScanTime) setFirstScanTime(Date.now());
     setRoster(prev => prev.map(r => r._id === row._id ? { ...r, scanned: "pass" } : r));
     setLog(prev => [entry, ...prev]);
-    setLastResult(entry); setLastConfirmed(entry);
+    setLastResult(entry); setLastConfirmed(entry); settleRow(row._id, "passed");
     inspectRef.current.jerseyDone(); syncInspect();
     playTone("pass");
   };
@@ -6337,6 +7128,64 @@ export default function App() {
     const l = log.find(x => x.match?._id === r._id && (x.status === S_PASS || x.status === S_MANUAL));
     actions.reopen(l || { id: Date.now(), match: r, detected: null, thumb: null });
   };
+  // ── Not confirmed: the cards' Pass it, Flag and Not this order (the scan journal; clicks only) ──
+  // Nothing while a result is up or a read is on its way: it would replace it (the cards say so).
+  const journalBusy = !!overlay || scanning;
+  // Pass it: an open row passes as a scan would (its sticker, its box, the inspection count), said so in the log;
+  // a row that has passed or been flagged since only clears the card.
+  // When row `rowId` was last flagged (ms), from its newest flag line; null when the log has none.
+  const flaggedAt = rowId => {
+    const l = log.find(x => x.status === S_FLAGGED && x.match?._id === rowId && !x.dup);
+    if (!l) return null;
+    if (typeof l.id === "number" && l.id > 1e12) return l.id;
+    const t = Date.parse(String(l.timestamp || "").replace(" ", "T"));
+    return Number.isFinite(t) ? t : null;
+  };
+  // The row is flagged and the read came after its flag: the garment read is back from repair (review, 30 Nov 2026).
+  const repairedRead = (e, row) => { if (row?.scanned !== "flag" || !e) return false; const t = flaggedAt(row._id); return t !== null && t < e.at; };
+  const passFromJournal = (e, rowId) => {
+    if (journalBusy || !e) return;
+    const row = roster.find(r => r._id === rowId); if (!row) return;
+    const repaired = repairedRead(e, row);
+    // Passed since (the card only clears, "passed later"), or flagged AFTER this read ("flagged later").
+    if (row.scanned === "pass" || row.scanned === "manual" || (row.scanned === "flag" && !repaired)) { setJournal(j => settleEntry(j, e.id, row.scanned === "flag" ? SETTLED.flagged : SETTLED.passed, operatorName, Date.now(), row.scanned === "flag" ? null : rowId)); return; }
+    // Flagged BEFORE this read: back from repair, it passes as passBack does and its flag line closes.
+    const why = repaired ? String(log.find(l => l.status === S_FLAGGED && l.match?._id === rowId && !l.resolution)?.reason || "").replace(/ — found after it passed$/, "") : "";
+    const back = repaired ? { was: "flag", reason: why } : row.scanned === "missing" || row.scanned === "short" ? { was: "missing" } : null;
+    const passed = { ...row, scanned: "pass" };
+    const entry = { id: Date.now(), detected: e.detected || null, thumb: e.smallThumb || null, match: passed, status: S_PASS, reason: [back ? backWords(back) : "", `Passed from Not confirmed — read at ${timeOf(e.at)}`].filter(Boolean).join(" · "), ...stamp() };
+    if (!firstScanTime) setFirstScanTime(Date.now());
+    setRoster(prev => prev.map(r => r._id === rowId ? { ...r, scanned: "pass" } : r));
+    setLog(prev => [entry, ...(back ? closeOpenFor(prev, rowId, repaired ? "Back from repair — passed" : "Found — passed") : prev)]);
+    setLastResult(entry); setLastConfirmed(entry);
+    setJournal(j => settleEntry(j, e.id, SETTLED.passed, operatorName, Date.now(), rowId));
+    settleRow(rowId, "passed");
+    inspectRef.current.jerseyDone(); syncInspect();
+    playTone("pass");
+  };
+  // Flag: the reasons menu, as Flag it after a pass opens it (`reopened`); its photo is the read's. The card
+  // settles when the flag is made (journalFlagged); Back leaves it on the list. A row flagged after the read only
+  // clears it. A row that has PASSED is not this garment's (review, 30 Nov 2026: Flag on an ALREADY DONE card
+  // flagged the garment sealed in its box): the read is flagged as a duplicate with no row, its size asked first,
+  // as "Duplicate" on a list does (offRosterSize, kind "dup"); the passed row is never touched.
+  const flagFromJournal = (e, rowId) => {
+    if (journalBusy || !e) return;
+    const row = rowId !== null && rowId !== undefined ? roster.find(r => r._id === rowId) : null;
+    if (rowId !== null && rowId !== undefined && !row) return;
+    if (row?.scanned === "flag" && !repairedRead(e, row)) { setJournal(j => settleEntry(j, e.id, SETTLED.flagged, operatorName)); return; }
+    setShowNotConfirmed(false); gateRef.current.disarm(); setArmed(false);
+    const scan = { id: e.id, detected: e.detected || null, thumb: e.smallThumb || null, smallThumb: e.smallThumb || null, photo: e.photo || null };
+    if (isDoneRow(row)) {
+      const detected = { ...(e.detected || {}), number: String(e.detected?.number || row.number || ""), name: String(e.detected?.name || row.name || "") };
+      setOverlay({ mode: "offSize", kind: "dup", scan: { ...scan, id: Date.now(), detected }, candidates: [row], typed: null, sizes: sizeChoiceGroups(roster), goalie: false, returnTo: null, journalId: e.id });
+      return;
+    }
+    setOverlay({ mode: "reasons", scan, match: row ? { ...row } : null, returnTo: null, reopened: true, late: false, journalId: e.id });
+  };
+  const dismissJournal = e => { if (e) setJournal(j => settleEntry(j, e.id, SETTLED.dismissed, operatorName || "operator")); };
+  const rescannedJournal = e => { if (e) setJournal(j => settleEntry(j, e.id, SETTLED.rescanned, operatorName || "operator")); };
+  const journalPhoto = e => { const p = e?.photo || e?.smallThumb; if (p) setBigPhoto(photoSet(p, [], 0, photoCaption(e.number, e.name, `Not confirmed: ${ENDED_WORDS[e.ended] || e.ended}`))); };
+  const rowOfId = id => rowById.get(id) || null;
   // Un-check a row (the Mark menu), after a yes to "Un-check #N?": it is to scan again.
   const unscan = useCallback((id) => {
     const row = roster.find(r => r._id === id); if (!row || !row.scanned) return;
@@ -6344,6 +7193,8 @@ export default function App() {
     if (!window.confirm(`Un-check #${row.number}${row.name ? " · " + row.name : ""} (${was})?`)) return;
     if (row.scanned === "pass") noteMistake("unchecked");   // a pass taken back: the app, or the operator, got it wrong — check the next ones
     setRoster(prev => prev.map(r => r._id === id ? { ...r, scanned: false } : r));
+    // A pass taken back: the reads it settled by themselves are not confirmed again (the scan journal, review 30 Nov 2026).
+    if (row.scanned === "pass" || row.scanned === "manual") setJournal(j => unsettleByRow(j, id));
     setClosedBins(prev => dropFromClosed(prev, id));   // taken back: it is no longer in the closed bin it was in
     const resolution = `Un-checked by ${operatorName || "operator"} — to be scanned again`;
     setLog(prev => [
@@ -6356,7 +7207,7 @@ export default function App() {
   useEffect(() => { markHandler.current = (r, v) => {
     if (v === "unscan") unscan(r._id);
     else if (v === "flag") flagRow(r);
-    else if (v === "back") { if (window.confirm(`Pass #${r.number}${r.name ? " · " + r.name : ""}${r.size ? " · " + shortSize(r.size) : ""}? ${r.scanned === "flag" ? "It is back from repair and fixed." : "It was missing and is here now."}${binMap && binOf(r) !== null ? " It goes in Box " + binOf(r) + "." : ""}`)) actions.passBack(r._id); }
+    else if (v === "back") { if (unanswered) return; /* not over a result waiting for its answer: it would be replaced (the scan journal, review 30 Nov 2026) */ if (window.confirm(`Pass #${r.number}${r.name ? " · " + r.name : ""}${r.size ? " · " + shortSize(r.size) : ""}? ${r.scanned === "flag" ? "It is back from repair and fixed." : "It was missing and is here now."}${binMap && binOf(r) !== null ? " It goes in Box " + binOf(r) + "." : ""}`)) actions.passBack(r._id); }
     else markRow(r._id, v || false);
   }; });
 
@@ -6503,7 +7354,7 @@ export default function App() {
   }, [replay, replayStep, sessionStarted, scanning, overlay, anyDialogOpen, roster, actions, doRunScan, unscan, markRow]);
 
   const overlayKey = overlay ? `${overlay.mode}:${overlay.scan?.id}:${(overlay.candidates || []).map(c => c._id).join(",")}` : "";
-  const exportMeta = { orderNumber, operatorName, notes, jerseyType: jerseyTypeLabel(jerseyType), idleSpells, awaySpells, bins: binSummary, categoryOf: reasonCategory };
+  const exportMeta = { orderNumber, operatorName, notes, jerseyType: jerseyTypeLabel(jerseyType), idleSpells, awaySpells, bins: binSummary, categoryOf: reasonCategory, reads: journal };   // reads: the Scans sheet and the Summary's Not confirmed block
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
@@ -6522,14 +7373,16 @@ export default function App() {
       {signedIn && showResume && <ResumeModal session={savedSession} role={role} onResume={() => resumeSession()} onDiscard={discardSession} onSetAside={setAsideSaved} error={asideErr} onSignOut={signOut} />}
 
 
-      {showSupervisor && <SupervisorPanel operatorName={operatorName} onSignOut={signOut} />}
+      {showSupervisor && <SupervisorPanel operatorName={operatorName} onSignOut={signOut} onHelp={() => setShowHelp("board")} />}
 
       {sessionStarted && !showSupervisor && <IdleWatch pulse={log.filter(l => l.status === S_PASS || l.status === S_MANUAL || l.status === S_FLAGGED).length} onSpell={recordIdle} />}
 
       {!showResume && signedIn && !sessionStarted && !showSupervisor && (
         <OrderSetupModal operatorName={operatorName} role={role} xlsxReady={xlsxReady} onSignOut={signOut} onPrint={() => setShowPrint(true)} stationLabel={stationLabel} onPickUp={pickUpOrder}
           onReplay={REPLAY_ON ? startReplay : null}
-          onStart={({ roster, orderNumber, notes, jerseyType, stopSign: stop = false, garment, customer = "", binBy, rosterFile, hubRosterId = null, shipWith: sw = [], carried: boxesIn = [] }) => {
+          initial={setupInitial}
+          onStart={({ roster, orderNumber, notes, jerseyType, stopSign: stop = false, garment, customer = "", binBy, rosterFile, hubRosterId = null, shipWith: sw = [], carried: boxesIn = [], form = null }) => {
+            lastSetup.current = form; setSetupInitial(null);
             setBinMap(null);
             applyRoster(roster, rosterFile, { binBy: binBy || "team", carried: boxesIn });
             setShipWith(sw); setCarried(boxesIn);
@@ -6540,7 +7393,8 @@ export default function App() {
 
       {showBinSetup && binMap && (
         <BinSetupModal entries={teamPlan} by={binFieldOf(binMap)} labels={teamLabels} autoPrint={boxAuto} onPrinted={boxesLabelled} onConfirm={() => { setShowBinSetup(false); setBoxAuto(false); if (typedOrder && blanks.some(g => g.next)) setShowBlanks(true); }}
-          onBack={showBinSetup === "packing" ? () => { setShowBinSetup(false); setShowPacking(true); } : null} />
+          onBack={showBinSetup === "packing" ? () => { setShowBinSetup(false); setShowPacking(true); } : null}
+          onBackToSetup={showBinSetup !== "packing" && canBackToSetup ? backToSetup : null} />
       )}
 
 
@@ -6574,9 +7428,15 @@ export default function App() {
       )}
       {bigPhoto && <PhotoLightbox photo={bigPhoto} onClose={() => closeDialog(() => setBigPhoto(null))} />}
 
+      {/* Help (the owner, 1 Dec 2026). Over a dialog or a screen of its own, a ? Help chip in the top right corner opens
+          Help on that screen's topics only; the header's ❓ Help opens every topic; a result screen has its own chip. */}
+      {dialogHelpScreen && !showHelp && <HelpChip onClick={() => setShowHelp(dialogHelpScreen)} style={{ position: "fixed", top: 12, right: 12, zIndex: 2600 }} />}
+      {showHelp && <HelpModal key={showHelp} screen={showHelp} onClose={() => closeDialog(() => setShowHelp(null))}
+        call={showHelp === "board" ? undefined : { open: helpCall, error: helpCallErr, onCall: callSupervisor, onCancel: cancelHelpCall }} />}
+
       {retried && !overlay && !noJersey && (
         <div style={{ position: "fixed", top: 72, left: "50%", transform: "translateX(-50%)", zIndex: 1950, background: "var(--k-field)", color: "var(--k-amber-ink-2)", border: "2px solid var(--k-amber)", borderRadius: 999, padding: "10px 22px", fontSize: 20, fontWeight: 800, boxShadow: "0 8px 30px rgba(0,0,0,0.5)", whiteSpace: "nowrap" }}>
-          ↻ Scanned again · {retried.number || retried.name ? `#${retried.number || "?"}${retried.name ? " " + retried.name : ""} is` : "that garment is"} NOT checked — no sticker, no box
+          ↻ Scanned again · {retried.number || retried.name ? `#${retried.number || "?"}${retried.name ? " " + retried.name : ""} is` : "that garment is"} NOT checked — kept under Not confirmed
         </div>
       )}
       {noJersey && (
@@ -6588,12 +7448,13 @@ export default function App() {
       {showPacking && (
         <PackingScreen startTab={showPacking === "summary" ? "summary" : "packing"} orderNumber={orderNumber} by={binFieldOf(binMap)} open={packOpen} closed={closedList} cap={boxCap} short={shortByBox} damaged={flaggedRows}
           toScan={summaryNow.counts.notScanned} summary={summaryNow} stats={summaryStats} status={binPrint} missingLabels={missingCount} finished={!!finished}
-          groups={teamPlan} onStart={startPacking} onAdd={addToOpenBox}
+          groups={teamPlan} onStart={startPacking} onAdd={addToOpenBox} onUndo={undoAddToBox}
           onPrintList={printBoxList} onPrintAll={printAllLists} onFull={binFull} onReprint={reprintBinList}
           onLabels={finished ? null : () => { setShowPacking(false); setBoxAuto(false); setShowBinSetup("packing"); }}
           onExport={canSupervise ? () => exportRosterXLSX(roster, log, exportMeta, rosterCols, binOf) : null}
           onPrintMissing={printMissing}
           onFinish={finished ? null : () => { setShowPacking(false); askFinish(); }}
+          onFinishLater={finished ? null : () => { setShowPacking(false); setShowPark(true); }}
           onClose={() => closeDialog(() => setShowPacking(false))} />
       )}
       {showPark && (
@@ -6628,6 +7489,13 @@ export default function App() {
                 </div>
               </div>
             ); })()}
+            {/* The scan journal (review, 30 Nov 2026): a read never passed or flagged may be a garment in a box with no pass. */}
+            {(unanswered || notConfirmed.length > 0) && (() => { const n = notConfirmed.length + (unanswered ? 1 : 0); return (
+              <div style={{ ...errSt, marginBottom: 12, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                <span style={{ flex: 1, minWidth: 260 }}>⚠ {n} {n === 1 ? "garment was" : "garments were"} read and never passed or flagged{unanswered ? " (one is on the screen now)" : ""}. One may be in a box without a pass. They stay with the order, under Not confirmed, and on the supervisor's board.</span>
+                {notConfirmed.length > 0 && <button onClick={() => { setShowPark(false); setParkErr(""); setShowNotConfirmed(true); }} style={{ ...btnGhost, fontSize: 16, padding: "10px 16px", borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }}>Check them</button>}
+              </div>
+            ); })()}
             {parkErr && <div style={{ ...errSt, marginBottom: 12 }}>{parkErr}</div>}
             <div style={{ display: "flex", gap: 10 }}>
               <button onClick={parkOrder} disabled={parking} style={{ ...bigBtn, background: "var(--k-amber)", color: "var(--k-page)", flex: 1, opacity: parking ? 0.6 : 1 }}>{parking ? "Saving on the server…" : "⏸ Finish later"}</button>
@@ -6637,11 +7505,22 @@ export default function App() {
         </div>
       )}
       {showStillOut && <StillOutModal orderNumber={orderNumber} groups={stillOut} rowOf={id => roster.find(r => r._id === id)} binOf={binMap ? binOf : null}
-        onPass={id => { setShowStillOut(false); actions.passBack(id); }} onClose={() => closeDialog(() => setShowStillOut(false))} />}
+        onPass={id => { if (resultUp) return; setShowStillOut(false); actions.passBack(id); }} onClose={() => closeDialog(() => setShowStillOut(false))} />}{/* nothing while a result is up: it would be replaced unrecorded */}
+      {showNotConfirmed && (
+        <NotConfirmedModal entries={notConfirmed} rowOf={rowOfId} binOf={binOf} groupOf={groupOf} busy={journalBusy} photoOpen={!!bigPhoto} repaired={repairedRead}
+          onPass={passFromJournal} onFlag={flagFromJournal} onDismiss={dismissJournal} onRescanned={rescannedJournal} onPhoto={journalPhoto}
+          onFinish={showNotConfirmed === "finish" ? () => { setShowNotConfirmed(false); askFinish(); } : null}
+          onClose={() => closeDialog(() => setShowNotConfirmed(false))} />
+      )}
+      {showFinishCheck && (
+        <FinishCheckModal orderNumber={orderNumber} entries={notConfirmed} roster={roster} binMap={binMap} rowOf={rowOfId} binOf={binOf} groupOf={groupOf} photoOpen={!!bigPhoto} repaired={repairedRead} onPhoto={journalPhoto}
+          onCheck={() => { setShowFinishCheck(false); setShowNotConfirmed("finish"); }} onAnyway={finishAnyway}
+          onClose={() => closeDialog(() => setShowFinishCheck(false))} />
+      )}
       {showIssues && <IssuesModal missing={issues.missing} dups={issues.dups} flagged={issues.flagged} binOf={binOf} onClose={() => closeDialog(() => setShowIssues(false))} />}
       {showHistory && (
         <HistoryModal log={log} roster={roster} binOf={binOf} onClose={() => closeDialog(() => setShowHistory(false))}
-          onFlag={l => { setShowHistory(false); actions.reopen(l); }} />
+          onFlag={l => { if (resultUp) return; setShowHistory(false); actions.reopen(l); }} />
       )}
       {showRosterComplete && (
         <RosterCompleteModal roster={roster} offRosterFlags={summaryNow.counts.extra} canExport={canSupervise}
@@ -6657,7 +7536,8 @@ export default function App() {
           sticker={lastConfirmed && sticker?.id === lastConfirmed.id ? (sticker.status === "done" ? "sticker printed" : sticker.status === "none" ? "no label printer" : "sticker NOT printed") : ""}
           onCount={countBlank} title={typedOrder ? `Count the ${typedItem.toLowerCase()}` : "Blank garments"} inspect={sorting ? null : inspect}
           onFlag={g => { if (g.next) flagRow(g.next); }} onDuplicate={g => flagBlankNoRow("dup", g)} onExtra={(g, size) => flagBlankNoRow("extra", g, size)}
-          onUndo={unscan} onClose={() => closeDialog(() => setShowBlanks(false))} />
+          onUndo={unscan} onClose={() => closeDialog(() => setShowBlanks(false))}
+          onPacking={() => { setShowBlanks(false); setShowPacking(true); }} onLater={() => { setShowBlanks(false); setShowPark(true); }} />
       )}
       {showPrint && (
         <PrintModal current={printPack} tagOf={flagTag} onClose={() => closeDialog(() => setShowPrint(false))} />
@@ -6701,10 +7581,17 @@ export default function App() {
               ⚠ Mis <span style={{ color: "var(--k-amber-ink)" }}>{issues.missing.length}</span> · Dup <span style={{ color: "var(--k-purple)" }}>{issues.dups.length}</span> · Flag <span style={{ color: "var(--k-red-ink)" }}>{issues.flagged.length}</span>
             </Pill>
           ); })()}
+          {/* The scan journal (30 Nov 2026): reads that left the screen with no pass and no flag. Only when there are any. */}
+          {sessionStarted && notConfirmed.length > 0 && (
+            <Pill color="var(--k-amber)" active onClick={() => setShowNotConfirmed(true)} title="Garments read and never passed or flagged (Retry, Skip, Back, a reload…): pass, flag or clear each one">
+              <span style={{ color: "var(--k-amber-ink)" }}>Not confirmed · {notConfirmed.length}</span>
+            </Pill>
+          )}
           {sorting && <span title="Signed in as a sorter: sorting only, no inspection"><Pill color="var(--k-violet)">Sorting</Pill></span>}
           {!sorting && checksLeft > 0 && <span title="After a mistake the next garments are read twice and must agree before a green"><Pill color="var(--k-blue-ink)">Checking · {checksLeft}</Pill></span>}
           {!sorting && sessionStarted && <span title={`After a defect, inspect the next ${inspect.full} fully; after ${inspect.every} clean, one spot check`}><Pill color={inspect.phase === "quick" ? "var(--k-ink-3)" : "var(--k-amber)"}>{inspectLabel(inspect, inspect.checks || CHECKS)}</Pill></span>}
           {manualCount > 0 && <Pill color="var(--k-amber)" active={rosterFilter === "manual"} onClick={() => filterRoster("manual")} title="Show the garments entered by hand">{manualCount} By hand</Pill>}
+          {helpCall && <Pill alert={!helpCall.coming} color={helpCall.coming ? "var(--k-green)" : "var(--k-red)"} onClick={() => setShowHelp("main")} title="You called the supervisor from Help. Tap to open Help (Cancel the call is at its foot).">🙋 {helpCall.coming ? "Supervisor is coming" : `Supervisor called · ${Math.max(0, Math.round((Date.now() - helpCall.at) / 60000))} min`}</Pill>}
           {hubOk === false && <Pill alert color="var(--k-red-ink)" title="The supervisor's board cannot be reached; scanning still works">Board offline</Pill>}
           {saveOk === false && <Pill alert color="var(--k-red-ink)" title="This PC's storage is full or blocked: the order is not being saved, so a reload or a crash would lose the work since. Tell the supervisor; do not close or reload this page.">⚠ NOT SAVING — tell the supervisor</Pill>}
 
@@ -6712,10 +7599,11 @@ export default function App() {
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "nowrap", flexShrink: 0 }}>
           {sessionStarted && <button onClick={() => setShowPrint(true)} title="Print any label of this order again, or of an order done before" style={{ ...btnGhost, ...headChip }}>🖨 Print</button>}
           {sessionStarted && <button onClick={() => setShowPark(true)} disabled={locatingUp} title="Put this order aside: it is saved on the server until the garments come back. Any station opens it again from Unfinished orders" style={{ ...btnGhost, ...headChip, borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }}>⏸ Finish later</button>}
-          {sessionStarted && <button onClick={askFinish} disabled={locatingUp} title="Close this order, after a confirm, and go back to waiting for the next — no PIN needed" style={{ ...btnGhost, ...headChip, borderColor: "var(--k-green)", color: "var(--k-green-ink)" }}>🏁 Finish order</button>}
+          {sessionStarted && <button onClick={askFinish} disabled={locatingUp || unanswered} title={unanswered ? "A scan result is on the screen: answer it first" : "Close this order, after a confirm, and go back to waiting for the next — no PIN needed"} style={{ ...btnGhost, ...headChip, borderColor: "var(--k-green)", color: "var(--k-green-ink)" }}>🏁 Finish order</button>}
           {signedIn && <button onClick={signOut} title="End your shift at this station" style={{ ...btnGhost, ...headChip }}>Sign out</button>}
           <button onClick={toggleFullscreen} title={isFullscreen ? "Leave full screen (Esc also works)" : "Full screen — hides the browser's tabs and address bar (F11 does the same)"} style={{ ...btnGhost, ...headChip }}>{isFullscreen ? "⛶ Exit" : "⛶"}</button>
           {fsHint && <span style={{ fontSize: 14, color: "var(--k-head-ink)" }}>{fsHint}</span>}
+          <button onClick={() => setShowHelp("main")} title="Help: what every screen means and what to do next" data-testid="help-header" style={{ ...btnGhost, ...headChip, fontWeight: 800 }}>❓ Help</button>
           <button onClick={() => setShowSettings(true)} title="Settings" style={{ ...btnGhost, ...headChip, fontSize: 16 }}>⚙</button>
         </div>
       </div>
@@ -6847,8 +7735,8 @@ export default function App() {
                       </div>
                   }
                   <input ref={photoRef} type="file" accept="image/*" style={{ display: "none" }} onChange={handlePhotoUpload} />
-                  <button onClick={() => photoRef.current.click()} disabled={scanning || locatingUp}
-                    style={{ ...btnPri, width: "100%", fontSize: 20, padding: "14px", opacity: scanning ? 0.5 : 1 }}>
+                  <button onClick={() => photoRef.current.click()} disabled={scanning || locatingUp || !!overlay}
+                    style={{ ...btnPri, width: "100%", fontSize: 20, padding: "14px", opacity: scanning || overlay ? 0.5 : 1 }}>
                     {scanning ? "⏳ Reading…" : "⚡ Upload & scan"}
                   </button>
                   {error && <p style={{ fontSize: 15, color: "var(--k-red-ink)" }}>{error}</p>}
@@ -6865,7 +7753,7 @@ export default function App() {
                     <button onClick={() => unscan(lastConfirmed.match._id)} title="Un-check it; it must be scanned again" style={{ ...btnGhost, padding: "5px 12px", fontSize: 14, borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)", whiteSpace: "nowrap" }}>↶ Undo</button>
                   )}
                   {lastConfirmed.match?._id !== undefined && roster.some(r => r._id === lastConfirmed.match._id && (r.scanned === "pass" || r.scanned === "manual")) && (
-                    <button onClick={actions.reopenLast} disabled={locatingUp} title="Found a problem after confirming? Flag this garment" style={{ ...btnGhost, padding: "5px 12px", fontSize: 14, borderColor: "var(--k-red)", color: "var(--k-red-ink-2)", whiteSpace: "nowrap" }}>🚩 Flag it</button>
+                    <button onClick={actions.reopenLast} disabled={locatingUp || resultUp} title="Found a problem after confirming? Flag this garment" style={{ ...btnGhost, padding: "5px 12px", fontSize: 14, borderColor: "var(--k-red)", color: "var(--k-red-ink-2)", whiteSpace: "nowrap" }}>🚩 Flag it</button>
                   )}
                   {settings.stickers && (
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 14, whiteSpace: "nowrap", color: sticker?.id === lastConfirmed.id && sticker.status === "done" ? "var(--k-green-ink)" : sticker?.id === lastConfirmed.id ? "var(--k-amber-ink)" : "var(--k-ink-3b)" }}>
@@ -6890,7 +7778,7 @@ export default function App() {
                 <div style={{ padding: "8px 14px", borderTop: "1px solid var(--k-rule)", display: "flex", alignItems: "center", gap: 8, flexShrink: 0, minWidth: 0, overflow: "hidden" }}>{/* one line, short labels, never under the roster (the owner, 19 Nov 2026) */}
                   {stillOut.total > 0 && <button onClick={() => setShowStillOut(true)} title="The garments this order is waiting for: back from repair, missing, extra. Scan one when it comes back, or pass it here" style={{ ...btnGhost, padding: "7px 14px", fontSize: 15, fontWeight: 800, whiteSpace: "nowrap", borderColor: "var(--k-sky)", color: "var(--k-sky-ink)" }}>🔧 Still out · {stillOut.total}</button>}
                   <button onClick={() => setShowHistory(true)} title="Every garment scanned this order, latest first — flag one after the fact" style={{ ...btnGhost, padding: "7px 14px", fontSize: 15, fontWeight: 700, whiteSpace: "nowrap" }}>🕘 History · {new Set(log.filter(l => l.match && l.match._id !== undefined && (l.status === S_PASS || l.status === S_FLAGGED || l.status === S_MANUAL)).map(l => l.match._id)).size}</button>
-                  <button onClick={() => setShowPacking(true)} title="Packing: what to do next, each box with its list (Print list, Box full), and the order summary" style={{ ...btnGhost, padding: "7px 14px", fontSize: 15, fontWeight: 700, whiteSpace: "nowrap", ...(heavyBin ? { background: "var(--k-red)", borderColor: "var(--k-red)", color: "var(--k-on-red)" } : { borderColor: "var(--k-green)", color: "var(--k-green-ink-2)" }) }}>{heavyBin ? `📦 Box ${heavyBin.bin} ~${Math.round(heavyBin.weight)} lb — close it` : "📦 Packing / Summary"}</button>
+                  <button onClick={() => setShowPacking(true)} title="Packing: what to do next, each open box with its list (Print list, Box done), and the order summary" style={{ ...btnGhost, padding: "7px 14px", fontSize: 15, fontWeight: 700, whiteSpace: "nowrap", ...(heavyBin ? { background: "var(--k-red)", borderColor: "var(--k-red)", color: "var(--k-on-red)" } : { borderColor: "var(--k-green)", color: "var(--k-green-ink-2)" }) }}>{heavyBin ? `📦 Box ${heavyBin.bin} ~${Math.round(heavyBin.weight)} lb — close it` : "📦 Packing / Summary"}</button>
                 </div>
               )}
 
@@ -6901,7 +7789,7 @@ export default function App() {
         {/* RIGHT: Info panel — the result screen takes this half so the camera stays in view */}
         <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0, position: "relative" }}>
           {overlay && (   /* the result screen takes this half, so the camera stays in view: one layout on every PC */
-            <ScanOverlay key={overlayKey} inspect={sorting ? null : inspect} sorter={sorting} embedded state={overlay} actions={actions} binMap={binMap} extraCols={extraCols} notes={notes} jerseyType={jerseyType} stopSign={stopSign} confirmKey={confirmKey} cancelKey={cancelKey} upKey={upKey} retryKey={retryKey} byHandKey={byHandKey} ticket={overlay?.mode === "supervisor" ? ticketFor(overlay.entryId) : null} reprintTicket={reprintTicket} listSort={settings.listSort} lastSize={lastConfirmed?.match?.size || ""} paused={overlayPaused}
+            <ScanOverlay key={overlayKey} inspect={sorting ? null : inspect} sorter={sorting} embedded state={overlay} actions={actions} binMap={binMap} extraCols={extraCols} notes={notes} jerseyType={jerseyType} stopSign={stopSign} confirmKey={confirmKey} cancelKey={cancelKey} upKey={upKey} retryKey={retryKey} byHandKey={byHandKey} ticket={overlay?.mode === "supervisor" ? ticketFor(overlay.entryId) : null} reprintTicket={reprintTicket} listSort={settings.listSort} lastSize={lastConfirmed?.match?.size || ""} paused={overlayPaused} onHelp={setShowHelp}
               stream={cameraOn ? streamRef.current : null} rotation={settings.rotation} canPhoto={cameraOn && inputMode === "camera" && !sorting} />
           )}
 
@@ -6939,6 +7827,10 @@ export default function App() {
                   {log.some(l => l.status === S_FLAGGED) && (
                     <button onClick={() => exportDamageReportXLSX(buildDamageRows(log, { operatorName, orderNumber, jerseyType, typeLabel: jerseyTypeLabel }), { name: orderNumber || "order", title: `Damage report — order ${orderNumber || "—"}${jerseyType ? " · " + jerseyTypeLabel(jerseyType) : ""}` }).catch(e => setError(e.message))}
                       title="Every flagged garment of this order with its photo, as Excel" style={{ ...btnGhost, padding: "6px 14px", fontSize: 14, borderColor: "var(--k-red)", color: "var(--k-red-ink)" }}>⬇ Damage report</button>
+                  )}
+                  {notConfirmed.length > 0 && (
+                    <button onClick={() => exportNotConfirmedXLSX(buildNotConfirmedRows(journal, { operatorName, orderNumber }), { name: orderNumber || "order", title: `Not confirmed — order ${orderNumber || "—"}` }).catch(e => setError(e.message))}
+                      title="Every garment of this order the camera read and nobody passed or flagged, with its picture and the box to look in, as Excel" style={{ ...btnGhost, padding: "6px 14px", fontSize: 14, borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }}>⬇ Not confirmed</button>
                   )}
                 </>
               )}

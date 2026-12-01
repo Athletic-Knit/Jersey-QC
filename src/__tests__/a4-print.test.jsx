@@ -21,7 +21,7 @@ const events = [
   { id: 3, t: "2026-11-25T09:01:00", station: "st-1", order: "264247", run: 1, status: "flagged", rowId: 3, number: "23", name: "JONES", reason: "Twill peeling" },
   { id: 4, t: "2026-11-25T09:02:00", station: "st-1", order: "264247", run: 1, status: "flagged", number: "88", name: "STRAY", size: "A-L", reason: "Not on the roster — #88 A-L", offRoster: true },
 ];
-vi.mock("../lib/hub.js", async orig => { const m = await orig(); return { ...m, hub: { ...m.hub, ledger: async () => ({ orders: [rec], events }) } }; });
+vi.mock("../lib/hub.js", async orig => { const m = await orig(); return { ...m, hub: { ...m.hub, ledger: async () => ({ orders: [rec], events }), orderLedger: async () => ({ rec, events }) } }; });   // the every-day route's answer (30 Nov 2026)
 import { OrderView } from "../App.jsx";
 
 afterEach(() => { cleanup(); document.querySelectorAll("iframe").forEach(f => f.remove()); });

@@ -54,6 +54,7 @@ export function replayRuns(sources, q) {
           // The run's scans wherever they were scanned (the hub keeps on each event the station that
           // scanned it, and a run picked up at another station keeps its run); by station without a run.
           if (String(ev?.order ?? "") !== r.order || (r.run && ev.run ? ev.run !== r.run : (ev.station !== r.station || (ev.run || 0) !== r.run))) continue;
+          if (ev.status === "read") continue;   // the scan journal's reads: no step to replay (replaySteps leaves them out too)
           r.events[`${ev.station}|${ev.id}`] = slimEvent(ev);
         }
       }

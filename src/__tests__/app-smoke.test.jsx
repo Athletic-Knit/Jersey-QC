@@ -5,7 +5,7 @@
 // model), the sounds, the image resizing and the hub server. Everything else is
 // the real app: the matcher, the result screens, the checklist, the roster.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, act, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act, cleanup, within } from "@testing-library/react";
 
 // The camera's read: each scan takes the next one queued here.
 const reads = [];
@@ -154,7 +154,7 @@ describe("the station screen", () => {
   const noBoxes = { roster: twoTeams, binMap: { navy: null, red: null }, boxLabelled: [] };
   const prints = kind => hubCalls.filter(c => c.url.includes("/api/hub/print") && (!kind || c.body.kind === kind));
   const settle = () => act(async () => { await new Promise(r => setTimeout(r, 30)); });
-  it("Start packing: size and teams, its label prints; Box done → Close it → the weight → the lists print with the weight", async () => {
+  it("Start packing: size and teams, its label prints; Box done → What went in → the weight → the lists print with the weight", async () => {
     await resumeOrder(noBoxes);
     fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
     await screen.findByText(/On the table, no box yet/);
@@ -170,10 +170,9 @@ describe("the station screen", () => {
     expect(prints("binticket")[0].body.labels).toEqual([expect.objectContaining({ bin: "1", label: "Navy", orderNumber: "999100" })]);
     await screen.findByText(/Box 1 started: Navy in a large box/);
     await screen.findByText(/^Large box$/, { selector: "span" });
-    // Box done → Close it → 38.4 on the keypad → Close and print labels
+    // Box done (it only closes the box since 1 Dec 2026: straight to What went in?) → 38.4 on the keypad → Close and print labels
     hubCalls.length = 0;
     fireEvent.click(screen.getByRole("button", { name: /^Box done$/ }));
-    fireEvent.click(screen.getByRole("button", { name: /^Close it/ }));
     await screen.findByText(/What went in Box 1\?/);                                        // every garment ticked: one tap on
     fireEvent.click(screen.getByRole("button", { name: /Next: the weight/ }));
     for (const k of ["3", "8", ".", "4"]) fireEvent.click(screen.getByRole("button", { name: k === "." ? /^\.$/ : new RegExp(`^${k}$`) }));
@@ -188,7 +187,9 @@ describe("the station screen", () => {
     // Navy has no box again; Red still waits
     expect(screen.getByText(/On the table, no box yet/)).toBeTruthy();
   });
-  it("Box done → Keep it open → another team goes in the same box; then Close it with no scale: a blank weight, nothing sent", async () => {
+  // One tap on the open box's row puts another team in it (the owner, 1 Dec 2026: it was Box done → Keep it open → pick →
+  // Add); Undo takes it back out; Box done then goes straight to closing.
+  it("one tap on the box's row puts another team in it, Undo takes it out again; then Box done closes it with no scale", async () => {
     await resumeOrder(noBoxes);
     fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
     fireEvent.click((await screen.findAllByRole("button", { name: /▶ Start packing/ }))[0]);
@@ -196,15 +197,22 @@ describe("the station screen", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Navy/ }));
     fireEvent.click(screen.getByRole("button", { name: /▶ Start the box/ }));
     await screen.findByText(/Box 1 started/);
-    fireEvent.click(screen.getByRole("button", { name: /^Box done$/ }));
-    fireEvent.click(screen.getByRole("button", { name: /^Keep it open/ }));
-    fireEvent.click(screen.getByRole("button", { name: /^Red/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Add to Box 1/ }));
-    await screen.findByText(/Box 1 stays open: Navy \+ Red go in it now/);
-    expect(screen.queryByText(/On the table, no box yet/)).toBeNull();                      // every team has a box
     hubCalls.length = 0;
+    await screen.findByText(/Also put in Box 1:/);
+    fireEvent.click(screen.getByRole("button", { name: "Put team Red in Box 1" }));
+    await screen.findByText(/Red goes in Box 1 now/);
+    expect(screen.queryByText(/On the table, no box yet/)).toBeNull();                      // every team has a box
+    expect(screen.queryByText(/Also put in Box 1:/)).toBeNull();                            // nothing left to add
+    expect(screen.getByText("Navy + Red")).toBeTruthy();                                    // the box's row
+    expect(prints()).toHaveLength(0);                                                       // nothing prints
+    fireEvent.click(screen.getByRole("button", { name: /Undo/ }));
+    await screen.findByText(/Undone: Red back on the table, not in Box 1/);
+    await screen.findByText(/On the table, no box yet/);
+    expect(screen.queryByRole("button", { name: /Undo/ })).toBeNull();                       // one undo, for the last add only
+    fireEvent.click(screen.getByRole("button", { name: "Put team Red in Box 1" }));
+    await screen.findByText(/Red goes in Box 1 now/);
     fireEvent.click(screen.getByRole("button", { name: /^Box done$/ }));
-    fireEvent.click(screen.getByRole("button", { name: /^Close it/ }));
+    expect(screen.queryByRole("button", { name: /^Keep it open/ })).toBeNull();             // Box done only closes now
     fireEvent.click(await screen.findByRole("button", { name: /Next: the weight/ }));
     fireEvent.click(screen.getByRole("button", { name: /No scale right now/ }));
     await screen.findByText(/Box 1 closed with 3 garments/);
@@ -213,6 +221,32 @@ describe("the station screen", () => {
     expect(face).toMatchObject({ bin: "1" }); expect(face.weight).toBeUndefined();
     expect(face.teams.map(t => t.team)).toEqual(["Navy", "Red"]);
     expect(hubCalls.some(c => c.url.includes("/api/hub/boxweights"))).toBe(false);
+  });
+  // Finish later on the Packing screen too (the owner, 1 Dec 2026: it was only in the header, behind this screen)
+  it("the Packing screen has Finish later beside Finish order: it closes Packing and opens the Finish later dialog", async () => {
+    await resumeOrder(noBoxes);
+    fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
+    const card = (await screen.findByRole("tablist", { name: "Packing or summary" })).closest('div[style*="position: fixed"]');
+    expect(within(card).getByRole("button", { name: /🏁 Finish order/ })).toBeTruthy();
+    fireEvent.click(within(card).getByRole("button", { name: /⏸ Finish later/ }));
+    await screen.findByText(/Finish order 999100 later\?/);
+    expect(screen.queryByRole("tablist", { name: "Packing or summary" })).toBeNull();
+  });
+  it("the row's buttons: a team that still fits the box says fits and comes first; one that would overflow it does not", async () => {
+    // Navy (2) in a small box; Red has 1 garment (fits), Green 60 (no small box takes them)
+    const green = Array.from({ length: 60 }, (_, i) => ({ _id: 100 + i, name: `G${i}`, number: String(100 + i), team: "Green", size: "A-L", scanned: "pass" }));
+    await resumeOrder({ roster: [...twoTeams, ...green], binMap: { navy: null, red: null, green: null }, boxLabelled: [] });
+    fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
+    fireEvent.click((await screen.findAllByRole("button", { name: /▶ Start packing/ }))[0]);
+    fireEvent.click(screen.getByRole("button", { name: /^Small box$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Navy/ }));
+    fireEvent.click(screen.getByRole("button", { name: /▶ Start the box/ }));
+    await screen.findByText(/Also put in Box 1:/);
+    const red = screen.getByRole("button", { name: "Put team Red in Box 1" }), greenBtn = screen.getByRole("button", { name: "Put team Green in Box 1" });
+    expect(red.textContent).toMatch(/fits/);
+    expect(greenBtn.textContent).not.toMatch(/fits/);
+    expect(greenBtn.textContent).toMatch(/60 on the table/);
+    expect(red.compareDocumentPosition(greenBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();   // the one that fits first
   });
   it("What went in? (a team that needs more than one box): a group left out stays on the table, the lists name only what went in", async () => {
     await resumeOrder(noBoxes);
@@ -225,7 +259,6 @@ describe("the station screen", () => {
     await screen.findByText(/Box 1 started/);
     hubCalls.length = 0;
     fireEvent.click(screen.getByRole("button", { name: /^Box done$/ }));
-    fireEvent.click(screen.getByRole("button", { name: /^Close it/ }));
     await screen.findByText(/What went in Box 1\?/);
     await screen.findByText(/3 in Box 1/);
     // Red's one garment is its own group ("Red A-S", the box holds two teams): leave it out

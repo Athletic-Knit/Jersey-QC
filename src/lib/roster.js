@@ -22,10 +22,12 @@ const ALIASES = {
   style:        ["style", "style number", "style no", "style no.", "style #", "style#", "sku"],
 };
 export const CORE_COLUMNS = ["name", "number", "team", "size"];
-const STATE_COLUMNS = ["_id", "scanned", "mark"];
+// checkedBy / checkedAt: a supervisor's check-off (orderstore.js applyCheckOff, the hub's
+// checkOffInLedger) marks the row; app state, not a roster column (30 Nov 2026).
+const STATE_COLUMNS = ["_id", "scanned", "mark", "checkedBy", "checkedAt"];
 // Columns this app writes into its own Excel export. A re-used export must not
 // bring yesterday's results back as roster data ("Status: PASS" on unscanned rows).
-const APP_COLUMNS = ["status", "bin", "box", "reason", "resolution", "inspected by", "time", ...STATE_COLUMNS];
+const APP_COLUMNS = ["status", "bin", "box", "reason", "resolution", "inspected by", "time", "flagged", "flag reason", "flagged at", "flagged by", "came back", ...STATE_COLUMNS];
 
 // A header cell → its canonical column ("Player Name" → "name"), else the
 // header as written, lower-cased.
@@ -645,7 +647,7 @@ export function startBox(binMap, closed, keys) {
   const bin = nextBinNumber(binMap, closed, null);
   return { binMap: { ...binMap, ...Object.fromEntries(keys.map(k => [k, bin])) }, bin };
 }
-// Put more teams or sizes in an open box (Box done → Keep it open → what goes in next).
+// Put more teams or sizes in an open box (one tap on the open box's row, the owner, 1 Dec 2026).
 export const addToBox = (binMap, bin, keys) => ({ ...binMap, ...Object.fromEntries(keys.map(k => [k, bin])) });
 
 // `row` is a roster row (or a match); a bare string is taken as the keyed field's value.

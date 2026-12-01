@@ -34,8 +34,10 @@ export function parseRead(read) {
 // the roster table (missing, un-check) are steps too. A flag on a jersey that
 // had passed, or a jersey typed in with no read, is skipped: there is no
 // screen to show for it.
+// The scan journal's reads (status "read", 30 Nov 2026) are left out: a read that passed is
+// its pass event already, and one not confirmed left no step the operator took.
 export function replaySteps(events) {
-  return [...(events || [])]
+  return [...(events || [])].filter(e => e?.status !== "read")
     .sort((a, b) => String(a.t).localeCompare(String(b.t)))
     .map(e => {
       const row = { number: String(e.number ?? ""), name: String(e.name ?? ""), size: String(e.size ?? ""), team: String(e.team ?? "") };

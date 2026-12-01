@@ -10,12 +10,42 @@ A web app for checking finished sports jerseys on the finishing floor before the
   - **Green**: exactly one jersey on the roster fits. The operator ticks a short checklist (name and number, size tag, logos and so on) and confirms.
   - **Yellow**: the read is unsure, or more than one jersey fits. The operator picks the right one from a list.
   - **Red**: nothing on the roster fits, or the read failed. The operator scans again or flags the jersey.
-- Every jersey goes into a **box** for its team or size. The app names the boxes (5.1, 5.2 …), says when to close one, and prints the box labels and the list of what is in each box on a Zebra label printer.
-- A jersey with a fault is **flagged**: the operator picks a reason and, for damage that can be pointed to, taps where it is on a drawing of the garment (front and back, up to 3 spots); the app prints a black flag ticket (on the tall 2 x 3 in or 2 x 4 in labels with the garment and the spots), and the jersey goes in the DAMAGED box.
-- A **supervisor board** on another PC shows every station live: what each one is on, what needs attention, and Excel reports for an order, a day or a range of days.
+- **Packing.** Passed jerseys wait on the table by team or size (a team label marks each spot). The packer starts a box (small, medium or large) for one or more teams or sizes; the app numbers it (Box 1, 2, 3 …) and prints its label. More teams go in the same box with one tap. **Box done** asks what went in and the weight, then prints the packing list, the customer's count label and the two outside labels. A fill bar shows how full each box is. See [docs/PACKING.md](docs/PACKING.md).
+- Labels print on a Zebra label printer, on the 2 x 3 in roll, most of them sideways. The station prints the box paperwork, the NOT IN BOX lists and one MISSING list (every jersey in no box, and why).
+- A jersey with a fault is **flagged**: the operator picks a reason and, for damage that can be pointed to, taps where it is on a drawing of the garment (front and back, up to 3 spots); the app prints two black flag tickets with the garment and the spots, and the jersey goes in the DAMAGED box.
+- **Help on the screen.** **❓ Help** in the station's header (and on the supervisor board) opens a cheat sheet: what each screen means and what to do next, step by step, with a search. A **? Help** chip on every result screen and dialog opens Help on that screen's topics only. At the foot of every topic, **🙋 Call the supervisor** puts "Station N needs help" on the supervisor's board, with a sound, until the supervisor taps Done. The topics are in `src/lib/help.js`.
+- **No scan without a record.** Every read is kept until the garment is passed or flagged. A read that was retried, skipped, or left on screen through a reload, sign-out or new order shows under **Not confirmed · N**, with its photo and the box to look in. Finish order lists them first. See [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md).
+- A **supervisor board** on another PC shows every station live: what each one is on, what needs attention, and Excel reports for an order, a day or a range of days. The supervisor prints an order's paperwork on A4: the order summary with signature lines, the Missing list, the DAMAGED list, and the extras and duplicates.
+- An **admin panel** (`?view=admin`, developers only) shows how the server is doing and holds the floor's settings.
 
 How to use it at a station: [docs/OPERATOR-GUIDE.md](docs/OPERATOR-GUIDE.md).
 How it is installed and run: [docs/DEPLOY.md](docs/DEPLOY.md).
+
+## New to the code? Start here
+
+Read these in order. Each takes a few minutes and makes the next easier.
+
+1. **This README**: what the app does, the three stages, how to run it and test it, where each file is.
+2. **[docs/OPERATOR-GUIDE.md](docs/OPERATOR-GUIDE.md)**: what the people on the floor see and press. The code makes much more sense once you know the screens.
+3. **The life of one scan**, in the code:
+   - `doRunScan` in `src/App.jsx` takes the picture;
+   - `src/lib/vision.js` asks the model;
+   - `src/lib/match.js` matches the read against the roster;
+   - `src/lib/scanpolicy.js` picks the screen;
+   - the `actions` object in `App.jsx` handles what the operator presses;
+   - `src/lib/hub.js` reports to the server;
+   - `hub-plugin.js` files it.
+4. **Guides to single features**:
+   - [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md): every read kept until passed or flagged.
+   - [docs/PACKING.md](docs/PACKING.md): boxes and labels, from the table to a sealed box: the flow, what prints where, the state and the functions.
+5. **[CLAUDE.md](CLAUDE.md)**: every rule and the reason for it, section by section. Use it as a reference: search it for the feature you are changing, rather than reading it top to bottom.
+6. **The tests** under `src/lib/__tests__/` and `src/__tests__/`. They are the most exact description of what each part must do.
+
+Three things surprise everyone:
+
+- **Almost every screen is in one file, `src/App.jsx`.** Search it by the words you see on screen.
+- **The pedal is the Enter key.** Many rules exist so that one stray press can never pass a garment.
+- **Nothing is edited in production.** See "The three stages" below.
 
 ## The three stages
 
@@ -23,7 +53,7 @@ Every change passes through three copies of the app, in this order. Each has its
 
 | Stage | What it is for | Branch | Folder | Port |
 |---|---|---|---|---|
-| **Development** | Where changes are made and first tried | `development` | `C:\Users\coop\JerseyQC-dev` on AK-NB-164 | 5174 |
+| **Development** | Where changes are made and first tried | `development` | `C:\Users\coop\JerseyQC-dev` (a copy on each development PC, AK-NB-164 and AK-NB-165) | 5174 |
 | **Testing** | A copy of production to try changes on before the floor gets them | `testing` | `C:\JerseyQC-testing` | 5175 |
 | **Production** | What the floor uses | `production` | `C:\JerseyQC` on the server PC, AK-NB-165 | 5173 |
 
@@ -33,7 +63,7 @@ Every change passes through three copies of the app, in this order. Each has its
 
 ## Running it for development
 
-On AK-NB-164, in PowerShell (use `npm.cmd` and `npx.cmd`: PowerShell's script policy on these PCs blocks plain `npm`):
+On a development PC, in PowerShell (use `npm.cmd` and `npx.cmd`: PowerShell's script policy on these PCs blocks plain `npm`):
 
 ```powershell
 cd C:\Users\coop\JerseyQC-dev
@@ -58,60 +88,90 @@ Run these in the development folder before every commit:
 | Command | What it checks |
 |---|---|
 | `npx eslint src hub-plugin.js` | Code style and common mistakes (must be clean) |
-| `npx vitest run` | Every unit test (over 500 of them) |
-| `$env:SIM_ORDERS=3000; npx vitest run operator-sim` | The operator simulation: thousands of whole orders through the real matching code, with a camera that misreads and an operator who makes mistakes. It must report **WRONG GREEN 0** |
+| `npx vitest run` | Every unit test (over 1,500 of them) |
+| `$env:SIM_ORDERS=3000; npx vitest run operator-sim` | The operator simulation: thousands of whole orders through the real matching code, with a camera that misreads and an operator who makes mistakes, and is sometimes distracted (`SIM_DISTRACT`). It must report **WRONG GREEN 0** and **LOST 0** |
+
+None of these call the Anthropic API or spend tokens: the camera is simulated.
 
 Other simulations (packing, recognition stress, replay of a real order) are described in `CLAUDE.md` under "Simulations".
+
+**How changes are made:** one `feature/<topic>` branch per change, off `development`, in its own working copy (`git worktree add`), so the development server keeps running what it runs. Anything the operator sees is shown to the owner as a picture (today beside the change) before it is built. It goes into `development` when the owner says so.
 
 ## Where things are
 
 | Path | What is there |
 |---|---|
-| `src/App.jsx` | Every screen of the station and the supervisor board, in one file |
+| `src/App.jsx` | Every screen of the station and the supervisor board, in one file, and the open order's state |
+| `src/admin/AdminPanel.jsx` | The developers' admin panel (`?view=admin`): server health, logs, floor settings, box weights |
 | `src/config.js` | Floor settings: the model, the checklist, the flag reasons, jersey types, roles, stations, default settings |
 | `src/main.jsx`, `src/index.css` | Start-up, the two typefaces, and the screen zoom for large monitors |
 | `src/lib/attention.js` | Records when the station's screen was left or sat idle |
 | `src/lib/audio.js` | The sounds (pass, flag, scan, retry) |
+| `src/lib/a4.js` | The supervisor's A4 pages: order summary, Missing list, DAMAGED list, extras and duplicates |
+| `src/lib/adminstore.js`, `floorsettings.js`, `checks.js`, `pins.js`, `keydefaults.js` | The admin panel's file, the floor's settings layered over the app's defaults, the inspector's checklist, the PINs, the default keys |
 | `src/lib/boxes.js` | The old flat "N jerseys fill a box" count; only the packing simulation uses it now |
-| `src/lib/boxmodel.js` | Which box a set of jerseys fits in, by room and weight, learnt from the floor's answers |
+| `src/lib/boxmodel.js` | How much room and weight jerseys take, which box they fit, and the two models learnt from the floor (box size, weight) |
+| `src/lib/brand.js` | The size and place of "Jersey QC" beside the logo, so the two line up on every screen |
 | `src/lib/colour.js` | Compares the jersey colour the camera saw with a colour column on the roster |
 | `src/lib/damage.js` | The damage report workbook, with photos |
 | `src/lib/dupoptions.js` | The buttons of the ALREADY DONE screen |
 | `src/lib/export.js` | Excel and CSV exports: order results, scan log, day sheet, comparison of days |
-| `src/lib/garments.js` | The garment outlines (11 kinds, hockey by default) the damage is marked on, and the catalogue's style codes |
+| `src/lib/garments.js`, `garment-shapes.js` | The garment outlines (hockey by default) the damage is marked on, and the catalogue's style codes; the shapes are generated from `assets/garments/*.svg` |
+| `src/lib/help.js` | The in-app Help's topics (what each screen means, what to do next), its search and What's new; `helpcheck.js` checks every CHANGELOG entry names the Help topics it changed |
 | `src/lib/hub.js` | How a station and the board talk to the server |
-| `src/lib/labels.js` | Every label layout, in ZPL (the Zebra printer's own language) |
+| `src/lib/labels.js` | The label layouts in ZPL (the Zebra printer's own language): sticker, flag ticket, box label, lists, count label; `printJob` turns a request into ZPL for a roll |
+| `src/lib/packlabels.js` | The packing list, the outside labels and the sign-off, laid out on the tall roll (sideways), every field measured as the printer prints it |
+| `src/lib/packing.js` | What the Packing screen tells the operator to do next, and whether a printed list has changed since |
 | `src/lib/ledgerview.js` | How the board reads the server's record of orders and scans |
 | `src/lib/match.js` | Matching a read against the roster: green, yellow or red |
 | `src/lib/motion.js` | Hands-free: when a new jersey has been laid down and is still |
 | `src/lib/orderstore.js` | Unfinished orders and what is still out on them |
 | `src/lib/pace.js` | Jerseys per hour and time left, from working time |
 | `src/lib/persist.js` | Saving the open order and settings in the station's browser |
+| `src/lib/photoset.js` | The pictures of one flag, for the supervisor's lightbox |
 | `src/lib/printjobs.js` | Everything an order can print, for the Print menu |
 | `src/lib/replay.js` | Plays a past order back through today's screens (development and testing only) |
 | `src/lib/roster.js` | Reading roster files (CSV, Excel), boxes, sorting, shortages |
+| `src/lib/scanjournal.js` | The scan journal: one entry per read, kept until the garment is passed or flagged (the Not confirmed list). See [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md) |
 | `src/lib/scanpolicy.js` | Which screen a read leads to |
 | `src/lib/text.js` | Name and number clean-up shared by reading and matching |
+| `src/lib/theme.js` | Light or dark, per station PC |
 | `src/lib/vigilance.js` | The self-check after a mistake, and the operator's inspection checklist |
 | `src/lib/vision.js` | The request to the Claude model: one photo in, name and number out |
 | `src/lib/__tests__/`, `src/__tests__/` | The tests |
 | `hub-plugin.js` | **The hub**: the server side. Stations report to it, the board reads from it, rosters, unfinished orders and labels go through it. Its header lists every route |
 | `replay-plugin.js` | Finds a past order for the replay (development and testing only) |
+| `admin-plugin.js` | The admin panel's server side (`/api/admin/*`) |
+| `ai-proxy.js` | The stations' reads go through here to the model; the API key stays on the server |
+| `guard-plugin.js` | What the server may hand out: blocks the data file, logs and `.env.local` |
 | `vite.config.js` | Production's server: port 5173, HTTPS, the hub, the API proxy |
 | `vite.config.stage.js` | The development and testing servers (ports 5174 and 5175) |
 | `Servers\` | One double-click file per stage |
 | `tools\` | Scripts: promotion between stages, the server's auto-start, printer checks, simulations, stress tests |
-| `docs\` | The operator guide and the deployment guide |
+| `docs\` | The operator guide, the deployment guide, and guides to single features (`SCAN-JOURNAL.md`, `PACKING.md`) |
 | `data\` | (not in git) the hub's data file, unfinished orders, backups and the server log |
 
 ## Documents
 
 - [docs/OPERATOR-GUIDE.md](docs/OPERATOR-GUIDE.md): using the station and the supervisor board.
 - [docs/DEPLOY.md](docs/DEPLOY.md): PCs, folders, promotion, printers, troubleshooting (for IT).
+- [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md): how every read is kept until it is passed or flagged, for developers.
+- [docs/PACKING.md](docs/PACKING.md): how packing works, for developers: the flow, what prints where, the state and the functions.
 - [CLAUDE.md](CLAUDE.md): the detailed notes for developers (and Claude sessions): every rule and the reason for it. Dense, and partly history.
-- [CHANGELOG.md](CHANGELOG.md): the changes from the code review of 23 Nov 2026, the latest decisions.
+- [CHANGELOG.md](CHANGELOG.md): every change since the code review of 23 Nov 2026, newest at the bottom: what was asked, what changed, how it was checked.
 - [ROADMAP.md](ROADMAP.md): what is planned.
 - [DEMO-CHECKLIST.md](DEMO-CHECKLIST.md): the work list from before the October demo, kept as a record.
+
+### Every change updates the documents
+
+A change is not finished until someone new could understand it from the documents. With each change, in the same commit or the one after:
+
+- **README.md**: if a file was added, or what the app does changed (the "What it does" list and the "Where things are" table).
+- **CLAUDE.md**: the section for that part of the app. Add the rule, why it exists, and the names to look for in the code.
+- **docs/OPERATOR-GUIDE.md**: if what the operator or supervisor sees or presses changed.
+- **docs/<FEATURE>.md**: for a feature with more than a few moving parts, a guide of its own. Use [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md) as the pattern: why, the idea in one paragraph, words, data, where the code is, the rules, how to test, open decisions.
+- **CHANGELOG.md**: one entry saying what changed, why, the tests, and the commit. It ends with a `- **Help:**` line: the in-app Help topics the change updated, or `none — why`.
+- **src/lib/help.js** (the in-app Help): a new feature, or anything the operator or supervisor now sees or does differently, updates its Help topics and their `updated` date. The tests fail on a CHANGELOG entry without its Help line (`src/lib/__tests__/help.test.js`).
 
 ## Settings in `.env.local`
 
@@ -136,7 +196,7 @@ Each stage folder has a file called `.env.local` with its settings. It is never 
 | `JERSEY_PRINTER` | The print queue for any station without its own. A Zebra plugged into the server PC wins over a printer shared from another PC | the first Zebra queue on the server PC |
 | `JERSEY_LABEL_SIZE` | The sticker roll, in inches, width x height | `1x0.5` |
 | `JERSEY_FLAG_PRINTER_STATION1`, `2`, `3`, `JERSEY_FLAG_PRINTER` | The queue for the ticket roll (flag tickets, box labels and box lists), per station and for all | the station's label printer |
-| `JERSEY_FLAG_LABEL_SIZE` | The ticket roll, in inches, width x height: `2x1`, or the tall `2x3` / `2x4` (the flag ticket then shows the garment with the damage marked; see `docs/DEPLOY.md`) | `2x1` |
+| `JERSEY_FLAG_LABEL_SIZE` | The ticket roll, in inches, width x height: `2x1`, or the tall `2x3` / `2x4` (the flag ticket then shows the garment with the damage marked; see `docs/DEPLOY.md`). A station picks its own roll in Settings → Label printer (2 x 3 in by default, the only roll the floor uses since 30 Nov 2026) and sends it with every print; this setting is only for a station page that sends none | `2x1` |
 | `JERSEY_FLAG_LABEL_SIZE_STATION1`, `2`, `3` | That station's ticket roll, so the stations can move to the tall roll one at a time | `JERSEY_FLAG_LABEL_SIZE` |
 | `JQC_STAGE_PRINT` | `1` lets the development or testing server print. Without it they print nothing (production always prints) | off |
 | `JQC_REPLAY_FROM` | Development and testing only: the floor data file(s) the replay reads from, separated by `;` | `C:\JerseyQC\data\hub.json` |

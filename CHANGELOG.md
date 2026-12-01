@@ -916,3 +916,91 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Asked for:** tapping the order number opened its keypad under the box and the page grew and scrolled; keep the page the same size, as the sign-in page does.
 - **Changed:** with the setup's two columns side by side, the keypad of the box being typed in (order number, customer, ships with) is drawn in the right column in place of the garment pickers, which come back with Done; the left column never moves. One column (a narrow screen): under the box, as before. The supervisor's send-roster form is unchanged.
 - **Tests:** eslint clean; 65 test files pass. **Tried** at 1920 x 1080 on a throwaway server: order number, customer and ships with each open their keypad on the right, typing works, Done brings the garments back, the page height never changes.
+
+## 2026-12-01 · Another size or team in an open box with one tap (feature/add-to-box)
+- **Asked for:** Box done → Keep it open → pick → Add was too much clicking to put another size or team in an open box; show the ones left at the bottom of the box's row instead.
+- **Changed:** each open box's row on the Packing screen ends with "Also put in Box N:" and a button for each size or team with no box (on the table, to scan), marked **fits** when all of it fits the room left (the fill bar's measure), those first. One tap puts it in the box; the status line offers Undo for a wrong tap. Box done now only closes the box: straight to "What went in Box N?", then the weight. Mockup approved first (today beside proposed).
+- **Tests:** the Keep it open test became: one tap → in the box, Undo → back on the table, tap again, Box done straight to closing; a new test of the fits tag and its order (a team of 60 does not fit a small box). eslint clean.
+- **Not done:** not on testing or the floor.
+
+## 2026-12-01 · No scan without a record: the scan journal (feature/scan-journal, merged into development cfec78d)
+- **Asked for:** in the last two floor tests garments were scanned, never confirmed, and boxed, with no record that they were read or where they went. Keep every read until it is passed or flagged, with its photo, so the operator can find it; and check that a flagged garment's data stays in the Excel files after it comes back from repair.
+- **Changed:**
+  - Every read that reaches a screen is kept (`src/lib/scanjournal.js`). A pedal read with no name or number is kept too.
+  - A read that ends any way but a pass or a flag shows under "Not confirmed · N", with its photo, the box to look in, and Pass it / Flag / Not this order. It covers Retry, Skip, Back, a reload, Sign out, Finish later and New order.
+  - Finish order shows those reads first, with what is still not scanned in that box.
+  - The reads go to the hub as ledger events with status "read".
+  - New in Excel: a Scans sheet; a Not confirmed block, tab and photo report; and flag-history columns on QC Results.
+  - A supervisor check-off now resolves the original flag line.
+  - The board's order sheet takes every day of the order.
+  - A garment flagged and then passed counts once as inspected.
+- **Docs:** new `docs/SCAN-JOURNAL.md` (guide for developers); README "New to the code? Start here" and "Every change updates the documents"; operator guide "Not confirmed"; CLAUDE.md section "The scan journal" and "Documents: every change updates them".
+- **Tests:**
+  - lint clean; 1,573 tests pass.
+  - `SIM_ORDERS=3000` operator simulation with a distracted operator (`SIM_DISTRACT=0.02`): 97,119 reads; 1,812 garments boxed without a pass, 1,795 found at Finish with the right box, 17 settled by a later pass; LOST 0, WRONG GREEN 0.
+  - None of it calls the API.
+- **Tried:** on 5174 with the camera stubbed: Retry, reload with a green up, Pass it from a card (the pedal did nothing), Finish check; then, after merging the STOP sign, STOP "No" flag, Finish later and pick-up, New order.
+- **Not done:** not on testing or production. Open decision: a red read with nothing in it is cleared by whichever garment passes next within 2 minutes (`settleRescanned`).
+
+## 2026-12-01 · Documents brought up to date for newcomers (feature/docs-1201)
+- **Asked for:** README and CLAUDE.md written or updated with every change, so a new person can understand how it works.
+- **Changed:**
+  - New **docs/PACKING.md**: the packing flow step by step, what prints when and which function builds and lays out each label, the state (`binMap`, `closedBins`, `boxInfo`, `listPrinted`), the code by step, the two models learnt from the floor, the tests, and how to change it.
+  - **README.md**: "What it does" describes packing (team spots, Start packing, one-tap add, Box done), what the station prints and the supervisor's A4 printing, and the admin panel; the file table lists every module added since 24 Nov (a4, packlabels, packing, brand, admin files, ai-proxy, guard-plugin …); the development copies on both PCs; how changes are made (a feature branch, a picture first).
+  - **docs/OPERATOR-GUIDE.md**: Start an order (two columns), Set out the spots, the green screen's BOX and STOP sign, Packing rewritten (Start a box, the open box row with "Also put in" and Undo, Box done, the labels a box gets, what the station and the supervisor print), Finish the order, the Print menu, the supervisor's Print on A4; Box full, Keep it open and 5.1 boxes removed.
+  - **CLAUDE.md**: statements the code no longer matched corrected (set out the spots, Start packing instead of Box full, the one-tap add, the room model no longer taught at close, NOT IN BOX with no next box, what the Print menu and Finish print); points to docs/PACKING.md.
+- **Checked:** every function and file the new guide cites exists (grep). Merged with development's docs of the same morning (34d9218, the scan journal): one "Not confirmed" section, one newcomer section in the README.
+- **Also fixed in the code (wording only):** the Packing button's tooltip said "(Print list, Box full)", now "(Print list, Box done)"; the Customer field's hint named the sign-off ticket, now the supervisor's A4 summary; comments in roster.js (`addToBox`) and around PackingScreen that still said "Keep it open". eslint clean, 70 test files pass.
+
+## 2026-12-01 · In-app Help: a cheat sheet on every screen (feature/help)
+- **Asked for:** a help section inside the app, so an operator who is stuck can see what a screen means and what to do next without someone standing beside them: thorough, understandable, easy to move around, like a cheat sheet; for the operators and the supervisor; English; small drawings of the screens. Help opened on a screen shows that screen only (Packing: packing only; Print: print only), the header's Help everything. And: every change made or merged onto development that is a new feature updates the Help too.
+- **Changed:**
+  - **❓ Help** in the station header (every station topic) and on the supervisor board (the board's topics).
+  - A **? Help** chip on every result screen (top left) and over every dialog and the sign-in, resume and order-setup screens (top right): Help on that screen's topics only, with "Show all help" at the foot of the list.
+  - The Help screen (`HelpModal`): the topics down the left under On my screen now, How do I…, Something is wrong, What does this mean (and What's new); the topic on the right: When you see this, a small drawing of the screen, numbered steps with the buttons drawn as buttons, Watch out, Next links; a search with the on-screen keys; ← Back; ✕ Close or Esc.
+  - While Help is open no key reaches anything under it (a window key guard added when App.jsx loads, before any dialog's): the pedal neither scans, ticks, confirms nor presses a dialog's button. `showHelp` is in `dialogOverResult`.
+  - 59 topics (51 station, 8 board) in `src/lib/help.js`, written from docs/OPERATOR-GUIDE.md in the buttons' own words.
+  - The rule: every CHANGELOG entry from this one on ends with a Help line (`src/lib/helpcheck.js`, checked by `help.test.js`). A topic changed after today shows under What's new for 14 days.
+- **Docs:** CLAUDE.md "The in-app Help" and the documents rule; README (What it does, the file table, Every change updates the documents); operator guide "Help on the screen".
+- **Tests:** `src/lib/__tests__/help.test.js` (topics complete, links resolve, every screen the app opens Help on has topics, search, What's new, the CHANGELOG rule with a failing and a passing example) and `src/__tests__/help-modal.test.jsx` (on the real station: header Help lists every topic; a green screen's chip opens on the green screen and 12 Enters under Help tick and confirm nothing; the Print menu's chip lists only print topics; no scan while Help is open). Lint clean; the whole suite passes.
+- **Tried:** on a test server from the branch (port 5176, 1920 x 1080 at the station zoom): header Help, search "printer" on the screen keys, Packing's chip (packing topics only; Esc closed Help and left Packing open), a yellow list and a green screen by hand (the chip sits top left, clear of the SIZE box; the green still fits without scrolling; 6 Enters under Help ticked nothing), the board's Help. Not tried on a real station with the pedal and touch screen.
+- **Not done:** not merged into development, not on testing or production. The header is tighter by one button: with many pills up (Not confirmed, Checking, By hand) the pills give way sooner.
+- **Help:** none — this entry adds the whole Help (every topic is new today)
+
+## 2026-12-01 · The set-out screen: team names, and a way back (feature/setout-back)
+- **Asked for:** "Spot" was gone only on orders sorted by size, not by team; and the set-out screen had no way back to the order form (the only way was to start scanning, sign out and sign in again).
+- **Changed:** each row shows the team's name big (smaller letters, two lines for a long name) with "Team Navy" beside it, the button "Teams ready — start scanning", an unsorted order's title "The whole order in one place". **← Back** (and Esc) as the order starts, while nothing has happened in it: the supervisor's roster is released, any open box borrowed from a ship-with order is given back (new route `POST /api/hub/openboxes/:id/giveback`), the order is cleared, and the order form comes back filled in as it was. The sorting picker marks its choice with aria-pressed.
+- **Tests:** `src/__tests__/setout-back.test.jsx`: team names and their sizes, Back to a refilled form (file and sorting) and starting again, Esc, and the give-back route (only the station that took it, the box offered again with its items). eslint clean; 73 test files pass.
+- **Help:** setout, setup
+- **Not done:** not on testing or the floor. After a page reload the form is not refilled (the form is kept in memory only).
+
+## 2026-12-01 · Finish later on the Packing screen (feature/packing-later)
+- **Asked for:** the Packing screen had Finish order but not Finish later.
+- **Changed:** "⏸ Finish later" at the bottom of the Packing screen, beside "🏁 Finish order": it closes Packing and opens the same Finish later dialog as the header's button. Not offered once the order is finished (the done screen's Packing).
+- **Tests:** app-smoke: the button is on the Packing screen, closes it and opens "Finish order N later?". eslint clean, every test file passes.
+- **Help:** later
+- **Not done:** not on testing or the floor.
+
+## 2026-12-01 · Call the supervisor from Help (feature/call-supervisor)
+- **Asked for:** Help said "Still stuck? Fetch the supervisor." The owner: it should tell the supervisor instead, with a button that pings the supervisor's screen, "Station 2 is having problems". A short tone on the board was chosen (an exception to the board's no-sound rule of 4 Nov 2026).
+- **Changed:**
+  - The foot of every Help topic at a station is **🙋 Call the supervisor** (pinned to the bottom of the topic, so a long topic never hides it). After a call: "The supervisor has been told this station needs help", then "Sam is on the way" once answered, with **Sorted it myself — cancel the call**. The station header shows **🙋 Supervisor called · N min** (red), then **🙋 Supervisor is coming** (green).
+  - The board: a red strip per call ("Station 2 needs help", the operator, the screen and the Help topic, the order, how long ago) with **On my way** and **Done**; **🙋 N calling** in the header; a red border and pill on the station's card; NEEDS HELP on the Wall view. A tone (three rising notes, `playTone("call")`) when a call comes in and every minute until On my way.
+  - The hub: `GET/POST /api/hub/help`, `POST /api/hub/help/:station/coming`, `DELETE /api/hub/help/:station` (one call a station, dropped after 8 hours).
+  - Help wording: where the server is down (SCAN FAILED every time, Board offline, New order not answered) a call cannot reach the board, so those say "go and tell the supervisor"; the camera topic points to the button. New topics `call` and `board-calls`; the board's "no sounds" line now names the one exception.
+- **Docs:** CLAUDE.md (Call the supervisor under The in-app Help; the board's no-notifications rule and its exception), README (What it does), operator guide (Call the supervisor; A station needs help on the board).
+- **Tests:** `src/lib/__tests__/hub-help.test.js` (new: a call listed with what the station was on; calling again keeps the first time; On my way and Done; the station's cancel; no station or an unsafe one refused; 8 hours dropped; long texts cut) and a new test in `src/__tests__/help-modal.test.jsx` (the button posts the call, the header pill shows, cancel clears it). Lint clean; the whole suite passes.
+- **Tried:** on a test server from the branch (port 5176) with a station tab and a board tab: the station called from Packing's Help; the board showed the strip, "1 calling" and the red card within 4 s and played the tone once; On my way turned the station's pill green ("Sam is on the way") within 5 s; Done cleared both.
+- **Not done:** not merged into development, not on testing or production. The tone was checked as played, not listened to on the floor's board PC (its speakers or volume may be off).
+- **Help:** call, board-calls, board-cards, scanfailed, done, offline, camera
+
+## 2026-12-01 · Non-rostered orders (feature/unrostered-orders)
+- **Asked for:** orders with no names or numbers (socks and the like) come with an order number and how many of each size, no roster file, sorted by size or not. They are inspected (with flags and photos), counted, and packed by size, in boxes of their own or in a jersey order's last half-full box when they ship together.
+- **Changed:**
+  - Order screen: **✎ No roster — type the sizes** opens a sizes window (size tiles, OSFA, Other size, a Goalie switch for "A-XL Goalie", a keypad, Add / Change / Remove). The garments are what the Garment picker says. ← Back on the set-out screen brings the typed sizes back.
+  - The count screen (also for blank garments on a roster) works one size at a time: size tabs, a "Working on" panel with its count, the checks to tick (the green screen's rule, no Size tag), ✓ Pass (the pedal ticks the next check, then passes), 🚩 Flag… with Damaged, Duplicate (one more of the size in hand) and Extra (a size the order does not have, its size picked), Packing / Summary and Finish later at its foot. It opens by itself on a non-rostered order. No By hand there; the pedal on the camera screen opens it.
+  - Ship with: a non-rostered order takes a box left open by its ship-with order whatever that box was sorted by ("Navy · 5586"); the one-tap "Also put in Box N" adds its sizes.
+  - Labels: garments with no number and no name print as one line a kind and size with how many ("12x Hockey socks-AL", a HOCKEY SOCKS band with "×12" on the packing list, "Hockey socks 12/24" on the outside label, "Hockey socks A-L: 3 not scanned" on NOT IN BOX and MISSING). Lists with none print as before.
+- **Tests:** `src/lib/__tests__/unrostered.test.js` (typed roster, goalie, groups, the carried box key, the labels, Extra and Duplicate as order problems); app-smoke: a typed order with a goalie size and a removed one, the count screen's checks and Pass, Duplicate and Extra each printing a ticket.
+- **Help:** blanks, typed-order, socks-in-box, setup
+- **Not done:** not on development, testing or the floor. The box model counts a sock as a jersey of its size class (the fill bar shows boxes fuller than they are). The supervisor's send form cannot type one yet.

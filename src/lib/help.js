@@ -1,0 +1,1028 @@
+// help.js: the Help screen's topics (the owner, 1 Dec 2026). A cheat sheet inside the app, so an
+// operator who is stuck finds the next step without someone standing beside them.
+//
+// Every topic is plain data:
+//   id        unique, used by "Next" links, the CHANGELOG's Help line and the tests
+//   board     true = a supervisor board topic (the board's Help lists only these)
+//   group     "screen" (On my screen now), "howto" (How do I…), "wrong" (Something is wrong),
+//             "words" (What does this mean)
+//   screens   the screens whose Help lists this topic (see HELP_SCREENS); the station header's
+//             Help ("main") lists every station topic, the board's ("board") every board topic
+//   title, when ("When you see this"), steps ("What to do"), watch (the amber "Watch out" box)
+//   picture   a small drawing of the screen (HelpPicture in App.jsx), optional
+//   next      ids of the topics to read next
+//   words     more words the search finds it by
+//   added, updated   dates (YYYY-MM-DD). A topic changed after the Help launch shows under
+//             "What's new" for 14 days, tagged New or Changed.
+//
+// In the texts, **Button name** is drawn as a button. A step that starts with "• " is a point
+// under the numbered step before it.
+//
+// THE RULE (the owner, 1 Dec 2026): every change made or merged onto development that adds a
+// feature, or changes what an operator or the supervisor sees or does, updates its topics here in
+// the same commit (and sets `updated`), and its CHANGELOG entry ends with a "- **Help:** ids" line
+// (or "- **Help:** none — why"). src/lib/__tests__/help.test.js fails otherwise.
+//
+// No React and no config.js here (like labels.js): the tests read it as it is.
+
+export const HELP_LAUNCH = "2026-12-01";
+export const NEW_DAYS = 14;
+
+export const HELP_GROUPS = [
+  { id: "new",    label: "What's new" },
+  { id: "screen", label: "On my screen now" },
+  { id: "howto",  label: "How do I…" },
+  { id: "wrong",  label: "Something is wrong" },
+  { id: "words",  label: "What does this mean" },
+];
+
+// The screens Help can be opened on, and the name shown in its title ("Help · Packing").
+export const HELP_SCREENS = {
+  main:         "Everything",
+  signin:       "Signing in",
+  resume:       "Resume",
+  setup:        "Setting up the order",
+  setout:       "Set out the teams",
+  green:        "Green screen",
+  yellow:       "Yellow screen",
+  red:          "Red screen",
+  already:      "Already done",
+  flag:         "Flagging",
+  flagged:      "Flagged screen",
+  clean:        "Clean it / cut it now",
+  byhand:       "By hand",
+  blanks:       "Blank garments",
+  notconfirmed: "Not confirmed",
+  packing:      "Packing",
+  print:        "Print menu",
+  finish:       "Finish order",
+  done:         "Order is done",
+  later:        "Finish later",
+  stillout:     "Still out",
+  history:      "History",
+  issues:       "Missing · Dup · Flag",
+  settings:     "Settings",
+  board:        "Supervisor board",
+};
+
+// The result screen's mode (ScanOverlay `state.mode`) → the Help screen it opens on.
+const OVERLAY_SCREEN = {
+  confirm: "green", done: "green",
+  pick: "yellow", close: "yellow",
+  flag: "red",
+  duplicate: "already",
+  supervisor: "flagged",
+  locate: "flag", reasons: "flag", reasonText: "flag", listFlag: "flag", offSize: "flag",
+  clean: "clean",
+  manual: "byhand",
+};
+export function helpScreenOfOverlay(mode) { return OVERLAY_SCREEN[mode] || "main"; }
+
+const D = HELP_LAUNCH;
+const T = (o) => ({ board: false, added: D, updated: D, next: [], words: [], ...o });
+
+export const HELP_TOPICS = [
+  // ── On my screen now ───────────────────────────────────────────────────────────────
+  T({
+    id: "green", group: "screen", screens: ["green"], picture: "green",
+    title: "Green screen: one garment fits",
+    when: "The camera read the garment and one roster line fits. The number, name and team are on the left; the SIZE and the BOX are on the right.",
+    steps: [
+      "Look at the pill in the header: **Inspect fully** or **Quick look**.",
+      "Inspect fully: tick every check (Decoration, Size tag, Fabric damage, Holes, Thread damage). Each press of the **pedal** ticks the next one, or tap a check.",
+      "Quick look: look at Decoration and Size tag (shown big). Usually there is nothing to tick.",
+      "When every check is ticked, **✓ Confirm** unlocks. Press the **pedal** or tap it.",
+      "Put the garment in the BOX shown on the screen. No BOX on the screen? Put it on its team's (or size's) spot on the table.",
+    ],
+    watch: "Something wrong with the garment? Press **🚩 Flag**, never Confirm. An amber line \"Camera could not see the whole number — check it is #N\" means: look at the number yourself before you confirm. Retry on this screen is a mouse click only, so a stray key never passes a garment.",
+    next: ["flag", "inspect", "stopsign", "wrong-green"],
+    words: ["green", "confirm", "pass", "box", "size", "tick", "check"],
+  }),
+  T({
+    id: "stopsign", group: "screen", screens: ["green", "setup"], picture: "stop",
+    title: "Dark yellow green: STOP sign not seen",
+    when: "Only on an order set up with a STOP sign. The green screen is dark yellow: the camera did not see the red STOP patch, or it is in the wrong place, or turned.",
+    steps: [
+      "Look at the garment for the STOP patch.",
+      "Tap the **STOP sign** tick.",
+      "A question fills the screen. **✓ Yes**: the patch is there and right; it is ticked.",
+      "**No**: the garment is flagged (missing STOP sign, wrong place or turned).",
+      "**← Back** leaves it as it was.",
+    ],
+    watch: "These answers are taps only: the pedal does nothing while the question is up.",
+    next: ["green", "flag"],
+    words: ["stop", "patch", "red"],
+  }),
+  T({
+    id: "yellow", group: "screen", screens: ["yellow"], picture: "yellow",
+    title: "Yellow screen: pick the garment",
+    when: "The camera was not sure, or more than one roster line fits (two #23s on different teams). The number read is at the top; a ? beside it means the camera doubted it.",
+    steps: [
+      "Look at the garment's size tag and its name.",
+      "Find the row with the same size and name. The size is big on the right of every row; what tells the rows apart is in amber.",
+      "Tap the row, or move the highlight with **↑** (or A) and press the **pedal**.",
+      "You get the green screen for that garment. Check it and confirm.",
+      "Picked the wrong row? Press **← Back to the list**.",
+    ],
+    watch: "The list starts with the size you passed last, so a bundle of one size is one pedal press each. A 6 and a 9 look alike upside down (so do 18 and 81, 66 and 99): when both are still open, both are listed. Check the size tag. A row with a blue bar is a garment coming back (from repair, or found after it was marked missing).",
+    next: ["yellow-none", "green"],
+    words: ["yellow", "list", "pick", "choose", "size tag", "twin", "6", "9"],
+  }),
+  T({
+    id: "yellow-none", group: "screen", screens: ["yellow", "red", "flag"],
+    title: "The garment is not on the list",
+    when: "None of the rows on the yellow list is this garment, or a red screen says NOT FOUND.",
+    steps: [
+      "Bad photo (a fold, a hand, a crease)? Press **↻ Retry scan**.",
+      "Still not there: press **🚩 Flag** and pick one:",
+      "• **No size tag**: the garment has no size tag.",
+      "• **Duplicate**: this garment already passed once. Pick its size.",
+      "• **Not on the roster**: the number, name or size is not in this order. Pick its size (tick Goalie garment if it is one).",
+      "Stick the ticket on it and put it in the **DAMAGED** box.",
+    ],
+    watch: "Picked the wrong size? Press **← Back · wrong size** on the flagged screen, throw away the tickets that printed, and pick again.",
+    next: ["wrong-size", "flagged"],
+    words: ["extra", "duplicate", "not on roster", "no size tag", "missing"],
+  }),
+  T({
+    id: "red", group: "screen", screens: ["red"], picture: "red",
+    title: "Red screen: NOT FOUND or COULD NOT READ",
+    when: "The camera read something that matches no roster line, or could not read the garment at all.",
+    steps: [
+      "Lay the garment flat, back up, with nothing covering the number, and press **↻ Retry scan**.",
+      "Still red: press **⌨ By hand** and type the number (and the name if you can).",
+      "Not in this order at all: **🚩 Flag** → No size tag, Duplicate or Not on the roster.",
+    ],
+    watch: "Nothing is passed until you confirm or flag. A garment that went in a box without that shows under **Not confirmed · N** in the header.",
+    next: ["byhand", "yellow-none", "notconfirmed"],
+    words: ["red", "not found", "could not read", "unreadable", "error"],
+  }),
+  T({
+    id: "scanfailed", group: "screen", screens: ["red"], picture: "red",
+    title: "Red screen: SCAN FAILED",
+    when: "The reading service did not answer (the network or the server).",
+    steps: [
+      "Press **↻ Retry scan**.",
+      "Fails again: wait a few seconds and retry once more.",
+      "Every scan fails: the server or the network is down. Stop and go and tell the supervisor (a call from Help cannot reach the board while the server is down).",
+      "Meanwhile you can type garments in with **⌨ By hand**.",
+    ],
+    watch: "A red **Board offline** pill in the header as well means the server cannot be reached.",
+    next: ["offline", "byhand"],
+    words: ["failed", "network", "server", "internet", "error"],
+  }),
+  T({
+    id: "already", group: "screen", screens: ["already"], picture: "already",
+    title: "ALREADY DONE: scanned before",
+    when: "This garment was passed (or flagged) earlier in this order.",
+    steps: [
+      "It passed before and you scanned it twice by mistake: **Skip**. The pedal does this.",
+      "There really are two of this garment: **Duplicate**. It is flagged; pick its size.",
+      "A bad read: **↻ Retry**.",
+      "The screen says FLAGGED (it was flagged before): **Skip** is first. Only if it really came back from repair, tap **🔧 Back from repair — pass it** with the mouse.",
+    ],
+    watch: "The pedal never passes a flagged garment. A Skip keeps the read under Not confirmed until it is passed or flagged.",
+    next: ["yellow-none", "notconfirmed"],
+    words: ["twice", "duplicate", "skip", "repair", "done before"],
+  }),
+  T({
+    id: "flagged", group: "screen", screens: ["flagged"], picture: "flagged",
+    title: "FLAGGED screen: ticket and DAMAGED box",
+    when: "You flagged a garment. The screen shows the garment, the reason and your marks. Two flag tickets print.",
+    steps: [
+      "Take a ticket off the printer and stick it on the garment.",
+      "Put the garment in the **DAMAGED** box (not in a team box, not on a spot).",
+      "For damage you can see: press **Photo of the damage**, set the damaged part under the camera, press **Enter**. **Retake** or **Take another** if needed.",
+      "Press **Continue**.",
+    ],
+    watch: "No ticket came out? Press **Reprint** on this screen. After a flag hands-free waits, because the flagged garment is still under the camera: press the pedal to scan the next one.",
+    next: ["damaged-box", "printer", "wrong-size"],
+    words: ["ticket", "photo", "damage", "continue", "damaged box"],
+  }),
+  T({
+    id: "locate", group: "screen", screens: ["flag"], picture: "locate",
+    title: "Where is the damage",
+    when: "After a reason you can point to, the garment is drawn from the FRONT and from the BACK, side by side.",
+    steps: [
+      "Tap the garment where the damage is. A red numbered spot appears. Left and right are as you look at that side on the table.",
+      "Up to 3 spots, on the front, the back or both. Under the drawing they are written out (\"Front: left sleeve\").",
+      "Wrong place? Tap the spot to take it off, or press **↶ Undo last mark**.",
+      "Press **✓ Done · N marked**. The tickets print with the spots.",
+      "Cannot point to it? **Skip — no mark** (or Esc). The garment is still flagged.",
+    ],
+    watch: "With nothing marked the pedal presses Skip; once a spot is on, the pedal presses Done. Finish order, Finish later and By hand are greyed until the flag is finished.",
+    next: ["flagged"],
+    words: ["mark", "spot", "where", "front", "back", "outline"],
+  }),
+  T({
+    id: "clean", group: "screen", screens: ["clean", "flag"], picture: "clean",
+    title: "CLEAN IT NOW and CUT IT NOW",
+    when: "You chose Dirt or mark (a blue CLEAN IT NOW screen) or Loose thread (a blue CUT IT NOW screen).",
+    steps: [
+      "Wipe the mark off, or cut the thread off.",
+      "It is gone: **It is clean now** / **It is cut now**. No ticket, no DAMAGED box: the garment carries on (back to the green screen, or it stays passed).",
+      "It will not come off: **It will not come out** / **It needs the stitcher**. It is flagged and the app asks where.",
+      "**Back** returns to the reasons.",
+    ],
+    watch: "A garment fixed at the station is still written down (\"Fixed at the station\") so the reports count it.",
+    next: ["flag", "locate"],
+    words: ["dirt", "mark", "stain", "thread", "wipe", "cut"],
+  }),
+  T({
+    id: "noview", group: "screen", screens: ["main", "red"],
+    title: "\"No garment in view\"",
+    when: "A short yellow notice: the camera saw an empty table, or fabric with no lettering.",
+    steps: [
+      "It is not an error, and nothing is recorded.",
+      "Lay the garment flat, back up, with the number in view.",
+      "Press the **pedal** to scan again.",
+    ],
+    next: ["scan"],
+    words: ["empty", "nothing", "no name", "no number"],
+  }),
+  T({
+    id: "setout", group: "screen", screens: ["setout"], picture: "setout", updated: "2026-12-01",
+    title: "Set out the teams",
+    when: "The first screen of an order: Set out N teams (or sizes, or The whole order in one place). Each row shows the team's (or size's) name, as on its label. No box is opened yet.",
+    steps: [
+      "Press **🖨 Print team labels** (Print size labels on an order sorted by size).",
+      "Stick each label on the table where that team's (or size's) garments will wait.",
+      "Put a **DAMAGED** box to the side for flagged garments.",
+      "Press **Teams ready — start scanning** (Sizes ready on an order sorted by size).",
+    ],
+    watch: "Something wrong on the order form? Press **← Back** (or Esc) before you scan anything: the order is not started and the form comes back as you filled it in. A box left open by an order this one ships with shows here: use that box, no new label. A label lost later: Packing → **🖨 Team labels**, or the **🖨 Print** menu.",
+    next: ["scan", "boxwords"],
+    words: ["spot", "table", "labels", "start", "team labels", "size labels", "back", "wrong order", "change"],
+  }),
+  T({
+    id: "done", group: "screen", screens: ["done"],
+    title: "\"Order N is done\"",
+    when: "You pressed ✓ Finish order. The lists printed and the order is still open on this station.",
+    steps: [
+      "Seal the boxes with their lists inside and their outside labels on.",
+      "Lists did not print, or came out wrong: **🖨 Print the lists again**.",
+      "Anything else: **🖨 Print something else…**, or **📦 Packing**.",
+      "Not finished after all: **← Back to this order**.",
+      "Everything sealed: **New order →**. The station waits for the next order.",
+    ],
+    watch: "The pedal does nothing on this screen. If the server does not answer on New order, go and tell the supervisor; press \"Start a new order anyway\" only if they say the order is safe.",
+    next: ["print", "printer"],
+    words: ["finished", "new order", "done"],
+  }),
+
+  // ── How do I… ──────────────────────────────────────────────────────────────────────
+  T({
+    id: "signin", group: "howto", screens: ["signin"],
+    title: "Sign in",
+    when: "The station shows the sign-in screen (at the start of a shift, or after Sign out).",
+    steps: [
+      "Pick your role: **Inspector** (checks and packs) or **Sorter** (sorts only). **Supervisor** opens the board.",
+      "Pick the station you are at. A station shown in red is in use on another PC.",
+      "Pick your name. Not there? Pick **Other** and type it on the screen's keys.",
+      "Type the station's PIN (your supervisor gives it) and press **Sign in**.",
+    ],
+    watch: "**Sign out** (top right) ends your shift at this station. The order stays saved.",
+    next: ["setup", "sorter"],
+    words: ["login", "pin", "role", "name", "station"],
+  }),
+  T({
+    id: "setup", group: "howto", screens: ["setup"], updated: "2026-12-01",
+    title: "Start an order",
+    when: "The \"Set up the order\" screen: the order on the left, the garment on the right.",
+    steps: [
+      "Tap **📥 Assigned orders** and pick the order the supervisor sent, or tap **Roster file** and pick the file. No roster (socks and the like)? **✎ No roster — type the sizes**.",
+      "Check the **Order number**. Tap it to type on the keypad; **Done** puts the keypad away.",
+      "**Customer**: printed on the box's outside label. Left empty, the team name prints.",
+      "**Ships with**: the other orders' numbers, only if they ship together.",
+      "**Boxes**: By team, By size or Not sorted (it may say \"set by the supervisor\").",
+      "**Garment type**: ECHL, ECHL replica or Sublimated. It decides the flag reasons offered.",
+      "**STOP sign**: only when the garments carry the red STOP patch.",
+      "**Garment**: the outline you tap when you flag (picked from the file when it has a Style column).",
+      "Press **Start order →**.",
+    ],
+    watch: "An order already open on another station is greyed (\"In progress on Station N\"). **⏸ Unfinished orders** picks up an order put aside with Finish later. Started it with a mistake? **← Back** on the next screen (Set out the teams) brings this form back as you filled it in.",
+    next: ["setout", "pickup", "typed-order"],
+    words: ["roster", "file", "order number", "customer", "ships with", "garment type", "new order"],
+  }),
+  T({
+    id: "scan", group: "howto", screens: ["main"],
+    title: "Scan a garment",
+    when: "The order is open and the camera picture is on the screen.",
+    steps: [
+      "Press **Start camera** once at the start of the order.",
+      "Lay the garment flat under the camera, back up.",
+      "Press the **pedal** (or **⚡ SCAN**).",
+      "Answer the green, yellow or red screen.",
+      "Hands-free: after the first confirm the app scans by itself when the next garment lies still. It waits 3 seconds after a confirm so you can put the garment away. **⏸ Pause scan** / **▶ Hands-free** turns it off and on.",
+    ],
+    watch: "After a flag hands-free waits: press the pedal to scan the next garment, and hands-free comes back.",
+    next: ["green", "yellow", "red", "retry"],
+    words: ["camera", "pedal", "hands-free", "auto", "start"],
+  }),
+  T({
+    id: "retry", group: "howto", screens: ["main", "green", "yellow", "red"],
+    title: "Retry: read the same garment again",
+    when: "The photo was bad, or you want the camera to look again.",
+    steps: [
+      "Press **R** or **↻ Retry scan**.",
+      "The garment is NOT passed: an amber strip says \"#N is NOT checked\" until the next scan.",
+      "Scan it again and answer the screen.",
+    ],
+    watch: "No sticker, no box. On the green screen Retry is a mouse click only.",
+    next: ["notconfirmed"],
+    words: ["again", "rescan", "retake"],
+  }),
+  T({
+    id: "byhand", group: "howto", screens: ["byhand", "red"],
+    title: "Type a garment by hand",
+    when: "The camera cannot read a garment.",
+    steps: [
+      "Press **⌨ By hand** (or the W key).",
+      "Type the number, and the name and team if you can, on the screen's keys.",
+      "Save.",
+      "• One roster line fits: the same green screen as a scan. Confirm it (\"Entered by hand\").",
+      "• Several fit: pick from the list, as on the yellow screen.",
+      "• \"#88 is not on the roster\": **← Back** (the pedal) to fix a typo. If the number is right, press \"#88 — not on the roster\", then **🚩 Flag**.",
+    ],
+    next: ["green", "yellow-none"],
+    words: ["type", "manual", "keyboard", "hand"],
+  }),
+  T({
+    id: "blanks", group: "howto", screens: ["blanks", "main"], updated: "2026-12-01",
+    title: "Count garments with no name or number (socks, blanks)",
+    when: "The count screen: a non-rostered order (socks and the like) opens it by itself; on another order a green **Blanks · N** button opens it.",
+    steps: [
+      "Tap the size you are working on in the row at the top. It is marked **Working on**, big, with how many are left.",
+      "Inspect the garment in your hand. On Inspect fully, tick every check; on a quick look, just look at what it lists.",
+      "Press **✓ Pass** (or the pedal: it ticks the next check first, then passes). One garment a press.",
+      "Something wrong? **🚩 Flag…** then:",
+      "• **Damaged**: pick the reason, as on any garment.",
+      "• **Duplicate**: one more of this size than the order has. It is flagged as this size.",
+      "• **Extra**: a size this order does not have. Pick its size (Goalie if it is a goalie one).",
+      "**Undo** on the Last passed line takes back the last one.",
+    ],
+    watch: "Switching size clears the ticks: they belong to the garment in your hand. Duplicate and Extra go in the DAMAGED box with their ticket, like any flag.",
+    next: ["flagged", "socks-in-box", "later"],
+    words: ["blank", "plain", "count", "no number", "socks", "pass", "duplicate", "extra", "non-rostered", "unrostered"],
+  }),
+  T({
+    id: "typed-order", group: "howto", screens: ["setup"],
+    title: "Start an order with no roster (socks, blanks)",
+    when: "The order has no names or numbers (socks and the like): it comes with an order number and how many of each size, and no roster file.",
+    steps: [
+      "On Set up the order, tap **✎ No roster — type the sizes**.",
+      "Tap a size, type how many on the keypad, then **Add**. Do it for every size.",
+      "• A goalie size: turn on **☐ Goalie** first, then tap the size (it becomes \"A-XL Goalie\").",
+      "• Typed a wrong one? Tap its **✕**, or tap the size and **✕ Remove**. Tap a size again to change its number.",
+      "• A size not on the tiles: **Other size…**. OSFA means One Size Fits All.",
+      "Tap **Done**. Pick what the garments are under **Garment** (Hockey socks…).",
+      "Type the **Order number**. If they ship with a jersey order, put its number in **Ships with**.",
+      "Press **Start order →**, then **Sizes ready**: the count screen opens.",
+    ],
+    next: ["blanks", "socks-in-box"],
+    words: ["no roster", "socks", "sizes", "quantity", "goalie", "osfa", "non-rostered", "unrostered", "type the sizes"],
+  }),
+  T({
+    id: "socks-in-box", group: "howto", screens: ["packing"],
+    title: "Put socks in a jersey order's box",
+    when: "A non-rostered order (socks) ships with a jersey order whose last box is not full.",
+    steps: [
+      "On the jersey order, **Ships with** has the socks order's number. At **Finish order**, tap **Leave open** on the box that is not full.",
+      "Start the socks order with that jersey order in its **Ships with** (or the jersey order named it). The set-out screen says \"Already open: N from order …\".",
+      "Count the socks. On **📦 Packing**, the jersey box's row says **Also put in Box N**: tap a size to put it in.",
+      "When the box is full, **Box done**: it closes with the jerseys and the socks on its lists.",
+    ],
+    watch: "The jersey order must be finished, with the box left open, before the socks order starts. Sizes that do not fit go in a box of their own: **▶ Start packing**.",
+    next: ["openbox", "boxdone"],
+    words: ["ship with", "ships with", "socks", "share", "open box", "half full", "leave open"],
+  }),
+  T({
+    id: "flag", group: "howto", screens: ["flag", "green"],
+    title: "Flag a faulty garment",
+    when: "The garment has a fault and must not go into a team box.",
+    steps: [
+      "On the green screen press **🚩 Flag**.",
+      "Pick the reason:",
+      "• Name or number: wrong, crooked or damaged",
+      "• Logo or crest: missing, wrong or damaged",
+      "• Twill peeling (stitched orders only)",
+      "• Sublimation error (sublimated orders only)",
+      "• Stitching or seam",
+      "• Loose thread: cut it at the station",
+      "• Holes: a hole or snag",
+      "• Size label: wrong or missing",
+      "• Dirt or mark: clean it at the station",
+      "• Others: anything else",
+      "Tap where the damage is, then **✓ Done** (Size label and Others skip this).",
+      "Stick a ticket on it, put it in the **DAMAGED** box, and press **Continue**.",
+    ],
+    watch: "Dirt and loose thread are fixed at the station first: see CLEAN IT NOW.",
+    next: ["locate", "flagged", "clean", "flag-passed"],
+    words: ["reason", "damage", "fault", "defect", "reject"],
+  }),
+  T({
+    id: "flag-passed", group: "howto", screens: ["main", "history"],
+    title: "Flag a garment that already passed",
+    when: "You find a fault on a garment after you confirmed it.",
+    steps: [
+      "The last one: **🚩 Flag it** on the Last passed bar.",
+      "An older one: **🕘 History** → Flag it, or its roster row's **Mark** menu → 🚩 Flag / damage.",
+      "Pick the reason and mark where, as usual.",
+      "Take it out of its box, stick the ticket on it, and put it in the DAMAGED box.",
+    ],
+    next: ["flag", "wrong-green"],
+    words: ["after", "late", "later", "already passed"],
+  }),
+  T({
+    id: "missing", group: "howto", screens: ["main", "issues"],
+    title: "Mark a garment missing, or un-check one",
+    when: "A garment of the roster is not here, or one was passed by mistake.",
+    steps: [
+      "In the roster table, open the row's **Mark** menu.",
+      "**Missing**: the garment is not here.",
+      "On a passed row: **Un-check** (it goes back to be scanned) or **🚩 Flag / damage**.",
+    ],
+    next: ["find", "issues"],
+    words: ["missing", "uncheck", "mark", "short"],
+  }),
+  T({
+    id: "find", group: "howto", screens: ["main"],
+    title: "Find a garment in the roster",
+    when: "The roster table under the camera is long and you need one garment.",
+    steps: [
+      "Tap **Number or name** above the table and type on the screen's keys. A number finds that number exactly (7 is not 70).",
+      "**Filters**: by box, done or to do, size and team.",
+      "The sort menu: Size, Status, Name, Number, Team or Box.",
+      "**Show all** clears the search and the filters.",
+    ],
+    next: ["missing"],
+    words: ["search", "filter", "sort", "roster", "table"],
+  }),
+  T({
+    id: "packing", group: "howto", screens: ["packing"], picture: "packing",
+    title: "Packing: what to do now",
+    when: "**📦 Packing / Summary** (bottom left). The green strip at the top says what to do now, with the button that does it.",
+    steps: [
+      "\"Now: keep scanning · N to go\": close, and carry on. You can start and close boxes at any time.",
+      "\"Now: put the N garments on the table in a box\": press **▶ Start packing**.",
+      "\"Now: print the box lists and seal the boxes\": press **🖨 Print every list**.",
+      "\"Now: finish the order\": press **🏁 Finish order**.",
+      "Under it, **On the table, no box yet** lists each team or size waiting on its spot.",
+    ],
+    watch: "The pedal does nothing on the Packing screen: touch the buttons. **Close** (or Esc) goes back to scanning.",
+    next: ["startbox", "openbox", "boxdone", "summary"],
+    words: ["pack", "boxes", "now", "seal"],
+  }),
+  T({
+    id: "startbox", group: "howto", screens: ["packing"],
+    title: "Start a box",
+    when: "You are ready to put garments from the table into a box.",
+    steps: [
+      "Take a box off the shelf and tap **▶ Start packing**.",
+      "\"What size box did you take?\": tap **Small box**, **Medium box** or **Large box** (the one you really took).",
+      "\"Which teams go in it?\" (sizes on an order sorted by size): tap one or more.",
+      "Tap **▶ Start the box**. It gets the next number (Box 1, Box 2…) and its BOX label prints: stick it **inside** the box.",
+      "Put the garments of those teams from the table in it. The ones still to scan go in as they pass (the green screen shows the BOX).",
+    ],
+    watch: "The BOX label did not print? Write BOX and the number on the box, or print it from **🖨 Print**.",
+    next: ["openbox", "boxdone"],
+    words: ["new box", "open box", "start packing"],
+  }),
+  T({
+    id: "openbox", group: "howto", screens: ["packing"],
+    title: "An open box: fill bar, Also put in, Print list",
+    when: "Each open box has a row on the Packing screen.",
+    steps: [
+      "The fill bar: green, amber from 75% (nearly full), red at 100% (\"Full … Close it\"). It never closes a box by itself.",
+      "**▼ Show the N left**: the garments still to scan for this box.",
+      "**⚠ Short N**: garments of its team or size are flagged or missing. Check before you seal.",
+      "**Also put in Box N**: one tap puts another team or size in this box (a green \"fits\" tag means all of it should fit). **↶ Undo** takes back the last tap.",
+      "**🖨 Print list** prints the box's paperwork now and leaves the box open.",
+    ],
+    next: ["boxdone", "boxlabels"],
+    words: ["fill", "full", "short", "add", "also put in", "print list"],
+  }),
+  T({
+    id: "boxdone", group: "howto", screens: ["packing"],
+    title: "Close a box: Box done",
+    when: "A box is full, or its teams are all in it.",
+    steps: [
+      "Tap **Box done** on the box's row.",
+      "\"What went in Box N?\": every size is ticked. Tap a size to take it out; **Pick jerseys** to tick single garments. What you leave out stays on the table. Press **Next**.",
+      "Put the box on the scale and type its weight, then **Close and print labels**. No scale? **No scale right now** (the weight square prints blank).",
+      "Put one packing list inside the box. Tape it. Stick the two outside labels on the outside.",
+    ],
+    watch: "Garments that stayed on the table wait for the team's next box: **Start packing** again for them.",
+    next: ["boxlabels", "packing"],
+    words: ["close", "seal", "weight", "scale", "full"],
+  }),
+  T({
+    id: "boxlabels", group: "howto", screens: ["packing", "print", "setout"], picture: "boxlabel",
+    title: "The labels a box gets",
+    when: "The 2 x 3 in roll. Everything prints sideways except the flag ticket.",
+    steps: [
+      "**BOX label** (at Start packing): goes **inside** the box.",
+      "**Packing list** (at Box done, four copies): one goes inside the box; it has the names.",
+      "**Count label**: the team (or size) big, the pieces, the sizes.",
+      "**Outside labels**, two: the ID label (ORDER, the weight, the customer) and the detail label. Stick both on the **outside**. No names on them.",
+      "**NOT IN BOX** list: with a team's last box, the garments of that team in no box, and why.",
+    ],
+    next: ["print", "printer"],
+    words: ["label", "list", "packing list", "outside", "count", "sideways"],
+  }),
+  T({
+    id: "summary", group: "howto", screens: ["packing", "finish"],
+    title: "The Summary tab and the MISSING list",
+    when: "Packing → **📋 Summary**, or **📋 See the summary first** at Finish order.",
+    steps: [
+      "The counts: passed, missing, flagged, marked missing, not scanned.",
+      "Every garment that passed, with its box.",
+      "Every garment in no box, in three parts: flagged (with the reason), marked missing, not scanned. Then the extras and duplicates.",
+      "**🖨 Print missing list** prints the MISSING list on labels.",
+    ],
+    next: ["finish"],
+    words: ["counts", "missing list", "report", "totals"],
+  }),
+  T({
+    id: "print", group: "howto", screens: ["print", "done", "setup"],
+    title: "Print anything again",
+    when: "**🖨 Print** in the header, on the order screen and on the done screen.",
+    steps: [
+      "**Team labels** (or Size labels): the spot labels, all or one team.",
+      "**The whole order**: Box labels, Box lists, or Both.",
+      "**One box**: its Label, its List, Both, or its Outside label.",
+      "**Garment stickers**: search by number or name, or All.",
+      "**Damaged box**: its label. **Missing**: the Missing list. **Flag tickets**: one, or all.",
+      "**Another order**: find an order done before (the last 90 days) by its number.",
+    ],
+    watch: "Labels always print on this station's printer. Over 30 labels it asks first. The DAMAGED list, the extras and duplicates, the summary and the sign-off are the supervisor's, on A4.",
+    next: ["printer", "boxlabels"],
+    words: ["reprint", "label", "sticker", "ticket", "again"],
+  }),
+  T({
+    id: "finish", group: "howto", screens: ["finish"],
+    title: "Finish the order",
+    when: "Every garment is scanned, flagged or marked missing, and the boxes are packed.",
+    steps: [
+      "Tap **🏁 Finish order** in the header (a click only; the pedal never finishes an order).",
+      "Garments read but never passed or flagged come first: **Check them**, or **Finish anyway**.",
+      "Read the confirm: the counts; a red block of garments **still on the table** (go back to Packing and Start packing for them); an amber block of garments in no box.",
+      "Ships with other orders? For each open box: **Leave open** or **Full — close it**.",
+      "Press **✓ Finish order**. The paperwork of every open box prints, then the MISSING list.",
+    ],
+    watch: "A box still open at Finish prints with the weight square blank: close it with Box done first to have its weight printed.",
+    next: ["done", "notconfirmed", "summary"],
+    words: ["finish", "end", "close order", "complete"],
+  }),
+  T({
+    id: "notconfirmed", group: "howto", screens: ["notconfirmed", "finish", "later", "main"], picture: "notconfirmed",
+    title: "Not confirmed · N",
+    when: "An amber pill in the header: garments the camera read that were never passed or flagged (a Retry, a Skip, a reload, a sign-out with a result up).",
+    steps: [
+      "Tap the pill. Each card shows the photo, what was read, the size and **the box it would go in**.",
+      "Find the garment (look in that box first).",
+      "Fine: **✓ Pass it**, then tap again to be sure. It gets its sticker and box.",
+      "Faulty: **🚩 Flag**.",
+      "Not from this order: **Not this order** (tap again to be sure).",
+      "Already scanned again and passed (red reads): **Scanned again — clear it**.",
+    ],
+    watch: "The pedal never passes, flags or clears a card: these are taps only.",
+    next: ["retry", "already"],
+    words: ["unconfirmed", "not confirmed", "journal", "read"],
+  }),
+  T({
+    id: "later", group: "howto", screens: ["later", "packing"], updated: "2026-12-01",
+    title: "Finish later",
+    when: "The order cannot be finished today (garments out for repair, missing, not scanned).",
+    steps: [
+      "Tap **⏸ Finish later** in the header, or at the bottom of the 📦 Packing screen, beside Finish order.",
+      "Read the summary: how many are done, what is still out, any Not confirmed.",
+      "Confirm. The whole order is saved on the server and the station is free.",
+    ],
+    next: ["pickup"],
+    words: ["pause", "park", "tomorrow", "set aside", "unfinished"],
+  }),
+  T({
+    id: "pickup", group: "howto", screens: ["setup", "stillout"],
+    title: "Pick up an unfinished order",
+    when: "An order put aside with Finish later, on any station.",
+    steps: [
+      "On the order screen, tap **⏸ Unfinished orders · N**.",
+      "Search by order number if needed, and tap the order.",
+      "Scan a garment that came back as usual: the green screen says **🔧 Back from repair** or **✓ Found**. Check it and confirm.",
+    ],
+    next: ["stillout"],
+    words: ["resume", "unfinished", "continue", "repair", "came back"],
+  }),
+  T({
+    id: "stillout", group: "howto", screens: ["stillout"],
+    title: "Still out · N",
+    when: "On a picked-up order: what the order still waits for.",
+    steps: [
+      "The list: back from repair, missing, extra garments with the supervisor, not scanned.",
+      "A garment that is back: scan it, or **Pass it** here without the camera (tap twice to be sure).",
+    ],
+    next: ["pickup"],
+    words: ["still out", "waiting", "repair"],
+  }),
+  T({
+    id: "history", group: "howto", screens: ["history"],
+    title: "History",
+    when: "**🕘 History**: every garment scanned in this order, newest first.",
+    steps: [
+      "Find the garment in the list.",
+      "**Flag it** to flag a garment after it passed.",
+    ],
+    next: ["flag-passed"],
+    words: ["log", "past", "list"],
+  }),
+  T({
+    id: "issues", group: "howto", screens: ["issues"],
+    title: "Missing · Dup · Flag",
+    when: "The **⚠ Mis · Dup · Flag** pill in the header: three lists of this order.",
+    steps: [
+      "**Missing**: the garments marked missing.",
+      "**Dup**: the duplicates (a garment that came twice).",
+      "**Flag**: the flagged garments and why.",
+    ],
+    next: ["missing", "summary"],
+    words: ["missing", "duplicate", "flagged", "lists"],
+  }),
+  T({
+    id: "settings", group: "howto", screens: ["settings"],
+    title: "Settings",
+    when: "**⚙** in the header.",
+    steps: [
+      "Keys: the scan, select, retry and by-hand keys.",
+      "Camera: which camera, and its rotation.",
+      "\"Wait after a confirm\": how long hands-free waits.",
+      "The pick list's order, light or dark screen.",
+      "Label printer: stickers, flag tickets, box lists, each with its roll.",
+    ],
+    watch: "Change a setting only when the supervisor asks: the station's setup is shared by everyone on it.",
+    next: ["camera"],
+    words: ["keys", "camera", "printer", "options", "dark"],
+  }),
+
+  // ── Something is wrong ──────────────────────────────────────────────────────────────
+  T({
+    id: "call", group: "wrong", screens: ["main", "signin"],
+    title: "Call the supervisor",
+    when: "You are stuck and Help did not sort it out, or something needs the supervisor's decision.",
+    steps: [
+      "Open **❓ Help** (or the **? Help** on the screen you are on).",
+      "At the foot of any topic, press **🙋 Call the supervisor**.",
+      "The supervisor's board shows \"Station N needs help\", with the screen you were on, and rings.",
+      "Your header shows **🙋 Supervisor called**; it turns green, **Supervisor is coming**, when they tap On my way.",
+      "Stay with the garment. Sorted it yourself? **Sorted it myself — cancel the call** at the foot of Help.",
+    ],
+    watch: "When the board is offline or every scan fails, the call cannot reach the board: go and tell the supervisor.",
+    next: ["offline"],
+    words: ["call", "help", "supervisor", "stuck", "ping", "tell"],
+  }),
+  T({
+    id: "printer", group: "wrong", screens: ["main", "print", "packing", "flagged", "done", "setout"],
+    title: "Nothing printed, or a printer error",
+    when: "\"No label printer for this station\", \"did not answer in 30 s\", or the label did not come out.",
+    steps: [
+      "Check the Zebra: on, has labels, not paused (no blinking light).",
+      "Press **Reprint** (or print it again from **🖨 Print**) when it is back.",
+      "Still nothing: tell the supervisor. IT checks the printer from the server PC.",
+    ],
+    watch: "Scanning carries on without labels. Write the box or the reason by hand meanwhile.",
+    next: ["print"],
+    words: ["printer", "zebra", "label", "ticket", "sticker", "print"],
+  }),
+  T({
+    id: "offline", group: "wrong", screens: ["main"],
+    title: "\"Board offline\"",
+    when: "A red pill in the header: the supervisor's board cannot be reached.",
+    steps: [
+      "Keep working: scanning still works and the order is saved on this PC.",
+      "If garments stop being read too (SCAN FAILED every time), the server is down: stop and go and tell the supervisor. **🙋 Call the supervisor** cannot reach the board then.",
+    ],
+    next: ["scanfailed"],
+    words: ["offline", "server", "network", "board"],
+  }),
+  T({
+    id: "notsaving", group: "wrong", screens: ["main"],
+    title: "\"⚠ NOT SAVING — tell the supervisor\"",
+    when: "A red pill in the header: this PC cannot save the order, so a reload or a crash would lose the work since.",
+    steps: [
+      "Do **not** reload or close the page.",
+      "Tell the supervisor.",
+      "**⏸ Finish later** puts the whole order on the server.",
+    ],
+    next: ["later"],
+    words: ["saving", "storage", "full", "lost"],
+  }),
+  T({
+    id: "resume", group: "wrong", screens: ["resume", "main"],
+    title: "The page reloaded",
+    when: "The station was reloaded or crashed with an order open, and asks to resume it.",
+    steps: [
+      "Press **▶ Resume** to carry on with the saved order.",
+      "A garment that was on the screen when it reloaded is under **Not confirmed**: check it.",
+      "Do not discard the order unless the supervisor says so.",
+    ],
+    next: ["notconfirmed"],
+    words: ["reload", "refresh", "crash", "resume", "restart"],
+  }),
+  T({
+    id: "wrong-green", group: "wrong", screens: ["main", "history", "green"],
+    title: "A garment passed that should not have",
+    when: "You confirmed a garment by mistake, or found its fault after.",
+    steps: [
+      "The last one: **↶ Undo** on the Last passed bar (scan it again), or **🚩 Flag it**.",
+      "An older one: **🕘 History** → Flag it, or its roster row's **Mark** menu → Un-check.",
+      "Take its sticker off and take it out of the box.",
+    ],
+    next: ["flag-passed"],
+    words: ["mistake", "undo", "wrong", "uncheck"],
+  }),
+  T({
+    id: "wrong-size", group: "wrong", screens: ["flagged", "flag"],
+    title: "Wrong size picked on a flag",
+    when: "On a \"Not on the roster\" or \"Duplicate\" flag you picked the wrong size.",
+    steps: [
+      "Press **← Back · wrong size**. The flag is taken back.",
+      "Throw away the tickets that printed.",
+      "Pick the right size.",
+    ],
+    next: ["yellow-none"],
+    words: ["size", "mistake", "undo"],
+  }),
+  T({
+    id: "camera", group: "wrong", screens: ["main", "settings"],
+    title: "The camera shows nothing",
+    when: "The camera picture is black, frozen or missing.",
+    steps: [
+      "Press **■** to stop the camera, then **Start camera** again.",
+      "Check the camera is plugged in.",
+      "Check which camera is chosen in **⚙ Settings**.",
+      "Still nothing: **🙋 Call the supervisor** at the foot of this page. Meanwhile **⌨ By hand** works.",
+    ],
+    next: ["settings", "byhand"],
+    words: ["camera", "black", "frozen", "picture", "video"],
+  }),
+  T({
+    id: "garment-in-box", group: "wrong", screens: ["main", "notconfirmed"],
+    title: "A garment went in a box without a confirm",
+    when: "You boxed a garment but never confirmed (or flagged) it.",
+    steps: [
+      "Tap **Not confirmed · N** in the header.",
+      "Its card says which box to look in.",
+      "Find it, then **Pass it** or **🚩 Flag**.",
+    ],
+    next: ["notconfirmed"],
+    words: ["boxed", "forgot", "not confirmed", "missed"],
+  }),
+
+  // ── What does this mean ─────────────────────────────────────────────────────────────
+  T({
+    id: "pills", group: "words", screens: ["main"], picture: "pills",
+    title: "The pills in the header",
+    when: "The small coloured labels across the top of the station.",
+    steps: [
+      "**N Pass**: garments passed. Tap to show them in the table.",
+      "**⚠ Mis · Dup · Flag**: missing, duplicates, flagged. Tap for the lists.",
+      "**Not confirmed · N**: reads never passed or flagged. Tap to settle them.",
+      "**Inspect fully** / **Quick look**: how closely to check the next garment.",
+      "**Checking · N**: the next N garments are read twice (after a correction). Normal.",
+      "**Sorting**: signed in as a sorter.",
+      "**N By hand**: garments typed in.",
+      "**Board offline**, **⚠ NOT SAVING**: see Something is wrong.",
+    ],
+    next: ["inspect", "notconfirmed", "offline", "notsaving"],
+    words: ["pill", "header", "badge", "top"],
+  }),
+  T({
+    id: "inspect", group: "words", screens: ["green"],
+    title: "Inspect fully, Quick look, Checking",
+    when: "The header pill on the green screen.",
+    steps: [
+      "**Inspect fully**: the first 5 garments of an order, the 5 after a flag for Others, and a spot check after every 10. Tick every check.",
+      "**Quick look**: the rest. Look at Decoration and Size tag. After a flag, the check that goes with it is a tick button for the next 5.",
+      "**Checking · N**: after you corrected the app, the next N garments are read twice and must agree before a green.",
+    ],
+    next: ["green"],
+    words: ["inspect", "quick", "spot check", "checking", "double"],
+  }),
+  T({
+    id: "boxwords", group: "words", screens: ["main", "setout", "packing"],
+    title: "Spots, boxes and box numbers",
+    when: "The words for where garments go.",
+    steps: [
+      "**Spot**: the place on the table where one team's (or size's) garments wait for a box. It has a team label.",
+      "**Box**: a packing box, started on the Packing screen. Boxes are numbered in the order they start (Box 1, Box 2…). One box can hold several teams; a big team can fill several boxes.",
+      "No BOX on the green screen: the garment goes on its spot.",
+      "An order started before 30 Nov 2026 keeps old names such as 5.2.",
+    ],
+    next: ["startbox", "damaged-box"],
+    words: ["spot", "box", "number", "where"],
+  }),
+  T({
+    id: "damaged-box", group: "words", screens: ["flagged", "packing", "print"],
+    title: "The DAMAGED box",
+    when: "One more box at every station, off to the side, for flagged garments.",
+    steps: [
+      "Every flagged garment goes in it, with its ticket.",
+      "A garment cleaned or cut at the station does not go in.",
+      "Its label: **🖨 Print** → Damaged box → Its label.",
+      "The supervisor prints its list (on A4, from the board).",
+    ],
+    next: ["flagged"],
+    words: ["damaged", "rejects", "flagged box"],
+  }),
+  T({
+    id: "sorter", group: "words", screens: ["main", "signin"],
+    title: "Signed in as a sorter",
+    when: "The **Sorting** pill: you sort only.",
+    steps: [
+      "No inspection checklist and no damage photos.",
+      "A sorter can flag only No size tag, Duplicate and Not on the roster.",
+    ],
+    next: ["signin"],
+    words: ["sorter", "sorting", "role"],
+  }),
+
+  // ── The supervisor board ─────────────────────────────────────────────────────────────
+  T({
+    id: "board-calls", board: true, group: "screen", screens: ["board"],
+    title: "🙋 A station needs help",
+    when: "A red strip across the top of the board, \"Station N needs help\", and a sound: an operator pressed Call the supervisor in Help.",
+    steps: [
+      "Read the strip: the station, the operator, the screen they were on and the Help topic they were reading, the order, how long ago.",
+      "Press **On my way**: the sound stops and the station shows \"Supervisor is coming\".",
+      "Go to the station.",
+      "Sorted: press **Done**. The strip goes, and the station's call ends.",
+    ],
+    watch: "The sound plays when the call comes in and again every minute until someone presses On my way. The station's card has a red border and \"needs help\" while the call is open; the Wall view says NEEDS HELP.",
+    next: ["board-cards"],
+    words: ["call", "help", "ping", "needs help", "sound", "tone"],
+  }),
+  T({
+    id: "board-cards", board: true, group: "screen", screens: ["board"],
+    title: "Station cards and Needs you",
+    when: "One card per station, always showing now.",
+    steps: [
+      "The operator, the order, how many are done, the pace and the time left.",
+      "**Now at**: the last garment scanned.",
+      "**Needs you**: the open problems of this order, the three that weigh most first, each with its tag, photos and the marked spots.",
+      "**Still open from earlier orders**: press **Done** when one is dealt with.",
+      "**Open order** for the whole order; **Remove** takes a card off the board.",
+    ],
+    watch: "The board makes no sound except when a station calls for help (🙋 A station needs help); no pop-ups. The header count and the red lists are the rest. A station silent for 2 hours moves to \"Not reporting\".",
+    next: ["board-tags", "board-orders"],
+    words: ["station", "card", "needs you", "problems"],
+  }),
+  T({
+    id: "board-tags", board: true, group: "words", screens: ["board"],
+    title: "What the tags mean",
+    when: "Each problem under Needs you has a tag for where it goes.",
+    steps: [
+      "**REMAKE** (weighs most): made again in full. Holes, Sublimation error.",
+      "**DECORATION**: a pink slip to decoration. Name or number, Logo or crest, Twill peeling, the STOP sign.",
+      "**STITCHER**: to the stitcher. Stitching or seam, Size label, No size tag, a loose thread that needs the stitcher.",
+      "**CLEANING**: back to cleaning. Dirt that will not come out.",
+      "**CHECK ORDER**: Not on the roster or Duplicate: check it against the order.",
+      "**SIGN OFF**: a garment typed in or not read: sign it off.",
+      "**DECIDE**: Others, or anything else: your decision.",
+    ],
+    next: ["board-cards"],
+    words: ["tag", "route", "remake", "stitcher"],
+  }),
+  T({
+    id: "board-send", board: true, group: "howto", screens: ["board"],
+    title: "Send a roster to a station",
+    when: "**Send a roster** on the board.",
+    steps: [
+      "Choose **Send to**: any station, or one station.",
+      "Fill in the order number, ships with, the customer, order notes, garment type, garment, and how the boxes are sorted.",
+      "Choose the roster file and press **Send to stations**.",
+      "**Rosters sent** lists who has each. **Release** lets another station take it; **Remove** takes it off the list.",
+    ],
+    next: ["board-cards"],
+    words: ["roster", "send", "assign", "order"],
+  }),
+  T({
+    id: "board-orders", board: true, group: "howto", screens: ["board"],
+    title: "Orders and reports (Excel)",
+    when: "The Orders list on the board.",
+    steps: [
+      "**Today**, **Pick a date…** or **A range of dates…** picks the days shown (90 days kept; photos for 14).",
+      "**Open order**: every garment, what was flagged and why, the log, Not confirmed.",
+      "**⬇ Order sheet**: the order's workbook (QC Results keeps each garment's flag history).",
+      "**Damage report**: every flagged garment with photos and where it was marked.",
+      "**⬇ Day sheet** for the whole day; **⬇ Compare days** over a range.",
+    ],
+    next: ["board-a4"],
+    words: ["excel", "report", "day sheet", "export", "damage report"],
+  }),
+  T({
+    id: "board-a4", board: true, group: "howto", screens: ["board"],
+    title: "Print on A4: summary, sign-off, DAMAGED, extras",
+    when: "The station prints only the box paperwork. The rest is yours, on the office printer.",
+    steps: [
+      "Open the order (its station card, or the Orders list).",
+      "Press **🖨 Print on A4** in the order's header.",
+      "Tick the parts: Order summary (with the sign-off lines), Missing list, DAMAGED list, Extras & duplicates.",
+      "Press **🖨 Print** and pick the office printer.",
+    ],
+    next: ["board-orders"],
+    words: ["a4", "print", "sign off", "summary", "damaged list"],
+  }),
+  T({
+    id: "board-pile", board: true, group: "howto", screens: ["board"],
+    title: "The Unfinished pile",
+    when: "**⏸ Unfinished · N**: every order put aside with Finish later (amber from 2 days, red from 5).",
+    steps: [
+      "Search by order number.",
+      "**→ Station N** gives an order to that station; tap again to take it back. **Free it** frees one a station left open.",
+      "**✓ Settle…**: tick the garments still out, then **✓ Back and good** (they count as passed) or **📦 Ship short**.",
+    ],
+    watch: "Settling is refused while a station has the order open.",
+    next: ["board-orders"],
+    words: ["unfinished", "pile", "settle", "ship short", "assign"],
+  }),
+  T({
+    id: "board-notconfirmed", board: true, group: "words", screens: ["board"],
+    title: "Not confirmed on the board",
+    when: "An amber **Not confirmed · N** pill on a station card.",
+    steps: [
+      "Garments a station read but never passed or flagged.",
+      "Open the order → the **Not confirmed** tab: each read with its photo, how it ended and the box to look in.",
+      "**⬇ Not confirmed** gives them as Excel, for one order or the day.",
+    ],
+    next: ["board-orders"],
+    words: ["not confirmed", "unconfirmed", "journal"],
+  }),
+  T({
+    id: "board-wall", board: true, group: "howto", screens: ["board"],
+    title: "Wall view",
+    when: "**📺 Wall**: one row per station in big letters, for a TV on the floor.",
+    steps: [
+      "Press **📺 Wall**.",
+      "Click or press Esc to come back.",
+    ],
+    words: ["tv", "wall", "big"],
+  }),
+];
+
+// ── Lookups ───────────────────────────────────────────────────────────────────────────
+
+const byId = new Map(HELP_TOPICS.map(t => [t.id, t]));
+export function helpTopic(id) { return byId.get(id) || null; }
+
+// The topics Help lists on one screen, in the order above.
+export function helpFor(screen, topics = HELP_TOPICS) {
+  if (screen === "board") return topics.filter(t => t.board);
+  if (screen === "main" || !screen) return topics.filter(t => !t.board);
+  return topics.filter(t => t.screens.includes(screen));
+}
+
+// Text of a topic without the ** marks, for the search.
+const plain = s => String(s || "").replace(/\*\*/g, "").replace(/^• /, "");
+function haystack(t) {
+  return [t.title, t.when, ...t.steps, t.watch, ...(t.words || [])].map(plain).join(" ").toLowerCase();
+}
+
+// Every word typed must be in the topic. The title counts most, then the words.
+export function searchHelp(q, topics = HELP_TOPICS) {
+  const words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return topics;
+  const scored = [];
+  for (const t of topics) {
+    const h = haystack(t);
+    if (!words.every(w => h.includes(w))) continue;
+    const title = t.title.toLowerCase(), extra = (t.words || []).join(" ").toLowerCase();
+    const score = words.reduce((s, w) => s + (title.includes(w) ? 3 : 0) + (extra.includes(w) ? 2 : 0), 0);
+    scored.push({ t, score });
+  }
+  return scored.sort((a, b) => b.score - a.score).map(x => x.t);
+}
+
+// The topics changed after the launch and in the last NEW_DAYS days: { topic, tag: "New" | "Changed" }.
+export function whatsNew(topics = HELP_TOPICS, today = new Date()) {
+  const day = typeof today === "string" ? today : today.toISOString().slice(0, 10);
+  const from = new Date(Date.parse(day) - NEW_DAYS * 86400000).toISOString().slice(0, 10);
+  return topics
+    .filter(t => t.updated > HELP_LAUNCH && t.updated >= from)
+    .sort((a, b) => (b.updated > a.updated ? 1 : b.updated < a.updated ? -1 : 0))
+    .map(t => ({ topic: t, tag: t.added >= from && t.added > HELP_LAUNCH ? "New" : "Changed" }));
+}
+
+// A text cut into plain parts and button parts: "Press **↻ Retry**." → [{t:"Press "},{t:"↻ Retry",button:true},{t:"."}].
+export function helpParts(text) {
+  return String(text || "").split(/\*\*(.+?)\*\*/g).map((t, i) => ({ t, button: i % 2 === 1 })).filter(p => p.t !== "");
+}
+
+// The steps as numbered items with their points: [{ n: 1, text, points: [...] }].
+export function helpSteps(steps) {
+  const out = [];
+  for (const s of steps || []) {
+    if (s.startsWith("• ") && out.length) out[out.length - 1].points.push(s.slice(2));
+    else out.push({ n: out.length + 1, text: s.replace(/^• /, ""), points: [] });
+  }
+  return out;
+}
