@@ -430,7 +430,7 @@ export const HELP_TOPICS = [
     words: ["after", "late", "later", "already passed"],
   }),
   T({
-    id: "missing", group: "howto", screens: ["main", "issues"], updated: "2026-12-01",
+    id: "missing", group: "howto", screens: ["main", "issues", "notconfirmed"], updated: "2026-12-01",
     title: "Mark a garment missing, or un-check one",
     when: "A garment of the roster is not here, or one was passed by mistake.",
     steps: [

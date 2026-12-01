@@ -3806,16 +3806,21 @@ const isDoneRow = r => !!r && (r.scanned === "pass" || r.scanned === "manual");
 const RECORDED_MODES = ["done", "supervisor", "locate"];
 // Missing was picked for a garment that was read and never confirmed (the owner, 1 Dec 2026): ask first, by tap only.
 // `reads`: its not-confirmed reads, newest first (readsForRow). Esc and Back mark nothing; the pedal does nothing.
-function MissingAskModal({ row, reads, onLook, onAnyway, onClose }) {
+// `rowBox` / `rowGroup`: the row's own box and team or size, for a read that carries no box (a list read
+// whose rows go to different boxes; review of 1 Dec 2026).
+function MissingAskModal({ row, reads, rowBox = null, rowGroup = "", onLook, onAnyway, onClose }) {
   useEffect(() => {
     const h = swallowPedal(onClose, false);
     window.addEventListener("keydown", h, true);
     return () => window.removeEventListener("keydown", h, true);
   }, [onClose]);
   const how = e => `${SCREEN_WORDS[e.screen] || e.screen}, then ${ENDED_WORDS[e.ended] || e.ended}`;
-  const box = reads.map(e => e.box).find(b => b !== null && b !== undefined);
+  const has = b => b !== null && b !== undefined && b !== "";
+  const read = reads.find(e => has(e.box));
+  const box = read ? read.box : has(rowBox) ? rowBox : undefined;
+  const group = (read && read.group) || rowGroup;
   const exact = e => e.rowId === row._id;
-  const mayBe = box !== undefined ? `Box ${box}` : "a box";
+  const mayBe = box !== undefined ? `Box ${box}${group ? " · " + group : ""}` : "a box";
   return (
     <div data-testid="missing-ask" style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 1600, display: "flex", alignItems: "center", justifyContent: "center" }}>
       <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-amber)", padding: "28px 36px", maxWidth: 860, width: "94vw", maxHeight: "94%", overflowY: "auto", boxSizing: "border-box" }}>
@@ -5989,7 +5994,7 @@ export default function App() {
     gateRef.current.disarm(); setArmed(false); setCameraOn(false);
     rosterVersion.current++;
     setSessionStarted(false); setResumeDecided(true); setPickedUp(null); setOrderRole("");
-    setRoster([]); setRosterFile(null); setOrderNumber(""); setOrderRun(0); setFinishedAt(null); setHubRosterId(null); setNotes(""); setStopSign(false); setOrderGarment(DEFAULT_ORDER_GARMENT); setOrderCustomer(""); setLog([]); setJournal([]); setShowNotConfirmed(false); setShowFinishCheck(false); setBinMap(null); setClosedBins([]); setBoxInfo({}); setShipWith([]); setCarried([]); keptOpen.current = new Set(); setBoxLabelled([]); setListPrinted({}); setBinPrint(null); setShowPacking(false); setFirstScanTime(null); setIdleSpells([]); setAwaySpells([]); setNewRosters([]); setOrderSetBy(null); setHandsFreePaused(false);
+    setRoster([]); setRosterFile(null); setOrderNumber(""); setOrderRun(0); setFinishedAt(null); setHubRosterId(null); setNotes(""); setStopSign(false); setOrderGarment(DEFAULT_ORDER_GARMENT); setOrderCustomer(""); setLog([]); setJournal([]); setShowNotConfirmed(false); setShowFinishCheck(false); setMissingAsk(null); setBinMap(null); setClosedBins([]); setBoxInfo({}); setShipWith([]); setCarried([]); keptOpen.current = new Set(); setBoxLabelled([]); setListPrinted({}); setBinPrint(null); setShowPacking(false); setFirstScanTime(null); setIdleSpells([]); setAwaySpells([]); setNewRosters([]); setOrderSetBy(null); setHandsFreePaused(false);
     setLastResult(null); setLastConfirmed(null); setOverlay(null); setThumb(null); setShowRosterComplete(false); setRetried(null);
     // the Packing screen, opened on the done screen, must not come back over the next order (review, 24 Nov 2026; setShowPacking above)
     waitPedalRef.current = false; setWaitPedal(false);
@@ -7633,9 +7638,11 @@ export default function App() {
           onClose={() => closeDialog(() => setShowNotConfirmed(false))} />
       )}
       {missingAsk && (
-        <MissingAskModal row={missingAsk.row} reads={missingAsk.reads}
+        <MissingAskModal row={missingAsk.row} reads={missingAsk.reads} rowBox={binOf(missingAsk.row)} rowGroup={groupOf(missingAsk.row)}
           onLook={() => { setMissingAsk(null); setShowNotConfirmed(true); }}
-          onAnyway={() => { const id = missingAsk.row._id; setMissingAsk(null); markRow(id, "missing"); }}
+          // The row as it is NOW: one that passed or was flagged while the warning was up is never marked
+          // missing over that (review of 1 Dec 2026).
+          onAnyway={() => { const id = missingAsk.row._id; setMissingAsk(null); const now = roster.find(r => r._id === id); if (now && (!now.scanned || now.scanned === "missing" || now.scanned === "short")) markRow(id, "missing"); }}
           onClose={() => closeDialog(() => setMissingAsk(null))} />
       )}
       {showFinishCheck && (
