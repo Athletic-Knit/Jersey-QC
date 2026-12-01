@@ -916,3 +916,9 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Asked for:** tapping the order number opened its keypad under the box and the page grew and scrolled; keep the page the same size, as the sign-in page does.
 - **Changed:** with the setup's two columns side by side, the keypad of the box being typed in (order number, customer, ships with) is drawn in the right column in place of the garment pickers, which come back with Done; the left column never moves. One column (a narrow screen): under the box, as before. The supervisor's send-roster form is unchanged.
 - **Tests:** eslint clean; 65 test files pass. **Tried** at 1920 x 1080 on a throwaway server: order number, customer and ships with each open their keypad on the right, typing works, Done brings the garments back, the page height never changes.
+
+## 2026-12-01 · Another size or team in an open box with one tap (feature/add-to-box)
+- **Asked for:** Box done → Keep it open → pick → Add was too much clicking to put another size or team in an open box; show the ones left at the bottom of the box's row instead.
+- **Changed:** each open box's row on the Packing screen ends with "Also put in Box N:" and a button for each size or team with no box (on the table, to scan), marked **fits** when all of it fits the room left (the fill bar's measure), those first. One tap puts it in the box; the status line offers Undo for a wrong tap. Box done now only closes the box: straight to "What went in Box N?", then the weight. Mockup approved first (today beside proposed).
+- **Tests:** the Keep it open test became: one tap → in the box, Undo → back on the table, tap again, Box done straight to closing; a new test of the fits tag and its order (a team of 60 does not fit a small box). eslint clean.
+- **Not done:** not on testing or the floor.
