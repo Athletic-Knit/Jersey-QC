@@ -361,7 +361,7 @@ export const HELP_TOPICS = [
       "• **Extra**: a size this order does not have. Pick its size (Goalie if it is a goalie one).",
       "**Undo** on the Last passed line takes back the last one.",
     ],
-    watch: "Switching size clears the ticks: they belong to the garment in your hand. Duplicate and Extra go in the DAMAGED box with their ticket, like any flag.",
+    watch: "A size you finish stays on the screen: tap the next size yourself (the pedal does nothing until you do). Switching size clears the ticks: they belong to the garment in your hand. Duplicate and Extra go in the DAMAGED box with their ticket, like any flag.",
     next: ["flagged", "socks-in-box", "later"],
     words: ["blank", "plain", "count", "no number", "socks", "pass", "duplicate", "extra", "non-rostered", "unrostered"],
   }),

@@ -1004,3 +1004,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `src/lib/__tests__/unrostered.test.js` (typed roster, goalie, groups, the carried box key, the labels, Extra and Duplicate as order problems); app-smoke: a typed order with a goalie size and a removed one, the count screen's checks and Pass, Duplicate and Extra each printing a ticket.
 - **Help:** blanks, typed-order, socks-in-box, setup
 - **Not done:** not on development, testing or the floor. The box model counts a sock as a jersey of its size class (the fill bar shows boxes fuller than they are). The supervisor's send form cannot type one yet.
+
+## 2026-12-01 · The count screen fills the screen, and stays on the size in hand (feature/unrostered-orders)
+- **Asked for:** on a 27" monitor the count screen sat small in the middle; the size being worked on and what to look for should be big and clear; finishing a size must not move to the next one by itself.
+- **Changed:** the count screen (`BlanksModal`) takes the whole screen (97% wide, 95% high). The size in hand is a big blue block ("WORKING ON" over the size, 120 px), the size tabs are bigger with the one in hand solid blue, the checks and "Look at" are large chips on an amber panel, Pass and Flag are big. The size in hand is the first one with garments left when the screen opens, then only a tap changes it: a finished size stays, "Every A-M is done: tap the next size above", and the pedal passes nothing until another size is tapped.
+- **Tests:** app-smoke: a size finished stays on screen and six more pedal presses pass nothing of the next size; the tap moves it.
+- **Help:** blanks
+- **Not done:** not on development, testing or the floor.

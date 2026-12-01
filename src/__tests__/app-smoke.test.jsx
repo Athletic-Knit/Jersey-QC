@@ -644,6 +644,29 @@ describe("the STOP sign question", () => {
 // ── Non-rostered orders (the co-op, 1 Dec 2026) ──────────────────────────────
 describe("a non-rostered order", () => {
   const keypad = digits => { for (const d of digits) fireEvent.click(screen.getAllByRole("button", { name: d }).at(-1)); };
+  it("a size finished stays on screen; the pedal passes nothing of the next size until it is tapped", async () => {
+    saveSignIn({ role: "inspector", name: "Pat" });
+    render(createElement(App));
+    fireEvent.click(await screen.findByRole("button", { name: /No roster — type the sizes/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "A-M" })); keypad("1");
+    fireEvent.click(screen.getByRole("button", { name: /^Add A-M × 1$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "A-L" })); keypad("2");
+    fireEvent.click(screen.getByRole("button", { name: /^Add A-L × 2$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Done/ }));
+    fireEvent.change(screen.getByPlaceholderText(/From the roster file/), { target: { value: "777050" } });
+    fireEvent.click(screen.getByRole("button", { name: /Start order/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Sizes ready — start scanning/ }));
+    const panel = () => screen.getByTestId("count-panel");
+    await waitFor(() => expect(panel().textContent).toMatch(/Working on\s*A-M/));
+    for (let i = 0; i < 5; i++) await pressEnter();          // 4 checks, then the pass
+    await waitFor(() => expect(panel().textContent).toMatch(/Every A-M is done/));
+    for (let i = 0; i < 6; i++) await pressEnter();          // nothing happens: A-L waits for a tap
+    expect(panel().textContent).toMatch(/Working on\s*A-M/);
+    expect(screen.getByRole("tab", { name: /A-L/ }).textContent).toMatch(/0 of 2/);
+    fireEvent.click(screen.getByRole("tab", { name: /A-L/ }));
+    expect(panel().textContent).toMatch(/Working on\s*A-L/);
+  });
+
   it("typed on the order screen (a goalie size too, one removed): the count screen works one size at a time", async () => {
     saveSignIn({ role: "inspector", name: "Pat" });
     render(createElement(App));
