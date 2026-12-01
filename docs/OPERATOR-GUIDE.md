@@ -57,13 +57,15 @@ An order the supervisor sent can only be open on one station at a time. If anoth
 
 ### Set out the spots
 
-No box is opened when the order starts. The first screen, **Set out N teams** (**Set out N sizes** on an order sorted by size, **One spot for the whole order** when it is not sorted), lists each team or size and how many of its garments are to go. Each one gets a **spot**: a place on the table where its garments wait until you put them in a box.
+No box is opened when the order starts. The first screen, **Set out N teams** (**Set out N sizes** on an order sorted by size, **The whole order in one place** when it is not sorted), lists each team or size and how many of its garments are to go. Each one gets a **spot**: a place on the table where its garments wait until you put them in a box.
 
 1. Press **🖨 Print team labels** (**Print size labels** on an order sorted by size). One label prints for each team or size: the team or size name big and the order number, with no box number. (They print by themselves only on a station whose Settings → Label printer has "Print the box labels by themselves when an order starts" ticked; the button then reads **Print them again**.)
 2. Stick each label on the table where that team's (or size's) garments will wait.
-3. Press **Spots ready — start scanning** (**Sizes ready — start scanning** on an order sorted by size).
+3. Press **Teams ready — start scanning** (**Sizes ready — start scanning** on an order sorted by size).
 
-On an order sorted by size each row shows the size big (for example "A-M") where a team order shows "Spot". The screen also reminds you of the **DAMAGED** box (see "Flag a garment").
+Each row shows the team's name big (a long name in smaller letters), or the size (for example "A-M") on an order sorted by size: the same name as on its label. The screen also reminds you of the **DAMAGED** box (see "Flag a garment").
+
+**Something wrong on the order form?** Press **← Back** (or Esc) on this screen, before you scan anything: the order is not started, and the order form comes back as you filled it in (the order number, the sorting, the roster file or the order the supervisor sent). Change what you need and press **Start order** again. Once a garment is scanned or marked, Back is gone.
 
 If this order ships with another one that left a box open, that box shows on the screen with its number: "Already open: N from order X in it. Use that box, no new label."
 

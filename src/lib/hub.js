@@ -128,6 +128,7 @@ export const hub = {
   leaveBoxesOpen: body          => call("/api/hub/openboxes", { method: "POST", body: JSON.stringify(body) }),          // { boxes, station, order } → { ids }
   takeOpenBox:   (id, body)     => call(`/api/hub/openboxes/${id}/take`, { method: "POST", body: JSON.stringify(body) }),   // → { box }; 404 when already taken
   dropOpenBox:   id             => call(`/api/hub/openboxes/${id}`, { method: "DELETE" }),
+  giveBackOpenBox: (id, body)   => call(`/api/hub/openboxes/${id}/giveback`, { method: "POST", body: JSON.stringify(body) }),   // { station, order, items }: the station that took it gives it back (Back on the set-out screen)
   boxModel:      ()             => call("/api/hub/boxes"),                                                                // { model, answers } — the box model fitted to the floor's answers
   boxAnswer:     answer         => call("/api/hub/boxes", { method: "POST", body: JSON.stringify(answer) }),              // { counts, box, station, order, bin, suggested } → { model, answers }
   boxWeight:     box            => call("/api/hub/boxweights", { method: "POST", body: JSON.stringify(box) }),            // { counts, size, weight, station, order, bin }: a closed box off the scale (the weight regression)

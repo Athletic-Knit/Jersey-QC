@@ -32,6 +32,7 @@
 //   POST   /api/hub/openboxes           { boxes: [{ orders, by, key, label, bin, items }], station, order, run } — a station finishes an order and leaves these boxes open (the same order, run and box again replaces its entry) → { ids }
 //   POST   /api/hub/openboxes/:id/take  { station, order } — the next order takes the box (it is then that order's); 404 when another station took it first → { box }
 //   DELETE /api/hub/openboxes/:id       the supervisor (or a station) gives the box up
+//   POST   /api/hub/openboxes/:id/giveback { station, order, items } — the station that took the box gives it back as it was (Back on the set-out screen, 1 Dec 2026); 409 when another station has it
 //   GET    /api/hub/boxes               { model, answers } — the box model (src/lib/boxmodel.js) fitted to every answer so far
 //   POST   /api/hub/boxes               { counts, box, station, order, bin, suggested } — a bin was closed and went in this box; → { model, answers }
 //   GET    /api/hub/print?station=…     { printer, printers, labelSize, flagPrinter, flagLabelSize } — the label printer for that station (JERSEY_PRINTER_<STATION>), else the hub's (JERSEY_PRINTER, else the first Zebra queue); the flag-ticket printer likewise (JERSEY_FLAG_PRINTER_<STATION>, JERSEY_FLAG_PRINTER), else the label printer; the ticket roll JERSEY_FLAG_LABEL_SIZE_<STATION>, else JERSEY_FLAG_LABEL_SIZE
@@ -886,6 +887,18 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           return json(res, 200, { ids, taken });
         }
         const b = id ? pool[id] : null;
+        // "← Back" on the set-out screen undoes an order's start (the owner, 1 Dec 2026): a box it took is offered again,
+        // with what was in it. Only the station that took it may give it back.
+        if (req.method === "POST" && id && parts[2] === "giveback") {
+          if (!b) return json(res, 404, { error: "no such open box" });
+          const body = await readBody(req);
+          if (!b.takenBy || b.takenBy.station !== String(body.station ?? "")) return json(res, 409, { error: "this box is not taken by this station" });
+          delete b.takenBy;
+          b.items = (Array.isArray(body.items) ? body.items : []).slice(0, 500).map(x => ({ order: String(x?.order ?? ""), number: String(x?.number ?? ""), name: String(x?.name ?? ""), size: String(x?.size ?? ""), team: String(x?.team ?? "") }));
+          save();
+          console.log(`[hub] ${time} ${body.station || "?"}: gave back open box ${b.bin} (${b.label}, ${b.items.length} in it) for order ${b.from}`);
+          return json(res, 200, { ok: true });
+        }
         if (id && (!b || (b.takenBy && req.method !== "DELETE"))) return json(res, 404, { error: "no such open box (another station may have taken it)" });
         if (req.method === "POST" && parts[2] === "take") {
           const body = await readBody(req);
