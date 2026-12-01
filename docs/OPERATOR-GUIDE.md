@@ -64,7 +64,26 @@ After a **flag**, hands-free waits: the flagged garment is usually still under t
 
 **"No garment in view"** or **"No name or number in view"** is a short yellow notice, not an error. The camera saw an empty table or no lettering. Nothing is recorded. Lay the garment flat and scan again.
 
-**Retry.** The **R** key, or **↻ Retry scan** on a screen, takes the picture again. Nothing is recorded. On the green screen, Retry is a mouse click only, so a stray key press can never pass a garment. After a retry, an amber strip says "#N is NOT checked — no sticker, no bin" until the next scan. **No sticker, no box.**
+**Retry.** The **R** key, or **↻ Retry scan** on a screen, takes the picture again. The garment is **not** passed. On the green screen, Retry is a mouse click only, so a stray key press can never pass a garment. After a retry, an amber strip says "#N is NOT checked — kept under Not confirmed" until the next scan. **No sticker, no box.**
+
+### Not confirmed: garments read but never passed or flagged
+
+Every garment the camera reads is remembered until it is **passed** or **flagged**. A read stays open when you:
+
+- press Retry and walk away;
+- Skip an ALREADY DONE screen;
+- reload the page, sign out or finish later with a result on screen.
+
+The header then shows an amber **Not confirmed · N** pill. If a garment went into a box without a confirm, this is how you find it.
+
+Tap the pill. Each card shows the photo, what the camera read, the size, **the box it would go in**, the time, and how the screen ended. Find the garment, then:
+
+- **✓ Pass it**: it is fine. Tap again on "Yes, pass #N … → Box …". It is passed as if you had confirmed it: it gets its sticker and its box.
+- **🚩 Flag**: it has a fault. The reasons menu opens as usual.
+- **Not this order**: it does not belong here. Tap again to be sure.
+- **Scanned again — clear it** (red reads only): you already scanned it again and passed it.
+
+A card clears by itself when that garment is passed or flagged later. The pedal never passes, flags or clears a card: these are taps only.
 
 ### The green screen: one garment fits
 
@@ -213,7 +232,8 @@ To find a garment in a long roster, tap **Number or name** above the table and t
 
 ### Finish the order
 
-1. Tap **🏁 Finish order** in the header. (This is a click only: the pedal never finishes an order.)
+1. Tap **🏁 Finish order** in the header. (This is a click only: the pedal never finishes an order. It is greyed while a result screen waits for your answer.)
+   - If some garments were **read but never passed or flagged**, a check comes first: "Before order N is finished". Each card says which box to look in, and beside it what of that team or size is still not scanned. **Check them** opens the Not confirmed cards. **Finish anyway** goes on; they stay listed for the supervisor and in the Excel.
 2. Check the counts: passed, open, unscanned, and the amber list of garments that are in no box. **📋 See the summary first** opens the Packing screen (the boxes, their lists and the summary). It is behind **📦 Packing** at the bottom of the station at any time. The **🖨 Print** menu has the **Missing list** too.
 3. If the order **ships with** other orders, choose for each box **Leave open** (it waits for the next order of the group) or **Full — close it**.
 4. Press **✓ Finish order**. The lists of every open box print (each with a NOT IN BOX label when something of its team is flagged, missing or unscanned), except a box whose list you already printed from Packing and that has not changed since; and last the **MISSING list** (it comes off the printer first), when any garment of the order is in no box. Nothing else prints: the DAMAGED list, the summary and the sign-off sheet are the supervisor's.
@@ -263,7 +283,8 @@ On a picked-up order:
 | **The hub is not saving anything** (a message from the server) | The server cannot read its data file. Stop and fetch the supervisor; IT must fix it (see `docs/DEPLOY.md`) |
 | **A green you should not have passed** | Press **↶ Undo** on the "Last passed" bar (scan it again) or **🚩 Flag it**. For an older garment: **🕘 History** → Flag it, or its roster row's Mark menu → Un-check. Take the sticker off and take it out of the box |
 | **⚠ NOT SAVING — tell the supervisor** pill | The station's browser storage is full: a reload or crash would lose the work since. Do **not** reload or close the page. Tell the supervisor. **⏸ Finish later** puts the whole order on the server |
-| **The page reloaded** | Press **▶ Resume** to carry on with the saved order |
+| **The page reloaded** | Press **▶ Resume** to carry on with the saved order. A garment that was on screen when it reloaded is under **Not confirmed** |
+| **A garment went in a box but you did not confirm it** | Tap **Not confirmed · N** in the header: its card says which box to look in. Find it and **Pass it** or **Flag** it |
 | **The camera shows nothing** | Press **■** to stop the camera and **Start camera** again. Check the camera in Settings |
 
 ---
@@ -299,6 +320,8 @@ The board sends no pop-ups, sounds or desktop notifications: the header count an
 - **Today**, **Pick a date…** or **A range of dates…** picks which day the orders list shows. The hub keeps 90 days; photos only for the newest 14.
 - **Open order**: every garment with its status, what was flagged and why, and the log.
 - **⬇ Order sheet**: the order's Excel workbook (results, summary, boxes, attention).
+- **Not confirmed**: garments a station read but never passed or flagged. The station card shows **Not confirmed · N**. The order view has a **Not confirmed** tab (photo, read, box to look in), and **⬇ Not confirmed** gives an Excel file with the photos, for one order or for the day.
+- The order sheet's **QC Results** keeps a garment's flag history (**Flagged**, **Flag reason**, **Flagged at**, **Flagged by**, **Came back**) even after it came back from repair and passed. Its **Scans** sheet lists every read, confirmed or not.
 - **Damage report**: every flagged garment with its photos, as Excel (per order, or for the whole day). **Where** says where the damage was marked ("Not marked" when the operator skipped), **Garment** which outline it was marked on (**Garment type** is the order's ECHL / ECHL replica / Sublimated).
 - **⬇ Day sheet (Excel)**: the whole day, every station: garments per hour, time per garment, flag rate, each operator, defects by category, every scan.
 - **⬇ Compare days (Excel)**: one workbook over a range of dates: by day, by operator, by station, by part of the day, defects by day.

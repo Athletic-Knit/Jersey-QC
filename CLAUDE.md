@@ -347,6 +347,11 @@ No decoration, so the camera has nothing to read (`isBlankRow` / `blankGroups` i
 
 In two floor tests garments were scanned, never confirmed, boxed anyway, and nothing showed the read had happened. A read lived only on the result screen and Retry, Skip, Back, a reload, Sign out or New order threw it away.
 
+**Start with [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md)**, the plain guide (why, the life of a read, data, where the code is, the six rules, how to test without tokens, open decisions). The notes below are the detail. Change both together.
+
+- **Merged into `development` on 1 Dec 2026 (`cfec78d`), together with the STOP sign.** The two met in the saved session, the parked order and `resetOrder` (both `stopSign` and `journal` are kept or cleared), in `actions.back` (ends a read with nowhere to go back to) beside `stopMissing`, and in `chooseReason` (a "No — Missing STOP sign" flag ends its read via `journalFlagged`). Tried together on 5174 with the camera stubbed: Retry, STOP "No", rescan and pass, reload, Finish later and pick-up, Finish check, New order.
+- **Open decision (the owner):** a red read with nothing in it (SCAN FAILED) settles "scanned again" on whichever garment passes next within 2 minutes. That garment's row still shows unscanned at Finish, but the card goes. To keep such reads on the list, change `settleRescanned`.
+
 - `src/lib/scanjournal.js` (pure, tested in `scanjournal.test.js`): one entry per read that reached a screen, and per PEDAL read that saw a garment but no name or number (`ended: "noread"`; hands-free and the empty table stay silent). Entry: `id`, `at`, `read` ("#93? BOZZ"), `detected`, `screen` (green / list / red / duplicate / none), `title`, `rowId` or `candidateIds` + `candidates`, `number`, `name`, `size`, `team`, `box` and `group` it would go to, `smallThumb`, `photo`, `operator`, `auto`, `ended` (null while up; passed, flagged, retry, skipped, back, noread, reload, signout, replaced, neworder, parked; "left" is the hub's), `endedAt`, `became`, `settled` (passed later, flagged later, scanned again, dismissed: not this order), `settledRow`, `settledAt`, `settledBy`. Not confirmed = ended any way but passed or flagged, and not settled (`unsettled`). `SCREEN_WORDS` / `ENDED_WORDS` are the plain words.
 - In App.jsx the state is `journal` (newest first; `notConfirmed = unsettled(journal)`). `doRunScan` opens the entry when it sets the result and puts its id on the scan (`scan.jid`), which rides through every screen that follows (pick, reasons, by hand, the size screen); every way off a result ends it (`endJ`: confirm, every flag path via `journalFlagged`, retry, skipDuplicate, back with nowhere to go back to, flagContinue, flagDuplicate, noSizeTag, offRosterSize, commitTyped, passBack from its own ALREADY DONE screen; `backToSize` opens it again), and an effect ends any open entry whose result left the screen another way as "replaced". A pass or flag of a row settles every not-confirmed read of it (`settleRow`: confirm, chooseReason, passBack, countBlank, Accept; a list read only when the rest of its list is done; an ALREADY DONE read never; an Un-check opens again what that row's pass settled, `unsettleByRow`). New order ends the one on screen "neworder" (also in its last report), Finish later "parked" (in the parked session), Sign out "signout" (saved once more before the reload), a reload "reload" (on resume, `resumeJournal`). A supervisor's check-off settles the reads of the rows it passes (`applyCheckOff`).
 - Saved in the session and the parked order; `sessionBody` drops the pictures of passed, flagged and settled reads first, the not-confirmed ones' last of all (`trimJournal`). A read that passed or was flagged drops its 640 px crop at once (the log has it). Sent to the hub in every report as `journal` in `snapshotOf`'s input.
@@ -558,6 +563,20 @@ The ledger keeps the text of every read ("#93? BOZZ [not flat]") and the row the
 ## Security note
 
 The API key was once hardcoded in `src/App.jsx` and has been **revoked**. The key lives only in `.env.local` as `CLAUDE_API_KEY`, read by the server's proxy; never put it in code or in a `VITE_` variable (those reach every browser). GitHub push protection blocks any commit containing an Anthropic API key.
+
+## Documents: every change updates them (the owner, 1 Dec 2026)
+
+The owner: "write README files and CLAUDE.md files or update them for each change you make, for its maintainability, so if a new person wants to crack it, it is easier for them to understand how it works."
+
+A change is not done until its documents are, in the same commit or the next one:
+
+- **README.md**: a new file goes in "Where things are"; a change in what the app does goes in "What it does"; a new feature guide goes in "New to the code? Start here" and "Documents".
+- **CLAUDE.md**: the section for that part of the app gets the rule, why, and the names to search for in the code. Mark it with the date and who asked.
+- **docs/OPERATOR-GUIDE.md**: anything the operator or supervisor now sees or presses differently. Say what to tap, in plain words.
+- **docs/<FEATURE>.md**: for a feature with several moving parts, a guide of its own, written for someone new. [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md) is the pattern: why, the idea in one paragraph, words, data, where the code is, the rules, how to test (without tokens), known limits, what to update when changing it.
+- **CHANGELOG.md**: one entry (asked for, changed, tests, tried, not done, commit).
+
+Before committing, check every function and file name a document cites still exists (`grep`).
 
 ## Git authorship
 

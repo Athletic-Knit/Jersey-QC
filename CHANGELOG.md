@@ -922,3 +922,22 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Changed:** each open box's row on the Packing screen ends with "Also put in Box N:" and a button for each size or team with no box (on the table, to scan), marked **fits** when all of it fits the room left (the fill bar's measure), those first. One tap puts it in the box; the status line offers Undo for a wrong tap. Box done now only closes the box: straight to "What went in Box N?", then the weight. Mockup approved first (today beside proposed).
 - **Tests:** the Keep it open test became: one tap → in the box, Undo → back on the table, tap again, Box done straight to closing; a new test of the fits tag and its order (a team of 60 does not fit a small box). eslint clean.
 - **Not done:** not on testing or the floor.
+
+## 2026-12-01 · No scan without a record: the scan journal (feature/scan-journal, merged into development cfec78d)
+- **Asked for:** in the last two floor tests garments were scanned, never confirmed, and boxed, with no record that they were read or where they went. Keep every read until it is passed or flagged, with its photo, so the operator can find it; and check that a flagged garment's data stays in the Excel files after it comes back from repair.
+- **Changed:**
+  - Every read that reaches a screen is kept (`src/lib/scanjournal.js`). A pedal read with no name or number is kept too.
+  - A read that ends any way but a pass or a flag shows under "Not confirmed · N", with its photo, the box to look in, and Pass it / Flag / Not this order. It covers Retry, Skip, Back, a reload, Sign out, Finish later and New order.
+  - Finish order shows those reads first, with what is still not scanned in that box.
+  - The reads go to the hub as ledger events with status "read".
+  - New in Excel: a Scans sheet; a Not confirmed block, tab and photo report; and flag-history columns on QC Results.
+  - A supervisor check-off now resolves the original flag line.
+  - The board's order sheet takes every day of the order.
+  - A garment flagged and then passed counts once as inspected.
+- **Docs:** new `docs/SCAN-JOURNAL.md` (guide for developers); README "New to the code? Start here" and "Every change updates the documents"; operator guide "Not confirmed"; CLAUDE.md section "The scan journal" and "Documents: every change updates them".
+- **Tests:**
+  - lint clean; 1,573 tests pass.
+  - `SIM_ORDERS=3000` operator simulation with a distracted operator (`SIM_DISTRACT=0.02`): 97,119 reads; 1,812 garments boxed without a pass, 1,795 found at Finish with the right box, 17 settled by a later pass; LOST 0, WRONG GREEN 0.
+  - None of it calls the API.
+- **Tried:** on 5174 with the camera stubbed: Retry, reload with a green up, Pass it from a card (the pedal did nothing), Finish check; then, after merging the STOP sign, STOP "No" flag, Finish later and pick-up, New order.
+- **Not done:** not on testing or production. Open decision: a red read with nothing in it is cleared by whichever garment passes next within 2 minutes (`settleRescanned`).
