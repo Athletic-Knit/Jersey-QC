@@ -51,7 +51,7 @@ export const HELP_SCREENS = {
   flagged:      "Flagged screen",
   clean:        "Clean it / cut it now",
   byhand:       "By hand",
-  blanks:       "Blank garments",
+  blanks:       "Count garments",
   notconfirmed: "Not confirmed",
   packing:      "Packing",
   print:        "Print menu",
@@ -350,7 +350,7 @@ export const HELP_TOPICS = [
   T({
     id: "blanks", group: "howto", screens: ["blanks", "main"], updated: "2026-12-01",
     title: "Count garments with no name or number (socks, blanks)",
-    when: "The count screen: a non-rostered order (socks and the like) opens it by itself; on another order a green **Blanks · N** button opens it.",
+    when: "The count screen: a non-rostered order (socks and the like) opens it by itself; on another order the green **✋ Count garments · N** button beside Start camera opens it.",
     steps: [
       "Tap the size you are working on in the row at the top. It is marked **Working on**, big, with how many are left.",
       "Inspect the garment in your hand. On Inspect fully, tick every check; on a quick look, just look at what it lists.",
@@ -361,7 +361,7 @@ export const HELP_TOPICS = [
       "• **Extra**: a size this order does not have. Pick its size (Goalie if it is a goalie one).",
       "**Undo** on the Last passed line takes back the last one.",
     ],
-    watch: "A size you finish stays on the screen: tap the next size yourself (the pedal does nothing until you do). Switching size clears the ticks: they belong to the garment in your hand. Duplicate and Extra go in the DAMAGED box with their ticket, like any flag.",
+    watch: "The top shows the order's Pass and Mis · Dup · Flag counts; the bottom has History, Still out, Packing / Summary and Finish later, so you never need to close it. A size you finish stays on the screen: tap the next size yourself (the pedal does nothing until you do). Switching size clears the ticks: they belong to the garment in your hand. Duplicate and Extra go in the DAMAGED box with their ticket, like any flag.",
     next: ["flagged", "socks-in-box", "later"],
     words: ["blank", "plain", "count", "no number", "socks", "pass", "duplicate", "extra", "non-rostered", "unrostered"],
   }),

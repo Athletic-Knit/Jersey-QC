@@ -1011,3 +1011,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** app-smoke: a size finished stays on screen and six more pedal presses pass nothing of the next size; the tap moves it.
 - **Help:** blanks
 - **Not done:** not on development, testing or the floor.
+
+## 2026-12-01 · Count garments: one screen with the order's counts and every way out (feature/unrostered-orders)
+- **Asked for:** History and Still out beside Packing / Summary and Finish later; the logo and the green Pass and Mis · Dup · Flag counts at the top, as in the station header, so the count screen need not be closed to see them; no scrolling; a better name than "Blanks"; that button as big as Start camera, the two sharing the row.
+- **Changed:** the count screen has the logo, its title, the Pass pill and the Mis · Dup · Flag pill in its head; its foot has Last passed (with Undo), 🕘 History · N, 🔧 Still out · N (when something is out), 📦 Packing / Summary and ⏸ Finish later. It never scrolls: the card is fixed to the window and every size is in units of its height (`cqh`), the panel taking what is left. "Blanks · N" is now **✋ Count garments · N**, a green button as big as Start camera, each half of the row; the screen's title on a roster with blank lines is "Count garments (no name or number)".
+- **Tests:** the app smoke tests (the count screen's flow) and the whole suite.
+- **Help:** blanks
+- **Not done:** not on development, testing or the floor.
