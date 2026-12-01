@@ -17,7 +17,7 @@ Last brought up to date: 1 Dec 2026 (development `066ebd3`).
 
 ## What prints, and where
 
-The floor uses one roll, **2 × 3 in** (406 × 609 dots at 203 dpi). On it every packing label prints **sideways** (read along the roll), except the flag ticket (its garment drawing is upright) and the sign-off.
+The floor uses one roll, **2 × 3 in** (406 × 609 dots at 203 dpi). On it every packing label prints **sideways** (read along the roll), except the packing list (upright since 1 Dec 2026: three columns of 14 rows, laid out on `portraitPage` in packlabels.js), the flag ticket (its garment drawing is upright) and the sign-off.
 
 | When | Label(s) | Built by | Laid out by |
 |---|---|---|---|

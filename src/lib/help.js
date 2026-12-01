@@ -516,18 +516,18 @@ export const HELP_TOPICS = [
     words: ["close", "seal", "weight", "scale", "full"],
   }),
   T({
-    id: "boxlabels", group: "howto", screens: ["packing", "print", "setout"], picture: "boxlabel",
+    id: "boxlabels", group: "howto", screens: ["packing", "print", "setout"], picture: "boxlabel", updated: "2026-12-01",
     title: "The labels a box gets",
-    when: "The 2 x 3 in roll. Everything prints sideways except the flag ticket.",
+    when: "The 2 x 3 in roll. Everything prints sideways except the flag ticket and the packing list, which print upright.",
     steps: [
       "**BOX label** (at Start packing): goes **inside** the box.",
-      "**Packing list** (at Box done, four copies): one goes inside the box; it has the names.",
+      "**Packing list** (at Box done, four copies, upright): one goes inside the box; it has the names, in three columns by size.",
       "**Count label**: the team (or size) big, the pieces, the sizes.",
       "**Outside labels**, two: the ID label (ORDER, the weight, the customer) and the detail label. Stick both on the **outside**. No names on them.",
       "**NOT IN BOX** list: with a team's last box, the garments of that team in no box, and why.",
     ],
     next: ["print", "printer"],
-    words: ["label", "list", "packing list", "outside", "count", "sideways"],
+    words: ["label", "list", "packing list", "outside", "count", "sideways", "upright", "portrait"],
   }),
   T({
     id: "summary", group: "howto", screens: ["packing", "finish"],

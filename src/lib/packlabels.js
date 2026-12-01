@@ -1,8 +1,8 @@
 // The packing paperwork of a box, as ZPL for the tall rolls (the owner, 25 Nov 2026,
 // settled on paper on the 2 x 3 in roll): the packing list as a table, the outside
-// label and the sign-off ticket. The packing list and the outside labels print SIDEWAYS
-// (read along the roll: 609 x 406 on 2 x 3 in; the co-op, 30 Nov 2026), the sign-off
-// upright. The width of the 2 in rolls is always 406; the length decides how wide a
+// label and the sign-off ticket. The outside labels print SIDEWAYS (read along the roll:
+// 609 x 406 on 2 x 3 in; the co-op, 30 Nov 2026); the packing list (the co-op, 1 Dec 2026)
+// and the sign-off print upright (406 x 609). The width of the 2 in rolls is always 406; the length decides how wide a
 // sideways label reads.
 //
 // Label objects (built at the station, laid out here by the hub):
@@ -114,30 +114,31 @@ export function packListLabel(rows, { bin, label = "", orderNumber = "", by = "t
   return { kind: "packlist", bin, team: String(label || gs[0].team), orderNumber: String(orderNumber ?? ""), pcs: list.length, copies, groups: gs, ...(sizeBox ? { by: "size" } : {}) };
 }
 
-// The packing list prints SIDEWAYS on the tall rolls (the co-op, 30 Nov 2026, from the straight-or-sideways
-// mock-ups: "change all the labels to sideways"): the label is read along the roll, 3 in wide and 2 in high on
-// the 2 x 3 in roll. A header (the team and the box, the pieces and the page, the order), then the rows flowed
-// down four columns: a size's heading with a rule under it, then its rows, the number big and the name behind it
-// at ONE size (a name too long for the room is cut with "…", never made smaller; the co-op, 30 Nov 2026).
-// A box of several teams (or, sorted by size, several sizes) puts a black band with the team and its pieces
-// over each team's first size. A heading is never the last thing in a column; a size that runs on into the next
-// column has its heading again at the top of it (and the team's band, on a new page).
-const SIDE_COLS = 4, SIDE_TOP = 92, SIDE_BOTTOM = 396, SIDE_STEP = 34;
-const SIDE_NAME_FW = 20;   // the name's letter width (22 dots high)
+// The packing list prints UPRIGHT on the tall rolls (the co-op, 1 Dec 2026: "change the packing list to
+// portrait"; it had printed sideways since 30 Nov, and every other box label stays sideways): the label is read
+// as the roll runs, 2 in wide and 3 in high on the 2 x 3 in roll. A header (the team and the box as big as they
+// fit, then the order and the pieces and the page), then the rows flowed down three columns: a size's heading
+// with a rule under it, then its rows, the number big and the name behind it at ONE size (a name too long for the
+// room is cut with "…", never made smaller; the co-op, 30 Nov 2026). A box of several teams (or, sorted by size,
+// several sizes) puts a black band with the team and its pieces over each team's first size. A heading is never
+// the last thing in a column; a size that runs on into the next column has its heading again at the top of it
+// (and the team's band, on a new page).
+const PACK_COLS = 3, PACK_TOP = 92, PACK_STEP = 34;
+const PACK_NAME_FW = 20;   // the name's letter width (22 dots high)
 // The number is 32 dots high, its letters 28 wide; past two digits they get narrower, so "100" takes about the room of "12".
-const sideNumFw = num => (num.length > 2 ? Math.floor(60 / num.length) : 28);
+const packNumFw = num => (num.length > 2 ? Math.floor(60 / num.length) : 28);
 // The rows of a packing list flowed into columns: { columns: [[item]], pages: [[column]], perCol, pitch, colW }.
 // An item is { band, pcs } (a team's band), { head } (a size's heading) or { r: { number, name } } (a row).
 export function packListLayout(l, size) {
-  const { w: S, h: LW } = sizeOf(size);
-  const pitch = Math.floor((LW - 24) / SIDE_COLS), colW = pitch - 4;
-  const perCol = Math.max(3, Math.floor((Math.min(S - 10, SIDE_BOTTOM) - SIDE_TOP) / SIDE_STEP));
+  const { w: W, h: H } = sizeOf(size);
+  const pitch = Math.floor((W - 24) / PACK_COLS), colW = pitch - 4;
+  const perCol = Math.max(3, Math.floor((H - 10 - PACK_TOP) / PACK_STEP));
   const groups = (l.groups || []).map(g => ({ ...g, sizes: (g.sizes || []).filter(s => s.rows?.length) })).filter(g => g.sizes.length);
   const band = groups.length > 1, columns = [];
   let col = null;
   const newCol = () => { col = []; columns.push(col); };
   // A column that starts a page carries the band of the team it goes on with.
-  const startCol = g => { newCol(); if (band && (columns.length - 1) % SIDE_COLS === 0) col.push({ band: g.team, pcs: g.pcs, more: true }); };
+  const startCol = g => { newCol(); if (band && (columns.length - 1) % PACK_COLS === 0) col.push({ band: g.team, pcs: g.pcs, more: true }); };
   newCol();
   for (const g of groups) {
     g.sizes.forEach((s, si) => {
@@ -154,7 +155,7 @@ export function packListLayout(l, size) {
     });
   }
   const pages = [];
-  for (let i = 0; i < columns.length; i += SIDE_COLS) pages.push(columns.slice(i, i + SIDE_COLS));
+  for (let i = 0; i < columns.length; i += PACK_COLS) pages.push(columns.slice(i, i + PACK_COLS));
   return { columns, pages, perCol, pitch, colW };
 }
 
@@ -162,37 +163,39 @@ export function packListLayout(l, size) {
 export const layoutPackList = (l, size) => recorded(() => packListBuild(l, size));
 export const packListZPL = (l, size) => layoutPackList(l, size).zpl;
 function packListBuild(l, size) {
-  const { w: S, h: LW } = sizeOf(size), { pages, perCol, pitch, colW } = packListLayout(l, size);
+  const { w: W, h: H } = sizeOf(size), { pages, perCol, pitch, colW } = packListLayout(l, size);
   const copies = Math.max(1, Math.min(99, Math.round(Number(l.copies) || LIST_COPIES)));
   const groups = (l.groups || []).filter(g => (g.sizes || []).some(s => s.rows?.length));
   const title = groups.length > 1 ? `${groups.length} ${l.by === "size" ? "SIZES" : "TEAMS"}` : upper(l.team ?? groups[0]?.team ?? "");
   const pcs = Number.isFinite(Number(l.pcs)) ? Number(l.pcs) : groups.reduce((t, g) => t + g.sizes.reduce((n, s) => n + s.rows.length, 0), 0);
-  const RW = 170, rx = LW - 20 - RW;
+  const full = W - 40, RW = 150;
   const out = [];
   for (let p = pages.length - 1; p >= 0; p--) {
-    const P = landscapePage(LW, S);
-    // The team and the box as big as they fit (44 high); a long team name is cut, never the box.
-    fitLine(P, title, ` · BOX ${l.bin ?? ""}`, 20, 12, rx - 30, 44, 24);
-    P.fit(`${pcs} pcs  ${p + 1}/${pages.length}`, rx, 14, RW, 26, { align: "R", minH: 16 });
-    P.fit(`Order ${l.orderNumber ?? ""}`, rx, 46, RW, 26, { align: "R", minH: 16 });
-    P.rule(20, 80, LW - 40);
+    const P = portraitPage(W, H);
+    // The team and the box across the top as big as they fit (40 high); a long team name is cut, never the box.
+    fitLine(P, title, ` · BOX ${l.bin ?? ""}`, 20, 8, full, 40, 24);
+    // Under it the order on the left, the pieces and the page on the right.
+    P.fit(`Order ${l.orderNumber ?? ""}`, 20, 52, full - RW - 10, 28, { minH: 16 });
+    P.fit(`${pcs} pcs  ${p + 1}/${pages.length}`, W - 20 - RW, 52, RW, 28, { align: "R", minH: 16 });
+    P.rule(20, 84, full);
     pages[p].forEach((items, c) => {
       const x = 20 + c * pitch;
-      if (c > 0) P.fill(x - 6, SIDE_TOP, 2, perCol * SIDE_STEP - 6);
+      if (c > 0) P.fill(x - 6, PACK_TOP, 2, perCol * PACK_STEP - 6);
       items.forEach((it, i) => {
-        const y = SIDE_TOP + i * SIDE_STEP;
+        const y = PACK_TOP + i * PACK_STEP;
         if (it.band !== undefined) {
           P.fill(x, y + 1, colW - 10, 30);
-          fitLine(P, upper(it.band), ` · ${it.pcs ?? ""} pcs`, x + 6, y + 5, colW - 22, 22, 16, { reverse: true });
+          // An upright column is narrow (123 dots on 2 x 3 in): the team's letters may get smaller (to 14 high) before its name is cut.
+          fitLine(P, upper(it.band), ` · ${it.pcs ?? ""} pcs`, x + 6, y + 5, colW - 20, 22, 14, { reverse: true });
         } else if (it.head !== undefined) {
           P.fit(it.head || "-", x, y + 2, colW - 10, 28, { minH: 18 });
           P.rule(x, y + 30, colW - 10, 2);
         } else {
           // The name gets the room the number leaves in the column, so it never reaches the rule.
-          const num = String(it.r.number ?? "").trim() || "-", fw = sideNumFw(num), nw = dotsOf(num, fw) + 8;
-          const nm = cutTo(it.r.name, SIDE_NAME_FW, colW - nw - 8);
+          const num = String(it.r.number ?? "").trim() || "-", fw = packNumFw(num), nw = dotsOf(num, fw) + 8;
+          const nm = cutTo(it.r.name, PACK_NAME_FW, colW - nw - 8);
           P.place(num, x, y, 32, fw);
-          if (nm) P.place(nm, x + nw, y + 7, 22, SIDE_NAME_FW);
+          if (nm) P.place(nm, x + nw, y + 7, 22, PACK_NAME_FW);
         }
       });
     });
@@ -218,8 +221,18 @@ export const packListRows = l => (l.groups || []).flatMap(g => (g.sizes || []).f
 const ROLL_W = 406;   // the 2 in rolls are 406 dots wide; a tall roll is read turned a quarter turn clockwise
 // A landscape page `LW` long (the roll's length) on a roll `S` across. labels.js lays its sideways labels (the count
 // label, the lists, the order summary) on it too.
-export function landscapePage(LW, S = ROLL_W) {
-  const rec = { PAGE_W: LW, PAGE_H: S, boxes: [] }, out = [];
+export const landscapePage = (LW, S = ROLL_W) => makePage(LW, S, true);
+// An UPRIGHT page `W` across (the roll's width) and `H` long, with the same calls as a landscape page: the packing
+// list prints upright on the tall rolls (the co-op, 1 Dec 2026), so it is laid out on this one.
+export const portraitPage = (W = ROLL_W, H = 609) => makePage(W, H, false);
+// A page `PW` wide and `PH` high as it is READ. `turned`: read along the roll (a landscape page on a roll `PH`
+// across), every field turned a quarter turn (^A0R); else upright (^A0N), the page as the roll runs.
+function makePage(PW, PH, turned) {
+  const rec = { PAGE_W: PW, PAGE_H: PH, boxes: [] }, out = [];
+  // A field's origin, a filled box's ^GB, in the printer's dots.
+  const at = (lx, ly, h) => (turned ? `^FO${PH - ly - h},${lx}` : `^FO${lx},${ly}`);
+  const gb = (w, h, t) => (turned ? `^GB${h},${w},${t}` : `^GB${w},${h},${t}`);
+  const S = PH, LW = PW;
   const P = {
     rec,
     // `text` at (lx, ly) in the page as it is READ, fh high, letters fw wide; `right`: lx is where the text ENDS.
@@ -235,7 +248,7 @@ export function landscapePage(LW, S = ROLL_W) {
       const w = dotsOf(t, f), room = Number.isFinite(maxW) ? Math.max(0, maxW - w) : 0;
       const x = right ? lx - w : align === "C" ? lx + Math.floor(room / 2) : align === "R" ? lx + room : lx;
       const b = { kind: "text", lx: x, ly, w, h: fh, fw: f, text: t, ...(reverse ? { rev: true } : {}) };
-      rec.boxes.push(b); out.push(`^FO${S - ly - fh},${x}^A0R,${fh},${f}${reverse ? "^FR" : ""}^FD${safe(t)}^FS`);
+      rec.boxes.push(b); out.push(`${at(x, ly, fh)}^A0${turned ? "R" : "N"},${fh},${f}${reverse ? "^FR" : ""}^FD${safe(t)}^FS`);
       return b;
     },
     // `text` as tall as it fits `width` (at most maxH high, letters 0.9 of the height), down to minH; under that the
@@ -249,16 +262,17 @@ export function landscapePage(LW, S = ROLL_W) {
       return P.place(t, lx, ly, h, fw, { maxW: width, floor: Math.max(6, Math.round(fw * 0.7)), align, reverse });
     },
     rule(lx, ly, len, th = 3) {
-      rec.boxes.push({ kind: "rule", lx, ly, w: len, h: th }); out.push(`^FO${S - ly - th},${lx}^GB${th},${len},${th}^FS`);
+      rec.boxes.push({ kind: "rule", lx, ly, w: len, h: th }); out.push(`${at(lx, ly, th)}${gb(len, th, th)}^FS`);
     },
     // A filled box (a black band, a column's rule down the page).
     fill(lx, ly, w, h) {
-      rec.boxes.push({ kind: Math.min(w, h) <= 3 ? "rule" : "fill", lx, ly, w, h }); out.push(`^FO${S - ly - h},${lx}^GB${h},${w},${Math.min(w, h)}^FS`);
+      rec.boxes.push({ kind: Math.min(w, h) <= 3 ? "rule" : "fill", lx, ly, w, h }); out.push(`${at(lx, ly, h)}${gb(w, h, Math.min(w, h))}^FS`);
     },
     frame(lx, ly, w, h, th = 3) {
-      const b = { kind: "frame", lx, ly, w, h }; rec.boxes.push(b); out.push(`^FO${S - ly - h},${lx}^GB${h},${w},${th}^FS`); return b;
+      const b = { kind: "frame", lx, ly, w, h }; rec.boxes.push(b); out.push(`${at(lx, ly, h)}${gb(w, h, th)}^FS`); return b;
     },
-    zpl(copies = 1) { return [...head(S, LW, rec), ...out, `^PQ${copies}`, "^XZ"].join("\n"); },
+    // The printer's ^PW is the roll's width, ^LL its length: a landscape page is PH across and PW long.
+    zpl(copies = 1) { return [...(turned ? head(S, LW, rec) : head(PW, PH, rec)), ...out, `^PQ${copies}`, "^XZ"].join("\n"); },
   };
   return P;
 }
