@@ -10,24 +10,41 @@ A web app for checking finished sports jerseys on the finishing floor before the
   - **Green**: exactly one jersey on the roster fits. The operator ticks a short checklist (name and number, size tag, logos and so on) and confirms.
   - **Yellow**: the read is unsure, or more than one jersey fits. The operator picks the right one from a list.
   - **Red**: nothing on the roster fits, or the read failed. The operator scans again or flags the jersey.
-- **Packing.** Passed jerseys wait on the table by team or size (a team label marks each spot). The packer starts a box (small, medium or large) for one or more teams or sizes; the app numbers it (Box 1, 2, 3 …) and prints its label. More teams go in the same box with one tap. **Box done** asks what went in and the weight, then prints the packing list, the customer's count label and the two outside labels. A fill bar shows how full each box is. How it works: [docs/PACKING.md](docs/PACKING.md).
+- **Packing.** Passed jerseys wait on the table by team or size (a team label marks each spot). The packer starts a box (small, medium or large) for one or more teams or sizes; the app numbers it (Box 1, 2, 3 …) and prints its label. More teams go in the same box with one tap. **Box done** asks what went in and the weight, then prints the packing list, the customer's count label and the two outside labels. A fill bar shows how full each box is. See [docs/PACKING.md](docs/PACKING.md).
 - Labels print on a Zebra label printer, on the 2 x 3 in roll, most of them sideways. The station prints the box paperwork, the NOT IN BOX lists and one MISSING list (every jersey in no box, and why).
 - A jersey with a fault is **flagged**: the operator picks a reason and, for damage that can be pointed to, taps where it is on a drawing of the garment (front and back, up to 3 spots); the app prints two black flag tickets with the garment and the spots, and the jersey goes in the DAMAGED box.
+- **No scan without a record.** Every read is kept until the garment is passed or flagged. A read that was retried, skipped, or left on screen through a reload, sign-out or new order shows under **Not confirmed · N**, with its photo and the box to look in. Finish order lists them first. See [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md).
 - A **supervisor board** on another PC shows every station live: what each one is on, what needs attention, and Excel reports for an order, a day or a range of days. The supervisor prints an order's paperwork on A4: the order summary with signature lines, the Missing list, the DAMAGED list, and the extras and duplicates.
 - An **admin panel** (`?view=admin`, developers only) shows how the server is doing and holds the floor's settings.
 
 How to use it at a station: [docs/OPERATOR-GUIDE.md](docs/OPERATOR-GUIDE.md).
 How it is installed and run: [docs/DEPLOY.md](docs/DEPLOY.md).
 
-## New here? Read in this order
+## New to the code? Start here
 
-1. This page: what the app is, the three stages, how to run it, where the code is.
-2. [docs/OPERATOR-GUIDE.md](docs/OPERATOR-GUIDE.md): what the people on the floor see and do. Easiest way to learn the app.
-3. [docs/PACKING.md](docs/PACKING.md): how boxes and labels work, step by step, with the functions that do each step.
-4. [CLAUDE.md](CLAUDE.md): every rule and why it is there. Long; use it as a reference, searched by topic.
-5. The tests (`src/__tests__/app-smoke.test.jsx` drives the real station screen the way an operator does): the quickest way to see a feature work.
+Read these in order. Each takes a few minutes and makes the next easier.
 
-Most logic is in small, pure, tested modules under `src/lib/`; `src/App.jsx` holds the screens and the state that ties them together. Every change keeps these documents up to date in the same commit.
+1. **This README**: what the app does, the three stages, how to run it and test it, where each file is.
+2. **[docs/OPERATOR-GUIDE.md](docs/OPERATOR-GUIDE.md)**: what the people on the floor see and press. The code makes much more sense once you know the screens.
+3. **The life of one scan**, in the code:
+   - `doRunScan` in `src/App.jsx` takes the picture;
+   - `src/lib/vision.js` asks the model;
+   - `src/lib/match.js` matches the read against the roster;
+   - `src/lib/scanpolicy.js` picks the screen;
+   - the `actions` object in `App.jsx` handles what the operator presses;
+   - `src/lib/hub.js` reports to the server;
+   - `hub-plugin.js` files it.
+4. **Guides to single features**:
+   - [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md): every read kept until passed or flagged.
+   - [docs/PACKING.md](docs/PACKING.md): boxes and labels, from the table to a sealed box: the flow, what prints where, the state and the functions.
+5. **[CLAUDE.md](CLAUDE.md)**: every rule and the reason for it, section by section. Use it as a reference: search it for the feature you are changing, rather than reading it top to bottom.
+6. **The tests** under `src/lib/__tests__/` and `src/__tests__/`. They are the most exact description of what each part must do.
+
+Three things surprise everyone:
+
+- **Almost every screen is in one file, `src/App.jsx`.** Search it by the words you see on screen.
+- **The pedal is the Enter key.** Many rules exist so that one stray press can never pass a garment.
+- **Nothing is edited in production.** See "The three stages" below.
 
 ## The three stages
 
@@ -70,8 +87,10 @@ Run these in the development folder before every commit:
 | Command | What it checks |
 |---|---|
 | `npx eslint src hub-plugin.js` | Code style and common mistakes (must be clean) |
-| `npx vitest run` | Every test (about 1,500 of them, in 70 files) |
-| `$env:SIM_ORDERS=3000; npx vitest run operator-sim` | The operator simulation: thousands of whole orders through the real matching code, with a camera that misreads and an operator who makes mistakes. It must report **WRONG GREEN 0** |
+| `npx vitest run` | Every unit test (over 1,500 of them) |
+| `$env:SIM_ORDERS=3000; npx vitest run operator-sim` | The operator simulation: thousands of whole orders through the real matching code, with a camera that misreads and an operator who makes mistakes, and is sometimes distracted (`SIM_DISTRACT`). It must report **WRONG GREEN 0** and **LOST 0** |
+
+None of these call the Anthropic API or spend tokens: the camera is simulated.
 
 Other simulations (packing, recognition stress, replay of a real order) are described in `CLAUDE.md` under "Simulations".
 
@@ -111,7 +130,7 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 | `src/lib/printjobs.js` | Everything an order can print, for the Print menu |
 | `src/lib/replay.js` | Plays a past order back through today's screens (development and testing only) |
 | `src/lib/roster.js` | Reading roster files (CSV, Excel), boxes, sorting, shortages |
-| `src/lib/scanjournal.js` | The scan journal: every read is recorded, and a scan never confirmed shows under "Not confirmed" |
+| `src/lib/scanjournal.js` | The scan journal: one entry per read, kept until the garment is passed or flagged (the Not confirmed list). See [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md) |
 | `src/lib/scanpolicy.js` | Which screen a read leads to |
 | `src/lib/text.js` | Name and number clean-up shared by reading and matching |
 | `src/lib/theme.js` | Light or dark, per station PC |
@@ -127,18 +146,29 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 | `vite.config.stage.js` | The development and testing servers (ports 5174 and 5175) |
 | `Servers\` | One double-click file per stage |
 | `tools\` | Scripts: promotion between stages, the server's auto-start, printer checks, simulations, stress tests |
-| `docs\` | The operator guide, the packing guide and the deployment guide |
+| `docs\` | The operator guide, the deployment guide, and guides to single features (`SCAN-JOURNAL.md`, `PACKING.md`) |
 | `data\` | (not in git) the hub's data file, unfinished orders, backups and the server log |
 
 ## Documents
 
 - [docs/OPERATOR-GUIDE.md](docs/OPERATOR-GUIDE.md): using the station and the supervisor board.
-- [docs/PACKING.md](docs/PACKING.md): how packing works, for a developer: the flow, what prints where, the state and the functions.
 - [docs/DEPLOY.md](docs/DEPLOY.md): PCs, folders, promotion, printers, troubleshooting (for IT).
+- [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md): how every read is kept until it is passed or flagged, for developers.
+- [docs/PACKING.md](docs/PACKING.md): how packing works, for developers: the flow, what prints where, the state and the functions.
 - [CLAUDE.md](CLAUDE.md): the detailed notes for developers (and Claude sessions): every rule and the reason for it. Dense, and partly history.
 - [CHANGELOG.md](CHANGELOG.md): every change since the code review of 23 Nov 2026, newest at the bottom: what was asked, what changed, how it was checked.
 - [ROADMAP.md](ROADMAP.md): what is planned.
 - [DEMO-CHECKLIST.md](DEMO-CHECKLIST.md): the work list from before the October demo, kept as a record.
+
+### Every change updates the documents
+
+A change is not finished until someone new could understand it from the documents. With each change, in the same commit or the one after:
+
+- **README.md**: if a file was added, or what the app does changed (the "What it does" list and the "Where things are" table).
+- **CLAUDE.md**: the section for that part of the app. Add the rule, why it exists, and the names to look for in the code.
+- **docs/OPERATOR-GUIDE.md**: if what the operator or supervisor sees or presses changed.
+- **docs/<FEATURE>.md**: for a feature with more than a few moving parts, a guide of its own. Use [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md) as the pattern: why, the idea in one paragraph, words, data, where the code is, the rules, how to test, open decisions.
+- **CHANGELOG.md**: one entry saying what changed, why, the tests, and the commit.
 
 ## Settings in `.env.local`
 
