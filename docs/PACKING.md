@@ -8,7 +8,7 @@ Last brought up to date: 1 Dec 2026 (development `066ebd3`).
 
 | Step | The operator | The app |
 |---|---|---|
-| 1. Start the order | Picks the order and how it is sorted: by team, by size, or not sorted | No team or size gets a box yet. The set-out screen prints one **team (or size) label** per group, for the spot on the table where its passed jerseys wait |
+| 1. Start the order | Picks the order and how it is sorted: by team, by size, or not sorted | No team or size gets a box yet. The set-out screen shows each group by its name and prints one **team (or size) label** per group, for the spot on the table where its passed jerseys wait. **← Back** there undoes the start and reopens the order form as it was (`backToSetup`) |
 | 2. Scan | Scans jersey by jersey | A passed jersey goes on its group's spot, or into the group's open box if it has one. A flagged jersey gets two flag tickets and goes in the DAMAGED box |
 | 3. Start packing | Takes a box (small, medium, large) and picks the groups that go in it | The box gets the next free whole number (Box 1, 2, 3 …) and its **BOX label** prints, for inside the box. Every jersey of those groups on the table is in it at once |
 | 4. Fill | Packs. Taps a group on the box's row ("Also put in Box N") to add it to the same box | A fill bar per box (room, and weight once weights are on). One tap adds a group; the status line offers Undo |

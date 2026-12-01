@@ -967,6 +967,13 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** not merged into development, not on testing or production. The header is tighter by one button: with many pills up (Not confirmed, Checking, By hand) the pills give way sooner.
 - **Help:** none — this entry adds the whole Help (every topic is new today)
 
+## 2026-12-01 · The set-out screen: team names, and a way back (feature/setout-back)
+- **Asked for:** "Spot" was gone only on orders sorted by size, not by team; and the set-out screen had no way back to the order form (the only way was to start scanning, sign out and sign in again).
+- **Changed:** each row shows the team's name big (smaller letters, two lines for a long name) with "Team Navy" beside it, the button "Teams ready — start scanning", an unsorted order's title "The whole order in one place". **← Back** (and Esc) as the order starts, while nothing has happened in it: the supervisor's roster is released, any open box borrowed from a ship-with order is given back (new route `POST /api/hub/openboxes/:id/giveback`), the order is cleared, and the order form comes back filled in as it was. The sorting picker marks its choice with aria-pressed.
+- **Tests:** `src/__tests__/setout-back.test.jsx`: team names and their sizes, Back to a refilled form (file and sorting) and starting again, Esc, and the give-back route (only the station that took it, the box offered again with its items). eslint clean; 73 test files pass.
+- **Help:** setout, setup
+- **Not done:** not on testing or the floor. After a page reload the form is not refilled (the form is kept in memory only).
+
 ## 2026-12-01 · Call the supervisor from Help (feature/call-supervisor)
 - **Asked for:** Help said "Still stuck? Fetch the supervisor." The owner: it should tell the supervisor instead, with a button that pings the supervisor's screen, "Station 2 is having problems". A short tone on the board was chosen (an exception to the board's no-sound rule of 4 Nov 2026).
 - **Changed:**

@@ -668,7 +668,7 @@ function BinByPicker({ value, onChange }) {
   return (
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
       {BIN_BY.map(t => (
-        <button key={t.id} type="button" onClick={() => onChange(t.id)} title={t.hint}
+        <button key={t.id} type="button" onClick={() => onChange(t.id)} aria-pressed={value === t.id} title={t.hint}
           style={{ ...btnGhost, padding: "9px 14px", fontSize: 16, borderColor: value === t.id ? "var(--k-blue-ink)" : "var(--k-rule-3)", background: value === t.id ? "var(--k-tint-blue)" : "transparent", color: value === t.id ? "var(--k-blue-ink-2)" : "var(--k-ink-2)", fontWeight: value === t.id ? 700 : 400 }}>
           {t.label} <span style={{ fontSize: 14, color: "var(--k-ink-3)", fontWeight: 400 }}>· {t.hint}</span>
         </button>
@@ -818,19 +818,21 @@ function UnfinishedOrders({ onPickUp, stationLabel, tall = false, role = "" }) {
 // an order the supervisor sent, behind "Assigned orders"), the jersey type, how
 // it is sorted into boxes, the orders it ships with, and the way to an
 // unfinished order or (development and testing only) a replay.
-function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, onPrint, onPickUp, onReplay, stationLabel = id => String(id || "").replace(/^st-/, "") }) {
+// `initial`: the form as it was when the order was started, given back by "← Back" on the set-out screen (the owner,
+// 1 Dec 2026), so nothing has to be typed or picked again. Every start hands the form on as `form`.
+function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, onPrint, onPickUp, onReplay, initial = null, stationLabel = id => String(id || "").replace(/^st-/, "") }) {
   const [showReplay, setShowReplay] = useState(false);   // development and testing only: replay a floor order
-  const [order,   setOrder]   = useState("");
-  const [notes,   setNotes]   = useState("");
-  const [customer, setCustomer] = useState("");     // printed on the box's outside label and the supervisor's A4 order summary; empty: the box's team name
+  const [order,   setOrder]   = useState(initial?.order ?? "");
+  const [notes,   setNotes]   = useState(initial?.notes ?? "");
+  const [customer, setCustomer] = useState(initial?.customer ?? "");     // printed on the box's outside label and the supervisor's A4 order summary; empty: the box's team name
   const [customerKeys, setCustomerKeys] = useState(false);   // on-screen keys under the customer while the cursor is in it
   const customerRef = useRef(null);
-  const [jerseyType, setJerseyType] = useState("");
-  const [stopSign, setStopSign] = useState(false);   // the garments carry the STOP patch below the collar
-  const [garment, setGarment] = useState(DEFAULT_ORDER_GARMENT);   // the outline of "where is the damage"; a roster of known styles picks it
-  const garmentByHand = useRef(false);   // picked on the screen: a roster file chosen later leaves it alone
-  const [binBy, setBinBy] = useState("team");       // bins by team, by size, or none — the supervisor's roster brings its own
-  const [file,    setFile]    = useState(null);
+  const [jerseyType, setJerseyType] = useState(initial?.jerseyType ?? "");
+  const [stopSign, setStopSign] = useState(initial?.stopSign === true);   // the garments carry the STOP patch below the collar
+  const [garment, setGarment] = useState(initial?.garment || DEFAULT_ORDER_GARMENT);   // the outline of "where is the damage"; a roster of known styles picks it
+  const garmentByHand = useRef(!!initial?.garment);   // picked on the screen: a roster file chosen later leaves it alone
+  const [binBy, setBinBy] = useState(initial?.binBy || "team");       // bins by team, by size, or none — the supervisor's roster brings its own
+  const [file,    setFile]    = useState(initial?.file || null);
   const [error,   setError]   = useState(null);
   const [loading, setLoading] = useState(false);
   const [showUnfinished, setShowUnfinished] = useState(false);   // the unfinished orders, behind one button (the owner, 19 Nov 2026)
@@ -866,8 +868,8 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
     return () => ro.disconnect();
   }, []);
   const [hubRosters, setHubRosters] = useState([]);
-  const [picked,  setPicked]  = useState(null);     // a roster the supervisor sent
-  const [shipText, setShipText] = useState("");     // the orders this one ships with ("264248, 264249"), from the order form
+  const [picked,  setPicked]  = useState(initial?.picked || null);     // a roster the supervisor sent
+  const [shipText, setShipText] = useState(initial?.shipText ?? "");     // the orders this one ships with ("264248, 264249"), from the order form
   const fileRef = useRef(null);
   const loadRef = useRef(() => {});   // the roster list refresh, for after a refused start
 
@@ -937,14 +939,14 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
         }
         const rows = normaliseRosterRows(picked.rows), num = order.trim(), shipWith = orderList(shipText).filter(n => n !== num);
         const carried = await takeOpenBoxes({ order: num, shipWith, rows, binBy, station: stationId() });
-        onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, stopSign, garment, binBy, rosterFile: `${picked.fileName || "roster"} (from ${picked.by || "supervisor"})`, hubRosterId: picked.id, shipWith, carried }); return;
+        onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, stopSign, garment, binBy, rosterFile: `${picked.fileName || "roster"} (from ${picked.by || "supervisor"})`, hubRosterId: picked.id, shipWith, carried, form: { order, notes, customer, jerseyType, stopSign, garment, binBy, shipText, picked } }); return;
       }
       const isExcel = /\.(xlsx|xls)$/i.test(file.name);
       const parsed  = isExcel ? await parseExcel(file) : parseCSV(await file.text());
       if (parsed.length === 0) { setError("No valid rows found. The file needs a header row with name and/or number columns."); setLoading(false); starting.current = false; return; }
       const num = order.trim() || orderNumberOf(parsed) || file.name.replace(/\.[^.]+$/, ""), shipWith = orderList(shipText || shipWithOf(parsed).join(" ")).filter(n => n !== num);
       const carried = await takeOpenBoxes({ order: num, shipWith, rows: parsed, binBy, station: stationId() });
-      onStart({ roster: parsed, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, stopSign, garment, binBy, rosterFile: file.name, shipWith, carried });
+      onStart({ roster: parsed, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, stopSign, garment, binBy, rosterFile: file.name, shipWith, carried, form: { order, notes, customer, jerseyType, stopSign, garment, binBy, shipText, file } });
     } catch (err) {
       setError("Failed to parse roster: " + err.message);
       setLoading(false); starting.current = false;
@@ -3091,8 +3093,8 @@ function HelpPicture({ kind }) {
     </>, "var(--k-violet)");
     case "setout": return frame("var(--k-card)", <>
       <div style={{ fontWeight: 800, fontSize: 15 }}>Set out 3 teams</div>
-      {row(["Hawks", "· Spot"], "12")}{row(["Wolves", "· Spot"], "9")}{row(["Tigers", "· Spot"], "15")}
-      {btn("🖨 Print team labels")}{btn("Spots ready — start scanning", true)}
+      {row(["Hawks", "· Team Hawks"], "12")}{row(["Wolves", "· Team Wolves"], "9")}{row(["Tigers", "· Team Tigers"], "15")}
+      {btn("← Back")}{btn("🖨 Print team labels")}{btn("Teams ready — start scanning", true)}
     </>);
     case "packing": return frame("var(--k-card)", <>
       <div style={{ background: "var(--k-tint-green)", border: "1px solid var(--k-tint-green-line)", borderRadius: 8, padding: 8, fontWeight: 700, color: "var(--k-green-ink-3)" }}>Now: put the 8 garments on the table in a box {btn("▶ Start packing", true, "var(--k-green)")}</div>
@@ -3473,13 +3475,17 @@ function SettingsPanel({ settings, cameras, onSave, onClose }) {
 // on a station whose Settings → Label printer switch is on, `boxAutoPrint`) they
 // print as the screen opens, as they all did from 12 Nov 2026, and the button
 // prints them again. Opened later from the Boxes dialog it only prints on the button.
-function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, onPrinted, onConfirm, onBack = null }) {   // onBack: opened from Packing, it goes back there
+// onBack: opened from Packing, it goes back there. onBackToSetup: opened as the order starts, "← Back" (and Esc) undoes
+// the start and returns to the order form, filled in as it was (the owner, 1 Dec 2026: there was no way back but to
+// start scanning, sign out and sign in again).
+function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, onPrinted, onConfirm, onBack = null, onBackToSetup = null }) {
   useEffect(() => {
-    if (!onBack) return;
-    const h = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onBack(); } };
+    const back = onBack || onBackToSetup;
+    if (!back) return;
+    const h = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); back(); } };
     window.addEventListener("keydown", h, true);
     return () => window.removeEventListener("keydown", h, true);
-  }, [onBack]);
+  }, [onBack, onBackToSetup]);
   const [print, setPrint] = useState({ status: autoPrint && labels.length ? "printing" : "idle" });
   const fired = useRef(false);
   const send = useCallback(() => hub.printLabels(labels, { kind: "binticket", station: stationId() })   // the 2 x 1 in roll, like the label of a bin opened when another was full
@@ -3502,7 +3508,7 @@ function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, o
         <div style={{ fontSize: 48, marginBottom: 4, flexShrink: 0 }}>🗂️</div>
         {/* Since Start packing (the owner, 30 Nov 2026) no box is set out when the order starts: one label a team or size marks
             where its jerseys wait on the table; the operator starts the boxes from the Packing screen. */}
-        <div style={{ ...titleBig, fontSize: 40, marginBottom: 8 }}>{by === "all" ? "One spot for the whole order" : `Set out ${entries.length} ${by === "size" ? (entries.length === 1 ? "size" : "sizes") : (entries.length === 1 ? "team" : "teams")}`}</div>
+        <div style={{ ...titleBig, fontSize: 40, marginBottom: 8 }}>{by === "all" ? "The whole order in one place" : `Set out ${entries.length} ${by === "size" ? (entries.length === 1 ? "size" : "sizes") : (entries.length === 1 ? "team" : "teams")}`}</div>
         <div style={{ fontSize: 19, color: "var(--k-ink-2)", marginBottom: 26 }}>
           {by === "all"
             ? <>This order is <strong style={{ color: "var(--k-ink-1)" }}>not sorted</strong>. </>
@@ -3511,18 +3517,21 @@ function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, o
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 22, flex: "1 1 auto", minHeight: 120, overflowY: "auto" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 18, padding: "12px 22px", borderRadius: 12, background: "var(--k-tint-red)", border: "1px solid var(--k-red)", order: 99 }}>
-            <div style={{ fontFamily: FONT_DISPLAY, fontSize: 34, fontWeight: 900, color: "var(--k-red-ink)", minWidth: 150, flexShrink: 0, textAlign: "center", lineHeight: 1, whiteSpace: "nowrap" }}>DAMAGED</div>
+            <div style={{ fontFamily: FONT_DISPLAY, fontSize: 34, fontWeight: 900, color: "var(--k-red-ink)", width: 190, flexShrink: 0, textAlign: "center", lineHeight: 1, whiteSpace: "nowrap" }}>DAMAGED</div>
             <div style={{ textAlign: "left", fontSize: 17, color: "var(--k-red-ink-3)" }}>One more box, off to the side, for flagged garments. It is the same box all day: print its label from the Print menu when you need one.</div>
           </div>
           {entries.map(({ key, label, bin, total = 0, boxes = 1, carried = 0, from = "" }) => {
-            // No box yet: the big word is where the garments wait. On an order sorted by size it is the garment's
-            // size ("A-M"), what the operator reads off the tag (the owner, 30 Nov 2026); by team it stays "Spot".
-            const noBox = bin === null || bin === undefined, sizeSpot = noBox && by === "size";
+            // No box yet: the big word is where the garments wait, the name on its label: the garment's size ("A-M") on an
+            // order sorted by size (30 Nov 2026), the team's name on one sorted by team (the owner, 1 Dec 2026: no "Spot"
+            // on either). A long team name gets smaller letters and may take two lines.
+            const noBox = bin === null || bin === undefined, name = String(label || "");
+            const bigSize = !noBox || name.length <= 6 ? 44 : name.length <= 10 ? 34 : name.length <= 16 ? 28 : 24;
+            const word = by === "size" ? "Size" : by === "team" ? "Team" : "";
             return (
             <div key={key ?? bin} style={{ display: "flex", alignItems: "center", gap: 18, padding: "14px 22px", borderRadius: 12, background: "var(--k-field)", border: "1px solid var(--k-rule-3)" }}>
-              <div style={{ fontFamily: FONT_DISPLAY, fontSize: 44, fontWeight: 900, color: "var(--k-blue-ink)", minWidth: 150, textAlign: "center", lineHeight: 1, whiteSpace: "nowrap" }}>{noBox ? (sizeSpot ? label : "Spot") : `Box ${bin}`}</div>
-              <div style={{ textAlign: "left" }}>
-                <div style={{ fontSize: 26, fontWeight: 700, color: "var(--k-ink-1)" }}>{sizeSpot ? `Size ${label}` : label}</div>
+              <div style={{ fontFamily: FONT_DISPLAY, fontSize: bigSize, fontWeight: 900, color: "var(--k-blue-ink)", width: 190, flexShrink: 0, textAlign: "center", lineHeight: 1.05, overflowWrap: "anywhere", whiteSpace: noBox ? "normal" : "nowrap" }}>{noBox ? name : `Box ${bin}`}</div>
+              <div style={{ textAlign: "left", minWidth: 0 }}>
+                <div style={{ fontSize: 26, fontWeight: 700, color: "var(--k-ink-1)" }}>{noBox && word ? `${word} ${name}` : name}</div>
                 <div style={{ fontSize: 16, color: "var(--k-ink-3)" }}>{total} {total === 1 ? "garment" : "garments"} to go{bin === null || bin === undefined ? " · no box yet" : boxes === 1 ? " · 1 box" : twoPartBox(bin) ? ` · ${boxes} boxes: ${bin} to ${boxParts(bin)[0]}.${boxParts(bin)[1] + boxes - 1}` : ""}</div>
                 {carried > 0 && <div style={{ fontSize: 16, fontWeight: 800, color: "var(--k-sky-ink)" }}>📦 Already open: {carried} from order {from} in it. Use that box, no new label.</div>}
               </div>
@@ -3531,8 +3540,14 @@ function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, o
           })}
         </div>
         <div style={{ display: "flex", gap: 14, justifyContent: "center", flexWrap: "wrap" }}>
+          {onBackToSetup && !onBack && (
+            <button onClick={onBackToSetup} title="Back to the order form to change it (order number, sorting, roster …). The order is not started."
+              style={{ padding: "16px 24px", borderRadius: 10, border: "1px solid var(--k-ink-5)", background: "var(--k-field)", color: "var(--k-ink-1)", fontWeight: 700, fontSize: 19, cursor: "pointer" }}>
+              ← Back <Kbd light>Esc</Kbd>
+            </button>
+          )}
           <button onClick={onBack || onConfirm} style={{ padding: "16px 40px", borderRadius: 10, border: "none", background: "var(--k-blue)", color: "var(--k-on-blue)", fontWeight: 700, fontSize: 21, cursor: "pointer" }}>
-            {onBack ? <>← Back to Packing <Kbd>Esc</Kbd></> : by === "size" ? "Sizes ready — start scanning" : "Spots ready — start scanning"}
+            {onBack ? <>← Back to Packing <Kbd>Esc</Kbd></> : by === "size" ? "Sizes ready — start scanning" : by === "team" ? "Teams ready — start scanning" : "Ready — start scanning"}
           </button>
           {labels.length > 0 && (
             <button onClick={doPrint} disabled={print.status === "printing"} title={`Print one label a ${by === "size" ? "size" : "team"} on the server's label printer`}
@@ -5625,6 +5640,22 @@ export default function App() {
     // the Packing screen, opened on the done screen, must not come back over the next order (review, 24 Nov 2026; setShowPacking above)
     waitPedalRef.current = false; setWaitPedal(false);
   }, []);
+  // "← Back" on the set-out screen as the order starts (the owner, 1 Dec 2026): the order is undone before anything
+  // happened in it and the order form comes back filled in as it was (`lastSetup`, kept in memory only: after a reload
+  // the form starts empty). The order the supervisor sent is released (another station may take it again), and any box
+  // borrowed from an order this one ships with is given back to the server as it was. Only while nothing has been
+  // scanned, marked or packed (`canBackToSetup`).
+  const lastSetup = useRef(null);
+  const [setupInitial, setSetupInitial] = useState(null);
+  const canBackToSetup = log.length === 0 && journal.length === 0 && roster.every(r => !r.scanned) && closedBins.length === 0;
+  const backToSetup = useCallback(() => {
+    if (!canBackToSetup) return;
+    if (hubRosterId) hub.releaseRoster(hubRosterId).catch(() => {});
+    carried.forEach(b => { if (b.id) hub.giveBackOpenBox(b.id, { station: stationId(), order: orderNumber, items: b.items || [] }).catch(() => {}); });
+    setSetupInitial(lastSetup.current);
+    setShowBinSetup(false); setBoxAuto(false);
+    resetOrder();
+  }, [canBackToSetup, hubRosterId, carried, orderNumber, resetOrder]);
 
   // Finish order: the confirm screen, then back to waiting for an order.
   // ── Bins: full, closed, listed ─────────────────────────────────────────────
@@ -7076,7 +7107,9 @@ export default function App() {
       {!showResume && signedIn && !sessionStarted && !showSupervisor && (
         <OrderSetupModal operatorName={operatorName} role={role} xlsxReady={xlsxReady} onSignOut={signOut} onPrint={() => setShowPrint(true)} stationLabel={stationLabel} onPickUp={pickUpOrder}
           onReplay={REPLAY_ON ? startReplay : null}
-          onStart={({ roster, orderNumber, notes, jerseyType, stopSign: stop = false, garment, customer = "", binBy, rosterFile, hubRosterId = null, shipWith: sw = [], carried: boxesIn = [] }) => {
+          initial={setupInitial}
+          onStart={({ roster, orderNumber, notes, jerseyType, stopSign: stop = false, garment, customer = "", binBy, rosterFile, hubRosterId = null, shipWith: sw = [], carried: boxesIn = [], form = null }) => {
+            lastSetup.current = form; setSetupInitial(null);
             setBinMap(null);
             applyRoster(roster, rosterFile, { binBy: binBy || "team", carried: boxesIn });
             setShipWith(sw); setCarried(boxesIn);
@@ -7087,7 +7120,8 @@ export default function App() {
 
       {showBinSetup && binMap && (
         <BinSetupModal entries={teamPlan} by={binFieldOf(binMap)} labels={teamLabels} autoPrint={boxAuto} onPrinted={boxesLabelled} onConfirm={() => { setShowBinSetup(false); setBoxAuto(false); }}
-          onBack={showBinSetup === "packing" ? () => { setShowBinSetup(false); setShowPacking(true); } : null} />
+          onBack={showBinSetup === "packing" ? () => { setShowBinSetup(false); setShowPacking(true); } : null}
+          onBackToSetup={showBinSetup !== "packing" && canBackToSetup ? backToSetup : null} />
       )}
 
 
