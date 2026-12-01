@@ -1050,3 +1050,12 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Docs:** `docs/SCAN-JOURNAL.md`, `docs/OPERATOR-GUIDE.md`, CLAUDE.md scan-journal section.
 - **Help:** notconfirmed, missing
 - **Not done:** not on testing or the floor; not tried on the test server.
+
+## 2026-12-01 · Count screen Print and back; No roster on the roster file's row
+- **Asked for:** a Print menu on the count garments screen; closing what its Pass and Mis · Dup · Flag pills open must come back to the count screen, not the roster; on the order screen, plain words for typing the sizes ("No roster - type qty for each size", no "socks and other garments…") and no scrolling.
+- **Changed:**
+  - Count screen: **🖨 Print** at its foot opens the Print menu. Whatever it opens (Pass → History, Mis · Dup · Flag → the Issues lists, History, Still out, Print) brings the count screen back on its close (`countBack`, `fromCount`, `backToCount` in App.jsx); a pass from Still out or a flag from History goes on as before.
+  - Order screen: the roster file and **✎ No roster - type qty for each size** share one row (the button beside the file field; "📂 Roster file instead" when typing), so the choice adds no line and the screen does not scroll.
+- **Tests:** app-smoke "a non-rostered order": Mis · Dup · Flag, Pass and Print each close back to the count screen on the same size; the new button name.
+- **Help:** blanks, typed-order, setup
+- **Not done:** not on testing or the floor.
