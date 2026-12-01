@@ -9,6 +9,11 @@
 // Events from before runs existed carry none and match any run.
 export const sameRun = (a, b) => !a || !b || a === b;
 
+// A duplicate's flag: a SECOND garment of a number that had passed, never a flag of the row that passed
+// (review, 30 Nov 2026). Marked `dup` since then; an older line is known by its reason ("Duplicate — …").
+// A log line ({ status, reason, dup }) or a ledger event, the same fields.
+export const isDupFlag = e => !!e && e.status === "flagged" && (!!e.dup || /^Duplicate\b/.test(String(e.reason || "")));
+
 // The events of one run of an order, wherever they were scanned: a run picked
 // up at another station keeps its run (`orderRun`), and the hub keeps on each
 // event the station that scanned it. Events from before runs existed go by
@@ -50,6 +55,6 @@ export function orderOfLedger(l, station, order, run = 0) {
 // the status is kept, as the Summary sheet counts by it (M10: without it every
 // count there was 0). The reads are left out (they go to the Scans sheet).
 export const eventsAsLog = events => (events || []).filter(notRead).map(e => ({
-  id: e.id, status: e.status, reason: e.reason, resolution: e.resolution, operator: e.operator, timestamp: e.t,
+  id: e.id, status: e.status, reason: e.reason, resolution: e.resolution, operator: e.operator, timestamp: e.t, ...(e.dup ? { dup: true } : {}),
   match: { _id: e.rowId, number: e.number, name: e.name, size: e.size, team: e.team, offRoster: !!e.offRoster },
 }));

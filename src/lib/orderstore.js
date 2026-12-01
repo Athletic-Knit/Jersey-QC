@@ -12,6 +12,7 @@
 // `session` is what saveSession() keeps for the open order (persist.js), so a
 // parked order opens exactly as it was.
 import { settleByRow } from "./scanjournal.js";
+import { isDupFlag } from "./ledgerview.js";
 const DB = "jerseyqc", STORE = "unfinished", VERSION = 1;
 
 let opening = null;
@@ -109,7 +110,7 @@ export function applyCheckOff(rec, entry) {
     // and the damage report showed the garment as still with the supervisor), as the hub does
     // (checkOffInLedger): "Checked off by supervisor (Sam)", or "Shipped short — supervisor".
     log: [...lines.reverse(), ...log0.map(l => (extras.has(l.id) && !l.resolution ? { ...l, resolution: `Dealt with by the supervisor${extras.get(l.id).by ? " (" + extras.get(l.id).by + ")" : ""}` }
-      : l.status === "flagged" && !l.resolution && !l.match?.offRoster && freshIds.has(l.match?._id) ? { ...l, resolution: `${words(byId[l.match._id])}${byId[l.match._id].by ? " (" + byId[l.match._id].by + ")" : ""}` }
+      : l.status === "flagged" && !l.resolution && !l.match?.offRoster && !isDupFlag(l) && freshIds.has(l.match?._id) ? { ...l, resolution: `${words(byId[l.match._id])}${byId[l.match._id].by ? " (" + byId[l.match._id].by + ")" : ""}` }
       : l))],
     // A read of a row checked off as passed that was never confirmed (scanjournal.js) settles with
     // it; one shipped short stays, as the read says the garment was here.

@@ -44,7 +44,7 @@ import { fileURLToPath } from "node:url";
 import { Buffer } from "node:buffer";
 import { printJob, labelSize as labelDots, cleanSpots, DEFAULT_LABEL_SIZE, DEFAULT_FLAG_LABEL_SIZE } from "./src/lib/labels.js";
 import { GARMENT_IDS } from "./src/lib/garments.js";
-import { ofRun, pickRun } from "./src/lib/ledgerview.js";
+import { ofRun, pickRun, isDupFlag } from "./src/lib/ledgerview.js";
 import { PRIOR as BOX_PRIOR, FEATURES as BOX_FEATURES, BOXES, MORE, fitBoxModel, boxAccuracy, fitWeightModel, withLearntWeights } from "./src/lib/boxmodel.js";
 
 // The rolls a station may choose for its labels (LABEL_ROLLS in src/config.js, which the hub does not import).
@@ -154,8 +154,25 @@ export function fileEvent(led, ev, station, today) {
   events[k] = { ...withMarks(ev, old), station: old?.station || ev.station || station,
     ...(ev.photo ? {} : old?.photo ? { photo: old.photo } : {}),
     ...(ev.damagePhotos?.length ? {} : old?.damagePhotos?.length ? { damagePhotos: old.damagePhotos } : {}),
-    ...keepCheckOff(ev, old) };
+    ...keepCheckOff(ev, old),
+    // A read the hub ended "left" (the station moved on with it open, leaveOpenReads) stays ended when a
+    // late re-send still has it open; a re-send that ends it (resumed: "reload") replaces it.
+    ...(ev.status === "read" && (ev.ended === null || ev.ended === undefined) && old?.ended === "left" ? { ended: "left", decidedAt: old.decidedAt || "" } : {}) };
   return !old;
+}
+// The station moved on from a run (another order, a new run, no order: a reload, a sign-out, Start a new
+// order over a saved one, a PC that went): every read of that run the ledger still has OPEN (`ended` null, the
+// result was on the screen at the station's last report) ends "left", so it is counted as not confirmed on the
+// board, the day sheet and the reports, and a check-off can settle it (review, 30 Nov 2026: such a read was
+// never Not confirmed anywhere). A station that resumes the run re-sends it with its own ending. → how many.
+export function leaveOpenReads(led, { station, order, run = 0 }, stamp = "") {
+  let n = 0;
+  Object.values(led || {}).forEach(d => Object.values(d?.events || {}).forEach(ev => {
+    if (!ev || ev.status !== "read" || (ev.ended !== null && ev.ended !== undefined) || String(ev.order) !== String(order)) return;
+    if (run && ev.run ? Number(ev.run) !== Number(run) : ev.station !== station) return;
+    ev.ended = "left"; ev.decidedAt = stamp; n++;
+  }));
+  return n;
 }
 // The ledger as the old filing left it, put right once when the hub starts:
 // every event moved to its own day under its new key, copies merged (the newest
@@ -449,8 +466,10 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
     let settledReads = 0;
     Object.values(led).forEach(d => Object.values(d?.events || {}).forEach(ev => {
       if (!ev || !ofThisRun(ev) || !rowIds.has(String(ev.rowId))) return;
-      if (ev.status === "flagged" && !ev.resolution && !ev.offRoster) { ev.resolution = resolution; ev.checkedOff = { by, at, resolution }; }
-      else if (ev.status === "read" && !short && !ev.settled && ev.ended && ev.ended !== "passed" && ev.ended !== "flagged") {
+      // A duplicate's flag (a second garment, `dup`) and an ALREADY DONE read are not the row's own garment: a
+      // check-off of the row settles neither (scanjournal.js settleByRow, review of 30 Nov 2026).
+      if (ev.status === "flagged" && !ev.resolution && !ev.offRoster && !isDupFlag(ev)) { ev.resolution = resolution; ev.checkedOff = { by, at, resolution }; }
+      else if (ev.status === "read" && !short && !ev.settled && ev.ended && ev.ended !== "passed" && ev.ended !== "flagged" && ev.screen !== "duplicate") {
         Object.assign(ev, { settled: "passed later", settledBy: by || "Supervisor", settledAt: localStamp(at), checkedOff: { by, at, resolution, settled: "passed later", stamp: localStamp(at) } });
         settledReads++;
       }
@@ -542,6 +561,18 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           // added later lands too, and a photo once seen is kept.
           const dayLed = (led[today] ||= { events: {}, orders: {} });
           events.forEach(ev => { if (ev && ev.id !== undefined) fileEvent(led, ev, id, today); });
+          // The station left its last run: the reads of it still open there end "left" (leaveOpenReads).
+          if (prev?.orderNumber && !sameOrder) {
+            const run = { station: id, order: prev.orderNumber, run: prev.orderRun || 0 };
+            const left = leaveOpenReads(led, run, localStamp(now));
+            if (left) {
+              const same = o => o && o.station === id && String(o.order) === String(prev.orderNumber) && (Number(o.run) || 0) === (Number(prev.orderRun) || 0);
+              const date = Object.keys(led).sort().reverse().find(d => Object.values(led[d]?.orders || {}).some(same));
+              const rec = date && Object.values(led[date].orders).find(same);
+              if (rec?.counts && typeof rec.counts.notConfirmed === "number") rec.counts = { ...rec.counts, notConfirmed: rec.counts.notConfirmed + left };
+              console.log(`[hub] ${new Date(now).toLocaleTimeString()} ${id}: left order ${prev.orderNumber} with ${left} read${left === 1 ? "" : "s"} on the screen — kept as not confirmed`);
+            }
+          }
           const okey = (order, run) => `${id}|${order}${run ? "|" + run : ""}`;
           // Renamed: the record moves to the new number and keeps when it started.
           let renamedFrom = null;
@@ -617,8 +648,8 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
       }
       // One run of an order, from every day the ledger has (30 Nov 2026: the board's order view,
       // order sheet and order damage report read one day only, so an order repaired on a later day
-      // lost its earlier flags there): ?station=&order=&run=[&date=]. `rec` is the run's record on
-      // `date` when it has one there, else its newest; `events` are the run's, any day, photos kept.
+      // lost its earlier flags there): ?station=&order=&run=[&date=]. `rec` is the run's NEWEST record
+      // (the run is the one on `date` when no run is asked); `events` are the run's, any day, photos kept.
       if (kind === "ledger" && req.method === "GET" && new URL(req.url, "http://hub").searchParams.get("order")) {
         const q = new URL(req.url, "http://hub").searchParams;
         const station = String(q.get("station") || ""), order = String(q.get("order")), run = Number(q.get("run")) || 0, date = String(q.get("date") || "");
@@ -627,7 +658,12 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         const pick = d => { const o = pickRun(runsOn(d), run); return o && (!run || !o.run || Number(o.run) === run) ? o : null; };   // pickRun falls back to another run: not here
         const onDate = date && led[date] ? pick(date) : null;
         const newest = Object.keys(led).sort().reverse().map(pick).find(Boolean);
-        const rec = onDate || newest || null;
+        // The events are the run's from EVERY day, so the rows, counts and boxes must be the run's newest too
+        // (review, 30 Nov 2026: a day's record, frozen at its end, beside later days' repairs made one workbook
+        // contradict itself). `date` only picks the run when none is asked; the record is that run's newest.
+        const base = onDate || newest || null;
+        const sameAs = o => o && o.station === base.station && String(o.order) === String(base.order) && (Number(o.run) || 0) === (Number(base.run) || 0);
+        const rec = base ? Object.keys(led).sort().reverse().map(d => Object.values(led[d]?.orders || {}).find(sameAs)).find(Boolean) || base : null;
         const events = rec ? Object.values(led).flatMap(d => Object.values(d?.events || {})).filter(ev => ev && ofRun(rec)(ev)).sort((a, b) => String(a.t).localeCompare(String(b.t))) : [];
         return json(res, 200, { rec, events, days: Object.keys(led).sort() });
       }

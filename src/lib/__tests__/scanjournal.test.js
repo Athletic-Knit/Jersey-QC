@@ -1,7 +1,7 @@
 // The scan journal (src/lib/scanjournal.js): every read that reached a screen is kept, ends with
 // how it left the screen, and stays "not confirmed" until it is passed, flagged or dismissed.
 import { describe, it, expect } from "vitest";
-import { journalEntry, openJournal, endJournal, endOpen, reopenJournal, resumeJournal, unsettled, isUnsettled, settleEntry, settleByRow, trimJournal, missedFor, readText, screenOf, SETTLED, ENDED, SCREEN_WORDS, ENDED_WORDS } from "../scanjournal.js";
+import { journalEntry, openJournal, endJournal, endOpen, reopenJournal, resumeJournal, unsettled, isUnsettled, settleEntry, unsettleEntry, settleByRow, unsettleByRow, settleRescanned, trimJournal, missedFor, readText, screenOf, SETTLED, ENDED, SCREEN_WORDS, ENDED_WORDS } from "../scanjournal.js";
 import { applyCheckOff } from "../orderstore.js";
 import { sessionBody } from "../persist.js";
 
@@ -147,5 +147,63 @@ describe("what was missed, for the Finish check", () => {
   it("the whole order when it is not sorted", () => {
     const e = endJournal([green(1, r[0])], 1, "retry")[0];
     expect(missedFor(e, r, { "*": "1", __by: "all" }).rows).toHaveLength(4);
+  });
+});
+
+// The review of 30 Nov 2026: what settles a read by itself, and what does not.
+describe("settling, after the review", () => {
+  const red = (id, number, at = id) => ({ ...journalEntry({ scan: scan(id, number, ""), mode: "flag", at }), ended: "retry", endedAt: at + 1 });
+  it("an ALREADY DONE read is never settled by its row: it is a second garment", () => {
+    const dup = endJournal([journalEntry({ scan: scan(1, "12", "SMITH"), mode: "duplicate", match: roster[0], at: 1 })], 1, "skipped");
+    expect(settleByRow(dup, 1, "flagged")[0].settled).toBeNull();
+    expect(settleByRow(dup, 1, "passed")[0].settled).toBeNull();
+    expect(applyCheckOff({ session: { roster: [{ ...roster[0], scanned: "flag" }], log: [], journal: dup } }, { checkedOff: [{ rowId: 1, by: "Sam", at: 5, as: "pass" }] }).session.journal[0].settled).toBeNull();
+  });
+  it("an Un-check opens again the reads its pass settled, not the ones dismissed or flagged", () => {
+    let j = [endJournal([green(1, roster[0])], 1, "retry")[0], endJournal([green(2, roster[2])], 2, "retry")[0]];
+    j = settleByRow(j, 1, "passed", { by: "Pat" });
+    expect(j[0]).toMatchObject({ settled: SETTLED.passed, settledRow: 1 });
+    j = settleEntry(j, 2, SETTLED.dismissed, "Pat");
+    const back = unsettleByRow(j, 1);
+    expect(isUnsettled(back[0])).toBe(true);
+    expect(back[1].settled).toBe(SETTLED.dismissed);
+    expect(unsettleByRow(j, 3)).toBe(j);
+    // a card passed as that row (settleEntry with its row) opens again too
+    const card = settleEntry([endJournal([green(5, roster[3])], 5, "retry")[0]], 5, SETTLED.passed, "Pat", 9, 4);
+    expect(isUnsettled(unsettleByRow(card, 4)[0])).toBe(true);
+  });
+  it("a flag taken back opens its card again (unsettleEntry)", () => {
+    const j = settleEntry([endJournal([green(1, roster[0])], 1, "retry")[0]], 1, SETTLED.flagged, "Pat");
+    expect(isUnsettled(unsettleEntry(j, 1)[0])).toBe(true);
+  });
+  it("a red read scanned again at once settles when the rescan passes; only a number that fits, only in an unbroken run", () => {
+    const pass = id => endJournal([green(id, roster[0])], id, "passed", { row: roster[0] })[0];   // #12 SMITH, row 1
+    // newest first: the pass, then the red reads before it
+    let j = [pass(300), red(250, ""), red(200, "12")];
+    j = settleRescanned(j, 300, "passed", { row: roster[0], by: "Pat" });
+    expect(j.slice(1).map(e => e.settled)).toEqual([SETTLED.rescanned, SETTLED.rescanned]);
+    expect(j[1].settledRow).toBe(1);
+    expect(unsettled(j)).toHaveLength(0);
+    // "#2?" (not whole) fits #12; "#7" does not, and stops the run
+    const doubt = { ...red(250, "2"), detected: { number: "2", name: "", number_complete: false } };
+    expect(settleRescanned([pass(300), doubt], 300, "passed", { row: roster[0] })[1].settled).toBe(SETTLED.rescanned);
+    const other = settleRescanned([pass(300), red(250, "7"), red(200, "")], 300, "passed", { row: roster[0] });
+    expect(other.slice(1).map(e => e.settled)).toEqual([null, null]);
+    // too long before, or a read with a row in between: left on the list
+    expect(settleRescanned([pass(300000), red(1000, "")], 300000, "passed", { row: roster[0] })[1].settled).toBeNull();
+    const between = settleRescanned([pass(300), endJournal([green(260, roster[2])], 260, "retry")[0], red(250, "")], 300, "passed", { row: roster[0] });
+    expect(between.slice(1).map(e => e.settled)).toEqual([null, null]);
+    // a pedal read with nothing read before a flag
+    const none = { ...journalEntry({ scan: scan(250, "", ""), mode: null, at: 250 }) };
+    expect(settleRescanned([pass(300), none], 300, "flagged", { row: roster[0] })[1].settled).toBe(SETTLED.rescanned);
+  });
+  it("a number typed By hand after a red Retry (no read of its own) settles the red reads just before it, by its row", () => {
+    const typed = settleRescanned([red(250, ""), red(200, "12")], null, "passed", { row: roster[0], at: 300, by: "Pat" });
+    expect(typed.map(e => e.settled)).toEqual([SETTLED.rescanned, SETTLED.rescanned]);
+    expect(typed[0].settledRow).toBe(1);
+    expect(settleRescanned([red(250, "7")], null, "passed", { row: roster[0], at: 300 })[0].settled).toBeNull();   // another number: stays
+    expect(settleRescanned([red(1000, "")], null, "passed", { row: roster[0], at: 300000 })[0].settled).toBeNull();   // too long before
+    const j = [red(250, "")];
+    expect(settleRescanned(j, null, "passed", { at: 300 })).toBe(j);   // no row: nothing to go by
   });
 });

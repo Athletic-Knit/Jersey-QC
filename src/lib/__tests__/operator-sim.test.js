@@ -17,6 +17,11 @@
 //   D. the snapshot's counts add up; the QC sheet has one line per row
 //   E. the saved session survives a round trip and never exceeds localStorage
 //   F. the log CSV round-trips through the CSV splitter
+//   G. the scan journal (30 Nov 2026, "no scan without a record"): every read that reached a screen (and every
+//      pedal read with nothing read) has one journal entry, ended by Finish; a garment the distracted operator
+//      boxed with no pass (a green or a list left up and then retried, reloaded, signed out over, put aside or
+//      replaced) is still under Not confirmed at Finish, with the box it would go in, unless its row passed
+//      since; nothing unsettled is lost through a reload or a park and pick-up; the Scans sheet has a row a read
 // Soft findings are printed as a report: yellow rate, by-hand rate, time lost.
 /* global process */
 import { describe, it, expect } from "vitest";
@@ -32,7 +37,8 @@ globalThis.localStorage = {
 import { parseCSV, splitCSVLine, buildBinMap, binFor, displayColumns } from "../roster.js";
 import { findMatches, isDone } from "../match.js";
 import { norm, normNum, nameMatches } from "../text.js";
-import { buildRosterSheet, buildLogCSV, buildDaySheets, localTimeStamp } from "../export.js";
+import { buildRosterSheet, buildLogCSV, buildDaySheets, buildScansSheet, localTimeStamp } from "../export.js";
+import { journalEntry, openJournal, endJournal, endOpen, resumeJournal, unsettled, settleByRow, unsettleByRow, settleRescanned, trimJournal } from "../scanjournal.js";
 import { snapshotOf } from "../hub.js";
 import { saveSession, loadSession, clearSession } from "../persist.js";
 import { buildDamageRows } from "../damage.js";
@@ -163,6 +169,49 @@ function workOrder(r, seed, k, stats, findings) {
   const setRow = (id, scanned) => { roster = roster.map(x => x._id === id ? { ...x, scanned } : x); };
   const add = entry => { log = [{ id: nextId++, ...entry, ...stamp() }, ...log]; return log[0]; };
 
+  // G. The scan journal, as the station keeps it (src/lib/scanjournal.js, the same calls App.jsx makes). The
+  // distracted operator draws from a random stream of its own (rd), so the orders and reads above stay as they were.
+  const rd = rng((seed ^ (k * 7919 + 1)) >>> 0);
+  let journal = [];
+  let jSeq = 0;
+  const jAt = () => Date.UTC(2026, 9, 22, 8) + Math.floor(seconds * 1000) + (++jSeq);   // a unique, rising time
+  const isDoneId = id => { const x = roster.find(y => y._id === id); return !!x && (x.scanned === "pass" || x.scanned === "manual" || x.scanned === "flag"); };
+  let jOpened = 0;
+  const walkOffs = [];
+  const jOpen = (read, mode, m) => {
+    const at = jAt(); jOpened++;
+    journal = openJournal(journal, journalEntry({ scan: { id: at, detected: read }, mode, match: mode === "confirm" || mode === "duplicate" ? m?.match || null : null, candidates: mode === "pick" || mode === "close" ? m?.candidates || [] : [], operator, boxOf: x => binOf(x.team), groupOf: x => x.team || "", at }));
+    stats.jReads++; if (!mode) stats.jNoread++;
+    return at;
+  };
+  const jEnd = (id, how, row = null) => {
+    journal = endJournal(journal, id, how, { row, at: jAt() });
+    if (how === "passed" || how === "flagged") journal = settleRescanned(journal, id, how, { row, at: jAt() });
+  };
+  const jSettleRow = (rowId, how) => { journal = settleByRow(journal, rowId, how, { isDone: isDoneId, at: jAt() }); };
+  const jTyped = row => { journal = settleRescanned(journal, null, "passed", { row, at: jAt() }); jSettleRow(row._id, "passed"); };   // a number typed By hand passed
+  // A result left up while the garment went in the box: how the screen then went (the station's ways).
+  const boxedUnseen = [];
+  const leaveUp = (id, truth, how) => {
+    stats.jBoxedUnseen++; stats.jLeftBy[how] = (stats.jLeftBy[how] || 0) + 1;
+    boxedUnseen.push({ truth, id, how });
+    const before = unsettled(journal).length;
+    if (how === "retry" || how === "replaced") jEnd(id, how);
+    else if (how === "park") {   // Finish later, then picked up again: the parked copy (trimmed as parkOrder trims it)
+      journal = JSON.parse(JSON.stringify(trimJournal(endOpen(journal, "parked"), 1)));
+    } else {                     // the page reloaded, or the operator signed out; the order is resumed from the saved session
+      if (how === "signout") journal = endOpen(journal, "signout");
+      clearSession();
+      saveSession({ sessionStarted: true, role: "inspector", roster, rosterFile: "sim.csv", orderNumber: String(1000 + k), operatorName: operator, notes: "", jerseyType: order.jerseyType, log, journal, binMap, firstScanTime: 1 });
+      const back = loadSession();
+      if (!back) { findings.push(`G session with a result up NOT SAVED: ${ctxHead}`); stats.sessionLost++; journal = endOpen(journal, "reload"); }
+      else journal = resumeJournal(back.journal);
+    }
+    const after = unsettled(journal).length;
+    if (after !== before + 1) { findings.push(`G a read left up (${how}) did not come back under Not confirmed: ${ctxHead} — ${before} before, ${after} after`); stats.jLost++; }
+  };
+  const LEAVE = ["retry", "retry", "reload", "reload", "signout", "park", "replaced"];
+
   // The pile: every jersey once, in a random order, plus a stray from another
   // order and a jersey that gets scanned twice.
   let pile = shuffle(r, roster.map(x => ({ truth: x, extra: false })));
@@ -179,10 +228,10 @@ function workOrder(r, seed, k, stats, findings) {
     seconds += T.byHand; stats.byHand++; stats.byHandWhy[why] = (stats.byHandWhy[why] || 0) + 1;
     const m = findMatches(roster, truth.name, truth.number, { typed: true });
     if (process.env.SIM_TRACE && Number(process.env.SIM_TRACE) === k) console.log(`[trace]    BY HAND #${truth.number} "${truth.name}" → ${m.type} ${m.match ? `#${m.match.number} ${m.match.team} ${m.match.size}` : ""} ${m.candidates ? JSON.stringify(m.candidates.map(c => [c.number, c.team, c.size, c.scanned || "open"])) : ""}`);
-    if (m.type === "exact") { setRow(m.match._id, "manual"); add({ match: m.match, status: "manual", reason: "Entered by operator — the camera could not read it" }); return; }
+    if (m.type === "exact") { setRow(m.match._id, "manual"); add({ match: m.match, status: "manual", reason: "Entered by operator — the camera could not read it" }); jTyped(m.match); return; }
     if (m.type === "pick" || m.type === "close") {
       const c = m.candidates.find(x => sameJersey(x, truth) && !isDone(x));
-      if (c) { setRow(c._id, "manual"); add({ match: c, status: "manual", reason: "Entered by operator — the camera could not read it" }); return; }
+      if (c) { setRow(c._id, "manual"); add({ match: c, status: "manual", reason: "Entered by operator — the camera could not read it" }); jTyped(c); return; }
     }
     if (m.type === "duplicate" || roster.some(x => sameJersey(x, truth) && isDone(x))) { stats.dupOnByHand++; return; }   // its row is done: the list greys it, the operator flags a duplicate
     if (truth._id === -1) { add({ match: { ...truth, offRoster: true }, status: "flagged", reason: "Not on the roster — operator typed it", photo: "data:image/jpeg;base64," + "x".repeat(40_000) }); seconds += T.flag; stats.offRosterFlag++; return; }
@@ -200,7 +249,7 @@ function workOrder(r, seed, k, stats, findings) {
       seconds += T.scan; stats.scans++;
       const { read, kind } = camera(r, truth);
       stats.kinds[kind] = (stats.kinds[kind] || 0) + 1;
-      if (kind === "api error") { seconds += T.retry; stats.retries++; continue; }
+      if (kind === "api error") { jEnd(jOpen({}, "flag", null), "retry"); seconds += T.retry; stats.retries++; continue; }   // SCAN FAILED, then the pedal's Retry
       let m = matchOf(read);
       // Checks owed: a second, independent read of the same jersey; the two
       // settle the screen. A first read that was green on the wrong row and a
@@ -220,15 +269,20 @@ function workOrder(r, seed, k, stats, findings) {
       if (process.env.SIM_TRACE && Number(process.env.SIM_TRACE) === k) console.log(`[trace] #${truth.number} "${truth.name}" ${truth.team} ${truth.size}${item.again ? " AGAIN" : ""}${item.extra ? " STRAY" : ""} | ${kind} → #${read.number} "${read.name}" ${read.jersey_colour} | ${m ? m.type : "null"} ${m?.match ? `→ #${m.match.number} ${m.match.team} ${m.match.size}` : ""} ${m?.candidates ? JSON.stringify(m.candidates.map(c => [c.number, c.team, c.size, c.scanned || "open"])) : ""}`);
       // The screen the station shows for this read (src/lib/scanpolicy.js, the same function App.jsx calls).
       const sc = screenFor({ read, match: m });
-      if (sc.mode === null || m === null) { seconds += T.retry; stats.retries++; continue; }   // nothing readable / COULD NOT READ → scan again
+      if (sc.mode === null || m === null) {                                               // nothing readable / COULD NOT READ → scan again
+        if (sc.mode === null) { if (!sc.empty) jOpen(read, null, null); }                  // a pedal read with nothing read: kept, ended noread
+        else jEnd(jOpen(read, sc.mode, m), "retry");
+        seconds += T.retry; stats.retries++; continue;
+      }
+      const jid = jOpen(read, sc.mode, m);                                                 // the read reached a screen: it is in the journal
       vig.scanDone();                                                                      // a screen is shown: one owed check spent
       if (sc.mode === "confirm") {
         const g = m.match;
-        if (item.again && !sameJersey(g, truth) && norm(g.name) === norm(truth.name) && normNum(g.number) === normNum(truth.number)) { stats.twinRescan++; seconds += T.retry; done = true; continue; }
+        if (item.again && !sameJersey(g, truth) && norm(g.name) === norm(truth.name) && normNum(g.number) === normNum(truth.number)) { jEnd(jid, "retry"); stats.twinRescan++; seconds += T.retry; done = true; continue; }
         // A digit under a hand or a fold: the read is a one-digit number that is on the roster, so it is green on that row
         // (the rows a hidden digit would make are not offered, the owner, 19 Nov 2026) with the amber line "Camera could not
         // see the whole number — check it is #N". The operator sees the two digits on the jersey and scans it again.
-        if (kind === "digit hidden" && !sameJersey(g, truth)) { stats.hiddenRescan++; seconds += T.retry; continue; }
+        if (kind === "digit hidden" && !sameJersey(g, truth)) { jEnd(jid, "retry"); stats.hiddenRescan++; seconds += T.retry; continue; }
         const consumed = !item.extra && !sameJersey(g, truth) && roster.some(x => sameJersey(x, truth) && isDone(x));   // its own row was taken by an earlier misread
         // One garment (the co-op, 25 Nov 2026): on a roster with no names, the open rows of a number that are
         // all one size are the same garment, so a green on any of them is right; the garment's own row stays
@@ -239,21 +293,26 @@ function workOrder(r, seed, k, stats, findings) {
         // misread green is not this jersey, says "not right" and types it. That
         // is the correction the self-check starts from.
         if (kind === "digit misread" && !sameJersey(g, truth) && !item.extra && chance(r, 0.5)) {
-          stats.misreadGreenCaught++; vig.noteMistake("greenOverridden"); seconds += T.retry;
+          stats.misreadGreenCaught++; vig.noteMistake("greenOverridden"); seconds += T.retry; jEnd(jid, "retry");
           byHand(truth, "operator caught a wrong green"); done = true; continue;
         }
+        // The distracted operator: the garment goes in the box with the green still up, never confirmed.
+        if (!item.extra && !item.again && sameJersey(g, truth) && chance(rd, 0.01)) { leaveUp(jid, g, pick(rd, LEAVE)); done = true; continue; }
         seconds += T.green; stats.greens++; stats.greenByKind[kind] = (stats.greenByKind[kind] || 0) + 1;
         setRow(g._id, "pass"); add({ detected, match: g, status: "pass", thumb: "t".repeat(6_000) });
+        jEnd(jid, "passed", g); jSettleRow(g._id, "passed");
         done = true; continue;
       }
       if (sc.mode === "duplicate") {
         const alreadyDone = !item.extra && roster.some(x => sameJersey(x, truth) && isDone(x)) && !roster.some(x => sameJersey(x, truth) && !isDone(x));
-        if (!alreadyDone) { if (kind === "digit misread" || kind === "digit hidden" || item.extra) stats.misreadDup++; else { findings.push(`B WRONG DUPLICATE: ${ctx()} → "already passed" on #${m.match.number} ${m.match.name}`); stats.wrongDup++; } seconds += T.retry; continue; }
+        if (!alreadyDone) { if (kind === "digit misread" || kind === "digit hidden" || item.extra) stats.misreadDup++; else { findings.push(`B WRONG DUPLICATE: ${ctx()} → "already passed" on #${m.match.number} ${m.match.name}`); stats.wrongDup++; } seconds += T.retry; jEnd(jid, "retry"); continue; }
         seconds += T.duplicate; stats.dups++;
-        if (!item.again) add({ detected, match: m.match, status: "flagged", reason: "Duplicate — scanned again after passing", photo: "data:image/jpeg;base64," + "x".repeat(40_000) });
+        // A duplicate's flag is a second garment with no row (flagDuplicate in App.jsx: `noRow`, `dup`), never the passed row's flag.
+        if (!item.again) { const { _id: _rowId, scanned: _was, ...seen } = m.match; add({ detected, match: { ...seen, noRow: true }, dup: true, status: "flagged", reason: "Duplicate — scanned again after passing", photo: "data:image/jpeg;base64," + "x".repeat(40_000) }); jEnd(jid, "flagged", m.match); }
+        else { jEnd(jid, "skipped"); stats.jDupSkipped++; }   // the same garment again: Skip (the pedal's default), kept under Not confirmed
         done = true; continue;
       }
-      if ((sc.mode === "pick" || sc.mode === "close") && item.again && roster.some(x => sameJersey(x, truth) && isDone(x)) && !m.candidates.some(x => sameJersey(x, truth) && !isDone(x))) { stats.dups++; seconds += T.duplicate; done = true; continue; }
+      if ((sc.mode === "pick" || sc.mode === "close") && item.again && roster.some(x => sameJersey(x, truth) && isDone(x)) && !m.candidates.some(x => sameJersey(x, truth) && !isDone(x))) { jEnd(jid, "retry"); stats.dups++; seconds += T.duplicate; done = true; continue; }
       if (sc.mode === "pick" || sc.mode === "close") {
         seconds += T.yellow; stats.yellows++; stats.yellowByKind[kind] = (stats.yellowByKind[kind] || 0) + 1;
         stats.listLen.push(m.candidates.length);
@@ -263,17 +322,21 @@ function workOrder(r, seed, k, stats, findings) {
         const sameGarmentRow = x => !item.extra && !roster.some(y => norm(y.name)) && normNum(x.number) === normNum(truth.number) && (x.size || "") === (truth.size || "") && !!(x.size || "") && norm(rowColourText(x)) === norm(rowColourText(truth));
         const c = m.candidates.find(x => sameJersey(x, truth) && !isDone(x)) || m.candidates.find(x => sameGarmentRow(x) && !isDone(x));
         if (process.env.SIM_TRACE && Number(process.env.SIM_TRACE) === k) console.log(`[trace]    operator picks ${c ? `#${c.number} ${c.team} ${c.size}` : "nothing → by hand"}`);
-        if (c) { seconds += T.green; setRow(c._id, "pass"); add({ detected, match: c, status: "pass", thumb: "t".repeat(6_000) }); done = true; continue; }
-        if (item.extra) { seconds += T.flag; stats.offRosterFlag++; add({ detected, match: null, status: "flagged", reason: "Not on the roster", photo: "data:image/jpeg;base64," + "x".repeat(40_000) }); done = true; continue; }
+        if (c && !item.extra && !item.again && chance(rd, 0.01)) { leaveUp(jid, c, pick(rd, ["retry", "reload"])); done = true; continue; }   // a list left up, the garment boxed
+        if (c) { seconds += T.green; setRow(c._id, "pass"); add({ detected, match: c, status: "pass", thumb: "t".repeat(6_000) }); jEnd(jid, "passed", c); jSettleRow(c._id, "passed"); done = true; continue; }
+        if (item.extra) { seconds += T.flag; stats.offRosterFlag++; add({ detected, match: null, status: "flagged", reason: "Not on the roster", photo: "data:image/jpeg;base64," + "x".repeat(40_000) }); jEnd(jid, "flagged"); done = true; continue; }
+        jEnd(jid, "retry");   // Retry, then By hand
         const open = roster.some(x => sameJersey(x, truth) && !isDone(x));
         if (open) { stats.listMissing++; stats.listMissingByKind[kind] = (stats.listMissingByKind[kind] || 0) + 1; if (kind === "clean") findings.push(`list without the jersey on a CLEAN read: ${ctx()} → ${JSON.stringify(m.candidates.map(x => [x.number, x.name]))}`); }
         if (open) vig.noteMistake("notOnList");
         byHand(truth, "not on the yellow list (" + kind + ")"); done = true; continue;
       }
       // none
-      if (item.extra) { seconds += T.flag; stats.offRosterFlag++; add({ detected, match: null, status: "flagged", reason: `"${read.name}" #${read.number} is not on this roster`, photo: "data:image/jpeg;base64," + "x".repeat(40_000) }); done = true; continue; }
+      if (item.extra) { seconds += T.flag; stats.offRosterFlag++; add({ detected, match: null, status: "flagged", reason: `"${read.name}" #${read.number} is not on this roster`, photo: "data:image/jpeg;base64," + "x".repeat(40_000) }); jEnd(jid, "flagged"); done = true; continue; }
       stats.notFound++; stats.notFoundByKind[kind] = (stats.notFoundByKind[kind] || 0) + 1;
       if (kind === "clean") findings.push(`NOT FOUND on a CLEAN read: ${ctx()}`);
+      jEnd(jid, "retry");   // Retry on the red screen (then By hand)
+      if (chance(rd, 0.01)) { stats.jWalkOff++; walkOffs.push({ truth, id: jid }); done = true; continue; }   // …or the operator walks off and the garment goes in the box
       vig.noteMistake("couldNotRead");
       byHand(truth, "not found (" + kind + ")"); done = true;
     }
@@ -281,23 +344,53 @@ function workOrder(r, seed, k, stats, findings) {
 
     // Things the operator does now and then
     if (chance(r, 0.03) && reasons.length) {                       // a damaged jersey: flag it with a reason
-      const last = log[0]; if (last?.status === "pass" && last.match) { const reason = pick(r, reasons); setRow(last.match._id, "flag"); add({ detected: last.detected, match: last.match, status: "flagged", reason: reason.label, reasonId: reason.id, photo: "data:image/jpeg;base64," + "x".repeat(40_000), damagePhotos: ["data:image/jpeg;base64," + "y".repeat(40_000)] }); if (process.env.SIM_TRACE && Number(process.env.SIM_TRACE) === k) console.log(`[trace] FLAG #${last.match.number} ${last.match.team} ${last.match.size} — "${reason.label}" → GO TO SUPERVISOR, operator shows the damage, damage photo kept with the scan photo`); seconds += T.flag; stats.damageFlags++; }
+      const last = log[0]; if (last?.status === "pass" && last.match) { const reason = pick(r, reasons); setRow(last.match._id, "flag"); add({ detected: last.detected, match: last.match, status: "flagged", reason: reason.label, reasonId: reason.id, photo: "data:image/jpeg;base64," + "x".repeat(40_000), damagePhotos: ["data:image/jpeg;base64," + "y".repeat(40_000)] }); jSettleRow(last.match._id, "flagged"); if (process.env.SIM_TRACE && Number(process.env.SIM_TRACE) === k) console.log(`[trace] FLAG #${last.match.number} ${last.match.team} ${last.match.size} — "${reason.label}" → GO TO SUPERVISOR, operator shows the damage, damage photo kept with the scan photo`); seconds += T.flag; stats.damageFlags++; }
     }
     if (chance(r, 0.01)) {                                         // confirmed the wrong size by mistake: un-check and scan again
-      const passed = roster.filter(x => x.scanned === "pass"); if (passed.length) { const u = pick(r, passed); if (process.env.SIM_TRACE && Number(process.env.SIM_TRACE) === k) console.log(`[trace] UN-CHECK #${u.number} ${u.team} ${u.size}`); setRow(u._id, false); add({ match: { ...u, scanned: false }, status: "undo", reason: "Un-checked — was passed; scan it again" }); pile.push({ truth: u, extra: false }); seconds += T.unscan; stats.unscans++; vig.noteMistake("unchecked"); }
+      const passed = roster.filter(x => x.scanned === "pass"); if (passed.length) { const u = pick(r, passed); if (process.env.SIM_TRACE && Number(process.env.SIM_TRACE) === k) console.log(`[trace] UN-CHECK #${u.number} ${u.team} ${u.size}`); setRow(u._id, false); journal = unsettleByRow(journal, u._id); add({ match: { ...u, scanned: false }, status: "undo", reason: "Un-checked — was passed; scan it again" }); pile.push({ truth: u, extra: false }); seconds += T.unscan; stats.unscans++; vig.noteMistake("unchecked"); }
     }
   }
 
   // The supervisor's decisions on flags (accept / reject / note), as resolveFlag does
-  for (const l of log.filter(x => x.status === "flagged" && x.match && x.match._id !== undefined)) {
+  // (A duplicate's flag has no row: it draws its decision as before, so the random stream is unchanged, and is left alone.)
+  for (const l of log.filter(x => x.status === "flagged" && x.match && (x.match._id !== undefined || x.dup))) {
     const d = pick(r, ["accept", "reject", "note", "none"]);
-    if (d === "none") continue;
+    if (d === "none" || l.dup) continue;
     if (d === "accept") { setRow(l.match._id, "pass"); log = log.map(x => x.id === l.id ? { ...x, status: "manual", resolution: "Accepted — manually verified" } : x); }
     else if (d === "reject") { log = log.map(x => x.id === l.id ? { ...x, status: "manual", resolution: "Rejected — sent back for rework" } : x); }
     else log = log.map(x => x.id === l.id ? { ...x, resolution: "Note added" } : x);
   }
   // What is still open at the end: the operator marks it missing
   for (const x of roster.filter(x => !x.scanned)) { stats.openAtEnd++; setRow(x._id, "missing"); }
+
+  // G. The scan journal at Finish
+  stats.jEntries += journal.length;
+  expect(journal.length, "G one journal entry a read: " + ctxHead).toBe(jOpened);
+  expect(new Set(journal.map(e => e.id)).size, "G journal ids unique: " + ctxHead).toBe(journal.length);
+  const onScreen = journal.filter(e => e.ended === null).length;
+  if (onScreen) { findings.push(`G ${onScreen} read(s) never ended: ${ctxHead}`); stats.jOpenAtFinish += onScreen; }
+  const nc = unsettled(journal);
+  stats.jNotConfirmed += nc.length;
+  for (const b of boxedUnseen) {
+    const e = nc.find(x => x.id === b.id);
+    if (e) {
+      stats.jFound++;
+      const points = e.rowId === b.truth._id || (e.candidateIds || []).includes(b.truth._id);
+      if (!points) findings.push(`G a garment boxed unseen is under Not confirmed without its row: ${ctxHead} #${b.truth.number} ${b.truth.name}`);
+      if (e.rowId === b.truth._id && String(e.box) !== String(binOf(b.truth.team))) findings.push(`G wrong box to look in: ${ctxHead} #${b.truth.number} Box ${e.box}, it goes in ${binOf(b.truth.team)}`);
+      continue;
+    }
+    const now = journal.find(x => x.id === b.id), row = roster.find(x => x._id === b.truth._id);
+    if (now?.settled && (row?.scanned === "pass" || row?.scanned === "manual" || row?.scanned === "flag")) { stats.jSettledByRow++; continue; }   // its row passed or was flagged since (another read of it)
+    findings.push(`G LOST — a garment boxed with no pass is not under Not confirmed at Finish: ${ctxHead} #${b.truth.number} ${b.truth.name} (${b.how}; ${JSON.stringify(now)})`);
+    stats.jLost++;
+  }
+  // A red read the operator walked off from has no row to point at: under Not confirmed, unless the next pass (a rescan
+  // of what looked like the same garment, settleRescanned) took it. Its row is open then, so Finish counts it not scanned.
+  for (const w of walkOffs) { if (nc.some(x => x.id === w.id)) stats.jWalkOffFound++; else stats.jWalkOffRescan++; }
+  stats.jNcOther += nc.filter(e => !boxedUnseen.some(b => b.id === e.id) && !walkOffs.some(w => w.id === e.id)).length;
+  // The Scans sheet: a row a read
+  expect(buildScansSheet(journal).length - 1, "G one Scans row a read: " + ctxHead).toBe(Math.max(1, journal.length));
 
   // C. finished
   const remaining = roster.filter(x => !x.scanned).length;
@@ -324,10 +417,14 @@ function workOrder(r, seed, k, stats, findings) {
 
   // E. the saved session round trip within the browser's limit
   clearSession();
-  saveSession({ sessionStarted: true, role: "inspector", roster, rosterFile: "sim.csv", orderNumber: String(1000 + k), operatorName: operator, notes: "", jerseyType: order.jerseyType, log, binMap, firstScanTime: 1 });
+  saveSession({ sessionStarted: true, role: "inspector", roster, rosterFile: "sim.csv", orderNumber: String(1000 + k), operatorName: operator, notes: "", jerseyType: order.jerseyType, log, journal, binMap, firstScanTime: 1 });
   const back = loadSession();
   if (!back) { findings.push(`E SESSION NOT SAVED: ${ctxHead} — ${roster.length} rows, ${log.length} log lines, ${log.filter(l => l.photo).length} photos, ${log.filter(l => l.thumb).length} thumbs; body ${JSON.stringify({ roster, log }).length} chars`); stats.sessionLost++; }
-  else { expect(back.roster.length).toBe(roster.length); expect(back.log.length).toBe(log.length); if (back.log.some(l => l.thumb === undefined && log.find(x => x.id === l.id)?.thumb)) findings.push(`E thumbs lost: ${ctxHead}`); }
+  else {
+    expect(back.roster.length).toBe(roster.length); expect(back.log.length).toBe(log.length); if (back.log.some(l => l.thumb === undefined && log.find(x => x.id === l.id)?.thumb)) findings.push(`E thumbs lost: ${ctxHead}`);
+    expect(back.journal.length, "G the journal survives the saved session: " + ctxHead).toBe(journal.length);
+    expect(unsettled(back.journal).length, "G nothing unsettled lost through the saved session: " + ctxHead).toBe(nc.length);
+  }
 
   // The day sheet and the damage report from this order's events
   const events = snap.events.map(e => ({ ...e, station: "st-station1" }));
@@ -347,7 +444,7 @@ describe("operator simulation: whole orders, the way the floor works them", () =
   it(`${N} orders end to end`, { timeout: 600_000 }, () => {
     const seed = Number(process.env.SIM_SEED) || 20261022;
     const r = rng(seed);
-    const stats = { orders: 0, jerseys: 0, seconds: 0, scans: 0, greens: 0, yellows: 0, dups: 0, retries: 0, byHand: 0, byHandFail: 0, dupOnByHand: 0, offRosterFlag: 0, damageFlags: 0, unscans: 0, notFound: 0, listMissing: 0, wrongGreen: 0, wrongDup: 0, misreadGreen: 0, misreadGreenCaught: 0, misreadDup: 0, misreadChain: 0, twinRescan: 0, hiddenRescan: 0, checks: 0, checkDisagree: 0, checkCaught: 0, openAtEnd: 0, parseLoss: 0, over400: 0, sessionLost: 0, kinds: {}, greenByKind: {}, yellowByKind: {}, listMissingByKind: {}, notFoundByKind: {}, byHandWhy: {}, listLen: [], perHour: [] };
+    const stats = { orders: 0, jerseys: 0, seconds: 0, scans: 0, greens: 0, yellows: 0, dups: 0, retries: 0, byHand: 0, byHandFail: 0, dupOnByHand: 0, offRosterFlag: 0, damageFlags: 0, unscans: 0, notFound: 0, listMissing: 0, wrongGreen: 0, wrongDup: 0, misreadGreen: 0, misreadGreenCaught: 0, misreadDup: 0, misreadChain: 0, twinRescan: 0, hiddenRescan: 0, checks: 0, checkDisagree: 0, checkCaught: 0, openAtEnd: 0, parseLoss: 0, over400: 0, sessionLost: 0, jReads: 0, jNoread: 0, jEntries: 0, jNotConfirmed: 0, jBoxedUnseen: 0, jLeftBy: {}, jFound: 0, jSettledByRow: 0, jLost: 0, jOpenAtFinish: 0, jDupSkipped: 0, jWalkOff: 0, jWalkOffFound: 0, jWalkOffRescan: 0, jNcOther: 0, kinds: {}, greenByKind: {}, yellowByKind: {}, listMissingByKind: {}, notFoundByKind: {}, byHandWhy: {}, listLen: [], perHour: [] };
     const findings = [];
     for (let k = 0; k < N; k++) workOrder(r, seed, k, stats, findings);
 
@@ -371,6 +468,9 @@ describe("operator simulation: whole orders, the way the floor works them", () =
       `  a digit under a hand or a fold read as a one-digit row → green with "camera could not see the whole number", the operator rescanned: ${stats.hiddenRescan}`,
       `  WRONG GREEN ${stats.wrongGreen} · WRONG DUPLICATE ${stats.wrongDup} · roster rows lost in parsing ${stats.parseLoss} · orders over 400 log lines ${stats.over400} · sessions that could not be saved ${stats.sessionLost}`,
       `  pace: median ${med.toFixed(0)} jerseys/hour (slowest order ${sorted[0]?.toFixed(0)}, fastest ${sorted[sorted.length - 1]?.toFixed(0)}); ${(stats.seconds / stats.jerseys).toFixed(1)} s per jersey`,
+      `  scan journal: ${stats.jReads} reads kept (${stats.jNoread} pedal reads with nothing read) · ${stats.jEntries} entries at Finish · not confirmed at Finish ${stats.jNotConfirmed} (${(stats.jNotConfirmed / Math.max(1, stats.orders)).toFixed(2)} an order)`,
+      `    distracted operator: ${stats.jBoxedUnseen} garments boxed with the result up (${Object.entries(stats.jLeftBy).map(([k, v]) => `${k} ${v}`).join(" · ")}) → found at Finish ${stats.jFound} · settled by a later pass of the row ${stats.jSettledByRow} · LOST ${stats.jLost}`,
+      `    walked off a red screen: ${stats.jWalkOff} → under Not confirmed ${stats.jWalkOffFound} · taken by the next rescan ${stats.jWalkOffRescan} (row left open: counted not scanned) · ALREADY DONE skipped ${stats.jDupSkipped} · other not-confirmed reads (rescans that could not be linked) ${stats.jNcOther} · reads never ended ${stats.jOpenAtFinish}`,
       `  findings: ${findings.length}`,
       ...findings.slice(0, 40).map(f => "    - " + f.slice(0, 600)),
     ].join("\n");
@@ -380,5 +480,7 @@ describe("operator simulation: whole orders, the way the floor works them", () =
     expect(stats.wrongDup, "B wrong duplicates").toBe(0);
     expect(stats.sessionLost, "E sessions lost").toBe(0);
     expect(stats.byHandFail, "by-hand entry that still failed").toBe(0);
+    expect(stats.jLost, "G garments boxed with no pass and not under Not confirmed").toBe(0);
+    expect(stats.jOpenAtFinish, "G reads never ended").toBe(0);
   });
 });

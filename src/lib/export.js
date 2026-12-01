@@ -9,6 +9,7 @@
 const BOM = String.fromCharCode(0xfeff);
 import { buildAttentionSheet } from "./attention.js";
 import { isUnsettled, SCREEN_WORDS, ENDED_WORDS } from "./scanjournal.js";
+import { isDupFlag } from "./ledgerview.js";
 
 // Quote a CSV cell and neutralise leading formula characters (= + - @).
 export function csvCell(v) {
@@ -39,7 +40,7 @@ export function rosterStatusLabel(r) { return STATUS_LABEL[r.scanned] || "UNSCAN
 // be flagged even if it is resolved").
 function latestByRow(log) {
   const m = new Map();
-  [...log].reverse().forEach(l => { if (l.match?._id !== undefined) m.set(l.match._id, l); });
+  [...log].reverse().forEach(l => { if (l.match?._id !== undefined && !isDupFlag(l)) m.set(l.match._id, l); });   // a duplicate's flag is another garment's (isDupFlag)
   return m;
 }
 
@@ -51,7 +52,7 @@ export function flagHistory(log) {
   const m = new Map();
   const lines = [...(log || [])].reverse();   // oldest first
   lines.forEach(l => {
-    const id = l.match?._id; if (id === undefined || id === null || l.match?.offRoster) return;
+    const id = l.match?._id; if (id === undefined || id === null || l.match?.offRoster || isDupFlag(l)) return;   // a duplicate's flag is a second garment's, not this row's
     if (l.status === "flagged") { const h = m.get(id) || { flags: [], back: null }; h.flags.push(l); h.back = null; m.set(id, h); }
     else if ((l.status === "pass" || l.status === "manual") && m.has(id)) m.get(id).back = l;
   });
@@ -217,12 +218,17 @@ export const undidPass = e => e.status === "undo"
 // scan events: a read that passed is also its pass event, so every count here leaves them
 // out, and only `notConfirmed` counts them (a read never passed, flagged or settled).
 const notRead = e => e?.status !== "read";
-// Not confirmed, for a read from the journal or from the ledger (same fields).
-export const readUnsettled = e => !!e && (e.status === "read" || (e.status === undefined && "screen" in e)) && isUnsettled({ ...e, ended: e.ended ?? null });
+// Not confirmed, for a read from the journal or from the ledger (same fields). A read the ledger
+// still has OPEN (`ended` null) after STALE_READ_MS was on the screen when its station last reported
+// and nothing has ended it since (the PC went, or never reported again): not confirmed too (review,
+// 30 Nov 2026). A station's own open read is on its screen right now: not counted.
+export const STALE_READ_MS = 30 * 60000;
+const staleOpen = e => e.status === "read" && (e.ended === null || e.ended === undefined) && !e.settled && (() => { const t = tsMs(e.t); return t !== null && Date.now() - t > STALE_READ_MS; })();
+export const readUnsettled = e => !!e && (e.status === "read" || (e.status === undefined && "screen" in e)) && (isUnsettled({ ...e, ended: e.ended ?? null }) || staleOpen(e));
 
 // One garment, for counting it once: its row in its order's run; a flag with no row
 // (not on the roster, a duplicate, no size tag) is a garment of its own.
-const garmentKey = (e, i) => (e.rowId !== undefined && e.rowId !== null && e.rowId !== "" && !e.offRoster ? `${e.order ?? ""}|${e.run || 0}|${e.rowId}` : `e|${e.id ?? i}|${e.t ?? ""}|${i}`);
+const garmentKey = (e, i) => (e.rowId !== undefined && e.rowId !== null && e.rowId !== "" && !e.offRoster && !isDupFlag(e) ? `${e.order ?? ""}|${e.run || 0}|${e.rowId}` : `e|${e.id ?? i}|${e.t ?? ""}|${i}`);
 
 export function summarise(all) {
   const events = (all || []).filter(notRead);
@@ -234,7 +240,15 @@ export function summarise(all) {
   // A garment flagged and then passed (back from repair, accepted, checked off) was inspected once,
   // not twice (30 Nov 2026): its flag counts in the flag rate, and in the garments inspected only
   // when it did not pass as well.
-  const done = new Set(events.map((e, i) => (e.status === "pass" || e.status === "manual" ? garmentKey(e, i) : null)).filter(k => k && !k.startsWith("e|")));
+  // A pass taken back (Un-check) does not stand (review, 30 Nov 2026: pass, un-check, flag counted 0 times): a
+  // garment is done when its passes outnumber the un-checks of a pass or a by-hand entry.
+  const net = new Map();
+  events.forEach((e, i) => {
+    const k = garmentKey(e, i); if (k.startsWith("e|")) return;
+    if (e.status === "pass" || e.status === "manual") net.set(k, (net.get(k) || 0) + 1);
+    else if (undidPass(e) || /^Un-checked — was entered by hand\b/i.test(String(e.reason || ""))) net.set(k, (net.get(k) || 0) - 1);
+  });
+  const done = new Set([...net].filter(([, n]) => n > 0).map(([k]) => k));
   const flaggedGarments = new Set(events.map((e, i) => (e.status === "flagged" ? garmentKey(e, i) : null)).filter(Boolean));
   const flaggedOnly = [...flaggedGarments].filter(k => !done.has(k)).length;
   return {
@@ -291,7 +305,7 @@ export function buildDefectsSheet(events, categoryOf = () => "Other") {
 // The first sheet a supervisor wants at the end of an order: how many passed,
 // what went to the supervisor and why, what is missing, and how long it took.
 // `log` is the station's log (or the hub's events turned into that shape).
-const logEvents = log => (log || []).map(l => ({ id: l.id, t: l.timestamp ?? l.t, status: l.status, reason: l.reason, offRoster: !!(l.match?.offRoster || l.offRoster), operator: l.operator, rowId: l.match?._id ?? l.rowId }));
+const logEvents = log => (log || []).map(l => ({ id: l.id, t: l.timestamp ?? l.t, status: l.status, reason: l.reason, offRoster: !!(l.match?.offRoster || l.offRoster), operator: l.operator, rowId: l.match?._id ?? l.rowId, ...(l.dup ? { dup: true } : {}) }));
 // summarise() of a station's log: the station's summary screen shows the same
 // rates and pace as this sheet (25 Nov 2026).
 export const summariseLog = log => summarise(logEvents(log));

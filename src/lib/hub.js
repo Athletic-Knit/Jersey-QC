@@ -220,6 +220,7 @@ export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, note
         id: l.ledgerId ?? l.id, t: l.timestamp, status: l.status, order: orderNumber, run: orderRun, jerseyType, operator: l.operator || operatorName, rowId: l.match?._id,
         number: l.match?.number ?? l.detected?.number ?? "", name: l.match?.name ?? l.detected?.name ?? "", size: l.match?.size ?? "", team: l.match?.team ?? "",
         offRoster: !!l.match?.offRoster, reason: l.reason || "", resolution: l.resolution || "",
+        ...(l.dup ? { dup: true } : {}),   // a duplicate's flag: a garment of its own, never a flag of the row (ledgerview.js isDupFlag)
         // What the operator typed for a hand entry, beside what the camera read (`read` stays the camera's:
         // the replay re-runs the scan from it).
         ...(l.typed ? { typed: `#${l.typed.number || "?"}${l.typed.name ? " " + l.typed.name : ""}` } : {}),

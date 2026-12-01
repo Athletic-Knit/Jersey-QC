@@ -48,7 +48,7 @@ import { replaySteps, findReplayRow, sameReplayRow, placeholderFrame } from "./l
 import { PRIOR as BOX_PRIOR, BOXES, predictBox, binCounts, blindBox, loadOf, weightOf } from "./lib/boxmodel.js";
 import { duplicateOptions } from "./lib/dupoptions.js";
 import { matchRead, screenFor, tapOnly, holdBack } from "./lib/scanpolicy.js";
-import { journalEntry, openJournal, endJournal, endOpen, reopenJournal, resumeJournal, unsettled, settleEntry, settleByRow, missedFor, SETTLED, SCREEN_WORDS, ENDED_WORDS } from "./lib/scanjournal.js";
+import { journalEntry, openJournal, endJournal, endOpen, reopenJournal, resumeJournal, unsettled, settleEntry, unsettleEntry, settleByRow, unsettleByRow, settleRescanned, isRowless, trimJournal, missedFor, SETTLED, SCREEN_WORDS, ENDED_WORDS } from "./lib/scanjournal.js";
 import { jerseyLabel, flagLabel, listChunks, cleanSpots, printJob, isTallTicket, labelSize as labelDots, DEFAULT_FLAG_LABEL_SIZE } from "./lib/labels.js";
 import { LIST_COPIES } from "./lib/packlabels.js";
 // The status line of a print with a packing list in it: each of its pages comes out four times (the owner, 25 Nov 2026).
@@ -415,6 +415,11 @@ function ResumeModal({ session, onResume, onDiscard, role = "", onSetAside, onSi
           {done} of {session.roster.length} garments done · {session.log.length} scans · started by {session.operatorName || "an unknown operator"}
         </div>
         <div style={{ fontSize: 15, color: "var(--k-ink-3)", marginBottom: 24 }}>Saved {new Date(session.savedAt).toLocaleString()}</div>
+        {/* The scan journal (review, 30 Nov 2026): reads never passed or flagged, a result on the screen when the page went among them. */}
+        {(() => { const j = Array.isArray(session.journal) ? session.journal : []; const n = j.filter(e => e.ended === null).length + unsettled(j).length; return n ? (
+          <div style={{ fontSize: 17, color: "var(--k-amber-ink-2)", fontWeight: 700, marginBottom: 18, lineHeight: 1.4 }}>⚠ {n} {n === 1 ? "garment was" : "garments were"} read and never passed or flagged. Resume to check {n === 1 ? "it" : "them"} under Not confirmed; Start a new order sends {n === 1 ? "it" : "them"} to the supervisor's board first.</div>
+        ) : null; })()}
+        {error && <div style={{ ...errSt, marginBottom: 14 }}>{error}</div>}
         <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
           <button onClick={onResume} style={{ ...btnPri, fontSize: 19, padding: "14px 32px" }}>▶ Resume</button>
           <button onClick={onDiscard} style={{ ...btnGhost, fontSize: 17, padding: "14px 22px" }}>Start a new order</button>
@@ -3190,6 +3195,9 @@ function ReplayFinder({ onPick, onClose, stationLabel }) {
 // flagged since, it only clears the card.
 const timeOf = t => (t ? new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "");
 const isDoneRow = r => !!r && (r.scanned === "pass" || r.scanned === "manual");
+// Overlay modes that are already on the record (the pass flash, the FLAGGED screen, "where is the damage"):
+// every other mode is a result still waiting for its answer, and Finish order waits for it.
+const RECORDED_MODES = ["done", "supervisor", "locate"];
 function swallowPedal(onClose, photoOpen) {
   return e => {
     if (photoOpen) return;   // the photo viewer over it takes its own keys
@@ -3197,8 +3205,11 @@ function swallowPedal(onClose, photoOpen) {
     if (e.key === "Enter" || e.key === " " || e.code === "Space" || e.code === "NumpadEnter") { e.preventDefault(); e.stopPropagation(); document.activeElement?.blur?.(); }
   };
 }
-function JournalCard({ e, rowOf, binOf, groupOf, busy, compact = false, missed = null, onPass, onFlag, onDismiss, onPhoto }) {
-  const [step, setStep] = useState(null);   // { kind: "pass" | "flag" | "sure" | "dismiss", rowId }
+// `repaired(e, row)`: the row is flagged and this read came AFTER its flag, so the garment read is back from
+// repair and can pass (review, 30 Nov 2026: such a card offered only "It is flagged — clear it", which wrote
+// a false "flagged later"). A row flagged after the read only clears the card.
+function JournalCard({ e, rowOf, binOf, groupOf, busy, compact = false, missed = null, repaired = () => false, onPass, onFlag, onDismiss, onRescanned = () => {}, onPhoto }) {
+  const [step, setStep] = useState(null);   // { kind: "pass" | "flag" | "sure" | "dismiss" | "rescan", rowId }
   const row = e.rowId !== null && e.rowId !== undefined ? rowOf(e.rowId) : null;
   const cands = (e.candidateIds || []).map(id => rowOf(id)).filter(Boolean);
   const list = e.rowId === null && cands.length > 0;
@@ -3208,8 +3219,11 @@ function JournalCard({ e, rowOf, binOf, groupOf, busy, compact = false, missed =
   const pic = e.photo || e.smallThumb;
   const rowWords = r => `#${r.number || "?"}${r.name ? " " + r.name : ""}${r.size ? " " + shortSize(r.size) : ""}`;
   const state = r => (isDoneRow(r) ? "passed" : r.scanned === "flag" ? "flagged" : r.scanned === "missing" || r.scanned === "short" ? "missing" : "");
+  const back = r => r?.scanned === "flag" && repaired(e, r);   // flagged before this read: back from repair, it can pass
+  const stateWords = r => (isDoneRow(r) ? (e.screen === "duplicate" ? "passed before this read" : "passed since") : back(r) ? "flagged before this read" : state(r) === "flagged" ? "flagged since" : state(r) === "missing" ? "marked missing" : "");
+  const clearsOnly = r => isDoneRow(r) || (r?.scanned === "flag" && !back(r));   // its Pass it only clears the card
   const btn = (colour, ink) => ({ ...btnGhost, fontSize: 17, padding: "12px 16px", fontWeight: 800, borderColor: colour, color: ink, opacity: busy ? 0.45 : 1, whiteSpace: "nowrap" });
-  const passWords = row ? (isDoneRow(row) ? "✓ It passed — clear it" : row.scanned === "flag" ? "It is flagged — clear it" : "✓ Pass it") : "✓ Pass it";
+  const passWords = row ? (isDoneRow(row) ? "✓ It passed — clear it" : back(row) ? "✓ Pass it (back from repair)" : row.scanned === "flag" ? "It is flagged — clear it" : "✓ Pass it") : "✓ Pass it";
   return (
     <div style={{ display: "flex", gap: 16, padding: 14, borderRadius: 12, background: "var(--k-page)", border: "2px solid var(--k-amber)", alignItems: "flex-start" }}>
       {pic
@@ -3221,7 +3235,7 @@ function JournalCard({ e, rowOf, binOf, groupOf, busy, compact = false, missed =
           {size && <span style={{ fontFamily: FONT_DISPLAY, fontSize: 32, fontWeight: 800, lineHeight: 1, color: "var(--k-amber-ink)" }}>{size}</span>}
           {boxLine && <span style={{ fontFamily: FONT_DISPLAY, fontSize: 26, fontWeight: 800, lineHeight: 1, color: "var(--k-blue-ink)" }}>{boxLine}</span>}
         </div>
-        {row && <div style={{ fontSize: 17, color: "var(--k-ink-1)", marginTop: 6, fontFamily: FONT_READ }}>Roster: {rowWords(row)}{row.team ? ` · ${row.team}` : ""}{state(row) ? <strong style={{ color: state(row) === "passed" ? "var(--k-green-ink)" : "var(--k-red-ink)" }}> · {state(row)} since</strong> : null}</div>}
+        {row && <div style={{ fontSize: 17, color: "var(--k-ink-1)", marginTop: 6, fontFamily: FONT_READ }}>Roster: {rowWords(row)}{row.team ? ` · ${row.team}` : ""}{state(row) ? <strong style={{ color: state(row) === "passed" ? "var(--k-green-ink)" : "var(--k-red-ink)" }}> · {stateWords(row)}</strong> : null}</div>}
         {list && <div style={{ fontSize: 17, color: "var(--k-ink-1)", marginTop: 6, fontFamily: FONT_READ }}>On the list: {cands.map(rowWords).join(", ")}</div>}
         <div style={{ fontSize: 16, color: "var(--k-ink-2)", marginTop: 6 }}>
           {timeOf(e.at)} · {SCREEN_WORDS[e.screen] || e.screen}{e.title ? ` (${e.title})` : ""} · <strong style={{ color: "var(--k-amber-ink-2)" }}>{ENDED_WORDS[e.ended] || e.ended}</strong>{e.auto ? " · hands-free" : ""}{e.operator ? ` · ${e.operator}` : ""}
@@ -3230,10 +3244,16 @@ function JournalCard({ e, rowOf, binOf, groupOf, busy, compact = false, missed =
         {!compact && (
           <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap", alignItems: "center" }}>
             {!step && <>
-              {(row || list) && <button disabled={busy} onClick={() => (list ? setStep({ kind: "pass" }) : isDoneRow(row) || row.scanned === "flag" ? onPass(e, row._id) : setStep({ kind: "sure", rowId: row._id }))} style={btn("var(--k-green)", "var(--k-green-ink-2)")}>{passWords}</button>}
+              {(row || list) && <button disabled={busy} onClick={() => (list ? setStep({ kind: "pass" }) : clearsOnly(row) ? onPass(e, row._id) : setStep({ kind: "sure", rowId: row._id }))} style={btn("var(--k-green)", "var(--k-green-ink-2)")}>{passWords}</button>}
+              {isRowless(e) && <button disabled={busy} onClick={() => setStep({ kind: "rescan" })} style={btn("var(--k-green)", "var(--k-green-ink-2)")}>↻ Scanned again — clear it</button>}
               <button disabled={busy} onClick={() => (list ? setStep({ kind: "flag" }) : onFlag(e, row ? row._id : null))} style={btn("var(--k-red)", "var(--k-red-ink-2)")}>🚩 Flag</button>
               <button disabled={busy} onClick={() => setStep({ kind: "dismiss" })} style={btn("var(--k-rule-3)", "var(--k-ink-2)")}>Not this order</button>
               {!row && !list && <span style={{ fontSize: 15, color: "var(--k-ink-3)" }}>No roster row to pass: scan it again, or flag it.</span>}
+            </>}
+            {step?.kind === "rescan" && <>
+              <span style={{ fontSize: 17, color: "var(--k-ink-1)" }}>Was this garment scanned again and passed or flagged? It is cleared with your name.</span>
+              <button disabled={busy} onClick={() => { setStep(null); onRescanned(e); }} style={btn("var(--k-green)", "var(--k-green-ink-2)")}>Yes, scanned again</button>
+              <button onClick={() => setStep(null)} style={btn("var(--k-rule-3)", "var(--k-ink-2)")}>No</button>
             </>}
             {step?.kind === "sure" && (() => { const r = rowOf(step.rowId); return r ? <>
               <button disabled={busy} onClick={() => { setStep(null); onPass(e, r._id); }} style={{ ...btnPri, fontSize: 18, padding: "12px 20px", background: "var(--k-green)", color: "var(--k-page)", opacity: busy ? 0.45 : 1 }}>✓ Yes, pass {rowWords(r)} → {where(r)}</button>
@@ -3242,8 +3262,8 @@ function JournalCard({ e, rowOf, binOf, groupOf, busy, compact = false, missed =
             {(step?.kind === "pass" || step?.kind === "flag") && <>
               <span style={{ fontSize: 17, fontWeight: 800, color: "var(--k-ink-1)", width: "100%" }}>{step.kind === "pass" ? "Which one is it?" : "Flag which one?"}</span>
               {cands.map(r => (
-                <button key={r._id} disabled={busy || (step.kind === "pass" && state(r) === "flagged")} onClick={() => (step.kind === "flag" ? onFlag(e, r._id) : isDoneRow(r) ? onPass(e, r._id) : setStep({ kind: "sure", rowId: r._id }))}
-                  style={{ ...btn(step.kind === "pass" ? "var(--k-green)" : "var(--k-red)", "var(--k-ink-1)"), fontFamily: FONT_READ }}>{rowWords(r)} · {where(r)}{state(r) ? ` (${state(r)})` : ""}</button>
+                <button key={r._id} disabled={busy || (step.kind === "pass" && state(r) === "flagged" && !back(r))} onClick={() => (step.kind === "flag" ? onFlag(e, r._id) : isDoneRow(r) ? onPass(e, r._id) : setStep({ kind: "sure", rowId: r._id }))}
+                  style={{ ...btn(step.kind === "pass" ? "var(--k-green)" : "var(--k-red)", "var(--k-ink-1)"), fontFamily: FONT_READ }}>{rowWords(r)} · {where(r)}{state(r) ? ` (${back(r) ? "back from repair" : state(r)})` : ""}</button>
               ))}
               {step.kind === "flag" && <button disabled={busy} onClick={() => onFlag(e, null)} style={btn("var(--k-red)", "var(--k-red-ink-2)")}>None of these — flag the read</button>}
               <button onClick={() => setStep(null)} style={btn("var(--k-rule-3)", "var(--k-ink-2)")}>Cancel</button>
@@ -3259,7 +3279,7 @@ function JournalCard({ e, rowOf, binOf, groupOf, busy, compact = false, missed =
     </div>
   );
 }
-function NotConfirmedModal({ entries, rowOf, binOf, groupOf, busy, photoOpen, onPass, onFlag, onDismiss, onPhoto, onClose, onFinish = null }) {
+function NotConfirmedModal({ entries, rowOf, binOf, groupOf, busy, photoOpen, repaired, onPass, onFlag, onDismiss, onRescanned, onPhoto, onClose, onFinish = null }) {
   useEffect(() => {
     const h = swallowPedal(onClose, photoOpen);
     window.addEventListener("keydown", h, true);
@@ -3280,7 +3300,7 @@ function NotConfirmedModal({ entries, rowOf, binOf, groupOf, busy, photoOpen, on
         {entries.length === 0
           ? <div style={{ marginTop: 22, fontSize: 20, fontWeight: 800, color: "var(--k-green-ink)" }}>✓ Every read is passed, flagged or cleared.</div>
           : <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 16 }}>
-              {entries.map(e => <JournalCard key={e.id} e={e} rowOf={rowOf} binOf={binOf} groupOf={groupOf} busy={busy} onPass={onPass} onFlag={onFlag} onDismiss={onDismiss} onPhoto={onPhoto} />)}
+              {entries.map(e => <JournalCard key={e.id} e={e} rowOf={rowOf} binOf={binOf} groupOf={groupOf} busy={busy} repaired={repaired} onPass={onPass} onFlag={onFlag} onDismiss={onDismiss} onRescanned={onRescanned} onPhoto={onPhoto} />)}
             </div>}
       </div>
     </div>
@@ -3289,7 +3309,7 @@ function NotConfirmedModal({ entries, rowOf, binOf, groupOf, busy, photoOpen, on
 // Finish order with reads not confirmed: a check step before the confirm (the owner, 30 Nov 2026). Each read with
 // where to look (its box) and the roster rows of that team or size still not scanned, so a garment boxed unseen is
 // found. Check them opens the cards; Finish anyway goes on to the confirm. The pedal does not finish from here.
-function FinishCheckModal({ orderNumber, entries, roster, binMap, rowOf, binOf, groupOf, photoOpen, onPhoto, onCheck, onAnyway, onClose }) {
+function FinishCheckModal({ orderNumber, entries, roster, binMap, rowOf, binOf, groupOf, photoOpen, repaired, onPhoto, onCheck, onAnyway, onClose }) {
   useEffect(() => {
     const h = swallowPedal(onClose, photoOpen);
     window.addEventListener("keydown", h, true);
@@ -3310,7 +3330,7 @@ function FinishCheckModal({ orderNumber, entries, roster, binMap, rowOf, binOf, 
           <div style={{ fontSize: 17, color: "var(--k-ink-2)", marginBottom: 14, lineHeight: 1.4 }}>One may be in a box without a pass. Look in the box each one would go to; beside it, what of its team or size is still not scanned.</div>
         </div>
         <div style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: 10, margin: "0 -8px", padding: "0 8px" }}>
-          {entries.map(e => <JournalCard key={e.id} e={e} compact rowOf={rowOf} binOf={binOf} groupOf={groupOf} busy missed={missedLine(e)} onPhoto={onPhoto} />)}
+          {entries.map(e => <JournalCard key={e.id} e={e} compact rowOf={rowOf} binOf={binOf} groupOf={groupOf} busy repaired={repaired} missed={missedLine(e)} onPhoto={onPhoto} />)}
         </div>
         <div style={{ flexShrink: 0, borderTop: "1px solid var(--k-rule)", paddingTop: 14, marginTop: 10, display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
           <button onClick={onCheck} style={{ ...btnPri, fontSize: 20, padding: "14px 32px", background: "var(--k-amber)", color: "var(--k-page)" }}>Check them</button>
@@ -5012,6 +5032,8 @@ export default function App() {
   // result on screen or reads not confirmed (the scan journal, 30 Nov 2026), though nothing is lost:
   // the result comes back under Not confirmed.
   const resultUp = !!overlay && overlay.mode !== "done";   // a result screen is up (the green flash after a pass is not one: it is recorded)
+  // A screen still waiting for its answer: not the pass flash, the FLAGGED screen or "where is the damage" (those are recorded).
+  const unanswered = !!overlay && !RECORDED_MODES.includes(overlay.mode);
   const mustWarn = sessionStarted && (log.length > 0 || resultUp || notConfirmed.length > 0);
   useEffect(() => {
     if (!mustWarn) return;
@@ -5103,20 +5125,48 @@ export default function App() {
     setSessionStarted(true); setResumeDecided(true);
   }, [savedSession, syncInspect]);
 
-  const discardSession = useCallback(() => { clearSession(); setResumeDecided(true); }, []);
+  // One last report of a SAVED order (the one the Resume dialog offers), with its reads as `journal` has them:
+  // the hub's ledger then holds how each read ended, so a read open when the page went is never lost with the
+  // order (review, 30 Nov 2026). binSummary null: the hub keeps the one it has. At most 10 s.
+  const [asideErr, setAsideErr] = useState("");   // the Resume dialog's error line (Set it aside, Start a new order)
+  const reportSaved = useCallback((s, journal) => Promise.race([
+    hub.report(stationId(), snapshotOf({ operatorName: s.operatorName || operatorName, role, orderNumber: s.orderNumber || "", orderRun: s.orderRun || s.savedAt || 0, notes: s.notes || "", jerseyType: s.jerseyType || "", garment: s.garment || "", customer: s.customer || "",
+      rosterFile: s.rosterFile || null, roster: s.roster || [], log: s.log || [], journal, lastConfirmed: null, binMap: s.binMap || null, closedBins: s.closedBins || [], binSummary: null, idleSpells: s.idleSpells || [], awaySpells: s.awaySpells || [], finishedAt: s.finishedAt || null })),
+    new Promise((_, no) => setTimeout(() => no(new Error("no answer in 10 s")), 10000)),
+  ]), [operatorName, role]);
+  // Start a new order over a saved one: its reads that were open (on the screen when the page went) end "reload",
+  // and if any read is open or not confirmed the order goes to the hub once more first, so the board, the day sheet
+  // and the Not confirmed report keep them (review, 30 Nov 2026: clearSession deleted them with no trace). The hub
+  // away: said, and a second press discards anyway (a click, never a key).
+  const discardTried = useRef(false);
+  const discardSession = useCallback(async () => {
+    const s = savedSession;
+    const journal = Array.isArray(s?.journal) ? s.journal : [];
+    if (journal.some(e => e.ended === null) || unsettled(journal).length) {
+      try { await reportSaved(s, resumeJournal(journal, s.savedAt || Date.now())); }
+      catch (e) {
+        if (!discardTried.current) { discardTried.current = true; setAsideErr(`The server did not answer (${e.message}), so it may not have this order's reads that were never passed or flagged. Check the network and try again, or press Start a new order again to discard it anyway.`); return; }
+      }
+    }
+    discardTried.current = false; setAsideErr("");
+    clearSession(); setResumeDecided(true);
+  }, [savedSession, reportSaved]);
   // The saved order is of the other kind (a sorter's, and an inspector signed in, or the other way
   // round): it goes, whole, to the unfinished orders for its own role, and the station is free.
-  const [asideErr, setAsideErr] = useState("");
+  // Its reads go to the hub's ledger first, ended "parked" (review, 30 Nov 2026), and the parked copy
+  // keeps only the pictures of the reads not confirmed (the others are the log's, trimJournal level 1).
   const setAsideSaved = useCallback(async () => {
     const s = savedSession; if (!s) return;
     const st = stationId(), summary = outOf(s.roster), kind = kindOfSession(s);
-    const session = { ...s, orderRole: kind, hubRosterId: null, finishedAt: null, journal: endOpen(s.journal || [], "parked") };   // put aside unfinished: not finished
+    const parkedJournal = endOpen(s.journal || [], "parked");
+    const session = { ...s, orderRole: kind, hubRosterId: null, finishedAt: null, journal: trimJournal(parkedJournal, 1) };   // put aside unfinished: not finished
     setAsideErr("");
+    if (parkedJournal.length) await reportSaved(s, parkedJournal).catch(() => {});   // the park below says whether the server is there
     try { await hub.parkOrder({ id: s.pickedUp?.hubId || undefined, station: st, order: s.orderNumber, run: s.orderRun || s.savedAt || 0, operator: s.operatorName || "", jerseyType: s.jerseyType || "", kind: kind === "sorter" ? "sorter" : "", ...summary, out: outList(s.roster, s.log), session }); }
     catch (e) { setAsideErr(`It could NOT be saved on the server (${e.message}). Nothing was lost: try again, or sign out.`); return; }   // kept here until the server has it
     if (s.hubRosterId) hub.removeRoster(s.hubRosterId).catch(() => {});
     clearSession(); setResumeDecided(true);
-  }, [savedSession]);
+  }, [savedSession, reportSaved]);
 
   // Clears the order; the operator stays signed in and goes straight to order setup.
   // The camera pane unmounts with the roster, so the stream must be released too.
@@ -5309,7 +5359,11 @@ export default function App() {
   // prints here before the order can be cleared (review round 3, 24 Nov 2026).
   // Reads not confirmed (the scan journal) first get a check step, not the confirm (the owner, 30 Nov 2026: "give the
   // operator a chance to check what's wrong and what was missed"): Check them, or Finish anyway (finishAnyway).
+  // A result on the screen (a green, a list, a red, ALREADY DONE) is answered first: Finish order does nothing while
+  // one is up, as Upload & scan and Flag it do (review, 30 Nov 2026: a list left up was not counted by the check step,
+  // and the order finished with the garment boxed and no pass). The header's button is greyed and says so.
   const askFinish    = useCallback(() => {
+    if (overlay && !RECORDED_MODES.includes(overlay.mode)) { setError("A scan result is on the screen: answer it first (pass, pick, flag or retry), then Finish order."); return; }
     if (overlay?.mode === "locate") finishLocate(overlay, []);
     setShowRosterComplete(false);
     if (notConfirmed.length > 0) { setShowNotConfirmed(false); setShowFinishCheck(true); return; }
@@ -5388,8 +5442,13 @@ export default function App() {
   const parkOrder = useCallback(async () => {
     const st = stationId(), summary = outOf(roster);
     const kind = orderRole || kindOfRole(role);
-    const session = { sessionStarted: true, role, orderRole: kind, roster, rosterFile, orderNumber, orderRun, hubRosterId: null, operatorName, notes, jerseyType, garment: orderGarment, customer: orderCustomer, log, journal: endOpen(journal, "parked"), binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, vigil: vigilRef.current.state(), inspect: inspectRef.current.state() };
+    // The read on screen ends "parked", and the hub's ledger hears it first (review, 30 Nov 2026: it kept the read
+    // open, so no Not confirmed count or report had it); the parked copy keeps only the not-confirmed reads' pictures
+    // (trimJournal level 1: the passed and flagged ones are the log's, and the body has a 20 MB cap).
+    const parkedJournal = endOpen(journal, "parked");   // not set here: the order is cleared once the server has it, and kept as it is if not
+    const session = { sessionStarted: true, role, orderRole: kind, roster, rosterFile, orderNumber, orderRun, hubRosterId: null, operatorName, notes, jerseyType, garment: orderGarment, customer: orderCustomer, log, journal: trimJournal(parkedJournal, 1), binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, vigil: vigilRef.current.state(), inspect: inspectRef.current.state() };
     setParking(true); setParkErr("");
+    await Promise.race([reportNow({ journal: parkedJournal }), new Promise((_, no) => setTimeout(() => no(new Error("no answer in 10 s")), 10000))]).catch(() => {});   // the park below says whether the server is there
     try { await hub.parkOrder({ id: pickedUp?.hubId || undefined, station: st, order: orderNumber, run: orderRun, operator: operatorName, jerseyType, kind: kind === "sorter" ? "sorter" : "", ...summary, out: outList(roster, log), session }); }
     catch (e) { setParkErr(`The order could NOT be saved on the server (${e.message}). Nothing was lost: it is still open here. Try again, or call the supervisor.`); return; }
     finally { setParking(false); }
@@ -5397,7 +5456,7 @@ export default function App() {
     if (hubRosterId) hub.removeRoster(hubRosterId).catch(() => {});
     setShowPark(false); setParkErr("");
     resetOrder();
-  }, [roster, role, orderRole, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, orderGarment, orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, pickedUp, resetOrder]);
+  }, [roster, role, orderRole, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, orderGarment, orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, pickedUp, resetOrder, reportNow]);
   // Pick an unfinished order up again, at any station: the server says this station has it
   // now (another station gets "open on Station N"), then sends the whole order. One put
   // aside before the server kept them is taken from this PC, or rebuilt from the order's record.
@@ -5444,17 +5503,22 @@ export default function App() {
   // previous operator lingers in memory.
   // A result on screen, or reads not confirmed (the scan journal, 30 Nov 2026), also ask first; the result
   // on screen is saved ended "signout", so it comes back under Not confirmed.
-  const signOut = useCallback(() => {
+  const signOut = useCallback(async () => {
     const open = resultUp ? " A scan result is on the screen and not confirmed: it is kept under Not confirmed." : "";
     const nc = notConfirmed.length ? ` ${notConfirmed.length} ${notConfirmed.length === 1 ? "read is" : "reads are"} not confirmed.` : "";
     if (sessionStarted && (log.length > 0 || resultUp || notConfirmed.length > 0) && !window.confirm(`Sign out? Order ${orderNumber || "—"} stays on this station — the next person to sign in here can resume it.${open}${nc}`)) return;
-    if (sessionStarted && savedRef.current && journal.some(e => e.ended === null)) saveSession({ ...savedRef.current, journal: endOpen(journal, "signout") });
+    if (sessionStarted && savedRef.current && journal.some(e => e.ended === null)) {
+      const out = endOpen(journal, "signout");
+      saveSession({ ...savedRef.current, journal: out });
+      // …and the hub hears it before the page goes (review, 30 Nov 2026: nobody may resume here). At most 3 s, then on.
+      await Promise.race([reportNow({ journal: out }), new Promise(ok => setTimeout(ok, 3000))]).catch(() => {});
+    }
     clearSignIn();
     // Free the station at once (another PC may sign in on it), but keep it on the board with its
     // day tally and the flags still on their way to the supervisor: deleting it lost both (code review M8).
     hub.signOutStation(stationId()).catch(() => {});
     window.location.reload();
-  }, [sessionStarted, log.length, orderNumber, resultUp, notConfirmed.length, journal]);
+  }, [sessionStarted, log.length, orderNumber, resultUp, notConfirmed.length, journal, reportNow]);
 
   // ── Camera ────────────────────────────────────────────────────────────────
   const stopCamera = useCallback(() => {
@@ -5824,7 +5888,12 @@ export default function App() {
   // The scan journal: end the read `jid` (the `jid` on a result's scan) with how it left the screen, and settle the
   // not-confirmed reads of a row that passed or was flagged ("passed" | "flagged"). A list read settles only when the
   // rest of its list is done too (scanjournal.js settleByRow).
-  const endJ = useCallback((jid, how, row = null) => { if (jid !== undefined && jid !== null) setJournal(j => endJournal(j, jid, how, { row })); }, []);
+  // A read that passed or was flagged also settles the red reads right before it that were scanned again
+  // (Retry on NOT FOUND or SCAN FAILED, a pedal read with nothing read): the same garment (settleRescanned).
+  const endJ = useCallback((jid, how, row = null) => {
+    if (jid === undefined || jid === null) return;
+    setJournal(j => { const out = endJournal(j, jid, how, { row }); return how === "passed" || how === "flagged" ? settleRescanned(out, jid, how, { row, by: operatorName }) : out; });
+  }, [operatorName]);
   const settleRow = useCallback((rowId, how) => {
     if (rowId === undefined || rowId === null) return;
     const done = id => { const r = orderNow.current.roster?.find(x => x._id === id); return !!r && (r.scanned === "pass" || r.scanned === "manual" || r.scanned === "flag"); };
@@ -5888,6 +5957,8 @@ export default function App() {
       setLog(prev => [entry, ...(back ? closeOpenFor(prev, row._id, back.was === "flag" ? "Back from repair — passed" : "Found — passed") : prev)]);
       setLastResult(entry); setLastConfirmed(entry);
       endJ(scan.jid, "passed", row); settleRow(row._id, "passed");   // the scan journal: this read passed, and any earlier read of the row is settled
+      // Typed By hand with no read of its own (after the red screen's Retry): the red reads just before it are this garment.
+      if (scan.jid === undefined || scan.jid === null) setJournal(j => settleRescanned(j, null, "passed", { row, by: operatorName }));
       inspectRef.current.jerseyDone(); syncInspect();
       setOverlay({ mode: "done", scan, match: row });
       playTone("pass");
@@ -5946,8 +6017,9 @@ export default function App() {
       if (!r.custom) { inspectRef.current.defect(checkOfReason(r.id, inspectRef.current.current().checks || CHECKS)); syncInspect(); }
       // Dirt or a mark is cleaned at the station (a flag resolved at once, 5j): say so, and ask.
       // (Before 17 Nov 2026 the menu just closed, and nobody could tell what had happened.)
-      if (r.inPlace) { setOverlay({ mode: "clean", fixing: r, scan: o.scan, match: o.match || null, returnTo: o.returnTo || null, reopened: !!o.reopened, late: o.late }); return; }
-      if (r.custom)  { setOverlay({ mode: "reasonText", scan: o.scan, match: o.match || null, returnTo: o }); return; }   // the list did not cover it: type it
+      // `journalId`: a flag started from a Not confirmed card rides on, so "It will not come out" settles that card too.
+      if (r.inPlace) { setOverlay({ mode: "clean", fixing: r, scan: o.scan, match: o.match || null, returnTo: o.returnTo || null, reopened: !!o.reopened, late: o.late, journalId: o.journalId ?? null }); return; }
+      if (r.custom)  { setOverlay({ mode: "reasonText", scan: o.scan, match: o.match || null, returnTo: o, reopened: !!o.reopened, late: o.late, journalId: o.journalId ?? null }); return; }   // the list did not cover it: type it
       // A physical defect asks where on the garment it is (`where` in config.js; the plan,
       // 23 Nov 2026) before the FLAGGED screen. The flag is in the log at once, as before;
       // `locating` holds its ticket back until the spots are on it (Done) or Skip.
@@ -6006,9 +6078,14 @@ export default function App() {
     },
     // Skip on ALREADY DONE (the pedal's default there): the read is kept under Not confirmed (the owner, 30 Nov 2026).
     skipDuplicate() { endJ(overlay?.scan?.jid, "skipped"); setOverlay(null); armAutoScan(); },
+    // The duplicate is a SECOND garment, not the row that passed (review, 30 Nov 2026): its line carries the row's
+    // number, name, size and team but no row id (`noRow`, as "Duplicate" on a list does), and `dup`, so the reports
+    // count it as a garment of its own and never as a flag of the passed row, and Un-check or a repair of the row
+    // never resolves it.
     flagDuplicate() {
       const o = overlay; if (!o?.scan) return;
-      const entry = { id: o.scan.id || Date.now(), detected: o.scan.detected, thumb: o.scan.smallThumb, photo: o.scan.photo || null, match: o.match || null, status: S_FLAGGED, reason: "Duplicate — scanned again after passing", ...stamp() };
+      const { _id: _rowId, scanned: _was, ...seen } = o.match || {};
+      const entry = { id: o.scan.id || Date.now(), detected: o.scan.detected, thumb: o.scan.smallThumb, photo: o.scan.photo || null, match: o.match ? { ...seen, noRow: true } : null, status: S_FLAGGED, reason: "Duplicate — scanned again after passing", dup: true, ...stamp() };
       setLog(prev => [entry, ...prev]); setLastResult(entry); endJ(o.scan.jid, "flagged", o.match || null); setOverlay(null); playTone("flag"); pedalNext();
     },
     // Off the flagged screen: the flagged jersey is most likely still under the
@@ -6070,8 +6147,9 @@ export default function App() {
       if (o.kind === "dup") {   // one more of a number and size that has passed: flagged with no row, the size on the ticket
         const row = { number: who.number, name: who.name, team: who.team, size: sizeText, goalie: !!o.goalie, noRow: true };
         const reason = `Duplicate — #${row.number || "?"}${row.size ? " " + shortSize(row.size) : ""}`;
-        const entry = { id: o.scan?.id || Date.now(), detected: d, thumb: o.scan?.smallThumb, photo: o.scan?.photo || null, match: row, status: S_FLAGGED, reason, ...stamp() };
+        const entry = { id: o.scan?.id || Date.now(), detected: d, thumb: o.scan?.smallThumb, photo: o.scan?.photo || null, match: row, status: S_FLAGGED, reason, dup: true, ...stamp() };
         setLog(prev => [entry, ...prev]); setLastResult(entry); endJ(o.scan?.jid, "flagged");
+        if (o.journalId !== undefined && o.journalId !== null) setJournal(j => settleEntry(j, o.journalId, SETTLED.flagged, operatorName));   // flagged from its Not confirmed card
         setOverlay({ mode: "supervisor", scan: o.scan, match: row, reason: "Duplicate.", route: "Supervisor → check the order", entryId: entry.id, photoFirst: false, damagePhotos: [], sizeBack });
         playTone("flag"); return;
       }
@@ -6086,6 +6164,7 @@ export default function App() {
       setLog(prev => prev.map(l => l.id === o.entryId && l.status === S_FLAGGED ? { ...l, status: "undo", reason: `Taken back — wrong size picked (${wrong})` } : l));
       setLastResult(r => (r?.id === o.entryId ? null : r));
       const jid = o.scan?.jid; if (jid !== undefined && jid !== null) setJournal(j => reopenJournal(j, jid));   // the flag is taken back: the read is open again (its `jid` rides on the new scan below)
+      const card = o.sizeBack.journalId; if (card !== undefined && card !== null) setJournal(j => unsettleEntry(j, card));   // a flag made from a Not confirmed card: the card is back until the size is picked again
       // A new id for the next try, on this screen and the ones behind it: the log, the ticket
       // printer (once per id) and the hub's ledger tell entries apart by it, so the right
       // size's ticket must not share the wrong one's id.
@@ -6234,34 +6313,57 @@ export default function App() {
   const journalBusy = !!overlay || scanning;
   // Pass it: an open row passes as a scan would (its sticker, its box, the inspection count), said so in the log;
   // a row that has passed or been flagged since only clears the card.
+  // When row `rowId` was last flagged (ms), from its newest flag line; null when the log has none.
+  const flaggedAt = rowId => {
+    const l = log.find(x => x.status === S_FLAGGED && x.match?._id === rowId && !x.dup);
+    if (!l) return null;
+    if (typeof l.id === "number" && l.id > 1e12) return l.id;
+    const t = Date.parse(String(l.timestamp || "").replace(" ", "T"));
+    return Number.isFinite(t) ? t : null;
+  };
+  // The row is flagged and the read came after its flag: the garment read is back from repair (review, 30 Nov 2026).
+  const repairedRead = (e, row) => { if (row?.scanned !== "flag" || !e) return false; const t = flaggedAt(row._id); return t !== null && t < e.at; };
   const passFromJournal = (e, rowId) => {
     if (journalBusy || !e) return;
     const row = roster.find(r => r._id === rowId); if (!row) return;
-    if (row.scanned === "pass" || row.scanned === "manual" || row.scanned === "flag") { setJournal(j => settleEntry(j, e.id, row.scanned === "flag" ? SETTLED.flagged : SETTLED.passed, operatorName)); return; }
-    const back = row.scanned === "missing" || row.scanned === "short" ? { was: "missing" } : null;
+    const repaired = repairedRead(e, row);
+    // Passed since (the card only clears, "passed later"), or flagged AFTER this read ("flagged later").
+    if (row.scanned === "pass" || row.scanned === "manual" || (row.scanned === "flag" && !repaired)) { setJournal(j => settleEntry(j, e.id, row.scanned === "flag" ? SETTLED.flagged : SETTLED.passed, operatorName, Date.now(), row.scanned === "flag" ? null : rowId)); return; }
+    // Flagged BEFORE this read: back from repair, it passes as passBack does and its flag line closes.
+    const why = repaired ? String(log.find(l => l.status === S_FLAGGED && l.match?._id === rowId && !l.resolution)?.reason || "").replace(/ — found after it passed$/, "") : "";
+    const back = repaired ? { was: "flag", reason: why } : row.scanned === "missing" || row.scanned === "short" ? { was: "missing" } : null;
     const passed = { ...row, scanned: "pass" };
     const entry = { id: Date.now(), detected: e.detected || null, thumb: e.smallThumb || null, match: passed, status: S_PASS, reason: [back ? backWords(back) : "", `Passed from Not confirmed — read at ${timeOf(e.at)}`].filter(Boolean).join(" · "), ...stamp() };
     if (!firstScanTime) setFirstScanTime(Date.now());
     setRoster(prev => prev.map(r => r._id === rowId ? { ...r, scanned: "pass" } : r));
-    setLog(prev => [entry, ...(back ? closeOpenFor(prev, rowId, "Found — passed") : prev)]);
+    setLog(prev => [entry, ...(back ? closeOpenFor(prev, rowId, repaired ? "Back from repair — passed" : "Found — passed") : prev)]);
     setLastResult(entry); setLastConfirmed(entry);
-    setJournal(j => settleEntry(j, e.id, SETTLED.passed, operatorName));
+    setJournal(j => settleEntry(j, e.id, SETTLED.passed, operatorName, Date.now(), rowId));
     settleRow(rowId, "passed");
     inspectRef.current.jerseyDone(); syncInspect();
     playTone("pass");
   };
   // Flag: the reasons menu, as Flag it after a pass opens it (`reopened`); its photo is the read's. The card
-  // settles when the flag is made (journalFlagged); Back leaves it on the list. A row flagged since only clears it.
+  // settles when the flag is made (journalFlagged); Back leaves it on the list. A row flagged after the read only
+  // clears it. A row that has PASSED is not this garment's (review, 30 Nov 2026: Flag on an ALREADY DONE card
+  // flagged the garment sealed in its box): the read is flagged as a duplicate with no row, its size asked first,
+  // as "Duplicate" on a list does (offRosterSize, kind "dup"); the passed row is never touched.
   const flagFromJournal = (e, rowId) => {
     if (journalBusy || !e) return;
     const row = rowId !== null && rowId !== undefined ? roster.find(r => r._id === rowId) : null;
     if (rowId !== null && rowId !== undefined && !row) return;
-    if (row?.scanned === "flag") { setJournal(j => settleEntry(j, e.id, SETTLED.flagged, operatorName)); return; }
+    if (row?.scanned === "flag" && !repairedRead(e, row)) { setJournal(j => settleEntry(j, e.id, SETTLED.flagged, operatorName)); return; }
     setShowNotConfirmed(false); gateRef.current.disarm(); setArmed(false);
     const scan = { id: e.id, detected: e.detected || null, thumb: e.smallThumb || null, smallThumb: e.smallThumb || null, photo: e.photo || null };
-    setOverlay({ mode: "reasons", scan, match: row ? { ...row } : null, returnTo: null, reopened: true, late: isDoneRow(row), journalId: e.id });
+    if (isDoneRow(row)) {
+      const detected = { ...(e.detected || {}), number: String(e.detected?.number || row.number || ""), name: String(e.detected?.name || row.name || "") };
+      setOverlay({ mode: "offSize", kind: "dup", scan: { ...scan, id: Date.now(), detected }, candidates: [row], typed: null, sizes: sizeChoiceGroups(roster), goalie: false, returnTo: null, journalId: e.id });
+      return;
+    }
+    setOverlay({ mode: "reasons", scan, match: row ? { ...row } : null, returnTo: null, reopened: true, late: false, journalId: e.id });
   };
   const dismissJournal = e => { if (e) setJournal(j => settleEntry(j, e.id, SETTLED.dismissed, operatorName || "operator")); };
+  const rescannedJournal = e => { if (e) setJournal(j => settleEntry(j, e.id, SETTLED.rescanned, operatorName || "operator")); };
   const journalPhoto = e => { const p = e?.photo || e?.smallThumb; if (p) setBigPhoto(photoSet(p, [], 0, photoCaption(e.number, e.name, `Not confirmed: ${ENDED_WORDS[e.ended] || e.ended}`))); };
   const rowOfId = id => rowById.get(id) || null;
   // Un-check a row (the Mark menu), after a yes to "Un-check #N?": it is to scan again.
@@ -6271,6 +6373,8 @@ export default function App() {
     if (!window.confirm(`Un-check #${row.number}${row.name ? " · " + row.name : ""} (${was})?`)) return;
     if (row.scanned === "pass") noteMistake("unchecked");   // a pass taken back: the app, or the operator, got it wrong — check the next ones
     setRoster(prev => prev.map(r => r._id === id ? { ...r, scanned: false } : r));
+    // A pass taken back: the reads it settled by themselves are not confirmed again (the scan journal, review 30 Nov 2026).
+    if (row.scanned === "pass" || row.scanned === "manual") setJournal(j => unsettleByRow(j, id));
     setClosedBins(prev => dropFromClosed(prev, id));   // taken back: it is no longer in the closed bin it was in
     const resolution = `Un-checked by ${operatorName || "operator"} — to be scanned again`;
     setLog(prev => [
@@ -6283,7 +6387,7 @@ export default function App() {
   useEffect(() => { markHandler.current = (r, v) => {
     if (v === "unscan") unscan(r._id);
     else if (v === "flag") flagRow(r);
-    else if (v === "back") { if (window.confirm(`Pass #${r.number}${r.name ? " · " + r.name : ""}${r.size ? " · " + shortSize(r.size) : ""}? ${r.scanned === "flag" ? "It is back from repair and fixed." : "It was missing and is here now."}${binMap && binOf(r) !== null ? " It goes in Box " + binOf(r) + "." : ""}`)) actions.passBack(r._id); }
+    else if (v === "back") { if (unanswered) return; /* not over a result waiting for its answer: it would be replaced (the scan journal, review 30 Nov 2026) */ if (window.confirm(`Pass #${r.number}${r.name ? " · " + r.name : ""}${r.size ? " · " + shortSize(r.size) : ""}? ${r.scanned === "flag" ? "It is back from repair and fixed." : "It was missing and is here now."}${binMap && binOf(r) !== null ? " It goes in Box " + binOf(r) + "." : ""}`)) actions.passBack(r._id); }
     else markRow(r._id, v || false);
   }; });
 
@@ -6552,6 +6656,13 @@ export default function App() {
                 </div>
               </div>
             ); })()}
+            {/* The scan journal (review, 30 Nov 2026): a read never passed or flagged may be a garment in a box with no pass. */}
+            {(unanswered || notConfirmed.length > 0) && (() => { const n = notConfirmed.length + (unanswered ? 1 : 0); return (
+              <div style={{ ...errSt, marginBottom: 12, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                <span style={{ flex: 1, minWidth: 260 }}>⚠ {n} {n === 1 ? "garment was" : "garments were"} read and never passed or flagged{unanswered ? " (one is on the screen now)" : ""}. One may be in a box without a pass. They stay with the order, under Not confirmed, and on the supervisor's board.</span>
+                {notConfirmed.length > 0 && <button onClick={() => { setShowPark(false); setParkErr(""); setShowNotConfirmed(true); }} style={{ ...btnGhost, fontSize: 16, padding: "10px 16px", borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }}>Check them</button>}
+              </div>
+            ); })()}
             {parkErr && <div style={{ ...errSt, marginBottom: 12 }}>{parkErr}</div>}
             <div style={{ display: "flex", gap: 10 }}>
               <button onClick={parkOrder} disabled={parking} style={{ ...bigBtn, background: "var(--k-amber)", color: "var(--k-page)", flex: 1, opacity: parking ? 0.6 : 1 }}>{parking ? "Saving on the server…" : "⏸ Finish later"}</button>
@@ -6563,13 +6674,13 @@ export default function App() {
       {showStillOut && <StillOutModal orderNumber={orderNumber} groups={stillOut} rowOf={id => roster.find(r => r._id === id)} binOf={binMap ? binOf : null}
         onPass={id => { if (resultUp) return; setShowStillOut(false); actions.passBack(id); }} onClose={() => closeDialog(() => setShowStillOut(false))} />}{/* nothing while a result is up: it would be replaced unrecorded */}
       {showNotConfirmed && (
-        <NotConfirmedModal entries={notConfirmed} rowOf={rowOfId} binOf={binOf} groupOf={groupOf} busy={journalBusy} photoOpen={!!bigPhoto}
-          onPass={passFromJournal} onFlag={flagFromJournal} onDismiss={dismissJournal} onPhoto={journalPhoto}
+        <NotConfirmedModal entries={notConfirmed} rowOf={rowOfId} binOf={binOf} groupOf={groupOf} busy={journalBusy} photoOpen={!!bigPhoto} repaired={repairedRead}
+          onPass={passFromJournal} onFlag={flagFromJournal} onDismiss={dismissJournal} onRescanned={rescannedJournal} onPhoto={journalPhoto}
           onFinish={showNotConfirmed === "finish" ? () => { setShowNotConfirmed(false); askFinish(); } : null}
           onClose={() => closeDialog(() => setShowNotConfirmed(false))} />
       )}
       {showFinishCheck && (
-        <FinishCheckModal orderNumber={orderNumber} entries={notConfirmed} roster={roster} binMap={binMap} rowOf={rowOfId} binOf={binOf} groupOf={groupOf} photoOpen={!!bigPhoto} onPhoto={journalPhoto}
+        <FinishCheckModal orderNumber={orderNumber} entries={notConfirmed} roster={roster} binMap={binMap} rowOf={rowOfId} binOf={binOf} groupOf={groupOf} photoOpen={!!bigPhoto} repaired={repairedRead} onPhoto={journalPhoto}
           onCheck={() => { setShowFinishCheck(false); setShowNotConfirmed("finish"); }} onAnyway={finishAnyway}
           onClose={() => closeDialog(() => setShowFinishCheck(false))} />
       )}
@@ -6651,7 +6762,7 @@ export default function App() {
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "nowrap", flexShrink: 0 }}>
           {sessionStarted && <button onClick={() => setShowPrint(true)} title="Print any label of this order again, or of an order done before" style={{ ...btnGhost, ...headChip }}>🖨 Print</button>}
           {sessionStarted && <button onClick={() => setShowPark(true)} disabled={locatingUp} title="Put this order aside: it is saved on the server until the garments come back. Any station opens it again from Unfinished orders" style={{ ...btnGhost, ...headChip, borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }}>⏸ Finish later</button>}
-          {sessionStarted && <button onClick={askFinish} disabled={locatingUp} title="Close this order, after a confirm, and go back to waiting for the next — no PIN needed" style={{ ...btnGhost, ...headChip, borderColor: "var(--k-green)", color: "var(--k-green-ink)" }}>🏁 Finish order</button>}
+          {sessionStarted && <button onClick={askFinish} disabled={locatingUp || unanswered} title={unanswered ? "A scan result is on the screen: answer it first" : "Close this order, after a confirm, and go back to waiting for the next — no PIN needed"} style={{ ...btnGhost, ...headChip, borderColor: "var(--k-green)", color: "var(--k-green-ink)" }}>🏁 Finish order</button>}
           {signedIn && <button onClick={signOut} title="End your shift at this station" style={{ ...btnGhost, ...headChip }}>Sign out</button>}
           <button onClick={toggleFullscreen} title={isFullscreen ? "Leave full screen (Esc also works)" : "Full screen — hides the browser's tabs and address bar (F11 does the same)"} style={{ ...btnGhost, ...headChip }}>{isFullscreen ? "⛶ Exit" : "⛶"}</button>
           {fsHint && <span style={{ fontSize: 14, color: "var(--k-head-ink)" }}>{fsHint}</span>}

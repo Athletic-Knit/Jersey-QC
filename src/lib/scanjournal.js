@@ -28,17 +28,20 @@
 //     operator, auto              who was signed in; true for a hands-free scan
 //     ended         null | "passed" | "flagged" | "retry" | "skipped" | "back" | "noread"
 //                   | "reload" | "signout" | "replaced" | "neworder" | "parked"
+//                   | "left" (the hub's word: the station moved on with it still open)
 //     endedAt, became             when; the row it passed or was flagged as ({ id, number, name, size })
-//     settled       null | "passed later" | "flagged later" | "dismissed: not this order"
-//     settledAt, settledBy }
+//     settled       null | "passed later" | "flagged later" | "scanned again" | "dismissed: not this order"
+//     settledAt, settledBy, settledRow  (the row whose pass settled it: an Un-check of that row opens it again) }
 // Pure: App.jsx keeps it in state (`journal`), in the saved session, in a parked
 // order, and sends it to the hub; persist.js trims it (trimJournal).
 import { keyOfRow, binFieldOf } from "./roster.js";
 import { normNum } from "./text.js";
 
 // How a read can end, and how a not-confirmed one is settled.
-export const ENDED = ["passed", "flagged", "retry", "skipped", "back", "noread", "reload", "signout", "replaced", "neworder", "parked"];
-export const SETTLED = { passed: "passed later", flagged: "flagged later", dismissed: "dismissed: not this order" };
+export const ENDED = ["passed", "flagged", "retry", "skipped", "back", "noread", "reload", "signout", "replaced", "neworder", "parked", "left"];
+// rescanned: a red read (no row to point at) whose garment was scanned again at once and passed or flagged
+// (settleRescanned), or cleared by the operator from its card ("Scanned again — clear it").
+export const SETTLED = { passed: "passed later", flagged: "flagged later", rescanned: "scanned again", dismissed: "dismissed: not this order" };
 
 // The screen a result mode is, in the journal's words.
 export const screenOf = mode => (mode === "confirm" ? "green" : mode === "pick" || mode === "close" ? "list" : mode === "duplicate" ? "duplicate" : mode === "flag" ? "red" : "none");
@@ -48,6 +51,7 @@ export const ENDED_WORDS = {
   passed: "Passed", flagged: "Flagged", retry: "Scanned again (Retry)", skipped: "Skipped (already done)", back: "Backed out",
   noread: "Nothing to pick", reload: "The page reloaded with it on screen", signout: "Signed out with it on screen",
   replaced: "Another screen replaced it", neworder: "A new order started over it", parked: "Order put aside with it on screen",
+  left: "The station left the order with it on screen",
 };
 
 // The read as one line: "#93? BOZZ", "#7 SMITH…" (a "?" when the number was not whole, "…" a name cut off).
@@ -121,28 +125,90 @@ export const unsettled = journal => (journal || []).filter(isUnsettled);
 // The rows an entry points at: its row, or the rows on its list.
 export const rowsOf = e => (e?.rowId !== null && e?.rowId !== undefined ? [e.rowId] : e?.candidateIds || []);
 
-// Settle one entry (`how` one of SETTLED's words), by `by`.
-export function settleEntry(journal, id, how, by = "", at = Date.now()) {
+// Settle one entry (`how` one of SETTLED's words), by `by`. `row`: the row id it was passed as, if any
+// (an Un-check of that row opens the entry again, unsettleByRow).
+export function settleEntry(journal, id, how, by = "", at = Date.now(), row = null) {
   let hit = false;
-  const out = (journal || []).map(e => { if (e.id !== id || !isUnsettled(e)) return e; hit = true; return { ...e, settled: how, settledAt: at, settledBy: String(by || "") }; });
+  const out = (journal || []).map(e => { if (e.id !== id || !isUnsettled(e)) return e; hit = true; return { ...e, settled: how, settledAt: at, settledBy: String(by || ""), ...(row !== null && row !== undefined ? { settledRow: row } : {}) }; });
+  return hit ? out : journal;
+}
+// Open a settled entry again: the flag made from its card was taken back (Back on the flagged screen).
+export function unsettleEntry(journal, id) {
+  let hit = false;
+  const out = (journal || []).map(e => { if (e.id !== id || !e.settled) return e; hit = true; return { ...e, settled: null, settledAt: null, settledBy: "", settledRow: null }; });
   return hit ? out : journal;
 }
 // The row `rowId` passed or was flagged ("passed" | "flagged"): every not-confirmed entry pointing
-// at it settles by itself. A green or ALREADY DONE entry points at its row. A list entry settles only
-// when the rest of its list is done too (`isDone(id)`): with two rows still open, the read could
-// have been the other one, and it stays on the list (the safe side: a read is never lost).
+// at it settles by itself. A green entry points at its row. A list entry settles only when the rest
+// of its list is done too (`isDone(id)`): with two rows still open, the read could have been the
+// other one, and it stays on the list (the safe side: a read is never lost).
+// An ALREADY DONE read never settles this way (review, 30 Nov 2026): its row had passed BEFORE the
+// read, so it is the evidence of a second garment, and a later flag or pass of the row says nothing
+// about that one. Only its card (or a flag of that read) settles it.
 export function settleByRow(journal, rowId, how, { isDone = () => false, by = "", at = Date.now() } = {}) {
   if (rowId === undefined || rowId === null) return journal;
   const words = SETTLED[how]; if (!words) return journal;
   let hit = false;
   const out = (journal || []).map(e => {
-    if (!isUnsettled(e)) return e;
+    if (!isUnsettled(e) || e.screen === "duplicate") return e;
     const mine = e.rowId === rowId || (e.rowId === null && (e.candidateIds || []).includes(rowId) && e.candidateIds.every(c => c === rowId || isDone(c)));
     if (!mine) return e;
     hit = true;
-    return { ...e, settled: words, settledAt: at, settledBy: String(by || "") };
+    return { ...e, settled: words, settledAt: at, settledBy: String(by || ""), settledRow: rowId };
   });
   return hit ? out : journal;
+}
+// The pass of row `rowId` was taken back (Un-check): the reads that pass settled by themselves, or that
+// were passed as that row from their cards, are not confirmed again (review, 30 Nov 2026: the evidence of
+// a garment boxed without a pass went with the pass). An entry from before `settledRow` existed: its row.
+export function unsettleByRow(journal, rowId) {
+  if (rowId === undefined || rowId === null) return journal;
+  const undone = [SETTLED.passed, SETTLED.rescanned];
+  let hit = false;
+  const out = (journal || []).map(e => {
+    if (!undone.includes(e.settled)) return e;
+    const mine = e.settledRow !== undefined && e.settledRow !== null ? e.settledRow === rowId : e.settled === SETTLED.passed && rowsOf(e).includes(rowId);
+    if (!mine) return e;
+    hit = true;
+    return { ...e, settled: null, settledAt: null, settledBy: "", settledRow: null };
+  });
+  return hit ? out : journal;
+}
+// A read with nothing to point at (a red screen: not found, could not read, a failed read; a pedal read
+// with no name or number) can never settle by its row. When the read `id` passes or is flagged, the
+// row-less reads just before it that were scanned again (Retry, Back, nothing read) settle "scanned
+// again": the same garment, scanned again at once (review, 30 Nov 2026: every red Retry stayed under
+// Not confirmed for good). Only reads in an unbroken run right before it, each within `withinMs` of the
+// next, and only when the number read fits the garment it became (none read; the same; or a number the
+// camera said was not whole that is part of it, "#4?" for #14). Anything else stays on the list.
+// `id` null: a pass with no read of its own (a number typed By hand after the red screen's Retry): the reads
+// before `at` settle the same way, by the row it passed as (`row` needed).
+const RESCAN_ENDS = ["retry", "back", "noread"];
+export const isRowless = e => !!e && (e.rowId === null || e.rowId === undefined) && !(e.candidateIds || []).length;
+export function settleRescanned(journal, id, how, { row = null, by = "", at = Date.now(), withinMs = 120000 } = {}) {
+  if (!SETTLED[how]) return journal;
+  const typed = id === undefined || id === null;
+  if (typed && !row) return journal;
+  const list = journal || [];
+  const i = typed ? -1 : list.findIndex(e => e.id === id); if (!typed && i < 0) return journal;
+  const now = typed ? { at, number: row.number } : list[i];
+  const num = normNum((row ? row.number : now.number || now.detected?.number) || "");
+  const fits = e => {
+    const read = normNum(e.detected?.number || e.number || "");
+    if (!read) return true;
+    if (!num) return false;
+    return read === num || (e.detected?.number_complete === false && num.includes(read));
+  };
+  const hits = new Set();
+  let next = now.at;
+  for (let k = i + 1; k < list.length; k++) {
+    const e = list[k];
+    if (!isRowless(e) || !RESCAN_ENDS.includes(e.ended) || !isUnsettled(e) || !(next - e.at <= withinMs) || !fits(e)) break;
+    hits.add(e.id); next = e.at;
+  }
+  if (!hits.size) return journal;
+  const rowId = row && row._id !== undefined ? row._id : null;
+  return list.map(e => (hits.has(e.id) ? { ...e, settled: SETTLED.rescanned, settledAt: at, settledBy: String(by || ""), ...(rowId !== null ? { settledRow: rowId } : {}) } : e));
 }
 
 // For the saved session (persist.js), less and less of the pictures: `level`

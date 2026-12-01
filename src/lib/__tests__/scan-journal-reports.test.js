@@ -15,7 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 import { snapshotOf, notePhotosSent, PHOTOS_PER_REPORT, READ_PHOTOS_PER_REPORT } from "../hub.js";
-import { summarise, buildDaySheets, buildCompareSheets, buildDefectsSheet, buildRosterSheet, buildOrderSummarySheet, buildScansSheet, notConfirmedBlock, readRows, flagHistory } from "../export.js";
+import { summarise, summariseLog, buildDaySheets, buildCompareSheets, buildDefectsSheet, buildRosterSheet, buildOrderSummarySheet, buildScansSheet, notConfirmedBlock, readRows, flagHistory } from "../export.js";
 import { buildDamageRows, buildNotConfirmedRows, buildNotConfirmedWorkbook, READ_COLUMNS } from "../damage.js";
 import { eventsAsLog, orderOfLedger, isRead } from "../ledgerview.js";
 import { replaySteps } from "../replay.js";
@@ -328,5 +328,87 @@ describe("the hub: reads filed, check-off, one order from every day", () => {
     expect(got.events.map(e => e.id)).toEqual([32, 31]);   // newest first, both days
     expect(got.rec.rows[0].scanned).toBe("pass");
     expect((await call("GET", "/ledger?station=st-station1&order=264247&run=999")).body.rec).toBeNull();
+  });
+});
+
+// The review of 30 Nov 2026: a duplicate is a second garment; a pass taken back does not stand;
+// a read left open counts; the hub ends the reads of a run its station left; one order, one record.
+describe("after the review: duplicates, un-checks, reads left open", () => {
+  it("a Duplicate flag on a passed row is a garment of its own, never that row's flag (old lines by their reason)", () => {
+    const r7 = row(1, "7", "SMITH", { scanned: "pass" }), r8 = row(2, "8", "LEE", { scanned: "pass" });
+    const log = [
+      { id: 3, timestamp: "2026-11-30 10:05:00", status: "flagged", match: r7, reason: "Duplicate — scanned again after passing", operator: "Pat" },   // before `dup` existed
+      { id: 2, timestamp: "2026-11-30 10:01:00", status: "pass", match: r8, operator: "Pat" },
+      { id: 1, timestamp: "2026-11-30 10:00:00", status: "pass", match: r7, operator: "Pat" },
+    ];
+    const s = summariseLog(log);
+    expect(s).toMatchObject({ inspected: 3, passed: 2 });
+    expect(flagHistory(log).has(1)).toBe(false);
+    const sheet = buildRosterSheet([r7, r8], log, { orderNumber: "1" }, ["number", "name"]);
+    const head = sheet[6], line = sheet[7];
+    expect(line[head.indexOf("Flagged")]).toBe("");
+    expect(line[head.indexOf("Came back")]).toBe("");
+    expect(line[head.indexOf("Reason")]).not.toMatch(/Duplicate/);
+    // the ledger: a `dup` event with a row id counts the same
+    const evs = [ev(1, "2026-11-30 10:00:00", "pass", { rowId: 1 }), ev(2, "2026-11-30 10:01:00", "pass", { rowId: 2 }), ev(3, "2026-11-30 10:05:00", "flagged", { rowId: 1, dup: true, reason: "Duplicate — #7 A-L" })];
+    expect(summarise(evs)).toMatchObject({ inspected: 3, passed: 2 });
+  });
+  it("a pass un-checked and then flagged is inspected once, and flagged", () => {
+    const s = summarise([
+      ev(1, "2026-11-30 10:00:00", "pass", { rowId: 1 }),
+      ev(2, "2026-11-30 10:02:00", "undo", { rowId: 1, reason: "Un-checked — was passed; scan it again" }),
+      ev(3, "2026-11-30 10:03:00", "flagged", { rowId: 1, reason: "Hole or snag" }),
+    ]);
+    expect(s).toMatchObject({ passed: 0, inspected: 1, flagRate: 100 });
+  });
+  it("a read the ledger still has open long after it was read is not confirmed; one read a moment ago is on its screen", () => {
+    const stamp = ms => { const d = new Date(ms), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
+    const old = readEv(40, stamp(Date.now() - 2 * 3600000), null), fresh = readEv(41, stamp(Date.now() - 60000), null);
+    expect(summarise([old, fresh]).notConfirmed).toBe(1);
+    expect(readRows([old, fresh]).map(r => r.notConfirmed)).toEqual([true, false]);
+  });
+  it("the hub: a station that leaves its order ends its open reads 'left'; a late re-send keeps it; a resume ends it its own way", async () => {
+    const { call, state } = makeHub();
+    const r1 = row(1, "7", "SMITH");
+    const open = read(50, new Date(2026, 10, 30, 9, 59, 0).getTime(), null, r1);
+    const snap = journal => snapshotOf({ operatorName: "Pat", orderNumber: "264247", orderRun: 1000, roster: [r1], log: [], journal, binMap: null }, { had: new Map() });
+    await call("POST", "/stations/st-station1", snap([open]));
+    expect(allEvents(state).find(e => e.id === "r-50").ended).toBeNull();
+    // the page reloaded: the station reports no order
+    await call("POST", "/stations/st-station1", snapshotOf({ operatorName: "Pat", orderNumber: "", orderRun: 0, roster: [], log: [], journal: [], binMap: null }, { had: new Map() }));
+    expect(allEvents(state).find(e => e.id === "r-50")).toMatchObject({ ended: "left" });
+    expect(readRows(allEvents(state).filter(isRead))[0]).toMatchObject({ notConfirmed: true, endedWords: "The station left the order with it on screen" });
+    // an old copy re-sends it open: still left; the order resumed sends it ended "reload"
+    await call("POST", "/stations/st-station1", snap([open]));
+    expect(allEvents(state).find(e => e.id === "r-50").ended).toBe("left");
+    await call("POST", "/stations/st-station1", snap([{ ...open, ended: "reload", endedAt: open.at + 60000 }]));
+    expect(allEvents(state).find(e => e.id === "r-50").ended).toBe("reload");
+  });
+  it("the hub's check-off leaves a duplicate's flag and an ALREADY DONE read alone", async () => {
+    const { call, state } = makeHub();
+    const r2 = row(2, "9", "JONES", { scanned: "flag" });
+    const at = new Date(2026, 10, 30, 10, 0, 0).getTime();
+    const dupRead = { ...journalEntry({ scan: { id: 61, at, detected: { number: "9", name: "JONES" } }, mode: "duplicate", match: r2, at }), ended: "skipped", endedAt: at + 1000 };
+    const log = [{ id: 62, timestamp: "2026-11-30 10:01:00", status: "flagged", match: r2, reason: "Duplicate — scanned again after passing", operator: "Pat" }, { id: 60, timestamp: "2026-11-30 09:00:00", status: "flagged", match: r2, reason: "Twill peeling", operator: "Pat" }];
+    await call("POST", "/stations/st-station1", snapshotOf({ operatorName: "Pat", orderNumber: "264247", orderRun: 1000, roster: [r2], log, journal: [dupRead], binMap: null }, { had: new Map() }));
+    const { id } = (await call("POST", "/unfinished", { station: "st-station1", order: "264247", run: 1000, operator: "Pat", total: 1, done: 0, flagged: 1, out: [{ rowId: 2, number: "9", name: "JONES", status: "flag" }] })).body;
+    await call("POST", `/unfinished/${id}/checkoff`, { all: true, by: "Sam" });
+    expect(allEvents(state).find(e => e.id === 60).resolution).toBe("Checked off by supervisor (Sam)");
+    expect(allEvents(state).find(e => e.id === 62).resolution || "").toBe("");
+    expect(allEvents(state).find(e => e.id === "r-61").settled).toBeNull();
+  });
+  it("GET /ledger?…&date= of an earlier day gives the run's NEWEST record beside the events of every day", async () => {
+    const { call, tick, state } = makeHub();
+    const r1 = row(1, "7", "SMITH", { scanned: "flag" });
+    const day1 = [{ id: 71, timestamp: "2026-11-30 10:00:00", status: "flagged", match: r1, reason: "Hole or snag", operator: "Pat" }];
+    await call("POST", "/stations/st-station1", snapshotOf({ operatorName: "Pat", orderNumber: "264247", orderRun: 1000, roster: [r1], log: day1, binMap: null }, { had: new Map() }));
+    tick(24 * 3600000);
+    const back = { ...r1, scanned: "pass" };
+    await call("POST", "/stations/st-station1", snapshotOf({ operatorName: "Pat", orderNumber: "264247", orderRun: 1000, roster: [back], log: [{ id: 72, timestamp: "2026-12-01 10:00:00", status: "pass", match: back, reason: "Back from repair", operator: "Pat" }, ...day1], binMap: null }, { had: new Map() }));
+    const day1Date = Object.keys(state().ledger).sort()[0];
+    const got = orderOfLedger((await call("GET", `/ledger?station=st-station1&order=264247&run=1000&date=${day1Date}`)).body, "st-station1", "264247", 1000);
+    expect(got.events.map(e => e.id)).toEqual([72, 71]);
+    expect(got.rec.rows[0].scanned).toBe("pass");
+    expect(got.rec.counts.pass).toBe(1);
   });
 });
