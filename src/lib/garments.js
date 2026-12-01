@@ -329,3 +329,24 @@ export function spotAt(kind, side, x, y) {
   if (sx < 0 || sx > 1 || sy < 0 || sy > 1 || !insideGarment(kind, sx, sy, side)) return null;
   return { side, x: sx, y: sy };
 }
+
+// Where the STOP patch sits (the co-op, 30 Nov 2026): always on the BACK, in the
+// middle, just below the collar. Found on the drawing itself: the top of the back
+// outline down the middle, then the collar's seam when one is drawn close under it,
+// and a little below that. The one spot of a "Missing STOP sign" flag.
+export function stopSpot(kind) {
+  const g = garment(kind), pts = g.outlines.back || g.outline;
+  const xs = pts.map(p => p[0]), x = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cross = (line, closed) => {
+    const ys = [], n = line.length;
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
+      const [x1, y1] = line[i], [x2, y2] = line[(i + 1) % n];
+      if ((x1 <= x) !== (x2 <= x)) ys.push(y1 + (y2 - y1) * (x - x1) / (x2 - x1));
+    }
+    return ys;
+  };
+  const top = Math.min(1, ...cross(pts, true));
+  const seams = g.detail.back.flatMap(l => cross(l, false)).filter(y => y > top + 0.005 && y <= top + 0.15);
+  const y = (seams.length ? Math.min(...seams) : top) + 0.06;
+  return { side: "back", x: round(x), y: round(Math.min(0.95, y)) };
+}

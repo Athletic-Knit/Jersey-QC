@@ -34,8 +34,11 @@ Read these fields:
 - "number_position": where the number you read sits across the width of the jersey back, judged against the jersey's own centre line (midway between its two sleeves), not the centre of the picture: "left", "centre" or "right". A one-digit number whose centre is clearly off that line is "left" or "right".
 - "name_complete": true when the whole name is visible from its first letter to its last. false when any letters are covered (a hand, a fold, a tag, another garment), cut off by the edge of the picture, or unreadable, so the "name" you return may be only part of the word. If only part of a name is readable, still return the letters you can read. A short name of two or three letters with open fabric on both sides of it is complete.
 - "number_complete": true when every digit of the back number is wholly visible. false when any part of a digit could be covered or cut off (a hand, a fold, a tag, another garment, the edge of the picture). This is about the digits only: the jersey body, sleeves or collar running out of the picture does not matter if the digits themselves are whole. For a single digit, look at the fabric within one digit's width on each side of it: smooth, open fabric on both sides means the number is complete and is that one digit. Return false only when something is actually there — a fold line, a crease, a sleeve, a hand, a tag, a shadow band, or the edge of the picture — or the digit sits clearly to the left or right of the jersey's centre line, which usually means a second digit is hidden.
+- "stop_sign": "yes" when a STOP patch is anywhere on the jersey: a red octagon (eight-sided, like a road stop sign) with a white border and the word STOP in white, about the size of a palm. "no" when there is none and the area just below the collar is in plain view. "not_visible" when there is none in view and the collar area is out of the picture, folded under, or covered. A red number, a red stripe, a team crest or any other logo is not a stop sign: only the red octagon with STOP on it counts.
+- "stop_sign_where": only when stop_sign is "yes", where the patch sits ON THE JERSEY (not in the picture): "below_collar" when it is on the back, roughly centred, between the collar and the name or number; otherwise the nearest of "sleeve", "shoulder", "side" (near a side seam or the edge of the body), "beside_number", "below_number", "lower_back", "front", "off_jersey". "" when stop_sign is not "yes".
+- "stop_sign_up": only when stop_sign is "yes", which edge of the picture the tops of the letters S, T, O, P on the patch point to: "top" when the word stands upright, "bottom" when it is upside down, "left" or "right". Look at the patch's own letters, not the number. "" when stop_sign is not "yes".
 Return ONLY valid JSON, no markdown, no commentary:
-{"jersey_present":true,"orientation":"upright","name":"NAME","number":"##","sleeve_numbers":[],"jersey_colour":"black","trim_colour":"red","obstruction":"","laid_flat":true,"number_position":"centre","name_complete":true,"number_complete":true}
+{"jersey_present":true,"orientation":"upright","name":"NAME","number":"##","sleeve_numbers":[],"jersey_colour":"black","trim_colour":"red","obstruction":"","laid_flat":true,"number_position":"centre","name_complete":true,"number_complete":true,"stop_sign":"yes","stop_sign_where":"below_collar","stop_sign_up":"top"}
 If more than one jersey or plate is in the picture, read the largest or most central one and ignore the others.
 Never leave a field empty because you are unsure, and never decide that an item is "only a sample" or "not a real name": whatever letters are printed, return them. A person checks every read against the order, so a near-miss is far more useful than nothing. Do not explain; output the JSON only. Use "" only for a field that is truly not in the picture. A name plate with no number is a valid read: return the name and "" for the number.`;
 
@@ -69,6 +72,7 @@ function parseModelText(data) {
     jersey_colour: str(obj.jersey_colour).toLowerCase(),
     trim_colour: str(obj.trim_colour).toLowerCase(),
     obstruction: str(obj.obstruction),
+    stop_sign: stopSignOf(obj),
   };
   // The sleeve numbers are reported, not acted on. A one-digit sleeve number
   // beside a two-digit back read looked like a merge, but on the floor it was
@@ -114,6 +118,45 @@ export function normPosition(v) {
   if (/cent|middle|mid/.test(s)) return "centre";
   if (/left/.test(s)) return "left";
   if (/right/.test(s)) return "right";
+  return "";
+}
+
+// The STOP patch below the collar: "yes" (in its place, the right way up), "misplaced"
+// (on the garment, but not below the collar), "turned" (in its place, on its side or upside
+// down against the name and number; the co-op, 30 Nov 2026), "no", or "" when the model
+// could not see the collar area (or an older answer left the field out). "" is never "no":
+// a jersey whose collar was folded under says nothing about its patch. Only "yes" ticks.
+// The patch as the screen needs it, from the read's three answers (the co-op, 30 Nov 2026):
+// seen, then where it sits on the garment and which way its letters point. The read
+// itself is not asked to judge "right place" or "turned" (it said yes to every patch
+// when it was): it says what it sees and this decides. Generous: any place word but
+// "below_collar" is the wrong place; an answer it did not give, or did not know, leaves
+// it in its place. Turned: upside down against the garment, the letters pointing to the
+// edge opposite the garment's own name and number (`orientation`): a quarter turn is not
+// judged, the read cannot tell it (30 Nov 2026: it answered "top" for a patch on its side,
+// and left / right for patches in their place). Only "yes" ticks. On a picture of a garment
+// that is not upright the app reads the upright frame again (doRunScan).
+const STOP_PLACES = ["sleeve", "shoulder", "side", "beside_number", "below_number", "lower_back", "front", "off_jersey"];
+const OPPOSITE_EDGE = { upright: "bottom", upside_down: "top", rotated_left: "right", rotated_right: "left" };
+export function stopSignOf(obj) {
+  const seen = normStopSign(obj?.stop_sign);
+  if (seen !== "yes") return seen;
+  if (!str(obj.number) && !str(obj.name)) return "yes";   // a close-up with no name or number: nothing to judge its place or turn against
+  const where = str(obj.stop_sign_where).toLowerCase().replace(/[\s-]+/g, "_");
+  if (STOP_PLACES.includes(where)) return "misplaced";
+  const up = str(obj.stop_sign_up).toLowerCase();
+  if (up && up === OPPOSITE_EDGE[normOrientation(obj.orientation)]) return "turned";
+  return "yes";
+}
+export function normStopSign(v) {
+  if (v === true) return "yes";
+  if (v === false) return "no";
+  const s = str(v).toLowerCase().replace(/[\s-]+/g, "_");
+  if (/^(not_visible|unknown|unsure|unclear|n\/a|na|none_visible|cannot_tell)$/.test(s)) return "";
+  if (/^(yes|true|present|y)$/.test(s)) return "yes";
+  if (/^(wrong_place|wrong_position|misplaced|wrong_location|elsewhere|wrong)$/.test(s)) return "misplaced";
+  if (/^(turned|rotated|upside_down|sideways|wrong_way|tilted)$/.test(s)) return "turned";
+  if (/^(no|false|absent|missing|n)$/.test(s)) return "no";
   return "";
 }
 

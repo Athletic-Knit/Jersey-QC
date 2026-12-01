@@ -24,7 +24,7 @@ vi.mock("../lib/persist.js", async orig => ({
 import { createElement } from "react";
 import App from "../App.jsx";
 import { saveSignIn, saveSession } from "../lib/persist.js";
-import { garmentView, toView } from "../lib/garments.js";
+import { garmentView, toView, stopSpot } from "../lib/garments.js";
 import { damagedListJobs, extrasJobs } from "../lib/printjobs.js";
 
 // The hub: every call answers, and is remembered.
@@ -579,5 +579,31 @@ describe("where is the damage", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Done · 1 marked/ }));
     await waitFor(() => expect(flagPrints()).toHaveLength(1));
     expect(flagPrints()[0].body.labels[0].garment).toBe("pants");
+  });
+});
+
+// ── The STOP sign on an order that has one (the co-op, 30 Nov 2026) ──────────
+describe("the STOP sign question", () => {
+  it("not seen: ticking asks; No flags it Missing STOP sign with its one spot, never asks where, and the ticket prints with it", async () => {
+    await resumeOrder({ stopSign: true });
+    await scan({ ...read("12", "SMITH"), stop_sign: "no" });
+    await screen.findByText(/Confirm · \d+ to check/);
+    fireEvent.click(screen.getAllByRole("button").find(b => /^[☐☑] STOP sign$/.test(b.textContent.trim())));
+    fireEvent.click(await screen.findByText("🚩 No — Missing STOP sign"));
+    await screen.findByText("FLAGGED");
+    expect(screen.queryByText("Where is the damage?")).toBeNull();
+    expect(document.querySelectorAll("[data-spot]").length).toBeGreaterThan(0);   // the mark is shown on the FLAGGED screen
+    await waitFor(() => expect(flagPrints()).toHaveLength(1));
+    const [label] = flagPrints()[0].body.labels;
+    expect(label.reason).toBe("Missing STOP sign");
+    expect(label.garment).toBe("hockey");
+    expect(label.spots).toEqual([stopSpot("hockey")]);
+  });
+  it("seen by the camera: no question, the tick is already on", async () => {
+    await resumeOrder({ stopSign: true });
+    await scan({ ...read("12", "SMITH"), stop_sign: "yes" });
+    await screen.findByText(/Confirm/);
+    expect(screen.getAllByRole("button").find(b => /^[☐☑] STOP sign$/.test(b.textContent.trim())).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByTestId("stop-ask")).toBeNull();
   });
 });
