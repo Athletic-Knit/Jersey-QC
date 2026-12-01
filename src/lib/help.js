@@ -164,7 +164,7 @@ export const HELP_TOPICS = [
     steps: [
       "Press **↻ Retry scan**.",
       "Fails again: wait a few seconds and retry once more.",
-      "Every scan fails: stop and fetch the supervisor. The server or the network is down.",
+      "Every scan fails: the server or the network is down. Stop and go and tell the supervisor (a call from Help cannot reach the board while the server is down).",
       "Meanwhile you can type garments in with **⌨ By hand**.",
     ],
     watch: "A red **Board offline** pill in the header as well means the server cannot be reached.",
@@ -265,7 +265,7 @@ export const HELP_TOPICS = [
       "Not finished after all: **← Back to this order**.",
       "Everything sealed: **New order →**. The station waits for the next order.",
     ],
-    watch: "The pedal does nothing on this screen. If the server does not answer on New order, fetch the supervisor; press \"Start a new order anyway\" only if they say the order is safe.",
+    watch: "The pedal does nothing on this screen. If the server does not answer on New order, go and tell the supervisor; press \"Start a new order anyway\" only if they say the order is safe.",
     next: ["print", "printer"],
     words: ["finished", "new order", "done"],
   }),
@@ -625,6 +625,21 @@ export const HELP_TOPICS = [
 
   // ── Something is wrong ──────────────────────────────────────────────────────────────
   T({
+    id: "call", group: "wrong", screens: ["main", "signin"],
+    title: "Call the supervisor",
+    when: "You are stuck and Help did not sort it out, or something needs the supervisor's decision.",
+    steps: [
+      "Open **❓ Help** (or the **? Help** on the screen you are on).",
+      "At the foot of any topic, press **🙋 Call the supervisor**.",
+      "The supervisor's board shows \"Station N needs help\", with the screen you were on, and rings.",
+      "Your header shows **🙋 Supervisor called**; it turns green, **Supervisor is coming**, when they tap On my way.",
+      "Stay with the garment. Sorted it yourself? **Sorted it myself — cancel the call** at the foot of Help.",
+    ],
+    watch: "When the board is offline or every scan fails, the call cannot reach the board: go and tell the supervisor.",
+    next: ["offline"],
+    words: ["call", "help", "supervisor", "stuck", "ping", "tell"],
+  }),
+  T({
     id: "printer", group: "wrong", screens: ["main", "print", "packing", "flagged", "done", "setout"],
     title: "Nothing printed, or a printer error",
     when: "\"No label printer for this station\", \"did not answer in 30 s\", or the label did not come out.",
@@ -643,7 +658,7 @@ export const HELP_TOPICS = [
     when: "A red pill in the header: the supervisor's board cannot be reached.",
     steps: [
       "Keep working: scanning still works and the order is saved on this PC.",
-      "If garments stop being read too (SCAN FAILED every time), the server is down: stop and fetch the supervisor.",
+      "If garments stop being read too (SCAN FAILED every time), the server is down: stop and go and tell the supervisor. **🙋 Call the supervisor** cannot reach the board then.",
     ],
     next: ["scanfailed"],
     words: ["offline", "server", "network", "board"],
@@ -704,7 +719,7 @@ export const HELP_TOPICS = [
       "Press **■** to stop the camera, then **Start camera** again.",
       "Check the camera is plugged in.",
       "Check which camera is chosen in **⚙ Settings**.",
-      "Still nothing: fetch the supervisor. Meanwhile **⌨ By hand** works.",
+      "Still nothing: **🙋 Call the supervisor** at the foot of this page. Meanwhile **⌨ By hand** works.",
     ],
     next: ["settings", "byhand"],
     words: ["camera", "black", "frozen", "picture", "video"],
@@ -792,6 +807,20 @@ export const HELP_TOPICS = [
 
   // ── The supervisor board ─────────────────────────────────────────────────────────────
   T({
+    id: "board-calls", board: true, group: "screen", screens: ["board"],
+    title: "🙋 A station needs help",
+    when: "A red strip across the top of the board, \"Station N needs help\", and a sound: an operator pressed Call the supervisor in Help.",
+    steps: [
+      "Read the strip: the station, the operator, the screen they were on and the Help topic they were reading, the order, how long ago.",
+      "Press **On my way**: the sound stops and the station shows \"Supervisor is coming\".",
+      "Go to the station.",
+      "Sorted: press **Done**. The strip goes, and the station's call ends.",
+    ],
+    watch: "The sound plays when the call comes in and again every minute until someone presses On my way. The station's card has a red border and \"needs help\" while the call is open; the Wall view says NEEDS HELP.",
+    next: ["board-cards"],
+    words: ["call", "help", "ping", "needs help", "sound", "tone"],
+  }),
+  T({
     id: "board-cards", board: true, group: "screen", screens: ["board"],
     title: "Station cards and Needs you",
     when: "One card per station, always showing now.",
@@ -802,7 +831,7 @@ export const HELP_TOPICS = [
       "**Still open from earlier orders**: press **Done** when one is dealt with.",
       "**Open order** for the whole order; **Remove** takes a card off the board.",
     ],
-    watch: "The board sends no pop-ups or sounds: the header count and the red lists are the whole story. A station silent for 2 hours moves to \"Not reporting\".",
+    watch: "The board makes no sound except when a station calls for help (🙋 A station needs help); no pop-ups. The header count and the red lists are the rest. A station silent for 2 hours moves to \"Not reporting\".",
     next: ["board-tags", "board-orders"],
     words: ["station", "card", "needs you", "problems"],
   }),

@@ -14,6 +14,8 @@ Every screen shows the Athletic Knit logo and "Jersey QC".
 
 **Help on the screen.** Stuck? Tap **❓ Help** in the header (beside ⚙): what every screen means and what to do next, step by step, with a small drawing of the screen. Topics are listed down the left (On my screen now, How do I…, Something is wrong, What does this mean); tap one to read it. **Type a word** at the top (printer, yellow, missing…) to search, with the keys on the screen. Every result screen and every dialog (Packing, Print, Finish order, sign-in …) has a **? Help** chip in its top right corner: it opens Help on that screen's topics only ("Help · Packing"); **Show all help** at the foot of the list shows the rest. **✕ Close** or Esc goes back to exactly where you were. While Help is open the pedal does nothing: nothing is scanned, ticked or confirmed behind it. The supervisor board has its own **❓ Help** with the board's topics. Topics changed in the last two weeks are at the top under **What's new**.
 
+**Call the supervisor.** Still stuck after reading Help? At the foot of every Help topic, press **🙋 Call the supervisor**. The supervisor's board shows a red strip, "Station N needs help", with the screen you were on, and plays a sound (again every minute until someone answers). Your header shows a red **🙋 Supervisor called · N min** pill; it turns green, **🙋 Supervisor is coming**, when the supervisor taps On my way, and goes away when they tap Done. Stay with the garment. If you sort it out yourself, open Help and press **Sorted it myself — cancel the call**. When the board is offline or every scan fails, the call cannot reach the board: go and tell the supervisor.
+
 ---
 
 ## Part 1: at the station
@@ -326,7 +328,7 @@ A box still open at Finish order prints its labels with the weight square blank.
    - **← Back to this order** if you are not finished,
    - **New order →** clears the order and waits for the next one.
 
-If the server does not answer when you press New order, the screen keeps the order and says so. Fetch the supervisor. "Start a new order anyway" deletes the order from this station: use it only if the supervisor says the order is safe.
+If the server does not answer when you press New order, the screen keeps the order and says so. Go and tell the supervisor. "Start a new order anyway" deletes the order from this station: use it only if the supervisor says the order is safe.
 
 ### Finish later, and unfinished orders
 
@@ -375,8 +377,8 @@ The DAMAGED list, the extras and duplicates, the order summary and the sign-off 
 | What you see | What to do |
 |---|---|
 | **"No label printer for this station"**, or a printer error | Check the Zebra is on, has labels and is not paused. Press **Reprint** when it is back. Tell the supervisor: IT checks the printer from the server PC. Scanning carries on without labels |
-| **"Board offline"** pill | The supervisor's board cannot be reached. Keep working. If garments stop being read too (SCAN FAILED each time), the server is down: stop and fetch the supervisor |
-| **The hub is not saving anything** (a message from the server) | The server cannot read its data file. Stop and fetch the supervisor; IT must fix it (see `docs/DEPLOY.md`) |
+| **"Board offline"** pill | The supervisor's board cannot be reached. Keep working. If garments stop being read too (SCAN FAILED each time), the server is down: stop and go and tell the supervisor (a call from Help cannot reach the board while the server is down) |
+| **The hub is not saving anything** (a message from the server) | The server cannot read its data file. Stop and go and tell the supervisor; IT must fix it (see `docs/DEPLOY.md`) |
 | **A green you should not have passed** | Press **↶ Undo** on the "Last passed" bar (scan it again) or **🚩 Flag it**. For an older garment: **🕘 History** → Flag it, or its roster row's Mark menu → Un-check. Take the sticker off and take it out of the box |
 | **⚠ NOT SAVING — tell the supervisor** pill | The station's browser storage is full: a reload or crash would lose the work since. Do **not** reload or close the page. Tell the supervisor. **⏸ Finish later** puts the whole order on the server |
 | **The page reloaded** | Press **▶ Resume** to carry on with the saved order. A garment that was on screen when it reloaded is under **Not confirmed** |
@@ -388,6 +390,15 @@ The DAMAGED list, the extras and duplicates, the order summary and the sign-off 
 ## Part 2: the supervisor board
 
 Sign in as **Supervisor** with the supervisor's PIN. The supervisor's sign-in is the board only: no scanning.
+
+### A station needs help
+
+When an operator presses **🙋 Call the supervisor** in Help, a red strip runs across the top of the board: "Station 2 needs help", the operator, the screen they were on and the Help topic they were reading, the order, and how long ago. The board plays a short sound (three rising notes) when the call comes in and again every minute until someone answers. The header shows **🙋 N calling**, the station's card gets a red border and "needs help", and the Wall view says NEEDS HELP for that station.
+
+- **On my way**: the sound stops, the strip turns amber, and the station shows "Supervisor is coming".
+- **Done**: the problem is sorted; the strip goes and the station's call ends.
+
+This is the only sound the board makes.
 
 ### Station cards
 
@@ -402,7 +413,7 @@ One card per station, always showing now:
 
 A station that has signed out shows "signed out". A station silent for over 2 hours moves into a "Not reporting" strip.
 
-The board sends no pop-ups, sounds or desktop notifications: the header count and the red lists are the whole story.
+The board sends no pop-ups or desktop notifications, and makes no sound except for a station calling for help (above): the header count and the red lists are the rest of the story.
 
 ### Send a roster to a station
 
