@@ -4,7 +4,7 @@
 // click, never the pedal; Finish order shows them first. The camera's read, the sounds, the picture resizing
 // and the hub are stood in for, as in app-smoke.test.jsx; everything else is the real station.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, act, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act, cleanup, within } from "@testing-library/react";
 
 const reads = [];
 vi.mock("../lib/vision.js", async orig => ({
@@ -21,6 +21,15 @@ vi.mock("../lib/persist.js", async orig => ({
 import { createElement } from "react";
 import App from "../App.jsx";
 import { saveSignIn, saveSession, loadSession } from "../lib/persist.js";
+import { REASONS, REASON_GROUPS } from "../config.js";
+
+// The flag menu by area (the owner, 1 Dec 2026): the fault's area first, then the fault.
+async function pickReason(label) {
+  const r = REASONS.find(x => x.label === label);
+  const area = REASON_GROUPS.find(g => g.id === r.group).label;
+  fireEvent.click(within(await screen.findByTestId("reason-tiles")).getByText(area));
+  fireEvent.click(within(await screen.findByTestId("reason-tiles")).getByText(label));
+}
 
 let hubCalls = [];
 beforeEach(() => {
@@ -129,7 +138,7 @@ describe("the scan journal at the station", () => {
     await resumeOrder({ journal: [kept(112, roster[1])] });
     fireEvent.click(await screen.findByText("Not confirmed · 1"));
     fireEvent.click(await screen.findByRole("button", { name: /🚩 Flag/ }));
-    fireEvent.click(await screen.findByText("Holes"));
+    await pickReason("Holes in garment");
     await waitFor(() => expect(loadSession().journal[0].settled).toBe("flagged later"));
     expect(loadSession().roster.find(r => r._id === 1).scanned).toBe("flag");
     expect(loadSession().log[0]).toMatchObject({ status: "flagged", match: { _id: 1 } });
@@ -253,12 +262,12 @@ describe("the scan journal, after the review", () => {
     expect(loadSession().journal[0]).toMatchObject({ settled: "passed later", settledRow: 1 });
   });
 
-  it("Dirt or mark from a card, then It will not come out: the flag settles the card", async () => {
+  it("Spill or dirty from a card, then It will not come out: the flag settles the card", async () => {
     await resumeOrder({ journal: [kept(160, roster[0], "retry", { screen: "list", rowId: null, candidateIds: [0, 1], candidates: [] })] });
     await openPill();
     fireEvent.click(await screen.findByRole("button", { name: /🚩 Flag/ }));
     fireEvent.click(await screen.findByRole("button", { name: /None of these — flag the read/ }));
-    fireEvent.click(await screen.findByText("Dirt or mark"));
+    await pickReason("Spill or dirty");
     fireEvent.click(await screen.findByRole("button", { name: /It will not come out/ }));
     await waitFor(() => expect(loadSession().journal[0].settled).toBe("flagged later"));
     expect(loadSession().log[0]).toMatchObject({ status: "flagged", reason: "Dirt that will not come out" });

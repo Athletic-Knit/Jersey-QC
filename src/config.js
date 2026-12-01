@@ -25,12 +25,17 @@ export const OPERATORS = String(import.meta.env.VITE_OPERATORS || "Person 1,Pers
 // logos and the crest (it was two, "Name & Number" and "Logos", until 23 Nov 2026).
 // `reasons`: the flag reasons that ask for the check on the next garments (REASON_CHECK below).
 // The admin panel's Floor rules can replace the whole list (src/lib/checks.js, the co-op, 27 Nov 2026).
+// The flag menu's areas (1 Dec 2026): Decoration and Sublimation faults (and Bad artwork) ask for
+// Decoration, the Sewing faults for Thread damage (Wrong label for Size tag), Spill or dirty and
+// Marker or pen for Fabric damage, Holes in garment for Holes; Wrong order form and Other for none.
+// An admin-saved list from before the areas does not name the new ids: checkOfReason (checks.js)
+// falls back to these.
 export const CHECKS = [
-  { id: "decoration", label: "Decoration",    quick: true, reasons: ["wrong_decoration", "logo", "print"] },   // the name, the number, a logo or crest, sublimated graphics
+  { id: "decoration", label: "Decoration",    quick: true, reasons: ["missing_name", "missing_number", "missing_logo", "wrong_logo", "wrong_thread", "mismatch", "placing", "pressing", "deco_stitching", "twill", "other_decoration", "print", "colour_mismatch", "bad_artwork"] },   // the name, the number, a logo or crest, sublimated graphics
   { id: "size",       label: "Size tag",      quick: true, reasons: ["label", "no_size_tag"] },
-  { id: "fabric",     label: "Fabric damage",              reasons: ["mark", "mark_stays"] },
+  { id: "fabric",     label: "Fabric damage",              reasons: ["mark", "mark_stays", "marker"] },
   { id: "holes",      label: "Holes",                      reasons: ["fabric"] },
-  { id: "thread",     label: "Thread damage",              reasons: ["twill", "stitching", "loose_thread", "thread_stays"] },
+  { id: "thread",     label: "Thread damage",              reasons: ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "missing_operation", "missing_tape", "stitching", "loose_thread", "other_sewing", "thread_stays"] },
 ];
 export const CHECKLIST = CHECKS.map(c => c.label);   // the words alone, for anything that only lists them
 // The check a flag adds: the next INSPECT_FULL jerseys stay on a quick look
@@ -56,28 +61,63 @@ export const THREAD_STAYS = { id: "thread_stays", label: "Loose thread — to th
 // title and words ("It stays passed; the record keeps the flag." is added on the screen), the
 // two buttons, the note left on the green, and `stays`, the flag when the fix
 // does not work.
-// One short menu for every order (17 Nov 2026, after the demo to the manager:
-// the old menu showed near-twins side by side, "Missing or wrong logo" beside
-// "Missing, wrong or crooked crest or logo", and its labels were sentences).
-// A reason is two or three plain words. `where: true` marks a physical
-// defect: after it is picked the station asks where on the garment the damage
-// is (the owner, 23 Nov 2026; not for No size tag, Duplicate, Not on the
-// roster or Others). `only` keeps the two that belong to
-// one way of making a jersey off the other's menu; `cat` is the defect
-// category the reports count it under.
+// The menu in two steps (the owner, 1 Dec 2026, from the floor's own defect
+// lists): first the AREA (Sewing, Decoration, Sublimation, General), then that
+// area's faults. `REASON_GROUPS` are the areas; `REASONS` stays the flat list
+// of every fault (the leaves), each with its `group`. Labels are unique: the
+// route and the category of a flag are found by its label. `where: true` marks
+// a physical defect: after it is picked the station asks where on the garment
+// the damage is (the owner, 23 Nov 2026; not for No size tag, Duplicate, Not on
+// the roster or an "Other"). `only` keeps a fault (and the Sublimation area)
+// that belongs to one way of making a jersey off the other's menu: a
+// sublimated order's Decoration hides the stitched-only four. `cat` is the
+// defect category the reports count it under. `inScan: true`: the scan photo
+// already shows it (the back's name and number), so FLAGGED opens on Continue
+// rather than on the damage photo. Each "Other" flags at once, nothing to type.
+// The menu before 1 Dec 2026 (one flat list, 17 Nov 2026: Name or number, Logo
+// or crest, …) is in OLD_REASONS below, so its flags still route and report.
+export const REASON_GROUPS = [
+  { id: "sewing",      label: "Sewing" },
+  { id: "decoration",  label: "Decoration" },
+  { id: "sublimation", label: "Sublimation", only: "sublimated" },   // Bad sublimation, Color mismatch: sublimated orders only
+  { id: "general",     label: "General" },
+];
+const STITCHER = "Supervisor → stitcher", DECO = "Supervisor → pink slip → decoration", REMAKE = "Supervisor → full remake";
 export const REASONS = [
-  { id: "wrong_decoration", label: "Name or number",       route: "Supervisor → pink slip → decoration", cat: "Decoration", where: true },
-  { id: "logo",      label: "Logo or crest",     route: "Supervisor → pink slip → decoration", cat: "Decoration", where: true },
-  { id: "twill",     label: "Twill peeling",     route: "Supervisor → pink slip → decoration", cat: "Decoration", where: true, only: "stitched" },
-  { id: "print",     label: "Sublimation error", route: "Supervisor → full remake",            cat: "Artwork",    where: true, only: "sublimated" },   // the floor's word for a print or colour fault (it read "Print or colour" for a day, 17 Nov 2026)
-  { id: "stitching", label: "Stitching or seam", route: "Supervisor → stitcher",               cat: "Sewing", where: true },
-  { id: "loose_thread", label: "Loose thread",   route: "Fix in place", cat: "Sewing",          // cut at the station, a flag resolved at once: the "Cut it now" screen (the owner, 25 Nov 2026); not asked where (fixed in place), its `stays` flag is
+  // Sewing
+  { id: "missing_neck_stitch", label: "Missing neck top stitch",       group: "sewing", route: STITCHER, cat: "Sewing", where: true },
+  { id: "missing_hem_bottom",  label: "Missing stitching, bottom hem", group: "sewing", route: STITCHER, cat: "Sewing", where: true },
+  { id: "missing_hem_sleeve",  label: "Missing stitching, sleeve hem", group: "sewing", route: STITCHER, cat: "Sewing", where: true },
+  { id: "missing_operation",   label: "Missing operation",             group: "sewing", route: STITCHER, cat: "Sewing", where: true },
+  { id: "missing_tape",        label: "Missing tape",                  group: "sewing", route: STITCHER, cat: "Sewing", where: true },
+  { id: "stitching",           label: "Bad stitching",                 group: "sewing", route: STITCHER, cat: "Sewing", where: true },
+  { id: "loose_thread", label: "Loose thread", group: "sewing", route: "Fix in place", cat: "Sewing",          // cut at the station, a flag resolved at once: the "Cut it now" screen (the owner, 25 Nov 2026); not asked where (fixed in place), its `stays` flag is
     inPlace: { emoji: "✂️", title: "CUT IT NOW", text: "Cut the loose thread off.", done: "✓ It is cut now", fail: "🚩 It needs the stitcher", note: "Loose thread, cut at the station", stays: THREAD_STAYS } },
-  { id: "fabric",    label: "Holes",             route: "Supervisor → full remake",            cat: "Fabric", where: true },
-  { id: "label",     label: "Size label",        route: "Supervisor → stitcher",               cat: "Label" },
-  { id: "mark",      label: "Dirt or mark",      route: "Clean in place", cat: "Cleaning",       // cleaned at the station, a flag resolved at once: the "Clean it now" screen
+  { id: "label",               label: "Wrong label",                   group: "sewing", route: STITCHER, cat: "Label" },   // was "Size label"
+  { id: "other_sewing",        label: "Other sewing",                  group: "sewing", route: STITCHER, cat: "Sewing" },
+  // Decoration
+  { id: "missing_name",     label: "Missing name",               group: "decoration", route: DECO, cat: "Decoration", where: true, inScan: true },
+  { id: "missing_number",   label: "Missing number",             group: "decoration", route: DECO, cat: "Decoration", where: true, inScan: true },
+  { id: "missing_logo",     label: "Missing logo",               group: "decoration", route: DECO, cat: "Decoration", where: true },
+  { id: "wrong_logo",       label: "Wrong logo",                 group: "decoration", route: DECO, cat: "Decoration", where: true },
+  { id: "wrong_thread",     label: "Wrong thread",               group: "decoration", route: DECO, cat: "Decoration", where: true, only: "stitched" },
+  { id: "mismatch",         label: "Names and numbers mismatch", group: "decoration", route: DECO, cat: "Decoration", where: true, inScan: true },
+  { id: "placing",          label: "Bad placing or spacing",     group: "decoration", route: DECO, cat: "Decoration", where: true },
+  { id: "pressing",         label: "Bad pressing",               group: "decoration", route: DECO, cat: "Decoration", where: true, only: "stitched" },
+  { id: "deco_stitching",   label: "Missing stitching",          group: "decoration", route: DECO, cat: "Decoration", where: true, only: "stitched" },
+  { id: "twill",            label: "Twill peeling",              group: "decoration", route: DECO, cat: "Decoration", where: true, only: "stitched" },
+  { id: "marker",           label: "Marker or pen on garment",   group: "decoration", route: "Supervisor → back to cleaning", cat: "Cleaning", where: true },
+  { id: "other_decoration", label: "Other decoration",           group: "decoration", route: DECO, cat: "Decoration" },
+  // Sublimation (sublimated orders only)
+  { id: "print",           label: "Bad sublimation", group: "sublimation", route: REMAKE, cat: "Artwork", where: true, only: "sublimated" },   // was "Sublimation error"
+  { id: "colour_mismatch", label: "Color mismatch",  group: "sublimation", route: REMAKE, cat: "Artwork", where: true, only: "sublimated" },
+  // General
+  { id: "mark", label: "Spill or dirty", group: "general", route: "Clean in place", cat: "Cleaning",       // cleaned at the station, a flag resolved at once: the "Clean it now" screen (was "Dirt or mark")
     inPlace: { emoji: "🧽", title: "CLEAN IT NOW", text: "Wipe the dirt or mark off.", done: "✓ It is clean now", fail: "🚩 It will not come out", note: "Dirt or mark, cleaned at the station", stays: MARK_STAYS } },
-  { id: "other",     label: "Others",            route: "Supervisor decides",                  cat: "Other" },      // flags at once, nothing to type (the owner, 17 Nov 2026; it was "Something else" with a text box)
+  { id: "fabric",           label: "Holes in garment",  group: "general", route: REMAKE, cat: "Fabric", where: true },   // was "Holes"
+  { id: "bad_artwork",      label: "Bad artwork",       group: "general", route: REMAKE, cat: "Artwork", where: true },
+  { id: "wrong_order_form", label: "Wrong order form",  group: "general", route: "Supervisor → check the order", cat: "Order", inScan: true },
+  { id: "other",            label: "Other",             group: "general", route: "Supervisor decides", cat: "Other" },   // flags at once, nothing to type (was "Others")
 ];
 // A jersey with no size tag, flagged from the pick list (the owner, 19 Nov
 // 2026): with no size to read there is no row to pick, so it is flagged as it
@@ -117,13 +157,19 @@ export const REASONS_BY_CONSTRUCTION = {
   stitched:   REASONS.filter(r => !r.only || r.only === "stitched"),
   sublimated: REASONS.filter(r => !r.only || r.only === "sublimated"),
 };
-// The "not right" menu for an order: by its type (a stitched order is never
-// offered "Sublimation error"). With no type set, the whole list: nothing is
-// ruled out when nobody said what the order is made of.
+// The "not right" menu for an order, as the flat list of faults: by its type (a
+// stitched order is never offered "Bad sublimation"). With no type set, the
+// whole list: nothing is ruled out when nobody said what the order is made of.
 export const ALL_REASONS_MENU = REASONS;
 export function reasonsFor(jerseyType) {
   const t = jerseyTypeOf(jerseyType);
   return t ? REASONS_BY_CONSTRUCTION[t.construction] : ALL_REASONS_MENU;
+}
+// The same menu by area, as the station shows it: [{ id, label, only?, reasons }],
+// an area with no fault for this type left out (no Sublimation on a stitched order).
+export function reasonGroupsFor(jerseyType) {
+  const leaves = reasonsFor(jerseyType);
+  return REASON_GROUPS.map(g => ({ ...g, reasons: leaves.filter(r => r.group === g.id) })).filter(g => g.reasons.length);
 }
 
 // Role gate, so a passer-by cannot use a station. The PINs are checked by the server
@@ -204,6 +250,14 @@ const OLD_REASONS = [
   ["Print or colour", "Supervisor → full remake", "Artwork"],     // the sublimated menu's wording for one day, 17 Nov 2026
   ["Something else", "Supervisor decides", "Other"],              // the last item of the menu that day, with a text box
   ["Hole or snag", "Supervisor → full remake", "Fabric"],         // renamed "Holes" 20 Nov 2026
+  // The flat menu of 17 Nov – 1 Dec 2026, before the areas ("Sublimation error" is above).
+  ["Name or number", "Supervisor → pink slip → decoration", "Decoration"],
+  ["Logo or crest", "Supervisor → pink slip → decoration", "Decoration"],
+  ["Stitching or seam", "Supervisor → stitcher", "Sewing"],
+  ["Size label", "Supervisor → stitcher", "Label"],
+  ["Dirt or mark", "Clean in place", "Cleaning"],
+  ["Holes", "Supervisor → full remake", "Fabric"],
+  ["Others", "Supervisor decides", "Other"],
 ].map(([label, route, cat]) => ({ label, route, cat }));
 const ALL_REASONS = [...REASONS, MARK_STAYS, THREAD_STAYS, NO_SIZE_TAG, STOP_MISSING, STOP_MISPLACED, STOP_TURNED, ...OLD_REASONS];
 // The defect category of a flag, from its reason's label, for the reports'

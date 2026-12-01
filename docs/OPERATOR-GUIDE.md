@@ -48,7 +48,7 @@ The "Set up the order" screen uses the whole width: the buttons for the order at
    - **Ships with**: if this order ships together with other orders, type their numbers (the comma goes in by itself after every six digits; **Next number** ends a shorter one). Each number shows as a chip: tap its **✕** to take it out. Leave it empty if it ships alone.
    - **Boxes, how the order is sorted**: **By team**, **By size**, or **Not sorted** (the whole order together). If the supervisor already chose, it says "set by the supervisor".
 3. Right column, the garment:
-   - **Garment type**: ECHL, ECHL replica (stitched) or Sublimated (printed). This decides which flag reasons you are offered. Leave it unset to be offered every reason.
+   - **Garment type**: ECHL, ECHL replica (stitched) or Sublimated (printed). This decides which flag reasons you are offered (the Sublimation area only on a sublimated order; Twill peeling and the other stitched-only faults only on a stitched one). Leave it unset to be offered every reason.
    - **STOP sign**: choose **🛑 Has a STOP sign** when the order's garments carry the red STOP patch. The camera then looks for it on every garment (see "The green screen").
    - **Garment**: what the order is. The kinds are in four rows: Hockey (Hockey jersey, Hockey pant shell, Hockey socks), Basketball (jersey, pants), Baseball (jersey, pants) and Apparel (Hoodie, Jacket, Long-sleeve shirt, Pants, Shorts, Garment bag). This is the outline you tap when you flag a garment to show where the damage is. **Hockey jersey** is chosen to begin with. When the roster file has a Style column, the app picks the garment from it by itself; change it if it is wrong. A garment whose style the app knows always gets its own outline (socks on a hockey order are drawn as socks).
 4. Press **Start order →**.
@@ -110,8 +110,8 @@ A card clears by itself when that garment is passed or flagged later. The pedal 
 The screen shows the number, name and team on the left, and the **SIZE** and **BOX** on the right. **BOX** shows only when the garment's team (or size) is already in an open box. Until then there is no box number: the garment goes on its team's spot on the table.
 
 1. Check the garment. The pill in the header says which look you are on:
-   - **Inspect fully** (the first 5 garments of an order, the 5 after a flag for "Others", and a spot check after every 10): every check is a button you tick: Decoration, Size tag, Fabric damage, Holes, Thread damage.
-   - **Quick look** (the rest): nothing to tick. "Look at: Decoration · Size tag" shows big, the other three small. After a flag, the check that goes with it (a wrong name or number → Decoration, a missing size label → Size tag, a hole → Holes …) is a tick button on the next 5 garments.
+   - **Inspect fully** (the first 5 garments of an order, the 5 after a flag for "Other" or "Wrong order form", and a spot check after every 10): every check is a button you tick: Decoration, Size tag, Fabric damage, Holes, Thread damage.
+   - **Quick look** (the rest): nothing to tick. "Look at: Decoration · Size tag" shows big, the other three small. After a flag, the check that goes with it (a Decoration or Sublimation fault → Decoration, Wrong label → Size tag, Holes in garment → Holes, a Sewing fault → Thread damage, Spill or dirty or Marker or pen → Fabric damage …) is a tick button on the next 5 garments.
 2. Press the pedal once per tick button: it ticks the next one (yellow outline). Or tap any check.
 3. When every tick button is ticked (on a quick look there is usually none), **✓ Confirm** unlocks. Press the pedal (or tap Confirm).
 4. Put the garment in the box shown, or on its spot on the table when no box is shown.
@@ -174,25 +174,24 @@ Garments with no name and no number cannot be read by the camera. When the roste
 ### Flag a garment
 
 1. On the green screen, press **🚩 Flag**. (For a garment that already passed: **🚩 Flag it** on the "Last passed" bar, or **🕘 History** → Flag it, or the roster row's Mark menu → Flag / damage.)
-2. Pick the reason:
+2. Pick the **area** of the fault (since 1 Dec 2026 the menu has two steps): **Sewing**, **Decoration**, **Sublimation** or **General**. Each area says how many faults it holds. **Sublimation** is offered on sublimated orders only.
+3. Pick the **fault** in that area. Picked the wrong area? **← Back to areas** (or Esc) shows the four areas again.
 
-   | Reason | When |
+   | Area | Faults |
    |---|---|
-   | Name or number | The name or number is wrong, crooked or damaged |
-   | Logo or crest | A logo or crest is missing, wrong or damaged |
-   | Twill peeling | Stitched orders only: twill lifting or peeling |
-   | Sublimation error | Sublimated orders only: a print or colour fault |
-   | Stitching or seam | Loose or broken stitching, a seam or hem |
-   | Loose thread | See below: this is cut off at the station; the garment stays passed and the record keeps the flag |
-   | Holes | A hole or snag in the fabric |
-   | Size label | The size label is wrong or missing |
-   | Dirt or mark | See below: this is cleaned at the station; the garment stays passed and the record keeps the flag |
-   | Others | Anything else |
+   | Sewing | Missing neck top stitch · Missing stitching, bottom hem · Missing stitching, sleeve hem · Missing operation · Missing tape · Bad stitching · Loose thread (see below: cut off at the station) · Wrong label (the size label is wrong or missing) · Other sewing |
+   | Decoration | Missing name · Missing number · Missing logo · Wrong logo · Wrong thread · Names and numbers mismatch · Bad placing or spacing · Bad pressing · Missing stitching · Twill peeling · Marker or pen on garment · Other decoration |
+   | Sublimation (sublimated orders only) | Bad sublimation · Color mismatch |
+   | General | Spill or dirty (see below: cleaned at the station) · Holes in garment · Bad artwork · Wrong order form · Other |
 
-3. For a fault you can point to (Name or number, Logo or crest, Twill peeling, Sublimation error, Stitching or seam, Holes, Dirt that will not come out, Loose thread that needs the stitcher) the app asks **where the damage is** (below). Size label and Others go straight on.
-4. The **FLAGGED** screen shows the garment and the reason, and the outline with your marks. Two flag tickets print (a black column with the garment in white, and the reason; on the tall labels also the outline with your marks).
-5. Stick a ticket on the garment and put it in the **DAMAGED** box.
-6. Press **Continue**.
+   On a sublimated order, Decoration leaves out the four that only happen on stitched garments: Wrong thread, Bad pressing, Missing stitching and Twill peeling. With no garment type set on the order, every area and every fault is offered. **Other sewing**, **Other decoration** and **Other** flag at once, with nothing to type.
+
+4. For a fault you can point to (every fault except Loose thread, Wrong label, Spill or dirty, Wrong order form and the three Others; also Dirt that will not come out and Loose thread that needs the stitcher) the app asks **where the damage is** (below). The others go straight on.
+5. The **FLAGGED** screen shows the garment and the reason, and the outline with your marks. Two flag tickets print (a black column with the garment in white, and the reason; on the tall labels also the outline with your marks).
+6. Stick a ticket on the garment and put it in the **DAMAGED** box.
+7. Press **Continue**.
+
+The pedal waits a moment after an area opens or closes, so a double press on an area does not also flag its first fault.
 
 **Where is the damage.** The screen shows the garment from the **FRONT** and from the **BACK**, side by side.
 
@@ -205,17 +204,17 @@ Garments with no name and no number cannot be read by the camera. When the roste
 
 The same step comes up when you flag a garment after it passed (Last passed, History, the roster's Mark menu) and when you flag a blank garment.
 
-**Dirt or mark** opens a blue **CLEAN IT NOW** screen first (it does not ask where). Wipe the mark off.
+**Spill or dirty** (General) opens a blue **CLEAN IT NOW** screen first (it does not ask where). Wipe the mark off. **Back** flags nothing and returns to where you pressed Flag.
 
 - **It is clean now**: the garment is not put in the DAMAGED box and no ticket prints. It goes back to the green screen (or stays passed). It is still written down as a flag, marked "Fixed at the station", so the reports count it.
 - **It will not come out**: it is flagged as "Dirt that will not come out", and the app asks where the mark is.
 
-**Loose thread** works the same way: a blue **CUT IT NOW** screen. Cut the thread off.
+**Loose thread** (Sewing) works the same way: a blue **CUT IT NOW** screen. Cut the thread off.
 
 - **It is cut now**: no ticket, no DAMAGED box; the garment carries on as it was. It is written down as a flag marked "Fixed at the station", the same as dirt.
 - **It needs the stitcher**: it is flagged as "Loose thread — to the stitcher".
 
-**Damage photo.** On the FLAGGED screen, press **Photo of the damage**. For a defect (logo, twill, stitching, holes, dirt that will not come out) the pedal takes the photo too; for Name or number, Not on the roster, Duplicate and No size tag the pedal presses **Continue** instead. Set the damaged part under the camera, then press **Enter**: the photo is taken at once (no countdown), so set the garment first. **Retake** or **Take another** as needed. The photos go to the supervisor and into the damage report.
+**Damage photo.** On the FLAGGED screen, press **Photo of the damage**. For a defect (a logo, twill, stitching, a hem, holes, dirt that will not come out …) the pedal takes the photo too; for Missing name, Missing number, Names and numbers mismatch, Wrong order form, Not on the roster, Duplicate and No size tag (the scan photo already shows them) the pedal presses **Continue** instead. Set the damaged part under the camera, then press **Enter**: the photo is taken at once (no countdown), so set the garment first. **Retake** or **Take another** as needed. The photos go to the supervisor and into the damage report.
 
 **The DAMAGED box.** Every station has one, off to the side, besides the team and size boxes. Its label does not print by itself: it is the same box all day. Print it from **🖨 Print → Damaged box → Its label**. The Packing screen shows what is in it; its list is printed by the supervisor (on A4, from the board).
 

@@ -846,7 +846,88 @@ describe("the inspector's checks in the admin panel (the co-op, 27 Nov 2026)", (
     const { CHECKS, REASON_CHECK } = await import("../../config.js");
     const { cleanChecks } = await import("../checks.js");
     expect(cleanChecks(CHECKS).error).toBe("");
-    expect(REASON_CHECK).toEqual({ wrong_decoration: "decoration", logo: "decoration", print: "decoration", label: "size", no_size_tag: "size", mark: "fabric", mark_stays: "fabric", fabric: "holes", twill: "thread", stitching: "thread", loose_thread: "thread", thread_stays: "thread" });
+    const deco = ["missing_name", "missing_number", "missing_logo", "wrong_logo", "wrong_thread", "mismatch", "placing", "pressing", "deco_stitching", "twill", "other_decoration", "print", "colour_mismatch", "bad_artwork"];
+    const thread = ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "missing_operation", "missing_tape", "stitching", "loose_thread", "other_sewing", "thread_stays"];
+    expect(REASON_CHECK).toEqual({
+      ...Object.fromEntries(deco.map(r => [r, "decoration"])), label: "size", no_size_tag: "size", mark: "fabric", mark_stays: "fabric", marker: "fabric", fabric: "holes",
+      ...Object.fromEntries(thread.map(r => [r, "thread"])),
+    });
+    expect(REASON_CHECK.other).toBeUndefined();              // Other and Wrong order form start Inspect fully again
+    expect(REASON_CHECK.wrong_order_form).toBeUndefined();
+  });
+  it("a list saved before the flag menu's areas (1 Dec 2026) still gives the new faults a check", async () => {
+    const { CHECKS } = await import("../../config.js");
+    const { checkOfReason } = await import("../checks.js");
+    // The app's own list as the admin panel saved it before the areas.
+    const before = [
+      { id: "decoration", label: "Decoration", quick: true, reasons: ["wrong_decoration", "logo", "print"] },
+      { id: "size", label: "Size tag", quick: true, reasons: ["label", "no_size_tag"] },
+      { id: "fabric", label: "Fabric damage", reasons: ["mark", "mark_stays"] },
+      { id: "holes", label: "Holes", reasons: ["fabric"] },
+      { id: "thread", label: "Thread damage", reasons: ["twill", "stitching", "loose_thread", "thread_stays"] },
+    ];
+    expect(checkOfReason("missing_name", before, CHECKS)).toBe("decoration");
+    expect(checkOfReason("colour_mismatch", before, CHECKS)).toBe("decoration");
+    expect(checkOfReason("missing_tape", before, CHECKS)).toBe("thread");
+    expect(checkOfReason("marker", before, CHECKS)).toBe("fabric");
+    expect(checkOfReason("twill", before, CHECKS)).toBe("thread");            // an id the saved list names: as saved
+    expect(checkOfReason("other", before, CHECKS)).toBeUndefined();
+    expect(checkOfReason("wrong_order_form", before, CHECKS)).toBeUndefined();
+    expect(checkOfReason("missing_name", before)).toBeUndefined();            // no defaults given: as before
+    // Its own ids renamed: the check that names the reasons the new ones replaced or sit with.
+    const renamed = [{ id: "deco", label: "Deco", reasons: ["wrong_decoration", "logo"] }, { id: "sew", label: "Sewing", reasons: ["stitching"] }];
+    expect(checkOfReason("wrong_logo", renamed, CHECKS)).toBe("deco");
+    expect(checkOfReason("bad_artwork", renamed, CHECKS)).toBe("deco");
+    expect(checkOfReason("missing_hem_sleeve", renamed, CHECKS)).toBe("sew");
+    expect(checkOfReason("mark", renamed, CHECKS)).toBeUndefined();           // an old id the admin left off: still none
+    // A list that names a new id was saved since: taken as it is.
+    const since = [{ id: "decoration", label: "Decoration", reasons: ["missing_name"] }, { id: "thread", label: "Thread", reasons: ["stitching"] }];
+    expect(checkOfReason("missing_name", since, CHECKS)).toBe("decoration");
+    expect(checkOfReason("missing_number", since, CHECKS)).toBeUndefined();
+    expect(checkOfReason("missing_tape", since, CHECKS)).toBeUndefined();
+    // The app's own list: as it says.
+    expect(checkOfReason("missing_tape", CHECKS, CHECKS)).toBe("thread");
+    // The station passes the app's own list as the fallback.
+    const app = fs.readFileSync(new URL("../../App.jsx", import.meta.url), "utf8");
+    expect(app).toMatch(/checkOfReason\(r\.id, inspectRef\.current\.current\(\)\.checks \|\| CHECKS, CHECKS\)/);
+  });
+  // The review of 1 Dec 2026: the admin panel showed such a list as saved (every new fault on no
+  // check, "starts Inspect fully"), while the stations gave them checks; and one tick on a new fault
+  // switched the fallback off for all the others. The editor now starts from the list with the new
+  // faults placed where the stations put them.
+  it("a list saved before the areas opens in the admin panel with the new faults on the checks the stations give them", async () => {
+    const { CHECKS, REASONS } = await import("../../config.js");
+    const { checkOfReason, placeNewReasons, cleanChecks } = await import("../checks.js");
+    const before = [
+      { id: "decoration", label: "Decoration", quick: true, reasons: ["wrong_decoration", "logo", "print"] },
+      { id: "size", label: "Size tag", quick: true, reasons: ["label", "no_size_tag"] },
+      { id: "fabric", label: "Fabric damage", reasons: ["mark", "mark_stays"] },
+      { id: "holes", label: "Holes", reasons: ["fabric"] },
+      { id: "thread", label: "Thread damage", reasons: ["twill", "stitching", "loose_thread", "thread_stays"] },
+    ];
+    const ids = REASONS.map(r => r.id);
+    const placed = placeNewReasons(before, CHECKS, ids);
+    expect(placed).not.toBe(before);
+    expect(cleanChecks(placed).error).toBe("");
+    // Every fault asks for the same check after the placing as the stations give it before.
+    for (const id of ids) expect(checkOfReason(id, placed, CHECKS)).toBe(checkOfReason(id, before, CHECKS));
+    expect(placed.find(c => c.id === "decoration").reasons).toEqual(expect.arrayContaining(["missing_name", "wrong_logo", "bad_artwork", "colour_mismatch"]));
+    expect(placed.find(c => c.id === "thread").reasons).toEqual(expect.arrayContaining(["missing_tape", "other_sewing", "twill"]));
+    expect(placed.find(c => c.id === "fabric").reasons).toContain("marker");
+    expect(before[0].reasons).toEqual(["wrong_decoration", "logo", "print"]);   // the saved list itself is not changed
+    // One more tick on a new fault no longer unplaces the others.
+    const ticked = placed.map(c => (c.id === "size" ? { ...c, reasons: [...c.reasons, "missing_tape"] } : { ...c, reasons: c.reasons.filter(r => r !== "missing_tape") }));
+    expect(checkOfReason("missing_tape", ticked, CHECKS)).toBe("size");
+    for (const id of ["missing_name", "wrong_logo", "marker", "bad_artwork", "other_sewing"]) expect(checkOfReason(id, ticked, CHECKS)).toBe(checkOfReason(id, before, CHECKS));
+    // A list saved since, and the app's own, come back as they are.
+    const since = [{ id: "decoration", label: "Decoration", reasons: ["missing_name"] }];
+    expect(placeNewReasons(since, CHECKS, ids)).toBe(since);
+    expect(placeNewReasons(CHECKS, CHECKS, ids)).toBe(CHECKS);
+    // The panel starts its editor from the placed list and says so.
+    const panel = fs.readFileSync(new URL("../../admin/AdminPanel.jsx", import.meta.url), "utf8");
+    expect(panel).toMatch(/placeNewReasons\(checksSaved\(cfg\), APP_CHECKS, \[\.\.\.FLAG_REASON_IDS\]\)/);
+    expect(panel).toMatch(/useState\(start\)/);
+    expect(panel).toMatch(/saved before the flag menu was split into areas/);
   });
   it("PUT /settings/checks saves the list, serves it in /config, logs it, goes back to the app's own, and is refused on production", async () => {
     const a = createAdmin({ dataFile: path.join(tmp(), "hub-test.json"), stage: "development", env: ENV, git: async () => ({}) });

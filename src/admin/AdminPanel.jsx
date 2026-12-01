@@ -4,12 +4,12 @@
 // the change log, and has the light / dark switch for this browser. It changes nothing
 // on the floor yet. Every colour comes from the tokens in index.css, so it is the first
 // screen that works in both themes.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { brandName } from "../lib/brand.js";
 import akLogo from "../assets/ak-logo.jpg";
 import { THEMES, loadTheme, saveTheme } from "../lib/theme.js";
-import { DEFAULT_SETTINGS, MODEL, EFFORT, THINKING, SEND_MAX_PX, CHECKS, REASONS, MARK_STAYS, THREAD_STAYS, NO_SIZE_TAG } from "../config.js";
-import { cleanChecks, checkIdFor, MAX_CHECKS, CHECK_LABEL_MAX } from "../lib/checks.js";
+import { DEFAULT_SETTINGS, MODEL, EFFORT, THINKING, SEND_MAX_PX, CHECKS, REASONS, REASON_GROUPS, MARK_STAYS, THREAD_STAYS, NO_SIZE_TAG } from "../config.js";
+import { cleanChecks, checkIdFor, placeNewReasons, MAX_CHECKS, CHECK_LABEL_MAX } from "../lib/checks.js";
 import { SIZE_CLASSES, FEATURES, PRIOR, BOXES, WEIGHT_READY } from "../lib/boxmodel.js";
 
 const api = async (path, opts = {}) => {
@@ -596,14 +596,28 @@ const PIN_LABEL = { inspector: "Inspector", sorter: "Sorter", packer: "Packer", 
 // rename, remove, put in order; "Look at" = shown big on a quick look; the flag reasons that ask
 // for the check on the next garments (a reason on one check at most: picking it here takes it off
 // the other). Saved whole in the admin file (`settings.checks`); a station takes it at its next order.
-const FLAG_REASONS = [...REASONS, MARK_STAYS, THREAD_STAYS, NO_SIZE_TAG];
+// The reasons as the station's flag menu has them, by area (1 Dec 2026), then the flags that are
+// on no menu: a fix at the station that did not work, and No size tag from the pick list.
+const FLAG_REASON_GROUPS = [
+  ...REASON_GROUPS.map(g => ({ id: g.id, label: g.only ? `${g.label} (${g.only} only)` : g.label, reasons: REASONS.filter(r => r.group === g.id) })),
+  { id: "more", label: "Other flags", reasons: [MARK_STAYS, THREAD_STAYS, NO_SIZE_TAG] },
+];
+const FLAG_REASON_IDS = new Set(FLAG_REASON_GROUPS.flatMap(g => g.reasons.map(r => r.id)));
 const APP_CHECKS = CHECKS.map(c => ({ id: c.id, label: c.label, ...(c.quick ? { quick: true } : {}), reasons: [...c.reasons] }));
+// What the editor starts from: the saved list, or the app's own. A list saved before the areas
+// (1 Dec 2026) has the new faults put on the checks the stations already give them
+// (placeNewReasons), so the editor shows what the floor does and a tick on one new fault cannot
+// unplace the rest; the panel says so and Save keeps it.
+const checksSaved = cfg => (cfg.checks?.length ? cfg.checks : APP_CHECKS);
+const checksStart = cfg => placeNewReasons(checksSaved(cfg), APP_CHECKS, [...FLAG_REASON_IDS]);
 function CheckEditor({ cfg, onSaved, setMsg }) {
-  const saved = cfg.checks?.length ? cfg.checks : APP_CHECKS;
-  const [draft, setDraft] = useState(saved);
+  const saved = checksSaved(cfg);
+  const start = useMemo(() => checksStart(cfg), [cfg]);
+  const placed = start !== saved;
+  const [draft, setDraft] = useState(start);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setDraft(cfg.checks?.length ? cfg.checks : APP_CHECKS); }, [cfg]);
+  useEffect(() => { setDraft(checksStart(cfg)); }, [cfg]);
   const changed = JSON.stringify(draft) !== JSON.stringify(saved);
   const { error } = cleanChecks(draft);
   const ro = !cfg.writable;
@@ -633,6 +647,9 @@ function CheckEditor({ cfg, onSaved, setMsg }) {
         The tick buttons on the green screen. On Inspect fully every check is ticked before Confirm; on a quick look nothing is ticked: the ones marked <strong>Look at</strong> show big, the rest small under "Also look for". A flag for one of a check's reasons makes that check a tick on the next garments; a flag whose reason is on no check starts Inspect fully again.
         {cfg.checks?.length ? "" : " Showing the app's own checks (nothing saved)."} {ro ? "Read only on this server." : ""}
       </p>
+      {placed && <p data-testid="checks-placed" style={{ margin: "0 0 10px", color: "var(--text)" }}>
+        These checks were saved before the flag menu was split into areas. The new faults are shown on the checks the stations already give them; <strong>Save checks</strong> keeps it that way.
+      </p>}
       <div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%", fontSize: 15 }}>
         <thead><tr style={{ textAlign: "left", color: "var(--text-dim)" }}><th style={cell}>Order</th><th style={cell}>Name on the button</th><th style={cell}>Look at</th><th style={cell}>Asked after a flag for</th><th style={cell}></th></tr></thead>
         <tbody>
@@ -645,13 +662,18 @@ function CheckEditor({ cfg, onSaved, setMsg }) {
               <td style={{ ...cell, minWidth: 180 }}><input aria-label={`Name of ${c.label || "the check"}`} maxLength={CHECK_LABEL_MAX} style={{ ...st.input, padding: "6px 8px" }} disabled={ro} value={c.label} onChange={e => put(i, { label: e.target.value })} /></td>
               <td style={cell}><input type="checkbox" aria-label={`${c.label}: look at on a quick look`} style={{ width: 20, height: 20 }} disabled={ro} checked={!!c.quick} onChange={e => { const { quick: _q, ...rest } = c; setDraft(d => d.map((x, j) => (j === i ? (e.target.checked ? { ...rest, quick: true } : rest) : x))); }} /></td>
               <td style={cell}>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {FLAG_REASONS.map(r => {
-                    const on = c.reasons.includes(r.id), other = !on && owner(r.id);
-                    return <button key={r.id} disabled={ro} aria-pressed={on} title={other ? `Now on "${other.label}"; picking it here moves it` : undefined} onClick={() => toggleReason(i, r.id)}
-                      style={{ ...st.btn, padding: "3px 10px", fontSize: 13, fontWeight: on ? 700 : 400, ...(on ? { background: "var(--accent)", color: "var(--on-accent)", borderColor: "var(--accent)" } : other ? { opacity: 0.55 } : {}) }}>{r.label}</button>;
-                  })}
-                </div>
+                {[...FLAG_REASON_GROUPS, ...(c.reasons.some(rid => !FLAG_REASON_IDS.has(rid)) ? [{ id: "gone", label: "No longer on the menu", reasons: c.reasons.filter(rid => !FLAG_REASON_IDS.has(rid)).map(rid => ({ id: rid, label: rid })) }] : [])].map(g => (
+                  <div key={g.id} style={{ marginBottom: 6 }}>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-dim)", margin: "2px 0 4px", textTransform: "uppercase", letterSpacing: 0.5 }}>{g.label}</div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                      {g.reasons.map(r => {
+                        const on = c.reasons.includes(r.id), other = !on && owner(r.id);
+                        return <button key={r.id} disabled={ro} aria-pressed={on} title={other ? `Now on "${other.label}"; picking it here moves it` : g.id === "gone" ? "A reason the flag menu no longer has: tap to take it off" : undefined} onClick={() => toggleReason(i, r.id)}
+                          style={{ ...st.btn, padding: "3px 10px", fontSize: 13, fontWeight: on ? 700 : 400, ...(on ? { background: "var(--accent)", color: "var(--on-accent)", borderColor: "var(--accent)" } : other ? { opacity: 0.55 } : {}) }}>{r.label}</button>;
+                      })}
+                    </div>
+                  </div>
+                ))}
               </td>
               <td style={cell}><button aria-label={`Remove ${c.label}`} style={st.btn} disabled={ro || draft.length <= 1} onClick={() => setDraft(d => d.filter((_, j) => j !== i))}>Remove</button></td>
             </tr>
@@ -665,7 +687,7 @@ function CheckEditor({ cfg, onSaved, setMsg }) {
       {changed && error && <p style={{ margin: "8px 0 0", color: "var(--fail-text)" }}>{error}</p>}
       {!ro && <div style={{ display: "flex", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
         <button style={changed && !error ? st.pri : { ...st.pri, opacity: 0.45, cursor: "not-allowed" }} disabled={!changed || !!error || busy} onClick={() => save({ checks: draft })}>Save checks</button>
-        {changed && <button style={st.btn} onClick={() => setDraft(saved)}>Undo changes</button>}
+        {JSON.stringify(draft) !== JSON.stringify(start) && <button style={st.btn} onClick={() => setDraft(start)}>Undo changes</button>}
         {cfg.checks?.length > 0 && <button style={st.btn} disabled={busy} onClick={() => save({ checks: null })}>Use the app's own checks</button>}
       </div>}
     </section>

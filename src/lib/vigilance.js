@@ -175,8 +175,9 @@ export function createInspection({ full: givenFull = INSPECT_FULL, every: givenE
   let checks = checksOrNull(givenChecks);
   let phase = "full", remaining = full, clean = 0, defects = 0;
   // Checks added to a quick look by a flag: { checkId: jerseys left }. A flag
-  // whose reason has a related check (Dirt → fabric damage, Holes → holes,
-  // Twill peeling / Stitching → thread damage) keeps the quick look and adds
+  // whose reason has a related check (Spill or dirty → fabric damage, Holes in
+  // garment → holes, a Sewing fault → thread damage, a Decoration fault →
+  // decoration; CHECKS in config.js) keeps the quick look and adds
   // that check for the next FULL jerseys instead of restarting Inspect fully
   // (the owner, 20 Nov 2026).
   let focus = {};

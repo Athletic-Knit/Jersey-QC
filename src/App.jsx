@@ -58,7 +58,7 @@ import { nowStep, listUnchanged, listIds } from "./lib/packing.js";
 import { photoSet, photoCaption } from "./lib/photoset.js";
 import { A4_SECTIONS, a4Sections, a4Html } from "./lib/a4.js";
 import { packBoxes, boxLabelJobs, teamLabelJobs, boxListJobs, boxListLabels, boxFaceJobs, stickerRows, stickerJobs, flagJobs, packFromRecord, damagedItems, damagedBoxLabel, orderSummary, missingJobs, notInBox, notInBoxJobs, finishNotInBoxJobs, isLastBox, teamsNotInBoxJobs } from "./lib/printjobs.js";
-import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, REASONS, JERSEY_TYPES, jerseyTypeOf, jerseyTypeLabel, reasonsFor, ROLES, STATIONS, stationOf, PIN_REQUIRED, DEFAULT_SETTINGS, severityOf, reasonCategory, NO_SIZE_TAG, STOP_MISSING, STOP_MISPLACED, STOP_TURNED, FIXED_AT_STATION, GARMENT_MENU, DEFAULT_ORDER_GARMENT, LABEL_ROLLS } from "./config.js";
+import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, REASONS, JERSEY_TYPES, jerseyTypeOf, jerseyTypeLabel, reasonGroupsFor, ROLES, STATIONS, stationOf, PIN_REQUIRED, DEFAULT_SETTINGS, severityOf, reasonCategory, NO_SIZE_TAG, STOP_MISSING, STOP_MISPLACED, STOP_TURNED, FIXED_AT_STATION, GARMENT_MENU, DEFAULT_ORDER_GARMENT, LABEL_ROLLS } from "./config.js";
 import { garment as garmentShape, garmentOf, garmentView, toView, fromView, spotAt, spotWords, rosterGarment, orderGarmentOf, SIDES, sideLabel, MAX_SPOTS, GARMENT_GROUPS, stopSpot } from "./lib/garments.js";
 
 
@@ -2215,7 +2215,9 @@ function GarmentMap({ kind, spots = [], onTap, onRemove, fit = null, stackFit = 
 const STOP_CHECK = { id: "stopsign", label: "STOP sign", quick: true, reasons: [] };
 
 export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyType = "", stopSign = false, inspect = null, sorter = false, confirmKey, cancelKey, upKey = "ArrowUp", retryKey, byHandKey, stream, rotation, embedded, canPhoto = false, ticket = null, reprintTicket, listSort = "size", lastSize = "", paused = false, onHelp = null }) {
-  const reasons = reasonsFor(jerseyType);
+  // The flag menu by area (the owner, 1 Dec 2026): Sewing, Decoration, Sublimation (sublimated
+  // orders only), General; the order's type decides which faults each holds.
+  const reasonGroups = useMemo(() => reasonGroupsFor(jerseyType), [jerseyType]);
   // Runs an option: a click, the Select key or the pedal.
   const fire = useCallback(o => o?.run(), []);
   const mode    = state.mode;
@@ -2266,6 +2268,10 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
   // The highlighted option: null until a key, a hover or a shot moves it, and
   // then the first option that can be picked (below, once the options exist).
   const [picked, setSelectedIdx] = useState(null);
+  // An area of the flag menu opened or shut: the highlight goes back to the first tile (set while
+  // rendering, as React advises for state that follows a prop).
+  const [shownGroup, setShownGroup] = useState(state.group || null);
+  if (shownGroup !== (state.group || null)) { setShownGroup(state.group || null); setSelectedIdx(null); }
   const [stopAsk, setStopAsk] = useState(false);
   const toggleTick = useCallback(id => {
     if (id === STOP_CHECK.id && stopAuto) { setStopOff(v => !v); return; }
@@ -2281,8 +2287,10 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
   const isSizePick = mode === "offSize" || mode === "listFlag";   // Flag on the list: what is wrong, then (duplicate, not on the roster) what size is it?
   const isRed   = mode === "flag" || mode === "duplicate" || mode === "supervisor";
   const isMenu  = mode === "reasons" || mode === "reasonText";
+  // The area open on the flag menu (`state.group`, actions.reasonGroup); none: the areas themselves.
+  const openGroup = mode === "reasons" && state.group ? reasonGroups.find(g => g.id === state.group) || null : null;
   const isManual = mode === "manual";
-  const isClean = mode === "clean";   // "Dirt or mark", "Loose thread": fixed at the station, a flag resolved at once
+  const isClean = mode === "clean";   // "Spill or dirty", "Loose thread": fixed at the station, a flag resolved at once
   const fixIn = state.fixing?.inPlace;   // the words of that reason's screen (config.js `inPlace`); set whenever the mode is "clean"
   const isLocate = mode === "locate";  // where on the garment the damage is: drawn like the reasons menu it follows
 
@@ -2408,7 +2416,11 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
     if (mode === "manual")     return [];
     if (mode === "clean")      return [{ id: "cleaned", label: fixIn?.done, primary: true, run: actions.cleaned }, { id: "stays", label: fixIn?.fail, run: actions.cleanFailed }, { id: "back", label: "← Back", run: actions.back }];
     if (mode === "duplicate")  return duplicateOptions({ match: state.match, actions, retry });   // a flagged jersey scanned again: Skip first, "Back from repair" a mouse click only (src/lib/dupoptions.js)
-    if (mode === "reasons")    return [...reasons.map(r => ({ id: r.id, label: r.label, run: () => actions.chooseReason(r) })), { id: "back", label: "← Back", run: actions.back }];
+    if (mode === "reasons") {
+      // An area open: its faults, each flagged as before (where, FLAGGED, the clean and cut screens), and Back to the areas.
+      if (openGroup) return [...openGroup.reasons.map(r => ({ id: r.id, label: r.label, run: () => actions.chooseReason(r) })), { id: "back", label: "← Back to areas", run: actions.back }];
+      return [...reasonGroups.map(g => ({ id: "area-" + g.id, label: g.label, hint: `${g.reasons.length} ${g.reasons.length === 1 ? "fault" : "faults"}${g.only === "sublimated" ? " · sublimated only" : ""}`, area: true, run: () => actions.reasonGroup(g.id) })), { id: "back", label: "← Back", run: actions.back }];
+    }
     if (mode === "supervisor") {
       const cont   = { id: "cont",   label: "✓ Continue", run: actions.continueSupervisor };
       const photo  = { id: "photo",  label: damagePhotos.length ? "📷 Take another" : "📷 Photo of the damage", hint: damagePhotos.length ? "" : "set the garment, then press Enter", run: () => takePhoto() };
@@ -2441,7 +2453,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
     }
     if (mode === "reasonText") return [];   // typing, not navigating
     return [];
-  }, [state.spots, allTicked, toTick.length, tickNext, mode, isList, candidates, actions, state.typed, state.sizes, state.goalie, state.sizeBack, reasons, damagePhotos.length, canPhoto, state.photoFirst, takePhoto, frameAgain, canFrame, framing, shooting, sorter, state.match, state.fromList, fixIn]);
+  }, [state.spots, allTicked, toTick.length, tickNext, mode, isList, candidates, actions, state.typed, state.sizes, state.goalie, state.sizeBack, reasonGroups, openGroup, damagePhotos.length, canPhoto, state.photoFirst, takePhoto, frameAgain, canFrame, framing, shooting, sorter, state.match, state.fromList, fixIn]);
 
   const selectedIdx = picked ?? Math.max(0, options.findIndex(o => !o.disabled && !o.mouseOnly));
   const lastKeyRef = useRef(0);
@@ -2469,11 +2481,12 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
       if (mode === "manual" || mode === "reasonText") { if (e.code === "Escape") { e.preventDefault(); actions.back(); } return; }   // typing, not navigating
       if ((mode === "offSize" || mode === "listFlag") && e.code === "Escape") { e.preventDefault(); actions.back(); return; }
       if (mode === "locate" && e.code === "Escape") { e.preventDefault(); actions.locateSkip(); return; }   // Esc = Skip: the flag stands, with no mark
+      if (mode === "reasons" && state.group && e.code === "Escape" && e.code !== cancelKey && e.code !== upKey) { e.preventDefault(); actions.back(); return; }   // an open area of the flag menu: Esc goes back to the areas
       if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
       if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target?.tagName)) return;   // the Enter that submitted the form is still bubbling: it must not also pick the first row of the list it opened
       if (e.code === retryKey) { if (mode === "confirm") { e.preventDefault(); showNudge(); return; } const i = options.findIndex(x => x.id === "retry"); if (i >= 0) { e.preventDefault(); lastKeyRef.current = Date.now(); fire(options[i]); } return; }
       if (e.code === byHandKey) { const i = options.findIndex(x => x.id === "manual"); if (i >= 0) { e.preventDefault(); lastKeyRef.current = Date.now(); fire(options[i]); } return; }   // straight to the form, like R goes straight to retry
-      if (e.code === confirmKey && mode === "locate" && Date.now() < locateQuietRef.current) { e.preventDefault(); return; }   // a second press meant for the screen before: see locateQuietRef
+      if (e.code === confirmKey && (mode === "locate" || mode === "reasons") && Date.now() < locateQuietRef.current) { e.preventDefault(); return; }   // a second press meant for the screen before: see locateQuietRef (and an area of the flag menu just opened or shut)
       if (e.code === confirmKey) { e.preventDefault(); lastKeyRef.current = Date.now(); const o = options[selectedIdx]; if (o && !o.disabled && !o.mouseOnly) fire(o); return; }
       // The assigned keys come first; a plain arrow only moves its own way when
       // it is not assigned to the other direction (a pedal board wired the
@@ -2484,7 +2497,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [options, selectedIdx, mode, confirmKey, cancelKey, upKey, retryKey, byHandKey, actions, showNudge, fire, paused, stopAsk]);
+  }, [options, selectedIdx, mode, confirmKey, cancelKey, upKey, retryKey, byHandKey, actions, showNudge, fire, paused, stopAsk, state.group]);
 
   // Where is the damage: the first spot puts the highlight on Done (the first
   // option), and taking the last one off puts it back on Skip (the second).
@@ -2496,6 +2509,13 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
   // the highlight (first spot on, last spot off): a double press of Select on a reason, or a second
   // Undo, must not run Skip and lose the mark (review round 3, 24 Nov 2026). Touch stays immediate.
   useEffect(() => { if (mode === "locate") locateQuietRef.current = Date.now() + LOCATE_QUIET_MS; }, [mode, hasSpots]);
+  // The same wait when an area of the flag menu opens or shuts: a double press of the pedal on an
+  // area must not also flag its first fault.
+  const groupSeenRef = useRef(state.group || null);
+  useEffect(() => {
+    const g = state.group || null;
+    if (g !== groupSeenRef.current) { groupSeenRef.current = g; locateQuietRef.current = Date.now() + LOCATE_QUIET_MS; }
+  }, [state.group]);
 
   // A bumped mouse never overrides a key press made in the last moment.
   const hover = useCallback(i => { if (Date.now() - lastKeyRef.current > 800) setSelectedIdx(i); }, []);
@@ -2525,8 +2545,11 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
     );
   };
 
+  // The 116 px at the bottom is room for the scan thumbnail. The flag menu does not draw it
+  // (isMenu below), so it keeps the room: Decoration's 13 tiles then fit at 1080p with the
+  // jersey-type bar showing (1 Dec 2026).
   return (
-    <div style={{ position: embedded ? "absolute" : "fixed", inset: 0, zIndex: 1000, background: bg, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "safe center", userSelect: "none", padding: compact ? "12px 0" : state.scan?.thumb && !isGreen && !isList && !isSizePick && !isLocate ? "16px 0 116px" : "16px 0", overflowY: "auto", containerType: "size" }}>
+    <div style={{ position: embedded ? "absolute" : "fixed", inset: 0, zIndex: 1000, background: bg, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "safe center", userSelect: "none", padding: compact ? "12px 0" : state.scan?.thumb && !isGreen && !isList && !isSizePick && !isLocate && !isMenu ? "16px 0 116px" : "16px 0", overflowY: "auto", containerType: "size" }}>
 
       {/* Help on this screen's topics (the owner, 1 Dec 2026): a tap only, the pedal and the arrows never reach it. */}
       {onHelp && <HelpChip onClick={() => onHelp(helpScreenOfOverlay(mode))} style={{ position: "absolute", top: 10, left: 12, zIndex: 4 }} />}   {/* top left: the green screen's SIZE box fills the top right */}
@@ -2901,16 +2924,20 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
       {isMenu && (
         <>
           <div style={{ fontSize: 56, lineHeight: 1, marginBottom: 4 }}>✎</div>
-          <div style={{ fontSize: "clamp(28px, 4.5vw, 44px)", fontWeight: 900, color: accent, marginBottom: 6, textAlign: "center" }}>What's wrong with it?</div>
+          <div style={{ fontSize: "clamp(28px, 4.5vw, 44px)", fontWeight: 900, color: accent, marginBottom: 6, textAlign: "center" }}>{openGroup ? `${openGroup.label} — what's wrong?` : "What's wrong with it?"}</div>
           {match && <div style={{ fontSize: 22, color: "var(--k-violet-ink-2)", marginBottom: 16 }}>#{match.number}{match.name ? <> · <span style={{ fontFamily: FONT_READ }}>{match.name}</span></> : ""}{match.size ? ` · ${shortSize(match.size)}` : ""}</div>}
-          <div style={{ width: "100%", maxWidth: 1200, padding: "0 24px", boxSizing: "border-box", maxHeight: "68%", overflowY: "auto", ...twoColumns(options.length) }}>
+          {/* Over ten tiles (Decoration, 12 faults and Back) in three columns, so nothing scrolls at 1080p. */}
+          <div data-testid="reason-tiles" style={{ width: "100%", maxWidth: 1200, padding: "0 24px", boxSizing: "border-box", maxHeight: "68%", overflowY: "auto", ...(options.length > 10 ? { display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, alignItems: "stretch" } : twoColumns(options.length)) }}>
             {options.map((o, i) => {
               const sel = i === selectedIdx;
               return (
-                <div key={o.id} onClick={() => fire(o)} onMouseEnter={() => hover(i)} data-sel={sel ? "1" : undefined}
-                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 18px", borderRadius: 12, minWidth: 0, border: `3px solid ${sel ? accent : "color-mix(in srgb, var(--k-strong) 12%, transparent)"}`, background: sel ? "var(--k-tint-violet)" : "color-mix(in srgb, var(--k-strong) 4%, transparent)", cursor: "pointer", ...liftSt(sel) }}>
+                // e.detail > 1: the second click of a double click or double tap. An area opens on the
+                // first, and the second must not land on the fault now under the finger and flag it.
+                <div key={o.id} onClick={e => { if (e.detail > 1) return; fire(o); }} onMouseEnter={() => hover(i)} data-sel={sel ? "1" : undefined}
+                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: o.area ? "18px 22px" : "12px 18px", borderRadius: 12, minWidth: 0, border: `3px solid ${sel ? accent : "color-mix(in srgb, var(--k-strong) 12%, transparent)"}`, background: sel ? "var(--k-tint-violet)" : "color-mix(in srgb, var(--k-strong) 4%, transparent)", cursor: "pointer", ...liftSt(sel) }}>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 24, fontWeight: 700, color: "var(--k-strong)" }}>{o.label}</div>
+                    <div style={{ fontSize: o.area ? 30 : 24, fontWeight: o.area ? 800 : 700, color: "var(--k-strong)" }}>{o.label}</div>
+                    {o.hint && <div style={{ fontSize: 16, fontWeight: 500, color: "var(--k-violet-ink-2)", marginTop: 2 }}>{o.hint}</div>}
                   </div>
                   <span style={hintSt(sel, accent)} aria-hidden="true">←</span>
                 </div>
@@ -6492,11 +6519,21 @@ export default function App() {
     // "Is there a STOP sign?" answered No on the green: flag it Missing STOP sign, with its spot.
     // The camera saw it in the wrong place or turned: No flags that instead (the co-op, 30 Nov 2026).
     stopMissing(seen) { if (overlay?.mode === "confirm") actions.chooseReason(seen === "misplaced" ? STOP_MISPLACED : seen === "turned" ? STOP_TURNED : STOP_MISSING); },
+    // The flag menu in two steps (the owner, 1 Dec 2026): a tap on an area (Sewing, Decoration,
+    // Sublimation, General) opens its faults on the same screen; Back (or Esc) shuts it again.
+    reasonGroup(id) { setOverlay(o => (o?.mode === "reasons" ? { ...o, group: id || null } : o)); },
     // Back with nowhere to go back to takes the result off the screen: the read ends "back" (the scan journal).
-    back()   { const o = overlay; if (!o) return; if (!o.returnTo) endJ(o.scan?.jid, "back"); setOverlay(o.returnTo || null); },
+    // In an open area of the flag menu, Back returns to the areas: the menu's own `returnTo` (the
+    // green it came from) is kept, so the menu's Back, and "It is clean now", still go back to it.
+    back()   {
+      const o = overlay; if (!o) return;
+      if (o.mode === "reasons" && o.group) { setOverlay({ ...o, group: null }); return; }
+      if (!o.returnTo) endJ(o.scan?.jid, "back");
+      setOverlay(o.returnTo || null);
+    },
     chooseReason(r) {
       const o = overlay; if (!o) return;
-      if (!r.custom && !r.stopSpot) { inspectRef.current.defect(checkOfReason(r.id, inspectRef.current.current().checks || CHECKS)); syncInspect(); }   // a missing STOP patch is the decoration's miss, not a workmanship fault: the inspection goes on as it was
+      if (!r.custom && !r.stopSpot) { inspectRef.current.defect(checkOfReason(r.id, inspectRef.current.current().checks || CHECKS, CHECKS)); syncInspect(); }   // a missing STOP patch is the decoration's miss, not a workmanship fault: the inspection goes on as it was
       // Dirt or a mark is cleaned at the station (a flag resolved at once, 5j): say so, and ask.
       // (Before 17 Nov 2026 the menu just closed, and nobody could tell what had happened.)
       // `journalId`: a flag started from a Not confirmed card rides on, so "It will not come out" settles that card too.
@@ -6514,7 +6551,7 @@ export default function App() {
       if (o.match) { setRoster(prev => prev.map(x => x._id === o.match._id ? { ...x, scanned: "flag" } : x)); setClosedBins(prev => dropFromClosed(prev, o.match._id)); }   // flagged: it is out of the bin it was in, closed or not
       setLog(prev => [entry, ...prev]); setLastResult(entry); if (o.reopened) setLastConfirmed(c => (c?.match?._id === o.match?._id ? null : c));
       journalFlagged(o);
-      const flagged = { mode: "supervisor", scan: o.scan, match: o.match || null, reason: r.label, route: r.route, entryId: entry.id, photoFirst: r.id !== "wrong_decoration", damagePhotos: [], ...(fixed || {}) };
+      const flagged = { mode: "supervisor", scan: o.scan, match: o.match || null, reason: r.label, route: r.route, entryId: entry.id, photoFirst: !r.inScan, damagePhotos: [], ...(fixed || {}) };
       setOverlay(where ? { ...flagged, mode: "locate", garment: kind, spots: [] } : flagged);
       playTone("flag");
     },

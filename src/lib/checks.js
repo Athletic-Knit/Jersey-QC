@@ -48,7 +48,52 @@ export function checkIdFor(label, taken = []) {
   for (let n = 2; ; n++) if (!used.has(`${base}-${n}`)) return `${base}-${n}`;
 }
 
+// The reason ids of the flag menu before it was split into areas (1 Dec 2026). A list the admin
+// panel saved before then names only these; the faults that came with the areas are new to it.
+export const REASONS_BEFORE_AREAS = ["wrong_decoration", "logo", "twill", "print", "stitching", "loose_thread", "fabric", "label", "mark", "other", "no_size_tag", "mark_stays", "thread_stays"];
+const BEFORE = new Set(REASONS_BEFORE_AREAS);
+// Ids that went with the areas, by the app's check that holds the faults that replaced them.
+const GONE = { decoration: ["wrong_decoration", "logo"] };
+const names = (c, r) => Array.isArray(c?.reasons) && c.reasons.includes(r);
+// A saved list from before the areas: none of its checks names a fault that came with them.
+const beforeAreas = list => list.every(c => (Array.isArray(c?.reasons) ? c.reasons : []).every(r => BEFORE.has(r)));
+
 // The check a flag reason asks for, in these checks; undefined when none does.
-export function checkOfReason(reasonId, checks) {
-  return (Array.isArray(checks) ? checks : []).find(c => Array.isArray(c.reasons) && c.reasons.includes(reasonId))?.id;
+// `defaults` (the app's own CHECKS, config.js): a list saved before the areas does not name the
+// new faults, so for one of them it falls back to the check the app's own list gives it, when the
+// saved list has a check with that id; else to the saved check that names the reasons it replaced
+// or sits with (Missing name → the check that names wrong_decoration or logo). A list that names
+// any of the new ids was saved since, and is taken as it is: a fault it leaves out asks for none.
+export function checkOfReason(reasonId, checks, defaults) {
+  const list = Array.isArray(checks) ? checks : [];
+  const direct = list.find(c => names(c, reasonId))?.id;
+  if (direct || !Array.isArray(defaults) || list === defaults || BEFORE.has(reasonId)) return direct;
+  if (!beforeAreas(list)) return undefined;
+  const own = defaults.find(c => names(c, reasonId));
+  if (!own) return undefined;
+  if (list.some(c => c?.id === own.id)) return own.id;
+  for (const r of [...(GONE[own.id] || []), ...(own.reasons || []).filter(x => BEFORE.has(x))]) {
+    const c = list.find(x => names(x, r));
+    if (c) return c.id;
+  }
+  return undefined;
+}
+
+// A list saved before the areas, with each new fault (`reasonIds`: the flag menu's ids) put on the
+// check the stations give it through checkOfReason's fallback, so the admin panel shows and saves
+// what the floor does: ticking one new fault there would otherwise switch the fallback off for all
+// the others (the list would name a new id) and quietly send them to Inspect fully. Any other list,
+// or one with nothing to place, comes back as it is (the same array).
+export function placeNewReasons(checks, defaults, reasonIds) {
+  const list = Array.isArray(checks) ? checks : [];
+  if (!list.length || !Array.isArray(defaults) || list === defaults || !beforeAreas(list)) return checks;
+  const out = list.map(c => ({ ...c, reasons: Array.isArray(c?.reasons) ? [...c.reasons] : [] }));
+  let placed = false;
+  for (const rid of reasonIds || []) {
+    if (BEFORE.has(rid) || out.some(c => c.reasons.includes(rid))) continue;
+    const id = checkOfReason(rid, list, defaults);   // against the list as saved: the fallback still holds
+    const c = id && out.find(x => x.id === id);
+    if (c) { c.reasons.push(rid); placed = true; }
+  }
+  return placed ? out : checks;
 }

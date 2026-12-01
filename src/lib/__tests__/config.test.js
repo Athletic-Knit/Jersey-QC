@@ -1,10 +1,10 @@
 // The floor's configuration (src/config.js): the stations and their PINs, the
-// jersey types and the reasons menu each gets (one short list, Others flags at
-// once, the owner, 17 Nov 2026), and where a flag goes and what it weighs on
-// the supervisor board.
+// jersey types and the reasons menu each gets (by area since 1 Dec 2026: Sewing,
+// Decoration, Sublimation, General; each Other flags at once), and where a flag
+// goes and what it weighs on the supervisor board.
 import { describe, it, expect } from "vitest";
 import { pinFor } from "../pins.js";
-import { JERSEY_TYPES, reasonsFor, jerseyTypeLabel, REASONS, REASON_CHECK, MARK_STAYS, THREAD_STAYS, reasonCategory, routeOfReason, severityOf, STATIONS, stationOf, ROLES } from "../../config.js";
+import { JERSEY_TYPES, reasonsFor, reasonGroupsFor, REASON_GROUPS, jerseyTypeLabel, REASONS, REASON_CHECK, MARK_STAYS, THREAD_STAYS, reasonCategory, routeOfReason, severityOf, STATIONS, stationOf, ROLES } from "../../config.js";
 
 describe("stations", () => {
   it("three stations, each with its own PIN, none equal to the supervisor's", () => {
@@ -23,38 +23,88 @@ describe("jersey types and their reason menus", () => {
     expect(JERSEY_TYPES.map(t => t.id)).toEqual(["echl", "echl_replica", "sublimated"]);
     expect(JERSEY_TYPES.map(t => t.construction)).toEqual(["stitched", "stitched", "sublimated"]);
   });
-  // One short list for every order (17 Nov 2026): a stitched order leaves out
-  // "Print or colour", a sublimated one leaves out "Twill peeling".
-  const ALL_IDS = ["wrong_decoration", "logo", "twill", "print", "stitching", "loose_thread", "fabric", "label", "mark", "other"];
-  it("one short list: stitched orders get it without print, sublimated without twill", () => {
-    const st = reasonsFor("echl").map(r => r.id), sub = reasonsFor("sublimated").map(r => r.id);
-    expect(st).toEqual(ALL_IDS.filter(id => id !== "print"));
-    expect(sub).toEqual(ALL_IDS.filter(id => id !== "twill"));
+  // The menu by area (the owner, 1 Dec 2026): Sewing, Decoration, Sublimation
+  // (sublimated orders only), General. A sublimated order's Decoration hides the
+  // four stitched-only faults.
+  const AREAS = {
+    sewing: ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "missing_operation", "missing_tape", "stitching", "loose_thread", "label", "other_sewing"],
+    decoration: ["missing_name", "missing_number", "missing_logo", "wrong_logo", "wrong_thread", "mismatch", "placing", "pressing", "deco_stitching", "twill", "marker", "other_decoration"],
+    sublimation: ["print", "colour_mismatch"],
+    general: ["mark", "fabric", "bad_artwork", "wrong_order_form", "other"],
+  };
+  const STITCHED_ONLY = ["wrong_thread", "pressing", "deco_stitching", "twill"];
+  const ALL_IDS = Object.values(AREAS).flat();
+  it("four areas, each fault in one; reasonsFor stays the flat list of faults", () => {
+    expect(REASON_GROUPS.map(g => g.id)).toEqual(["sewing", "decoration", "sublimation", "general"]);
+    expect(REASON_GROUPS.map(g => g.label)).toEqual(["Sewing", "Decoration", "Sublimation", "General"]);
+    expect(REASON_GROUPS.find(g => g.id === "sublimation").only).toBe("sublimated");
+    expect(REASONS.map(r => r.id)).toEqual(ALL_IDS);
+    for (const [g, ids] of Object.entries(AREAS)) expect(REASONS.filter(r => r.group === g).map(r => r.id)).toEqual(ids);
+    for (const r of REASONS) { expect(r.group, r.id).toBeTruthy(); expect(r.route, r.id).toBeTruthy(); expect(r.cat, r.id).toBeTruthy(); }
+    expect(REASONS.filter(r => r.only === "stitched").map(r => r.id)).toEqual(STITCHED_ONLY);
+    expect(REASONS.filter(r => r.only === "sublimated").map(r => r.id)).toEqual(["print", "colour_mismatch"]);
+    for (const gone of ["wrong_decoration", "logo", "seam", "colour", "sublimation", "cleaning"]) expect(REASONS.map(r => r.id)).not.toContain(gone);   // the old ids
+  });
+  it("stitched orders: no Sublimation area, Decoration keeps the stitched-only faults", () => {
+    const g = reasonGroupsFor("echl");
+    expect(g.map(x => x.id)).toEqual(["sewing", "decoration", "general"]);
+    expect(g.find(x => x.id === "decoration").reasons.map(r => r.id)).toEqual(AREAS.decoration);
+    expect(reasonsFor("echl").map(r => r.id)).toEqual(ALL_IDS.filter(id => !AREAS.sublimation.includes(id)));
     expect(reasonsFor("echl_replica")).toBe(reasonsFor("echl"));
-    expect(REASONS.find(r => r.id === "twill").only).toBe("stitched");
-    expect(REASONS.find(r => r.id === "print").only).toBe("sublimated");
-    expect(REASONS.filter(r => r.only).map(r => r.id)).toEqual(["twill", "print"]);   // the only two that belong to one way of making a jersey
-    for (const gone of ["seam", "colour", "sublimation", "cleaning"]) expect(REASONS.map(r => r.id)).not.toContain(gone);   // the old ids
+    expect(reasonGroupsFor("echl_replica")).toEqual(g);
+  });
+  it("sublimated orders: the Sublimation area (Bad sublimation, Color mismatch), Decoration without the stitched-only four", () => {
+    const g = reasonGroupsFor("sublimated");
+    expect(g.map(x => x.id)).toEqual(["sewing", "decoration", "sublimation", "general"]);
+    expect(g.find(x => x.id === "sublimation").reasons.map(r => r.label)).toEqual(["Bad sublimation", "Color mismatch"]);
+    expect(g.find(x => x.id === "decoration").reasons.map(r => r.id)).toEqual(AREAS.decoration.filter(id => !STITCHED_ONLY.includes(id)));
+    expect(reasonsFor("sublimated").map(r => r.id)).toEqual(ALL_IDS.filter(id => !STITCHED_ONLY.includes(id)));
+  });
+  it("no type: every area and every fault", () => {
+    expect(reasonsFor("")).toBe(REASONS);
+    expect(reasonsFor("nonsense")).toBe(REASONS);
+    expect(reasonGroupsFor("").map(x => x.id)).toEqual(["sewing", "decoration", "sublimation", "general"]);
+    expect(reasonGroupsFor("").flatMap(x => x.reasons)).toEqual(REASONS);
   });
   it("the wording of the menu", () => {
     expect(Object.fromEntries(REASONS.map(r => [r.id, r.label]))).toEqual({
-      wrong_decoration: "Name or number", logo: "Logo or crest", twill: "Twill peeling", print: "Sublimation error",
-      stitching: "Stitching or seam", loose_thread: "Loose thread", fabric: "Holes", label: "Size label", mark: "Dirt or mark", other: "Others",
+      missing_neck_stitch: "Missing neck top stitch", missing_hem_bottom: "Missing stitching, bottom hem", missing_hem_sleeve: "Missing stitching, sleeve hem",
+      missing_operation: "Missing operation", missing_tape: "Missing tape", stitching: "Bad stitching", loose_thread: "Loose thread", label: "Wrong label", other_sewing: "Other sewing",
+      missing_name: "Missing name", missing_number: "Missing number", missing_logo: "Missing logo", wrong_logo: "Wrong logo", wrong_thread: "Wrong thread",
+      mismatch: "Names and numbers mismatch", placing: "Bad placing or spacing", pressing: "Bad pressing", deco_stitching: "Missing stitching", twill: "Twill peeling",
+      marker: "Marker or pen on garment", other_decoration: "Other decoration",
+      print: "Bad sublimation", colour_mismatch: "Color mismatch",
+      mark: "Spill or dirty", fabric: "Holes in garment", bad_artwork: "Bad artwork", wrong_order_form: "Wrong order form", other: "Other",
     });
   });
-  it("every menu keeps the in-place option and ends with 'Others', which flags at once: nothing to type (the owner, 17 Nov 2026)", () => {
+  it("routes and categories of the new faults", () => {
+    const by = id => REASONS.find(r => r.id === id);
+    for (const id of ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "missing_operation", "missing_tape", "stitching", "other_sewing"]) expect([id, by(id).route, by(id).cat]).toEqual([id, "Supervisor → stitcher", "Sewing"]);
+    expect([by("label").route, by("label").cat]).toEqual(["Supervisor → stitcher", "Label"]);
+    for (const id of AREAS.decoration.filter(x => x !== "marker")) expect([id, by(id).route, by(id).cat]).toEqual([id, "Supervisor → pink slip → decoration", "Decoration"]);
+    expect([by("marker").route, by("marker").cat]).toEqual(["Supervisor → back to cleaning", "Cleaning"]);
+    for (const id of ["print", "colour_mismatch", "bad_artwork"]) expect([id, by(id).route, by(id).cat]).toEqual([id, "Supervisor → full remake", "Artwork"]);
+    expect([by("fabric").route, by("fabric").cat]).toEqual(["Supervisor → full remake", "Fabric"]);
+    expect([by("wrong_order_form").route, by("wrong_order_form").cat]).toEqual(["Supervisor → check the order", "Order"]);
+    expect([by("other").route, by("other").cat]).toEqual(["Supervisor decides", "Other"]);
+    expect(severityOf("Missing name").tag).toBe("DECORATION");
+    expect(severityOf("Bad sublimation").tag).toBe("REMAKE");
+    expect(severityOf("Wrong order form").tag).toBe("CHECK ORDER");
+    expect(severityOf("Missing tape").tag).toBe("STITCHER");
+  });
+  it("every menu keeps the two in-place options; each Other flags at once: nothing to type", () => {
     for (const t of ["echl", "sublimated", ""]) {
       const rs = reasonsFor(t);
       expect(rs.at(-1).id).toBe("other");
-      expect(rs.at(-1).custom).toBeFalsy();
       expect(rs.some(r => r.custom)).toBe(false);
-      expect(rs.some(r => r.inPlace)).toBe(true);
       expect(rs.filter(r => r.inPlace).map(r => r.id)).toEqual(["loose_thread", "mark"]);
+      for (const g of reasonGroupsFor(t)) if (g.id !== "sublimation") expect(g.reasons.at(-1).id).toMatch(/^other/);   // every area but Sublimation ends with its Other
     }
   });
   it("Loose thread is cut at the station; THREAD_STAYS is the flag when it needs the stitcher", () => {
     const lt = REASONS.find(r => r.id === "loose_thread");
-    expect(reasonsFor("echl").map(r => r.id).indexOf("loose_thread")).toBe(reasonsFor("echl").map(r => r.id).indexOf("stitching") + 1);
+    expect(lt.group).toBe("sewing");
+    expect(REASONS.find(r => r.id === "mark")).toMatchObject({ group: "general", label: "Spill or dirty" });
     expect(lt.inPlace).toMatchObject({ emoji: "✂️", title: "CUT IT NOW", text: "Cut the loose thread off.", done: "✓ It is cut now", fail: "🚩 It needs the stitcher", note: "Loose thread, cut at the station", stays: THREAD_STAYS });
     expect(REASONS.find(r => r.id === "mark").inPlace).toMatchObject({ title: "CLEAN IT NOW", done: "✓ It is clean now", stays: MARK_STAYS });
     expect(THREAD_STAYS.inPlace).toBeFalsy();
@@ -65,31 +115,27 @@ describe("jersey types and their reason menus", () => {
     expect(REASON_CHECK.loose_thread).toBe("thread");
     expect(REASON_CHECK.thread_stays).toBe("thread");
   });
-  it("no type → all ten reasons, one per id, in-place and free-text last; labels resolve", () => {
-    const all = reasonsFor("");
-    expect(reasonsFor("nonsense")).toBe(all);
-    const ids = all.map(r => r.id);
-    expect(ids.length).toBe(10);
-    expect(ids).toEqual(ALL_IDS);
-    expect(new Set(ids).size).toBe(ids.length);
-    for (const list of [reasonsFor("echl"), reasonsFor("sublimated"), REASONS]) for (const r of list) expect(ids).toContain(r.id);
-    expect(ids.slice(-2)).toEqual(["mark", "other"]);
-    for (const t of ["echl", "echl_replica"]) expect(reasonsFor(t).map(r => r.label)).not.toContain("Sublimation error");
-    expect(reasonsFor("sublimated").map(r => r.label)).toContain("Sublimation error");   // the floor's word: a sublimated order must offer it
+  it("a stitched order is never offered Bad sublimation, a sublimated one never Twill peeling", () => {
+    for (const t of ["echl", "echl_replica"]) expect(reasonsFor(t).map(r => r.label)).not.toContain("Bad sublimation");
+    expect(reasonsFor("sublimated").map(r => r.label)).toContain("Bad sublimation");
     expect(reasonsFor("sublimated").map(r => r.label)).not.toContain("Twill peeling");
     expect(jerseyTypeLabel("echl_replica")).toBe("ECHL replica");
     expect(jerseyTypeLabel("")).toBe("");
   });
-  it("no two reasons on any menu share a label or an id", () => {
+  it("no two reasons share a label or an id, on any menu nor with an old wording (route and category are found by label)", async () => {
+    const { MARK_STAYS: ms, THREAD_STAYS: ts, NO_SIZE_TAG, STOP_MISSING, STOP_MISPLACED, STOP_TURNED } = await import("../../config.js");
     for (const t of ["echl", "echl_replica", "sublimated", ""]) {
       const rs = reasonsFor(t);
       expect(new Set(rs.map(r => r.id)).size).toBe(rs.length);
       expect(new Set(rs.map(r => r.label.trim().toLowerCase())).size).toBe(rs.length);
     }
+    const all = [...REASONS, ms, ts, NO_SIZE_TAG, STOP_MISSING, STOP_MISPLACED, STOP_TURNED].map(r => r.label.toLowerCase());
+    expect(new Set(all).size).toBe(all.length);
+    for (const old of ["Name or number", "Logo or crest", "Sublimation error", "Stitching or seam", "Size label", "Dirt or mark", "Holes", "Others"]) expect(all).not.toContain(old.toLowerCase());
   });
-  it("every label is at most 3 words", () => {
+  it("every label is short: at most 5 words", () => {
     const words = label => label.trim().split(/\s+/).length;
-    expect(REASONS.filter(r => words(r.label) > 3).map(r => r.label)).toEqual([]);
+    expect(REASONS.filter(r => words(r.label) > 5).map(r => r.label)).toEqual([]);
   });
   it("dirt that will not come out (MARK_STAYS) is a flag of its own, not on the menu: Cleaning, back to cleaning", () => {
     expect(MARK_STAYS).toMatchObject({ label: "Dirt that will not come out", route: "Supervisor → back to cleaning", cat: "Cleaning" });
@@ -146,6 +192,26 @@ describe("where a flag goes, and its weight on the board", () => {
     expect(reasonCategory("Seam, hem or construction — found after it passed")).toBe("Sewing");
     expect(routeOfReason("SUBLIMATION ERROR")).toBe("Supervisor → full remake");   // the label's case does not matter
   });
+  // The flat menu of 17 Nov – 1 Dec 2026, before the areas: its flags keep their route, tag and category.
+  it("the flat menu's wordings still resolve after the areas came (1 Dec 2026)", () => {
+    const old = [
+      ["Name or number",    "Supervisor → pink slip → decoration", "DECORATION", "Decoration"],
+      ["Logo or crest",     "Supervisor → pink slip → decoration", "DECORATION", "Decoration"],
+      ["Sublimation error", "Supervisor → full remake",            "REMAKE",     "Artwork"],
+      ["Stitching or seam", "Supervisor → stitcher",               "STITCHER",   "Sewing"],
+      ["Size label",        "Supervisor → stitcher",               "STITCHER",   "Label"],
+      ["Dirt or mark",      "Clean in place",                      "DECIDE",     "Cleaning"],
+      ["Holes",             "Supervisor → full remake",            "REMAKE",     "Fabric"],
+      ["Others",            "Supervisor decides",                  "DECIDE",     "Other"],
+    ];
+    for (const [label, route, tag, cat] of old) {
+      expect(REASONS.map(r => r.label)).not.toContain(label);
+      expect([label, routeOfReason(label)]).toEqual([label, route]);
+      expect([label, severityOf(label).tag]).toEqual([label, tag]);
+      expect([label, reasonCategory(label)]).toEqual([label, cat]);
+      expect([label, reasonCategory(`${label} — found after it passed`)]).toEqual([label, cat]);
+    }
+  });
   it("weighs a remake over decoration over cleaning over a decision", () => {
     const w = r => severityOf(r).weight;
     expect(w("Print or colour")).toBeGreaterThan(w("Logo or crest"));
@@ -166,10 +232,11 @@ describe("where a flag goes, and its weight on the board", () => {
 });
 
 describe("where is the damage: which reasons ask", () => {
-  it("the seven physical defects ask (and Dirt that will not come out); No size tag, Size label, Dirt or mark and Others do not", async () => {
+  it("the physical defects ask (and Dirt that will not come out); No size tag, Wrong label, the in-place two, Wrong order form and the Others do not", async () => {
     const { REASONS, MARK_STAYS, NO_SIZE_TAG, GARMENT_MENU, DEFAULT_ORDER_GARMENT } = await import("../../config.js");
     const { GARMENT_IDS, GARMENTS } = await import("../garments.js");
-    expect(REASONS.filter(r => r.where).map(r => r.label)).toEqual(["Name or number", "Logo or crest", "Twill peeling", "Sublimation error", "Stitching or seam", "Holes"]);
+    expect(REASONS.filter(r => !r.where).map(r => r.id)).toEqual(["loose_thread", "label", "other_sewing", "other_decoration", "mark", "wrong_order_form", "other"]);
+    expect(REASONS.filter(r => r.inScan).map(r => r.id)).toEqual(["missing_name", "missing_number", "mismatch", "wrong_order_form"]);   // already in the scan photo: FLAGGED opens on Continue
     expect(MARK_STAYS.where).toBe(true);
     expect(NO_SIZE_TAG.where).toBeFalsy();
     // The two reasons fixed at the station (Loose thread, Dirt or mark) open their own screen and
