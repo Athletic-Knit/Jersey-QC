@@ -3,6 +3,7 @@
 // A station named in the URL (?station=line2) keeps its own saved session and
 // sign-in, so several stations in one browser never resume each other's order.
 // Settings stay per browser. Without ?station= nothing changes.
+import { trimJournal } from "./scanjournal.js";
 const stationSuffix = s => s ? "." + String(s).replace(/[^\w-]/g, "").slice(0, 24) : "";
 const suffix = (() => { try { return stationSuffix(new URLSearchParams(window.location.search).get("station")); } catch { return ""; } })();
 const SESSION_KEY  = "jerseyqc.session.v1" + suffix;
@@ -39,20 +40,32 @@ export function trimThumbs(log, keep = 60) {
 }
 // The body to save: the session as it is when it fits, else with less and
 // less of what a resume can do without.
+// The scan journal (scanjournal.js, 30 Nov 2026) goes first: the pictures of the
+// reads that were passed, flagged or settled are copies of what the log keeps, so
+// they go before anything of the log's. The pictures of the reads still not
+// confirmed are the evidence the operator checks them by: they go last of all.
 export function sessionBody(s, budget = PHOTO_BUDGET) {
+  // [journal level (trimJournal), what of the log]
+  const allLog = log => trimThumbs(trimPhotos(log, 0), 0);
   const steps = [
-    log => log,
-    log => trimPhotos(log, 20),
-    log => trimPhotos(log, 0),
-    log => trimThumbs(trimPhotos(log, 0), 60),
-    log => trimThumbs(trimPhotos(log, 0), 0),
+    [0, log => log],
+    [1, log => log],
+    [1, log => trimPhotos(log, 20)],
+    [1, log => trimPhotos(log, 0)],
+    [1, log => trimThumbs(trimPhotos(log, 0), 60)],
+    [1, allLog],
+    [2, allLog],
+    [3, allLog],
+    [4, allLog],
   ];
   // An order only grows: start at the step the last save of this order needed.
   if (s.orderRun !== tier.run) tier = { run: s.orderRun, at: 0 };
+  const shrinks = !!s.log || Array.isArray(s.journal);
   let body = "";
   for (let i = budget > 0 ? tier.at : steps.length - 1; i < steps.length; i++) {
-    body = JSON.stringify({ ...s, ...(s.log ? { log: steps[i](s.log) } : {}), savedAt: Date.now() });
-    if (body.length <= budget || !s.log) { if (budget > 0) tier.at = i; break; }
+    const [level, logStep] = steps[i];
+    body = JSON.stringify({ ...s, ...(s.log ? { log: logStep(s.log) } : {}), ...(Array.isArray(s.journal) ? { journal: trimJournal(s.journal, level) } : {}), savedAt: Date.now() });
+    if (body.length <= budget || !shrinks) { if (budget > 0) tier.at = i; break; }
   }
   return body;
 }

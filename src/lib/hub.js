@@ -109,7 +109,8 @@ export async function checkPin(id, pin, { fetchImpl = globalThis.fetch, env = im
 export const operatorsFrom = (config, fallback) => (Array.isArray(config?.operators) && config.operators.length ? config.operators : fallback);
 
 export const hub = {
-  report:        (id, snapshot) => call(`/api/hub/stations/${id}`, { method: "POST", body: JSON.stringify(snapshot) }).then(r => { noteConfigVersion(r?.configVersion); return r; }),
+  report:        (id, snapshot) => call(`/api/hub/stations/${id}`, { method: "POST", body: JSON.stringify(snapshot) }).then(r => { notePhotosSent(snapshot); noteConfigVersion(r?.configVersion); return r; }),   // answered: the photos it carried are with the hub
+  orderLedger:   ({ station, order, run = 0, date = "" }) => call(`/api/hub/ledger?${new URLSearchParams({ station: station || "", order: String(order ?? ""), run: String(run || 0), ...(date ? { date } : {}) }).toString()}`),   // { rec, events } — one run of an order, its events from every day (the record of `date` when given)
   stations:      ()             => call("/api/hub/stations"),
   removeStation: id             => call(`/api/hub/stations/${id}`, { method: "DELETE" }),          // the supervisor's Remove
   signOutStation: id            => call(`/api/hub/stations/${id}/signout`, { method: "POST" }),    // the operator signed out: kept on the board, marked (M8)
@@ -145,17 +146,47 @@ export const hub = {
   takeUnfinished:     (id, station, operator) => call(`/api/hub/unfinished/${id}/take`, { method: "POST", body: JSON.stringify({ station, operator }) }),   // a station opens it; 409 { openOn } while another station has it open
 };
 
-// What a station tells the hub: small. The only images are the photos of the
-// newest few flagged jerseys (each ~40 KB; the scan, and any damage photos the
-// operator took); the hub keeps a photo once it has seen it, so older flags
-// keep theirs without being re-sent every 5 s.
-const PHOTOS_PER_REPORT = 6;   // the newest log entries that carry their photo in each 5-second report
+// What a station tells the hub: small. The only images are the photos of
+// flagged jerseys (each ~40 KB; the scan, and any damage photos the operator
+// took) and of reads not confirmed, and each goes only until the hub has had
+// it: the hub keeps a photo once it has seen it. Before 30 Nov 2026 a flag's
+// photos went only while it was among the newest 6 log entries, so a flag
+// made while the hub was away never reached the board with its photo.
+export const PHOTOS_PER_REPORT = 6;        // flags that carry their photos in one 5-second report, newest first
+export const READ_PHOTOS_PER_REPORT = 3;   // reads not confirmed that carry their picture in one report
+// What the hub has had, by `run|event id` → the photos' signature (their lengths): a damage
+// photo taken after the flag was sent changes it, and the photos go again. Marked when a
+// report is answered (hub.report), so a report that failed sends them again.
+const photosHad = new Map();
+const photoSig = ev => [ev.photo ? String(ev.photo).length : 0, ...(ev.damagePhotos || []).map(p => String(p || "").length)].join(",");
+// After an answered report: the photos it carried are with the hub.
+export function notePhotosSent(snapshot, had = photosHad) {
+  (snapshot?.photoAcks || []).forEach(([k, sig]) => had.set(k, sig));
+  if (had.size > 5000) [...had.keys()].slice(0, had.size - 5000).forEach(k => had.delete(k));
+}
+// The station's local stamp, "2026-11-30 14:05:12", for a time in ms.
+const p2 = n => String(n).padStart(2, "0");
+const stampOf = ms => { if (!ms) return ""; const d = new Date(ms); return isNaN(d) ? "" : `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; };
+// The camera's read as the ledger keeps it ("#93? BOZZ [not flat]"; replay.js reads it back).
+const readOfDetected = d => (d ? `#${d.number || "?"}${d.number_complete === false ? "?" : ""}${d.name ? " " + d.name : ""}${d.laid_flat === false ? " [not flat]" : ""}` : "");
+const jerseyText = j => (j ? `#${j.number ?? "?"}${j.name ? " " + j.name : ""}${j.size ? " " + j.size : ""}`.trim() : "");
+// Not confirmed (scanjournal.js isUnsettled, kept here so the hub client has no roster import).
+const unsettledRead = e => !!e && e.ended !== null && e.ended !== undefined && e.ended !== "passed" && e.ended !== "flagged" && !e.settled;
 // A flag's garment and damage spots, as the hub keeps them: only what is there.
 const marksOf = l => ({ ...(l.garment ? { garment: l.garment } : {}), ...(cleanSpots(l.spots).length ? { spots: cleanSpots(l.spots) } : {}) });
-export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, notes, jerseyType = "", garment = "", customer = "", rosterFile, roster, log, lastConfirmed, binMap, closedBins = [], binSummary = [], idleSpells = [], awaySpells = [], finishedAt = null }) {
+// `journal`: the station's scan journal (scanjournal.js), newest first. Every read in it goes to
+// the ledger as an event with status "read" (id "r-<id>", so it never lands on the log line the
+// read became); the reports count it only where they mean to (export.js `notRead`).
+export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, notes, jerseyType = "", garment = "", customer = "", rosterFile, roster, log, journal = [], lastConfirmed, binMap, closedBins = [], binSummary = [], idleSpells = [], awaySpells = [], finishedAt = null }, { had = photosHad } = {}) {
   const count = s => roster.filter(r => r.scanned === s).length;
   const sum = (xs, f) => xs.reduce((t, x) => t + (f(x) || 0), 0);
-  return {
+  const reads = Array.isArray(journal) ? journal : [];
+  const open = reads.filter(unsettledRead);
+  // The photos this report carries: [key, signature], marked as had once the hub answers.
+  const acks = [];
+  let flagPhotos = 0, readPhotos = 0;
+  const wants = (id, ev, limit, n) => { if (n >= limit) return false; const k = `${orderRun}|${id}`, sig = photoSig(ev); if (sig === "0" || had.get(k) === sig) return false; acks.push([k, sig]); return true; };
+  const snap = {
     // Where the screen was: idle (up, untouched) and away (hidden or another
     // window in front). Counts for the day sheet, the spells for the order sheet.
     idle: { count: idleSpells.length, minutes: sum(idleSpells, s => s.minutes), spells: idleSpells.slice(-200) },
@@ -173,33 +204,59 @@ export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, note
     // The bins closed as full (which rows were in each), and one line per bin
     // with its count and box, for the board's order view and its Bins sheet.
     closedBins, binSummary,
-    counts: { total: roster.length, pass: count("pass"), flag: count("flag"), manual: count("manual"), missing: count("missing"), short: count("short"), remaining: roster.filter(r => !r.scanned).length },
+    // notConfirmed: reads that left the screen any way but a pass or a flag and were not settled since.
+    counts: { total: roster.length, pass: count("pass"), flag: count("flag"), manual: count("manual"), missing: count("missing"), short: count("short"), remaining: roster.filter(r => !r.scanned).length, notConfirmed: open.length },
+    // The newest of them in words, for the board's station card (no pictures here: the read events carry them).
+    notConfirmed: open.slice(0, 20).map(e => ({ id: e.id, time: stampOf(e.at), read: e.read || readOfDetected(e.detected), screen: e.screen || "", ended: e.ended, jersey: jerseyText(e.number || e.name ? e : null), box: e.box ?? null })),
     lastScan: lastConfirmed ? { time: lastConfirmed.timestamp, text: `#${lastConfirmed.match?.number ?? "?"}${lastConfirmed.match?.name ? " " + lastConfirmed.match.name : ""}` } : null,
     // Every scan event of this order, compact (no images), for the hub's day
     // ledger — the end-of-day sheet is built from these across all stations.
     // All of them: a flag from the start of a 500-jersey order that is
     // resolved at its end must still reach the ledger (~300 bytes an event).
-    events: log.map((l, i) => {
+    events: log.map(l => {
       const ev = {
         // A supervisor's check-off line carries the id the hub already filed it under
         // (`ledgerId`, applyCheckOff), so it is not counted twice (code review M5).
         id: l.ledgerId ?? l.id, t: l.timestamp, status: l.status, order: orderNumber, run: orderRun, jerseyType, operator: l.operator || operatorName, rowId: l.match?._id,
         number: l.match?.number ?? l.detected?.number ?? "", name: l.match?.name ?? l.detected?.name ?? "", size: l.match?.size ?? "", team: l.match?.team ?? "",
         offRoster: !!l.match?.offRoster, reason: l.reason || "", resolution: l.resolution || "",
+        ...(l.dup ? { dup: true } : {}),   // a duplicate's flag: a garment of its own, never a flag of the row (ledgerview.js isDupFlag)
         // What the operator typed for a hand entry, beside what the camera read (`read` stays the camera's:
         // the replay re-runs the scan from it).
         ...(l.typed ? { typed: `#${l.typed.number || "?"}${l.typed.name ? " " + l.typed.name : ""}` } : {}),
-        read: l.detected ? `#${l.detected.number || "?"}${l.detected.number_complete === false ? "?" : ""}${l.detected.name ? " " + l.detected.name : ""}${l.detected.laid_flat === false ? " [not flat]" : ""}` : "",
+        read: readOfDetected(l.detected),
       };
       // Where the damage is (24 Nov 2026): the garment and the spots, on every flag and in
       // every report (a few bytes, not tied to the photos). A flag still being marked
       // (`locating`) waits for its spots: the hub keeps the newest that are not empty.
       if (l.status === "flagged" && !l.locating) Object.assign(ev, marksOf(l));
-      if (l.status === "flagged" && i < PHOTOS_PER_REPORT) { if (l.photo) ev.photo = l.photo; if (l.damagePhotos?.length) ev.damagePhotos = l.damagePhotos; }
+      // A flag's photos go until the hub has had them, at most PHOTOS_PER_REPORT flags a report, newest first.
+      if (l.status === "flagged" && wants(ev.id, l, PHOTOS_PER_REPORT, flagPhotos)) { flagPhotos++; if (l.photo) ev.photo = l.photo; if (l.damagePhotos?.length) ev.damagePhotos = l.damagePhotos; }
       return ev;
-    }),
+    }).concat(reads.map(e => {
+      // Every read of the scan journal (the owner, 30 Nov 2026: no scan without a record): when it was
+      // read and decided, what the camera read, the screen shown, how it ended, what it became, the box.
+      const b = e.became || null;
+      const ev = {
+        id: `r-${e.id}`, t: stampOf(e.at), status: "read", order: orderNumber, run: orderRun, jerseyType, operator: e.operator || operatorName,
+        rowId: b?.id ?? e.rowId ?? null,
+        number: String((b ? b.number : e.number) ?? ""), name: String((b ? b.name : e.name) ?? ""), size: String((b ? b.size : e.size) ?? ""), team: String((b ? b.team : e.team) ?? ""),
+        read: readOfDetected(e.detected) || e.read || "", screen: e.screen || "", title: e.title || "",
+        ended: e.ended ?? null, decidedAt: stampOf(e.endedAt), became: jerseyText(b),
+        settled: e.settled || null, settledAt: stampOf(e.settledAt), settledBy: e.settledBy || "",
+        box: e.box ?? null, group: e.group || "", auto: !!e.auto,
+        ...((e.candidates || []).length ? { candidates: e.candidates.slice(0, 12).map(jerseyText).join(", ") } : {}),
+      };
+      // The picture of a read not confirmed goes until the hub has it, a few a report, newest first.
+      const pic = e.photo || e.smallThumb || null;
+      if (pic && unsettledRead(e) && wants(ev.id, { photo: pic }, READ_PHOTOS_PER_REPORT, readPhotos)) { readPhotos++; ev.photo = pic; }
+      return ev;
+    })),
     // Open items first, then the resolved ones: on a big order the newest 25
     // could be all Missing marks and push every open flag off the board.
     attention: (a => [...a.filter(l => !l.resolution), ...a.filter(l => l.resolution)])(log.filter(l => l.status === "flagged" || l.status === "manual" || l.status === "missing" || l.status === "short")).slice(0, 100).map((l, i) => ({ id: l.id, time: l.timestamp, status: l.status, jersey: l.match ? `#${l.match.number}${l.match.name ? " " + l.match.name : ""}${l.match.size ? " · " + l.match.size : ""}` : `#${l.detected?.number ?? "?"} ${l.detected?.name ?? ""}`.trim(), reason: l.reason || "", resolution: l.resolution || "", ...(l.status === "flagged" && !l.locating ? marksOf(l) : {}), ...(i < 3 && l.photo ? { photo: l.photo } : {}), ...(i < 3 && l.damagePhotos?.length ? { damagePhotos: l.damagePhotos } : {}) })),
   };
+  // Which photos ride along: not sent to the hub (not enumerable), read by hub.report.
+  Object.defineProperty(snap, "photoAcks", { value: acks, enumerable: false });
+  return snap;
 }
