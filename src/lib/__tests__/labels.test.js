@@ -519,18 +519,20 @@ describe("box list", () => {
   });
 });
 
-describe("the box list's count: this box out of the team (the owner, 19 Nov 2026)", () => {
-  it("36 of a 50-garment team in the first box reads 36/50 pcs; the last 14 read 14/50", async () => {
+describe("the box list's count: a running total over the order (the owner, 2 Dec 2026; out of the team until then)", () => {
+  it("36 then 14 of a 50-garment order read 36/50 pcs and 50/50 pcs; with no total, the box's count alone", async () => {
     const { groupSize } = await import("../roster.js");
     const roster = Array.from({ length: 50 }, (_, i) => ({ _id: i, number: String(i), name: "", team: "Navy", size: "A-L" }))
       .concat([{ _id: 99, number: "1", name: "", team: "Red", size: "A-L" }]);
     const binMap = { navy: "1.2", red: "2.1" };
     const first = roster.slice(0, 36), last = roster.slice(36, 50);
     expect(groupSize(roster, binMap, first)).toBe(50);
-    const a = binListLabels(first, { bin: "1.1", label: "Navy", orderNumber: "264247", by: "team", of: groupSize(roster, binMap, first) });
+    const a = binListLabels(first, { bin: "1.1", label: "Navy", orderNumber: "264247", by: "team", upTo: 36, of: 50 });
     expect(binListZPL(a.at(-1), labelSize("2x1"))).toContain("^FD36/50 pcs^FS");
-    const b = binListLabels(last, { bin: "1.2", label: "Navy", orderNumber: "264247", by: "team", of: groupSize(roster, binMap, last) });
-    expect(binListZPL(b.at(-1), labelSize("2x1"))).toContain("^FD14/50 pcs^FS");
+    const b = binListLabels(last, { bin: "1.2", label: "Navy", orderNumber: "264247", by: "team", upTo: 50, of: 50 });
+    expect(binListZPL(b.at(-1), labelSize("2x1"))).toContain("^FD50/50 pcs^FS");
+    const c = binListLabels(last, { bin: "1.2", label: "Navy", orderNumber: "264247", by: "team", of: 50 });
+    expect(binListZPL(c.at(-1), labelSize("2x1"))).toContain("^FD14 pcs^FS");
     expect(groupSize(roster, { __by: "all", "*": "1.1" }, first)).toBe(51);   // not sorted: out of the whole order
   });
 });

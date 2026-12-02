@@ -94,8 +94,12 @@ function check(pages, ctx, { textGap = 6 } = {}) {
       else for (const f of fills) if (!apart(f, t, 0)) throw new Error(`a band and a text: ${JSON.stringify(f)} and ${where(ctx, p, t)}`);
     }
     for (const f of frames) {
-      for (const o of boxes) { if (o === f) continue; if (o.kind === "text" && inside(o, f)) continue; if (!apart(o, f, 6)) throw new Error(`the frame ${JSON.stringify(f)} touches ${where(ctx, p, o)}`); }
+      for (const o of boxes) { if (o === f || o.kind === "mark") continue; if (o.kind === "text" && inside(o, f)) continue; if (!apart(o, f, 6)) throw new Error(`the frame ${JSON.stringify(f)} touches ${where(ctx, p, o)}`); }
     }
+    // The label's mark (I, O, AK; 2 Dec 2026): a tall page has exactly one, and nothing else touches it.
+    const marks = boxes.filter(b => b.kind === "mark");
+    if (marks.length > 1) throw new Error(`${marks.length} marks: ${where(ctx, p, marks[1])}`);
+    for (const m of marks) for (const o of boxes) if (o !== m && !apart(o, m, 2)) throw new Error(`the mark ${JSON.stringify(m)} touches ${where(ctx, p, o)}`);
   });
 }
 const texts = pg => pg.boxes.filter(b => b.kind === "text");
@@ -106,7 +110,7 @@ function saw(face, pages) {
   if (big.length === 1) seen.oneLineName++;
   if (big.length === 2) seen.twoLineName++;
   if (big.some(b => b.text.endsWith("…"))) seen.cutName++;
-  if (id.find(b => b.kind === "frame").ly === 38) seen.weightBeside++; else seen.weightBelow++;
+  if (id.find(b => b.kind === "frame").ly < 150) seen.weightBeside++; else seen.weightBelow++;
   if (face.teams.length > 8) seen.teamsMore++;
   if (face.sizes.length > 12) seen.sizesMore++;
   if (face.sizes.length > 9) seen.fourColSizes++;
@@ -126,10 +130,17 @@ function listChecks(rows, bin, label, orderNumber, by, size, ctx) {
   expect(numbers, `${ctx} box ${bin} every garment once`).toEqual(rows.map(x => String(x.number ?? "").trim() || "-").sort());
   const past = pl.pages.flatMap(pg => texts(pg).filter(t => t.h === 22 && t.ly >= 92 && !t.rev && right(t) > 20 + Math.floor((t.lx - 20) / pitch) * pitch + colW - 8));
   expect(past.map(t => t.text), `${ctx} box ${bin} names that end past their column`).toEqual([]);
-  const n = pl.pages.length, nos = pl.pages.map(pg => (texts(pg).find(t => t.ly === 52 && / pcs /.test(t.text))?.text || "").match(/ (\d+)\/(\d+)$/));
-  expect(nos.every(Boolean), `${ctx} page header`).toBe(true);
-  expect(nos.map(m => Number(m[1])), `${ctx} pages last first`).toEqual(Array.from({ length: n }, (_, i) => n - i));
-  expect(nos.every(m => Number(m[2]) === n)).toBe(true);
+  // "14 pcs" on a one-label list, "34 pcs · page 1/2" on a longer one (no "1/1": 2 Dec 2026)
+  const n = pl.pages.length, heads = pl.pages.map(pg => texts(pg).find(t => t.ly === 52 && /\d+ pcs\b/.test(t.text))?.text || "");
+  expect(heads.every(Boolean), `${ctx} page header`).toBe(true);
+  expect(pl.pages.every(pg => pg.boxes.filter(b => b.kind === "mark" && b.mark === "I").length === 1), `${ctx} one I mark a label`).toBe(true);
+  if (n === 1) expect(heads[0], `${ctx} one page: no page number`).toMatch(/^\d+ pcs$/);
+  else {
+    const nos = heads.map(t => t.match(/ · page (\d+)\/(\d+)$/));
+    expect(nos.every(Boolean), `${ctx} page header`).toBe(true);
+    expect(nos.map(m => Number(m[1])), `${ctx} pages last first`).toEqual(Array.from({ length: n }, (_, i) => n - i));
+    expect(nos.every(m => Number(m[2]) === n)).toBe(true);
+  }
   if (n > 1) seen.listPages2++;
   if (pl.pages.some(pg => pg.boxes.some(x => x.kind === "fill"))) seen.bands++;
 }
@@ -197,9 +208,13 @@ describe("packing labels: random orders", () => {
             expect(id).toContain("WEIGHT");
             expect(detail.some(t => t.startsWith("BOX ")), `${ctx} detail says the box`).toBe(true);
             expect(detail.some(t => t.startsWith("ORDER ")), `${ctx} detail says the order`).toBe(true);
-            const cnt = detail.map(t => t.match(/(?:^| )(\d+)\/(\d+)$/)).filter(Boolean).map(m => `${m[1]}/${m[2]}`).sort();
-            const shown = [...(face.teams.length > 8 ? face.teams.slice(0, 7) : face.teams), ...(face.sizes.length > 12 ? face.sizes.slice(0, 11) : face.sizes)].map(t => `${t.inBox}/${t.ofOrder}`).sort();
-            expect(cnt, `${ctx} box ${b.bin} detail counts`).toEqual(shown);
+            // How many of each are in the box, nothing of the order (2 Dec 2026: no "6/7" on the outside)
+            expect(detail.filter(t => /\b\d+\/\d+\b/.test(t)), `${ctx} box ${b.bin} no n/m on the outside`).toEqual([]);
+            for (const pg of fl.pages) expect(pg.boxes.filter(x => x.kind === "mark").map(x => x.mark), `${ctx} one O mark`).toEqual(["O"]);
+            const cnt = detail.filter(t => /^\d+$/.test(t)).map(Number).sort((x, y) => x - y);
+            const shownTeams = (face.teams.length > 8 ? face.teams.slice(0, 7) : face.teams).map(t => t.inBox).sort((x, y) => x - y);
+            expect(cnt, `${ctx} box ${b.bin} detail team counts`).toEqual(shownTeams);
+            for (const z of face.sizes.length > 12 ? face.sizes.slice(0, 11) : face.sizes) expect(detail.some(t => t.endsWith(` ${z.inBox}`)), `${ctx} box ${b.bin} size ${z.size} ${z.inBox}`).toBe(true);
             if (face.teams.length > 8) expect(detail, `${ctx} +N more teams`).toContain(`+${face.teams.length - 7} more`);
             if (face.sizes.length > 12) expect(detail, `${ctx} +N more sizes`).toContain(`+${face.sizes.length - 11} more`);
             // the ID label: the order number (squeezed, cut only when absurd), the customer in capitals (a cut keeps its start), on one or two lines

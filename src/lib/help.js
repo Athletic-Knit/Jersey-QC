@@ -530,15 +530,16 @@ export const HELP_TOPICS = [
     title: "The labels a box gets",
     when: "The 2 x 3 in roll. Everything prints sideways except the flag ticket and the packing list, which print upright.",
     steps: [
+      "Every label has a mark in a corner: **I** goes **inside** the box, **O** goes on the **outside**, a small **AK** stays **in the company**.",
       "**BOX label** (at Start packing): goes **inside** the box.",
       "**Packing list** (one copy, upright): it goes inside the box; it has the names in a grid: up to three sizes side by side, each with its heading and its garments on lines that run straight across; the next sizes start under the longest. A size of more than 13 takes two or three columns. Need another? **🖨 Print** → the box → List, or **🖨 Print again** on the closed box.",
-      "**Count label**: the team (or size) big, the pieces, the sizes. It goes inside the box too.",
+      "**Count label**: the team (or size) big, the pieces over the whole order so far (10/20 on the first of two boxes, 20/20 on the last), the sizes. It goes inside the box too.",
       "**Outside labels**, two: the ID label (ORDER, the weight, the customer) and the detail label. Stick both on the **outside**. No names on them.",
       "The packing list, count label and outside labels print at **🏁 Finish order**, only when the order is complete (every garment passed and in a box), once.",
       "**NOT IN BOX** list (with a team's last box) and the **MISSING**, **DAMAGED** and **EXTRAS** lists: the company's, for the order form. Never put them in a box.",
     ],
     next: ["print", "printer"],
-    words: ["label", "list", "packing list", "outside", "count", "sideways", "upright", "portrait"],
+    words: ["label", "list", "packing list", "outside", "count", "sideways", "upright", "portrait", "mark", "inside", "AK"],
   }),
   T({
     id: "summary", group: "howto", screens: ["packing", "finish"], updated: "2026-12-02",

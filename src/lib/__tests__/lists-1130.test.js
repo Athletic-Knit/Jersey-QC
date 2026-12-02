@@ -155,7 +155,8 @@ describe("one size across the lists", () => {
       const sizes = new Set(), size = labelSize(roll);
       for (const [, labels] of kinds()) {
         const z = labelsZPL(labels, size, "binlist");
-        z.split("\n").filter(x => x.includes("^FD")).forEach(x => sizes.add(`${x.includes("^FR") ? "head" : "line"} ${x.match(/\^A0[NR],(\d+,\d+)/)[1]}`));
+        z.split("\n").filter(x => x.includes("^FD") && !x.endsWith("^FDAK^FS")).forEach(   // the AK mark (2 Dec 2026) is not a line
+x => sizes.add(`${x.includes("^FR") ? "head" : "line"} ${x.match(/\^A0[NR],(\d+,\d+)/)[1]}`));
       }
       expect([...sizes].sort(), roll).toEqual(roll === "2x3" ? ["head 32,24", "line 28,25"] : ["head 22,16", "line 18,15"]);
     }

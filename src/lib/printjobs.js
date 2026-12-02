@@ -8,7 +8,7 @@
 // hub's flag events turned into the same shape); `planLabels` are the box
 // labels the station expects the order to need (the open order only).
 // Nothing here prints: each function returns the labels for hub.printLabels.
-import { binContents, binEntries, binFieldOf, binOfRow, binOrder, inBin, groupSize, shortSize, bySize, teamKey, keysOfBin, keyOfRow, groupEntries } from "./roster.js";
+import { binContents, binEntries, binFieldOf, binOfRow, binOrder, inBin, shortSize, bySize, teamKey, keysOfBin, keyOfRow, groupEntries } from "./roster.js";
 import { binListLabels, jerseyLabel, flagLabel, damagedListLabels, listLabels } from "./labels.js";
 import { packListLabel } from "./packlabels.js";
 import { garmentOf } from "./garments.js";
@@ -73,46 +73,56 @@ export function boxLabelJobs(pack, bin) {
 export function boxListLabels(pack, b, { tall = false, boxes } = {}) {
   if (!b || !b.rows?.length) return [];
   const by = binFieldOf(pack?.binMap), orderNumber = ordersInBox(pack, b.bin, b.rows);
-  const of = b.rows.some(r => r.carried) ? 0 : groupSize(pack?.roster, pack?.binMap, b.rows);
-  const pages = binListLabels(b.rows, { bin: b.bin, label: b.label, orderNumber, by, of });
+  // The count label's running total over the order, "10/20 pcs" (the owner, 2 Dec 2026). A box holding a ship-with
+  // order's garments too keeps its own count alone ("24 pcs"): two orders' totals on one label would not add up.
+  const run = b.rows.some(r => r.carried) ? null : runningCount(pack, b, boxes);
+  const pages = binListLabels(b.rows, { bin: b.bin, label: b.label, orderNumber, by, ...(run ? { upTo: run.upTo, of: run.of } : {}) });
   if (!tall) return pages;
   return [packListLabel(b.rows, { bin: b.bin, label: b.label, orderNumber, by }), ...pages.filter(l => l.title), boxFaceLabel(pack, b, boxes)];
 }
 
+// The boxes of the order that have garments (and `bin`, even empty), in the order they are counted: the closed boxes
+// first, in the order they were closed, then the open ones in box order. A sealed box keeps its place on a reprint
+// whatever opens after it (by box order alone, 2.1 closed as "Box 2" became "Box 3" once 1.2 had garments; the co-op,
+// 25 Nov 2026). The outside label's "Box 1 of 3" and the count label's running total both count in this order.
+export function boxSequence(pack, boxes = packBoxes(pack), bin) {
+  const closedAt = new Map((pack?.closedBins || []).map((c, i) => [c.bin, i]));
+  return boxes.filter(x => x.count > 0 || x.bin === bin)
+    .sort((x, y) => (closedAt.get(x.bin) ?? Infinity) - (closedAt.get(y.bin) ?? Infinity) || binOrder(x.bin, y.bin));
+}
+// The count label's running total (the owner, 2 Dec 2026): { upTo, of }, the order's garments in box `b` and every box
+// before it (boxSequence), of the order's garments (its roster rows). A ship-with order's garments carried into a box
+// are not this order's and are not counted. An order of 20 packed 10 + 10: 10/20 on the first box, 20/20 on the second.
+export function runningCount(pack, b, boxes = packBoxes(pack)) {
+  const own = x => (x?.rows || []).filter(r => !r.carried).length;
+  const seq = boxSequence(pack, boxes, b?.bin), i = seq.findIndex(x => x.bin === b?.bin);
+  const upTo = i < 0 ? own(b) : seq.slice(0, i).reduce((n, x) => n + own(x), 0) + own(b);
+  return { upTo, of: (pack?.roster || []).length };
+}
+
 // ── The outside label of a box (the owner, 25 Nov 2026) ─────────────────────
 // The shipping face of the box: the order, the customer (the box's teams when
-// none was given), the teams and the sizes in it as "in this box / in the whole
-// order" (within the box's own team: see below), and "Box 1 of 3". No garment names: the list with the names goes inside. `pack.plan` (the station's box plan: [{ bin, boxes,
+// none was given), the teams and the sizes in it with how many of each are in this box
+// (until 2 Dec 2026 "in this box / in the whole order": the owner, the customer need
+// not know what is missing), and "Box 1 of 3". No garment names: the list with the names goes inside. `pack.plan` (the station's box plan: [{ bin, boxes,
 // total }]) says how many boxes the order is still expected to need, for "of N"
 // before Finish; on a finished order (`pack.finished`, `pack.past`, `pack.final`)
 // N is the number of boxes that have garments in them. One object, two labels on a
 // tall roll (packlabels.js: the detail label and the ID label). `boxes`: packBoxes(pack),
 // passed by a caller that has it already (every box of an order would make it again each time).
 export function boxFaceLabel(pack, b, boxes = packBoxes(pack)) {
-  const roster = pack?.roster || [], by = binFieldOf(pack?.binMap);
   const rows = b?.rows || [], label = String(b?.label || "");
   const count = (list, key) => { const m = new Map(); list.forEach(r => { const v = key(r); if (!v.k) return; const t = m.get(v.k) || { name: v.name, n: 0 }; t.n++; m.set(v.k, t); }); return m; };
-  // A non-rostered garment (socks, 1 Dec 2026) counts under what it is ("Hockey socks 12/24"), and its sizes apart
+  // A non-rostered garment (socks, 1 Dec 2026) counts under what it is ("Hockey socks 12"), and its sizes apart
   // from the jerseys' ("A-L socks"), so a box with both says how many of each.
   const itemOf = r => String(r.item ?? "").trim();
   const teamOf = r => { const t = String(r.team ?? "").trim() || itemOf(r); return { k: teamKey(t) || teamKey(label), name: t || label }; };
   const sizeOf = r => { const z = shortSize(String(r.size ?? "").trim()), it = itemOf(r), word = it ? it.split(/\s+/).pop().toLowerCase() : ""; return { k: teamKey(z) + (it ? `|${teamKey(it)}` : ""), name: word ? `${z} ${word}` : z }; };
-  // "Of order" is counted within the box's own team (or size, on a box sorted by size): a box of U11 Tigers reads
-  // "A-M 3 / 4", the Tigers' A-M garments, not the A-M of the other teams (the paper trial of 25 Nov 2026 did the same).
-  // A box of several teams (Start packing) counts within all of them: Hawks 12/24, Tigers 10/14.
-  const keys = by === "all" ? [] : (Array.isArray(b?.keys) && b.keys.length ? b.keys : keysOfBin(pack?.binMap, pack?.closedBins, b?.bin));
-  const g = rows.length && by !== "all" ? teamKey(rows[0][by]) : null;
-  const scope = by === "all" ? roster : keys.length ? roster.filter(r => keys.includes(keyOfRow(pack?.binMap, r))) : g === null ? roster : roster.filter(r => teamKey(r[by]) === g);
-  const inTeam = count(rows, teamOf), allTeam = count(scope, teamOf), inSize = count(rows, sizeOf), allSize = count(scope, sizeOf);
-  const teams = [...inTeam].map(([k, t]) => ({ team: t.name, inBox: t.n, ofOrder: allTeam.get(k)?.n ?? t.n })).sort((x, y) => x.team.localeCompare(y.team, undefined, { sensitivity: "base" }));
-  const sizes = [...inSize].map(([k, t]) => ({ size: t.name, inBox: t.n, ofOrder: allSize.get(k)?.n ?? t.n })).sort((x, y) => bySize(x.size, y.size));
-  // The box's place among the order's boxes that have garments, and how many there are: the closed boxes
-  // first, in the order they were closed, then the open ones in box order. A sealed box keeps its number
-  // on a reprint whatever opens after it (by box order alone, 2.1 closed as "Box 2" became "Box 3" once
-  // 1.2 had garments; the co-op, 25 Nov 2026).
-  const closedAt = new Map((pack?.closedBins || []).map((c, i) => [c.bin, i]));
-  const withG = boxes.filter(x => x.count > 0 || x.bin === b?.bin)
-    .sort((x, y) => (closedAt.get(x.bin) ?? Infinity) - (closedAt.get(y.bin) ?? Infinity) || binOrder(x.bin, y.bin));
+  const inTeam = count(rows, teamOf), inSize = count(rows, sizeOf);
+  const teams = [...inTeam.values()].map(t => ({ team: t.name, inBox: t.n })).sort((x, y) => x.team.localeCompare(y.team, undefined, { sensitivity: "base" }));
+  const sizes = [...inSize.values()].map(t => ({ size: t.name, inBox: t.n })).sort((x, y) => bySize(x.size, y.size));
+  // The box's place among the order's boxes that have garments, and how many there are (boxSequence).
+  const withG = boxSequence(pack, boxes, b?.bin);
   const boxNo = Math.max(1, withG.findIndex(x => x.bin === b?.bin) + 1);
   let total = withG.length;
   if (!(pack?.finished || pack?.past || pack?.final) && Array.isArray(pack?.plan)) {

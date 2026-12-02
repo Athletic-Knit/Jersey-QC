@@ -1,5 +1,5 @@
 {
- "note": "Frozen output of labels.js at commit c10678f for the 2 x 1 in and 1 x 0.5 in rolls. The tall-roll work must leave these byte-identical. Do not regenerate. Updated 25 Nov 2026 for one case only (lists 1x0.5): development's list-header trim (a header under two thirds of its height is cut with …) changes that header on the sticker roll. Updated 25 Nov 2026 for the by-size label of the two box label cases (the merge of feature/result-screens): by size the size takes the big line and \"BOX 12.3\" the one under it (the owner); the by-team labels are unchanged. Updated 30 Nov 2026 for the line lists only (the DAMAGED-style lists of the two list cases): a black header band with white texts, and every line at one size, cut with … (the owner); the box lists and count labels are unchanged. Updated 2 Dec 2026 for flag 2x1, box label 2x1, lists 2x1, flag 1x0.5, box label 1x0.5, lists 1x0.5: a one-line text in a ^FB block keeps 12% of the block spare (FB_ROOM in labels.js), after a box label's \"U-11 + U-20\" sized to 573 of its 577 dots wrapped and printed over itself on the 2 x 3 in roll; text that was sized to fill its block is about a tenth smaller, nothing else moved.",
+ "note": "Frozen output of labels.js at commit c10678f for the 2 x 1 in and 1 x 0.5 in rolls. The tall-roll work must leave these byte-identical. Do not regenerate. Updated 25 Nov 2026 for one case only (lists 1x0.5): development's list-header trim (a header under two thirds of its height is cut with …) changes that header on the sticker roll. Updated 25 Nov 2026 for the by-size label of the two box label cases (the merge of feature/result-screens): by size the size takes the big line and \"BOX 12.3\" the one under it (the owner); the by-team labels are unchanged. Updated 30 Nov 2026 for the line lists only (the DAMAGED-style lists of the two list cases): a black header band with white texts, and every line at one size, cut with … (the owner); the box lists and count labels are unchanged. Updated 2 Dec 2026 for flag 2x1, box label 2x1, lists 2x1, flag 1x0.5, box label 1x0.5, lists 1x0.5: a one-line text in a ^FB block keeps 12% of the block spare (FB_ROOM in labels.js), after a box label's \"U-11 + U-20\" sized to 573 of its 577 dots wrapped and printed over itself on the 2 x 3 in roll; text that was sized to fill its block is about a tenth smaller, nothing else moved. Updated 2 Dec 2026 (feature/label-marks): the box list labels carry upTo: 30 beside of: 50, the count label's running total over the order; the output is unchanged.",
  "cases": [
   {
    "name": "flag 2x1",
@@ -95,6 +95,7 @@
      "count": 30,
      "by": "team",
      "mix": "Y-M 8   A-L 8   A-XL 7   A-2XL 7",
+     "upTo": 30,
      "of": 50,
      "page": 3,
      "items": [
@@ -110,6 +111,7 @@
      "count": 30,
      "by": "team",
      "mix": "Y-M 8   A-L 8   A-XL 7   A-2XL 7",
+     "upTo": 30,
      "of": 50,
      "page": 2,
      "items": [
@@ -137,6 +139,7 @@
      "count": 30,
      "by": "team",
      "mix": "Y-M 8   A-L 8   A-XL 7   A-2XL 7",
+     "upTo": 30,
      "of": 50,
      "page": 1,
      "items": [
@@ -164,6 +167,7 @@
      "count": 30,
      "by": "team",
      "mix": "Y-M 8   A-L 8   A-XL 7   A-2XL 7",
+     "upTo": 30,
      "of": 50,
      "title": true,
      "page": 0,
@@ -471,6 +475,7 @@
      "count": 30,
      "by": "team",
      "mix": "Y-M 8   A-L 8   A-XL 7   A-2XL 7",
+     "upTo": 30,
      "of": 50,
      "page": 3,
      "items": [
@@ -486,6 +491,7 @@
      "count": 30,
      "by": "team",
      "mix": "Y-M 8   A-L 8   A-XL 7   A-2XL 7",
+     "upTo": 30,
      "of": 50,
      "page": 2,
      "items": [
@@ -513,6 +519,7 @@
      "count": 30,
      "by": "team",
      "mix": "Y-M 8   A-L 8   A-XL 7   A-2XL 7",
+     "upTo": 30,
      "of": 50,
      "page": 1,
      "items": [
@@ -540,6 +547,7 @@
      "count": 30,
      "by": "team",
      "mix": "Y-M 8   A-L 8   A-XL 7   A-2XL 7",
+     "upTo": 30,
      "of": 50,
      "title": true,
      "page": 0,

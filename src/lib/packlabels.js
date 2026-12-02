@@ -9,7 +9,7 @@
 //   { kind: "packlist", bin, team, orderNumber, pcs, copies,
 //     groups: [{ team, pcs, sizes: [{ size, rows: [{ number, name }] }] }] }
 //   { kind: "boxface", bin, boxNo, boxes, orderNumber, customer,
-//     teams: [{ team, inBox, ofOrder }], sizes: [{ size, inBox, ofOrder }] }   (two labels: detail, then ID)
+//     teams: [{ team, inBox }], sizes: [{ size, inBox }] }   (two labels: detail, then ID; how many of each in this box)
 //   { kind: "signoff", orderNumber, customer, teams, date, time, station, operator,
 //     bySize: [{ size, passed }], passed, flagged, missing, total, boxes }
 // Each of them is laid out whole by its function below, which returns the ZPL of
@@ -83,6 +83,38 @@ const txt = (x, y, fh, fw, width, text, { reverse = false } = {}) => {
 const tx = (x, y, fh, fw, text) => { note("text", x, y, dotsOf(text, fw), fh, String(text)); return `^FO${x},${y}^A0N,${fh},${fw}^FD${safe(text)}^FS`; };
 const box = (x, y, w, h, t) => { note(Math.min(w, h) <= 3 ? "rule" : "fill", x, y, w, h); return `^FO${x},${y}^GB${w},${h},${t}^FS`; };
 const sizeOf = size => ({ w: Number(size?.w) || 406, h: Number(size?.h) || 609 });
+
+// ── Where a label goes: I, O, AK (the owner, 2 Dec 2026) ─────────────────────
+// Every label on the tall rolls carries one mark, so a new operator knows what to put where and the
+// factory can tell a taped box's labels apart:
+//   I   goes INSIDE the box (the packing list, the count label, the BOX label, a jersey's sticker);
+//   O   goes on the OUTSIDE of the box (the outside detail and ID labels);
+//   AK  stays in the company (team spot labels, the DAMAGED box label, flag tickets, every line list,
+//       the summary, the sign-off).
+// I and O: a solid black square, 44 dots, with the letter in white. AK: smaller and quieter, the letters
+// in an outlined box 30 dots high. Each layout draws its mark itself and keeps its corner free.
+// The ZPL starts with a comment, ^FXMARK <mark> x,y,w,h (the mark's box in the printer's dots), so a
+// test can find it; the printer ignores it.
+export const MARK_SIZE = { I: { w: 44, h: 44 }, O: { w: 44, h: 44 }, AK: { w: 48, h: 30 } };
+export const markSize = mark => MARK_SIZE[mark] || MARK_SIZE.AK;
+// The fields of a mark whose box, as the label is READ, starts at (lx, ly). `turned`: a sideways label
+// (^A0R), read with the roll's right-hand edge on top, on a roll `S` dots across.
+export function markZPL(mark, lx, ly, { turned = false, S = ROLL_W } = {}) {
+  const { w, h } = markSize(mark);
+  const at = (x, y, fh) => (turned ? `^FO${S - y - fh},${x}` : `^FO${x},${y}`);
+  const gb = (bw, bh, t) => (turned ? `^GB${bh},${bw},${t}` : `^GB${bw},${bh},${t}`);
+  const o = turned ? "R" : "N";
+  const [px, py, pw, ph] = turned ? [S - ly - h, lx, h, w] : [lx, ly, w, h];
+  const out = [`^FXMARK ${mark} ${px},${py},${pw},${ph}^FS`];
+  if (mark === "AK") {
+    const fh = 20, fw = 18, tw = dotsOf("AK", fw);
+    out.push(`${at(lx, ly, h)}${gb(w, h, 2)}^FS`, `${at(lx + Math.floor((w - tw) / 2), ly + 6, fh)}^A0${o},${fh},${fw}^FDAK^FS`);
+  } else {
+    const fh = 38, fw = 34, tw = dotsOf(mark, fw);
+    out.push(`${at(lx, ly, h)}${gb(w, h, w)}^FS`, `${at(lx + Math.floor((w - tw) / 2), ly + 4, fh)}^A0${o},${fh},${fw}^FR^FD${safe(mark)}^FS`);
+  }
+  return out;
+}
 
 // ── The packing list ─────────────────────────────────────────────────────────
 // The rows in a box → the label object the hub lays out. One group a team (a box
@@ -248,11 +280,14 @@ function packListBuild(l, size) {
   const out = [];
   for (let p = pages.length - 1; p >= 0; p--) {
     const P = portraitPage(W, H);
-    // The team and the box across the top as big as they fit (40 high); a long team name is cut, never the box.
-    fitLine(P, title, ` · BOX ${l.bin ?? ""}`, 20, 8, full, 40, 24);
-    // Under it the order on the left, the pieces and the page on the right.
+    // The I mark in the top-right corner: the list goes inside the box (2 Dec 2026).
+    const mk = P.mark("I", W - 20 - markSize("I").w, 6);
+    // The team and the box across the top as big as they fit (40 high), clear of the mark; a long team name is cut, never the box.
+    fitLine(P, title, ` · BOX ${l.bin ?? ""}`, 20, 8, mk.lx - 12 - 20, 40, 24);
+    // Under it the order on the left, the pieces (and the page, when there are several) on the right. No "1/1":
+    // the customer reads this list, and a fraction there read as garments missing (the owner, 2 Dec 2026).
     P.fit(`Order ${l.orderNumber ?? ""}`, 20, 52, full - RW - 10, 28, { minH: 16 });
-    P.fit(`${pcs} pcs  ${p + 1}/${pages.length}`, W - 20 - RW, 52, RW, 28, { align: "R", minH: 16 });
+    P.fit(`${pcs} pcs${pages.length > 1 ? ` · page ${p + 1}/${pages.length}` : ""}`, W - 20 - RW, 52, RW, 28, { align: "R", minH: 16 });
     P.rule(20, 84, full);
     // Each tier's own rules between its columns, as tall as the tier.
     for (const t of pages[p].tiers) for (let c = 1; c < t.ncols; c++) P.fill(20 + c * pitch - 6, PACK_TOP + t.top * PACK_STEP, 2, t.h * PACK_STEP - 6);
@@ -285,7 +320,8 @@ export const packListRows = l => (l.groups || []).flatMap(g => (g.sizes || []).f
 // The shipping face of a box is TWO landscape labels on the tall rolls (the owner, 25 Nov 2026, after
 // paper samples): the ID label, read from across the room (ORDER, the order number, a WEIGHT box for
 // the hand, the customer's name, "Box 1 of 2"), and the detail label (order and box, the customer, the
-// teams and the sizes in this box as "in box / of order"). They print together, the detail label first
+// teams and the sizes in this box, how many of each: "U-20 6", "A-L 2". Until 2 Dec 2026 it was "6/7", in box of
+// order; the customer need not know what is missing, the owner said). They print together, the detail label first
 // so that the ID label comes off the printer last and lies on top of the strip. No garment names, and
 // nothing about flagged or missing garments (the NOT IN BOX list says that).
 //
@@ -346,6 +382,11 @@ function makePage(PW, PH, turned) {
     frame(lx, ly, w, h, th = 3) {
       const b = { kind: "frame", lx, ly, w, h }; rec.boxes.push(b); out.push(`${at(lx, ly, h)}${gb(w, h, th)}^FS`); return b;
     },
+    // The label's mark (I, O or AK) with its box at (lx, ly) as read.
+    mark(m, lx, ly) {
+      const { w, h } = markSize(m), b = { kind: "mark", mark: m, lx, ly, w, h };
+      rec.boxes.push(b); out.push(...markZPL(m, lx, ly, { turned, S: PH })); return b;
+    },
     // The printer's ^PW is the roll's width, ^LL its length: a landscape page is PH across and PW long.
     zpl(copies = 1) { return [...(turned ? head(S, LW, rec) : head(PW, PH, rec)), ...out, `^PQ${copies}`, "^XZ"].join("\n"); },
   };
@@ -379,13 +420,16 @@ function twoLines(name, room) {
 // Label 1, the ID label.
 function idLabel(l, LW) {
   const P = landscapePage(LW), M = 20, R = LW - M, full = R - M;
+  // The O mark in the top-right corner: this label goes on the outside of the box (2 Dec 2026). The WEIGHT
+  // box starts under it, and the order number keeps clear of it.
+  const mk = P.mark("O", R - markSize("O").w, 8), MK = mk.ly + mk.h + 6, roomR = mk.lx - 16;
   P.place("ORDER", M, 8, 22, 20);
-  const num = P.place(String(l.orderNumber ?? ""), M, 38, 110, 92, { maxW: full, floor: 40 });
+  const num = P.place(String(l.orderNumber ?? ""), M, 38, 110, 92, { maxW: roomR - M, floor: 40 });
   // The WEIGHT box takes the room the order number leaves (its edge + 24 to the margin, 220 at most: the owner's
   // paper sample, 25 Nov 2026); with under 120 dots left it goes on the bottom row, right of "Box 1 of 2", which
   // then leaves it at least 120 (WEIGHT_MIN), never over anything.
   const WEIGHT_MIN = 120, room = R - ((num ? num.lx + num.w : M) + 24);
-  let weight = room >= WEIGHT_MIN ? [R - Math.min(room, 220), 38, Math.min(room, 220), 110] : null;
+  let weight = room >= WEIGHT_MIN ? [R - Math.min(room, 220), MK, Math.min(room, 220), 148 - MK] : null;
   // The customer: one line at 100 high when it fits (letters down to 44 wide); else two lines at 80 high split at
   // the last word that fits, each squeezed down to 44; else the second line cut with "…".
   const name = upper(l.customer);
@@ -417,9 +461,11 @@ export const weightText = w => String(Math.round(Number(w) * 10) / 10);
 const SIZE_HEIGHTS = [60, 54, 48, 40, 34, 28];
 function detailLabel(l, LW) {
   const P = landscapePage(LW), M = 20, R = LW - M, full = R - M, GAP = 24, BOTTOM = 400;
-  const rb = P.place(boxText(l, "BOX"), R, 8, 24, 22, { right: true, maxW: full, floor: 12 });
-  P.place(`ORDER ${l.orderNumber ?? ""}`, M, 8, 24, 22, { maxW: full - (rb ? rb.w + 24 : 0), floor: 12 });
-  P.place(upper(l.customer), M, 38, 44, 36, { maxW: full, floor: 28 });
+  // The O mark in the top-right corner (2 Dec 2026): "BOX 1 of 3" ends left of it, the customer keeps clear of it.
+  const mk = P.mark("O", R - markSize("O").w, 8), roomR = mk.lx - 16;
+  const rb = P.place(boxText(l, "BOX"), roomR, 8, 24, 22, { right: true, maxW: roomR - M, floor: 12 });
+  P.place(`ORDER ${l.orderNumber ?? ""}`, M, 8, 24, 22, { maxW: roomR - M - (rb ? rb.w + 24 : 0), floor: 12 });
+  P.place(upper(l.customer), M, 38, 44, 36, { maxW: roomR - M, floor: 28 });
   P.rule(M, 88, full);
   const colsAt = (n, cw) => Array.from({ length: n }, (_, c) => M + c * (cw + GAP));
   let y = 96;
@@ -431,7 +477,7 @@ function detailLabel(l, LW) {
     cells.forEach((t, i) => {
       const x = xs[i % nc], cy = y + Math.floor(i / nc) * pitch;
       if (t.more) { P.place(`+${t.more} more`, x, cy, fh, fw, { maxW: cw, floor: Math.round(fw * 0.8) }); return; }
-      const cb = P.place(`${t.inBox}/${t.ofOrder}`, x + cw, cy, fh, fw, { right: true, maxW: cw, floor: 10 });
+      const cb = P.place(String(t.inBox ?? ""), x + cw, cy, fh, fw, { right: true, maxW: cw, floor: 10 });
       P.place(upper(t.team), x, cy, fh, fw, { maxW: cw - (cb ? cb.w + 16 : 0), floor: Math.round(fw * 0.8) });
     });
     y += (Math.ceil(cells.length / nc) - 1) * pitch + fh + 8;
@@ -442,7 +488,7 @@ function detailLabel(l, LW) {
     P.place("SIZES", M, y, 22, 20); y += 28;
     const cells = sizes.length > 12 ? [...sizes.slice(0, 11), { more: sizes.length - 11 }] : sizes;
     const nc = sizes.length > 9 ? 4 : 3, cw = Math.floor((full - (nc - 1) * GAP) / nc), xs = colsAt(nc, cw), rows = Math.ceil(cells.length / nc);
-    const plain = s => (s.more ? `+${s.more} more` : `${s.size} ${s.inBox}/${s.ofOrder}`);
+    const plain = s => (s.more ? `+${s.more} more` : `${s.size} ${s.inBox}`);
     // The largest height at which every cell's text fits its width and the rows fit the room left on the page.
     let pick = null;
     for (const fh of SIZE_HEIGHTS) for (const gv of [10, 6]) {
@@ -451,7 +497,7 @@ function detailLabel(l, LW) {
     }
     pick = pick || { fh: 28, fw: 21, gv: 6 };
     // Past the narrowest letters a size name is cut, never the count behind it.
-    const cell = s => { const t = plain(s), count = ` ${s.inBox}/${s.ofOrder}`; return s.more || dotsOf(t, 12) <= cw ? t : cutTo(String(s.size).trim(), 12, cw - dotsOf(count, 12)) + count; };
+    const cell = s => { const t = plain(s), count = ` ${s.inBox}`; return s.more || dotsOf(t, 12) <= cw ? t : cutTo(String(s.size).trim(), 12, cw - dotsOf(count, 12)) + count; };
     cells.forEach((s, i) => P.place(cell(s), xs[i % nc], y + Math.floor(i / nc) * (pick.fh + pick.gv), pick.fh, pick.fw, { maxW: cw, floor: 12 }));
   }
   return P;
@@ -508,7 +554,10 @@ function signoffBuild(l, size) {
     return [c, b, a].map(z => z.join("\n")).join("\n");
   }
   const z = head(w, h);
-  z.push(txt(20, 14, 20, 18, W, "ORDER"), txt(20, 34, 52, 46, W, String(l.orderNumber ?? "")));
+  // The AK mark in the top-right corner: the sign-off stays in the company (2 Dec 2026). ORDER and the number keep clear of it.
+  const ak = markSize("AK"), akX = w - 20 - ak.w;
+  cur.boxes.push({ kind: "mark", mark: "AK", lx: akX, ly: 12, w: ak.w, h: ak.h }); z.push(...markZPL("AK", akX, 12));
+  z.push(txt(20, 14, 20, 18, akX - 12 - 20, "ORDER"), txt(20, 34, 52, 46, akX - 12 - 20, String(l.orderNumber ?? "")));
   z.push(txt(20, 92, 22, 18, W, who), txt(20, 116, 22, 18, W, when), box(20, 144, W, 2, 2));
   // A line a size above PASSED and the totals, which end above the signature lines: the lines get closer
   // (38 dots down to 24) as sizes are added; past what one column holds at 24, two columns.

@@ -44,7 +44,7 @@ describe("the packing list as a table (kind packlist), upright", () => {
     expect(z.split("\n").filter(x => x.includes("^FD")).every(x => /\^A0N,/.test(x))).toBe(true);
     expect(z).not.toContain("^A0R");
     const t = texts(pg[0]).map(b => b.text);
-    expect(t).toContain("U11 TIGERS · BOX 1"); expect(t).toContain("10 pcs  1/1"); expect(t).toContain("Order 123456");
+    expect(t).toContain("U11 TIGERS · BOX 1"); expect(t).toContain("10 pcs"); expect(t).toContain("Order 123456");
     expect(t.filter(x => /^A-[SML]$/.test(x))).toEqual(["A-S", "A-M", "A-L"]);   // 14 rows a column: no size runs on into the next one here
     for (const b of pg[0].boxes) { expect(b.lx).toBeGreaterThanOrEqual(0); expect(b.ly).toBeGreaterThanOrEqual(0); expect(b.lx + b.w).toBeLessThanOrEqual(406); expect(b.ly + b.h).toBeLessThanOrEqual(609); }
     expect(numbersOf(pg[0])).not.toContain("19");   // the flagged garment is not in the box
@@ -56,7 +56,7 @@ describe("the packing list as a table (kind packlist), upright", () => {
     const { zpl: z, pages: pg } = lay(packListLabel(walkBox("u12"), { bin: "2", label: "U12 Bombers", orderNumber: "123456" }));
     same("packlist-walk-u12.zpl", z);
     expect(pages(z)).toHaveLength(1);
-    expect(texts(pg[0]).map(b => b.text)).toEqual(expect.arrayContaining(["U12 BOMBERS · BOX 2", "8 pcs  1/1"]));
+    expect(texts(pg[0]).map(b => b.text)).toEqual(expect.arrayContaining(["U12 BOMBERS · BOX 2", "8 pcs"]));
     expect(numbersOf(pg[0])).not.toContain("44");
   });
   it("names keep ONE size and never reach the next column: cut with an ellipsis to the room the number leaves", () => {
@@ -80,7 +80,7 @@ describe("the packing list as a table (kind packlist), upright", () => {
     expect(h.text).toMatch(/^U11 GREATER.*… · BOX 12$/);
     expect(h.lx + h.w).toBeLessThanOrEqual(406 - 20);
     const line2 = texts(pg[0]).filter(b => b.ly === 52);
-    expect(line2.map(b => b.text)).toEqual(["Order 264247", "1 pcs  1/1"]);
+    expect(line2.map(b => b.text)).toEqual(["Order 264247", "1 pcs"]);   // one label: no page number (2 Dec 2026)
     expect(line2[0].lx).toBe(20); expect(line2[1].lx + line2[1].w).toBe(406 - 20);   // the pieces right-aligned
   });
   // The grid (2 Dec 2026): the columns of every tier of every page, as { tier, col, head, rows } read top down.
@@ -99,7 +99,7 @@ describe("the packing list as a table (kind packlist), upright", () => {
     const z = packListZPL(l, roll), p = pages(z);
     same("packlist-overflow.zpl", z);
     expect(p).toHaveLength(2);
-    expect(p[0]).toContain("40 pcs  2/2"); expect(p[1]).toContain("40 pcs  1/2");
+    expect(p[0]).toContain("40 pcs · page 2/2"); expect(p[1]).toContain("40 pcs · page 1/2");
     expect(p[1].match(/\^FDA-S\^FS/g)).toHaveLength(3);
     expect(p[0].match(/\^FDA-S\^FS/g)).toHaveLength(1);
     expect(packListLayout(l, roll).pages.map(pg => colsOf(pg).map(c => c.items.filter(x => x.r).length))).toEqual([[13, 13, 13], [1]]);
@@ -128,7 +128,7 @@ describe("the packing list as a table (kind packlist), upright", () => {
     same("packlist-two-teams.zpl", z);
     expect(z).toContain("2 TEAMS · BOX 1");
     expect(texts(pg[0]).filter(b => b.rev).map(b => b.text)).toEqual(["U11 TIGERS · 8 pcs", "U12 BOMBERS · 6 pcs"]);
-    expect(z.match(/\^FR/g).length).toBe(2);
+    expect(z.match(/\^FR/g).length).toBe(3);   // the two bands and the I mark's letter
     for (const b of texts(pg[0]).filter(b => b.rev)) expect(pg[0].boxes.some(f => f.kind === "fill" && f.w === 406 - 40 && f.lx <= b.lx && f.ly <= b.ly && f.lx + f.w >= b.lx + b.w && f.ly + f.h >= b.ly + b.h)).toBe(true);
     const huge = Array.from({ length: 80 }, (_, i) => ({ number: String(i + 1), name: "X", size: i % 2 ? "A-M" : "A-L", team: "Zebras" }));
     const big = packListLayout(packListLabel([...walkBox("u11"), ...huge], { bin: "1", label: "Shared", orderNumber: "1" }), roll);
@@ -178,21 +178,21 @@ const pack = { orderNumber: "123456", customer: "Source for Sports", roster, bin
 const box = bin => packBoxes(pack).find(b => b.bin === bin);
 
 describe("the outside label (kind boxface)", () => {
-  it("box 1 of the walk-through: the teams and sizes as in box / of order, Box 1 of 2, landscape", () => {
+  it("box 1 of the walk-through: the teams and sizes in the box (no 'of order' since 2 Dec 2026), Box 1 of 2, landscape", () => {
     const l = boxFaceLabel(pack, box("1"));
     expect(l).toEqual({ kind: "boxface", bin: "1", boxNo: 1, boxes: 2, orderNumber: "123456", customer: "Source for Sports",
-      teams: [{ team: "U11 Tigers", inBox: 10, ofOrder: 11 }],
-      sizes: [{ size: "A-S", inBox: 5, ofOrder: 5 }, { size: "A-M", inBox: 3, ofOrder: 4 }, { size: "A-L", inBox: 2, ofOrder: 2 }] });
+      teams: [{ team: "U11 Tigers", inBox: 10 }],
+      sizes: [{ size: "A-S", inBox: 5 }, { size: "A-M", inBox: 3 }, { size: "A-L", inBox: 2 }] });
     const z = boxFaceZPL(l, roll);
     same("boxface-walk-box1.zpl", z);
     expect(pages(z)).toHaveLength(2);   // the detail label, then the ID label (details in the pair test below)
-    expect(z).toContain("^FD123456^FS"); expect(z).toContain("^FD10/11^FS"); expect(z).toContain("^FDBox 1 of 2^FS");
+    expect(z).toContain("^FD123456^FS"); expect(z).toContain("^FD10^FS"); expect(z).not.toMatch(/\^FD\d+\/\d+\^FS/); expect(z).toContain("^FDBox 1 of 2^FS");
   });
   it("box 2 of the walk-through: #44 is missing and the outside says nothing about it", () => {
     const l = boxFaceLabel(pack, box("2"));
-    expect(l).toMatchObject({ boxNo: 2, boxes: 2, teams: [{ team: "U12 Bombers", inBox: 8, ofOrder: 9 }] });
+    expect(l).toMatchObject({ boxNo: 2, boxes: 2, teams: [{ team: "U12 Bombers", inBox: 8 }] });
     expect(l).not.toHaveProperty("notIn");
-    expect(l.sizes).toEqual([{ size: "A-S", inBox: 1, ofOrder: 1 }, { size: "A-M", inBox: 3, ofOrder: 3 }, { size: "A-L", inBox: 3, ofOrder: 4 }, { size: "A-XL", inBox: 1, ofOrder: 1 }]);
+    expect(l.sizes).toEqual([{ size: "A-S", inBox: 1 }, { size: "A-M", inBox: 3 }, { size: "A-L", inBox: 3 }, { size: "A-XL", inBox: 1 }]);
     same("boxface-walk-box2.zpl", boxFaceZPL(l, roll));
   });
   it("no customer: the box's team name; before Finish 'of N' is the plan's count, at least the boxes with garments", () => {
@@ -233,7 +233,7 @@ describe("the outside label (kind boxface)", () => {
     expect(tx(id, "Box 1 of 2")).toMatchObject({ lx: 20, h: 52 });
     // the detail label: order and box on top, the customer, the teams, the sizes; no weight
     const t = detail.boxes.filter(b => b.kind === "text").map(b => b.text);
-    expect(t).toEqual(expect.arrayContaining(["ORDER 123456", "BOX 1 of 2", "SOURCE FOR SPORTS", "TEAMS", "U11 TIGERS", "10/11", "SIZES", "A-S 5/5", "A-M 3/4", "A-L 2/2"]));
+    expect(t).toEqual(expect.arrayContaining(["ORDER 123456", "BOX 1 of 2", "SOURCE FOR SPORTS", "TEAMS", "U11 TIGERS", "10", "SIZES", "A-S 5", "A-M 3", "A-L 2"]));
     expect(t).not.toContain("WEIGHT"); expect(detail.boxes.some(b => b.kind === "frame")).toBe(false);
     expect(job.zpl).toContain("^FO374,20^A0R,24,22^FDORDER 123456^FS");   // landscape (lx, ly) -> ^FO406-ly-fh,lx
   });
@@ -250,7 +250,8 @@ describe("the outside label (kind boxface)", () => {
   });
   it("the WEIGHT box takes the room right of the order number; a long number leaves under 120 and it goes beside Box N of M", () => {
     const id = face().pages[1], fr = id.boxes.find(b => b.kind === "frame"), n = tx(id, "123456");
-    expect(fr).toMatchObject({ ly: 38, h: 110 });
+    expect(fr).toMatchObject({ ly: 58, h: 90 });   // under the O mark in the top-right corner (2 Dec 2026)
+    expect(id.boxes.filter(b => b.kind === "mark")).toMatchObject([{ mark: "O", lx: 609 - 20 - 44, ly: 8 }]);
     expect(fr.lx).toBeGreaterThanOrEqual(n.lx + n.w + 24); expect(fr.lx + fr.w).toBe(609 - 20);
     const long = face({ orderNumber: "123456789012345" }).pages[1], f2 = long.boxes.find(b => b.kind === "frame"), bx = tx(long, "Box 1 of 2");
     expect(f2.ly).toBe(350); expect(f2.lx).toBeGreaterThanOrEqual(bx.lx + bx.w + 24);
@@ -270,15 +271,15 @@ describe("the outside label (kind boxface)", () => {
     expect([1, 2, 3, 4, 5, 8, 9].map(h)).toEqual([40, 40, 36, 36, 28, 28, 24]);
     const d = face({ teams: mkTeams(4) }).pages[0], a = tx(d, "TEAM 1"), b = tx(d, "TEAM 2");
     expect(b.lx).toBeGreaterThan(a.lx + 200); expect(tx(d, "TEAM 3").lx).toBe(a.lx);   // two columns, a row of two
-    const c = tx(d, "1/40"); expect(c.lx + c.w).toBeLessThan(b.lx);   // the count ends inside its cell
-    expect(face({ teams: mkTeams(1) }).pages[0].boxes.find(x => x.text === "1/40").lx + 1).toBeGreaterThan(400);   // one column: right edge of the page
+    const c = tx(d, "1"); expect(c.lx + c.w).toBeLessThan(b.lx);   // the count ends inside its cell
+    expect(face({ teams: mkTeams(1) }).pages[0].boxes.find(x => x.text === "1").lx + 1).toBeGreaterThan(400);   // one column: right edge of the page
     const many = face({ teams: mkTeams(12) }).pages[0].boxes.map(x => x.text);
     expect(many).toContain("+5 more"); expect(many).not.toContain("TEAM 8");
     const cutTeam = face({ teams: [{ team: "Mississauga Minor Hockey Association Of Greater Toronto", inBox: 10, ofOrder: 30 }, { team: "B", inBox: 1, ofOrder: 2 }, { team: "C", inBox: 1, ofOrder: 2 }] }).pages[0];
-    expect(cutTeam.boxes.some(x => x.text?.endsWith("…"))).toBe(true); expect(tx(cutTeam, "10/30")).toBeTruthy();
+    expect(cutTeam.boxes.some(x => x.text?.endsWith("…"))).toBe(true); expect(tx(cutTeam, "10")).toBeTruthy();
   });
   it("the sizes: three columns, four past nine, the largest height at which they fit, '+N more' past twelve", () => {
-    const sz = n => face({ sizes: mkSizes(n) }).pages[0].boxes.filter(b => b.kind === "text" && /^(\w|-)+ \d+\/20$/.test(b.text));
+    const sz = n => face({ sizes: mkSizes(n) }).pages[0].boxes.filter(b => b.kind === "text" && !b.text.startsWith("ORDER") && /^(\w|-)+ \d+$/.test(b.text));   // "A-S 5": how many in the box (2 Dec 2026)
     const six = sz(6); expect(new Set(six.map(b => b.lx)).size).toBe(3); expect(six[0].h).toBeGreaterThanOrEqual(34);
     expect(new Set(sz(12).map(b => b.lx)).size).toBe(4);
     const big = sz(14); expect(big).toHaveLength(11);
@@ -294,7 +295,7 @@ describe("the outside label (kind boxface)", () => {
     const l = boxFaceLabel(pack, box("1")), job = layoutBoxFace(l, tall4);
     expect(job.zpl.match(/\^PW406/g)).toHaveLength(2); expect(job.zpl.match(/\^LL812/g)).toHaveLength(2);
     expect(job.pages.map(p => p.PAGE_W)).toEqual([812, 812]);
-    expect(tx(job.pages[0], "BOX 1 of 2").lx + tx(job.pages[0], "BOX 1 of 2").w).toBe(812 - 20);
+    expect(tx(job.pages[0], "BOX 1 of 2").lx + tx(job.pages[0], "BOX 1 of 2").w).toBe(812 - 20 - 44 - 16);   // left of the O mark
     const s = boxFaceZPL(l, labelSize("2x1"));
     expect(pages(s)).toHaveLength(1); expect(s).toContain("^A0N"); expect(s).not.toContain("^A0R"); expect(s).toContain("^FDBox 1 of 2^FS");
     expect(s).not.toContain("flagged");
