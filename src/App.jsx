@@ -39,7 +39,7 @@ import { createVigilance, reconcile, turnMatters, settleTurned, createInspection
 import { checksOfReason } from "./lib/checks.js";
 import { defaultQc, cleanQc, checksForOrder, uncovered, typesOf, typeLabel, menuKinds, constructionFromForm, cleanOrderConstruction, cleanOrderCounts, styleInfo } from "./lib/construction.js";
 import { readOrderPdf } from "./lib/orderpdf.js";
-import { touchDay, addDaySpell, loadDay, dayTotals, fmtMin, SHIFT_MIN, PAID_BREAKS_MIN } from "./lib/dayclock.js";
+import { touchDay, addDaySpell, dayTotals, dayOf, SHIFT_MIN, PAID_BREAKS_MIN } from "./lib/dayclock.js";
 import { hub, stationId, snapshotOf, stationUse, holdPrints, setPrintRolls, rollFor, cachedFloorConfig, loadFloorConfig, operatorsFrom, checkPin } from "./lib/hub.js";
 import { baseSettings, effectiveSettings, recordOwn, loadOwn, saveOwn, loadFloorInUse, saveFloorInUse } from "./lib/floorsettings.js";
 import { applyTheme, THEMES } from "./lib/theme.js";
@@ -806,18 +806,13 @@ function OrderCountsPicker({ value, onChange }) {
   );
 }
 
-// The station's time, live (the owner, 2 Dec 2026; src/lib/dayclock.js): today's working time and
-// breaks, and this order's time. Ticks every 20 s on its own.
-function DayClock({ station, orderStart }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 20000); return () => clearInterval(t); }, []);
-  const d = loadDay(station, now), t = dayTotals(d, now);
-  const over = t.breaks > PAID_BREAKS_MIN * 60000;
-  return (
-    <span data-testid="day-clock" title={`A shift is ${SHIFT_MIN} min with two paid 10-min breaks. Today: ${fmtMin(t.span)} since the first order, ${fmtMin(t.worked)} working, ${fmtMin(t.breaks)} on breaks, ${fmtMin(t.idle)} idle.`} style={{ fontVariantNumeric: "tabular-nums" }}>
-      <Pill color="var(--k-blue)">⏱ Today {fmtMin(t.worked)}{t.breaks > 0 ? <span style={{ color: over ? "var(--k-red-ink)" : "inherit" }}> · breaks {fmtMin(t.breaks)}</span> : null}{orderStart ? ` · order ${fmtMin(Math.max(0, now - orderStart))}` : ""}</Pill>
-    </span>
-  );
+// The station's day, timed in the background (the owner, 2 Dec 2026; src/lib/dayclock.js): never shown
+// at the station, only reported to the hub for the supervisor's board, in whole minutes.
+function shiftNow(now = Date.now()) {
+  const d = touchDay(stationId(), now);   // a station reporting is at work: its day starts with its first report
+  const t = dayTotals(d, now);
+  const m = ms => Math.floor(ms / 60000);
+  return { date: dayOf(now), worked: m(t.worked), breaks: m(t.breaks), idle: m(t.idle) };
 }
 
 function JerseyTypePicker({ value, onChange }) {
@@ -2267,6 +2262,9 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
                         : " · pace shows after a few minutes"}
                 </div>
                 {s.lastScan && <div style={{ fontSize: 11, color: "var(--k-ink-4)", marginTop: 4 }}>Now at: {s.lastScan.text} · {s.lastScan.time.slice(11)}</div>}
+                {s.shift?.date === todayStr && <div data-testid="board-shift" title={`A shift is ${SHIFT_MIN} min with two paid 10-min breaks. The station times its day in the background; operators do not see it.`} style={{ fontSize: 12, color: "var(--k-ink-3)", marginTop: 4 }}>
+                  ⏱ Today <strong style={{ color: "var(--k-ink-1)" }}>{fmtMin(s.shift.worked)}</strong> working · breaks <strong style={{ color: s.shift.breaks > PAID_BREAKS_MIN ? "var(--k-red-ink)" : "var(--k-ink-1)" }}>{fmtMin(s.shift.breaks)}</strong> · idle {fmtMin(s.shift.idle)}
+                </div>}
                 {s.attention?.length > 0 && (
                   <div style={{ marginTop: 10, borderTop: "1px solid var(--k-rule)", paddingTop: 8 }}>
                     <div style={{ fontSize: 10, fontWeight: 700, color: "var(--k-red-ink)", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 4 }}>Needs you ({s.attention.filter(a => !a.resolution).length || s.attention.length})</div>{/* open items; with none open (all accepted or fixed at the station) the number of items shown (review, 25 Nov 2026) */}
@@ -6192,7 +6190,7 @@ export default function App() {
   // What this station tells the hub, sent now. The 5-second report below uses it, and so does
   // New order, which waits for it to arrive before it clears the order (code review M16).
   // `over`: fields to send as they are about to be (New order sends the journal with the read on screen ended "neworder").
-  const reportNow = useCallback((over = {}) => hub.report(stationId(), snapshotOf({ operatorName, role, orderNumber: sessionStarted ? orderNumber : "", orderRun: sessionStarted ? orderRun : 0, notes, jerseyType, garment: orderGarment, customer: orderCustomer, rosterFile: sessionStarted ? rosterFile : null, roster: sessionStarted ? roster : [], log: sessionStarted ? log : [], journal: sessionStarted ? (over.journal || journal) : [], lastConfirmed: sessionStarted ? lastConfirmed : null, binMap, closedBins: sessionStarted ? closedBins : [], binSummary: sessionStarted ? binSummary : [], idleSpells, awaySpells, finishedAt: sessionStarted ? finishedAt : null })), [sessionStarted, operatorName, role, orderNumber, orderRun, notes, jerseyType, orderGarment, orderCustomer, rosterFile, roster, log, journal, lastConfirmed, binMap, closedBins, binSummary, idleSpells, awaySpells, finishedAt]);
+  const reportNow = useCallback((over = {}) => hub.report(stationId(), snapshotOf({ operatorName, role, orderNumber: sessionStarted ? orderNumber : "", orderRun: sessionStarted ? orderRun : 0, notes, jerseyType, garment: orderGarment, customer: orderCustomer, rosterFile: sessionStarted ? rosterFile : null, roster: sessionStarted ? roster : [], log: sessionStarted ? log : [], journal: sessionStarted ? (over.journal || journal) : [], lastConfirmed: sessionStarted ? lastConfirmed : null, binMap, closedBins: sessionStarted ? closedBins : [], binSummary: sessionStarted ? binSummary : [], idleSpells, awaySpells, finishedAt: sessionStarted ? finishedAt : null, shift: shiftNow() })), [sessionStarted, operatorName, role, orderNumber, orderRun, notes, jerseyType, orderGarment, orderCustomer, rosterFile, roster, log, journal, lastConfirmed, binMap, closedBins, binSummary, idleSpells, awaySpells, finishedAt]);
   useEffect(() => {
     if (!signedIn || (role === "supervisor" && !sessionStarted)) return;
     const send = () => reportNow({})
@@ -8176,7 +8174,6 @@ export default function App() {
           {!sorting && checksLeft > 0 && <span title="After a mistake the next garments are read twice and must agree before a green"><Pill color="var(--k-blue-ink)">Checking · {checksLeft}</Pill></span>}
           {!sorting && sessionStarted && <span title={`After a defect, inspect the next ${inspect.full} fully; after ${inspect.every} clean, one spot check`}><Pill color={inspect.phase === "quick" ? "var(--k-ink-3)" : "var(--k-amber)"}>{inspectLabel(inspect, inspect.checks || CHECKS)}</Pill></span>}
           {/* Full inspection by hand (the owner, 2 Dec 2026): 5 more garments a press (5, 10, 15 …), then the quick look; it only adds. */}
-          {sessionStarted && <DayClock station={stationId()} orderStart={orderRun} />}
           {!sorting && sessionStarted && <button type="button" data-testid="more-full" onMouseDown={e => e.preventDefault()}
             onClick={e => { e.currentTarget.blur(); inspectRef.current.moreFull(5); syncInspect(); }}
             title="Inspect the next garments fully: 5 more for each press"

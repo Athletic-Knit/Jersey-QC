@@ -1036,6 +1036,10 @@ describe("putting a screen aside, and a full inspection by hand", () => {
     expect(screen.getAllByText(/Inspect fully · 10 to go/).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByTestId("more-full"));
     expect(screen.getAllByText(/Inspect fully · 15 to go/).length).toBeGreaterThan(0);
-    expect(screen.getByTestId("day-clock").textContent).toMatch(/Today \d+ min/);
+    // The day's time is timed in the background: never on the station, only in its report to the hub.
+    expect(screen.queryByTestId("day-clock")).toBeNull();
+    await wait(30);
+    const rep = hubCalls.filter(c => c.url.includes("/api/hub/stations/") && c.body?.shift).pop();
+    expect(rep?.body.shift).toMatchObject({ worked: expect.any(Number), breaks: 0, idle: 0 });
   });
 });
