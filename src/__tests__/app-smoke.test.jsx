@@ -147,6 +147,20 @@ describe("the station screen", () => {
     expect(screen.getByText(/no list to print/)).toBeTruthy();
   });
 
+  it("a print button ignores Enter (the pedal, a held key) and prints on a click", async () => {
+    await resumeOrder({ roster: [{ ...roster[0], scanned: "pass" }, { ...roster[1], scanned: "pass" }] });
+    fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
+    await screen.findByText(/Now: print the box lists and seal the boxes/);
+    const btn = screen.getByRole("button", { name: /🖨 Print list$/ });
+    btn.focus();
+    for (let i = 0; i < 5; i++) { fireEvent.keyDown(btn, { key: "Enter" }); fireEvent.click(btn, { detail: 0 }); }   // Enter held: the browser clicks again and again
+    await new Promise(r => setTimeout(r, 20));
+    expect(hubCalls.filter(c => c.url.includes("/api/hub/print"))).toHaveLength(0);
+    fireEvent.click(btn, { detail: 1 });   // a real click
+    await screen.findByText(/✓ List printed · 2 pcs/);
+    expect(hubCalls.filter(c => c.url.includes("/api/hub/print"))).toHaveLength(1);
+  });
+
   // What Finish order prints (the owner, 30 Nov 2026): the box lists with their NOT IN BOX lists and the MISSING list, last.
   it("Finish order prints the box list, its NOT IN BOX list and the MISSING list; no summary, DAMAGED list, extras or sign-off", async () => {
     // A flagged roster row and a flag with no row (not on the roster): before 30 Nov 2026 Finish printed a DAMAGED list

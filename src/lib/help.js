@@ -547,7 +547,7 @@ export const HELP_TOPICS = [
     words: ["counts", "missing list", "report", "totals"],
   }),
   T({
-    id: "print", group: "howto", screens: ["print", "done", "setup"],
+    id: "print", group: "howto", screens: ["print", "done", "setup"], updated: "2026-12-02",
     title: "Print anything again",
     when: "**🖨 Print** in the header, on the order screen and on the done screen.",
     steps: [
@@ -558,7 +558,7 @@ export const HELP_TOPICS = [
       "**Damaged box**: its label. **Missing**: the Missing list. **Flag tickets**: one, or all.",
       "**Another order**: find an order done before (the last 90 days) by its number.",
     ],
-    watch: "Labels always print on this station's printer. Over 30 labels it asks first. The DAMAGED list, the extras and duplicates, the summary and the sign-off are the supervisor's, on A4.",
+    watch: "Print buttons print on a click or a tap only: the pedal and Enter never print, so a held key cannot print the same label over and over. Labels always print on this station's printer. Over 30 labels it asks first. The DAMAGED list, the extras and duplicates, the summary and the sign-off are the supervisor's, on A4.",
     next: ["printer", "boxlabels"],
     words: ["reprint", "label", "sticker", "ticket", "again"],
   }),

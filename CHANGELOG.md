@@ -1158,3 +1158,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** layout only; lint and the whole suite pass.
 - **Help:** none — the pills and what they do are the same, only their place changed.
 - **Not done:** not on testing or the floor; not seen in a browser by Claude (the certificate).
+
+## 2026-12-02 · Print buttons print on a click only
+- **Asked for:** Enter held on a focused Print button (the pedal is Enter) repeated it and the Zebra printed team labels over and over; a button must not print unless it is clicked.
+- **Changed:** a button marked `data-click-only`, or any button inside an element so marked, ignores a click the keyboard made (Enter on keydown and every repeat, Space on keyup: a click with `detail` 0 in the same task as the key; one window capture listener in App.jsx, `__jqcClickOnly`). Marked: the whole Print menu card, the set-out screen's print button, Print list / Print again, Print every list, Print missing list, Print list again (closed boxes), the done screen's Print the lists again, the sticker and flag ticket Reprint buttons, and the A4 dialog's Print. A mouse click or a tap prints as before; Esc still closes.
+- **Tests:** app smoke test "a print button ignores Enter (the pedal, a held key) and prints on a click": five Enter presses with their clicks print nothing, one click prints once. Lint and the whole suite.
+- **Help:** print
+- **Not done:** not on testing or the floor; not tried with the real pedal (it is Enter, as in the test).
