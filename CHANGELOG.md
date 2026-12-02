@@ -1139,3 +1139,15 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
   - **All tests:** 83 files, 1,738 tests, the operator simulation with 0 wrong greens, lint clean.
 - **Not done:** not on testing or the floor; not pushed. The camera was not used (no camera and no Claude key on this PC): garments were entered by hand.
 - **Help:** setup
+
+## 2026-12-02 · Testing rounds, the second review, the documents (Noam-Testing)
+- **Asked for:** Noam: keep testing with real and generated data and see where it breaks; commit between rounds; a document for every topic; a brief and a long summary.
+- **Changed:**
+  - **Round 1** (109 real web orders): the website's other size groups and Paragon's goalie and stock sizes.
+  - **Round 2** (broken data): text Postgres refuses is cleaned, and the hub's data is put in shape before import.
+  - **Review 2** (9 fixes): a chosen roster file is never replaced, late answers are dropped, one database per folder across restarts, limits on the lookup.
+  - **Round 3** (load through the real hub): no change needed.
+  - **Documents:** docs/API.md, PARAGON.md, WEBSITE-ROSTERS.md, ORDER-LOOKUP.md, NODE-SERVER.md (the plan to replace hub.json and Vite dev, waiting for the go-ahead), TESTING-DATABASE.md, REVIEWS-2026-12-02.md.
+- **Tests:** 85 files, all passing; lint clean.
+- **Not done:** the replacement of hub.json and Vite dev (waiting for Noam); not pushed.
+- **Help:** none — no screen changed in these rounds beyond the order screen's (setup, above).
