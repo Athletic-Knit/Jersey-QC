@@ -157,6 +157,16 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 - [docs/DEPLOY.md](docs/DEPLOY.md): PCs, folders, promotion, printers, troubleshooting (for IT).
 - [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md): how every read is kept until it is passed or flagged, for developers.
 - [docs/PACKING.md](docs/PACKING.md): how packing works, for developers: the flow, what prints where, the state and the functions.
+- The database and the order lookup (branch `Noam-Testing`, not on the floor yet):
+  - [docs/DATABASE.md](docs/DATABASE.md): the tables, the reporting views, how the hub's data comes in.
+  - [docs/API.md](docs/API.md): the routes the database adds.
+  - [docs/PARAGON.md](docs/PARAGON.md): the Paragon pull and import.
+  - [docs/WEBSITE-ROSTERS.md](docs/WEBSITE-ROSTERS.md): the website's Rosters API.
+  - [docs/ORDER-LOOKUP.md](docs/ORDER-LOOKUP.md): the order screen filling itself in.
+  - [docs/NODE-SERVER.md](docs/NODE-SERVER.md): the plan from Vite dev to a Node.js server, with the database as the back end.
+  - [docs/TESTING-DATABASE.md](docs/TESTING-DATABASE.md): every test round, and how to run them again.
+  - [docs/REVIEWS-2026-12-02.md](docs/REVIEWS-2026-12-02.md): the two code reviews.
+  - [docs/reports/](docs/reports/): the summaries of 2 Dec 2026, brief and long.
 - [CLAUDE.md](CLAUDE.md): the detailed notes for developers (and Claude sessions): every rule and the reason for it. Dense, and partly history.
 - [CHANGELOG.md](CHANGELOG.md): every change since the code review of 23 Nov 2026, newest at the bottom: what was asked, what changed, how it was checked.
 - [ROADMAP.md](ROADMAP.md): what is planned.
