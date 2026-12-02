@@ -31,13 +31,14 @@ const SOCKS = { found: true, number: "276761", sources: { paragon: true, website
   order: { number: "276761", customer: "All Stars", due: "2026-12-16", rush: false, type: "Custom", garmentKind: "socks" },
   garments: [{ style: "HS925", size: 'M-25"', qty: 15 }, { style: "HS925", size: 'L-30"', qty: 25 }] };
 
-let lookups, answer;
+let lookups, answer, delays;
 beforeEach(() => {
-  localStorage.clear(); lookups = []; answer = { "276745": FOUND, "276761": SOCKS };
+  localStorage.clear(); lookups = []; answer = { "276745": FOUND, "276761": SOCKS }; delays = {};
   globalThis.fetch = vi.fn(async (url) => {
     const u = String(url);
     if (u.startsWith("/api/orders/lookup")) {
       const n = new URL(u, "http://x").searchParams.get("number"); lookups.push(n);
+      if (delays[n]) await new Promise(r => setTimeout(r, delays[n]));
       if (answer === 404) return { ok: false, status: 404, json: async () => ({ error: "not here" }) };
       return { ok: true, status: 200, json: async () => answer[n] || { found: false, number: n, warnings: [] } };
     }
@@ -120,6 +121,42 @@ describe("the order screen looks the order up", () => {
     await typeOrder(order, "276745");
     await screen.findByText(/Order 276745 found/, {}, { timeout: 5000 });
     expect(customerBox().value).toBe("Typed By Hand");                      // the operator's own stays
+  });
+
+  it("a roster file chosen first is kept when the number turns out to be a Paragon-only order (review)", async () => {
+    const { view, order } = await openForm();
+    const input = view.container.querySelector('input[type="file"]');
+    if (!File.prototype.text) File.prototype.text = function () { return new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsText(this); }); };
+    await act(async () => { fireEvent.change(input, { target: { files: [new File(["name,number,team,size\nSmith,12,Navy,A-L\n"], "roster.csv", { type: "text/csv" })] } }); });
+    await screen.findByText("roster.csv");
+    await typeOrder(order, "276761");
+    await screen.findByText(/Order 276761 found/, {}, { timeout: 5000 });
+    expect(screen.getByText("roster.csv")).toBeTruthy();                 // the file is still the roster
+    expect(screen.queryByTestId("typed-sizes")).toBeNull();
+    expect(screen.getByRole("button", { name: /By team/ }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("an answer that comes back after the number changed is thrown away (review)", async () => {
+    delays["276761"] = 1200;
+    const { view, order } = await openForm();
+    const customerBox = () => [...view.container.querySelectorAll("input")].find(i => i.placeholder === "Tap to type it");
+    await typeOrder(order, "276761");
+    await new Promise(r => setTimeout(r, 600));                         // asked, the answer is slow
+    await typeOrder(order, "276745");
+    await screen.findByText(/Order 276745 found/, {}, { timeout: 5000 });
+    await new Promise(r => setTimeout(r, 1200));                        // the slow answer arrives now
+    expect(customerBox().value).toBe("Hockey Club");
+    expect(screen.queryByTestId("typed-sizes")).toBeNull();
+  });
+
+  it("No roster chosen by the operator stays, even when the website has a roster (review)", async () => {
+    const { order } = await openForm();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /No roster - type qty/ })); });
+    const close = screen.queryByRole("button", { name: /^Done|Close/ });
+    if (close) await act(async () => { fireEvent.click(close); });
+    await typeOrder(order, "276745");
+    await screen.findByText(/Order 276745 found/, {}, { timeout: 5000 });
+    expect(screen.getByTestId("typed-sizes")).toBeTruthy();
   });
 
   it("the notes say the due date, rush, decoration and Paragon's notepad", () => {

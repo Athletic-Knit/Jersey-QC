@@ -46,13 +46,17 @@ export async function lookupOrder({ db = null, number, token = process.env.AK_RO
     try { api = await fetchOrderRosters({ paragonNumber: num, token, fetch: f }); }
     catch (e) { warnings.push(`The website could not be asked for the roster: ${e.message}`); }
   }
+  let kept = false;
   if (api && db) {
     try {
       const imp = await importWebsiteRosters(db, num, api, { now });
-      if (imp.warning) warnings.push(`The website's roster changed after this order started (${imp.warning.detail}); the station keeps the roster it started with.`);
+      if (imp.warning) warnings.push(`The website's roster changed after this order started (${imp.warning.detail}); the order keeps the roster it started with.`);
+      // With a database, the roster it keeps is the answer: for an order already started that is the roster it started
+      // with, not the website's newer one (review, 2 Dec 2026).
+      kept = imp.lines > 0 || imp.started || !!imp.warning;
     } catch (e) { warnings.push(`The roster could not be kept in the database: ${e.message}`); }
   }
-  if (api) {
+  if (api && !kept) {
     roster = api.flatMap(o => rosterLinesOf(o, num)).map(l => ({ number: l.number, name: l.name, team: l.team, size: l.size, style: l.style, ...(l.extra?.ca ? { ca: l.extra.ca } : {}) }));
     if (roster.length) sources.website = true;
   }
@@ -80,7 +84,8 @@ export async function lookupOrder({ db = null, number, token = process.env.AK_RO
       const changed = (await db.query(`SELECT body FROM order_note WHERE order_id = $1 AND source = 'paragon_change' ORDER BY at DESC LIMIT 1`, [o.id])).rows[0];
       if (changed) warnings.push(changed.body);
     }
-    // No token, or the website did not answer: the roster kept from an earlier fetch.
+    // The roster the database keeps: the one just stored, the one the order started with, or (no token, the website
+    // did not answer) the one from an earlier fetch.
     if (!roster.length) {
       const kept = (await db.query(`SELECT rl.number, rl.name, rl.team, rl.size, rl.style, rl.qty, rl.extra FROM roster_line rl JOIN roster_import ri ON ri.id = rl.roster_import_id
         JOIN orders o ON o.id = ri.order_id WHERE o.order_number = $1 AND ri.source = 'website' ORDER BY ri.id, rl.line_no`, [num])).rows;

@@ -1008,7 +1008,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
   const [showSizes, setShowSizes] = useState(false);
   const itemName = garmentShape(garment).label;     // what the garments are, on the count screen and the lists: the garment picked
   const typedTotal = lines.reduce((t, l) => t + l.qty, 0);
-  const chooseTyped = on => { setTyped(on); setError(null); if (on) { setFile(null); setPicked(null); setBinBy("size"); if (!lines.length) setShowSizes(true); } };
+  const chooseTyped = on => { typedByHand.current = on; setTyped(on); setError(null); if (on) { setFile(null); setPicked(null); setBinBy("size"); if (!lines.length) setShowSizes(true); } };
   const loadRef = useRef(() => {});   // the roster list refresh, for after a refused start
 
   // The order looked up as soon as its number is complete (Noam, 2 Dec 2026: "when an order number is entered
@@ -1024,6 +1024,12 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
   // finds nothing); a value the operator changed since is theirs and stays (the mock order of 2 Dec 2026: the
   // customer of the order looked up first stayed on the next one).
   const filled = useRef(initial?.looked ? { ...(initial.filled || {}) } : {});
+  // What is on the form right now, for an answer that comes back later (review, 2 Dec 2026): a roster file or the
+  // supervisor's roster chosen meanwhile is never replaced by Paragon's sizes, an answer for a number no longer in
+  // the box is thrown away, and "No roster" chosen by the operator stays.
+  const now$ = useRef({ order, picked, file, typed });
+  useEffect(() => { now$.current = { order, picked, file, typed }; });
+  const typedByHand = useRef(initial?.typed === true && !initial?.looked);
   const fillFrom = r => {
     const o = r?.order || {}, was = filled.current, now = {};
     const take = (key, setter, value, empty = "") => {
@@ -1038,23 +1044,24 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
     // No roster on the website but Paragon's sizes (a socks order): the order is a typed one, its sizes filled in.
     const lines0 = !r?.roster?.length && r?.garments?.length ? r.garments.map(g => ({ size: g.size, qty: g.qty })) : null;
     const sameLines = l => JSON.stringify(l) === JSON.stringify(was.lines || null);
-    if (lines0) { setFile(null); setTyped(true); setBinBy("size"); setLines(l => (!l.length || sameLines(l) ? lines0 : l)); now.lines = lines0; }
-    else {
-      if (was.lines) { setLines(l => (sameLines(l) ? [] : l)); setTyped(t => (t && was.typed ? false : t)); }
-      if (r?.roster?.length) setTyped(false);
+    const rosterChosen = !!now$.current.file || !!now$.current.picked;
+    if (lines0 && !rosterChosen && !typedByHand.current) { setTyped(true); setBinBy("size"); setLines(l => (!l.length || sameLines(l) ? lines0 : l)); now.lines = lines0; }
+    else if (!lines0) {
+      if (was.lines) { setLines(l => (sameLines(l) ? [] : l)); setTyped(t => (t && was.typed && !typedByHand.current ? false : t)); }
+      if (r?.roster?.length && !typedByHand.current) setTyped(false);
     }
     now.typed = !!lines0;
     filled.current = now;
   };
   useEffect(() => {
     const num = order.trim();
+    const seq = ++lookSeq.current;   // any change of number (or a roster picked) makes an answer still on its way stale
     if (picked || !/^\d{6,}$/.test(num) || lookedNumber.current === num) return;
-    const seq = ++lookSeq.current;
     const t = setTimeout(async () => {
       setLook({ number: num, state: "looking" });
       try {
         const r = await hub.orderLookup(num);
-        if (seq !== lookSeq.current) return;
+        if (seq !== lookSeq.current || now$.current.order.trim() !== num || now$.current.picked) return;
         if (!r.found) { fillFrom(null); lookedNumber.current = ""; setLooked(null); setLook({ number: num, state: r.warnings?.length ? "error" : "none", note: (r.warnings || []).join(" ") }); return; }
         lookedNumber.current = num;
         setLooked(r); setLook({ number: num, state: "found" });
@@ -1155,14 +1162,14 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
         }
         const rows = normaliseRosterRows(picked.rows), num = order.trim(), shipWith = orderList(shipText).filter(n => n !== num);
         const carried = await takeOpenBoxes({ order: num, shipWith, rows, binBy, station: stationId() });
-        onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, stopSign, garment, binBy, rosterFile: `${picked.fileName || "roster"} (from ${picked.by || "supervisor"})`, hubRosterId: picked.id, shipWith, carried, form: { order, notes, customer, jerseyType, stopSign, garment, binBy, shipText, picked } }); return;
+        onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, stopSign, garment, binBy, rosterFile: `${picked.fileName || "roster"} (from ${picked.by || "supervisor"})`, hubRosterId: picked.id, shipWith, carried, form: { order, notes, customer, jerseyType, stopSign, garment, binBy, shipText, picked, looked: lookedNow, filled: filled.current } }); return;
       }
       const isExcel = /\.(xlsx|xls)$/i.test(file.name);
       const parsed  = isExcel ? await parseExcel(file) : parseCSV(await file.text());
       if (parsed.length === 0) { setError("No valid rows found. The file needs a header row with name and/or number columns."); setLoading(false); starting.current = false; return; }
       const num = order.trim() || orderNumberOf(parsed) || file.name.replace(/\.[^.]+$/, ""), shipWith = orderList(shipText || shipWithOf(parsed).join(" ")).filter(n => n !== num);
       const carried = await takeOpenBoxes({ order: num, shipWith, rows: parsed, binBy, station: stationId() });
-      onStart({ roster: parsed, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, stopSign, garment, binBy, rosterFile: file.name, shipWith, carried, form: { order, notes, customer, jerseyType, stopSign, garment, binBy, shipText, file } });
+      onStart({ roster: parsed, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, stopSign, garment, binBy, rosterFile: file.name, shipWith, carried, form: { order, notes, customer, jerseyType, stopSign, garment, binBy, shipText, file, looked: lookedNow, filled: filled.current } });
     } catch (err) {
       setError("Failed to parse roster: " + err.message);
       setLoading(false); starting.current = false;

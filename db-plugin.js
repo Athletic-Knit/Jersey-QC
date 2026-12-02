@@ -24,7 +24,12 @@ export default function dbPlugin({ env = {}, dataFile, stage = "development", ro
   const pgDir = path.join(root, "data", `pg-${stage}`);
   const photosDir = path.join(root, "data", `photos-${stage}`);
   const every = Math.max(10, Number(env.JQC_DB_SYNC_SECONDS) || 120);
-  let db = null, ready = null, reference = null, release = () => {}, timer = null, last = null, syncing = null;
+  let db = null, ready = null, reference = null, timer = null, last = null;
+  // One open database per folder (or server) for the whole process (review, 2 Dec 2026): Vite restarts the server in
+  // place when a file it loaded changes, and runs the new plugin before it closes the old one; a second PGlite on the
+  // same folder lost the first one's writes. The restarted plugin takes the open one over, as hub-plugin.js does its hub.
+  const key = url || pgDir;
+  const open = (globalThis.__jerseyQcDbs ||= new Map());
   const say = (...x) => console.log(`[db] ${new Date().toLocaleTimeString()}`, ...x);
 
   // The hub's state: the running hub's memory (hub-plugin.js keeps every hub by its file), else its data file.
@@ -34,8 +39,10 @@ export default function dbPlugin({ env = {}, dataFile, stage = "development", ro
     return JSON.parse(fs.readFileSync(dataFile, "utf8"));
   };
   const sync = async () => {
-    if (!db || syncing) return syncing;
-    syncing = (async () => {
+    const entry = open.get(key);
+    if (!db || !entry) return null;
+    if (entry.syncing) return entry.syncing;   // one import at a time, whichever plugin started it
+    const run = entry.syncing = (async () => {
       const started = new Date();
       try {
         const out = await importHub(db, hubState(), { reference, photosDir });
@@ -45,11 +52,20 @@ export default function dbPlugin({ env = {}, dataFile, stage = "development", ro
         last = { at: started.toISOString(), ok: false, error: e.message };
         say("hub import failed:", e.message);
         await db?.query("INSERT INTO sync_log (source, started_at, finished_at, ok, message) VALUES ('hub', $1, now(), false, $2)", [started.toISOString(), String(e.message).slice(0, 500)]).catch(() => {});
-      } finally { syncing = null; }
+      } finally { entry.syncing = null; }
       return last;
     })();
-    return syncing;
+    return run;
   };
+  // The lookup: a few a second per station at most, the same number answered from a short cache (review, 2 Dec 2026:
+  // the route is open to the network like the hub's, and each lookup asks the website with the server's token).
+  const asked = new Map(), cache = new Map();
+  const allowed = ip => {
+    const nowMs = Date.now(), times = (asked.get(ip) || []).filter(t => nowMs - t < 60000);
+    times.push(nowMs); asked.set(ip, times);
+    return times.length <= 60;
+  };
+  const fromThisPc = req => ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket?.remoteAddress) || String(env.JQC_DB_OPEN || "") === "1";
 
   const json = (res, status, body) => { res.statusCode = status; res.setHeader("Content-Type", "application/json"); res.setHeader("Cache-Control", "no-store"); res.end(JSON.stringify(body)); };
 
@@ -58,16 +74,27 @@ export default function dbPlugin({ env = {}, dataFile, stage = "development", ro
     configureServer(server) {
       if (off) { say("off (JQC_DB=off)"); return; }
       ready = (async () => {
-        if (!url) { fs.mkdirSync(pgDir, { recursive: true }); release = lockFolder(pgDir); }
-        db = await openDb(url ? { url } : { pglite: pgDir });
-        await migrate(db, { log: m => say(m) });
+        let entry = open.get(key);
+        if (!entry) {
+          entry = { opening: (async () => {
+            if (!url) { fs.mkdirSync(pgDir, { recursive: true }); lockFolder(pgDir); }   // released when the process ends
+            const d = await openDb(url ? { url } : { pglite: pgDir });
+            await migrate(d, { log: m => say(m) });
+            return d;
+          })() };
+          open.set(key, entry);
+          entry.opening.catch(() => open.delete(key));
+        }
+        db = await entry.opening;
+        clearInterval(entry.timer);   // the plugin this one replaces stops copying
         // The reasons and checks come from src/config.js, which reads Vite's import.meta.env: loaded through Vite.
         reference = (await server.ssrLoadModule("/db/reference.js")).reference();
         say(url ? "Postgres ready" : `PGlite ready in ${pgDir}`, `· hub copied every ${every} s · website roster ${env.AK_ROSTERS_TOKEN ? "on" : "off (no AK_ROSTERS_TOKEN)"}`);
         await sync();
-        timer = setInterval(sync, every * 1000);
-      })().catch(e => { say("could not start:", e.message); db = null; release(); });
-      server.httpServer?.once("close", async () => { clearInterval(timer); await db?.close().catch(() => {}); release(); });
+        timer = entry.timer = setInterval(sync, every * 1000);
+      })().catch(e => { say("could not start:", e.message); db = null; });
+      // The database stays open for the next plugin (a restart); this one only stops its own copying.
+      server.httpServer?.once("close", () => { clearInterval(timer); });
 
       server.middlewares.use(async (req, res, next) => {
         const u = new URL(req.url, "http://x");
@@ -75,9 +102,19 @@ export default function dbPlugin({ env = {}, dataFile, stage = "development", ro
         try {
           await ready;
           if (u.pathname === "/api/orders/lookup" && req.method === "GET") {
-            const out = await lookupOrder({ db, number: u.searchParams.get("number"), token: env.AK_ROSTERS_TOKEN || "" });
-            return json(res, 200, { ...out, database: !!db });
+            const number = String(u.searchParams.get("number") || "").trim();
+            if (!/^\d{6,7}$/.test(number)) return json(res, 400, { found: false, number, error: "an order number is 6 or 7 digits" });
+            if (!allowed(req.socket?.remoteAddress || "")) return json(res, 429, { found: false, number, error: "too many lookups: wait a minute" });
+            const hit = cache.get(number);
+            if (hit && Date.now() - hit.at < 30000) return json(res, 200, hit.body);
+            const out = await lookupOrder({ db, number, token: env.AK_ROSTERS_TOKEN || "" });
+            const body = { ...out, database: !!db };
+            cache.set(number, { at: Date.now(), body });
+            if (cache.size > 500) cache.delete(cache.keys().next().value);
+            return json(res, 200, body);
           }
+          // What the database holds is for whoever tests it on this PC (review, 2 Dec 2026: not the whole network).
+          if (!fromThisPc(req)) return json(res, 403, { error: "the database routes answer on the server's own PC only (JQC_DB_OPEN=1 in .env.local opens them)" });
           if (!db) return json(res, 503, { error: "the database is not running on this server (see the server's log)" });
           if (u.pathname === "/api/db/sync" && req.method === "POST") return json(res, 200, await sync());
           if (u.pathname === "/api/db/status" && req.method === "GET") {

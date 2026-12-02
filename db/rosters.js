@@ -19,11 +19,14 @@ export const ROSTERS_BASE = "https://www.athleticknit.com/rest/V1/ak/rosters";
 const S = v => (v === null || v === undefined ? "" : cleanText(String(v)).trim());
 
 // One call. The API answers a JSON array with one element (the guide's "Response format").
-export async function fetchOrderRosters({ magId = "", paragonNumber = "", token = process.env.AK_ROSTERS_TOKEN, base = ROSTERS_BASE, fetch: f = globalThis.fetch } = {}) {
+// timeoutMs: a website that does not answer is given up after 8 s (review, 2 Dec 2026: the station waited on "Looking up…").
+export async function fetchOrderRosters({ magId = "", paragonNumber = "", token = process.env.AK_ROSTERS_TOKEN, base = ROSTERS_BASE, fetch: f = globalThis.fetch, timeoutMs = 8000 } = {}) {
   if (!token) throw new Error("No Rosters API token: set AK_ROSTERS_TOKEN in .env.local on the server");
   if (!S(magId) && !S(paragonNumber)) throw new Error("magId or paragonNumber is required");
   const q = new URLSearchParams(S(magId) ? { magId: S(magId) } : { paragonNumber: S(paragonNumber) });
-  const res = await f(`${base}/order?${q}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+  let res;
+  try { res = await f(`${base}/order?${q}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }, signal: AbortSignal.timeout(timeoutMs) }); }
+  catch (e) { throw new Error(e?.name === "TimeoutError" || e?.name === "AbortError" ? `the website did not answer in ${Math.round(timeoutMs / 1000)} s` : (e?.message || "the website could not be reached")); }
   const body = await res.json().catch(() => null);
   if (res.status === 404) return [];
   if (!res.ok) {
@@ -87,6 +90,9 @@ function changes(was, is) {
 export async function importWebsiteRosters(db, orderNumber, apiOrders, { now = new Date() } = {}) {
   const num = S(orderNumber);
   if (!num) throw new Error("an order number is required");
+  // Nothing to keep (the website has no roster for it, or no such order): no row is made (review, 2 Dec 2026: every
+  // number typed made an order, typos too).
+  if (!(apiOrders || []).some(ao => rosterLinesOf(ao, num).length)) return { imports: 0, lines: 0, warning: null, started: false };
   return db.tx(async t => {
     const o = (await t.query(`INSERT INTO orders (order_number, source) VALUES ($1, 'website')
       ON CONFLICT (order_number) DO UPDATE SET updated_at = now() RETURNING id, customer_id`, [num])).rows[0];
@@ -140,7 +146,7 @@ export async function importWebsiteRosters(db, orderNumber, apiOrders, { now = n
         imports++; lines += mine.length;
       }
     }
-    return { imports, lines, warning };
+    return { imports, lines, warning, started };
   });
 }
 

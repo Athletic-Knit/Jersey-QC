@@ -179,7 +179,8 @@ describe("tools", () => {
   it("a PGlite folder is one command at a time; a lock left by an ended process is taken over", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jqc-lock-"));
     const release = lockFolder(dir);
-    expect(fs.readFileSync(path.join(dir, ".jqc-lock"), "utf8")).toBe(String(process.pid));
+    expect(fs.readFileSync(path.join(dir, ".jqc-lock"), "utf8")).toMatch(new RegExp(`^${process.pid}:`));
+    expect(() => lockFolder(dir)).toThrow(/in use by process .* already open here/);   // the same process cannot open it twice
     release();
     expect(fs.existsSync(path.join(dir, ".jqc-lock"))).toBe(false);
     fs.writeFileSync(path.join(dir, ".jqc-lock"), "999999");   // no such process
