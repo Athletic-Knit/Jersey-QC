@@ -10,6 +10,7 @@
 // store says why, and the panel shows it); a file that reads but does not parse is
 // kept aside as .unreadable-… and the store starts fresh.
 import { cleanChecks } from "./checks.js";
+import { ROLL_IDS, ROLL_KEYS, currentRoll } from "./rolls.js";
 import { cleanCatalogue, checksOf, catalogueChanges } from "./flags.js";
 import { cleanQc, checksForOrder } from "./construction.js";
 import { cleanBreaks } from "./dayclock.js";
@@ -168,17 +169,19 @@ export const DEFAULT_RULES = {
   boxAutoPrint: v => typeof v === "boolean",
   boxWeights: v => typeof v === "boolean",
   boxWeightCap: v => typeof v === "number" && v >= 10 && v <= 100,
-  stickerRoll: v => ["2x4", "2x3", "2x1", "1x0.5"].includes(v),
-  flagRoll: v => ["2x4", "2x3", "2x1", "1x0.5"].includes(v),
-  boxRoll: v => ["2x4", "2x3", "2x1", "1x0.5"].includes(v),
+  stickerRoll: v => ROLL_IDS.includes(v),
+  flagRoll: v => ROLL_IDS.includes(v),
+  boxRoll: v => ROLL_IDS.includes(v),
   listSort: v => ["size", "team", "number"].includes(v),
   theme: v => ["dark", "light", "system"].includes(v),
 };
 export function cleanDefaults(obj) {
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return { map: {}, error: "The defaults must be a map of settings." };
   const out = {};
-  for (const [k, v] of Object.entries(obj)) {
-    if (v === null || v === undefined || v === "") continue;   // blank: the app's own default
+  for (const [k, given] of Object.entries(obj)) {
+    if (given === null || given === undefined || given === "") continue;   // blank: the app's own default
+    // A retired roll (2 x 4 in, 2 Dec 2026) kept from before is the roll that replaced it (rolls.js).
+    const v = ROLL_KEYS.includes(k) ? currentRoll(given) : given;
     if (!own(DEFAULT_RULES, k)) return { map: {}, error: `"${k}" is not a setting the floor's defaults can hold.` };
     if (!DEFAULT_RULES[k](v)) return { map: {}, error: `${k}: ${JSON.stringify(v)} is not a value it can take.` };
     out[k] = v;

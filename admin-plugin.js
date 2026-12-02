@@ -24,6 +24,7 @@ import { Buffer } from "node:buffer";
 import { execFile } from "node:child_process";
 import { adminFileFor, readAdmin, writeAdmin, auditEntry, withAudit, cleanOperators, cleanPrinters, cleanDefaults, printerNameOk, cleanAi, cleanPrices, AI_MODELS, cleanInspection, INSPECTION_RULES, cleanChecks, cleanCatalogue, checksOf, catalogueChanges, cleanQc, checksForOrder, cleanBreaks } from "./src/lib/adminstore.js";
 import { pinFor, PIN_IDS } from "./src/lib/pins.js";
+import { ROLL_IDS, currentRoll } from "./src/lib/rolls.js";
 
 export const SESSION_MS = 8 * 60 * 60 * 1000;
 export const TRIES = 5, LOCK_MS = 10 * 60 * 1000;
@@ -496,9 +497,9 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
         const pr = hubPrinting();
         if (!pr) return send(res, 503, { error: "No hub is running for this data file." });
         const body = await readJson(req);
-        const queue = String(body.queue || "").trim(), roll = String(body.roll || "");
+        const queue = String(body.queue || "").trim(), roll = currentRoll(String(body.roll || ""));   // a retired roll (2 x 4 in) is the one that replaced it
         if (!printerNameOk(queue)) return send(res, 400, { error: "Pick a printer (a queue name, without \", <, > or |)." });
-        if (!["2x4", "2x3", "2x1", "1x0.5"].includes(roll)) return send(res, 400, { error: "Pick a roll." });
+        if (!ROLL_IDS.includes(roll)) return send(res, 400, { error: "Pick a roll." });
         const r = await pr.test(queue, roll, me.name);
         log(req, me.name, `test label on ${queue} (${roll} in): ${r.ok ? "sent" : "failed: " + r.error}`);
         return r.ok ? send(res, 200, { ok: true, last: pr.last() }) : send(res, 502, { error: r.error, last: pr.last() });

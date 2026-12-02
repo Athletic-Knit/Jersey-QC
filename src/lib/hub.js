@@ -3,6 +3,7 @@
 // station keeps working from files.
 import { cleanSpots } from "./labels.js";
 import { pinFor } from "./pins.js";
+import { currentRoll } from "./rolls.js";
 
 const STATION_KEY = "jerseyqc.station.v1";
 const BROWSER_KEY = "jerseyqc.browser.v1";
@@ -61,7 +62,7 @@ export function holdPrints(reason = "") { printsHeld = String(reason || ""); }
 // flagRoll, boxRoll; the owner, 25 Nov 2026). App sets it whenever the settings
 // change; every print sends it as `roll`, unless the caller gave one.
 let printRolls = {};
-export function setPrintRolls(s = {}) { printRolls = { stickerRoll: s.stickerRoll, flagRoll: s.flagRoll, boxRoll: s.boxRoll }; }
+export function setPrintRolls(s = {}) { printRolls = { stickerRoll: currentRoll(s.stickerRoll), flagRoll: currentRoll(s.flagRoll), boxRoll: currentRoll(s.boxRoll) }; }   // never a retired roll (rolls.js)
 export function rollFor(kind) {
   return kind === "flag" ? printRolls.flagRoll : kind === "binlist" || kind === "binticket" ? printRolls.boxRoll : printRolls.stickerRoll;
 }

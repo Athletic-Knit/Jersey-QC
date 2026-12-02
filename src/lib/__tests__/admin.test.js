@@ -268,12 +268,13 @@ describe("phase 3: printers", () => {
     expect(printed.at(-1).zpl).toMatch(/\^PW406\^LL609/);
     expect(printed.at(-1).zpl).toMatch(/Jersey QC test/);
     failNext = "Printing is off on the development server";
+    // 2 x 4 in is retired (2 Dec 2026): asked for, the test label is laid out for 2 x 3 in.
     const bad = await call(a.handle, "POST", "/printers/test", { cookie: c, body: { queue: "Office Laser", roll: "2x4" } });
     expect(bad.status).toBe(502);
     expect(bad.body.error).toMatch(/off/);
     expect((await call(a.handle, "GET", "/printers", { cookie: c })).body.last).toMatchObject({ ok: false, printer: "Office Laser" });
     const what = (await call(a.handle, "GET", "/audit", { cookie: c })).body.entries.map(e => e.what);
-    expect(what[0]).toMatch(/test label on Office Laser \(2x4 in\): failed/);
+    expect(what[0]).toMatch(/test label on Office Laser \(2x3 in\): failed/);
     expect(what[1]).toMatch(/test label on Office Laser \(2x3 in\): sent/);
   });
   it("production refuses changes and test labels unless JQC_ADMIN_WRITE=1", async () => {

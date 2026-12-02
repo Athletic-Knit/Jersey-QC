@@ -371,10 +371,10 @@ export function severityOf(reason) {
 }
 
 // The label rolls a station can choose in Settings → Label printer (the owner, 25 Nov 2026).
-// The hub accepts the same four (LABEL_ROLLS in hub-plugin.js).
+// The hub accepts the same three (LABEL_ROLLS in hub-plugin.js, ROLL_IDS in lib/rolls.js). 2 x 4 in was taken
+// out on 2 Dec 2026 (the co-op: the floor has only 2 x 3 in); a station saved on it uses 2 x 3 in (withCurrentRolls).
 export const LABEL_ROLLS = [
   { id: "2x3",   label: "2 × 3 in" },
-  { id: "2x4",   label: "2 × 4 in" },
   { id: "2x1",   label: "2 × 1 in" },
   { id: "1x0.5", label: "1 × ½ in" },
 ];
