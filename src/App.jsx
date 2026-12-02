@@ -61,6 +61,9 @@ import { nowStep, orderComplete } from "./lib/packing.js";
 import { openItemsParts, labelSig, signoffJobs } from "./lib/printjobs.js";
 // What the end-of-order printing has printed (2 Dec 2026), as saved with the order; an order saved before has none.
 const NO_PRINTED = Object.freeze({ paper: [], open: {}, signoff: "" });
+// A box's own labels only, for the Print menu's box lists: NOT IN BOX is the company's, for the order form, never for
+// the box (the owner, 2 Dec 2026: the customer must not learn what was missing); the Missing list prints it apart.
+const forTheBox = labels => labels.filter(l => !/^NOT IN BOX/.test(l?.head || ""));
 const printedOf = p => ({ paper: Array.isArray(p?.paper) ? p.paper.map(String) : [], open: p?.open && typeof p.open === "object" ? { ...p.open } : {}, signoff: typeof p?.signoff === "string" ? p.signoff : "" });
 import { photoSet, photoCaption } from "./lib/photoset.js";
 import { A4_SECTIONS, a4Sections, a4Html } from "./lib/a4.js";
@@ -5390,7 +5393,7 @@ function PrintModal({ current = null, tagOf, onClose }) {
   const picked   = needle ? stickers.filter(r => rosterMatches(r, pick)).slice(0, 8) : [];   // the same search as the roster table's
   const tall = roll ? isTallTicket(roll) : false;   // a tall roll prints a box's list as a table (printjobs.js boxListLabels)
   const allLabels = pack ? boxLabelJobs(pack) : [];
-  const allLists = useMemo(() => (pack ? boxListJobs(pack, undefined, { tall }) : []), [pack, tall]);
+  const allLists = useMemo(() => (pack ? forTheBox(boxListJobs(pack, undefined, { tall })) : []), [pack, tall]);
   const sum = pack ? orderSummary(pack) : null;
   // The list labels that come out on this station's roll, counted as the hub counts them (printJob): a tall roll
   // re-pages the lists, a packing list is all its pages and an outside label is two (the ID and the detail label).
@@ -5466,8 +5469,8 @@ function PrintModal({ current = null, tagOf, onClose }) {
                   <div style={{ fontFamily: FONT_DISPLAY, fontSize: 28, fontWeight: 900, color: b.open ? "var(--k-blue-ink)" : "var(--k-ink-3b)", minWidth: 110, lineHeight: 1, whiteSpace: "nowrap" }}>{of(b)}</div>
                   <div style={{ flex: 1, fontSize: 16, color: "var(--k-ink-1)" }}>{b.label} <span style={{ color: "var(--k-ink-3)" }}>· {b.count} {b.count === 1 ? "garment" : "garments"} · {b.open ? "open" : "closed"}</span></div>
                   <button style={smBtn} onClick={() => send([[boxLabelJobs(pack, b.bin), "binticket"]], `the ${of(b)} label`)}>Label</button>
-                  <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} onClick={() => send([[boxListJobs(pack, b.bin, { tall }), "binlist"]], `the ${of(b)} list`)}>List</button>
-                  <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} onClick={() => send([[boxListJobs(pack, b.bin, { tall }), "binlist"], [boxLabelJobs(pack, b.bin), "binticket"]], `the ${of(b)} label and list`)}>Both</button>
+                  <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} onClick={() => send([[forTheBox(boxListJobs(pack, b.bin, { tall })), "binlist"]], `the ${of(b)} list`)}>List</button>
+                  <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} onClick={() => send([[forTheBox(boxListJobs(pack, b.bin, { tall })), "binlist"], [boxLabelJobs(pack, b.bin), "binticket"]], `the ${of(b)} label and list`)}>Both</button>
                   <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} title={tall ? "The shipping face of the box, two labels: the ID label (order, a blank for the weight, customer, Box 1 of N) and the detail label (the teams and sizes in it)" : "The shipping face of the box: order, customer, Box 1 of N"} onClick={() => send([[boxFaceJobs(pack, b.bin), "binlist"]], `the ${of(b)} outside ${tall ? "labels (ID and detail)" : "label"}`)}>Outside label</button>
                 </div>
               ))}
