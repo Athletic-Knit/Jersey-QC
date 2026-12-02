@@ -107,9 +107,11 @@ reporting on, do these with the same commit:
 1. **Something new in a report, roster or box** (for example `shift`, `construction`, a box's count check): add a
    column with a new migration file `db\migrations\00N_<what>.sql` (never edit an applied one; `migrate` refuses),
    and read the field in `import-hub.js`.
-2. **New flags or categories:** reasons are loaded from `src/config.js` by `db/reference.js`. A flag that only lives
-   in the admin file (`settings.flags`) is not known to the database yet: see the open items in
-   `docs/reports/2026-12-02-status.md`.
+2. **New flags or categories:** `db/reference.js` loads the reasons from `src/config.js` and the admins' flag
+   catalogue from the admin file (`settings.flags`, read at every copy). A new admin setting that reports need: add
+   it beside `break_times`, `flag_catalogue` and `construction_types` at the end of `importHub` (kept in `setting`).
+   Migration 005 and `db/__tests__/floor-updates.test.js` show a whole feature done this way (the day clock,
+   construction, the box count, the catalogue).
 3. **A number managers will read** (a rate, a time, a count): add it to the reporting views: edit the template in
    `db/gen-reporting.mjs` and write a NEW migration with it (`node db/gen-reporting.mjs db/migrations/00N_reporting.sql`;
    002 is applied, never rewritten) and to `db/__tests__/reporting.test.js`, which checks the views

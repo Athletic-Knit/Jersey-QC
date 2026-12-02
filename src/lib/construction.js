@@ -200,6 +200,35 @@ export function constructionFromForm(qc, form) {
   const build = [...new Set([...(st?.build?.length ? st.build : qc.types.some(t => t.id === "cut_sew") ? ["cut_sew"] : []), ...qc.types.filter(t => t.part === "build" && shown(t)).map(t => t.id)])];
   return { build, deco, stock: boxes.has(STOCK_BOX), style: st ? st.code : styleCode(form?.style || ""), what: st?.what || "" };
 }
+// What Paragon says, as construction (Noam, 2 Dec 2026: the order lookup fills it, so the PDF is needed only for an
+// order the database does not have). `p`: the lookup's answer (db/lookup.js): `garments` [{ style, qty, type }] with
+// Paragon's production type ("C&S Jer", "Sub Jer", "Knit Socks", "Stock"), `decorations` [{ kind, type, code }]
+// ("TT FL", "Sub TW FL", "EMB SL", "SP", "DTF …"). The style is the one with the most pieces; the build is what the
+// garment lines say, else the style's; only the types the floor has set up. Null when Paragon says nothing.
+export function constructionFromParagon(qc, p) {
+  const has = id => qc.types.some(t => t.id === id);
+  const garments = Array.isArray(p?.garments) ? p.garments : [], decos = Array.isArray(p?.decorations) ? p.decorations : [];
+  const pieces = new Map();
+  for (const g of garments) if (g?.style) pieces.set(g.style, (pieces.get(g.style) || 0) + (Number(g.qty) || 0));
+  const main = [...pieces].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
+  const st = main ? styleInfo(qc, main) : null;
+  const built = new Set();
+  for (const g of garments) {
+    const t = tidy(g?.type).toUpperCase();
+    if (/^SUB\b/.test(t)) built.add("sublimation"); else if (/^C&S\b/.test(t)) built.add("cut_sew"); else if (/^KNIT\b/.test(t)) built.add("knitted");
+  }
+  if (!built.size) for (const b of st?.build || []) built.add(b);
+  const deco = new Set();
+  for (const d of decos) {
+    const t = `${tidy(d?.type)} ${tidy(d?.code)}`.toUpperCase();
+    if (d?.kind === "twill") deco.add(/SUB/.test(t) && /PERMA/.test(t) ? "sub_perma_twill" : /PERMA/.test(t) ? "perma_twill" : /SUB/.test(t) ? "sub_twill" : "tackle_twill");
+    else if (d?.kind === "embroidery" || d?.kind === "screen_print" || d?.kind === "dtf") deco.add(d.kind);
+    else if (/HEAT/.test(t)) deco.add("heat_transfer");
+  }
+  const stock = garments.length ? garments.every(g => /^STOCK$/i.test(tidy(g?.type))) : null;
+  const out = { build: [...built].filter(has), deco: [...deco].filter(has), stock, style: st ? st.code : styleCode(main), what: st?.what || "" };
+  return out.build.length || out.deco.length || out.style ? out : null;
+}
 // The construction an order carries (`order.construction`), as type ids.
 export const typesOf = c => [...new Set([...(c?.build || []), ...(c?.deco || [])])];
 

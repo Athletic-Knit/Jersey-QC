@@ -1333,3 +1333,18 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Changed:** docs/DATABASE-SETUP.md (new: PGlite, Postgres 17 on Windows or Docker, the data, running and trying it, what a new feature must add to the database); docs/reports/2026-12-02-status.md (what is done, what is left, what their changes need in the database); README lists the guide.
 - **Tried:** development (26 commits) merged into node-server on a local branch `trial-merge`: 7 conflicts resolved, 1,869 tests pass. Not pushed.
 - **Help:** none — documents only.
+
+## 2026-12-02 · Shiv and Arshil's work merged into node-server, and in the database
+- **Asked for:** Noam: "Bring in their updates into our branch, add functionality to the db, then test and retest. and fix. tomorrow we will start testing with the db".
+- **Changed:**
+  - `development` (to db73a85) merged into `node-server` (7 conflicts, resolved as in the trial merge).
+  - Migration 005: `station_day` and `reporting.station_day`; `orders.construction`, `run.construction`, `run.inspection`, `box.counted`; `reason.subcategory`, `off_menu`, `source`.
+  - The station sends `construction` and `inspection` (snapshotOf); the hub keeps them on the order record and keeps each station's `shift` under its ledger day (`ledger[day].shifts`; merge-hub-data.mjs merges them).
+  - `db/import-hub.js` copies all of it, the admin file's `breaks`, `flags` and `qc` into `setting`; `db/reference.js` loads the admins' flag catalogue (renames keep their old flags).
+  - The order lookup fills how the order is made and decorated (`constructionFromParagon`); the PDF stays for orders the database does not have.
+  - `/api/db/status` and `/api/db/order` show the new fields.
+- **Tests:** `db/__tests__/floor-updates.test.js` (9), construction.test.js (3), order-lookup.test.jsx (1). 1,882 pass; operator simulation 3000 orders, 0 wrong greens, nothing lost.
+- **Tried:** on 5174 (Node server, PGlite): real order 276745 filled Cut & Sew, Tackle Twill, Embroidery; a pass by hand; Box 1 closed counted 2 against a list of 1, 4.5 lb; all of it in the database after `POST /api/db/sync`.
+- **Not done:** the day clock in `reporting.productivity_*` for 4D-MPC; not on testing.
+- **Help:** setup
+

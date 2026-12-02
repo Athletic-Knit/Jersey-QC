@@ -24,6 +24,7 @@ import { importParagonRows } from "./import-paragon.js";
 import { fetchOrderRosters, importWebsiteRosters, startOrderFromRoster } from "./rosters.js";
 import { purgePhotos } from "./photos.js";
 import { reference } from "./reference.js";
+import { adminFileFor } from "../src/lib/adminstore.js";
 import { lockFolder } from "./lock.js";
 export { lockFolder };
 
@@ -91,7 +92,10 @@ export async function main(argv = process.argv.slice(2)) {
         try {
           log = (await db.query("INSERT INTO sync_log (source, started_at, message) VALUES ('hub', now(), $1) RETURNING id", [file])).rows[0].id;
           const state = JSON.parse(fs.readFileSync(file, "utf8"));
-          const out = await importHub(db, state, { reference: reference(), photosDir: photos });
+          // The admin file beside it (data/hub-admin.json): the flag catalogue, the break times, the construction types.
+          let admin = {};
+          try { admin = JSON.parse(fs.readFileSync(adminFileFor(file), "utf8"))?.settings || {}; } catch { /* none */ }
+          const out = await importHub(db, state, { reference: reference({ flags: admin.flags || null }), photosDir: photos, admin });
           await db.query("UPDATE sync_log SET finished_at = now(), ok = true, rows_in = $2, message = $3 WHERE id = $1", [log, out.events + out.reads, JSON.stringify(out)]);
           say("hub imported:", JSON.stringify(out));
           return true;

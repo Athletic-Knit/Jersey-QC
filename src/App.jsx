@@ -37,7 +37,7 @@ import { readJersey, uprightRotation } from "./lib/vision.js";
 import { sampleFrame, createMotionGate } from "./lib/motion.js";
 import { createVigilance, reconcile, turnMatters, settleTurned, createInspection, inspectLabel, checksFor } from "./lib/vigilance.js";
 import { checksOfReason } from "./lib/checks.js";
-import { defaultQc, cleanQc, checksForOrder, uncovered, typesOf, typeLabel, menuKinds, constructionFromForm, cleanOrderConstruction, cleanOrderCounts, styleInfo } from "./lib/construction.js";
+import { defaultQc, cleanQc, checksForOrder, uncovered, typesOf, typeLabel, menuKinds, constructionFromForm, constructionFromParagon, cleanOrderConstruction, cleanOrderCounts, styleInfo } from "./lib/construction.js";
 import { readOrderPdf } from "./lib/orderpdf.js";
 import { touchDay, addDaySpell, dayTotals, dayOf, allowed, APP_BREAKS, SHIFT_MIN } from "./lib/dayclock.js";
 import { hub, stationId, snapshotOf, stationUse, holdPrints, setPrintRolls, rollFor, cachedFloorConfig, loadFloorConfig, operatorsFrom, checkPin } from "./lib/hub.js";
@@ -1188,6 +1188,8 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
     take("jerseyType", setJerseyType, o.garmentType || "");
     take("notes", setNotes, lookupNotes(r));
     take("stopSign", setStopSign, !!o.stopSign, false);
+    // How it is made, from Paragon's lines (2 Dec 2026): only while nothing was picked by hand or read off the PDF.
+    take("construction", setConstruction, r ? constructionFromParagon(qcInUse(), r) : null, null);
     if (o.garmentKind && !garmentByHand.current) setGarment(orderGarmentOf(o.garmentKind));
     // No roster on the website but Paragon's sizes (a socks order): the order is a typed one, its sizes filled in.
     const lines0 = !r?.roster?.length && r?.garments?.length ? r.garments.map(g => ({ size: g.size, qty: g.qty })) : null;
@@ -6329,7 +6331,10 @@ export default function App() {
   // What this station tells the hub, sent now. The 5-second report below uses it, and so does
   // New order, which waits for it to arrive before it clears the order (code review M16).
   // `over`: fields to send as they are about to be (New order sends the journal with the read on screen ended "neworder").
-  const reportNow = useCallback((over = {}) => hub.report(stationId(), snapshotOf({ operatorName, role, orderNumber: sessionStarted ? orderNumber : "", orderRun: sessionStarted ? orderRun : 0, notes, jerseyType, garment: orderGarment, customer: orderCustomer, rosterFile: sessionStarted ? rosterFile : null, roster: sessionStarted ? roster : [], log: sessionStarted ? log : [], journal: sessionStarted ? (over.journal || journal) : [], lastConfirmed: sessionStarted ? lastConfirmed : null, binMap, closedBins: sessionStarted ? closedBins : [], binSummary: sessionStarted ? binSummary : [], idleSpells, awaySpells, finishedAt: sessionStarted ? finishedAt : null, shift: shiftNow() })), [sessionStarted, operatorName, role, orderNumber, orderRun, notes, jerseyType, orderGarment, orderCustomer, rosterFile, roster, log, journal, lastConfirmed, binMap, closedBins, binSummary, idleSpells, awaySpells, finishedAt]);
+  // The inspection counts this order runs on (the supervisor's for this order over the floor's, set at its start):
+  // reported for the database (run.inspection), 2 Dec 2026.
+  const inspectionInUse = () => { const c = inspectRef.current.current(); return { full: c.full, every: c.every, selfCheck: vigilRef.current.checks }; };
+  const reportNow = useCallback((over = {}) => hub.report(stationId(), snapshotOf({ operatorName, role, orderNumber: sessionStarted ? orderNumber : "", orderRun: sessionStarted ? orderRun : 0, notes, jerseyType, garment: orderGarment, customer: orderCustomer, rosterFile: sessionStarted ? rosterFile : null, roster: sessionStarted ? roster : [], log: sessionStarted ? log : [], journal: sessionStarted ? (over.journal || journal) : [], lastConfirmed: sessionStarted ? lastConfirmed : null, binMap, closedBins: sessionStarted ? closedBins : [], binSummary: sessionStarted ? binSummary : [], idleSpells, awaySpells, finishedAt: sessionStarted ? finishedAt : null, shift: shiftNow(), construction: sessionStarted ? construction : null, inspection: sessionStarted ? inspectionInUse() : null })), [sessionStarted, operatorName, role, orderNumber, orderRun, notes, jerseyType, orderGarment, orderCustomer, rosterFile, roster, log, journal, lastConfirmed, binMap, closedBins, binSummary, idleSpells, awaySpells, finishedAt, construction]);
   useEffect(() => {
     if (!signedIn || (role === "supervisor" && !sessionStarted)) return;
     const send = () => reportNow({})

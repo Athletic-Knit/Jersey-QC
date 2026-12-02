@@ -3,7 +3,7 @@
 // a type no check names stops the order; the Paragon order form fills the construction.
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
-import { defaultQc, cleanQc, checksForOrder, uncovered, styleInfo, constructionFromForm, typesOf, menuKinds, APP_TYPES } from "../construction.js";
+import { defaultQc, cleanQc, checksForOrder, uncovered, styleInfo, constructionFromForm, constructionFromParagon, typesOf, menuKinds, APP_TYPES } from "../construction.js";
 import { parseOrderForm, tickedBoxes } from "../orderform.js";
 import { CATALOGUE_STYLES } from "../catalogue-styles.js";
 import { APP_CATALOGUE, CHECKS } from "../../config.js";
@@ -166,5 +166,26 @@ describe("an order's own inspection counts (the supervisor, 2 Dec 2026)", () => 
     expect(cleanOrderCounts({ full: 10, every: "5", selfCheck: "" })).toEqual({ full: 10, every: 5 });
     expect(cleanOrderCounts({ full: 0, every: 99, selfCheck: 2.5 })).toBeNull();
     expect(cleanOrderCounts(null)).toBeNull();
+  });
+});
+
+// The order lookup fills the construction from Paragon's lines (Noam, 2 Dec 2026), as db/lookup.js answers.
+describe("construction from Paragon", () => {
+  const qc = defaultQc(APP_CATALOGUE);
+  it("a stitched hockey jersey with tackle twill and embroidery", () => {
+    const c = constructionFromParagon(qc, { garments: [{ style: "H550", qty: 10, type: "C&S Jer" }, { style: "HS630", qty: 2, type: "Knit Socks" }],
+      decorations: [{ kind: "twill", type: "TT FL", code: "TTN0402" }, { kind: "embroidery", type: "EMB SL" }, { kind: "stop_sign", type: "TT Acc STOP" }] });
+    expect(c).toMatchObject({ build: ["cut_sew", "knitted"], deco: ["tackle_twill", "embroidery"], stock: false, style: "H550" });
+  });
+  it("sublimated with sub twill, perma twill, DTF; stock garments", () => {
+    const c = constructionFromParagon(qc, { garments: [{ style: "ZH101", qty: 4, type: "Sub Jer" }],
+      decorations: [{ kind: "twill", type: "Sub TW FL" }, { kind: "twill", type: "TT", code: "PERMA 12" }, { kind: "twill", type: "Sub Perma TW" }, { kind: "dtf", type: "DTF FL" }] });
+    expect(c.build).toEqual(["sublimation"]);
+    expect(c.deco.sort()).toEqual(["dtf", "perma_twill", "sub_perma_twill", "sub_twill"]);
+    expect(constructionFromParagon(qc, { garments: [{ style: "H550", qty: 1, type: "Stock" }] })).toMatchObject({ stock: true, build: ["cut_sew"] });
+  });
+  it("nothing from Paragon: null", () => {
+    expect(constructionFromParagon(qc, { garments: [], decorations: [] })).toBeNull();
+    expect(constructionFromParagon(qc, null)).toBeNull();
   });
 });

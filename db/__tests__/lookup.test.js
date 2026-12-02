@@ -58,7 +58,8 @@ describe("lookupOrder", () => {
     const r = await lookupOrder({ db, number: "276745", token: "t", fetch: fetchFor({ "276745": website }) });
     expect(r).toMatchObject({ found: true, sources: { paragon: true, website: true } });
     expect(r.order).toMatchObject({ customer: "Hockey Club", account: "HOC4C", due: "2027-01-05", rush: true, type: "Custom and personalized", team: "HAWKS", garmentKind: "hockey", stopSign: true, webOrder: "000505488" });
-    expect(r.garments).toEqual([{ style: "H845A", size: "A-L", qty: 2 }, { style: "H845A", size: "A-M", qty: 1 }, { style: "H845AG", size: "A-4XL Goalie", qty: 1 }]);
+    expect(r.garments.map(g => ({ style: g.style, size: g.size, qty: g.qty }))).toEqual([{ style: "H845A", size: "A-L", qty: 2 }, { style: "H845A", size: "A-M", qty: 1 }, { style: "H845AG", size: "A-4XL Goalie", qty: 1 }]);
+    expect(r.garments[0].type).toBeTruthy();   // Paragon's production type, for the construction (2 Dec 2026)
     expect(r.decorations.map(d => [d.kind, d.code])).toEqual([["twill", "TTN0402"], ["stop_sign", "STOP"]]);
     expect(r.roster.map(p => [p.number, p.name, p.size])).toEqual([["7", "SMITH", "A-L"], ["9", "JONES", "A-L"], ["12", "", "A-M"], ["30", "LEE", "A-4XL Goalie"]]);
     expect(r.notes).toBe("Internal note: black/royal\n\nKEITH");
@@ -71,7 +72,7 @@ describe("lookupOrder", () => {
     await importParagonRows(db, paragon);
     const r = await lookupOrder({ db, number: "276761", token: "t", fetch: fetchFor({}) });
     expect(r).toMatchObject({ found: true, sources: { paragon: true, website: false }, roster: [] });
-    expect(r.garments).toEqual([{ style: "HS925", size: 'M-25"', qty: 15 }, { style: "HS925", size: 'L-30"', qty: 25 }]);
+    expect(r.garments.map(g => ({ style: g.style, size: g.size, qty: g.qty }))).toEqual([{ style: "HS925", size: 'M-25"', qty: 15 }, { style: "HS925", size: 'L-30"', qty: 25 }]);
     // the notepad's empty label alone is no note
     await importParagonRows(db, paragon.filter(x => x.number === "276761").map(x => ({ ...x, notepad: "Internal note:", lines_id: x.lines_id + 10, qty: x.qty + 1 })));
     expect((await lookupOrder({ db, number: "276761", token: "" })).notes).toBe("");

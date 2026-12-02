@@ -22,8 +22,8 @@ import { lookupNotes } from "../lib/orderlookup.js";
 const FOUND = {
   found: true, number: "276745", sources: { paragon: true, website: true }, warnings: [],
   order: { number: "276745", customer: "Hockey Club", due: "2027-01-05", rush: true, type: "Custom and personalized", status: "issued", team: "HAWKS", garmentType: "", garmentKind: "hockey", stopSign: true },
-  garments: [{ style: "H845A", size: "A-L", qty: 2 }, { style: "H845A", size: "A-M", qty: 1 }],
-  decorations: [{ kind: "twill", words: "twill", code: "TTN0402", qty: 8 }, { kind: "stop_sign", words: "STOP sign", code: "STOP", qty: 3 }],
+  garments: [{ style: "H845A", size: "A-L", qty: 2, type: "C&S Jer" }, { style: "H845A", size: "A-M", qty: 1, type: "C&S Jer" }],
+  decorations: [{ kind: "twill", words: "twill", code: "TTN0402", type: "TT FL", qty: 8 }, { kind: "stop_sign", words: "STOP sign", code: "STOP", qty: 3 }],
   roster: [{ number: "7", name: "SMITH", team: "HAWKS", size: "A-L" }, { number: "9", name: "JONES", team: "HAWKS", size: "A-L" }, { number: "12", name: "", team: "HAWKS", size: "A-M" }],
   notes: "Internal note: black/royal",
 };
@@ -75,6 +75,21 @@ describe("the order screen looks the order up", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Start order/ })); });
     await screen.findByText(/Set out/);
     expect(lookups).toEqual(["276745"]);   // asked once
+  });
+
+  it("ticks how the order is made from Paragon's lines, and a chip changed by hand stays (2 Dec 2026)", async () => {
+    const { order } = await openForm();
+    await typeOrder(order, "276745");
+    await screen.findByText(/Order 276745 found/, {}, { timeout: 5000 });
+    const picker = screen.getByTestId("construction-picker");
+    const chip = re => [...picker.querySelectorAll("button")].find(b => re.test(b.textContent.trim()));
+    expect(chip(/^✓ Cut & Sew$/)).toBeTruthy();
+    expect(chip(/^✓ Tackle Twill$/)).toBeTruthy();
+    expect(chip(/^Embroidery$/).getAttribute("aria-pressed")).toBe("false");
+    await act(async () => { fireEvent.click(chip(/^Embroidery$/)); });
+    await typeOrder(order, "276761");
+    await screen.findByText(/Order 276761 found/, {}, { timeout: 5000 });
+    expect(chip(/^✓ Embroidery$/)).toBeTruthy();   // the operator's choice is kept
   });
 
   it("a socks order with no roster: the sizes and quantities filled in from Paragon", async () => {

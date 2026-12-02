@@ -600,7 +600,20 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
               // When the station pressed Finish order (code review M7: an order finished with jerseys
               // still unscanned showed "in progress" for ever). The station is the judge: "Back to
               // this order" sends null again. A station from before this change sends nothing: kept.
-              finishedAt: "finishedAt" in body ? (body.finishedAt || null) : (o.finishedAt || null) };
+              finishedAt: "finishedAt" in body ? (body.finishedAt || null) : (o.finishedAt || null),
+              // How the order is made and the inspection counts it runs on (2 Dec 2026, for the database): kept when a
+              // report has none (a station from before sends nothing).
+              construction: "construction" in body ? cleanOrderConstruction(body.construction) : (o.construction ?? null),
+              inspection: "inspection" in body ? cleanOrderCounts(body.inspection) : (o.inspection ?? null) };
+          }
+          // The station's day (src/lib/dayclock.js): kept under the day it is for, the newest report winning, so the day's
+          // working time, breaks and idle time outlive the station's next day (the database's station_day).
+          const sh = body.shift;
+          if (sh && typeof sh === "object" && /^\d{4}-\d{2}-\d{2}$/.test(String(sh.date || "")) && (sh.date === today || Object.hasOwn(led, sh.date))) {   // never a day the ledger does not have (a station's clock off by days)
+            const num = v => (Number.isFinite(+v) && +v >= 0 ? Math.min(Math.round(+v), 24 * 60) : 0);
+            const dl = (led[sh.date] ||= { events: {}, orders: {} });
+            (dl.shifts ||= {})[id] = { worked: num(sh.worked), breaks: num(sh.breaks), lunch: num(sh.lunch), idle: num(sh.idle),
+              allowedBreaks: sh.allowedBreaks === undefined ? null : num(sh.allowedBreaks), allowedLunch: sh.allowedLunch === undefined ? null : num(sh.allowedLunch), at: now };
           }
           pruneLedger(led);   // 90 days; photos on the newest 14
           const setOrder = renamed ? undefined : prev?.setOrder;          // pending until the station reports it

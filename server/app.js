@@ -63,7 +63,7 @@ export function createServerApp({ stage = "production", root = process.cwd(), en
   // with DATABASE_URL (Postgres 17 on the server PC). It copies the hub every 2 minutes; hub.json stays the record
   // until the cut-over (plan step 2).
   const db = deps.db === false ? null : createDbService({ env, dataFile, stage, root, needUrl: floor,
-    loadReference: async () => (await import("../db/reference.js")).reference(), ...(deps.db || {}) });
+    loadReference: async opts => (await import("../db/reference.js")).reference(opts), ...(deps.db || {}) });
 
   const handler = async (req, res) => {
     const url = String(req.url || "/");

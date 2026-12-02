@@ -76,7 +76,7 @@ export async function lookupOrder({ db = null, number, token = process.env.AK_RO
       for (const i of items.filter(i => i.is_garment)) {
         const size = paragonSize({ scale: i.scale, size: i.size, sku: i.sku });
         const k = `${S(i.style_code) || S(i.sku)}|${size}`;
-        sized.set(k, { style: S(i.style_code), size, qty: (sized.get(k)?.qty || 0) + (Number(i.qty) || 0) });
+        sized.set(k, { style: S(i.style_code), size, qty: (sized.get(k)?.qty || 0) + (Number(i.qty) || 0), type: S(i.production_type) });
       }
       garments = [...sized.values()];
       decorations = items.filter(i => i.kind).map(i => ({ kind: i.kind, words: DECO_WORDS[i.kind] || i.kind, code: S(i.code), type: S(i.production_type), qty: Number(i.qty) || 0 }));

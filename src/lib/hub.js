@@ -187,7 +187,7 @@ const marksOf = l => ({ ...(l.garment ? { garment: l.garment } : {}), ...(cleanS
 // `journal`: the station's scan journal (scanjournal.js), newest first. Every read in it goes to
 // the ledger as an event with status "read" (id "r-<id>", so it never lands on the log line the
 // read became); the reports count it only where they mean to (export.js `notRead`).
-export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, notes, jerseyType = "", garment = "", customer = "", rosterFile, roster, log, journal = [], lastConfirmed, binMap, closedBins = [], binSummary = [], idleSpells = [], awaySpells = [], finishedAt = null, shift = null }, { had = photosHad } = {}) {
+export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, notes, jerseyType = "", garment = "", customer = "", rosterFile, roster, log, journal = [], lastConfirmed, binMap, closedBins = [], binSummary = [], idleSpells = [], awaySpells = [], finishedAt = null, shift = null, construction = null, inspection = null }, { had = photosHad } = {}) {
   const count = s => roster.filter(r => r.scanned === s).length;
   const sum = (xs, f) => xs.reduce((t, x) => t + (f(x) || 0), 0);
   const reads = Array.isArray(journal) ? journal : [];
@@ -204,6 +204,9 @@ export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, note
     // The station's day, timed in the background (src/lib/dayclock.js, 2 Dec 2026): for the supervisor
     // only, never shown at the station. { date, worked, breaks, idle } in minutes.
     ...(shift ? { shift } : {}),
+    // How the order is made and the inspection counts it runs on (2 Dec 2026): kept on the hub's order record and in
+    // the database (orders.construction, run.inspection). Sent only with an order on the station.
+    ...(orderNumber ? { construction: construction || null, inspection: inspection || null } : {}),
     // orderRun: when this order was started on this station. The same order
     // number started again is a new run with its own record on the hub.
     operatorName, role, orderNumber, orderRun, notes, jerseyType, garment, customer, rosterFile, browserId: browserId(),

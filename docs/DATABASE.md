@@ -25,7 +25,7 @@ Every `*_at` column is a timestamp with time zone. The `day` columns are the flo
 |---|---|---|---|
 | Orders | `customer` | Paragon account | `account_no` (unique), `name` |
 | | `ship_group` | set of orders that ship together (a group of one by default) | |
-| | `orders` | order number | `order_number` (unique), `customer_id`, `ship_group_id`, `due_date`, `rush`, `order_type`, `paragon_status`, `web_order_url`, `garment_type`, `garment_kind`, `sort_by`, `has_stop_sign`, `content_hash`, `prefilled` |
+| | `orders` | order number | `order_number` (unique), `customer_id`, `ship_group_id`, `due_date`, `rush`, `order_type`, `paragon_status`, `web_order_url`, `garment_type`, `garment_kind`, `sort_by`, `has_stop_sign`, `content_hash`, `prefilled`, `construction` (json: how it is made and decorated, construction.js) |
 | | `order_item` | Paragon line | `sku`, `style_code`, `production_type`, `is_garment`, `size`, `qty` |
 | | `decoration` | decoration line | `kind` (twill, embroidery, screen_print, dtf, patch, stop_sign, other), `code` |
 | | `order_note` | note | `source` (paragon, paragon_change, website, station, supervisor), `body` |
@@ -33,15 +33,16 @@ Every `*_at` column is a timestamp with time zone. The `day` columns are the flo
 | | `roster_import` / `roster_line` | roster as received / its lines | `source` (website, file, supervisor, typed, hub), lines with number, name, team, size (A-M, Y-L, L-S), style, qty |
 | | `roster_warning` | roster that changed after the order started | `added`, `removed`, `detail`, `seen_by` |
 | Floor | `station`, `operator` | station / operator name | |
-| | `run` | one start of an order on a station (`orderRun`) | `run_key` (station\|order\|run), `run_stamp`, `started_at`, `finished_at`, `state` (open, parked, handed_over, finished, abandoned) |
+| | `station_day` | station and day (the day clock, dayclock.js) | `worked_min`, `break_min`, `lunch_min`, `idle_min`, `allowed_break_min`, `allowed_lunch_min` |
+| | `run` | one start of an order on a station (`orderRun`) | `run_key` (station\|order\|run), `run_stamp`, `started_at`, `finished_at`, `state` (open, parked, handed_over, finished, abandoned), `construction`, `inspection` (json: the counts the order ran with, `{ full, every, selfCheck }`) |
 | | `garment` | piece expected (a quantity of 3 is three rows), plus each extra or duplicate flagged with no roster row (`on_roster` false) | `row_key` (run stamp\|row id), `run_stamp`, `number`, `name`, `team`, `size`, `status` (open, pass, manual, flag, missing, short), `box_id` |
 | | `garment_event` | scan event, only ever added to | `kind` (pass, manual, flagged, missing, short, undo), `at`, `day`, `reason`, `resolution`, `undid_pass` |
 | | `scan_read` | camera read (the scan journal) | `camera_read`, `screen`, `ended`, `settled`, `at`, `decided_at` |
-| Flags | `reason` | reason, current and retired | `label`, `area`, `category`, `route` |
+| Flags | `reason` | flag, current and retired (the admins' flag catalogue) | `label`, `area` (its category), `subcategory`, `category` (report category), `route`, `off_menu`, `source` (app, admin) |
 | | `flag` | flag event | `reason_id`, `category`, `route`, `resolution` |
 | | `flag_spot` | spot marked on the garment | `side`, `x`, `y` |
 | | `photo`, `photo_link` | picture on disk | `path` (under `data/photos`), `sha256`, `purged_at` |
-| Packing | `box` | box | `box_no`, `group_key`, `size`, `weight_lb`, `closed_at` |
+| Packing | `box` | box | `box_no`, `group_key`, `size`, `weight_lb`, `closed_at`, `counted` (Box done's count, kept only when it differed from the list) |
 | | `box_item` | garment's time in a box | `in_at`, `out_at` |
 | Settings and learning | `inspection_check`, `setting`, `box_answer`, `box_weight` | | |
 | Logs | `attention_spell`, `help_call`, `print_job`, `ai_usage`, `audit_log`, `sync_log` | | |
@@ -73,6 +74,23 @@ the same state twice changes nothing.
   - `saneState` puts the hub's data in shape first: a list that is not a list, a record that is not an object, a time out of range, a status named "constructor".
   - `db/clean.js` removes text Postgres refuses: NUL characters, half an emoji.
   - What can't be read is left out and counted.
+- **Shiv and Arshil's features of 2 Dec 2026** (migration 005):
+  - **The station's day** (`station_day`): every report carries `shift` (worked, breaks, lunch, idle, allowed, in
+    minutes); the hub keeps the newest under its ledger day (`ledger[day].shifts[station]`), so past days stay. The
+    database takes the newest of a day.
+  - **Construction and inspection counts**: the station sends `construction` and `inspection` with every report of an
+    open order; the hub keeps them on the order record. `orders.construction` is the newest (a sent roster, then each
+    run); `run.construction` / `run.inspection` what that run ran with.
+  - **The admins' flag catalogue** (`data/hub-admin.json`, `settings.flags`): read at every copy, so a flag renamed,
+    added or taken off the menu reaches `reason` without a restart. A renamed flag's old words (`was`) find the same
+    row, so its old flags stay that flag's. Two flags may swap their words.
+  - **Admin settings kept whole** in `setting`: `break_times`, `flag_catalogue`, `construction_types`.
+  - **The order lookup fills the construction** from Paragon's lines (`constructionFromParagon` in construction.js:
+    the garment lines' production type, C&S / Sub / Knit, else the style's build; TT → Tackle Twill, Sub TW → Sub
+    Twill, PERMA → Perma Twill, EMB, SP, DTF, HEAT; every garment line "Stock" → from stock). The PDF is for an order
+    the database does not have. A choice made by hand or from the PDF is never replaced.
+  - **To look at it:** `GET /api/db/status` lists the last week's `stationDays`; `GET /api/db/order?number=…` gives the
+    order's `construction`, each run's `runSettings` and each box's `weight_lb` and `counted`.
 
 ## The reporting views (for managers, Power BI and 4D-MPC)
 
@@ -88,6 +106,7 @@ Everything outside tools read is in the `reporting` schema. They get the `jqc_re
 | `order_summary` | order: garments by status, extras, boxes, finished |
 | `defects` | flag: category, reason (as the day sheet's Defects tab) |
 | `not_confirmed` | read never passed, flagged or settled (or left open over 30 minutes) |
+| `station_day` | station and day: worked, breaks, lunch, idle minutes, minutes over what is allowed, inspected and passed (as `pace_day_station`), garments per worked hour |
 
 The pace views count exactly what the Excel day sheet counts. They are the same rules as `summarise()` in `src/lib/export.js`, including JavaScript's rounding. `db/__tests__/reporting.test.js` checks every view against `summarise()` on random ledgers; `JQC_DB_SEEDS=60 npx vitest run db` runs 60 of them.
 
