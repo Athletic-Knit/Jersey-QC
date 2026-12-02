@@ -51,3 +51,30 @@ describe("test round 4", () => {
     await db2.close();
   });
 });
+
+describe("test round 5: orders that ship together", () => {
+  let db;
+  beforeEach(async () => { db = await openDb({ pglite: true }); await migrate(db); });
+  afterEach(async () => { await db.close(); });
+  const recOf = (station, order, run) => ({ station, order, run, rows: [], lastSeen: run, firstSeen: run });
+
+  it("a box left open for the next order, and a sent roster's Ships with, put the orders in one group", async () => {
+    const h = {
+      ledger: { "2026-12-02": { events: {}, orders: {
+        a: recOf("st-station1", "700001", T0), b: recOf("st-station2", "700002", T0 + 1), c: recOf("st-station3", "700003", T0 + 2), d: recOf("st-station3", "700004", T0 + 3),
+      } } },
+      openBoxes: { x: { id: "x", from: "700001", run: T0, bin: "1", orders: ["700002"], takenBy: { order: "700002", station: "st-station2" } } },
+      rosters: { r1: { orderNumber: "700003", shipWith: ["700002", "999999"], rows: [] } },
+    };
+    await importHub(db, h, { reference: reference() });
+    const g = Object.fromEntries((await db.query("SELECT order_number, ship_group_id FROM orders")).rows.map(r => [r.order_number, Number(r.ship_group_id)]));
+    expect(g["700001"]).toBe(g["700002"]);
+    expect(g["700003"]).toBe(g["700002"]);
+    expect(g["700004"]).not.toBe(g["700001"]);
+    expect(g["999999"]).toBeUndefined();   // a number only named, never worked, makes no order
+    // The roster gone (finished) and imported again: the group stays.
+    await importHub(db, { ...h, rosters: {} }, { reference: reference() });
+    const again = Object.fromEntries((await db.query("SELECT order_number, ship_group_id FROM orders")).rows.map(r => [r.order_number, Number(r.ship_group_id)]));
+    expect(again).toEqual(g);
+  });
+});

@@ -187,6 +187,8 @@ function tempHub(at) {
   });
   const done = () => {
     hub.close();
+    // SIM_HUB_DUMP=<folder> keeps each hub's data file for the database's check (db/__tests__/sim-hubs.test.js).
+    if (process.env.SIM_HUB_DUMP) { try { fs.mkdirSync(process.env.SIM_HUB_DUMP, { recursive: true }); fs.copyFileSync(file, path.join(process.env.SIM_HUB_DUMP, path.basename(file))); } catch { /* not written: nothing to keep */ } }
     for (const p of [file, file + ".tmp"]) { try { fs.rmSync(p, { force: true }); } catch { /* gone */ } }
     try { fs.rmSync(path.join(path.dirname(file), path.basename(file, ".json") + "-orders"), { recursive: true, force: true }); } catch { /* gone */ }
   };

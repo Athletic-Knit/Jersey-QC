@@ -223,6 +223,30 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
                 JOIN (SELECT id, row_number() OVER (ORDER BY id) AS i FROM made) m USING (i))
       UPDATE orders o SET ship_group_id = p.gid FROM pairs p WHERE o.id = p.oid`);
 
+    // Orders that ship together share a group (test round 5, 2 Dec 2026: every order was a group of its own). The hub
+    // knows it from the rosters the supervisor sent ("Ships with") and the boxes one order left open for the next.
+    // Only orders already in the database are linked: a mistyped number makes no order.
+    const shipPairs = [];
+    for (const r of sent) for (const w of Array.isArray(r.shipWith) ? r.shipWith : []) shipPairs.push([S(r.orderNumber).trim(), S(w).trim()]);
+    for (const b of Object.values(state?.openBoxes || {})) {
+      if (!b || typeof b !== "object") continue;
+      for (const w of Array.isArray(b.orders) ? b.orders : []) shipPairs.push([S(b.from).trim(), S(w).trim()]);
+      if (b.takenBy && typeof b.takenBy === "object") shipPairs.push([S(b.from).trim(), S(b.takenBy.order).trim()]);
+    }
+    const linkPairs = uniqBy(shipPairs.filter(([a, b]) => a && b && a !== b), ([a, b]) => [a, b].sort().join("|"));
+    if (linkPairs.length) {
+      const nums = [...new Set(linkPairs.flat())];
+      const groups = new Map((await t.query("SELECT order_number, ship_group_id FROM orders WHERE order_number = ANY($1::text[])", [nums])).rows.map(r => [r.order_number, Number(r.ship_group_id)]));
+      for (const [a, b] of linkPairs) {
+        const ga = groups.get(a), gb = groups.get(b);
+        if (!ga || !gb || ga === gb) continue;
+        const keep = Math.min(ga, gb), drop = Math.max(ga, gb);
+        await t.query("UPDATE orders SET ship_group_id = $1, updated_at = now() WHERE ship_group_id = $2", [keep, drop]);
+        await t.query("UPDATE box SET ship_group_id = $1 WHERE ship_group_id = $2", [keep, drop]);
+        for (const [n, g] of groups) if (g === drop) groups.set(n, keep);
+      }
+    }
+
     // ── Runs ──────────────────────────────────────────────────────────────
     const parked = new Set(Object.values(state?.unfinished || {}).filter(u => u && !u.closed).map(u => `${S(u.order).trim()}|${runOfStamp(u.run)}`));
     const runRows = new Map();
@@ -402,7 +426,7 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
     const bx = await upsert(t, "box", { source_key: "text", order_id: "bigint", run_id: "bigint", box_no: "text", group_key: "text", label: "text", size: "text", weight_lb: "numeric", opened_at: "timestamptz", closed_at: "timestamptz" },
       [...boxes.values()], { conflict: ["source_key"], update: ["run_id", "group_key", "label", "size", "weight_lb", "closed_at"], returning: "id, source_key" });
     const boxId = new Map(bx.map(b => [b.source_key, Number(b.id)]));
-    await t.query("UPDATE box b SET ship_group_id = o.ship_group_id FROM orders o WHERE o.id = b.order_id AND b.ship_group_id IS NULL");
+    await t.query("UPDATE box b SET ship_group_id = o.ship_group_id FROM orders o WHERE o.id = b.order_id AND b.ship_group_id IS DISTINCT FROM o.ship_group_id");
     const boxItems = uniqBy(items.filter(i => i.gid && boxId.get(i.k)).map(i => ({ box_id: boxId.get(i.k), garment_id: i.gid })), i => i.garment_id);
     // A garment is in one box: where this import puts it. One it has left (un-checked, moved) is marked out.
     if (boxItems.length) {
