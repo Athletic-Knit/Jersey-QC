@@ -1662,7 +1662,7 @@ function A4PrintDialog({ data, onClose }) {
         ))}
         {err && <div style={{ color: "var(--k-red-ink)", fontSize: 13, marginTop: 10 }}>{err}</div>}
         <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
-          <button onClick={go} disabled={busy || pick.size === 0} style={{ ...bigBtn, fontSize: 15, padding: 12, flex: 1, opacity: busy || pick.size === 0 ? 0.5 : 1 }}>{busy ? "Opening…" : "🖨 Print"}</button>
+          <button data-click-only onClick={go} disabled={busy || pick.size === 0} style={{ ...bigBtn, fontSize: 15, padding: 12, flex: 1, opacity: busy || pick.size === 0 ? 0.5 : 1 }}>{busy ? "Opening…" : "🖨 Print"}</button>
           <button onClick={onClose} style={{ ...btnGhost, padding: "10px 16px" }}>Cancel</button>
         </div>
       </div>
@@ -3165,7 +3165,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
             {ticket && (
               <span style={{ display: "inline-flex", alignItems: "center", gap: 10, fontWeight: 400, color: ticket.status === "done" ? "var(--k-red-ink-3)" : ticket.status === "printing" ? "var(--k-red-ink-2)" : "var(--k-amber-ink)" }}>
                 <span>{ticket.status === "printing" ? "🖨 Printing the flag ticket…" : ticket.status === "done" ? "🖨 2 flag tickets printed" : ticket.status === "none" ? "🖨 No label printer for this station — write the ticket by hand" : `🖨 Ticket not printed: ${ticket.message}`}</span>
-                {ticket.status !== "printing" && <button onClick={() => reprintTicket?.(state.entryId)} title="Print this garment's flag ticket again" style={{ ...btnGhost, padding: "4px 10px", fontSize: 14, borderColor: "var(--k-red-ink-2)", color: "var(--k-red-ink-3)" }}>Reprint</button>}
+                {ticket.status !== "printing" && <button data-click-only onClick={() => reprintTicket?.(state.entryId)} title="Print this garment's flag ticket again" style={{ ...btnGhost, padding: "4px 10px", fontSize: 14, borderColor: "var(--k-red-ink-2)", color: "var(--k-red-ink-3)" }}>Reprint</button>}
               </span>
             )}
           </div>
@@ -3220,7 +3220,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
           {mode === "supervisor" && ticket && (
             <div style={{ marginTop: 14, display: "flex", alignItems: "center", gap: 10, fontSize: 19, color: ticket.status === "done" ? "var(--k-red-ink-3)" : ticket.status === "printing" ? "var(--k-red-ink-2)" : "var(--k-amber-ink)" }}>
               <span>{ticket.status === "printing" ? "🖨 Printing the flag ticket…" : ticket.status === "done" ? "🖨 2 flag tickets printed" : ticket.status === "none" ? "🖨 No label printer for this station — write the ticket by hand" : `🖨 Ticket not printed: ${ticket.message}`}</span>
-              {ticket.status !== "printing" && <button onClick={() => reprintTicket?.(state.entryId)} title="Print this garment's flag ticket again" style={{ ...btnGhost, padding: "4px 10px", fontSize: 14, borderColor: "var(--k-red-ink-2)", color: "var(--k-red-ink-3)" }}>Reprint</button>}
+              {ticket.status !== "printing" && <button data-click-only onClick={() => reprintTicket?.(state.entryId)} title="Print this garment's flag ticket again" style={{ ...btnGhost, padding: "4px 10px", fontSize: 14, borderColor: "var(--k-red-ink-2)", color: "var(--k-red-ink-3)" }}>Reprint</button>}
             </div>
           )}
           {mode === "flag" && state.title === "SCAN FAILED" && (
@@ -3368,6 +3368,27 @@ setFlagCatalogue(cachedFloorConfig()?.flags);
 if (typeof window !== "undefined" && !window.__jqcHelpGuard) {
   window.__jqcHelpGuard = true;
   window.addEventListener("keydown", e => { const h = window.__jqcHelpKey; if (h) h(e); }, true);
+}
+
+// Print buttons answer a click or a tap only (the co-op, 2 Dec 2026: Enter held on a focused Print button
+// repeated it and the Zebra printed team labels until it was switched off). A button marked data-click-only,
+// or any button inside an element so marked (the Print menu), ignores a click the keyboard made: Enter or
+// Space (the pedal is Enter, a held key repeats). The browser gives such a click detail 0; a mouse click or
+// a tap has 1 or more. Kept on window, like the Help guard, so a hot reload adds it once.
+if (typeof window !== "undefined" && !window.__jqcClickOnly) {
+  window.__jqcClickOnly = true;
+  // The browser clicks a focused button in the same task as the key (Enter on keydown, every repeat too;
+  // Space on keyup), so a key marks only the task it is in.
+  let keyNow = false;
+  const mark = () => { keyNow = true; setTimeout(() => { keyNow = false; }, 0); };
+  window.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") mark(); }, true);
+  window.addEventListener("keyup", e => { if (e.key === " " || e.key === "Spacebar") mark(); }, true);
+  window.addEventListener("click", e => {
+    if (e.detail !== 0 || !keyNow) return;
+    const b = e.target?.closest?.("button");
+    if (!b || !b.closest("[data-click-only]")) return;
+    e.preventDefault(); e.stopPropagation();
+  }, true);
 }
 
 // A text with its **buttons** drawn as buttons.
@@ -3899,7 +3920,7 @@ function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, o
             {onBack ? <>← Back to Packing <Kbd>Esc</Kbd></> : by === "size" ? "Sizes ready — start scanning" : by === "team" ? "Teams ready — start scanning" : "Ready — start scanning"}
           </button>
           {labels.length > 0 && (
-            <button onClick={doPrint} disabled={print.status === "printing"} title={`Print one label a ${by === "size" ? "size" : "team"} on the server's label printer`}
+            <button data-click-only onClick={doPrint} disabled={print.status === "printing"} title={`Print one label a ${by === "size" ? "size" : "team"} on the server's label printer`}
               style={{ padding: "16px 28px", borderRadius: 10, border: "1px solid var(--k-ink-5)", background: "var(--k-field)", color: "var(--k-ink-1)", fontWeight: 700, fontSize: 19, cursor: print.status === "printing" ? "wait" : "pointer", opacity: print.status === "printing" ? 0.6 : 1 }}>
               🖨 {autoPrint || print.status === "done" ? "Print them again" : by === "size" ? "Print size labels" : "Print team labels"}
             </button>
@@ -4402,7 +4423,7 @@ function PackingRow({ b, sh, unfolded, onUnfold, onDone, onList, waiting = [], n
           </div>
         )}
       </div>
-      <button onClick={() => onList(b.bin)} disabled={b.count === 0} title={b.count === 0 ? "Nothing is in this box yet" : "Print the list of what is in this box now. The box stays open."}
+      <button data-click-only onClick={() => onList(b.bin)} disabled={b.count === 0} title={b.count === 0 ? "Nothing is in this box yet" : "Print the list of what is in this box now. The box stays open."}
         style={{ ...btnPri, fontSize: 18, padding: "12px 20px", whiteSpace: "nowrap", background: "var(--k-blue)", color: "var(--k-page)", opacity: b.count === 0 ? 0.4 : 1, cursor: b.count === 0 ? "not-allowed" : "pointer" }}>
         🖨 {st === "printed" ? "Print again" : "Print list"}
       </button>
@@ -4786,7 +4807,7 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
           <div style={{ flex: 1 }} />
           {tab === "packing" && onLabels && <button onClick={onLabels} title={`The ${by === "size" ? "size" : "team"} labels of this order, to print again`} style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", whiteSpace: "nowrap" }}>🖨 {by === "size" ? "Size labels" : "Team labels"}</button>}
           {tab === "summary" && onExport && <button onClick={onExport} style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", whiteSpace: "nowrap" }}>⬇ Excel</button>}
-          {tab === "summary" && <button onClick={onPrintMissing} disabled={printing || !missingLabels} title="The MISSING list: every garment of the order that is in no box, and why (flagged, marked missing, not scanned)" style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", whiteSpace: "nowrap", opacity: printing || !missingLabels ? 0.5 : 1 }}>🖨 Print missing list · {missingLabels} {missingLabels === 1 ? "label" : "labels"}</button>}
+          {tab === "summary" && <button data-click-only onClick={onPrintMissing} disabled={printing || !missingLabels} title="The MISSING list: every garment of the order that is in no box, and why (flagged, marked missing, not scanned)" style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", whiteSpace: "nowrap", opacity: printing || !missingLabels ? 0.5 : 1 }}>🖨 Print missing list · {missingLabels} {missingLabels === 1 ? "label" : "labels"}</button>}
           <button onClick={onClose} style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", whiteSpace: "nowrap" }}>Close <Kbd light>Esc</Kbd></button>
         </div>
         {tab === "summary" && (
@@ -4806,7 +4827,7 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
             </div>
           </div>
           {now.step === "pack" && onStart && <button onClick={() => setStarting(true)} style={bigBtn}>▶ Start packing</button>}
-          {now.step === "print" && <button onClick={onPrintAll} disabled={printing} style={{ ...bigBtn, opacity: printing ? 0.5 : 1 }}>🖨 Print every list</button>}
+          {now.step === "print" && <button data-click-only onClick={onPrintAll} disabled={printing} style={{ ...bigBtn, opacity: printing ? 0.5 : 1 }}>🖨 Print every list</button>}
           {now.step === "finish" && <button onClick={onFinish} style={bigBtn}>🏁 Finish order</button>}
         </div>
         {status && (
@@ -4863,7 +4884,7 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
                     {/* Un-checked or flagged after the box was sealed (2 Dec 2026): the box and its list still have it. */}
                     {x.left?.length > 0 && <div role="alert" style={{ marginTop: 4, fontSize: 16, fontWeight: 700, color: "var(--k-red-ink)" }}>⚠ Sealed with {jerseyList(x.left, 4)} in it, which left the box since. Open the box, take {x.left.length === 1 ? "it" : "them"} out, then Print list again.</div>}
                   </div>
-                  <button onClick={() => onReprint(x.bin)} disabled={x.count === 0 && !x.left?.length} title="Print this box's list again" style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", opacity: x.count === 0 && !x.left?.length ? 0.4 : 1, ...(x.left?.length ? { borderColor: "var(--k-red)", color: "var(--k-red-ink)", fontWeight: 800 } : {}) }}>🖨 Print list again</button>
+                  <button data-click-only onClick={() => onReprint(x.bin)} disabled={x.count === 0 && !x.left?.length} title="Print this box's list again" style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", opacity: x.count === 0 && !x.left?.length ? 0.4 : 1, ...(x.left?.length ? { borderColor: "var(--k-red)", color: "var(--k-red-ink)", fontWeight: 800 } : {}) }}>🖨 Print list again</button>
                 </div>
               ))}
             </div>
@@ -5270,7 +5291,7 @@ function FinishedModal({ orderNumber, status, onReprint, onPrint, onPacking, onN
         <div style={{ ...titleBig, fontSize: 40, marginBottom: 12 }}>Order {orderNumber || "—"} is done</div>
         <div style={{ fontSize: 19, fontWeight: 700, color: colour, marginBottom: 26, minHeight: 26 }}>{status?.status === "printing" ? "🖨 " : ""}{status?.text || ""}</div>
         <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap", marginBottom: 14 }}>
-          <button onClick={onReprint} disabled={busy} style={{ ...btnGhost, fontSize: 18, padding: "14px 22px", opacity: busy ? 0.5 : 1 }} title="Every open box's list with its NOT IN BOX list, and the MISSING list">🖨 Print the lists again</button>
+          <button data-click-only onClick={onReprint} disabled={busy} style={{ ...btnGhost, fontSize: 18, padding: "14px 22px", opacity: busy ? 0.5 : 1 }} title="Every open box's list with its NOT IN BOX list, and the MISSING list">🖨 Print the lists again</button>
           {onPacking && <button onClick={onPacking} style={{ ...btnGhost, fontSize: 18, padding: "14px 22px", borderColor: "var(--k-green)", color: "var(--k-green-ink-2)" }}>📦 Packing</button>}
           <button onClick={onPrint} style={{ ...btnGhost, fontSize: 18, padding: "14px 22px" }}>🖨 Print something else…</button>
         </div>
@@ -5370,7 +5391,7 @@ function PrintModal({ current = null, tagOf, onClose }) {
   const of = b => `Box ${b.bin}`;
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 2500, display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-blue)", padding: 30, maxWidth: 860, width: "94vw", maxHeight: "94%", overflowY: "auto", boxSizing: "border-box" }}>
+      <div data-click-only style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-blue)", padding: 30, maxWidth: 860, width: "94vw", maxHeight: "94%", overflowY: "auto", boxSizing: "border-box" }}>
         <div style={{ ...STICKY_HEAD, paddingTop: 40 }}>
           <CardBrand top={10} left={30} />
           <div style={{ ...titleBig, fontSize: 36 }}>🖨 Print</div>
@@ -8141,7 +8162,7 @@ export default function App() {
 
       {/* Header: a dark brand band (the co-op, 27 Nov 2026) so the buttons and pills, white chips on it, stand out.
           Inside it --k-card is the chip colour, so every Pill picks it up. */}
-      <div className="k-head" style={{ "--k-card": "var(--k-head-chip)", background: "repeating-linear-gradient(120deg, var(--k-head-stripe) 0 10px, transparent 10px 26px), linear-gradient(100deg, var(--k-head-bg) 30%, var(--k-head-bg-2))", borderBottom: "3px solid var(--k-head-accent)", padding: "4px 16px", minHeight: 58, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "nowrap", flexShrink: 0, overflow: "hidden" }}>
+      <div className="k-head" style={{ "--k-card": "var(--k-head-chip)", background: "repeating-linear-gradient(120deg, var(--k-head-stripe) 0 10px, transparent 10px 26px), linear-gradient(100deg, var(--k-head-bg) 30%, var(--k-head-bg-2))", borderBottom: "1px solid var(--k-head-accent)", padding: "0 16px", height: 58, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "nowrap", flexShrink: 0, overflow: "hidden" }}>
         <div style={{ flex: "0 1000 auto", minWidth: 168, overflow: "hidden" }}>
           <div style={{ display: "flex", alignItems: "center" }}>
             <BrandMark height={22} title="" />
@@ -8164,41 +8185,6 @@ export default function App() {
         <input value={orderNumber} onChange={e => setOrderNumber(e.target.value)} placeholder="Order number…" title="Order number"
           onKeyDown={e => { if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur(); }}
           style={{ padding: "6px 12px", borderRadius: 6, border: "1px solid var(--k-rule-3)", background: "var(--k-head-chip)", color: "var(--k-ink-1)", fontSize: 16, fontWeight: 700, width: 140, flexShrink: 0, marginLeft: 2 }} />
-        {/* The pills wrap onto a second row rather than lose the first ones (the co-op, 2 Dec 2026: in full screen on a
-            27" monitor, zoom 1.3, Pass and half of Mis · Dup · Flag were cut off on the left). */}
-        <div data-testid="head-pills" style={{ display: "flex", gap: "4px 8px", alignItems: "center", flexWrap: "wrap", flex: "1 1 auto", minWidth: 0, overflow: "hidden", justifyContent: "flex-end" }}>
-          <Pill color="var(--k-green)" active={rosterFilter === "pass"} onClick={() => filterRoster("pass")} title="Show the passed garments">{passCount} Pass</Pill>
-          {/* The order's tracker in the header, always in view (the co-op, 27 Nov 2026: in the bottom bar it was cut off on a
-              smaller screen). It replaces the Flag and Missing pills; a tap opens the Missing · Duplicate · Flagged lists. */}
-          {sessionStarted && (() => { const n = issues.missing.length + issues.dups.length + issues.flagged.length; return (
-            <Pill color={n ? "var(--k-amber)" : "var(--k-ink-4)"} active={showIssues} onClick={() => setShowIssues(true)} title="The lists of what is missing, what came twice and what is flagged">
-              ⚠ Mis <span style={{ color: "var(--k-amber-ink)" }}>{issues.missing.length}</span> · Dup <span style={{ color: "var(--k-purple)" }}>{issues.dups.length}</span> · Flag <span style={{ color: "var(--k-red-ink)" }}>{issues.flagged.length}</span>
-            </Pill>
-          ); })()}
-          {/* The scan journal (30 Nov 2026): reads that left the screen with no pass and no flag. Only when there are any. */}
-          {sessionStarted && notConfirmed.length > 0 && (
-            <Pill color="var(--k-amber)" active onClick={() => setShowNotConfirmed(true)} title="Garments read and never passed or flagged (Retry, Skip, Back, a reload…): pass, flag or clear each one">
-              <span style={{ color: "var(--k-amber-ink)" }}>Not confirmed · {notConfirmed.length}</span>
-            </Pill>
-          )}
-          {sorting && <span title="Signed in as a sorter: sorting only, no inspection"><Pill color="var(--k-violet)">Sorting</Pill></span>}
-          {!sorting && checksLeft > 0 && <span title="After a mistake the next garments are read twice and must agree before a green"><Pill color="var(--k-blue-ink)">Checking · {checksLeft}</Pill></span>}
-          {!sorting && sessionStarted && <span title={`After a defect, inspect the next ${inspect.full} fully; after ${inspect.every} clean, one spot check`}><Pill color={inspect.phase === "quick" ? "var(--k-ink-3)" : "var(--k-amber)"}>{inspectLabel(inspect, inspect.checks || CHECKS)}</Pill></span>}
-          {/* Full inspection by hand (the owner, 2 Dec 2026): 5 more garments a press (5, 10, 15 …), then the quick look; it only adds. */}
-          {sessionStarted && <button type="button" data-testid="going-on-break" onMouseDown={e => e.preventDefault()}
-            onClick={e => { e.currentTarget.blur(); leaveIdle(); setOnBreak({ kind: "break", since: Date.now() }); }}
-            title="Going on a break: puts any screen aside and nothing is scanned until you are back"
-            style={{ ...btnGhost, padding: "2px 12px", fontSize: 14, fontWeight: 800, borderRadius: 999, background: "var(--k-card)", whiteSpace: "nowrap" }}>☕ Going on break</button>}
-          {!sorting && sessionStarted && <button type="button" data-testid="more-full" onMouseDown={e => e.preventDefault()}
-            onClick={e => { e.currentTarget.blur(); inspectRef.current.moreFull(5); syncInspect(); }}
-            title="Inspect the next garments fully: 5 more for each press"
-            style={{ ...btnGhost, padding: "2px 12px", fontSize: 14, fontWeight: 800, borderRadius: 999, borderColor: "var(--k-amber)", background: "var(--k-card)", color: "var(--k-amber-ink-2)", whiteSpace: "nowrap" }}>🔍 Inspect fully +5</button>}
-          {manualCount > 0 && <Pill color="var(--k-amber)" active={rosterFilter === "manual"} onClick={() => filterRoster("manual")} title="Show the garments entered by hand">{manualCount} By hand</Pill>}
-          {helpCall && <Pill alert={!helpCall.coming} color={helpCall.coming ? "var(--k-green)" : "var(--k-red)"} onClick={() => setShowHelp("main")} title="You called the supervisor from Help. Tap to open Help (Cancel the call is at its foot).">🙋 {helpCall.coming ? "Supervisor is coming" : `Supervisor called · ${Math.max(0, Math.round((Date.now() - helpCall.at) / 60000))} min`}</Pill>}
-          {hubOk === false && <Pill alert color="var(--k-red-ink)" title="The supervisor's board cannot be reached; scanning still works">Board offline</Pill>}
-          {saveOk === false && <Pill alert color="var(--k-red-ink)" title="This PC's storage is full or blocked: the order is not being saved, so a reload or a crash would lose the work since. Tell the supervisor; do not close or reload this page.">⚠ NOT SAVING — tell the supervisor</Pill>}
-
-        </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "nowrap", flexShrink: 0 }}>
           {sessionStarted && <button onClick={() => setShowPrint(true)} title="Print any label of this order again, or of an order done before" style={{ ...btnGhost, ...headChip }}>🖨 Print</button>}
           {sessionStarted && <button onClick={() => setShowPark(true)} disabled={locatingUp} title="Put this order aside: it is saved on the server until the garments come back. Any station opens it again from Unfinished orders" style={{ ...btnGhost, ...headChip, borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }}>⏸ Finish later</button>}
@@ -8211,12 +8197,48 @@ export default function App() {
         </div>
       </div>
 
-      {(notes || jerseyType || stopSign || typesOf(construction).length > 0) && (
-        <div style={{ background: "var(--k-tint-blue-faint)", borderBottom: "1px solid var(--k-rule)", borderLeft: "5px solid var(--k-blue)", padding: "9px 16px", fontSize: 16, color: "var(--k-ink-1)", flexShrink: 0, display: "flex", gap: 14, alignItems: "center" }}>
+      {/* The order's status pills (Pass, Mis · Dup · Flag, Not confirmed, Inspect fully …) sit on the right of the row
+          under the header, the garment type and STOP sign on its left (the co-op, 2 Dec 2026: in the header, in full
+          screen on a 27" monitor, the first pills were cut off). */}
+      {(sessionStarted || notes || jerseyType || stopSign || typesOf(construction).length > 0 || hubOk === false || saveOk === false || helpCall) && (
+        <div style={{ background: "var(--k-tint-blue-faint)", borderBottom: "1px solid var(--k-rule)", borderLeft: "5px solid var(--k-blue)", padding: "7px 16px", fontSize: 16, color: "var(--k-ink-1)", flexShrink: 0, display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
           {jerseyType && <span style={{ border: "1px solid var(--k-blue-ink)", color: "var(--k-blue-ink-2)", borderRadius: 999, padding: "2px 12px", fontWeight: 700, whiteSpace: "nowrap" }}>{jerseyTypeLabel(jerseyType)} · {jerseyTypeOf(jerseyType)?.construction}</span>}
           {typesOf(construction).length > 0 && <span data-testid="construction-pill" title="How this order is made: it decides the checks on the green screen" style={{ border: "1px solid var(--k-blue-ink)", color: "var(--k-blue-ink-2)", borderRadius: 999, padding: "2px 12px", fontWeight: 700, whiteSpace: "nowrap" }}>{typesOf(construction).map(t => typeLabel(qcInUse(), t)).join(" · ")}{construction?.stock === true ? " · stock" : ""}</span>}
           {stopSign && <span style={{ border: "1px solid var(--k-red)", color: "var(--k-red-ink)", borderRadius: 999, padding: "2px 12px", fontWeight: 700, whiteSpace: "nowrap" }}>🛑 STOP sign</span>}
           {notes && <span><strong style={{ color: "var(--k-blue-ink-2)" }}>Order notes:</strong> {notes}</span>}
+          <div data-testid="head-pills" style={{ display: "flex", gap: "4px 8px", alignItems: "center", flexWrap: "wrap", marginLeft: "auto", justifyContent: "flex-end" }}>
+            <Pill color="var(--k-green)" active={rosterFilter === "pass"} onClick={() => filterRoster("pass")} title="Show the passed garments">{passCount} Pass</Pill>
+            {/* The order's tracker in the header, always in view (the co-op, 27 Nov 2026: in the bottom bar it was cut off on a
+                smaller screen). It replaces the Flag and Missing pills; a tap opens the Missing · Duplicate · Flagged lists. */}
+            {sessionStarted && (() => { const n = issues.missing.length + issues.dups.length + issues.flagged.length; return (
+              <Pill color={n ? "var(--k-amber)" : "var(--k-ink-4)"} active={showIssues} onClick={() => setShowIssues(true)} title="The lists of what is missing, what came twice and what is flagged">
+                ⚠ Mis <span style={{ color: "var(--k-amber-ink)" }}>{issues.missing.length}</span> · Dup <span style={{ color: "var(--k-purple)" }}>{issues.dups.length}</span> · Flag <span style={{ color: "var(--k-red-ink)" }}>{issues.flagged.length}</span>
+              </Pill>
+            ); })()}
+            {/* The scan journal (30 Nov 2026): reads that left the screen with no pass and no flag. Only when there are any. */}
+            {sessionStarted && notConfirmed.length > 0 && (
+              <Pill color="var(--k-amber)" active onClick={() => setShowNotConfirmed(true)} title="Garments read and never passed or flagged (Retry, Skip, Back, a reload…): pass, flag or clear each one">
+                <span style={{ color: "var(--k-amber-ink)" }}>Not confirmed · {notConfirmed.length}</span>
+              </Pill>
+            )}
+            {sorting && <span title="Signed in as a sorter: sorting only, no inspection"><Pill color="var(--k-violet)">Sorting</Pill></span>}
+            {!sorting && checksLeft > 0 && <span title="After a mistake the next garments are read twice and must agree before a green"><Pill color="var(--k-blue-ink)">Checking · {checksLeft}</Pill></span>}
+            {!sorting && sessionStarted && <span title={`After a defect, inspect the next ${inspect.full} fully; after ${inspect.every} clean, one spot check`}><Pill color={inspect.phase === "quick" ? "var(--k-ink-3)" : "var(--k-amber)"}>{inspectLabel(inspect, inspect.checks || CHECKS)}</Pill></span>}
+            {/* Full inspection by hand (the owner, 2 Dec 2026): 5 more garments a press (5, 10, 15 …), then the quick look; it only adds. */}
+            {sessionStarted && <button type="button" data-testid="going-on-break" onMouseDown={e => e.preventDefault()}
+            onClick={e => { e.currentTarget.blur(); leaveIdle(); setOnBreak({ kind: "break", since: Date.now() }); }}
+            title="Going on a break: puts any screen aside and nothing is scanned until you are back"
+            style={{ ...btnGhost, padding: "2px 12px", fontSize: 14, fontWeight: 800, borderRadius: 999, background: "var(--k-card)", whiteSpace: "nowrap" }}>☕ Going on break</button>}
+            {!sorting && sessionStarted && <button type="button" data-testid="more-full" onMouseDown={e => e.preventDefault()}
+            onClick={e => { e.currentTarget.blur(); inspectRef.current.moreFull(5); syncInspect(); }}
+            title="Inspect the next garments fully: 5 more for each press"
+            style={{ ...btnGhost, padding: "2px 12px", fontSize: 14, fontWeight: 800, borderRadius: 999, borderColor: "var(--k-amber)", background: "var(--k-card)", color: "var(--k-amber-ink-2)", whiteSpace: "nowrap" }}>🔍 Inspect fully +5</button>}
+            {manualCount > 0 && <Pill color="var(--k-amber)" active={rosterFilter === "manual"} onClick={() => filterRoster("manual")} title="Show the garments entered by hand">{manualCount} By hand</Pill>}
+            {helpCall && <Pill alert={!helpCall.coming} color={helpCall.coming ? "var(--k-green)" : "var(--k-red)"} onClick={() => setShowHelp("main")} title="You called the supervisor from Help. Tap to open Help (Cancel the call is at its foot).">🙋 {helpCall.coming ? "Supervisor is coming" : `Supervisor called · ${Math.max(0, Math.round((Date.now() - helpCall.at) / 60000))} min`}</Pill>}
+            {hubOk === false && <Pill alert color="var(--k-red-ink)" title="The supervisor's board cannot be reached; scanning still works">Board offline</Pill>}
+            {saveOk === false && <Pill alert color="var(--k-red-ink)" title="This PC's storage is full or blocked: the order is not being saved, so a reload or a crash would lose the work since. Tell the supervisor; do not close or reload this page.">⚠ NOT SAVING — tell the supervisor</Pill>}
+
+          </div>
         </div>
       )}
 
@@ -8364,7 +8386,7 @@ export default function App() {
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 14, whiteSpace: "nowrap", color: sticker?.id === lastConfirmed.id && sticker.status === "done" ? "var(--k-green-ink)" : sticker?.id === lastConfirmed.id ? "var(--k-amber-ink)" : "var(--k-ink-3b)" }}>
                       {sticker?.id !== lastConfirmed.id ? "🖨 Printing the sticker…" : sticker.status === "done" ? "🖨 Sticker printed" : sticker.status === "none" ? "🖨 No label printer for this station" : `🖨 Sticker not printed: ${sticker.message}`}
                       {sticker?.id === lastConfirmed.id && (
-                        <button onClick={() => { setSticker(null); printSticker(lastConfirmed); }} title="Print this garment's sticker again" style={{ ...btnGhost, padding: "4px 10px", fontSize: 13, whiteSpace: "nowrap" }}>Reprint</button>
+                        <button data-click-only onClick={() => { setSticker(null); printSticker(lastConfirmed); }} title="Print this garment's sticker again" style={{ ...btnGhost, padding: "4px 10px", fontSize: 13, whiteSpace: "nowrap" }}>Reprint</button>
                       )}
                     </span>
                   )}

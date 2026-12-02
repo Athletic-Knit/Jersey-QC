@@ -1190,3 +1190,17 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Docs:** operator guide, CLAUDE.md.
 - **Help:** inspect
 - **Not done:** not merged into development; whether break times may sit beside the operator's name on the board is for the owner or the manager (9 Nov 2026: idle spells carry no name).
+
+## 2026-12-02 · Station: the status pills under the header
+- **Asked for:** Pass, Mis · Dup · Flag, Not confirmed and Inspect fully below the header's top row, under a very thin red line, on the right (they were cut off in the header in full screen on a 27" monitor).
+- **Changed:** the pills (`head-pills`, also Checking, By hand, Supervisor called, Board offline, NOT SAVING) are on the right of the row under the header, beside the garment type, STOP sign and order notes on its left; that row shows for every open order. The header is one row again (logo, order number, buttons) and its red rule is 1 px. The pills wrap rather than being cut.
+- **Tests:** layout only; lint and the whole suite pass.
+- **Help:** none — the pills and what they do are the same, only their place changed.
+- **Not done:** not on testing or the floor; not seen in a browser by Claude (the certificate).
+
+## 2026-12-02 · Print buttons print on a click only
+- **Asked for:** Enter held on a focused Print button (the pedal is Enter) repeated it and the Zebra printed team labels over and over; a button must not print unless it is clicked.
+- **Changed:** a button marked `data-click-only`, or any button inside an element so marked, ignores a click the keyboard made (Enter on keydown and every repeat, Space on keyup: a click with `detail` 0 in the same task as the key; one window capture listener in App.jsx, `__jqcClickOnly`). Marked: the whole Print menu card, the set-out screen's print button, Print list / Print again, Print every list, Print missing list, Print list again (closed boxes), the done screen's Print the lists again, the sticker and flag ticket Reprint buttons, and the A4 dialog's Print. A mouse click or a tap prints as before; Esc still closes.
+- **Tests:** app smoke test "a print button ignores Enter (the pedal, a held key) and prints on a click": five Enter presses with their clicks print nothing, one click prints once. Lint and the whole suite.
+- **Help:** print
+- **Not done:** not on testing or the floor; not tried with the real pedal (it is Enter, as in the test).

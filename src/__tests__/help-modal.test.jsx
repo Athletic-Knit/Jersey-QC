@@ -96,7 +96,8 @@ describe("Help on the station", () => {
     fireEvent.click(await screen.findByTestId("help-chip"));
     const help = await screen.findByTestId("help");
     expect(within(help).getByText(/· Print menu/)).toBeTruthy();
-    expect(topicTiles(help)).toEqual(helpFor("print").map(t => t.id));
+    // A topic changed in the last 14 days is listed again under What's new: compare the topics, not the tiles.
+    expect([...new Set(topicTiles(help))].sort()).toEqual(helpFor("print").map(t => t.id).sort());
     expect(topicTiles(help)).not.toContain("yellow");
     fireEvent.click(within(help).getByRole("button", { name: "Show all help" }));
     expect(topicTiles(help)).toContain("yellow");
