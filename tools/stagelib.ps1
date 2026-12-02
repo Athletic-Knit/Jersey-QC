@@ -67,6 +67,14 @@ function Install-Packages([string]$Dir) {
 
 # Stops whatever listens on this port (the stage's server) and waits until it has gone.
 function Stop-PortServer([int]$Port) {
+  # The Node server (plan step 1) stops cleanly when asked from this PC: the hub writes what is pending, a last copy
+  # goes to the database. A Vite server, or one that does not answer, is stopped by force as before.
+  & curl.exe -sk -o NUL -m 3 -X POST "https://localhost:$Port/api/server/stop" 2>$null
+  if ($LASTEXITCODE -ne 0) { & curl.exe -s -o NUL -m 3 -X POST "http://127.0.0.1:$Port/api/server/stop" 2>$null }
+  foreach ($i in 1..8) {
+    if (-not (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)) { return $true }
+    Start-Sleep 1
+  }
   Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
     ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
   foreach ($i in 1..15) {

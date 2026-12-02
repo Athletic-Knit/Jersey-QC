@@ -13,6 +13,7 @@ import guardPlugin from './guard-plugin.js'
 import aiProxyPlugin from './ai-proxy.js'
 import basicSsl from '@vitejs/plugin-basic-ssl'
 import process from 'node:process'
+import { printerEnv } from './server/printers.js'
 
 // Label printing (.env.local): JERSEY_PRINTER_STATION1 … a print queue on this PC
 // for each station's stickers (a printer shared from the station PC works:
@@ -27,15 +28,7 @@ import process from 'node:process'
 // into the server's own PC beats a JERSEY_PRINTER / JERSEY_FLAG_PRINTER shared
 // from another PC (the owner, 20 Nov 2026; hubPrinter in hub-plugin.js).
 // → the options hubPlugin takes.
-export function printerEnv(env) {
-  const printers = {}, flagPrinters = {}, flagLabelSizes = {}
-  for (const [k, v] of Object.entries(env)) {
-    let m = /^JERSEY_PRINTER_(.+)$/.exec(k); if (m && v) printers["st-" + m[1].toLowerCase()] = v
-    m = /^JERSEY_FLAG_PRINTER_(.+)$/.exec(k); if (m && v) flagPrinters["st-" + m[1].toLowerCase()] = v
-    m = /^JERSEY_FLAG_LABEL_SIZE_(.+)$/.exec(k); if (m && v) flagLabelSizes["st-" + m[1].toLowerCase()] = v
-  }
-  return { printer: env.JERSEY_PRINTER, printers, labelSize: env.JERSEY_LABEL_SIZE, flagPrinter: env.JERSEY_FLAG_PRINTER, flagPrinters, flagLabelSize: env.JERSEY_FLAG_LABEL_SIZE, flagLabelSizes }
-}
+export { printerEnv }   // moved to server/printers.js (the Node server uses it too); vite.config.stage.js imports it from here
 // The read goes browser → this server → Anthropic. The API key stays HERE: the
 // proxy adds it to each request, so the station's page never holds it
 // (.env.local: CLAUDE_API_KEY=sk-ant-…). The old name VITE_CLAUDE_API_KEY is

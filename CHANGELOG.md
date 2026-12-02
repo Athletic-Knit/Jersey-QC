@@ -1161,3 +1161,16 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** round-4.test.js, sim-hubs.test.js, unrostered.test.js (sock sizes).
 - **Not done:** not pushed.
 - **Help:** none — no button or step changed; a sock order's sizes now come smallest first.
+
+## 2026-12-02 · Step 1: a Node.js server in place of Vite dev (node-server)
+- **Asked for:** Noam, 2 Dec 2026: replace the Vite dev server with a real server, step 1 of docs/NODE-SERVER.md; the database copies beside `hub.json` for about a week, then the cut-over; Postgres 17.
+- **Changed:**
+  - `server/` (new): `index.js` starts it (`npm start`, `--stage`, `--no-build`, `--http`), `app.js` mounts the plugins' handlers under the same addresses, `build.js` builds the app once at start, `static.js` serves only the build, `env.js` reads `.env.local`, `printers.js` and `stages.js`.
+  - The plugins give their handlers to both servers: `createDbService` (db-plugin.js), `createReplay` (replay-plugin.js); `printerEnv` moved to `server/printers.js`; `src/config.js` reads `import.meta.env` through `ENV` so Node can load it.
+  - A clean stop: Ctrl+C, SIGTERM or `POST /api/server/stop` from the same PC (hub written, AI counts, a last database copy). `Stop-PortServer` asks it first.
+  - Nothing reloads by itself: `promote.ps1 -Production` stops and starts the floor's server every time; `pull-testing.ps1` stops the testing server; `stage.ps1` restarts a development server that took new commits. The task, `Start Jersey QC.bat` and `serve-hidden.vbs` run `npm start`.
+  - Production copies to the database only with `DATABASE_URL`.
+- **Tests:** `server/__tests__/server.test.js` (routes as on Vite, nothing outside the build served, replay and printing per stage, database off on production without `DATABASE_URL`).
+- **Tried:** on 5174 (`--http`): sign-in with the PIN, the order lookup, Start order, the hub, the PGlite copy, the clean stop (exit 0 in about 1 s).
+- **Not done:** not on testing or the floor; IT's certificate; Postgres 17 on the server PC; step 2 (the database as the record); Daniel's MCP access (later).
+- **Help:** none — no screen changed.

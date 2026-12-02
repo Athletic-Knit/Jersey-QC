@@ -18,8 +18,11 @@ import { importHub } from "./db/import-hub.js";
 import { lookupOrder } from "./db/lookup.js";
 import { lockFolder } from "./db/lock.js";
 
-export default function dbPlugin({ env = {}, dataFile, stage = "development", root = process.cwd() } = {}) {
-  const off = String(env.JQC_DB || "").toLowerCase() === "off";
+// The service itself, for the Vite plugin below and the Node server (server/app.js). `loadReference`: how the reasons
+// and checks are loaded (Vite: ssrLoadModule; Node: a plain import). `needUrl`: production copies only to a Postgres
+// server (DATABASE_URL), never to a PGlite folder (Noam, 2 Dec 2026: Postgres 17 on the server PC).
+export function createDbService({ env = {}, dataFile, stage = "development", root = process.cwd(), loadReference, needUrl = false } = {}) {
+  const off = String(env.JQC_DB || "").toLowerCase() === "off" || (needUrl && !env.DATABASE_URL);
   const url = env.DATABASE_URL || "";
   const pgDir = path.join(root, "data", `pg-${stage}`);
   const photosDir = path.join(root, "data", `photos-${stage}`);
@@ -69,10 +72,9 @@ export default function dbPlugin({ env = {}, dataFile, stage = "development", ro
 
   const json = (res, status, body) => { res.statusCode = status; res.setHeader("Content-Type", "application/json"); res.setHeader("Cache-Control", "no-store"); res.end(JSON.stringify(body)); };
 
-  return {
-    name: "jersey-qc-db",
-    configureServer(server) {
-      if (off) { say("off (JQC_DB=off)"); return; }
+  // Opens the database (or takes over the one this process has open), migrates it and starts copying.
+  const start = () => {
+      if (off) { say(needUrl && !env.DATABASE_URL && String(env.JQC_DB || "").toLowerCase() !== "off" ? "off (no DATABASE_URL in .env.local)" : "off (JQC_DB=off)"); return; }
       ready = (async () => {
         let entry = open.get(key);
         if (!entry) {
@@ -88,15 +90,25 @@ export default function dbPlugin({ env = {}, dataFile, stage = "development", ro
         db = await entry.opening;
         clearInterval(entry.timer);   // the plugin this one replaces stops copying
         // The reasons and checks come from src/config.js, which reads Vite's import.meta.env: loaded through Vite.
-        reference = (await server.ssrLoadModule("/db/reference.js")).reference();
+        reference = await loadReference();
         say(url ? "Postgres ready" : `PGlite ready in ${pgDir}`, `· hub copied every ${every} s · website roster ${env.AK_ROSTERS_TOKEN ? "on" : "off (no AK_ROSTERS_TOKEN)"}`);
         await sync();
         timer = entry.timer = setInterval(sync, every * 1000);
       })().catch(e => { say("could not start:", e.message); db = null; });
-      // The database stays open for the next plugin (a restart); this one only stops its own copying.
-      server.httpServer?.once("close", () => { clearInterval(timer); });
+  };
+  // The database stays open for the next plugin (a restart); this one only stops its own copying.
+  const stop = () => { clearInterval(timer); };
+  // A last copy, then the database closed: the Node server stopping (not a Vite restart, which hands it over).
+  const close = async () => {
+    stop();
+    const entry = open.get(key);
+    if (!entry) return;
+    try { await sync(); } catch { /* the copy says why in the log */ }
+    open.delete(key);
+    try { await (await entry.opening).close(); } catch { /* already closed */ }
+  };
 
-      server.middlewares.use(async (req, res, next) => {
+  const handle = async (req, res, next) => {
         const u = new URL(req.url, "http://x");
         if (!u.pathname.startsWith("/api/orders/lookup") && !u.pathname.startsWith("/api/db/")) return next();
         try {
@@ -142,7 +154,20 @@ export default function dbPlugin({ env = {}, dataFile, stage = "development", ro
         } catch (e) {
           return json(res, 500, { error: e.message });
         }
-      });
+  };
+  return { start, stop, close, handle, sync, ready: () => ready, last: () => last, off };
+}
+
+export default function dbPlugin({ env = {}, dataFile, stage = "development", root = process.cwd() } = {}) {
+  let svc = null;
+  return {
+    name: "jersey-qc-db",
+    configureServer(server) {
+      // The reasons and checks come from src/config.js: loaded through Vite here, as the rest of the server's modules.
+      svc = createDbService({ env, dataFile, stage, root, loadReference: async () => (await server.ssrLoadModule("/db/reference.js")).reference() });
+      svc.start();
+      server.httpServer?.once("close", () => { svc.stop(); });
+      server.middlewares.use((req, res, next) => { svc.handle(req, res, next); });
     },
   };
 }

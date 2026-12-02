@@ -20,13 +20,13 @@ The code is on GitHub: `https://github.com/Athletic-Knit/Jersey-QC`. Each stage 
 
 | Stage | Branch | Folder | Port | Server config | Data file |
 |---|---|---|---|---|---|
-| Development | `development` | `%USERPROFILE%\JerseyQC-dev` (on AK-NB-164: `C:\Users\coop\JerseyQC-dev`) | 5174 | `vite.config.stage.js` | `data\hub-test.json` |
-| Testing | `testing` | `C:\JerseyQC-testing` | 5175 | `vite.config.stage.js` | `data\hub.json` (its own) |
-| Production | `production` | `C:\JerseyQC` on AK-NB-165 | 5173 | `vite.config.js` | `data\hub.json` |
+| Development | `development` | `%USERPROFILE%\JerseyQC-dev` (on AK-NB-164: `C:\Users\coop\JerseyQC-dev`) | 5174 | `server/index.js --stage development` | `data\hub-test.json` |
+| Testing | `testing` | `C:\JerseyQC-testing` | 5175 | `server/index.js --stage testing` | `data\hub.json` (its own) |
+| Production | `production` | `C:\JerseyQC` on AK-NB-165 | 5173 | `server/index.js` (`npm start`) | `data\hub.json` |
 
 All three serve HTTPS with a self-signed certificate (the camera only works on HTTPS). The first time a PC opens a stage, the browser warns: click Advanced, then Continue.
 
-The server is the Vite development server (`npm run dev`) with the hub built in as a plugin (`hub-plugin.js`). There is no separate build step.
+The server is a Node.js server (`server/index.js`, `npm start`; 2 Dec 2026, [NODE-SERVER.md](NODE-SERVER.md)). As it starts it builds the app into `dist\<stage>\` (a few seconds; a failed build serves the last good one) and serves it with the hub, the admin panel, the AI proxy and the database copy. **It does not reload when a file changes:** every promotion stops it and starts it again (stations show Resume for a few seconds). A certificate from IT goes in `.env.local` as `JQC_TLS_CERT` and `JQC_TLS_KEY` (file paths); without them the self-signed one is used. With `DATABASE_URL` set (Postgres 17), production copies its data into the database every 2 minutes; `hub.json` stays the record until the cut-over.
 
 **Is production still in OneDrive?** Until `tools\setup-production.ps1` has been run, production is the OneDrive folder `...\OneDrive - Athletic Knit\Desktop\Jersey-QC-master` (on both PCs, synced). After it has run, a file `PRODUCTION-MOVED.txt` sits in that OneDrive folder and production is `C:\JerseyQC`. Look for that file first.
 
@@ -96,7 +96,7 @@ Each stage folder has its own `node_modules`, made by `npm ci` from its own `pac
 
 On the server PC, a Windows scheduled task called **"Jersey QC server"** starts the server, hidden, when the user logs on, and restarts it within a minute if it stops. **The server PC must be logged in** for the server to run.
 
-- The task runs `wscript.exe tools\serve-hidden.vbs`, which runs `npm run dev` with no window.
+- The task runs `wscript.exe tools\serve-hidden.vbs`, which runs `npm start` with no window.
 - Output goes to `data\server.log`. Each start moves the previous run's log to `data\server-previous.log`, so the log of a crash is kept.
 - Set it up (once, no admin needed) with `tools\install-autostart.ps1` in the production folder.
 - `schtasks /run /tn "Jersey QC server"` starts it. To stop it (or before a restart), end the task, then end whatever still listens on 5173 (ending the task does not always end the server under it):

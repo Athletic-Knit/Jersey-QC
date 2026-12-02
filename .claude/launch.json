@@ -31,6 +31,18 @@
       ],
       "port": 5174,
       "url": "https://localhost:5174"
+    },
+    {
+      "name": "jersey-qc-node-dev",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "server/index.js",
+        "--stage",
+        "development",
+        "--http"
+      ],
+      "port": 5174,
+      "url": "http://127.0.0.1:5174"
     }
   ]
 }

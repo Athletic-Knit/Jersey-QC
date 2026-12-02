@@ -72,7 +72,7 @@ git pull
 npm.cmd ci                      # this folder's own packages
 # .env.local: copy it from production's folder (ask the owner); it is not in git
 $env:JQC_STAGE = "development"
-npx.cmd vite --config vite.config.stage.js
+node server/index.js --stage development
 ```
 
 Then open `https://localhost:5174/?station=station1` for a station, or `https://localhost:5174/` for the supervisor. The browser warns about the certificate the first time: click Advanced, then Continue.
@@ -144,8 +144,9 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 | `admin-plugin.js` | The admin panel's server side (`/api/admin/*`) |
 | `ai-proxy.js` | The stations' reads go through here to the model; the API key stays on the server |
 | `guard-plugin.js` | What the server may hand out: blocks the data file, logs and `.env.local` |
-| `vite.config.js` | Production's server: port 5173, HTTPS, the hub, the API proxy |
-| `vite.config.stage.js` | The development and testing servers (ports 5174 and 5175) |
+| `server\` | **The server** (`npm start`; 2 Dec 2026): builds the app once as it starts and serves it with the hub, the admin panel, the AI proxy and the database under the same addresses. `--stage development` / `testing` for ports 5174 / 5175. See [docs/NODE-SERVER.md](docs/NODE-SERVER.md) |
+| `vite.config.js` | `npm run dev`: Vite with live reload, for working on the code (it was production's server until 2 Dec 2026) |
+| `vite.config.stage.js` | The same for the development and testing settings |
 | `Servers\` | One double-click file per stage |
 | `tools\` | Scripts: promotion between stages, the server's auto-start, printer checks, simulations, stress tests |
 | `docs\` | The operator guide, the deployment guide, and guides to single features (`SCAN-JOURNAL.md`, `PACKING.md`) |
@@ -163,7 +164,7 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
   - [docs/PARAGON.md](docs/PARAGON.md): the Paragon pull and import.
   - [docs/WEBSITE-ROSTERS.md](docs/WEBSITE-ROSTERS.md): the website's Rosters API.
   - [docs/ORDER-LOOKUP.md](docs/ORDER-LOOKUP.md): the order screen filling itself in.
-  - [docs/NODE-SERVER.md](docs/NODE-SERVER.md): the plan from Vite dev to a Node.js server, with the database as the back end.
+  - [docs/NODE-SERVER.md](docs/NODE-SERVER.md): the Node.js server that replaced Vite dev (step 1, built), and the plan to make the database the back end.
   - [docs/TESTING-DATABASE.md](docs/TESTING-DATABASE.md): every test round, and how to run them again.
   - [docs/REVIEWS-2026-12-02.md](docs/REVIEWS-2026-12-02.md): the two code reviews.
   - [docs/reports/](docs/reports/): the summaries of 2 Dec 2026, brief and long.

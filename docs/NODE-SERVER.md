@@ -1,6 +1,9 @@
 # From "Vite dev" to a Node.js server, and the database as the back end
 
-**Status: a plan, waiting for Noam's go-ahead (asked 2 Dec 2026). Nothing in this file has been built.**
+**Status (2 Dec 2026): step 1 is built (branch `node-server`), not yet on testing or the floor. Steps 2 to 4 are
+plans.** Noam's go-ahead for step 1, 2 Dec 2026: Postgres 17; the database runs beside `hub.json` for about a week
+while it is compared, then the cut-over (step 2). Daniel's MCP access to the database comes later and will need
+everything, names included.
 
 Noam, 2 Dec 2026: "I want to build this new database and API calling functionality to replace the current fragile back
 end file system. Not run alongside."
@@ -29,7 +32,38 @@ Why this is fragile:
 
 Each step lands on its own branch, is tested on the testing server, and is promoted only when Noam says so.
 
-### Step 1: one Node.js server, the same routes (no change for the stations)
+### Step 1: one Node.js server, the same routes (built 2 Dec 2026)
+
+**How it is built:**
+
+| File | Does |
+|---|---|
+| `server/index.js` | starts it: `npm start` (production, 5173), `node server/index.js --stage development` (5174) or `--stage testing` (5175), or `JQC_STAGE`. `--no-build` serves the last build; `--http` is plain HTTP on 127.0.0.1 only, for a browser that will not take the certificate (no camera). A clean stop on Ctrl+C or `POST /api/server/stop` from the same PC. |
+| `server/app.js` | `createServerApp`: mounts the plugins' own handlers under the same addresses (`/api/hub`, `/api/admin`, `/api/anthropic`, `/api/replay` on development and testing, `/api/orders/lookup` and `/api/db/…`), any other `/api` address is 404, everything else is the built app. |
+| `server/build.js` | `vite build` once at start into `dist\<stage>\` (built in `.new`, then swapped: a failed build keeps the last good one). `VITE_` settings are baked in, so changing one needs a restart. |
+| `server/static.js` | serves only files under `dist\<stage>\`; refuses `..`, `:`, `~1` short names, a trailing dot or space, dot files. Assets are cached for good (their names change with their content); the page is asked for every time. |
+| `server/env.js` | reads `.env` and `.env.local` as Vite did. |
+| `server/printers.js`, `server/stages.js` | `printerEnv` (moved from `vite.config.js`), the ports and data files of the three stages. |
+
+**What stays the same:** every route, the data files (`data\hub.json`, `hub-test.json`), the certificate (the same
+self-signed file, so a station is not asked again; `JQC_TLS_CERT` / `JQC_TLS_KEY` take IT's certificate), the
+"Jersey QC server" task (it runs `npm start` now) and `data\server.log`.
+
+**What changes:** saving a file changes nothing on a running server. A promotion stops the server cleanly and starts
+it again (`tools\promote.ps1`, `pull-testing.ps1`, `stage.ps1`; `Stop-PortServer` asks `/api/server/stop` first, so
+the hub writes what is pending), and the stations show Resume for a few seconds. `npm run dev` is still Vite, for
+working on the code.
+
+**The database beside the hub (about a week):** `hub.json` stays the record. The server copies it into the database
+every 2 minutes (`createDbService` in `db-plugin.js`). On production only when `DATABASE_URL` is set (Postgres 17 on
+the server PC); development and testing use it when set, else PGlite in `data\pg-<stage>`. After the week, the day
+sheet from `hub.json` and from the database are compared, and step 2 makes the database the record.
+
+**Tests:** `server/__tests__/server.test.js` (the routes answer as on Vite, nothing outside the build is served, the
+replay and printing per stage, the database off without `DATABASE_URL` on production). Tried in the browser on 5174:
+sign-in, the order lookup, Start order, the hub and the database copy.
+
+**The plan as it was written:**
 
 `server/index.js`, started by `npm start`:
 - **Static files:** serves the app built once (`npm run build` → `dist/`), with caching.
@@ -76,7 +110,7 @@ of orders due soon, so the lookup answers from the database at once.
 
 ## What it needs from Noam / IT
 
-- **(a)** The go-ahead for steps 1 and 2, in that order.
-- **(b)** Postgres: native Windows install or Docker Engine in WSL2.
+- **(a)** ~~The go-ahead for steps 1 and 2~~ step 1 approved 2 Dec 2026; step 2 after the week beside `hub.json`.
+- **(b)** Postgres 17 (decided 2 Dec 2026), native Windows first; moving to Docker later is a dump and restore.
 - **(c)** A certificate for the server's name, so the stations stop warning.
 - **(d)** Access to BigQuery for the scheduled pull: 4D-MPC's service account, or one of its own.

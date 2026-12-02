@@ -21,10 +21,8 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { printerEnv } from './vite.config.js'   // printerEnv: the printers and rolls, per station too (JERSEY_FLAG_LABEL_SIZE_STATION1 …)
 
-export const STAGES = {
-  development: { port: 5174, data: 'hub-test.json' },
-  testing:     { port: 5175, data: 'hub.json' },
-}
+import { STAGES as ALL_STAGES } from './server/stages.js'   // one list of ports and data files, the Node server's too
+export const STAGES = { development: ALL_STAGES.development, testing: ALL_STAGES.testing }
 const here = path.dirname(fileURLToPath(import.meta.url))
 
 export default defineConfig(({ mode }) => {
