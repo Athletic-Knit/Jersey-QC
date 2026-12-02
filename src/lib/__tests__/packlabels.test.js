@@ -83,7 +83,17 @@ describe("the packing list as a table (kind packlist), upright", () => {
     expect(line2.map(b => b.text)).toEqual(["Order 264247", "1 pcs  1/1"]);
     expect(line2[0].lx).toBe(20); expect(line2[1].lx + line2[1].w).toBe(406 - 20);   // the pieces right-aligned
   });
-  it("overflow: 40 rows of one size are columns of 13, 13, 13 and 1, the heading again at the top of each, 2 pages, the last printed first", () => {
+  // The grid (2 Dec 2026): the columns of every tier of every page, as { tier, col, head, rows } read top down.
+  const colsOf = pg => {
+    const m = new Map();
+    for (const it of [...pg.items].sort((a, b) => a.slot - b.slot)) {
+      if (it.col === undefined) continue;
+      const k = `${it.tier}/${it.col}`, c = m.get(k) || { tier: it.tier, col: it.col, items: [] };
+      c.items.push(it); m.set(k, c);
+    }
+    return [...m.values()];
+  };
+  it("overflow: 40 rows of one size are a label of three columns of 13 and a label of 1, the heading over every column, the last printed first", () => {
     const rows = Array.from({ length: 40 }, (_, i) => ({ number: String(i + 1), name: `NAME${i}`, size: "A-S", team: "U11 Tigers" }));
     const l = packListLabel(rows, { bin: "1", label: "U11 Tigers", orderNumber: "123456" });
     const z = packListZPL(l, roll), p = pages(z);
@@ -92,21 +102,25 @@ describe("the packing list as a table (kind packlist), upright", () => {
     expect(p[0]).toContain("40 pcs  2/2"); expect(p[1]).toContain("40 pcs  1/2");
     expect(p[1].match(/\^FDA-S\^FS/g)).toHaveLength(3);
     expect(p[0].match(/\^FDA-S\^FS/g)).toHaveLength(1);
-    expect(packListLayout(l, roll).columns.map(c => c.filter(x => x.r).length)).toEqual([13, 13, 13, 1]);
+    expect(packListLayout(l, roll).pages.map(pg => colsOf(pg).map(c => c.items.filter(x => x.r).length))).toEqual([[13, 13, 13], [1]]);
   });
-  it("a heading is never the last thing in a column, and every column starts with a heading", () => {
+  it("every column of every tier starts with its heading at the tier's top and ends with a row", () => {
     const rows = [...walkBox("u11"), ...walkBox("u12"), ...Array.from({ length: 23 }, (_, i) => ({ number: String(i + 1), name: "X", size: ["A-S", "A-M", "A-L", "A-XL"][i % 4], team: "Zebras" }))];
-    const { columns } = packListLayout(packListLabel(rows, { bin: "1", label: "Shared" }), roll);
-    for (const c of columns) { expect(c.at(-1).r).toBeTruthy(); expect(c[0].r).toBeFalsy(); }
+    for (const pg of packListLayout(packListLabel(rows, { bin: "1", label: "Shared" }), roll).pages) {
+      for (const c of colsOf(pg)) { expect(c.items[0].head).toBeDefined(); expect(c.items[0].slot).toBe(pg.tiers[c.tier].top); expect(c.items.at(-1).r).toBeTruthy(); }
+    }
   });
-  it("14 rows a column on 2 x 3 in (a heading and 13 garments), 20 on 2 x 4 in; the columns are as wide on both (the label is 406 wide)", () => {
+  it("14 slots a column on 2 x 3 in (a heading and 13 garments), 20 on 2 x 4 in; 14 rows of a size are two columns of 7; the columns are as wide on both", () => {
     const rows = n => Array.from({ length: n }, (_, i) => ({ number: String(i + 1), name: "X", size: "A-M", team: "T" }));
     const a = packListLayout(packListLabel(rows(13), { bin: "1", label: "T" }), roll), b = packListLayout(packListLabel(rows(14), { bin: "1", label: "T" }), roll);
-    expect(a.perCol).toBe(14); expect(a.columns).toHaveLength(1); expect(b.columns).toHaveLength(2);
+    expect(a.perCol).toBe(14); expect(a.rowsMax).toBe(13);
+    expect(a.pages[0].tiers).toEqual([{ top: 0, h: 14, ncols: 1 }]);
+    expect(b.pages[0].tiers).toEqual([{ top: 0, h: 8, ncols: 2 }]);
+    expect(colsOf(b.pages[0]).map(c => c.items.filter(x => x.r).length)).toEqual([7, 7]);
     const c = packListLayout(packListLabel(rows(14), { bin: "1", label: "T" }), tall4);
     expect(c.perCol).toBe(20); expect(c.pitch).toBe(a.pitch);
   });
-  it("two teams: a black band a team ('U11 TIGERS · 8 pcs' in white), '2 TEAMS' in the header; a team longer than a page has its band on each page", () => {
+  it("two teams: a black band the full width a team ('U11 TIGERS · 8 pcs' in white), '2 TEAMS' in the header; a team longer than a page has its band on each page", () => {
     const rows = [...walkBox("u11").filter(x => x.size !== "A-L"), ...walkBox("u12").filter(x => x.size === "A-M" || x.size === "A-L")];   // the multi-team sample of the paper trial: 7 + 9 garments
     const l = packListLabel(rows, { bin: "1", label: "Shared", orderNumber: "123456" });
     expect(l.groups.map(g => g.team)).toEqual(["U11 Tigers", "U12 Bombers"]);
@@ -115,13 +129,15 @@ describe("the packing list as a table (kind packlist), upright", () => {
     expect(z).toContain("2 TEAMS · BOX 1");
     expect(texts(pg[0]).filter(b => b.rev).map(b => b.text)).toEqual(["U11 TIGERS · 8 pcs", "U12 BOMBERS · 6 pcs"]);
     expect(z.match(/\^FR/g).length).toBe(2);
-    for (const b of texts(pg[0]).filter(b => b.rev)) expect(pg[0].boxes.some(f => f.kind === "fill" && f.lx <= b.lx && f.ly <= b.ly && f.lx + f.w >= b.lx + b.w && f.ly + f.h >= b.ly + b.h)).toBe(true);
+    for (const b of texts(pg[0]).filter(b => b.rev)) expect(pg[0].boxes.some(f => f.kind === "fill" && f.w === 406 - 40 && f.lx <= b.lx && f.ly <= b.ly && f.lx + f.w >= b.lx + b.w && f.ly + f.h >= b.ly + b.h)).toBe(true);
     const huge = Array.from({ length: 80 }, (_, i) => ({ number: String(i + 1), name: "X", size: i % 2 ? "A-M" : "A-L", team: "Zebras" }));
     const big = packListLayout(packListLabel([...walkBox("u11"), ...huge], { bin: "1", label: "Shared", orderNumber: "1" }), roll);
-    const placed = t => { let team = null, n = 0; big.columns.flat().forEach(x => { if (x.band !== undefined) team = x.band; else if (x.r && team === t) n++; }); return n; };
-    expect(placed("Zebras")).toBe(80); expect(placed("U11 Tigers")).toBe(10);
+    let team = null;
+    const n = {};
+    for (const p of big.pages) for (const x of [...p.items].sort((a, b) => a.slot - b.slot)) { if (x.band !== undefined) team = x.band; else if (x.r) n[team] = (n[team] || 0) + 1; }
+    expect(n).toEqual({ Zebras: 80, "U11 Tigers": 10 });
     expect(big.pages.length).toBeGreaterThanOrEqual(3);
-    for (const p of big.pages) expect(p[0][0].band).toBeDefined();
+    for (const p of big.pages) expect(p.items.find(x => x.slot === 0).band).toBeDefined();
   });
   it("the same rows always lay out the same way", () => {
     const rows = [...walkBox("u11"), ...walkBox("u12")];
