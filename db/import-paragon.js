@@ -19,6 +19,7 @@
 //
 //   importParagonRows(db, rows, { now }) → { orders, added, linked (first seen on the floor), updated, unchanged, held, skipped, changedAfterStart }
 import crypto from "node:crypto";
+import { cleanText, dbJson } from "./clean.js";
 import { styleKind } from "../src/lib/garments.js";
 
 // The production types that are garments: 4D-MPC's list (BQ_Convert_Order.4dm:35) and the two garment types it does
@@ -27,7 +28,7 @@ import { styleKind } from "../src/lib/garments.js";
 // Braid), except Misc or blank: "other". The 45 types of the last 120 days are in db/__tests__/sources.test.js.
 export const GARMENT_TYPES = new Set(["Sub Jer", "Sub Socks", "C&S Jer", "C&S Socks", "Sub PS", "Knit Socks", "Sub Pants", "Sub Shorts", "C&S Pants", "C&S Shorts", "Knit Toque", "Stock",
   "Sub Acc", "C&S Hat"]);
-const S = v => (v === null || v === undefined ? "" : String(v).trim());
+const S = v => (v === null || v === undefined ? "" : cleanText(String(v)).trim());
 
 export function decorationKind(pt, code = "") {
   const p = `${S(pt)} ${S(code)}`.toUpperCase();
@@ -49,7 +50,7 @@ const bool = v => v === true || /^(true|1|yes)$/i.test(S(v));
 // The 4D-MPC summary hash: status, type, due date, rush and the sorted "SKU x qty" of every line.
 export function contentHash(o) {
   const lines = o.lines.map(l => `${S(l.item_name)} x ${Number(l.qty) || 0}`).sort();
-  return crypto.createHash("md5").update(JSON.stringify([S(o.order_status), S(o.otype), dateOf(o.due), bool(o.rush), lines])).digest("hex");
+  return crypto.createHash("md5").update(dbJson([S(o.order_status), S(o.otype), dateOf(o.due), bool(o.rush), lines])).digest("hex");
 }
 
 // The dump's rows → one object per order number. A row is a LINE only when it has a line id or an item: an
@@ -94,9 +95,9 @@ export async function importParagonRows(db, rows, { now = new Date() } = {}) {
           RETURNING id`, [S(o.customer), S(o.customer_name)])).rows[0].id);
       }
       const payload = { number: o.number, rows: o.lines.length ? o.lines : [o] };
-      const bodyHash = crypto.createHash("sha256").update(JSON.stringify(payload)).digest("hex");
+      const bodyHash = crypto.createHash("sha256").update(dbJson(payload)).digest("hex");
       await t.query(`INSERT INTO source_payload (source, ref, body_hash, body, fetched_at) VALUES ('paragon', $1, $2, $3, $4) ON CONFLICT DO NOTHING`,
-        [o.number, bodyHash, JSON.stringify(payload), now.toISOString()]);
+        [o.number, bodyHash, dbJson(payload), now.toISOString()]);
 
       const garments = o.lines.filter(l => lineKind(l.pt) === "garment");
       const decos = o.lines.filter(l => lineKind(l.pt) === "decoration");
@@ -114,7 +115,7 @@ export async function importParagonRows(db, rows, { now = new Date() } = {}) {
         orderId = Number((await t.query(`INSERT INTO orders (order_number, customer_id, customer_name, team_reference, web_order_url, web_order_id, paragon_id, paragon_status, synced_at,
             due_date, rush, order_type, garment_type, garment_kind, has_stop_sign, content_hash, source, prefilled)
           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'paragon', $17) RETURNING id`,
-          [o.number, ...info, dateOf(o.due), bool(o.rush), S(o.otype), gtype, kind, stop || null, hash, JSON.stringify(prefilled)])).rows[0].id);
+          [o.number, ...info, dateOf(o.due), bool(o.rush), S(o.otype), gtype, kind, stop || null, hash, dbJson(prefilled)])).rows[0].id);
         out.added++; writeLines = true;
       } else {
         orderId = Number(have.id);
@@ -152,7 +153,7 @@ export async function importParagonRows(db, rows, { now = new Date() } = {}) {
           const st = have.has_stop_sign === null || pre.has_stop_sign ? { v: stop || null, pre: stop } : { v: have.has_stop_sign, pre: false };
           const prefilled = { ...(ty.pre ? { garment_type: true } : {}), ...(ki.pre ? { garment_kind: true } : {}), ...(st.pre ? { has_stop_sign: true } : {}) };
           await t.query(`UPDATE orders SET due_date = $2, rush = $3, order_type = $4, garment_type = $5, garment_kind = $6, has_stop_sign = $7, content_hash = $8, prefilled = $9 WHERE id = $1`,
-            [orderId, dateOf(o.due), bool(o.rush), S(o.otype), ty.v || "", ki.v || "", st.v, hash, JSON.stringify(prefilled)]);
+            [orderId, dateOf(o.due), bool(o.rush), S(o.otype), ty.v || "", ki.v || "", st.v, hash, dbJson(prefilled)]);
           await t.query(`DELETE FROM order_item WHERE order_id = $1 AND source = 'paragon'`, [orderId]);
           if (firstSight) out.linked++; else out.updated++;
           writeLines = true;
@@ -182,7 +183,7 @@ export async function importParagonRows(db, rows, { now = new Date() } = {}) {
       }
     }
     await t.query("UPDATE sync_log SET finished_at = now(), ok = true, rows_in = $2, message = $3 WHERE id = $1",
-      [log, (rows || []).length, JSON.stringify(out)]);
+      [log, (rows || []).length, dbJson(out)]);
     return out;
   });
 }

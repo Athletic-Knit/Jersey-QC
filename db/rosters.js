@@ -13,9 +13,10 @@
 // already started is not merged: the differences go to roster_warning for the supervisor
 // (Noam, 1 Dec 2026: after finishing starts it rarely changes).
 import crypto from "node:crypto";
+import { cleanText, dbJson } from "./clean.js";
 
 export const ROSTERS_BASE = "https://www.athleticknit.com/rest/V1/ak/rosters";
-const S = v => (v === null || v === undefined ? "" : String(v).trim());
+const S = v => (v === null || v === undefined ? "" : cleanText(String(v)).trim());
 
 // One call. The API answers a JSON array with one element (the guide's "Response format").
 export async function fetchOrderRosters({ magId = "", paragonNumber = "", token = process.env.AK_ROSTERS_TOKEN, base = ROSTERS_BASE, fetch: f = globalThis.fetch } = {}) {
@@ -109,9 +110,9 @@ export async function importWebsiteRosters(db, orderNumber, apiOrders, { now = n
       for (const rid of rosters) {
         const mine = ls.filter(l => l.roster_id === rid);
         const body = { order: ao.increment_id, roster: rid, players: mine };
-        const hash = crypto.createHash("sha256").update(JSON.stringify(body)).digest("hex");
+        const hash = crypto.createHash("sha256").update(dbJson(body)).digest("hex");
         const pay = (await t.query(`INSERT INTO source_payload (source, ref, body_hash, body, fetched_at) VALUES ('website', $1, $2, $3, $4)
-          ON CONFLICT (source, ref, body_hash) DO UPDATE SET fetched_at = EXCLUDED.fetched_at RETURNING id`, [`${num}|${rid}`, hash, JSON.stringify(body), now.toISOString()])).rows[0];
+          ON CONFLICT (source, ref, body_hash) DO UPDATE SET fetched_at = EXCLUDED.fetched_at RETURNING id`, [`${num}|${rid}`, hash, dbJson(body), now.toISOString()])).rows[0];
         const before = (await t.query(`SELECT ri.id, ri.payload_id, rl.number, rl.name, rl.team, rl.size, rl.style FROM roster_import ri
           LEFT JOIN roster_line rl ON rl.roster_import_id = ri.id WHERE ri.order_id = $1 AND ri.source = 'website' AND ri.source_ref = $2`, [orderId, rid])).rows;
         if (before.length && Number(before[0].payload_id) === Number(pay.id)) continue;   // the same roster as last time
@@ -135,7 +136,7 @@ export async function importWebsiteRosters(db, orderNumber, apiOrders, { now = n
         await t.query(`INSERT INTO roster_line (roster_import_id, line_no, source_ref, number, name, team, size, style, qty, extra)
           SELECT $1, line_no, source_ref, number, name, team, size, style, qty, extra FROM jsonb_to_recordset($2::jsonb)
             AS x(line_no int, source_ref text, number text, name text, team text, size text, style text, qty int, extra jsonb)`,
-          [imp.id, JSON.stringify(mine.map((l, i) => ({ ...l, line_no: i + 1 })))]);
+          [imp.id, dbJson(mine.map((l, i) => ({ ...l, line_no: i + 1 })))]);
         imports++; lines += mine.length;
       }
     }

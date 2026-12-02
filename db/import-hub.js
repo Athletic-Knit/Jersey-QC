@@ -30,23 +30,26 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { cleanText, dbJson } from "./clean.js";
 import { eventKey } from "../hub-plugin.js";
 import { undidPass } from "../src/lib/export.js";
 import { isDupFlag } from "../src/lib/ledgerview.js";
 import { binOfRow, inBin, binFieldOf } from "../src/lib/roster.js";
 import { BOXES } from "../src/lib/boxmodel.js";
 
-const S = v => (v === null || v === undefined ? "" : String(v));
+const S = v => (v === null || v === undefined ? "" : cleanText(String(v)));
 const isEmpty = v => v === null || v === undefined || v === "";
 // "2026-11-24 14:03:11" (the floor's local time), an ISO string or ms → ISO, as the day sheet reads it (export.js tsMs).
 export function isoOf(t) {
   if (isEmpty(t)) return null;
   const d = typeof t === "number" ? new Date(t) : new Date(String(t).replace(" ", "T"));
-  return isNaN(d) ? null : d.toISOString();
+  // A time outside 2000-2100 is a broken stamp (Postgres refuses year 33658, test round 2): no time.
+  return isNaN(d) || d.getUTCFullYear() < 2000 || d.getUTCFullYear() > 2100 ? null : d.toISOString();
 }
 const dayOf = (t, fallback) => (/^\d{4}-\d{2}-\d{2}/.test(S(t)) ? S(t).slice(0, 10) : fallback);
 const STATUS = { pass: "pass", manual: "manual", flag: "flag", missing: "missing", short: "short" };
-const statusOfRow = r => STATUS[r?.scanned] || "open";
+const own = (map, k) => (typeof k === "string" && Object.hasOwn(map, k) ? map[k] : undefined);   // "constructor" is no status
+const statusOfRow = r => own(STATUS, r?.scanned) || "open";
 const runOfStamp = v => Number(v) || 0;
 const runKeyOf = (station, order, run) => `${S(station)}|${S(order)}|${runOfStamp(run)}`;
 const rowKeyOf = (run, id) => `${runOfStamp(run)}|${S(id)}`;
@@ -87,8 +90,8 @@ async function upsert(t, table, cols, rows, { conflict, update = [], returning =
   const out = [];
   for (let i = 0; i < rows.length; i += chunk) {
     const part = rows.slice(i, i + chunk).map(r => Object.fromEntries(names.map(n => [n, r[n] === undefined ? null : r[n]])));
-    await t.query(sql, [JSON.stringify(part)]);
-    if (returning) out.push(...(await t.query(look, [JSON.stringify(part.map(r => Object.fromEntries(conflict.map(c => [c, r[c]]))))])).rows);
+    await t.query(sql, [dbJson(part)]);
+    if (returning) out.push(...(await t.query(look, [dbJson(part.map(r => Object.fromEntries(conflict.map(c => [c, r[c]]))))])).rows);
   }
   return out;
 }
@@ -118,9 +121,34 @@ export async function seedReference(t, reference) {
     reference.checks || [], { conflict: ["id"], update: ["label", "sort", "quick"] });
 }
 
+// The hub's data with every piece in the shape the importer reads, before anything is imported (test round 2,
+// 2 Dec 2026: one record of the wrong shape, a list that was a number, a closed box whose ids were not a list, a
+// spell that was null, made the whole import fail, and a shadow copy that fails once fails every time). A piece of
+// the wrong shape is left out; everything else goes in. Nothing here changes the hub's own file.
+const plain = v => (v && typeof v === "object" && !Array.isArray(v) ? v : null);
+const list = v => (Array.isArray(v) ? v : []);
+const scalar = v => (typeof v === "string" || (typeof v === "number" && Number.isFinite(v)) ? v : undefined);
+const record = (o, f) => Object.fromEntries(Object.entries(plain(o) || {}).filter(([k, v]) => !["__proto__", "constructor", "prototype"].includes(k) && plain(v)).map(([k, v]) => [k, f(v)]));
+const saneEvent = e => ({ ...e, id: scalar(e.id), t: scalar(e.t), status: typeof e.status === "string" ? e.status : "", order: scalar(e.order), run: scalar(e.run), rowId: scalar(e.rowId) ?? null,
+  station: typeof e.station === "string" ? e.station : "", operator: typeof e.operator === "string" ? e.operator : "", spots: list(e.spots).filter(plain), damagePhotos: list(e.damagePhotos),
+  number: scalar(e.number) ?? "", name: scalar(e.name) ?? "", size: scalar(e.size) ?? "", team: scalar(e.team) ?? "", reason: scalar(e.reason) ?? "", resolution: scalar(e.resolution) ?? "" });
+const saneSpells = b => (plain(b) ? { ...b, spells: list(b.spells).filter(plain) } : null);
+const saneRec = r => ({ ...r, order: scalar(r.order), run: scalar(r.run), station: typeof r.station === "string" ? r.station : "", operator: typeof r.operator === "string" ? r.operator : "",
+  firstSeen: Number.isFinite(r.firstSeen) ? r.firstSeen : null, lastSeen: Number.isFinite(r.lastSeen) ? r.lastSeen : null,
+  rows: list(r.rows).filter(plain).map(x => ({ ...x, _id: scalar(x._id), scanned: typeof x.scanned === "string" ? x.scanned : false })),
+  bins: plain(r.bins), closedBins: list(r.closedBins).filter(c => plain(c) && Array.isArray(c.ids)), counts: plain(r.counts) || {}, idle: saneSpells(r.idle), away: saneSpells(r.away) });
+export function saneState(state) {
+  const s = plain(state) || {};
+  const ledger = Object.fromEntries(Object.entries(plain(s.ledger) || {}).filter(([day, d]) => /^\d{4}-\d{2}-\d{2}$/.test(day) && plain(d))
+    .map(([day, d]) => [day, { events: record(d.events, saneEvent), orders: record(d.orders, saneRec) }]));
+  return { ...s, ledger, rosters: record(s.rosters, r => ({ ...r, rows: list(r.rows).filter(plain) })), unfinished: record(s.unfinished, u => u), helpCalls: record(s.helpCalls, c => c),
+    stations: record(s.stations, x => x), boxAnswers: list(s.boxAnswers).filter(plain), boxWeights: list(s.boxWeights).filter(plain) };
+}
+
 // → counts of what was read and written.
-export async function importHub(db, state, { reference = null, photosDir = null, now = new Date() } = {}) {
-  const ledger = state?.ledger || {};
+export async function importHub(db, raw, { reference = null, photosDir = null, now = new Date() } = {}) {
+  const state = saneState(raw);
+  const ledger = state.ledger;
   const days = Object.keys(ledger).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
   const categoryOf = reference?.categoryOf || (() => "Other");
   const routeOf = reference?.routeOf || (() => "");
@@ -184,7 +212,7 @@ export async function importHub(db, state, { reference = null, photosDir = null,
       WHERE (EXCLUDED.customer_name <> '' AND EXCLUDED.customer_name <> orders.customer_name)
          OR (EXCLUDED.garment_type <> '' AND EXCLUDED.garment_type <> orders.garment_type)
          OR (EXCLUDED.garment_kind <> '' AND EXCLUDED.garment_kind <> orders.garment_kind)
-         OR (EXCLUDED.sort_by IS NOT NULL AND EXCLUDED.sort_by IS DISTINCT FROM orders.sort_by)`, [JSON.stringify(orderRows)]);
+         OR (EXCLUDED.sort_by IS NOT NULL AND EXCLUDED.sort_by IS DISTINCT FROM orders.sort_by)`, [dbJson(orderRows)]);
     const ord = orderRows.length ? (await t.query(`SELECT id, order_number FROM orders WHERE order_number = ANY($1::text[])`, [orderRows.map(o => o.order_number)])).rows : [];
     const orderId = new Map(ord.map(o => [o.order_number, Number(o.id)]));
     const oidOf = n => orderId.get(S(n).trim());
@@ -246,7 +274,7 @@ export async function importHub(db, state, { reference = null, photosDir = null,
       const oid = oidOf(e.order); if (!oid) continue;
       if (extraOf(e)) {
         garments.set(`${oid}|x${e._key}`, { order_id: oid, row_key: `x${e._key}`, run_stamp: runOfStamp(e.run), on_roster: false, number: S(e.number), name: S(e.name), team: S(e.team), size: S(e.size), style: "",
-          extra: { reason: S(e.reason), ...(isDupFlag(e) ? { dup: true } : {}) }, status: EXTRA_STATUS[e.status] || "open", roster_import_id: null });
+          extra: { reason: S(e.reason), ...(isDupFlag(e) ? { dup: true } : {}) }, status: own(EXTRA_STATUS, e.status) || "open", roster_import_id: null });
       } else if (!garments.has(`${oid}|${rowKeyOf(e.run, e.rowId)}`)) {
         garments.set(`${oid}|${rowKeyOf(e.run, e.rowId)}`, rowOf(oid, rowKeyOf(e.run, e.rowId), runOfStamp(e.run), { number: e.number, name: e.name, team: e.team, size: e.size }, { status: "open" }));
       }
@@ -324,9 +352,9 @@ export async function importHub(db, state, { reference = null, photosDir = null,
     const linkRows = links.map(l => ({ photo_id: photoId.get(l.sha256), event_id: l.event_id, read_id: l.read_id, n: l.n })).filter(l => l.photo_id);
     if (linkRows.length) {
       await t.query(`INSERT INTO photo_link (photo_id, event_id, read_id, n) SELECT photo_id, event_id, read_id, n FROM jsonb_to_recordset($1::jsonb)
-        AS x(photo_id bigint, event_id bigint, read_id bigint, n int) WHERE event_id IS NOT NULL ON CONFLICT (event_id, photo_id) WHERE event_id IS NOT NULL DO NOTHING`, [JSON.stringify(linkRows)]);
+        AS x(photo_id bigint, event_id bigint, read_id bigint, n int) WHERE event_id IS NOT NULL ON CONFLICT (event_id, photo_id) WHERE event_id IS NOT NULL DO NOTHING`, [dbJson(linkRows)]);
       await t.query(`INSERT INTO photo_link (photo_id, event_id, read_id, n) SELECT photo_id, event_id, read_id, n FROM jsonb_to_recordset($1::jsonb)
-        AS x(photo_id bigint, event_id bigint, read_id bigint, n int) WHERE read_id IS NOT NULL ON CONFLICT (read_id, photo_id) WHERE read_id IS NOT NULL DO NOTHING`, [JSON.stringify(linkRows)]);
+        AS x(photo_id bigint, event_id bigint, read_id bigint, n int) WHERE read_id IS NOT NULL ON CONFLICT (read_id, photo_id) WHERE read_id IS NOT NULL DO NOTHING`, [dbJson(linkRows)]);
     }
 
     // ── Boxes ─────────────────────────────────────────────────────────────
@@ -358,9 +386,9 @@ export async function importHub(db, state, { reference = null, photosDir = null,
     // A garment is in one box: where this import puts it. One it has left (un-checked, moved) is marked out.
     if (boxItems.length) {
       await t.query(`UPDATE box_item bi SET out_at = $2 FROM jsonb_to_recordset($1::jsonb) AS x(box_id bigint, garment_id bigint)
-        WHERE bi.garment_id = x.garment_id AND bi.box_id <> x.box_id AND bi.out_at IS NULL`, [JSON.stringify(boxItems), now.toISOString()]);
+        WHERE bi.garment_id = x.garment_id AND bi.box_id <> x.box_id AND bi.out_at IS NULL`, [dbJson(boxItems), now.toISOString()]);
       await t.query(`INSERT INTO box_item (box_id, garment_id, in_at) SELECT box_id, garment_id, $2 FROM jsonb_to_recordset($1::jsonb) AS x(box_id bigint, garment_id bigint)
-        ON CONFLICT (box_id, garment_id) DO UPDATE SET out_at = NULL WHERE box_item.out_at IS NOT NULL`, [JSON.stringify(boxItems), now.toISOString()]);
+        ON CONFLICT (box_id, garment_id) DO UPDATE SET out_at = NULL WHERE box_item.out_at IS NOT NULL`, [dbJson(boxItems), now.toISOString()]);
     }
     await t.query(`UPDATE garment g SET box_id = bi.box_id, updated_at = now() FROM box_item bi
       WHERE bi.garment_id = g.id AND bi.out_at IS NULL AND g.box_id IS DISTINCT FROM bi.box_id`);
@@ -389,7 +417,7 @@ export async function importHub(db, state, { reference = null, photosDir = null,
       uniqBy(spells, s => `${s.run_id}|${s.kind}|${s.started_at}`), { conflict: ["run_id", "kind", "started_at"], update: ["seconds"] });
 
     // ── What the box model learns from, and help calls ────────────────────
-    const keyOfObj = o => crypto.createHash("sha256").update(JSON.stringify(o)).digest("hex").slice(0, 32);
+    const keyOfObj = o => crypto.createHash("sha256").update(dbJson(o)).digest("hex").slice(0, 32);
     await upsert(t, "box_answer", { source_key: "text", counts: "jsonb", size: "text", stitched: "boolean", at: "timestamptz" },
       uniqBy((state?.boxAnswers || []).filter(Boolean).map(a => ({ source_key: keyOfObj(a), counts: a.counts || {}, size: S(boxSizeOf(a.box ?? a.size) || ""), stitched: a.stitched === undefined ? null : !!a.stitched, at: isoOf(a.at ?? a.t) })), a => a.source_key),
       { conflict: ["source_key"] });
