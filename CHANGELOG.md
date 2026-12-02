@@ -1151,3 +1151,13 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** 85 files, all passing; lint clean.
 - **Not done:** the replacement of hub.json and Vite dev (waiting for Noam); not pushed.
 - **Help:** none — no screen changed in these rounds beyond the order screen's (setup, above).
+
+## 2026-12-02 · Testing rounds 4 to 6 (Noam-Testing)
+- **Asked for:** Noam: keep testing with real and generated data, commit between rounds.
+- **Changed:**
+  - **Round 4** (an order parked on Station 2, finished on Station 3, in the browser): the first station's run is now `handed_over`, not left `parked` (migration 004); Finish order closes the run's open boxes in the database, except a box left open for an order it ships with. An open box takes its size from the Packing screen.
+  - **Round 5** (the operator simulation's real hubs): orders that ship together share a ship group in the database. `SIM_HUB_DUMP` keeps the simulation's hubs and `db/__tests__/sim-hubs.test.js` checks them: 647 hubs from 2,000 orders, 0 problems.
+  - **Round 6** (the lookup on all 317 real orders): nothing failed. Paragon writes sock sizes as a leg length (`S-18"`, `L-30"`); the station read the `L-` as a ladies size and listed a sock order L, M, S. `sizeRank` in roster.js now puts a size with a leg length after the garment sizes, by inches.
+- **Tests:** round-4.test.js, sim-hubs.test.js, unrostered.test.js (sock sizes).
+- **Not done:** not pushed.
+- **Help:** none — no button or step changed; a sock order's sizes now come smallest first.

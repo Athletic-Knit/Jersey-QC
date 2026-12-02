@@ -420,6 +420,10 @@ const SIZE_ORDER = ["xs", "s", "m", "l", "xl", "2xl", "xxl", "3xl", "xxxl", "4xl
 // A size → [group (0 youth, 1 adult, 2 ladies, 3 other), place in SIZE_ORDER, its key].
 export function sizeRank(size) {
   const k = teamKey(size).replace(/\s+/g, "");
+  // A sock's leg length, as Paragon writes it (S-18", M-23", L-30"): no family (an L- here is not ladies), in inches
+  // (the order lookup's test round 6, 2 Dec 2026: a sock order was listed L, M, S as three ladies sizes).
+  const inch = k.match(/(\d+(?:\.\d+)?)\s*(?:"|''|in(?:ch(?:es)?)?)$/);
+  if (inch) return [3, 50 + Number(inch[1]), k];
   const m = k.match(/^(youth|adult|ladies|women|y|a|l(?=[-/])|w(?=[-/]))?[-/]?(.*)$/);
   const p = m?.[1] || "";
   const group = /^y/.test(p) ? 0 : /^a/.test(p) ? 1 : /^[lw]/.test(p) ? 2 : 3;
