@@ -35,7 +35,7 @@ const tiles = () => [...screen.getByTestId("reason-tiles").children].map(el => e
 
 // Since 2 Dec 2026 the first step is the CATEGORY of the flag catalogue (src/lib/flags.js, config.js:
 // the inspector's checks, then General), not the area; a flag's tile names its sub-category.
-const CATS = ["Decoration", "Size tag", "Fabric damage", "Holes", "Thread damage", "General"];
+const CATS = ["Decoration", "Size tag", "Fabric damage", "Thread damage", "General"];   // Holes is part of Fabric damage (2 Dec 2026)
 describe("the flag menu by category", () => {
   it("opens on the categories", () => {
     draw("echl");
@@ -65,7 +65,7 @@ describe("the flag menu by category", () => {
   it("Fabric damage holds Spill or dirty (CLEAN IT NOW), Thread damage holds Loose thread (CUT IT NOW)", () => {
     const { chooseReason } = draw("echl");
     fireEvent.click(screen.getByText("Fabric damage"));
-    expect(tiles()).toEqual(["Spill or dirty", "Marker or pen on garment", "← Back"]);
+    expect(tiles()).toEqual(["Spill or dirty", "Marker or pen on garment", "Holes in garment", "← Back"]);
     fireEvent.click(screen.getByText("Spill or dirty"));
     expect(chooseReason.mock.calls[0][0].inPlace.title).toBe("CLEAN IT NOW");
     cleanup();

@@ -774,15 +774,17 @@ export function FlagEditor({ cfg, onSaved, setMsg }) {
 // inspections only), what catches each damage (one or more checks), and the styles (what each is and
 // how it is built, from the 2026 catalogue). Saved whole as `settings.qc`; a station takes it at its
 // next order. A construction type that no check names stops an order that has it.
-const QC_FREQ = [["", "Every garment"], ["full", "Full inspections only"]];
+// When a check runs: red on a full inspection, blue on a quick look (military) (the owner, 2 Dec 2026).
+const QC_ROWS = [["full", "On a full inspection", "var(--fail)", "var(--fail-bg)", "var(--fail-text)"], ["look", "On a quick look (military)", "var(--accent)", "var(--info-bg, var(--surface-2))", "var(--accent)"]];
 export function QcEditor({ cfg, onSaved, setMsg }) {
-  const start = useMemo(() => cfg.qc || defaultQc(cfg.flags || APP_CATALOGUE), [cfg]);
+  const start = useMemo(() => (cfg.qc ? cleanQc(cfg.qc).qc || cfg.qc : null) || defaultQc(cfg.flags || APP_CATALOGUE), [cfg]);   // a saved one in today's shape (cleanQc: full / look, prefixes)
   const [draft, setDraft] = useState(() => copyOf(start));
   const [busy, setBusy] = useState(false);
   const [find, setFind] = useState("");
   const [newType, setNewType] = useState("");
   const [newCheck, setNewCheck] = useState("");
   const [newStyle, setNewStyle] = useState("");
+  const [newPrefix, setNewPrefix] = useState("");
   useEffect(() => { setDraft(copyOf(start)); }, [start]);
   const ro = !cfg.writable;
   const { error } = cleanQc(draft);
@@ -802,7 +804,7 @@ export function QcEditor({ cfg, onSaved, setMsg }) {
       style={{ ...small, ...(on ? { background: "var(--accent)", color: "var(--on-accent)" } : { background: "var(--surface-2)" }) }}>{label}</button>
   );
   const typeName = id => draft.types.find(t => t.id === id)?.label || id;
-  const used = id => draft.checks.some(c => (c.on || []).includes(id)) || draft.styles.some(s => s.build.includes(id));
+  const used = id => draft.checks.some(c => [...(c.full || []), ...(c.look || [])].includes(id)) || draft.styles.some(s => s.build.includes(id)) || (draft.prefixes || []).some(x => x.build.includes(id));
   const loose = uncovered(draft, draft.types.map(t => t.id));
   const flags = flatFlags(cfg.flags || APP_CATALOGUE).filter(f => !f.off);
   const styles = draft.styles.map((s, i) => ({ s, i })).filter(({ s }) => !find.trim() || `${s.code} ${s.what || ""} ${s.section || ""} ${(s.custom || []).join(" ")}`.toLowerCase().includes(find.trim().toLowerCase()));
@@ -812,7 +814,7 @@ export function QcEditor({ cfg, onSaved, setMsg }) {
     <section style={st.card} data-testid="qc-editor">
       <h2 style={st.h2}>Construction and checks</h2>
       <p style={{ margin: "0 0 10px", color: "var(--text-dim)" }}>
-        How each garment is made and decorated decides which checks the green screen asks. A check is on every garment or only on the construction types it names; it runs on every garment, or only on a full inspection (the first garments of an order, the ones after a defect, the spot checks). An order with a construction type that no check names cannot start.
+        How each garment is made and decorated decides which checks the green screen asks. Each check says when it runs, apart: <strong style={{ color: "var(--fail-text)" }}>red</strong>, on a full inspection (the first garments of an order, the ones after a defect, the spot checks); <strong style={{ color: "var(--accent)" }}>blue</strong>, on a quick look (military). Each on every garment, on the construction types picked, or not at all. An order with a construction type that no check names cannot start.
         {cfg.qc ? "" : " Showing the app's own (nothing saved): the same checks as before, Thread damage on Cut & Sew and Knitted, Decoration on every way of decorating."} {ro ? "Read only on this server." : ""}
       </p>
 
@@ -839,7 +841,7 @@ export function QcEditor({ cfg, onSaved, setMsg }) {
 
       <h3 style={h3}>Checks</h3>
       <div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%", fontSize: 14 }}>
-        <thead><tr style={{ textAlign: "left", color: "var(--text-dim)" }}><th style={cell}>Order</th><th style={cell}>Name on the button</th><th style={cell}>Look at</th><th style={cell}>On</th><th style={cell}>How often</th><th style={cell}></th></tr></thead>
+        <thead><tr style={{ textAlign: "left", color: "var(--text-dim)" }}><th style={cell}>Order</th><th style={cell}>Name on the button</th><th style={cell}>Look at</th><th style={cell}>When it runs</th><th style={cell}></th></tr></thead>
         <tbody>{draft.checks.map((c, i) => (
           <tr key={c.id} data-testid="qc-check">
             <td style={{ ...cell, whiteSpace: "nowrap" }}>
@@ -848,11 +850,22 @@ export function QcEditor({ cfg, onSaved, setMsg }) {
             </td>
             <td style={cell}><input aria-label={`Name of the check ${c.label}`} maxLength={30} style={{ ...inp, width: 160 }} disabled={ro} value={c.label} onChange={e => edit(n => { n.checks[i].label = e.target.value; })} /></td>
             <td style={cell}><input type="checkbox" aria-label={`${c.label}: look at`} style={{ width: 18, height: 18 }} disabled={ro} checked={!!c.quick} onChange={e => edit(n => { if (e.target.checked) n.checks[i].quick = true; else delete n.checks[i].quick; })} /></td>
-            <td style={cell}><div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-              {chip(!c.on?.length, "Every garment", () => edit(n => { delete n.checks[i].on; }), "all")}
-              {draft.types.map(t => chip((c.on || []).includes(t.id), t.label, () => edit(n => { const on = new Set(n.checks[i].on || []); if (on.has(t.id)) on.delete(t.id); else on.add(t.id); if (on.size) n.checks[i].on = [...on]; else delete n.checks[i].on; }), t.id))}
-            </div></td>
-            <td style={cell}><select aria-label={`${c.label}: how often`} style={inp} disabled={ro} value={c.freq || ""} onChange={e => edit(n => { if (e.target.value) n.checks[i].freq = e.target.value; else delete n.checks[i].freq; })}>{QC_FREQ.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></td>
+            <td style={cell}>{QC_ROWS.map(([k, label, edge, bg, ink]) => {
+              const list = c[k] || [];
+              const pick = (on, text, onClick, key) => (
+                <button key={key} type="button" disabled={ro} aria-pressed={on} onClick={onClick}
+                  style={{ ...small, borderColor: edge, color: on ? "var(--on-accent)" : ink, background: on ? edge : bg, fontWeight: on ? 700 : 600 }}>{text}</button>
+              );
+              const set = fn => edit(n => { const l = new Set(n.checks[i][k] || []); fn(l); n.checks[i][k] = [...l]; });
+              return (
+                <div key={k} data-testid={`qc-${k}`} style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center", padding: "4px 6px", margin: "2px 0", borderLeft: `4px solid ${edge}` }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: ink, width: 150 }}>{label}</span>
+                  {pick(list.includes("*"), "Every garment", () => set(l => { const all = l.has("*"); l.clear(); if (!all) l.add("*"); }), "*")}
+                  {draft.types.map(t => pick(list.includes(t.id), t.label, () => set(l => { l.delete("*"); if (l.has(t.id)) l.delete(t.id); else l.add(t.id); }), t.id))}
+                  {!list.length && <span style={{ fontSize: 12, color: "var(--text-dim)" }}>never</span>}
+                </div>
+              );
+            })}</td>
             <td style={cell}><button style={small} disabled={ro || draft.checks.length <= 1} onClick={() => edit(n => { const id = n.checks[i].id; n.checks.splice(i, 1); for (const k of Object.keys(n.caught)) { n.caught[k] = n.caught[k].filter(x => x !== id); if (!n.caught[k].length) delete n.caught[k]; } })}>Remove</button></td>
           </tr>
         ))}</tbody>
@@ -860,7 +873,7 @@ export function QcEditor({ cfg, onSaved, setMsg }) {
       {loose.length > 0 && <p role="alert" data-testid="qc-loose" style={{ margin: "8px 0 0", color: "var(--fail-text)" }}>No check is on {loose.map(typeName).join(", ")}: an order made or decorated that way cannot start until a check names it.</p>}
       {!ro && <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
         <input aria-label="Name of a new check" placeholder="A new check, e.g. Print quality" maxLength={30} style={{ ...st.input, width: 240 }} value={newCheck} onChange={e => setNewCheck(e.target.value)} />
-        <button style={st.btn} disabled={!newCheck.trim() || draft.checks.length >= MAX_CHECKS} onClick={() => { const label = newCheck.replace(/\s+/g, " ").trim(); edit(n => { n.checks.push({ id: checkIdFor(label, n.checks.map(c => c.id)), label }); }); setNewCheck(""); }}>+ Add check</button>
+        <button style={st.btn} disabled={!newCheck.trim() || draft.checks.length >= MAX_CHECKS} onClick={() => { const label = newCheck.replace(/\s+/g, " ").trim(); edit(n => { n.checks.push({ id: checkIdFor(label, n.checks.map(c => c.id)), label, full: ["*"], look: ["*"] }); }); setNewCheck(""); }}>+ Add check</button>
       </div>}
 
       <h3 style={h3}>What catches each damage</h3>
@@ -873,6 +886,23 @@ export function QcEditor({ cfg, onSaved, setMsg }) {
           </tr>
         ))}</tbody>
       </table></div>
+
+      <h3 style={h3}>Style prefixes <span style={{ fontWeight: 400, fontSize: 14, color: "var(--text-dim)" }}>· a style the table below does not have: by how its code starts, the longest first</span></h3>
+      <div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%", fontSize: 14 }}>
+        <thead><tr style={{ textAlign: "left", color: "var(--text-dim)" }}><th style={cell}>Starts with</th><th style={cell}>What it is</th><th style={cell}>How it is made</th><th style={cell}></th></tr></thead>
+        <tbody>{(draft.prefixes || []).map((x, i) => (
+          <tr key={x.prefix} data-testid="qc-prefix">
+            <td style={cell}><strong>{x.prefix}</strong></td>
+            <td style={cell}><input aria-label={`${x.prefix}: what it is`} maxLength={40} style={{ ...inp, width: 200 }} disabled={ro} value={x.what || ""} onChange={e => edit(n => { n.prefixes[i].what = e.target.value; })} /></td>
+            <td style={cell}><div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>{draft.types.filter(t => t.part === "build").map(t => chip(x.build.includes(t.id), t.label, () => edit(n => { const b = new Set(n.prefixes[i].build); if (b.has(t.id)) b.delete(t.id); else b.add(t.id); n.prefixes[i].build = [...b]; }), t.id))}</div></td>
+            <td style={cell}><button style={small} disabled={ro} onClick={() => edit(n => { n.prefixes.splice(i, 1); })}>Remove</button></td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+      {!ro && <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+        <input aria-label="A new style prefix" placeholder="A new prefix, e.g. ZB" maxLength={6} style={{ ...st.input, width: 200 }} value={newPrefix} onChange={e => setNewPrefix(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} />
+        <button style={st.btn} disabled={!newPrefix || (draft.prefixes || []).some(x => x.prefix === newPrefix)} onClick={() => { edit(n => { (n.prefixes ||= []).push({ prefix: newPrefix, build: n.types.some(t => t.id === "cut_sew") ? ["cut_sew"] : [] }); }); setNewPrefix(""); }}>+ Add prefix</button>
+      </div>}
 
       <h3 style={h3}>Styles <span style={{ fontWeight: 400, fontSize: 14, color: "var(--text-dim)" }}>· {draft.styles.length}, from the 2026 catalogue</span></h3>
       <input aria-label="Find a style" placeholder="Find a style: code, what it is, sport" style={{ ...st.input, width: 320, marginBottom: 6 }} value={find} onChange={e => setFind(e.target.value)} />

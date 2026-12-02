@@ -13,10 +13,11 @@ const REASON_ID = /^[a-z0-9_]{1,40}$/;
 const tidy = s => String(s ?? "").replace(/\s+/g, " ").trim();
 
 // { list, error }: the list as it will be kept, or the first thing wrong with it in plain words.
-// Since the construction checks (src/lib/construction.js, 2 Dec 2026) a check may also carry `on`
-// (the construction type ids it is for; none: every garment) and `freq: "full"` (only on a full
-// inspection), and with `{ many: true }` a reason may ask for several checks (a damage caught by
-// more than one check).
+// Since the construction checks (src/lib/construction.js, 2 Dec 2026) a check may also carry `full`
+// and `look` (when it runs: "*" or construction type ids) and, on an order's own list, `onFull` /
+// `onLook` (it runs on a full inspection / a quick look for this order); `on` and `freq: "full"` are
+// the first branch's words, still read. With `{ many: true }` a reason may ask for several checks (a
+// damage caught by more than one check).
 export function cleanChecks(given, { many = false } = {}) {
   if (!Array.isArray(given)) return { list: [], error: "The checks must be a list." };
   if (given.length < 1) return { list: [], error: "Keep at least one check: Confirm needs something to tick on Inspect fully." };
@@ -39,8 +40,11 @@ export function cleanChecks(given, { many = false } = {}) {
       if (!reasons.includes(rid)) { reasons.push(rid); owner.set(rid, id); }
     }
     ids.add(id); labels.add(label.toLowerCase());
-    const on = Array.isArray(c.on) ? [...new Set(c.on.map(String).filter(t => ID.test(t)))] : null;
-    out.push({ id, label, ...(c.quick === true ? { quick: true } : {}), ...(on && on.length ? { on } : {}), ...(c.freq === "full" ? { freq: "full" } : {}), reasons });
+    const idList = v => [...new Set(v.map(String).filter(x => x === "*" || ID.test(x)))];
+    const on = Array.isArray(c.on) ? idList(c.on) : null;
+    out.push({ id, label, ...(c.quick === true ? { quick: true } : {}), ...(on && on.length ? { on } : {}), ...(c.freq === "full" ? { freq: "full" } : {}),
+      ...(Array.isArray(c.full) ? { full: idList(c.full) } : {}), ...(Array.isArray(c.look) ? { look: idList(c.look) } : {}),
+      ...(typeof c.onFull === "boolean" ? { onFull: c.onFull } : {}), ...(typeof c.onLook === "boolean" ? { onLook: c.onLook } : {}), reasons });
   }
   return { list: out, error: "" };
 }

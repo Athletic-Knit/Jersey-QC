@@ -866,7 +866,7 @@ describe("the flag menu's areas in the App", () => {
     await screen.findByText("Decoration — what's wrong?");
     await escape();
     await screen.findByText("What's wrong with it?");
-    expect(areaTiles()).toEqual(["Decoration", "Size tag", "Fabric damage", "Holes", "Thread damage", "General", "← Back"]);   // by category (2 Dec 2026)
+    expect(areaTiles()).toEqual(["Decoration", "Size tag", "Fabric damage", "Thread damage", "General", "← Back"]);   // by category (2 Dec 2026)
     fireEvent.click(within(screen.getByTestId("reason-tiles")).getByText("← Back"));
     await waitFor(() => expect(screen.queryByTestId("reason-tiles")).toBeNull());
     await wait(30);
@@ -987,13 +987,13 @@ describe("a non-rostered order", () => {
     const checks = screen.getByTestId("count-checks").textContent;
     expect(checks).toMatch(/Inspect fully · 5 to go/);
     expect(checks).not.toMatch(/Size tag/);
-    expect(screen.getByRole("button", { name: /Pass A-L · 4 to check/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Pass A-L · 3 to check/ })).toBeTruthy();
     for (let i = 0; i < 5; i++) await pressEnter();
     await waitFor(() => expect(panel().textContent).toMatch(/1 passed/));
     // Switching size clears the ticks and moves the panel.
     fireEvent.click(screen.getByRole("tab", { name: /A-XL Goalie/ }));
     expect(panel().textContent).toMatch(/Working on\s*A-XL Goalie/);
-    expect(screen.getByRole("button", { name: /Pass A-XL Goalie · 4 to check/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Pass A-XL Goalie · 3 to check/ })).toBeTruthy();
     // Duplicate: flagged as the size in hand, with no row; then Extra, its size picked.
     fireEvent.click(screen.getByRole("button", { name: /Flag…/ }));
     fireEvent.click(screen.getByRole("button", { name: /Duplicate/ }));
@@ -1010,4 +1010,32 @@ describe("a non-rostered order", () => {
     expect(reasons).toEqual(["Duplicate — Hockey socks A-XL Goalie", "Extra — Hockey socks A-S"]);
   });
 
+});
+
+// ── Round 2 of the construction branch (the owner, 2 Dec 2026) ───────────────
+describe("putting a screen aside, and a full inspection by hand", () => {
+  it("Put aside closes the green without passing it; the amber strip brings the same screen back, its read open again", async () => {
+    await resumeOrder();
+    await scan(read("12", "SMITH"));
+    await screen.findByText(/Confirm · \d+ to check/);
+    fireEvent.click(screen.getByTestId("put-aside"));
+    await waitFor(() => expect(screen.queryByText(/Confirm · \d+ to check/)).toBeNull());
+    expect(screen.getByTestId("retried-strip").textContent).toMatch(/⏸ Put aside · #12 SMITH is NOT checked — put aside · tap to bring it back/i);
+    await wait(30);
+    expect(loadSession().journal[0].ended).toBe("aside");
+    fireEvent.click(screen.getByTestId("retried-strip"));
+    await screen.findByText(/Confirm · \d+ to check/);
+    await wait(30);
+    expect(loadSession().journal[0].ended).toBeNull();
+    expect(screen.queryByTestId("retried-strip")).toBeNull();
+  });
+  it("Inspect fully +5 adds five garments each press; it never shortens", async () => {
+    await resumeOrder();
+    expect(screen.getAllByText(/Inspect fully · 5 to go/).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByTestId("more-full"));
+    expect(screen.getAllByText(/Inspect fully · 10 to go/).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByTestId("more-full"));
+    expect(screen.getAllByText(/Inspect fully · 15 to go/).length).toBeGreaterThan(0);
+    expect(screen.getByTestId("day-clock").textContent).toMatch(/Today \d+ min/);
+  });
 });

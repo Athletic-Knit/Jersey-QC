@@ -1,0 +1,58 @@
+// @vitest-environment jsdom
+// The idle screen in two steps (the owner, 2 Dec 2026): while it is up no key reaches the station; the
+// first press asks "Back at work?"; the answer names the spell (break or idle); a result left on the
+// screen is asked about after it.
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, fireEvent, cleanup, act } from "@testing-library/react";
+import { createElement } from "react";
+
+vi.mock("../lib/audio.js", () => ({ playTone: () => {} }));
+import { IdleWatch } from "../App.jsx";
+
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+function draw(more = {}) {
+  vi.useFakeTimers({ now: new Date("2026-12-02T10:00:00") });
+  const onSpell = vi.fn(), onIdle = vi.fn(), onLeft = vi.fn(), behind = vi.fn();
+  window.addEventListener("keydown", behind);   // the station's own keys, added after the idle screen's
+  render(createElement(IdleWatch, { pulse: 0, onSpell, onIdle, onLeft, ...more }));
+  act(() => { vi.advanceTimersByTime(4 * 60000); });
+  return { onSpell, onIdle, onLeft, behind, done: () => window.removeEventListener("keydown", behind) };
+}
+const enter = () => act(() => { fireEvent.keyDown(window, { key: "Enter", code: "Enter" }); });
+
+describe("the idle screen", () => {
+  it("the first Enter asks Back at work?, and goes no further; Enter again comes back, named idle", () => {
+    const t = draw();
+    expect(screen.getByTestId("idle-screen")).toBeTruthy();
+    expect(t.onIdle).toHaveBeenCalledTimes(1);
+    enter();
+    expect(screen.getByTestId("idle-ask")).toBeTruthy();
+    expect(t.behind).not.toHaveBeenCalled();
+    enter();
+    expect(t.behind).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("idle-screen")).toBeNull();
+    expect(t.onSpell).toHaveBeenCalledWith(expect.objectContaining({ kind: "idle" }));
+    t.done();
+  });
+  it("Back from a break names the spell a break; No leaves the idle screen up", () => {
+    const t = draw();
+    enter();
+    act(() => { fireEvent.keyDown(window, { key: "Escape", code: "Escape" }); });
+    expect(screen.queryByTestId("idle-ask")).toBeNull();
+    expect(screen.getByTestId("idle-screen")).toBeTruthy();
+    enter();
+    fireEvent.click(screen.getByText("☕ Back from a break"));
+    expect(t.onSpell).toHaveBeenCalledWith(expect.objectContaining({ kind: "break" }));
+    t.done();
+  });
+  it("a screen left up: asked after the answer; Yes brings it back", () => {
+    const t = draw({ left: { label: "#22 SMITH" } });
+    enter(); enter();
+    expect(screen.getByTestId("idle-left").textContent).toMatch(/#22 SMITH was left on the screen, NOT confirmed/);
+    enter();
+    expect(t.onLeft).toHaveBeenCalledWith(true);
+    expect(screen.queryByTestId("idle-screen")).toBeNull();
+    t.done();
+  });
+});

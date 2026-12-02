@@ -34,7 +34,14 @@ describe("the app's own", () => {
     expect(CATALOGUE_STYLES.filter(s => s.build[0] !== "cut_sew").map(s => s.code)).toEqual(["HS630"]);
     expect(styleInfo(app, "A3000-000")).toMatchObject({ code: "A3000", what: "Hoodie", build: ["cut_sew"] });
     expect(styleInfo(app, "H845")).toMatchObject({ code: "H845", of: "H550", isCustom: true, build: ["cut_sew"] });
-    expect(styleInfo(app, "ZZ999")).toBeNull();
+    expect(styleInfo(app, "QQ999")).toBeNull();
+    // A code the table does not have: its prefix (the owner, 2 Dec 2026), the longest first.
+    expect(styleInfo(app, "ZH101")).toMatchObject({ what: "Sublimated hockey jersey", build: ["sublimation", "cut_sew"], byPrefix: "ZH" });
+    expect(styleInfo(app, "ZHS305")).toMatchObject({ what: "Sublimated hockey socks", byPrefix: "ZHS" });
+    expect(styleInfo(app, "BA9999")).toMatchObject({ what: "Baseball", byPrefix: "BA" });
+    expect(styleInfo(app, "B9999")).toMatchObject({ what: "Basketball", byPrefix: "B" });
+    expect(styleInfo(app, "H9999")).toMatchObject({ what: "Hockey jersey" });
+    expect(styleInfo(app, "A3000")).not.toHaveProperty("byPrefix");   // the table first
   });
 });
 
@@ -43,7 +50,7 @@ describe("an order's checks", () => {
     const sewn = checksForOrder(app, ["cut_sew", "tackle_twill", "dtf"]).map(c => c.id);
     expect(sewn).toEqual(CHECKS.map(c => c.id));
     const qc = copy(app);
-    qc.checks.find(c => c.id === "thread").on = ["cut_sew"];
+    Object.assign(qc.checks.find(c => c.id === "thread"), { full: ["cut_sew"], look: ["cut_sew"] });
     expect(checksForOrder(qc, ["knitted"]).map(c => c.id)).not.toContain("thread");
     expect(checksForOrder(qc, ["knitted"]).map(c => c.id)).toContain("size");   // every garment
   });
@@ -54,7 +61,7 @@ describe("an order's checks", () => {
     const qc = copy(app);
     qc.types.push({ id: "foil", label: "Foil", part: "decoration" });
     expect(uncovered(qc, ["cut_sew", "foil"])).toEqual(["foil"]);
-    qc.checks[0].on = [...(qc.checks[0].on || []), "foil"];
+    qc.checks[0].full = [...qc.checks[0].full, "foil"];
     expect(uncovered(qc, ["cut_sew", "foil"])).toEqual([]);
   });
   it("a damage caught by two checks asks both on the next garments", () => {
@@ -67,17 +74,49 @@ describe("an order's checks", () => {
     i.defect(checksOfReason("twill", checks));
     expect(checksFor(i.current(), i.current().checks).required.map(c => c.id)).toEqual(["decoration", "thread"]);
   });
-  it("a check for full inspections only is ticked on a full inspection, not shown on a quick look", () => {
+  it("a check on a full inspection only (red) is ticked on a full inspection, not shown on a quick look", () => {
     const qc = copy(app);
-    qc.checks.find(c => c.id === "holes").freq = "full";
+    qc.checks.find(c => c.id === "fabric").look = [];
     const checks = checksForOrder(qc, []);
     const i = createInspection({ full: 1, every: 10, checks });
-    expect(checksFor(i.current(), i.current().checks).required.map(c => c.id)).toContain("holes");
+    expect(checksFor(i.current(), i.current().checks).required.map(c => c.id)).toContain("fabric");
     i.jerseyDone();
     const quick = checksFor(i.current(), i.current().checks);
-    expect([...quick.look, ...quick.remind].map(c => c.id)).not.toContain("holes");
-    i.defect(["holes"]);
-    expect(checksFor(i.current(), i.current().checks).required.map(c => c.id)).toEqual(["holes"]);   // a flag still asks for it
+    expect([...quick.look, ...quick.remind].map(c => c.id)).not.toContain("fabric");
+    i.defect(["fabric"]);
+    expect(checksFor(i.current(), i.current().checks).required.map(c => c.id)).toEqual(["fabric"]);   // a flag still asks for it
+  });
+  it("a check on a quick look only (blue) is not ticked on a full inspection; each row by type", () => {
+    const qc = copy(app);
+    Object.assign(qc.checks.find(c => c.id === "decoration"), { full: ["tackle_twill"], look: ["dtf"] });
+    const twill = checksForOrder(qc, ["cut_sew", "tackle_twill"]).find(c => c.id === "decoration");
+    expect(twill).toMatchObject({ onFull: true, onLook: false });
+    const dtf = checksForOrder(qc, ["cut_sew", "dtf"]).find(c => c.id === "decoration");
+    expect(dtf).toMatchObject({ onFull: false, onLook: true });
+    const i = createInspection({ full: 1, every: 10, checks: checksForOrder(qc, ["cut_sew", "dtf"]) });
+    expect(checksFor(i.current(), i.current().checks).required.map(c => c.id)).not.toContain("decoration");
+    i.jerseyDone();
+    expect(checksFor(i.current(), i.current().checks).look.map(c => c.id)).toContain("decoration");
+    expect(checksForOrder(qc, ["screen_print"]).map(c => c.id)).not.toContain("decoration");   // neither row: not asked
+  });
+  it("a checks list saved with the first branch's on / freq keeps what it did", () => {
+    const old = copy(app);
+    for (const c of old.checks) { delete c.full; delete c.look; }
+    old.checks.find(c => c.id === "thread").on = ["cut_sew"];
+    old.checks.find(c => c.id === "fabric").freq = "full";
+    delete old.prefixes;
+    const { qc, error } = cleanQc(old);
+    expect(error).toBe("");
+    expect(qc.checks.find(c => c.id === "thread")).toMatchObject({ full: ["cut_sew"], look: ["cut_sew"] });
+    expect(qc.checks.find(c => c.id === "fabric")).toMatchObject({ full: ["*"], look: [] });
+    expect(qc.prefixes.map(x => x.prefix)).toEqual(["H", "HS", "Z", "ZH", "ZHS", "BA", "B"]);
+  });
+  it("Holes is part of Fabric damage, and Sublimation is how it is made", () => {
+    expect(app.checks.map(c => c.id)).not.toContain("holes");
+    expect(app.caught.fabric).toEqual(["fabric"]);   // Holes in garment
+    expect(app.types.find(t => t.id === "sublimation").part).toBe("build");
+    expect(constructionFromForm(app, { boxes: ["SUBLIMATION"], style: "ZH101" })).toMatchObject({ build: ["sublimation", "cut_sew"], deco: [] });
+    expect(constructionFromForm(app, { boxes: ["SUBLIMATION"], style: "A3000" }).build).toEqual(["cut_sew", "sublimation"]);
   });
   it("the flag menu's stitched and sublimated faults follow the types", () => {
     expect(menuKinds(app, ["cut_sew", "tackle_twill"])).toEqual(["stitched"]);
@@ -88,7 +127,7 @@ describe("an order's checks", () => {
 
 describe("cleanQc", () => {
   it("refuses a check on a type that is not there, two types of one name, a bad style code", () => {
-    const a = copy(app); a.checks[0].on = ["nope"];
+    const a = copy(app); a.checks[0].full = ["nope"];
     expect(cleanQc(a).error).toMatch(/not there/);
     const b = copy(app); b.types[1].label = "Cut & Sew";
     expect(cleanQc(b).error).toMatch(/Two construction types/);
@@ -118,5 +157,14 @@ describe("the Paragon order form", () => {
     const items = [{ str: "TACKLE TWILL", x: 100, y: 500 }, { str: "SUBLIMATION", x: 200, y: 500 }, { str: "X", x: 190, y: 501 }, { str: "X", x: 50, y: 300 }];
     expect(tickedBoxes(items)).toEqual(["TACKLE TWILL"]);
     expect(tickedBoxes(items.map(i => ({ ...i, y: 1000 - i.y })))).toEqual(["TACKLE TWILL"]);
+  });
+});
+
+describe("an order's own inspection counts (the supervisor, 2 Dec 2026)", () => {
+  it("keeps whole numbers in range, drops the rest, null when none", async () => {
+    const { cleanOrderCounts } = await import("../construction.js");
+    expect(cleanOrderCounts({ full: 10, every: "5", selfCheck: "" })).toEqual({ full: 10, every: 5 });
+    expect(cleanOrderCounts({ full: 0, every: 99, selfCheck: 2.5 })).toBeNull();
+    expect(cleanOrderCounts(null)).toBeNull();
   });
 });

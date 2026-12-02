@@ -213,6 +213,15 @@ export function createInspection({ full: givenFull = INSPECT_FULL, every: givenE
       else                         { phase = "quick"; clean = 0; }   // the spot check was clean
     },
     reset() { phase = "full"; remaining = full; clean = 0; focus = {}; },
+    // The operator's "Inspect fully" button (the owner, 2 Dec 2026): N more garments on a full
+    // inspection (5 a press: 5, 10, 15 …), then the quick look (military) as before. It only ever
+    // adds: an operator cannot shorten a full inspection.
+    moreFull(n = INSPECT_FULL) {
+      const add = count(n, 1, 50) ?? INSPECT_FULL;
+      remaining = (phase === "full" ? remaining : 0) + add; phase = "full"; clean = 0;
+      log?.(`[inspect] full inspection by hand — ${remaining} to go`);
+      return remaining;
+    },
     state() { return { phase, remaining, clean, defects, focus: { ...focus }, full, every, ...(checks ? { checks } : {}) }; },
     load(s) {
       if (!s || typeof s !== "object") return;
@@ -235,10 +244,13 @@ export function createInspection({ full: givenFull = INSPECT_FULL, every: givenE
 // ticked — the rest. `checks` is the order's (`cur.checks`), else CHECKS from config.js.
 export function checksFor(cur, checks) {
   if (!cur) return { required: [], look: [], remind: [] };
-  if (cur.phase !== "quick") return { required: checks, look: [], remind: [] };
+  // When a check runs (construction.js, 2 Dec 2026): `onFull` / `onLook` for this order (red and blue in
+  // the admin panel); a list from before says `freq: "full"` for a check not on a quick look.
+  const onFull = c => c.onFull !== false, onLook = c => (typeof c.onLook === "boolean" ? c.onLook : c.freq !== "full");
   const added = c => !!(cur.focus && cur.focus[c.id] > 0);
-  // A check for full inspections only (`freq: "full"`, 2 Dec 2026) is not on a quick look, unless a flag added it.
-  const shown = checks.filter(c => added(c) || c.freq !== "full");
+  if (cur.phase !== "quick") { const full = checks.filter(onFull); return { required: full.length ? full : checks, look: [], remind: [] }; }
+  // On a quick look, a check that is not on it shows only when a flag added it.
+  const shown = checks.filter(c => added(c) || onLook(c));
   return { required: shown.filter(added), look: shown.filter(c => !added(c) && c.quick), remind: shown.filter(c => !added(c) && !c.quick) };
 }
 

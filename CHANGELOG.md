@@ -1164,3 +1164,18 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Docs:** README, operator guide (Start an order, Send a roster), CLAUDE.md.
 - **Help:** setup, inspect
 - **Not done:** not merged into development (the owner tests it first); not tried in a browser (no free test server here); the PDF reader not tried on a real PDF in a browser (tested on the sample's text); the box-weight guess still uses the jersey type for stitched or sublimated; the ledger and reports do not show the construction yet.
+
+## 2026-12-02 · Construction checks, round 2: full and quick look apart, prefixes, per-order counts, Inspect fully +5, Put aside, idle Back at work?, the day clock (feature/construction-checks)
+- **Asked for (the owner, after trying the branch):** Holes part of Fabric damage; Sublimation is how it is made; each check set for both full inspection and military (red and blue); a button to engage a full check (5, 10, 15 …, never below 5); H hockey, HS hockey socks, Z sublimation, ZH sublimated hockey jersey, ZHS sublimated hockey socks, BA baseball, B basketball; the supervisor sets the inspection counts per order; a tap on the retry strip brings the screen back; a way back from a scanned screen to the lists without hands-free scanning the next garment; the idle screen asks Back at work? before anything moves; a garment left on a green screen over a break; live time tracking (a shift is 480 min with two paid 10-min breaks).
+- **Changed:**
+  - Holes in garment is in Fabric damage; no Holes check or menu category.
+  - Sublimation is how a garment is made (the form's box adds it to the build).
+  - Admin panel → Construction and checks: each check has a red row (on a full inspection) and a blue row (on a quick look), each on every garment, chosen types, or never. A Style prefixes table for codes not in the styles.
+  - Send a roster: the order's inspection counts (empty: the floor's).
+  - Station header: **🔍 Inspect fully +5** and **⏱ Today** (working time, breaks, this order's time).
+  - Result screens: **⏸ Put aside**; the amber strip (Put aside, Retry, left while idle) brings the screen back.
+  - Idle screen: the first press asks Back at work? (Back at work / Back from a break / No); no key reaches the station meanwhile; a result screen left up is put aside and asked about on return (bring it back to pass it, or leave it under Not confirmed).
+- **Tests:** construction (full / look, migration of round 1's settings, prefixes, Holes and Sublimation, per-order counts), dayclock (new: the day's time, moreFull), idle-two-step (new), app-smoke (Put aside and the strip; Inspect fully +5; the day clock), construction-screens (red and blue rows, prefixes), and the menu tests without Holes. 1732 tests pass; operator sim, 500 orders: 0 wrong greens, 0 lost, 0 findings.
+- **Docs:** operator guide (Put aside, Retry, the idle screen, Inspect fully +5, the day clock, per-order counts), CLAUDE.md.
+- **Help:** retry, inspect
+- **Not done:** not merged into development (the owner tests it first); the supervisor board does not show the day's time yet; the day's time is kept in the station's browser only.

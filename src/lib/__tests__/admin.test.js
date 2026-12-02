@@ -849,7 +849,7 @@ describe("the inspector's checks in the admin panel (the co-op, 27 Nov 2026)", (
     const deco = ["missing_name", "missing_number", "missing_logo", "wrong_logo", "wrong_thread", "mismatch", "placing", "pressing", "deco_stitching", "twill", "other_decoration", "print", "colour_mismatch", "bad_artwork"];
     const thread = ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "missing_operation", "missing_tape", "stitching", "loose_thread", "other_sewing", "thread_stays"];
     expect(REASON_CHECK).toEqual({
-      ...Object.fromEntries(deco.map(r => [r, "decoration"])), label: "size", missing_label: "size", no_size_tag: "size", mark: "fabric", mark_stays: "fabric", marker: "fabric", marker_stays: "fabric", fabric: "holes",
+      ...Object.fromEntries(deco.map(r => [r, "decoration"])), label: "size", missing_label: "size", no_size_tag: "size", mark: "fabric", mark_stays: "fabric", marker: "fabric", marker_stays: "fabric", fabric: "fabric",   // Holes is part of Fabric damage (2 Dec 2026)
       ...Object.fromEntries(thread.map(r => [r, "thread"])),
     });
     expect(REASON_CHECK.other).toBeUndefined();              // Other and Wrong order form start Inspect fully again
@@ -952,12 +952,12 @@ describe("the inspector's checks in the admin panel (the co-op, 27 Nov 2026)", (
     const a = createAdmin({ dataFile: path.join(tmp(), "hub-test.json"), stage: "development", env: ENV, git: async () => ({}) });
     const c = cookieFrom(await call(a.handle, "POST", "/login", { body: { name: "Coop", password: PASSWORD } }));
     const qc = defaultQc(APP_CATALOGUE);
-    qc.checks.find(x => x.id === "holes").freq = "full";
+    qc.checks.find(x => x.id === "fabric").look = [];   // on a full inspection only
     expect((await call(a.handle, "PUT", "/settings/qc", { body: { qc } })).status).toBe(401);
     expect((await call(a.handle, "PUT", "/settings/qc", { cookie: c, body: { qc: { ...qc, checks: [] } } })).status).toBe(400);
     expect((await call(a.handle, "PUT", "/settings/qc", { cookie: c, body: { qc } })).status).toBe(200);
     const cfg = (await call(a.handle, "GET", "/config")).body;
-    expect(cfg.qc.checks.find(x => x.id === "holes").freq).toBe("full");
+    expect(cfg.qc.checks.find(x => x.id === "fabric")).toMatchObject({ full: ["*"], look: [] });
     expect(cfg.checks).toEqual(checksForOrder(cfg.qc, []));
     expect((await call(a.handle, "GET", "/audit", { cookie: c })).body.entries[0].what).toBe("construction and checks");
     expect((await call(a.handle, "PUT", "/settings/qc", { cookie: c, body: { qc: null } })).status).toBe(200);

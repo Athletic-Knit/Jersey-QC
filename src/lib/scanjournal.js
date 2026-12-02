@@ -38,7 +38,7 @@ import { keyOfRow, binFieldOf } from "./roster.js";
 import { normNum } from "./text.js";
 
 // How a read can end, and how a not-confirmed one is settled.
-export const ENDED = ["passed", "flagged", "retry", "skipped", "back", "noread", "reload", "signout", "replaced", "neworder", "parked", "left"];
+export const ENDED = ["passed", "flagged", "retry", "skipped", "back", "noread", "reload", "signout", "replaced", "neworder", "parked", "left", "aside", "idle"];
 // rescanned: a red read (no row to point at) whose garment was scanned again at once and passed or flagged
 // (settleRescanned), or cleared by the operator from its card ("Scanned again — clear it").
 export const SETTLED = { passed: "passed later", flagged: "flagged later", rescanned: "scanned again", dismissed: "dismissed: not this order" };
@@ -52,6 +52,7 @@ export const ENDED_WORDS = {
   noread: "Nothing to pick", reload: "The page reloaded with it on screen", signout: "Signed out with it on screen",
   replaced: "Another screen replaced it", neworder: "A new order started over it", parked: "Order put aside with it on screen",
   left: "The station left the order with it on screen",
+  aside: "Put aside to look at the lists", idle: "Left on screen while the station sat idle",   // 2 Dec 2026
 };
 
 // The read as one line: "#93? BOZZ", "#7 SMITH…" (a "?" when the number was not whole, "…" a name cut off).

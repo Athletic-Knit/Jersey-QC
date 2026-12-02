@@ -37,8 +37,9 @@ import { readJersey, uprightRotation } from "./lib/vision.js";
 import { sampleFrame, createMotionGate } from "./lib/motion.js";
 import { createVigilance, reconcile, turnMatters, settleTurned, createInspection, inspectLabel, checksFor } from "./lib/vigilance.js";
 import { checksOfReason } from "./lib/checks.js";
-import { defaultQc, cleanQc, checksForOrder, uncovered, typesOf, typeLabel, menuKinds, constructionFromForm, cleanOrderConstruction, styleInfo } from "./lib/construction.js";
+import { defaultQc, cleanQc, checksForOrder, uncovered, typesOf, typeLabel, menuKinds, constructionFromForm, cleanOrderConstruction, cleanOrderCounts, styleInfo } from "./lib/construction.js";
 import { readOrderPdf } from "./lib/orderpdf.js";
+import { touchDay, addDaySpell, loadDay, dayTotals, fmtMin, SHIFT_MIN, PAID_BREAKS_MIN } from "./lib/dayclock.js";
 import { hub, stationId, snapshotOf, stationUse, holdPrints, setPrintRolls, rollFor, cachedFloorConfig, loadFloorConfig, operatorsFrom, checkPin } from "./lib/hub.js";
 import { baseSettings, effectiveSettings, recordOwn, loadOwn, saveOwn, loadFloorInUse, saveFloorInUse } from "./lib/floorsettings.js";
 import { applyTheme, THEMES } from "./lib/theme.js";
@@ -263,44 +264,94 @@ const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 // last scan. Input passes through the notice, so the scan key still scans.
 // Each spell is handed back when a scan ends it.
 const IDLE_AFTER_MIN = 3;
-function IdleWatch({ pulse, onSpell }) {
+// Two steps back (the owner, 2 Dec 2026): while the idle screen is up no key or tap reaches the station;
+// the first press asks "Back at work?" (✓ Back at work = Enter, ☕ Back from a break, No = Esc), and the
+// answer names the spell (`kind`: "break" or "idle"). `onIdle`: the idle screen just came up (the station
+// puts a result screen left up aside, so a pedal press after a break cannot pass it); `left`: what was
+// put aside, asked about after the answer (bring it back to pass it, or leave it under Not confirmed).
+export function IdleWatch({ pulse, onSpell, onIdle = null, left = null, onLeft = null }) {
   const lastScan = useRef(0);
   const lastTouch = useRef(0);
   const shownMin = useRef(0);                                              // minutes on the notice now up, 0 when hidden
   const [idle, setIdle] = useState(null);                                  // { minutes, since, pulse } while the notice is up
   const pulseRef = useRef(pulse);
   const onSpellRef = useRef(onSpell);
-  useEffect(() => { onSpellRef.current = onSpell; }, [onSpell]);
+  const onIdleRef = useRef(onIdle);
+  const [step, setStep] = useState(null);                                   // null: the notice; "ask": Back at work?; "left": the screen left up
+  const stepRef = useRef(null);
+  const leftRef = useRef(left);
+  const onLeftRef = useRef(onLeft);
+  useEffect(() => { onSpellRef.current = onSpell; onIdleRef.current = onIdle; leftRef.current = left; onLeftRef.current = onLeft; }, [onSpell, onIdle, left, onLeft]);
+  const go = s => { stepRef.current = s; setStep(s); };
+  // Back: the spell is over, named. A result put aside is asked about next.
+  const back = useCallback(kind => {
+    const now = Date.now(), since = lastScan.current || now;
+    onSpellRef.current?.({ start: since, end: now, minutes: Math.floor((now - since) / 60000), kind });
+    lastScan.current = now; lastTouch.current = now; shownMin.current = 0;
+    if (leftRef.current) { go("left"); return; }
+    go(null); setIdle(null);
+  }, []);
+  const closeLeft = useCallback(bring => { onLeftRef.current?.(bring); go(null); setIdle(null); }, []);
 
   useEffect(() => {                                                        // a scan landed: the spell, if any, is over
     const now = Date.now();
     const min = lastScan.current ? Math.floor((now - lastScan.current) / 60000) : 0;
-    if (min >= IDLE_AFTER_MIN) onSpellRef.current?.({ start: lastScan.current, end: now, minutes: min });
+    if (min >= IDLE_AFTER_MIN && !stepRef.current && shownMin.current) onSpellRef.current?.({ start: lastScan.current, end: now, minutes: min, kind: "idle" });   // a scan with no answer given (the hub's report, a replay)
     lastScan.current = now; lastTouch.current = now; shownMin.current = 0; pulseRef.current = pulse;   // a notice from before this scan no longer renders
   }, [pulse]);
 
   useEffect(() => {
-    const touch = () => { lastTouch.current = Date.now(); if (shownMin.current) { shownMin.current = 0; setIdle(null); } };
-    const evs = ["keydown", "pointerdown", "touchstart"];
+    // While the idle screen is up it takes every key first: nothing behind it scans, confirms or moves.
+    const key = e => {
+      if (!shownMin.current && !stepRef.current) { lastTouch.current = Date.now(); return; }
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!stepRef.current) { go("ask"); return; }
+      if (stepRef.current === "ask") { if (e.key === "Enter" || e.code === "Enter") back("idle"); else if (e.key === "Escape") go(null); return; }
+      if (stepRef.current === "left") { if (e.key === "Enter" || e.code === "Enter") closeLeft(true); else if (e.key === "Escape") closeLeft(false); }
+    };
+    const touch = () => { if (!shownMin.current && !stepRef.current) lastTouch.current = Date.now(); };
+    window.addEventListener("keydown", key, true);
+    const evs = ["pointerdown", "touchstart"];
     evs.forEach(e => window.addEventListener(e, touch, true));
     const tick = setInterval(() => {
       const now = Date.now();
       if (now - lastTouch.current < IDLE_AFTER_MIN * 60000) return;        // someone is working here
       const min = Math.floor((now - lastScan.current) / 60000);
       if (min !== shownMin.current) {
-        if (!shownMin.current) playTone("scan");
+        if (!shownMin.current) { playTone("scan"); onIdleRef.current?.(); }
         shownMin.current = min; setIdle({ minutes: min, since: lastScan.current, pulse: pulseRef.current });
       }
     }, 5000);
-    return () => { evs.forEach(e => window.removeEventListener(e, touch, true)); clearInterval(tick); };
-  }, []);
+    return () => { window.removeEventListener("keydown", key, true); evs.forEach(e => window.removeEventListener(e, touch, true)); clearInterval(tick); };
+  }, [back, closeLeft]);
 
-  if (!idle || idle.pulse !== pulse) return null;
+  if (!idle || (idle.pulse !== pulse && !step)) return null;
+  const big = { ...btnPri, fontSize: 26, padding: "16px 30px", borderRadius: 14 };
+  const soft = { ...btnGhost, fontSize: 22, padding: "14px 24px", borderRadius: 14, background: "var(--k-field)", color: "var(--k-ink-1)" };
   const fmt = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 2500, background: "var(--k-amber)", color: "var(--k-on-blue)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", pointerEvents: "none", fontFamily: FONT_UI, textAlign: "center", padding: 24 }}>
-      <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: 2, textTransform: "uppercase", opacity: 0.9 }}>Idle for</div>
-      <div style={{ fontSize: "clamp(64px, 18vw, 180px)", fontWeight: 900, lineHeight: 1, margin: "16px 0" }}>{fmt(idle.minutes)}</div>
+    <div style={{ position: "fixed", inset: 0, zIndex: 2500, background: "var(--k-amber)", color: "var(--k-on-blue)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", fontFamily: FONT_UI, textAlign: "center", padding: 24 }} onClick={() => { if (!stepRef.current) go("ask"); }} data-testid="idle-screen">
+      {!step && <>
+        <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: 2, textTransform: "uppercase", opacity: 0.9 }}>Idle for</div>
+        <div style={{ fontSize: "clamp(64px, 18vw, 180px)", fontWeight: 900, lineHeight: 1, margin: "16px 0" }}>{fmt(idle.minutes)}</div>
+        <div style={{ fontSize: 22, fontWeight: 700, opacity: 0.9 }}>Press Enter or tap to come back</div>
+      </>}
+      {step === "ask" && <div data-testid="idle-ask">
+        <div style={{ fontSize: "clamp(40px, 7vw, 72px)", fontWeight: 900, marginBottom: 24 }}>Back at work?</div>
+        <div style={{ display: "flex", gap: 16, flexWrap: "wrap", justifyContent: "center" }}>
+          <button type="button" style={big} onClick={() => back("idle")}>✓ Back at work</button>
+          <button type="button" style={soft} onClick={() => back("break")}>☕ Back from a break</button>
+          <button type="button" style={soft} onClick={() => go(null)}>No</button>
+        </div>
+      </div>}
+      {step === "left" && left && <div data-testid="idle-left" style={{ maxWidth: 900 }}>
+        <div style={{ fontSize: "clamp(32px, 5vw, 56px)", fontWeight: 900, marginBottom: 12 }}>{left.label} was left on the screen, NOT confirmed</div>
+        <div style={{ fontSize: 24, fontWeight: 700, marginBottom: 24 }}>It is not passed. Is it in the box?</div>
+        <div style={{ display: "flex", gap: 16, flexWrap: "wrap", justifyContent: "center" }}>
+          <button type="button" style={big} onClick={() => closeLeft(true)}>Yes: bring the screen back to pass it</button>
+          <button type="button" style={soft} onClick={() => closeLeft(false)}>No: leave it, I will scan it again</button>
+        </div>
+      </div>}
     </div>
   );
 }
@@ -736,6 +787,40 @@ export function ConstructionPicker({ value, onChange, onForm }) {
   );
 }
 
+// ── An order's inspection counts, set by the supervisor (the owner, 2 Dec 2026) ─────────────────
+// Over the floor's (the admin panel's Floor rules) for this order only: an important order can get a
+// longer full inspection, spot checks more often, a longer double-check. Empty: the floor's.
+const ORDER_COUNTS = [["full", "Inspect fully, first", 1, 20], ["every", "Spot check every", 1, 50], ["selfCheck", "Double-check after a mistake", 1, 20]];
+const orderCounts = cleanOrderCounts;   // construction.js: whole numbers in range, or null
+function OrderCountsPicker({ value, onChange }) {
+  return (
+    <div data-testid="order-counts" style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+      {ORDER_COUNTS.map(([k, label, lo, hi]) => (
+        <label key={k} style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 14 }}>{label}
+          <input type="number" inputMode="numeric" min={lo} max={hi} placeholder="floor's" aria-label={label} value={value?.[k] ?? ""}
+            onChange={e => onChange({ ...(value || {}), [k]: e.target.value === "" ? "" : Number(e.target.value) })}
+            style={{ width: 80, padding: "6px 8px", borderRadius: 6, border: "1px solid var(--k-rule-3)", background: "var(--k-field)", color: "var(--k-ink-1)", fontSize: 15 }} />
+        </label>
+      ))}
+    </div>
+  );
+}
+
+// The station's time, live (the owner, 2 Dec 2026; src/lib/dayclock.js): today's working time and
+// breaks, and this order's time. Ticks every 20 s on its own.
+function DayClock({ station, orderStart }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 20000); return () => clearInterval(t); }, []);
+  const d = loadDay(station, now), t = dayTotals(d, now);
+  const over = t.breaks > PAID_BREAKS_MIN * 60000;
+  return (
+    <span data-testid="day-clock" title={`A shift is ${SHIFT_MIN} min with two paid 10-min breaks. Today: ${fmtMin(t.span)} since the first order, ${fmtMin(t.worked)} working, ${fmtMin(t.breaks)} on breaks, ${fmtMin(t.idle)} idle.`}
+      style={{ border: "1px solid var(--k-rule-3)", color: "var(--k-ink-2)", borderRadius: 999, padding: "2px 12px", fontWeight: 700, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
+      ⏱ Today {fmtMin(t.worked)}{t.breaks > 0 ? <span style={{ color: over ? "var(--k-red-ink)" : "inherit" }}> · breaks {fmtMin(t.breaks)}</span> : null}{orderStart ? ` · order ${fmtMin(Math.max(0, now - orderStart))}` : ""}
+    </span>
+  );
+}
+
 function JerseyTypePicker({ value, onChange }) {
   return (
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -989,6 +1074,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
   const customerRef = useRef(null);
   const [jerseyType, setJerseyType] = useState(initial?.jerseyType ?? "");
   const [construction, setConstruction] = useState(initial?.construction ?? null);   // how the order is made (construction.js); the PDF or the supervisor's roster fills it
+  const [rosterCounts, setRosterCounts] = useState(initial?.inspection ?? null);   // the supervisor's inspection counts for this order, from the roster
   const [stopSign, setStopSign] = useState(initial?.stopSign === true);   // the garments carry the STOP patch below the collar
   const [garment, setGarment] = useState(initial?.garment || DEFAULT_ORDER_GARMENT);   // the outline of "where is the damage"; a roster of known styles picks it
   const garmentByHand = useRef(!!initial?.garment);   // picked on the screen: a roster file chosen later leaves it alone
@@ -1081,7 +1167,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
     try {
       const full = await hub.roster(summary.id);
       setPicked(full); setFile(null); setError(null); setShipText(shipNorm((full.shipWith || []).join(", ")));
-      setOrder(full.orderNumber || ""); setNotes(full.notes || ""); setCustomer(full.customer || ""); setJerseyType(full.jerseyType || ""); setBinBy(full.binBy || "team"); setConstruction(cleanOrderConstruction(full.construction));
+      setOrder(full.orderNumber || ""); setNotes(full.notes || ""); setCustomer(full.customer || ""); setJerseyType(full.jerseyType || ""); setBinBy(full.binBy || "team"); setConstruction(cleanOrderConstruction(full.construction)); setRosterCounts(orderCounts(full.inspection));
       setGarment(orderGarmentOf(full.garment || rosterGarment(full.rows)));
     } catch (e) { setError("Could not fetch that roster: " + e.message); }
   };
@@ -1121,7 +1207,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
         }
         const rows = normaliseRosterRows(picked.rows), num = order.trim(), shipWith = orderList(shipText).filter(n => n !== num);
         const carried = await takeOpenBoxes({ order: num, shipWith, rows, binBy, station: stationId() });
-        onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, construction, stopSign, garment, binBy, rosterFile: `${picked.fileName || "roster"} (from ${picked.by || "supervisor"})`, hubRosterId: picked.id, shipWith, carried, form: { order, notes, customer, jerseyType, construction, stopSign, garment, binBy, shipText, picked } }); return;
+        onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, construction, inspection: rosterCounts, stopSign, garment, binBy, rosterFile: `${picked.fileName || "roster"} (from ${picked.by || "supervisor"})`, hubRosterId: picked.id, shipWith, carried, form: { order, notes, customer, jerseyType, construction, stopSign, garment, binBy, shipText, picked } }); return;
       }
       const isExcel = /\.(xlsx|xls)$/i.test(file.name);
       const parsed  = isExcel ? await parseExcel(file) : parseCSV(await file.text());
@@ -1904,6 +1990,7 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
   const [customer, setCustomer] = useState("");   // printed on the box's outside label and the supervisor's A4 order summary
   const [jerseyType, setJerseyType] = useState("");
   const [construction, setConstruction] = useState(null);   // how the order is made: the order form PDF fills it (construction.js)
+  const [counts, setCounts] = useState({});                  // this order's inspection counts (empty: the floor's, from the admin panel)
   const [garment, setGarment] = useState(DEFAULT_ORDER_GARMENT);   // the outline of "where is the damage" at the station
   const garmentByHand = useRef(false);   // picked on the form: a roster file chosen later leaves it alone
   const [binBy,   setBinBy]   = useState("team");   // how the station sorts the order: a bin per team, per size, or none
@@ -1964,10 +2051,10 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
       const isExcel = /\.(xlsx|xls)$/i.test(file.name);
       const rows = isExcel ? await parseExcel(file) : parseCSV(await file.text());
       if (!rows.length) { setMsg("No valid rows in that file."); return; }
-      await hub.sendRoster({ orderNumber: order.trim(), notes: notes.trim(), customer: customer.trim(), jerseyType, construction, garment, binBy, fileName: file.name, rows, by: operatorName, forStation: target, shipWith: orderList(shipText || shipWithOf(rows).join(" ")).filter(n => n !== order.trim()) });
+      await hub.sendRoster({ orderNumber: order.trim(), notes: notes.trim(), customer: customer.trim(), jerseyType, construction, inspection: orderCounts(counts), garment, binBy, fileName: file.name, rows, by: operatorName, forStation: target, shipWith: orderList(shipText || shipWithOf(rows).join(" ")).filter(n => n !== order.trim()) });
       const to = target ? `${stationLabel(target)} only` : "every station";
       setMsg(`Sent ${file.name} — ${rows.length} garments for order ${order.trim()} to ${to}. It shows on the order screen there.`);
-      setFile(null); setOrder(""); setNotes(""); setCustomer(""); setJerseyType(""); setConstruction(null); setGarment(DEFAULT_ORDER_GARMENT); garmentByHand.current = false; setBinBy("team"); setShipText(""); refresh();
+      setFile(null); setOrder(""); setNotes(""); setCustomer(""); setJerseyType(""); setConstruction(null); setCounts({}); setGarment(DEFAULT_ORDER_GARMENT); garmentByHand.current = false; setBinBy("team"); setShipText(""); refresh();
     } catch (e) { setMsg("Could not send: " + e.message); }
     finally { sending.current = false; }
   };
@@ -2239,6 +2326,7 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
           <div style={{ marginBottom: 10 }}><label style={labelSt}>Order notes</label><textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2} placeholder="remarks from the order paper" style={{ ...inputSt, resize: "vertical", fontSize: 13 }} /></div>
           <div style={{ marginBottom: 10 }}><label style={labelSt}>Garment type <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— sets the station's flag reasons; Sublimation faults only on Sublimated</span></label><JerseyTypePicker value={jerseyType} onChange={setJerseyType} /></div>
           <div style={{ marginBottom: 10 }}><label style={labelSt}>Garment <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— the outline the station marks the damage on</span></label><GarmentPicker value={garment} onChange={g => { garmentByHand.current = true; setGarment(g); }} /></div>
+          <div style={{ marginBottom: 10 }}><label style={labelSt}>Inspection for this order <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— empty: the floor's counts; an important order can get more</span></label><OrderCountsPicker value={counts} onChange={setCounts} /></div>
           <div style={{ marginBottom: 10 }}><label style={labelSt}>Boxes — how the station sorts it</label><BinByPicker value={binBy} onChange={setBinBy} /></div>
           <div style={{ marginBottom: 12 }}>
             <label style={labelSt}>Roster file</label>
@@ -2802,7 +2890,12 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
     <div style={{ position: embedded ? "absolute" : "fixed", inset: 0, zIndex: 1000, background: bg, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "safe center", userSelect: "none", padding: compact ? "12px 0" : state.scan?.thumb && !isGreen && !isList && !isSizePick && !isLocate && !isMenu ? "16px 0 116px" : "16px 0", overflowY: "auto", containerType: "size" }}>
 
       {/* Help on this screen's topics (the owner, 1 Dec 2026): a tap only, the pedal and the arrows never reach it. */}
-      {onHelp && <HelpChip onClick={() => onHelp(helpScreenOfOverlay(mode))} style={{ position: "absolute", top: 10, left: 12, zIndex: 4 }} />}   {/* top left: the green screen's SIZE box fills the top right */}
+      {onHelp && <HelpChip onClick={() => onHelp(helpScreenOfOverlay(mode))} style={{ position: "absolute", top: 10, left: 12, zIndex: 4 }} />}
+      {actions.putAside && ["confirm", "pick", "close", "flag", "duplicate"].includes(mode) && (
+        <button type="button" data-testid="put-aside" onMouseDown={e => e.preventDefault()} onClick={e => { e.currentTarget.blur(); actions.putAside(); }}
+          title="Put this screen aside to look at the roster or Not confirmed; the amber strip brings it back"
+          style={{ ...btnGhost, position: "absolute", top: 10, left: onHelp ? 104 : 12, zIndex: 4, padding: "6px 14px", fontSize: 16, fontWeight: 800, background: "var(--k-field)" }}>⏸ Put aside</button>
+      )}   {/* top left: the green screen's SIZE box fills the top right */}
 
       {/* ── GREEN ── */}
       {nudge && (
@@ -5669,7 +5762,7 @@ export default function App() {
   // pedal; that scan's confirm arms it again as usual.
   const [waitPedal, setWaitPedal] = useState(false);
   const waitPedalRef = useRef(false);
-  const pedalNext = useCallback(() => { waitPedalRef.current = true; setWaitPedal(true); gateRef.current.disarm(); setArmed(false); }, []);
+  const pedalNext = useCallback((why = true) => { waitPedalRef.current = true; setWaitPedal(why); gateRef.current.disarm(); setArmed(false); }, []);   // why: true after a flag, "aside" / "idle" for a screen put aside
   const pedalDone = useCallback(() => { if (waitPedalRef.current) { waitPedalRef.current = false; setWaitPedal(false); } }, []);
   // Self-check: after the app is corrected, the next 5 jerseys are read twice
   // and must agree before a green (src/lib/vigilance.js). checksLeft mirrors
@@ -6123,7 +6216,7 @@ export default function App() {
   }, [remaining, roster.length, firstScanTime]);
 
   // ── Session lifecycle ─────────────────────────────────────────────────────
-  const applyRoster = useCallback((parsed, fileName, { keepLog = false, binBy = "team", carried: boxesIn = [], construction: made = null } = {}) => {
+  const applyRoster = useCallback((parsed, fileName, { keepLog = false, binBy = "team", carried: boxesIn = [], construction: made = null, inspection: orderInspection = null } = {}) => {
     rosterVersion.current++;
     setRoster(parsed.map(r => ({ ...r, scanned: false })));
     setRosterFile(fileName);
@@ -6132,7 +6225,7 @@ export default function App() {
       // A new order takes the floor's inspection counts as they are now (the admin panel,
       // phase 7; blank = the app's own 5 / 10 / 5) and its checklist (none saved = CHECKS); the
       // order keeps them to its end, a resume too.
-      const counts = cachedFloorConfig()?.inspection || {};
+      const counts = { ...(cachedFloorConfig()?.inspection || {}), ...(orderInspection || {}) };   // the supervisor's counts for this order over the floor's
       flagsRef.current = cachedFloorConfig()?.flags || null; setFlagCatalogue(flagsRef.current);
       // The checks follow how the order is made (construction.js, 2 Dec 2026): with construction
       // settings saved, or a construction set on the order, the order's own; else the floor's list as before.
@@ -7080,6 +7173,9 @@ export default function App() {
     if (jid === undefined || jid === null) return;
     setJournal(j => { const out = endJournal(j, jid, how, { row }); return how === "passed" || how === "flagged" ? settleRescanned(out, jid, how, { row, by: operatorName }) : out; });
   }, [operatorName]);
+  // A read ended by Retry, opened again (the retry strip brings its screen back, 2 Dec 2026).
+  useEffect(() => { if (sessionStarted) touchDay(stationId()); }, [sessionStarted]);   // the day's clock starts with its first order
+  const reopenJ = useCallback(jid => { if (jid === undefined || jid === null) return; setJournal(j => reopenJournal(j, jid)); }, []);
   const settleRow = useCallback((rowId, how) => {
     if (rowId === undefined || rowId === null) return;
     const done = id => { const r = orderNow.current.roster?.find(x => x._id === id); return !!r && (r.scanned === "pass" || r.scanned === "manual" || r.scanned === "flag"); };
@@ -7087,7 +7183,17 @@ export default function App() {
   }, [operatorName]);
   // Idle and away spells name no one: they say the station's screen sat
   // untouched, or was left, not who was signed in (owner's decision, 9 Nov 2026).
-  const recordIdle = useCallback(spell => setIdleSpells(prev => [...prev, spell]), []);
+  const overlayNow = useRef(null);
+  useEffect(() => { overlayNow.current = overlay; }, [overlay]);
+  const leaveIdle = useCallback(() => {
+    const o = overlayNow.current;
+    if (!o || !["confirm", "pick", "close", "flag", "duplicate"].includes(o.mode)) return;   // a flag being made (reasons, where) stays as it is
+    const read = o.match || o.scan?.detected || {};
+    setRetried({ number: read.number || "", name: read.name || "", overlay: o, idle: true });
+    endJ(o.scan?.jid, "idle");
+    setOverlay(null); pedalNext("idle");
+  }, [endJ, pedalNext]);
+  const recordIdle = useCallback(spell => { setIdleSpells(prev => [...prev, spell]); addDaySpell(stationId(), spell); }, []);
   // Where the screen was while an order is open: hidden (minimised, another
   // tab, locked) or with another window in front. Kept with the order, on its
   // Excel export and on the hub's record; the page cannot see where the
@@ -7190,9 +7296,18 @@ export default function App() {
       if (!quiet) setOverlay({ mode: "done", scan: {}, match: passed });
       playTone("pass");
     },
+    // Put the result aside to look at the lists (the owner, 2 Dec 2026): like Retry, but hands-free
+    // waits for the pedal, so nothing is scanned while the operator is in the roster or Not confirmed;
+    // the amber strip brings the screen back.
+    putAside() {
+      const read = overlay?.match || overlay?.scan?.detected || {};
+      setRetried({ number: read.number || "", name: read.name || "", overlay, aside: true });
+      endJ(overlay?.scan?.jid, "aside");
+      setOverlay(null); pedalNext("aside");
+    },
     retry()  {
       const read = overlay?.match || overlay?.scan?.detected || {};
-      setRetried({ number: read.number || "", name: read.name || "" });
+      setRetried({ number: read.number || "", name: read.name || "", overlay });   // the screen itself, so a tap on the strip brings it back
       endJ(overlay?.scan?.jid, "retry");   // kept under Not confirmed until the garment passes or is flagged
       setOverlay(null); playTone("retry"); armAutoScan();
     },
@@ -7824,16 +7939,18 @@ export default function App() {
 
       {showSupervisor && <SupervisorPanel operatorName={operatorName} onSignOut={signOut} onHelp={() => setShowHelp("board")} />}
 
-      {sessionStarted && !showSupervisor && <IdleWatch pulse={log.filter(l => l.status === S_PASS || l.status === S_MANUAL || l.status === S_FLAGGED).length} onSpell={recordIdle} />}
+      {sessionStarted && !showSupervisor && <IdleWatch pulse={log.filter(l => l.status === S_PASS || l.status === S_MANUAL || l.status === S_FLAGGED).length} onSpell={recordIdle}
+        onIdle={leaveIdle} left={retried?.idle ? { label: retried.number || retried.name ? `#${retried.number || "?"}${retried.name ? " " + retried.name : ""}` : "The garment" } : null}
+        onLeft={bring => { const o = retried?.overlay; if (bring && o) { reopenJ(o.scan?.jid); setRetried(null); setOverlay(o); } }} />}
 
       {!showResume && signedIn && !sessionStarted && !showSupervisor && (
         <OrderSetupModal operatorName={operatorName} role={role} xlsxReady={xlsxReady} onSignOut={signOut} onPrint={() => setShowPrint(true)} stationLabel={stationLabel} onPickUp={pickUpOrder}
           onReplay={REPLAY_ON ? startReplay : null}
           initial={setupInitial}
-          onStart={({ roster, orderNumber, notes, jerseyType, construction: made = null, stopSign: stop = false, garment, customer = "", binBy, rosterFile, hubRosterId = null, shipWith: sw = [], carried: boxesIn = [], form = null }) => {
+          onStart={({ roster, orderNumber, notes, jerseyType, construction: made = null, inspection: orderInspection = null, stopSign: stop = false, garment, customer = "", binBy, rosterFile, hubRosterId = null, shipWith: sw = [], carried: boxesIn = [], form = null }) => {
             lastSetup.current = form; setSetupInitial(null);
             setBinMap(null);
-            applyRoster(roster, rosterFile, { binBy: binBy || "team", carried: boxesIn, construction: cleanOrderConstruction(made) });
+            applyRoster(roster, rosterFile, { binBy: binBy || "team", carried: boxesIn, construction: cleanOrderConstruction(made), inspection: orderCounts(orderInspection) });
             setConstruction(cleanOrderConstruction(made));
             setShipWith(sw); setCarried(boxesIn);
             setOrderNumber(orderNumber); setOrderRun(Date.now()); setHubRosterId(hubRosterId); setNotes(notes); setJerseyType(jerseyType || ""); setStopSign(stop === true); setOrderGarment(orderGarmentOf(garment)); setOrderCustomer(String(customer || "").trim()); setOrderRole(kindOfRole(role));
@@ -7885,8 +8002,11 @@ export default function App() {
         call={showHelp === "board" ? undefined : { open: helpCall, error: helpCallErr, onCall: callSupervisor, onCancel: cancelHelpCall }} />}
 
       {retried && !overlay && !noJersey && (
-        <div style={{ position: "fixed", top: 72, left: "50%", transform: "translateX(-50%)", zIndex: 1950, background: "var(--k-field)", color: "var(--k-amber-ink-2)", border: "2px solid var(--k-amber)", borderRadius: 999, padding: "10px 22px", fontSize: 20, fontWeight: 800, boxShadow: "0 8px 30px rgba(0,0,0,0.5)", whiteSpace: "nowrap" }}>
-          ↻ Scanned again · {retried.number || retried.name ? `#${retried.number || "?"}${retried.name ? " " + retried.name : ""} is` : "that garment is"} NOT checked — kept under Not confirmed
+        <div role={retried.overlay ? "button" : undefined} data-testid="retried-strip" title={retried.overlay ? "Tap to bring that screen back" : undefined}
+          onMouseDown={e => e.preventDefault()}
+          onClick={() => { const o = retried.overlay; if (!o) return; reopenJ(o.scan?.jid); setRetried(null); setOverlay(o); }}
+          style={{ cursor: retried.overlay ? "pointer" : "default", position: "fixed", top: 72, left: "50%", transform: "translateX(-50%)", zIndex: 1950, background: "var(--k-field)", color: "var(--k-amber-ink-2)", border: "2px solid var(--k-amber)", borderRadius: 999, padding: "10px 22px", fontSize: 20, fontWeight: 800, boxShadow: "0 8px 30px rgba(0,0,0,0.5)", whiteSpace: "nowrap" }}>
+          {retried.aside ? "⏸ Put aside" : retried.idle ? "⏸ Left while idle" : "↻ Scanned again"} · {retried.number || retried.name ? `#${retried.number || "?"}${retried.name ? " " + retried.name : ""} is` : "that garment is"} NOT checked — {retried.aside ? "put aside" : retried.idle ? "left on the screen while idle" : "kept under Not confirmed"}{retried.overlay ? " · tap to bring it back" : ""}
         </div>
       )}
       {noJersey && (
@@ -8056,6 +8176,12 @@ export default function App() {
           {sorting && <span title="Signed in as a sorter: sorting only, no inspection"><Pill color="var(--k-violet)">Sorting</Pill></span>}
           {!sorting && checksLeft > 0 && <span title="After a mistake the next garments are read twice and must agree before a green"><Pill color="var(--k-blue-ink)">Checking · {checksLeft}</Pill></span>}
           {!sorting && sessionStarted && <span title={`After a defect, inspect the next ${inspect.full} fully; after ${inspect.every} clean, one spot check`}><Pill color={inspect.phase === "quick" ? "var(--k-ink-3)" : "var(--k-amber)"}>{inspectLabel(inspect, inspect.checks || CHECKS)}</Pill></span>}
+          {/* Full inspection by hand (the owner, 2 Dec 2026): 5 more garments a press (5, 10, 15 …), then the quick look; it only adds. */}
+          {sessionStarted && <DayClock station={stationId()} orderStart={orderRun} />}
+          {!sorting && sessionStarted && <button type="button" data-testid="more-full" onMouseDown={e => e.preventDefault()}
+            onClick={e => { e.currentTarget.blur(); inspectRef.current.moreFull(5); syncInspect(); }}
+            title="Inspect the next garments fully: 5 more for each press"
+            style={{ ...btnGhost, padding: "3px 12px", fontSize: 14, fontWeight: 800, borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)", whiteSpace: "nowrap" }}>🔍 Inspect fully +5</button>}
           {manualCount > 0 && <Pill color="var(--k-amber)" active={rosterFilter === "manual"} onClick={() => filterRoster("manual")} title="Show the garments entered by hand">{manualCount} By hand</Pill>}
           {helpCall && <Pill alert={!helpCall.coming} color={helpCall.coming ? "var(--k-green)" : "var(--k-red)"} onClick={() => setShowHelp("main")} title="You called the supervisor from Help. Tap to open Help (Cancel the call is at its foot).">🙋 {helpCall.coming ? "Supervisor is coming" : `Supervisor called · ${Math.max(0, Math.round((Date.now() - helpCall.at) / 60000))} min`}</Pill>}
           {hubOk === false && <Pill alert color="var(--k-red-ink)" title="The supervisor's board cannot be reached; scanning still works">Board offline</Pill>}
@@ -8155,7 +8281,7 @@ export default function App() {
                       <>
                         <div style={{ position: "absolute", top: 10, right: 10, display: "flex", alignItems: "center", gap: 9, background: "rgba(0,0,0,0.65)", padding: "8px 16px", borderRadius: 999 }}>
                           <div style={{ width: 12, height: 12, borderRadius: "50%", background: armed && handsFree ? "#FFB547" : handsFreePaused || (waitPedal && handsFree) ? "#A2ADC6" : "#6FD08C", boxShadow: `0 0 5px ${armed && handsFree ? "#FFB547" : handsFreePaused || (waitPedal && handsFree) ? "#A2ADC6" : "#6FD08C"}` }} />
-                          <span style={{ fontSize: 17, fontWeight: 700, color: "#EEF1F8" }}>{armed && handsFree ? "Waiting for the next garment…" : handsFreePaused ? `Hands-free paused — ${keyLabel} to scan` : !settings.autoScan ? `Hands-free off — ${keyLabel} to scan` : roster.length > 0 && remaining === 0 ? "Order done — hands-free off" : waitPedal ? `Flagged — press ${keyLabel} to scan the next garment` : "Ready"}</span>
+                          <span style={{ fontSize: 17, fontWeight: 700, color: "#EEF1F8" }}>{armed && handsFree ? "Waiting for the next garment…" : handsFreePaused ? `Hands-free paused — ${keyLabel} to scan` : !settings.autoScan ? `Hands-free off — ${keyLabel} to scan` : roster.length > 0 && remaining === 0 ? "Order done — hands-free off" : waitPedal === "aside" || waitPedal === "idle" ? `Screen put aside — ${keyLabel} scans the next garment` : waitPedal ? `Flagged — press ${keyLabel} to scan the next garment` : "Ready"}</span>
                         </div>
                         {!sorting && checksLeft > 0 && (
                           <div title="After a mistake the next garments are read twice and must agree before a green" style={{ position: "absolute", top: 54, right: 10, display: "flex", alignItems: "center", gap: 9, background: "rgba(0,81,155,0.92)", padding: "8px 16px", borderRadius: 999 }}>

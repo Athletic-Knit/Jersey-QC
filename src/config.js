@@ -34,8 +34,7 @@ export const OPERATORS = String(import.meta.env.VITE_OPERATORS || "Person 1,Pers
 export const CHECKS = [
   { id: "decoration", label: "Decoration",    quick: true, reasons: ["missing_name", "missing_number", "missing_logo", "wrong_logo", "wrong_thread", "mismatch", "placing", "pressing", "deco_stitching", "twill", "other_decoration", "print", "colour_mismatch", "bad_artwork"] },   // the name, the number, a logo or crest, sublimated graphics
   { id: "size",       label: "Size tag",      quick: true, reasons: ["label", "missing_label", "no_size_tag"] },
-  { id: "fabric",     label: "Fabric damage",              reasons: ["mark", "mark_stays", "marker", "marker_stays"] },
-  { id: "holes",      label: "Holes",                      reasons: ["fabric"] },
+  { id: "fabric",     label: "Fabric damage",              reasons: ["mark", "mark_stays", "marker", "marker_stays", "fabric"] },   // Holes in garment too: Holes is part of Fabric damage (the owner, 2 Dec 2026)
   { id: "thread",     label: "Thread damage",              reasons: ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "missing_operation", "missing_tape", "stitching", "loose_thread", "other_sewing", "thread_stays"] },
 ];
 export const CHECKLIST = CHECKS.map(c => c.label);   // the words alone, for anything that only lists them
@@ -182,8 +181,7 @@ const flagFields = r => ({ id: r.id, label: r.label, route: r.route, cat: r.cat,
 const CATALOGUE_LAYOUT = [
   ["decoration", [["name-number", "Name and number", ["missing_name", "missing_number", "mismatch"]], ["logo", "Logo or crest", ["missing_logo", "wrong_logo"]], ["twill-stitching", "Twill and stitching", ["wrong_thread", "pressing", "deco_stitching", "twill"]], ["placing", "Placing", ["placing"]], ["sublimation", "Sublimation and artwork", ["print", "colour_mismatch", "bad_artwork"]], ["decoration-other", "Other", ["other_decoration"]]]],
   ["size", [["labels", "Labels", ["label", "missing_label", "no_size_tag"]]]],
-  ["fabric", [["dirt", "Dirt", ["mark", "mark_stays"]], ["marker-pen", "Marker or pen", ["marker", "marker_stays"]]]],
-  ["holes", [["holes-all", "Holes", ["fabric"]]]],
+  ["fabric", [["dirt", "Dirt", ["mark", "mark_stays"]], ["marker-pen", "Marker or pen", ["marker", "marker_stays"]], ["holes", "Holes", ["fabric"]]]],
   ["thread", [["hems-neck", "Hems and neck", ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve"]], ["missing-work", "Missing work", ["missing_operation", "missing_tape"]], ["stitching-thread", "Stitching and thread", ["stitching", "loose_thread", "thread_stays", "other_sewing"]]]],
 ];
 const subsOf = list => list.map(([id, label, ids]) => ({ id, label, flags: ids.map(fid => flagFields(BASE_FLAGS.get(fid))) }));

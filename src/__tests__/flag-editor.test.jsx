@@ -27,7 +27,7 @@ describe("Flags and checks in the admin panel", () => {
   it("shows the app's own: a card per category, its sub-categories and flags", () => {
     draw();
     expect(screen.getByText("Flags and checks")).toBeTruthy();
-    expect(screen.getAllByTestId("flag-category").map(el => el.querySelector("input").value)).toEqual(["Decoration", "Size tag", "Fabric damage", "Holes", "Thread damage", "General"]);
+    expect(screen.getAllByTestId("flag-category").map(el => el.querySelector("input").value)).toEqual(["Decoration", "Size tag", "Fabric damage", "Thread damage", "General"]);
     const deco = within(category("Decoration"));
     expect(deco.getByDisplayValue("Name and number")).toBeTruthy();
     expect(deco.getByText("Twill peeling")).toBeTruthy();

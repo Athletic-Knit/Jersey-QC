@@ -50,6 +50,7 @@ The "Set up the order" screen uses the whole width: the buttons for the order at
    - **Ships with**: if this order ships together with other orders, type their numbers (the comma goes in by itself after every six digits; **Next number** ends a shorter one). Each number shows as a chip: tap its **✕** to take it out. Leave it empty if it ships alone.
    - **Boxes, how the order is sorted**: **By team**, **By size**, or **Not sorted** (the whole order together). If the supervisor already chose, it says "set by the supervisor".
 3. Right column, the garment:
+   - The supervisor may set this order's **inspection counts** (Inspect fully first N, spot check every N, double-check after a mistake) when sending the roster; empty means the floor's.
    - **How it is made** (since 2 Dec 2026): tap **📄 Paragon order form (PDF)** and pick the order's PDF (printed from athleticknit.com). The app reads it and ticks:
      - **How it is made**: Cut & Sew or Knitted, from the style on the form (the 2026 catalogue: every style is Cut & Sew but the HS630 knitted sock);
      - **Decorated with**: the boxes ticked on the form (Tackle Twill, Sublimation, Embroidery, …) and DTF when the form has a DTF code (DTFFRONT);
@@ -399,6 +400,14 @@ The DAMAGED list, the extras and duplicates, the order summary and the sign-off 
 - **⚠ Mis · Dup · Flag** (in the header): the lists of missing, duplicate and flagged garments.
 - **Not confirmed · N** (in the header, only when there are any): see "Not confirmed".
 - **⚙ Settings**: keys, camera and its rotation, the wait after a confirm, the pick list's order, light or dark screen, the label printer switches (stickers, flag tickets, box lists, each with its roll), packing.
+
+### Put a screen aside, Retry, and coming back from a break (2 Dec 2026)
+
+- **⏸ Put aside** (top left of a result screen): closes the screen without passing or flagging, so you can look at the roster or **Not confirmed**. Hands-free waits for the pedal. The amber strip "⏸ Put aside · #N is NOT checked" brings the same screen back when tapped.
+- **Retry**: the amber strip "↻ Scanned again · #N is NOT checked" also brings the screen back when tapped.
+- **Idle screen**: after 3 minutes untouched the amber "Idle for" screen comes up. A result screen that was up is put aside (its garment is NOT passed). The first Enter or tap asks **Back at work?**: **✓ Back at work**, **☕ Back from a break**, or **No**. Nothing else on the station moves until you answer. If a garment was left on the screen, it then asks whether it is in the box: **Yes** brings the screen back to pass it, **No** leaves it under Not confirmed to scan again.
+- **🔍 Inspect fully +5** (header): inspect the next 5 garments fully; each press adds 5 more. It never shortens a full inspection.
+- **⏱ Today** (header): working time today (breaks and idle left out), breaks, and this order's time. A shift is 480 min with two paid 10-min breaks; breaks over 20 min show in red.
 
 ### When something goes wrong
 

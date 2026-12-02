@@ -41,7 +41,7 @@ describe("the order screen's construction", () => {
   });
   it("a tap changes it, and a type with no check says the order cannot start", () => {
     const qc = defaultQc(APP_CATALOGUE);
-    qc.checks.find(c => c.id === "thread").on = ["cut_sew"];   // Knitted is on no check now
+    Object.assign(qc.checks.find(c => c.id === "thread"), { full: ["cut_sew"], look: ["cut_sew"] });   // Knitted is on no check now
     localStorage.setItem("jerseyqc.floorconfig", JSON.stringify({ configVersion: 1, qc }));
     render(createElement(Picker));
     fireEvent.click(screen.getByRole("button", { name: /Knitted/ }));
@@ -66,27 +66,33 @@ describe("Construction and checks in the admin panel", () => {
     drawEditor();
     expect(screen.getByText("Construction and checks")).toBeTruthy();
     expect(screen.getByDisplayValue("Tackle Twill")).toBeTruthy();
-    expect(screen.getAllByTestId("qc-check").map(tr => tr.querySelector("input").value)).toEqual(["Decoration", "Size tag", "Fabric damage", "Holes", "Thread damage"]);
-    expect(within(checkRow("Size tag")).getByRole("button", { name: "Every garment" }).getAttribute("aria-pressed")).toBe("true");
-    expect(within(checkRow("Thread damage")).getByRole("button", { name: "Cut & Sew" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getAllByTestId("qc-check").map(tr => tr.querySelector("input").value)).toEqual(["Decoration", "Size tag", "Fabric damage", "Thread damage"]);
+    // Each check: a red row (full inspection) and a blue row (quick look), apart (2 Dec 2026).
+    for (const row of ["qc-full", "qc-look"]) {
+      expect(within(within(checkRow("Size tag")).getByTestId(row)).getByRole("button", { name: "Every garment" }).getAttribute("aria-pressed")).toBe("true");
+      expect(within(within(checkRow("Thread damage")).getByTestId(row)).getByRole("button", { name: "Cut & Sew" }).getAttribute("aria-pressed")).toBe("true");
+    }
+    expect(screen.getAllByTestId("qc-prefix").map(tr => tr.querySelector("strong").textContent)).toEqual(["H", "HS", "Z", "ZH", "ZHS", "BA", "B"]);
     expect(screen.getAllByTestId("qc-style").length).toBe(40);   // the first 40 of 100; Find narrows
     fireEvent.change(screen.getByLabelText("Find a style"), { target: { value: "A3000" } });
     expect(screen.getAllByTestId("qc-style").map(tr => tr.querySelector("strong").textContent)).toEqual(["A3000"]);
   });
-  it("taking Knitted off Thread damage warns that a Knitted order cannot start; full inspections only; a damage on two checks; Save sends it", async () => {
+  it("taking Knitted off Thread damage warns that a Knitted order cannot start; a check off the quick look; a damage on two checks; Save sends it", async () => {
     const { puts } = drawEditor();
-    fireEvent.click(within(checkRow("Thread damage")).getByRole("button", { name: "Knitted" }));
+    const knitted = row => within(within(checkRow("Thread damage")).getByTestId(row)).getByRole("button", { name: "Knitted" });
+    fireEvent.click(knitted("qc-full")); fireEvent.click(knitted("qc-look"));
     expect(screen.getByTestId("qc-loose").textContent).toMatch(/No check is on Knitted/);
-    fireEvent.click(within(checkRow("Thread damage")).getByRole("button", { name: "Knitted" }));   // put back
+    fireEvent.click(knitted("qc-full"));   // back on a full inspection only: covered
     expect(screen.queryByTestId("qc-loose")).toBeNull();
-    fireEvent.change(screen.getByLabelText("Holes: how often"), { target: { value: "full" } });
+    fireEvent.click(within(within(checkRow("Fabric damage")).getByTestId("qc-look")).getByRole("button", { name: "Every garment" }));   // off the quick look
     const twill = screen.getAllByTestId("qc-caught").find(tr => tr.textContent.startsWith("Twill peeling"));
     fireEvent.click(within(twill).getByRole("button", { name: "Thread damage" }));
     fireEvent.click(screen.getByText("Save construction and checks"));
     await waitFor(() => expect(puts).toHaveLength(1));
     const sent = puts[0].body.qc;
     expect(cleanQc(sent).error).toBe("");
-    expect(sent.checks.find(c => c.id === "holes").freq).toBe("full");
+    expect(sent.checks.find(c => c.id === "fabric")).toMatchObject({ full: ["*"], look: [] });
+    expect(sent.checks.find(c => c.id === "thread")).toMatchObject({ full: ["cut_sew", "sublimation", "knitted"], look: ["cut_sew", "sublimation"] });
     expect(sent.caught.twill).toEqual(["decoration", "thread"]);
   });
 });

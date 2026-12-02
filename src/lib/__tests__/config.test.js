@@ -51,8 +51,7 @@ describe("jersey types and their reason menus", () => {
   const MENU = {
     decoration: ["missing_name", "missing_number", "mismatch", "missing_logo", "wrong_logo", "wrong_thread", "pressing", "deco_stitching", "twill", "placing", "print", "colour_mismatch", "bad_artwork", "other_decoration"],
     size: ["label", "missing_label"],
-    fabric: ["mark", "marker"],
-    holes: ["fabric"],
+    fabric: ["mark", "marker", "fabric"],   // Holes in garment: Holes is part of Fabric damage (2 Dec 2026)
     thread: ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "missing_operation", "missing_tape", "stitching", "loose_thread", "other_sewing"],
     general: ["wrong_order_form", "other"],
   };
@@ -64,7 +63,7 @@ describe("jersey types and their reason menus", () => {
   it("stitched orders: by category, Decoration keeps the stitched-only faults and has no sublimation ones", () => {
     const g = reasonGroupsFor("echl");
     expect(g.map(x => x.id)).toEqual(Object.keys(MENU));
-    expect(g.map(x => x.label)).toEqual(["Decoration", "Size tag", "Fabric damage", "Holes", "Thread damage", "General"]);
+    expect(g.map(x => x.label)).toEqual(["Decoration", "Size tag", "Fabric damage", "Thread damage", "General"]);
     expect(g.find(x => x.id === "decoration").reasons.map(r => r.id)).toEqual(MENU.decoration.filter(id => !SUB_ONLY.includes(id)));
     expect(reasonsFor("echl").map(r => r.id)).toEqual(MENU_IDS.filter(id => !SUB_ONLY.includes(id)));
     expect(reasonsFor("echl_replica")).toEqual(reasonsFor("echl"));
@@ -142,7 +141,7 @@ describe("jersey types and their reason menus", () => {
     expect(deco({ name: false, number: true }).filter(id => nameNum.includes(id))).toEqual(["missing_number"]);
     expect(deco({ name: true, number: false }).filter(id => nameNum.includes(id))).toEqual(["missing_name"]);
     expect(deco({ name: false, number: false })).toEqual(expect.arrayContaining(["missing_logo", "wrong_logo", "other_decoration"]));   // the rest stay
-    expect(reasonGroupsFor("sublimated", { name: false, number: false }).map(g => g.id)).toEqual(["decoration", "size", "fabric", "holes", "thread", "general"]);
+    expect(reasonGroupsFor("sublimated", { name: false, number: false }).map(g => g.id)).toEqual(["decoration", "size", "fabric", "thread", "general"]);
     expect(hasWhatItNeeds({ needs: "both" }, { name: true, number: false })).toBe(false);
     expect(hasWhatItNeeds({}, { name: false, number: false })).toBe(true);
   });
