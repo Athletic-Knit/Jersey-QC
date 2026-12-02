@@ -1020,7 +1020,7 @@ describe("putting a screen aside, and a full inspection by hand", () => {
     await screen.findByText(/Confirm · \d+ to check/);
     fireEvent.click(screen.getByTestId("put-aside"));
     await waitFor(() => expect(screen.queryByText(/Confirm · \d+ to check/)).toBeNull());
-    expect(screen.getByTestId("retried-strip").textContent).toMatch(/⏸ Put aside · #12 SMITH is NOT checked — put aside · tap to bring it back/i);
+    expect(screen.getByTestId("retried-strip").textContent).toMatch(/⏸ Put aside · #12 SMITH is NOT checked · tap to bring it back/i);
     await wait(30);
     expect(loadSession().journal[0].ended).toBe("aside");
     fireEvent.click(screen.getByTestId("retried-strip"));

@@ -814,9 +814,8 @@ function DayClock({ station, orderStart }) {
   const d = loadDay(station, now), t = dayTotals(d, now);
   const over = t.breaks > PAID_BREAKS_MIN * 60000;
   return (
-    <span data-testid="day-clock" title={`A shift is ${SHIFT_MIN} min with two paid 10-min breaks. Today: ${fmtMin(t.span)} since the first order, ${fmtMin(t.worked)} working, ${fmtMin(t.breaks)} on breaks, ${fmtMin(t.idle)} idle.`}
-      style={{ border: "1px solid var(--k-rule-3)", color: "var(--k-ink-2)", borderRadius: 999, padding: "2px 12px", fontWeight: 700, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
-      ⏱ Today {fmtMin(t.worked)}{t.breaks > 0 ? <span style={{ color: over ? "var(--k-red-ink)" : "inherit" }}> · breaks {fmtMin(t.breaks)}</span> : null}{orderStart ? ` · order ${fmtMin(Math.max(0, now - orderStart))}` : ""}
+    <span data-testid="day-clock" title={`A shift is ${SHIFT_MIN} min with two paid 10-min breaks. Today: ${fmtMin(t.span)} since the first order, ${fmtMin(t.worked)} working, ${fmtMin(t.breaks)} on breaks, ${fmtMin(t.idle)} idle.`} style={{ fontVariantNumeric: "tabular-nums" }}>
+      <Pill color="var(--k-blue)">⏱ Today {fmtMin(t.worked)}{t.breaks > 0 ? <span style={{ color: over ? "var(--k-red-ink)" : "inherit" }}> · breaks {fmtMin(t.breaks)}</span> : null}{orderStart ? ` · order ${fmtMin(Math.max(0, now - orderStart))}` : ""}</Pill>
     </span>
   );
 }
@@ -7300,7 +7299,7 @@ export default function App() {
     // waits for the pedal, so nothing is scanned while the operator is in the roster or Not confirmed;
     // the amber strip brings the screen back.
     putAside() {
-      const read = overlay?.match || overlay?.scan?.detected || {};
+      const read = overlay?.match || overlay?.scan?.detected || overlay?.typed || {};
       setRetried({ number: read.number || "", name: read.name || "", overlay, aside: true });
       endJ(overlay?.scan?.jid, "aside");
       setOverlay(null); pedalNext("aside");
@@ -8006,7 +8005,7 @@ export default function App() {
           onMouseDown={e => e.preventDefault()}
           onClick={() => { const o = retried.overlay; if (!o) return; reopenJ(o.scan?.jid); setRetried(null); setOverlay(o); }}
           style={{ cursor: retried.overlay ? "pointer" : "default", position: "fixed", top: 72, left: "50%", transform: "translateX(-50%)", zIndex: 1950, background: "var(--k-field)", color: "var(--k-amber-ink-2)", border: "2px solid var(--k-amber)", borderRadius: 999, padding: "10px 22px", fontSize: 20, fontWeight: 800, boxShadow: "0 8px 30px rgba(0,0,0,0.5)", whiteSpace: "nowrap" }}>
-          {retried.aside ? "⏸ Put aside" : retried.idle ? "⏸ Left while idle" : "↻ Scanned again"} · {retried.number || retried.name ? `#${retried.number || "?"}${retried.name ? " " + retried.name : ""} is` : "that garment is"} NOT checked — {retried.aside ? "put aside" : retried.idle ? "left on the screen while idle" : "kept under Not confirmed"}{retried.overlay ? " · tap to bring it back" : ""}
+          {retried.aside ? "⏸ Put aside" : retried.idle ? "⏸ Left while idle" : "↻ Scanned again"} · {retried.number || retried.name ? `#${retried.number || "?"}${retried.name ? " " + retried.name : ""} is` : "that garment is"} NOT checked{retried.aside || retried.idle ? "" : " — kept under Not confirmed"}{retried.overlay ? " · tap to bring it back" : ""}
         </div>
       )}
       {noJersey && (
@@ -8181,7 +8180,7 @@ export default function App() {
           {!sorting && sessionStarted && <button type="button" data-testid="more-full" onMouseDown={e => e.preventDefault()}
             onClick={e => { e.currentTarget.blur(); inspectRef.current.moreFull(5); syncInspect(); }}
             title="Inspect the next garments fully: 5 more for each press"
-            style={{ ...btnGhost, padding: "3px 12px", fontSize: 14, fontWeight: 800, borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)", whiteSpace: "nowrap" }}>🔍 Inspect fully +5</button>}
+            style={{ ...btnGhost, padding: "2px 12px", fontSize: 14, fontWeight: 800, borderRadius: 999, borderColor: "var(--k-amber)", background: "var(--k-card)", color: "var(--k-amber-ink-2)", whiteSpace: "nowrap" }}>🔍 Inspect fully +5</button>}
           {manualCount > 0 && <Pill color="var(--k-amber)" active={rosterFilter === "manual"} onClick={() => filterRoster("manual")} title="Show the garments entered by hand">{manualCount} By hand</Pill>}
           {helpCall && <Pill alert={!helpCall.coming} color={helpCall.coming ? "var(--k-green)" : "var(--k-red)"} onClick={() => setShowHelp("main")} title="You called the supervisor from Help. Tap to open Help (Cancel the call is at its foot).">🙋 {helpCall.coming ? "Supervisor is coming" : `Supervisor called · ${Math.max(0, Math.round((Date.now() - helpCall.at) / 60000))} min`}</Pill>}
           {hubOk === false && <Pill alert color="var(--k-red-ink)" title="The supervisor's board cannot be reached; scanning still works">Board offline</Pill>}
@@ -8200,7 +8199,7 @@ export default function App() {
         </div>
       </div>
 
-      {(notes || jerseyType || stopSign) && (
+      {(notes || jerseyType || stopSign || typesOf(construction).length > 0) && (
         <div style={{ background: "var(--k-tint-blue-faint)", borderBottom: "1px solid var(--k-rule)", borderLeft: "5px solid var(--k-blue)", padding: "9px 16px", fontSize: 16, color: "var(--k-ink-1)", flexShrink: 0, display: "flex", gap: 14, alignItems: "center" }}>
           {jerseyType && <span style={{ border: "1px solid var(--k-blue-ink)", color: "var(--k-blue-ink-2)", borderRadius: 999, padding: "2px 12px", fontWeight: 700, whiteSpace: "nowrap" }}>{jerseyTypeLabel(jerseyType)} · {jerseyTypeOf(jerseyType)?.construction}</span>}
           {typesOf(construction).length > 0 && <span data-testid="construction-pill" title="How this order is made: it decides the checks on the green screen" style={{ border: "1px solid var(--k-blue-ink)", color: "var(--k-blue-ink-2)", borderRadius: 999, padding: "2px 12px", fontWeight: 700, whiteSpace: "nowrap" }}>{typesOf(construction).map(t => typeLabel(qcInUse(), t)).join(" · ")}{construction?.stock === true ? " · stock" : ""}</span>}
