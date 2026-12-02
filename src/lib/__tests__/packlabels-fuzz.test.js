@@ -114,18 +114,19 @@ function saw(face, pages) {
   if (id.some(b => b.kind === "text" && b.h === 110 && b.fw < 92)) seen.squeezedOrderNo++;
 }
 
-// The packing list of `rows` (sideways on the tall rolls, 30 Nov 2026): every garment once, a name inside its column,
+// The packing list of `rows` (upright on the tall rolls, 1 Dec 2026): every garment once, a name inside its column,
 // pages 1..N printed last first.
 function listChecks(rows, bin, label, orderNumber, by, size, ctx) {
-  // The packing list prints sideways (30 Nov 2026): four columns across the roll's length, numbers 32 high, names 22.
+  // The packing list prints upright (1 Dec 2026): three columns across the roll's width, numbers 32 high, names 22.
   const pl = layoutPackList(packListLabel(rows, { bin, label, orderNumber, by }), size);
-  const pitch = Math.floor((size.h - 24) / 4), colW = pitch - 4;
+  for (const pg of pl.pages) expect([pg.PAGE_W, pg.PAGE_H], `${ctx} box ${bin} an upright page`).toEqual([size.w, size.h]);
+  const pitch = Math.floor((size.w - 24) / 3), colW = pitch - 4;
   check(pl.pages, `${ctx} box ${bin} list`, { textGap: 0 });
   const numbers = pl.pages.flatMap(pg => texts(pg).filter(t => t.h === 32 && t.ly >= 92)).map(t => t.text).sort();
   expect(numbers, `${ctx} box ${bin} every garment once`).toEqual(rows.map(x => String(x.number ?? "").trim() || "-").sort());
   const past = pl.pages.flatMap(pg => texts(pg).filter(t => t.h === 22 && t.ly >= 92 && !t.rev && right(t) > 20 + Math.floor((t.lx - 20) / pitch) * pitch + colW - 8));
   expect(past.map(t => t.text), `${ctx} box ${bin} names that end past their column`).toEqual([]);
-  const n = pl.pages.length, nos = pl.pages.map(pg => (texts(pg).find(t => t.ly === 14)?.text || "").match(/ (\d+)\/(\d+)$/));
+  const n = pl.pages.length, nos = pl.pages.map(pg => (texts(pg).find(t => t.ly === 52 && / pcs /.test(t.text))?.text || "").match(/ (\d+)\/(\d+)$/));
   expect(nos.every(Boolean), `${ctx} page header`).toBe(true);
   expect(nos.map(m => Number(m[1])), `${ctx} pages last first`).toEqual(Array.from({ length: n }, (_, i) => n - i));
   expect(nos.every(m => Number(m[2]) === n)).toBe(true);

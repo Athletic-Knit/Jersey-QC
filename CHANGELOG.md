@@ -1068,6 +1068,37 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** the app itself is unchanged.
 - **Help:** none — a change to the tests only; nothing an operator or the supervisor sees changed.
 
+## 2026-12-02 · An open box: what is in it, take out, put back, change its size (feature/box-edit)
+- **Asked for:** garments could go into a box but not come out; no way to see each garment in a box; and a box taken as a medium could not be changed to a large.
+- **Changed:** on each open box's row, **▼ What's in it (N)** lists every garment, a group a team or size, each with ✕ to take it out (it waits on the table, under "Taken out" with ↩ Put back; it goes in the team's next box when that opens); **Take all X out** for a whole team or size in a box that holds another; the box size is a picker (Small / Medium / Large) while the box is open. Box done's Pick jerseys is unchanged. A taken-out garment is `outOf` on its roster row, read by `binOfRow`.
+- **Tests:** app-smoke: out and back, a taken-out garment not in the box when it closes, a whole team out (never the box's last), the size picker; shared-boxes: `binOfRow` with `outOf`. eslint clean; 76 test files pass.
+- **Help:** openbox
+- **Not done:** not merged into development (the owner: show it first); not on testing or the floor.
+
+## 2026-12-02 · Finish order no longer prints a box's paperwork again (fix/finish-reprint)
+- **Asked for:** a box's list printed from the Packing screen (with its NOT IN BOX: a jersey out for repair) printed again, whole, at Finish order; Finish should print only the NOT IN BOX label for that box.
+- **Cause:** the record of what a list printed holds the jerseys in the box and those its NOT IN BOX names; Finish compared the two together, so a change in what the box lacks (here: a jersey still to scan when the list printed, counted as not scanned at Finish) reprinted the packing list, count label and outside labels too.
+- **Changed:** Finish compares the two parts apart (`partUnchanged` in src/lib/packing.js): the box's paperwork prints again only if the jerseys in it changed, its NOT IN BOX only if what it lacks changed. "Print the lists again" on the done screen still prints everything.
+- **Tests:** app-smoke: Print list then Finish with nothing changed (nothing of the box again), with a jersey out for repair already on the NOT IN BOX (nothing again), with a jersey still to scan when the list printed (only the NOT IN BOX; this one failed before the fix). eslint clean; every test file passes.
+- **Help:** finish
+- **Not done:** not on testing or the floor.
+
+## 2026-12-01 · The packing list prints upright on the 2 × 3 in roll (feature/packing-list-portrait)
+- **Asked for:** the co-op: "change the packing list to portrait that would be printed by the printer on the 2x3"; the rest of the labels stay as they are.
+- **Changed:** the packing list (kind `packlist`, inside the box) is laid out upright, 406 × 609 as the roll runs (`^A0N`), on a new `portraitPage` in packlabels.js, which has the same calls as `landscapePage` (both are `makePage`). The header: the team and the box across the top (as big as they fit), under it the order on the left and the pieces and the page on the right, a rule. Then THREE columns of 14 rows (a size's heading and its garments; 20 rows on 2 × 4), so a label holds 39 garments of one size (it held 28 sideways). Everything else about it is as before: one name size cut with "…", the heading again when a size runs on, a black band a team in a box of several (in the narrower column its text takes the whole band but 4 dots a side, still 16 high at the least, before the team's name is cut). A name gets about 77 dots behind a two-digit number (96 sideways), so a seven-letter name such as IBRAHIM is cut ("IBRAHI…") where it fitted before, four copies, last page first. The count label, the outside labels, the NOT IN BOX / MISSING / DAMAGED lists and the box label stay sideways; the 2 × 1 in roll is unchanged.
+- **Tests:** packlabels.test.js rewritten for the upright page (no ^A0R, every field inside 406 × 609, the header's two lines, 14 rows a column, 13/13/13/1 for 40 garments of one size, the bands); the four `packlist-*.zpl` fixtures regenerated (every other fixture byte-identical, so the sideways labels did not move); the 300-order fuzz checks an upright page and three columns. eslint clean; 76 files, 1658 tests pass.
+- **Help:** boxlabels
+- **Not done:** not printed on the Zebra, not tried on the test server (5174); not merged into development (the co-op merges).
+
+## 2026-12-02 · Still out stays open with Passed now; Other sizes under their own heading
+- **Asked for:** passing a garment back from Still out closed the list and, opened from the count screen, left the roster on screen; keep the list open and show what was passed in a section of its own, and come back to the count screen on Close. On the typed sizes window OSFA looked like a Ladies size: a heading of its own with Other size….
+- **Changed:**
+  - Still out (`StillOutModal`): Yes, pass keeps it open; the garment moves to **Passed now** ("✓ Passed · was flagged: …", "in Box N"), and "Nothing is waiting to come back" when the list is empty. The pass is the same as before (`passBack(id, { quiet: true })`: no green flash over the list). Close goes back to the count screen when it was opened there.
+  - Typed sizes window: **Other** heading under Ladies, with OSFA and Other size….
+- **Tests:** app-smoke "Still out: passing one back keeps the list open and shows it under Passed now".
+- **Help:** stillout, typed-order
+- **Not done:** not on testing or the floor.
+
 ## 2026-12-01 · Missing label in Sewing (feature/flag-areas)
 - **Asked for (the user):** "in sewing have a missing label as well, because right now we only have wrong label".
 - **Changed:** Sewing has **Missing label** after Wrong label (`missing_label` in config.js: route stitcher, category Label, not asked where, like Wrong label). It asks for the Size tag check on the next garments, as Wrong label does. Sewing now shows 10 faults (in three columns, as Decoration).
@@ -1086,4 +1117,4 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** app-smoke (Back and Esc on the step record nothing, then the right fault prints one ticket; Mark → pass it waits while the step is up; Marker or pen cleaned and not cleaned), scan-journal (flags from a card are recorded at Skip), flag-areas (the name and number faults by row and by roster), config (`MARKER_STAYS`, `needs`, `hasWhatItNeeds`), admin (`REASON_CHECK`).
 - **Docs:** operator guide (Where is the damage, CLEAN IT NOW), CLAUDE.md (where is the damage, the faults).
 - **Help:** locate, clean, flag, board-tags
-- **Not done:** not on development, testing or the floor.
+- **Not done:** not on testing or the floor.
