@@ -24,7 +24,7 @@ The floor uses one roll, **2 × 3 in** (406 × 609 dots at 203 dpi). On it every
 | Order start, and on request | Team / size label (the group's name, the order, no box number) | `teamLabelJobs` (printjobs.js) | `binLabelZPL` → `binLabelTurnedZPL` (labels.js) |
 | Start packing | BOX N label, inside the box | `boxLabelJobs` | `binLabelZPL` |
 | A flag | Flag ticket × 2 | `flagLabel` (labels.js) | `flagLabelZPL` |
-| Box done → close | NOT IN BOX (a group's last box only), the packing list × 4 copies, the count label, the two outside labels (detail, then ID with the weight) | `notInBoxJobs`, `boxListLabels` → `packListLabel` + count label + `boxFaceLabel` | `listSideways`, `packListBuild`, `binCountSideways`, `layoutBoxFace` |
+| Box done → close | NOT IN BOX (a group's last box only), the packing list (one copy), the count label, the two outside labels (detail, then ID with the weight) | `notInBoxJobs`, `boxListLabels` → `packListLabel` + count label + `boxFaceLabel` | `listSideways`, `packListBuild`, `binCountSideways`, `layoutBoxFace` |
 | Finish order | The open boxes' paperwork not printed yet, NOT IN BOX, the MISSING list | `finishListsOf` (App.jsx), `missingJobs` | as above |
 | Supervisor, on A4 | Order summary with signature lines, Missing list, DAMAGED list, Extras & duplicates | `a4Sections` (a4.js) | `a4Html` (a4.js), printed from a hidden frame |
 

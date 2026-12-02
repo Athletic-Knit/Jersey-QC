@@ -1220,3 +1220,25 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `labels-fit-2x3.test.js` now fails on any one-line ^FB text over 90% of its block, and checks the "U-11 + U-20" line keeps its room. The 2 × 1 in fixture (`labels-2x1.json`) regenerated for the cases whose text was sized to its block, with a line in its note; the size floors in labels.test.js (three-digit number 80 → 70, team · size 24 → 22) and labels-tall.test.js (the box label's lines over 75% of the width, was 80%) lowered with a note. Lint and the whole suite pass.
 - **Help:** none — what is printed is the same, a little smaller where it filled its line.
 - **Not done:** not merged into development; the box label reprinted once on the Zebra for the co-op to look at.
+
+## 2026-12-02 · The packing list prints one copy, not four (feature/station-fixes-demo-2026-12-02)
+- **Asked for:** the co-op, after the demo test: "why is the packing list printing 4 of them? who said to do 4? I never mentioned printing it 4 times".
+- **Cause:** on 25 Nov 2026 "print 4 of this", then "packinglist ticket", "actually print it now, queue it", "2x3 label" asked for four TEST prints of the list at that moment. The session read it as four copies on every box and set `LIST_COPIES = 4`.
+- **Changed:** `LIST_COPIES` = 1 in packlabels.js (`^PQ1` on every page). A label that carries its own `copies` still prints that many. The station's print message names the copies only when there is more than one.
+- **Tests:** packlabels.test.js and printjobs.test.js expect one copy; the four packing-list ZPL fixtures say `^PQ1`.
+- **Help:** boxlabels
+- **Not done:** not on testing or the floor.
+
+## 2026-12-02 · Pick list: the letters that differ from the roster are marked (feature/station-fixes-demo-2026-12-02)
+- **Asked for:** the co-op, after the demo test: the roster said STEPHEENSON (an extra E added on purpose), the garment STEPHENSON. The yellow list came up, but nothing showed what was wrong: "highlight what could be wrong from the order roster, maybe highlighting extra letters, so the operator knows what is wrong".
+- **Changed:** `letterDiff` and `diffWords` in text.js. On a pick-list tile whose name is the name read (or typed) misspelt, an extra or changed letter is on an amber block, a letter the camera saw that the roster lacks is a thin amber bar between letters, and a line under the name says it ("roster has an extra E"). Names too far apart to be a misspelling, a name the camera cut off, and passed or flagged rows are not marked. The matcher is unchanged: the same rows come up, in the same order.
+- **Tests:** `text-letterdiff.test.js` (new): extra, changed and missing letters, several at once, equal names after capitals, accents, spaces and apostrophes, names too far apart. candidate-row.test.jsx: the extra E is marked with its line, a typed name says "you typed", no marks on another name or a passed row.
+- **Help:** yellow
+- **Not done:** not on testing or the floor.
+
+## 2026-12-02 · After the last scan: what is open, kind by kind (feature/station-fixes-demo-2026-12-02)
+- **Asked for:** the co-op, after the demo test: after the last scan the screen gave one number "with the supervisor"; it should say what is there: damaged, missing, duplicate, extra.
+- **Changed:** `orderSummary` counts the flags with no roster row by kind (`dup`, `offRoster`, `notag`; they add up to `extra`). `openParts` and `openWords` in printjobs.js. The screen after the last scan shows Passed, Damaged, Duplicate, Not on roster, No size tag, Missing and By hand (each only when there is one), "6 still open: 2 damaged, 1 duplicate, 1 not on the roster, 1 missing, 1 entered by hand", and a line naming those with the supervisor, in the DAMAGED box. The Finish order confirm says under its Open count what Open holds.
+- **Tests:** printjobs.test.js: a duplicate, a not-on-the-roster, two no-size-tag flags (one with its id, one an older line without) and a resolved extra are counted apart. `roster-complete.test.jsx` (new): each count, the sentence and the supervisor line; nothing open when every garment passed.
+- **Help:** finish
+- **Not done:** not on testing or the floor.

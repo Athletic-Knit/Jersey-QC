@@ -114,12 +114,13 @@ export const HELP_TOPICS = [
     words: ["stop", "patch", "red"],
   }),
   T({
-    id: "yellow", group: "screen", screens: ["yellow"], picture: "yellow",
+    id: "yellow", group: "screen", screens: ["yellow"], picture: "yellow", updated: "2026-12-02",
     title: "Yellow screen: pick the garment",
     when: "The camera was not sure, or more than one roster line fits (two #23s on different teams). The number read is at the top; a ? beside it means the camera doubted it.",
     steps: [
       "Look at the garment's size tag and its name.",
       "Find the row with the same size and name. The size is big on the right of every row; what tells the rows apart is in amber.",
+      "A name almost the same as the one read has the letters that differ marked in amber, with a line under it: \"roster has an extra E\" (the roster says STEPHEENSON, the garment STEPHENSON). Check the garment; if it is that player, pick the row.",
       "Tap the row, or move the highlight with **↑** (or A) and press the **pedal**.",
       "You get the green screen for that garment. Check it and confirm.",
       "Picked the wrong row? Press **← Back to the list**.",
@@ -523,12 +524,12 @@ export const HELP_TOPICS = [
     words: ["close", "seal", "weight", "scale", "full", "count", "miscount", "sealed", "un-check"],
   }),
   T({
-    id: "boxlabels", group: "howto", screens: ["packing", "print", "setout"], picture: "boxlabel", updated: "2026-12-01",
+    id: "boxlabels", group: "howto", screens: ["packing", "print", "setout"], picture: "boxlabel", updated: "2026-12-02",
     title: "The labels a box gets",
     when: "The 2 x 3 in roll. Everything prints sideways except the flag ticket and the packing list, which print upright.",
     steps: [
       "**BOX label** (at Start packing): goes **inside** the box.",
-      "**Packing list** (at Box done, four copies, upright): one goes inside the box; it has the names, in three columns by size.",
+      "**Packing list** (at Box done, one copy, upright): it goes inside the box; it has the names, in three columns by size. Need another? **🖨 Print** → the box → List.",
       "**Count label**: the team (or size) big, the pieces, the sizes.",
       "**Outside labels**, two: the ID label (ORDER, the weight, the customer) and the detail label. Stick both on the **outside**. No names on them.",
       "**NOT IN BOX** list: with a team's last box, the garments of that team in no box, and why.",
@@ -576,7 +577,7 @@ export const HELP_TOPICS = [
       "Ships with other orders? For each open box: **Leave open** or **Full — close it**.",
       "Press **✓ Finish order**. The paperwork of every open box prints, then the MISSING list. A box whose list you already printed with Print list does not print again: only its NOT IN BOX label, if what it lacks changed since.",
     ],
-    watch: "A box still open at Finish prints with the weight square blank: close it with Box done first to have its weight printed.",
+    watch: "After the last scan a screen counts what is still open, each kind apart: Damaged, Duplicate, Not on roster, No size tag (all with the supervisor, in the DAMAGED box), Missing and By hand. The Finish order confirm says the same under Open. A box still open at Finish prints with the weight square blank: close it with Box done first to have its weight printed.",
     next: ["done", "notconfirmed", "summary"],
     words: ["finish", "end", "close order", "complete"],
   }),

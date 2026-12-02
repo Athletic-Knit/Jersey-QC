@@ -142,6 +142,8 @@ The camera was unsure, or more than one garment fits (for example two #23s on di
 
 A 6 and a 9 look alike from the other side (so do 18 and 81, 66 and 99). When the camera reads one of them and the other is still open on the roster, both are listed, the number read first, under a grey line such as "6 or 9? both are listed · #6 first". Check the garment's size tag and pick.
 
+When a row's name is almost the name read, the letters that differ are **marked in amber** and a line under the name says what differs. For example, the roster says STEPHEENSON and the garment says STEPHENSON: the extra **E** is marked and the line reads "roster has an extra E". A letter the camera saw that the roster does not have is a small amber bar between two letters. Check the garment. If it is that player, pick the row, and tell the supervisor the roster is misspelt.
+
 1. Find the row that matches the garment's **size tag** and name.
 2. Tap it, or move the highlight with **A** / **↑** and press the pedal.
 3. You go to the green screen for that garment. If you picked the wrong row, press **← Back to the list**.
@@ -292,7 +294,7 @@ Tap **Box done** on the box's row.
 4. **Weight of Box 3.** Put the box on the scale and type its weight on the keypad (pounds, one decimal), then **Close and print labels**. **No scale right now** closes it too: the labels print with the weight square blank, to write in by hand. The box size is shown as a button above (**Medium box ▾ not this size?**): if the box is really another size, tap it and pick the right one, so the weights the app learns are right.
 5. The box's paperwork prints:
    - the **NOT IN BOX** list, only when this is the team's last box (nothing of the team left to scan or on the table): every garment of its team or size that is in no box, and why;
-   - the **packing list**, four copies;
+   - the **packing list**, one copy (need another: **🖨 Print** → the box → List);
    - the **count label**;
    - the two **outside labels**, with the weight in the WEIGHT square.
 6. Put one packing list inside the box (it has the names: it stays inside). Tape the box and stick the outside labels on the outside.
@@ -333,12 +335,14 @@ To find a garment in a long roster, tap **Number or name** above the table and t
 
 ### Finish the order
 
+After the last garment is scanned, a screen counts what is still open, each kind on its own: **Damaged**, **Duplicate**, **Not on roster**, **No size tag**, **Missing** and **By hand**, and says it in one line ("6 still open: 2 damaged, 1 duplicate, 1 not on the roster, 1 missing, 1 entered by hand"). A line under the counts says which of them are with the supervisor, in the DAMAGED box. Missing and by hand are not.
+
 A box still open at Finish order prints its labels with the weight square blank. To have a box's weight printed, close it with **Box done** on the Packing screen first.
 
 1. Tap **🏁 Finish order** in the header. (This is a click only: the pedal never finishes an order. It is greyed while a result screen waits for your answer.)
    - If some garments were **read but never passed or flagged**, a check comes first: "Before order N is finished". Each card says which box to look in, and beside it what of that team or size is still not scanned. **Check them** opens the Not confirmed cards. **Finish anyway** goes on; they stay listed for the supervisor and in the Excel.
 2. Check the confirm:
-   - the counts: Passed, Open, Unscanned;
+   - the counts: Passed, Open, Unscanned, and under them what Open holds ("Open: 2 damaged, 1 duplicate, 1 missing");
    - a red block **Still on the table, in no box** when passed garments were never put in a box. Go back to 📦 Packing and **Start packing** for them, or they are on no box list;
    - an amber block **Before the boxes are sealed** with the garments that are in no box (unscanned, flagged, missing), box by box.
 
