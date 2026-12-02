@@ -171,7 +171,7 @@ describe("phase 2: operator names", () => {
   it("/config is public and holds no secret; with nothing set it has no names (the stations keep .env.local's)", async () => {
     const r = await call(handle, "GET", "/config");
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ configVersion: 0, operators: [], defaults: {}, ai: {}, inspection: {}, checks: [], flags: null });
+    expect(r.body).toEqual({ configVersion: 0, operators: [], defaults: {}, ai: {}, inspection: {}, checks: [], flags: null, qc: null });
     expect(r.text).not.toContain(PASSWORD);
   });
   it("saving needs a sign-in; a save goes in the change log with before and after, raises the version and reaches /config", async () => {
@@ -181,7 +181,7 @@ describe("phase 2: operator names", () => {
     expect(s0).toMatchObject({ operators: [], fallbackOperators: ["Shiv", "Priya"], configVersion: 0, writable: true });
     const r = await call(handle, "PUT", "/settings/operators", { cookie: c, body: { operators: ["Shiv", "Priya", "Arshil"] } });
     expect(r.status).toBe(200);
-    expect((await call(handle, "GET", "/config")).body).toEqual({ configVersion: 1, operators: ["Shiv", "Priya", "Arshil"], defaults: {}, ai: {}, inspection: {}, checks: [], flags: null });
+    expect((await call(handle, "GET", "/config")).body).toEqual({ configVersion: 1, operators: ["Shiv", "Priya", "Arshil"], defaults: {}, ai: {}, inspection: {}, checks: [], flags: null, qc: null });
     const same = await call(handle, "PUT", "/settings/operators", { cookie: c, body: { operators: ["Shiv", "Priya", "Arshil"] } });
     expect(same.body.unchanged).toBe(true);   // no new version, no log line
     const back = await call(handle, "PUT", "/settings/operators", { cookie: c, body: { operators: [] } });
@@ -889,7 +889,7 @@ describe("the inspector's checks in the admin panel (the co-op, 27 Nov 2026)", (
     expect(checkOfReason("missing_tape", CHECKS, CHECKS)).toBe("thread");
     // The station passes the app's own list as the fallback.
     const app = fs.readFileSync(new URL("../../App.jsx", import.meta.url), "utf8");
-    expect(app).toMatch(/checkOfReason\(r\.id, inspectRef\.current\.current\(\)\.checks \|\| CHECKS, CHECKS\)/);
+    expect(app).toMatch(/checksOfReason\(r\.id, inspectRef\.current\.current\(\)\.checks \|\| CHECKS, CHECKS\)/);   // every check that catches it (2 Dec 2026)
   });
   // The review of 1 Dec 2026: the admin panel showed such a list as saved (every new fault on no
   // check, "starts Inspect fully"), while the stations gave them checks; and one tick on a new fault
@@ -945,6 +945,27 @@ describe("the inspector's checks in the admin panel (the co-op, 27 Nov 2026)", (
   });
   // The flag catalogue (the owner, 2 Dec 2026): saved whole, served to the stations with the checks it
   // gives, logged with what changed, back to the app's own, refused on production.
+  // Construction and checks (2 Dec 2026): saved whole, served in /config with the checks it gives, logged, back to the app's own.
+  it("PUT /settings/qc saves the construction settings, serves them and their checks in /config, logs it, goes back to the app's own", async () => {
+    const { APP_CATALOGUE } = await import("../../config.js");
+    const { defaultQc, checksForOrder } = await import("../construction.js");
+    const a = createAdmin({ dataFile: path.join(tmp(), "hub-test.json"), stage: "development", env: ENV, git: async () => ({}) });
+    const c = cookieFrom(await call(a.handle, "POST", "/login", { body: { name: "Coop", password: PASSWORD } }));
+    const qc = defaultQc(APP_CATALOGUE);
+    qc.checks.find(x => x.id === "holes").freq = "full";
+    expect((await call(a.handle, "PUT", "/settings/qc", { body: { qc } })).status).toBe(401);
+    expect((await call(a.handle, "PUT", "/settings/qc", { cookie: c, body: { qc: { ...qc, checks: [] } } })).status).toBe(400);
+    expect((await call(a.handle, "PUT", "/settings/qc", { cookie: c, body: { qc } })).status).toBe(200);
+    const cfg = (await call(a.handle, "GET", "/config")).body;
+    expect(cfg.qc.checks.find(x => x.id === "holes").freq).toBe("full");
+    expect(cfg.checks).toEqual(checksForOrder(cfg.qc, []));
+    expect((await call(a.handle, "GET", "/audit", { cookie: c })).body.entries[0].what).toBe("construction and checks");
+    expect((await call(a.handle, "PUT", "/settings/qc", { cookie: c, body: { qc: null } })).status).toBe(200);
+    expect((await call(a.handle, "GET", "/config")).body.qc).toBeNull();
+    const prod = createAdmin({ dataFile: path.join(tmp(), "hub.json"), stage: "production", env: ENV, git: async () => ({}) });
+    const pc = cookieFrom(await call(prod.handle, "POST", "/login", { body: { name: "Coop", password: PASSWORD } }));
+    expect((await call(prod.handle, "PUT", "/settings/qc", { cookie: pc, body: { qc } })).status).toBe(403);
+  });
   it("PUT /settings/flags saves the catalogue, serves it and its checks in /config, logs the changes, goes back to the app's own", async () => {
     const { APP_CATALOGUE } = await import("../../config.js");
     const { checksOf } = await import("../flags.js");
@@ -983,7 +1004,7 @@ describe("the inspector's checks in the admin panel (the co-op, 27 Nov 2026)", (
     expect(createInspection().current().checks).toBeUndefined();                       // nothing saved: config.js's CHECKS
     expect(createInspection({ checks: [{ id: "x", label: "" }] }).current().checks).toBeUndefined();   // a bad list: the same
     const app = fs.readFileSync(new URL("../../App.jsx", import.meta.url), "utf8");
-    expect(app).toMatch(/checks: cachedFloorConfig\(\)\?\.checks/);
+    expect(app).toMatch(/checksForOrder\(qcInUse\(\), types\) : cachedFloorConfig\(\)\?\.checks/);   // the order\'s construction checks, else the floor\'s list
     expect(app).not.toMatch(/REASON_CHECK\[/);
   });
   it("the Health page no longer lists uncommitted files", () => {

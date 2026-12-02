@@ -214,6 +214,9 @@ export const flagCatalogue = () => live.catalogue;
 // station uses for the flags it raises itself (No size tag, the STOP sign, a fix that did not work).
 export const flagOf = id => live.byId.get(id) || APP_LIVE.byId.get(id) || BASE_FLAGS.get(id) || null;
 export function reasonsFor(jerseyType) {
+  // A list of kinds ("stitched", "sublimated"): what the order's construction types say (src/lib/construction.js
+  // menuKinds, 2 Dec 2026); a fault for one kind shows when the order has it; none: as with no type.
+  if (Array.isArray(jerseyType)) { const k = new Set(jerseyType); return live.menu.filter(r => !r.only || (k.size ? k.has(r.only) : r.only !== "sublimated")); }
   const t = jerseyTypeOf(jerseyType);
   return live.menu.filter(r => t ? !r.only || r.only === t.construction : r.only !== "sublimated");
 }

@@ -22,7 +22,7 @@ import path from "node:path";
 import process from "node:process";
 import { Buffer } from "node:buffer";
 import { execFile } from "node:child_process";
-import { adminFileFor, readAdmin, writeAdmin, auditEntry, withAudit, cleanOperators, cleanPrinters, cleanDefaults, printerNameOk, cleanAi, cleanPrices, AI_MODELS, cleanInspection, INSPECTION_RULES, cleanChecks, cleanCatalogue, checksOf, catalogueChanges } from "./src/lib/adminstore.js";
+import { adminFileFor, readAdmin, writeAdmin, auditEntry, withAudit, cleanOperators, cleanPrinters, cleanDefaults, printerNameOk, cleanAi, cleanPrices, AI_MODELS, cleanInspection, INSPECTION_RULES, cleanChecks, cleanCatalogue, checksOf, catalogueChanges, cleanQc, checksForOrder } from "./src/lib/adminstore.js";
 import { pinFor, PIN_IDS } from "./src/lib/pins.js";
 
 export const SESSION_MS = 8 * 60 * 60 * 1000;
@@ -108,7 +108,9 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
   const floorConfig = () => ({ configVersion: store.data.configVersion || 0, operators: store.data.settings.operators || [], defaults: store.data.settings.defaults || {}, ai: aiFor(), inspection: store.data.settings.inspection || {},
     // The flag catalogue (2 Dec 2026) when the admin panel saved one: the stations' menu, and their
     // checks taken from it, so a station from before the catalogue still asks the same checks.
-    checks: store.data.settings.flags ? checksOf(store.data.settings.flags) : store.data.settings.checks || [], flags: store.data.settings.flags || null });
+    // The construction settings (2 Dec 2026) when saved: the checks are theirs (every check, with the
+    // flags that ask for it; a station from before asks them all), and the station picks an order's own.
+    checks: store.data.settings.qc ? checksForOrder(store.data.settings.qc, []) : store.data.settings.flags ? checksOf(store.data.settings.flags) : store.data.settings.checks || [], flags: store.data.settings.flags || null, qc: store.data.settings.qc || null });
   (globalThis.__jqcAdminConfig ||= new Map()).set(path.resolve(dataFile), { version: () => store.data.configVersion || 0, printers: () => store.data.settings.printers || {}, ai: aiFor });
   const hubPrinting = () => hubs?.()?.get?.(path.resolve(dataFile))?.printing || null;
   const STATION_IDS = ["st-station1", "st-station2", "st-station3"];
@@ -409,6 +411,23 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
         const bad = change(req, me, `flags and checks: ${words.slice(0, 6).join("; ")}${words.length > 6 ? ` and ${words.length - 6} more` : ""}`, settings, before ? ["(saved before)"] : ["(the app's own)"], words);
         if (bad) return send(res, bad.code, { error: bad.error });
         return send(res, 200, { flags: catalogue, configVersion: store.data.configVersion });
+      }
+      // Construction types, styles, checks and what each damage is caught by (src/lib/construction.js,
+      // 2 Dec 2026): the whole section, or null for the app's own.
+      if (route === "/settings/qc" && req.method === "PUT") {
+        const body = await readJson(req);
+        if (Number.isFinite(body.configVersion) && body.configVersion !== (store.data.configVersion || 0)) return send(res, 409, { error: "Someone saved the admin settings since this page loaded them. Reload the page and make your change again." });
+        const back = body.qc === null;
+        const { qc, error } = back ? { qc: null, error: "" } : cleanQc(body.qc);
+        if (error) return send(res, 400, { error });
+        const before = store.data.settings.qc || null;
+        if (JSON.stringify(before) === JSON.stringify(qc)) return send(res, 200, { qc, unchanged: true });
+        const settings = { ...store.data.settings };
+        if (qc) settings.qc = qc; else delete settings.qc;
+        const show = q => (q ? [`${q.types.length} construction types`, ...q.checks.map(c => `${c.label}: ${c.on?.length ? c.on.map(t => q.types.find(x => x.id === t)?.label || t).join(", ") : "every garment"}${c.freq === "full" ? " · full inspections only" : ""}`), `${q.styles.length} styles`] : ["(the app's own)"]);
+        const bad = change(req, me, back ? "construction and checks: back to the app's own" : "construction and checks", settings, show(before), show(qc));
+        if (bad) return send(res, bad.code, { error: bad.error });
+        return send(res, 200, { qc, configVersion: store.data.configVersion });
       }
       if (route === "/settings/prices" && req.method === "PUT") {
         const body = await readJson(req);

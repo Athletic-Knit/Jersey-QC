@@ -50,6 +50,12 @@ The "Set up the order" screen uses the whole width: the buttons for the order at
    - **Ships with**: if this order ships together with other orders, type their numbers (the comma goes in by itself after every six digits; **Next number** ends a shorter one). Each number shows as a chip: tap its **✕** to take it out. Leave it empty if it ships alone.
    - **Boxes, how the order is sorted**: **By team**, **By size**, or **Not sorted** (the whole order together). If the supervisor already chose, it says "set by the supervisor".
 3. Right column, the garment:
+   - **How it is made** (since 2 Dec 2026): tap **📄 Paragon order form (PDF)** and pick the order's PDF (printed from athleticknit.com). The app reads it and ticks:
+     - **How it is made**: Cut & Sew or Knitted, from the style on the form (the 2026 catalogue: every style is Cut & Sew but the HS630 knitted sock);
+     - **Decorated with**: the boxes ticked on the form (Tackle Twill, Sublimation, Embroidery, …) and DTF when the form has a DTF code (DTFFRONT);
+     - **Comes from**: **Stock** when the form's Stock box is ticked.
+
+     It also fills the order number (the 6-digit one) and the customer when they are empty, and picks the garment from the style. Tap any line to change it. What is ticked decides the checks on the green screen (see "The green screen"). A red line, "No check is set up for …", means an admin has not set a check for that way of making or decorating: the order cannot start until they do (admin panel, Floor rules → Construction and checks).
    - **Garment type**: ECHL, ECHL replica (stitched) or Sublimated (printed). This decides which flag reasons you are offered (the Sublimation area only on a sublimated order; Twill peeling and the other stitched-only faults only on a stitched one). Left unset, you are offered every reason except the Sublimation ones: those come only on an order set to Sublimated.
    - **STOP sign**: choose **🛑 Has a STOP sign** when the order's garments carry the red STOP patch. The camera then looks for it on every garment (see "The green screen").
    - **Garment**: what the order is. The kinds are in four rows: Hockey (Hockey jersey, Hockey pant shell, Hockey socks), Basketball (jersey, pants), Baseball (jersey, pants) and Apparel (Hoodie, Jacket, Long-sleeve shirt, Pants, Shorts, Garment bag). This is the outline you tap when you flag a garment to show where the damage is. **Hockey jersey** is chosen to begin with. When the roster file has a Style column, the app picks the garment from it by itself; change it if it is wrong. A garment whose style the app knows always gets its own outline (socks on a hockey order are drawn as socks).
@@ -440,7 +446,7 @@ The board sends no pop-ups or desktop notifications, and makes no sound except f
 ### Send a roster to a station
 
 1. In **Send a roster**, choose **Send to** (any station, or one station).
-2. Fill in the order number, ships with, the **customer** (printed on the box's outside label; empty prints the team name), order notes (from the order paper), garment type, **garment** (the outline the station marks damage on; Hockey jersey to begin with, picked from the file's Style column when it has one), and how the boxes are sorted.
+2. Fill in the order number, ships with, the **customer** (printed on the box's outside label; empty prints the team name), order notes (from the order paper), garment type, **how it is made** (tap **📄 Paragon order form (PDF)**: it fills this, the order number and the customer from the order's PDF; the station gets it with the roster), **garment** (the outline the station marks damage on; Hockey jersey to begin with, picked from the file's Style column when it has one), and how the boxes are sorted.
 3. Choose the roster file and press **Send to stations**.
 
 **Rosters sent** lists the rosters waiting or in progress, with who has each. **Release** lets another station take it; **Remove** takes it off the list.

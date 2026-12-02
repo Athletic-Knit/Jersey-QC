@@ -287,7 +287,7 @@ export const HELP_TOPICS = [
     words: ["login", "pin", "role", "name", "station"],
   }),
   T({
-    id: "setup", group: "howto", screens: ["setup"], updated: "2026-12-01",
+    id: "setup", group: "howto", screens: ["setup"], updated: "2026-12-02",
     title: "Start an order",
     when: "The \"Set up the order\" screen: the order on the left, the garment on the right.",
     steps: [
@@ -297,13 +297,14 @@ export const HELP_TOPICS = [
       "**Ships with**: the other orders' numbers, only if they ship together.",
       "**Boxes**: By team, By size or Not sorted (it may say \"set by the supervisor\").",
       "**Garment type**: ECHL, ECHL replica or Sublimated. It decides the flag reasons offered.",
+      "**How it is made**: tap **📄 Paragon order form (PDF)** and pick the order's PDF: it ticks how the garment is made (Cut & Sew, Knitted), how it is decorated (Tackle Twill, DTF, …) and Stock, and fills the order number and customer when they are empty. Tap a line to change it. It decides the checks on the green screen.",
       "**STOP sign**: only when the garments carry the red STOP patch.",
       "**Garment**: the outline you tap when you flag (picked from the file when it has a Style column).",
       "Press **Start order →**.",
     ],
-    watch: "An order already open on another station is greyed (\"In progress on Station N\"). **⏸ Unfinished orders** picks up an order put aside with Finish later. Started it with a mistake? **← Back** on the next screen (Set out the teams) brings this form back as you filled it in.",
+    watch: "A red line under How it is made (\"No check is set up for …\") means the order cannot start: call the supervisor, an admin adds a check for it. An order already open on another station is greyed (\"In progress on Station N\"). **⏸ Unfinished orders** picks up an order put aside with Finish later. Started it with a mistake? **← Back** on the next screen (Set out the teams) brings this form back as you filled it in.",
     next: ["setout", "pickup", "typed-order"],
-    words: ["roster", "file", "order number", "customer", "ships with", "garment type", "new order"],
+    words: ["roster", "file", "order number", "customer", "ships with", "garment type", "new order", "construction", "made", "decorated", "paragon", "pdf", "order form", "stock"],
   }),
   T({
     id: "scan", group: "howto", screens: ["main"],
@@ -802,13 +803,14 @@ export const HELP_TOPICS = [
     words: ["pill", "header", "badge", "top"],
   }),
   T({
-    id: "inspect", group: "words", screens: ["green"], updated: "2026-12-01",
+    id: "inspect", group: "words", screens: ["green"], updated: "2026-12-02",
     title: "Inspect fully, Quick look, Checking",
     when: "The header pill on the green screen.",
     steps: [
       "**Inspect fully**: the first 5 garments of an order, the 5 after a flag for Other or Wrong order form, and a spot check after every 10. Tick every check.",
       "**Quick look**: the rest. Look at Decoration and Size tag. After a flag, the check that goes with it is a tick button for the next 5.",
       "**Checking · N**: after you corrected the app, the next N garments are read twice and must agree before a green.",
+      "Which checks you see follows how the order is made (Cut & Sew, Tackle Twill, DTF, …). Some checks are for a full inspection only: they show on Inspect fully, not on a quick look.",
     ],
     next: ["green"],
     words: ["inspect", "quick", "spot check", "checking", "double"],

@@ -13,7 +13,11 @@ const REASON_ID = /^[a-z0-9_]{1,40}$/;
 const tidy = s => String(s ?? "").replace(/\s+/g, " ").trim();
 
 // { list, error }: the list as it will be kept, or the first thing wrong with it in plain words.
-export function cleanChecks(given) {
+// Since the construction checks (src/lib/construction.js, 2 Dec 2026) a check may also carry `on`
+// (the construction type ids it is for; none: every garment) and `freq: "full"` (only on a full
+// inspection), and with `{ many: true }` a reason may ask for several checks (a damage caught by
+// more than one check).
+export function cleanChecks(given, { many = false } = {}) {
   if (!Array.isArray(given)) return { list: [], error: "The checks must be a list." };
   if (given.length < 1) return { list: [], error: "Keep at least one check: Confirm needs something to tick on Inspect fully." };
   if (given.length > MAX_CHECKS) return { list: [], error: `At most ${MAX_CHECKS} checks.` };
@@ -31,11 +35,12 @@ export function cleanChecks(given) {
     for (const r of Array.isArray(c.reasons) ? c.reasons : []) {
       const rid = String(r ?? "");
       if (!REASON_ID.test(rid)) return { list: [], error: `"${rid}" is not a reason id.` };
-      if (owner.has(rid) && owner.get(rid) !== id) return { list: [], error: `A reason can ask for one check only: "${rid}" is on "${owner.get(rid)}" and "${id}".` };
+      if (!many && owner.has(rid) && owner.get(rid) !== id) return { list: [], error: `A reason can ask for one check only: "${rid}" is on "${owner.get(rid)}" and "${id}".` };
       if (!reasons.includes(rid)) { reasons.push(rid); owner.set(rid, id); }
     }
     ids.add(id); labels.add(label.toLowerCase());
-    out.push({ id, label, ...(c.quick === true ? { quick: true } : {}), reasons });
+    const on = Array.isArray(c.on) ? [...new Set(c.on.map(String).filter(t => ID.test(t)))] : null;
+    out.push({ id, label, ...(c.quick === true ? { quick: true } : {}), ...(on && on.length ? { on } : {}), ...(c.freq === "full" ? { freq: "full" } : {}), reasons });
   }
   return { list: out, error: "" };
 }
@@ -77,6 +82,17 @@ export function checkOfReason(reasonId, checks, defaults) {
     if (c) return c.id;
   }
   return undefined;
+}
+
+// Every check a flag reason asks for (a damage caught by several checks, 2 Dec 2026): all the checks
+// that name it, else checkOfReason's one (a list from before the areas), else none: [] restarts
+// Inspect fully.
+export function checksOfReason(reasonId, checks, defaults) {
+  const list = Array.isArray(checks) ? checks : [];
+  const all = list.filter(c => names(c, reasonId)).map(c => c.id);
+  if (all.length) return all;
+  const one = checkOfReason(reasonId, checks, defaults);
+  return one ? [one] : [];
 }
 
 // A list saved before the areas, with each new fault (`reasonIds`: the flag menu's ids) put on the

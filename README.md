@@ -104,6 +104,7 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 | `src/App.jsx` | Every screen of the station and the supervisor board, in one file, and the open order's state |
 | `src/admin/AdminPanel.jsx` | The developers' admin panel (`?view=admin`): server health, logs, floor settings, box weights |
 | `src/config.js` | Floor settings: the model, the checklist, the flag reasons (`REASONS`) and the app's own flag catalogue (`APP_CATALOGUE`: categories, sub-categories, flags; `setFlagCatalogue` puts the admin panel's in use), jersey types, roles, stations, default settings |
+| `src/lib/construction.js` | Construction types (how a garment is made and decorated), the styles from the 2026 catalogue (`catalogue-styles.js`), the checks each type calls for (every garment or full inspections only), which checks catch each damage, and the stop for a type no check names. Edited in the admin panel (Floor rules → Construction and checks). `orderform.js` reads the Paragon order form PDF (`orderpdf.js` loads pdf.js in the browser) |
 | `src/lib/flags.js` | The flag catalogue the admin panel edits: `cleanCatalogue` (the server and the station check it the same way), `checksOf` (the green screen's checks from it), `fromChecks` (a checks list saved before it), `withHistory` (a rename keeps the old wording), `catalogueChanges` (the change log) |
 | `src/main.jsx`, `src/index.css` | Start-up, the two typefaces, and the screen zoom for large monitors |
 | `src/lib/attention.js` | Records when the station's screen was left or sat idle |
