@@ -27,7 +27,7 @@ import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, mem
 import { flushSync } from "react-dom";
 import { parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, startBox, addToBox, binCount, binFieldOf, binOfRow, binContents, closeBin, bySize, dropFromClosed, listReprinted, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS } from "./lib/roster.js";
 import { findMatches, differingFields, isDone } from "./lib/match.js";
-import { normNum, norm, nameMatches } from "./lib/text.js";
+import { normNum, norm, nameMatches, letterDiff, diffWords } from "./lib/text.js";
 import { summarise, summariseLog, exportRosterXLSX, exportLogCSV, exportDaySheetXLSX, exportCompareXLSX, localTimeStamp, readRows } from "./lib/export.js";
 import { saveSession, loadSession, clearSession, saveSettings, loadSettings, saveSignIn, loadSignIn, clearSignIn, rememberName, shrinkDataUrl, downscaleImage, frameForUpload, cropDataUrl, rotateDataUrl } from "./lib/persist.js";
 import { buildDamageRows, exportDamageReportXLSX, buildNotConfirmedRows, exportNotConfirmedXLSX } from "./lib/damage.js";
@@ -2405,18 +2405,24 @@ const liftSt = on => ({ transform: on ? "scale(1.012)" : "none", transition: "tr
 //           is all the operator checks (the owner, 19 Nov 2026), then the arrow.
 // `big`: a one-column list (three rows or fewer) draws its text a fifth
 // bigger — the tiles are narrower there and the room is to spare (23 Nov 2026).
+// `seenName` (the name read, or typed with `seenBy` "typed"): when the tile's
+// name is that name misspelt, the letters that differ are marked on it and a
+// small line says what differs (`letterDiff` in text.js; the co-op, 2 Dec 2026:
+// a roster STEPHEENSON for a garment STEPHENSON gave no hint of what was wrong).
 // Exported for its test (src/__tests__/candidate-row.test.jsx).
-export function CandidateRow({ c, diff = [], extraCols = [], selected, disabled, accent, big = false, sizeBig = false, onClick, onHover }) {
+export function CandidateRow({ c, diff = [], extraCols = [], selected, disabled, accent, big = false, sizeBig = false, seenName = "", seenBy = "camera", onClick, onHover }) {
   const number = String(c.number ?? "").trim();
   const name   = String(c.name ?? "").trim();
   const team   = String(c.team ?? "").trim();
   const extras = extraCols.filter(k => c[k]);
   const size   = shortSize(String(c.size || "").trim());
   const px  = n => Math.round(n * (big ? 1.2 : 1));
+  const letters = disabled || !name ? null : letterDiff(seenName, name);
   // Amber on what tells the rows apart: the team when the teams differ (on a
   // by-team list the names differ too, some rows having none, and the team is
-  // the one that matters); the name only when the teams are the same.
-  const hue = f => disabled ? "var(--k-ink-4)" : diff.includes(f) && !(f === "name" && diff.includes("team")) ? accent : undefined;
+  // the one that matters); the name only when the teams are the same, and not
+  // when its differing letters are marked (they say it more exactly).
+  const hue = f => disabled ? "var(--k-ink-4)" : f === "name" && letters ? undefined : diff.includes(f) && !(f === "name" && diff.includes("team")) ? accent : undefined;
   // Back from repair, or found after it was marked missing (the owner, 20 Nov 2026: two #35 on the list,
   // one not scanned and one back from repair, and nothing told them apart): a blue bar and a line.
   const back = !disabled && c.cameBack ? c.cameBack : null;
@@ -2433,7 +2439,12 @@ export function CandidateRow({ c, diff = [], extraCols = [], selected, disabled,
         {back && <span style={{ fontSize: px(17), fontWeight: 900, color: "var(--k-sky-ink)", lineHeight: 1.1 }}>{back.was === "flag" ? `🔧 Back from repair${back.reason ? " — was: " + back.reason : ""}` : "✓ Was marked missing — found"}</span>}
         {(name || team || extras.length > 0 || disabled) && (
           <span data-head={big ? "1" : undefined} style={{ fontSize: big ? "clamp(22px, 2vw, 29px)" : "clamp(18px, 1.7vw, 24px)", fontWeight: 700, lineHeight: 1.1, color: disabled ? "var(--k-ink-4)" : "var(--k-ink-1)", ...(big ? { whiteSpace: "nowrap", overflow: "hidden" } : { overflowWrap: "anywhere" }) }}>{/* beside the camera a two-column tile leaves the middle ~150 px: a long name then wraps at the dot, the team under it. big: one line, so the list's measurement can tell when the text no longer fits (ScanOverlay drops `big` then) */}
-            {name && <span style={{ fontFamily: FONT_READ, color: hue("name") }}>{name}</span>}
+            {name && <span data-name="1" style={{ fontFamily: FONT_READ, color: hue("name") }}>{letters
+              ? letters.parts.map((p, i) => p.kind === "same" ? <span key={i}>{p.t}</span>
+                : p.kind === "missing"
+                  ? <span key={i} data-letter="missing" title={`${seenBy === "typed" ? "Typed" : "The camera saw"} ${p.t} here`} style={{ display: "inline-block", width: "0.16em", minWidth: 3, height: "0.9em", margin: "0 0.06em", verticalAlign: "-0.05em", borderRadius: 2, background: accent }} />
+                  : <span key={i} data-letter={p.kind} style={{ background: accent, color: "var(--k-page)", borderRadius: 4, padding: "0 0.08em", textDecoration: "underline", textUnderlineOffset: "0.12em" }}>{p.t}</span>)
+              : name}</span>}
             {name && team && " · "}
             {team && <span style={{ color: hue("team") }}>{team}</span>}
             {extras.map(k => <span key={k} style={{ fontSize: px(16), color: hue(k) || "var(--k-ink-2)", marginLeft: name || team ? 10 : 0 }}>{cap(k)}: {c[k]}</span>)}
@@ -2442,6 +2453,7 @@ export function CandidateRow({ c, diff = [], extraCols = [], selected, disabled,
               : <span style={{ fontSize: px(17), color: "var(--k-green)", marginLeft: name || team ? 12 : 0 }}>✓ Already passed</span>)}
           </span>
         )}
+        {letters && <span data-diff-words="1" style={{ fontSize: px(16), fontWeight: 800, color: "var(--k-amber-ink-2)", lineHeight: 1.1 }}>{diffWords(letters, seenBy)}</span>}
       </div>
       {size && (
         <span style={{ fontFamily: FONT_DISPLAY, fontSize: sizeFont, fontWeight: 900, lineHeight: 1, letterSpacing: 1, whiteSpace: "nowrap", padding: "6px 14px", borderRadius: 12, border: `3px solid ${disabled ? "color-mix(in srgb, var(--k-strong) 10%, transparent)" : "var(--k-tint-amber-line)"}`, background: disabled ? "transparent" : "var(--k-tint-amber)", color: disabled ? "var(--k-ink-4)" : "var(--k-strong)", flexShrink: 0 }}>{size}</span>
@@ -3057,6 +3069,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
             <div style={twoColumns(candidates.length)}>
               {options.map((o, i) => o.candidate && (
                 <CandidateRow key={o.id} c={o.candidate} diff={diff} extraCols={extraCols} selected={i === selectedIdx} disabled={o.disabled} accent={accent} big={oneColBig} sizeBig={binFieldOf(binMap) === "size"}
+                  seenName={state.typed ? state.typed.name : detected?.name_complete === false ? "" : detected?.name} seenBy={state.typed ? "typed" : "camera"} /* a name cut off by the camera ("STEPHEN…") is not marked: its missing end is not a misspelling */
                   onClick={() => fire(o)} onHover={() => hover(i)} />
               ))}
             </div>
