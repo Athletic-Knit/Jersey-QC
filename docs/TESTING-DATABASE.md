@@ -14,6 +14,8 @@ What was tested on 1–2 Dec 2026, how, what broke, and how to run it again. Eve
 | `db/__tests__/lookup.test.js` | The order lookup: sizes, both sources, socks, warnings, no database |
 | `db/__tests__/review-fixes.test.js`, `review-2.test.js` | One test for each finding of the two reviews |
 | `db/__tests__/fuzz.test.js` | Broken and odd data: 12 broken hubs, odd Paragon rows, a 1000-player roster, a 1500-garment order |
+| `db/__tests__/round-4.test.js` | A run picked up on another station (handed over), boxes closed at Finish, orders that ship together |
+| `db/__tests__/sim-hubs.test.js` | The hubs the operator simulation drove, each checked in the database. Off unless `SIM_HUB_DUMP` names a folder (below) |
 | `src/__tests__/order-lookup.test.jsx` | The order screen fills itself in, socks, not found, no lookup, switching numbers, a file chosen first, a late answer, No roster by hand |
 
 Run them: `npx vitest run db src/__tests__/order-lookup.test.jsx`. The whole suite: `npx vitest run` (85 files on 2 Dec 2026, all passing, the operator simulation with 0 wrong greens).
@@ -79,6 +81,36 @@ Lookup times: median 280–300 ms, at most about 1 s. Fixed: the website's other
 - **Speed:** station reports 3 ms median (18 ms at most), the board 4 ms.
 - **The database matched:** it copied the 1,262 events and 790 garments with none lost, and its numbers equal the day sheet's for every station and day.
 - **The stress tool is out of date** (6 of its 29 checks fail with or without the database). Like `tools/break-it.js`, it was written for the hub before November's changes.
+
+### Round 4: parked on one station, finished on another (2 Dec, in the browser)
+Order 276796 (14 ladies sublimated volleyball jerseys, numbers only) was looked up and started on Station 2. Three
+garments passed, Box 1 was started (medium), and the order was put aside (Finish later). Station 3 picked it up from
+Unfinished orders, passed two more, and finished it.
+- **Found and fixed:**
+  - Station 2's run stayed `parked` after Station 3 finished the order. It is now `handed_over` (migration 004).
+  - Box 1 stayed open in the database after Finish order: the hub's record keeps it "open". A finished run now closes its boxes, except one left open for an order it ships with.
+  - An open box had no size: only a closed box did. It now takes the size from the Packing screen.
+- **Right from the start:** 5 passed, 9 not scanned, one box of 5, the order finished.
+
+### Round 5: the operator simulation's hubs (2 Dec)
+The operator simulation drives whole orders through the real hub: parks, the supervisor's check-offs, pick-ups,
+flags and distracted operators. Its hubs were kept and each was imported into the database.
+- **The checks:** nothing orphaned; every run's pace equals the day sheet; garment statuses and boxes equal the station's own rule; the reads not confirmed equal the day sheet's count; no run left parked with nothing put aside; a second import changes nothing.
+- **Result:** 2,000 orders (seed 77, distracted 10% of the time, every order with flags parked) gave 647 hubs: 0 problems.
+- **Found and fixed:** orders that ship together were each a ship group of one. They are now linked from what the hub knows.
+
+```powershell
+$env:SIM_HUB_DUMP="$env:TEMP\simhubs"; $env:SIM_ORDERS=2000; $env:SIM_PARK=1; npx vitest run operator-sim
+```
+```powershell
+npx vitest run db/__tests__/sim-hubs.test.js
+```
+
+### Round 6: the lookup on all 317 real orders (2 Dec)
+Every order in the Paragon pull, stock orders too, was looked up with the real website; each website roster was turned
+into garments in the database.
+- **Result:** 317 of 317 answered, nothing failed. Every roster made exactly its number of garments. Due dates were all well formed. One count warning (276662, website 3, Paragon 4, as in round 1). One Loose Items order (276747) has only decoration lines, so it has nothing to fill.
+- **Found and fixed:** Paragon writes sock sizes as a leg length (`S-18"`, `M-23"`, `L-30"`). The station took the `L-` for a ladies size and listed a sock order L, M, S. These sizes now come after the garment sizes, smallest first (`sizeRank` in roster.js).
 
 ## How to run the real-data rounds again
 

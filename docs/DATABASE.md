@@ -33,8 +33,8 @@ Every `*_at` column is a timestamp with time zone. The `day` columns are the flo
 | | `roster_import` / `roster_line` | roster as received / its lines | `source` (website, file, supervisor, typed, hub), lines with number, name, team, size (A-M, Y-L, L-S), style, qty |
 | | `roster_warning` | roster that changed after the order started | `added`, `removed`, `detail`, `seen_by` |
 | Floor | `station`, `operator` | station / operator name | |
-| | `run` | one start of an order on a station (`orderRun`) | `run_key` (station\|order\|run), `started_at`, `finished_at`, `state` (open, parked, finished) |
-| | `garment` | piece expected (a quantity of 3 is three rows), plus each extra or duplicate flagged with no roster row (`on_roster` false) | `row_key`, `number`, `name`, `team`, `size`, `status` (open, pass, manual, flag, missing, short), `box_id` |
+| | `run` | one start of an order on a station (`orderRun`) | `run_key` (station\|order\|run), `run_stamp`, `started_at`, `finished_at`, `state` (open, parked, handed_over, finished, abandoned) |
+| | `garment` | piece expected (a quantity of 3 is three rows), plus each extra or duplicate flagged with no roster row (`on_roster` false) | `row_key` (run stamp\|row id), `run_stamp`, `number`, `name`, `team`, `size`, `status` (open, pass, manual, flag, missing, short), `box_id` |
 | | `garment_event` | scan event, only ever added to | `kind` (pass, manual, flagged, missing, short, undo), `at`, `day`, `reason`, `resolution`, `undid_pass` |
 | | `scan_read` | camera read (the scan journal) | `camera_read`, `screen`, `ended`, `settled`, `at`, `decided_at` |
 | Flags | `reason` | reason, current and retired | `label`, `area`, `category`, `route` |
@@ -47,6 +47,32 @@ Every `*_at` column is a timestamp with time zone. The `day` columns are the flo
 | Logs | `attention_spell`, `help_call`, `print_job`, `ai_usage`, `audit_log`, `sync_log` | | |
 
 The links: an order has many garments, runs, items and notes. A garment event belongs to a garment and a run, and often to a read. A flag is a garment event. A box belongs to a ship group, so orders that ship together can share one, and `box_item` says which garments are in it.
+
+## How the hub's data comes in (`db/import-hub.js`)
+
+Until the database is the back end ([NODE-SERVER.md](NODE-SERVER.md)), the hub's state is copied in: every 2 minutes
+by `db-plugin.js` on the development and testing servers, or by `npm run db -- import-hub` / `watch-hub`. Importing
+the same state twice changes nothing.
+
+- **A run** is one start of an order (`run_stamp`, the station's `orderRun`). It has a row per station that worked it
+  (`run_key` = station|order|run), because an order put aside on one station can be picked up on another.
+- **Run states:**
+  - `open`: being worked.
+  - `parked`: put aside (Finish later), still on that station's record.
+  - `handed_over`: picked up and carried on by another station. Its passes are still that station's work.
+  - `finished`: Finish order.
+  - `abandoned`: a start taken back with nothing scanned (← Back on the set-out screen). Left out of productivity.
+- **A garment** is a roster row in a run (`row_key` = run stamp|row id). An order started again gets new garments, so
+  the finished run's passes and boxes stay as they were.
+- **Boxes** belong to a run. A box still open when the run finished is closed at the finish time, unless it was left
+  open for an order it ships with (the hub's open boxes). Its size comes from the Packing screen while it is open.
+- **Ship groups.** Orders are linked when the hub knows they ship together: a sent roster's "Ships with", or a box one
+  order left open for the next. Only orders already in the database are linked. The ship-with numbers typed on the
+  station's order screen are not sent to the hub, so they are not seen yet.
+- **Bad data does not stop the copy.**
+  - `saneState` puts the hub's data in shape first: a list that is not a list, a record that is not an object, a time out of range, a status named "constructor".
+  - `db/clean.js` removes text Postgres refuses: NUL characters, half an emoji.
+  - What can't be read is left out and counted.
 
 ## The reporting views (for managers, Power BI and 4D-MPC)
 
@@ -123,7 +149,7 @@ The screen fills in what is still empty and shows a green box. The details are i
 
 ## Changing the schema
 
-- **New migration file for every change.** Add `db/migrations/004_….sql`; never edit one that has been applied anywhere. `migrate` refuses a file whose checksum changed (line endings don't count, so Windows checkouts are fine).
+- **New migration file for every change.** Add the next `db/migrations/00N_….sql` (004 is the last one); never edit one that has been applied anywhere. `migrate` refuses a file whose checksum changed (line endings don't count, so Windows checkouts are fine).
 - **Views are generated.** Edit the template in `db/gen-reporting.mjs`, not `002_reporting.sql`. Once 002 has been applied on a real server, a view change goes in a new migration (`CREATE OR REPLACE VIEW …`).
 - **Reference data follows the app.** The reasons and checks come from `src/config.js` on every import (`db/reference.js`), so a new reason in the app reaches the database by itself.
 
@@ -131,7 +157,7 @@ The screen fills in what is still empty and shows a green box. The details are i
 
 1. **Run it as a shadow on the testing server.** Start `npm run db -- watch-hub` beside the testing hub, and compare `reporting.pace_day_station` with the Excel day sheet for a few days.
 2. **Paragon.** Schedule `db/paragon/pull.sql` (the same service account and table as 4D-MPC), or reuse the 4D-MPC staging pull, and feed it with `npm run db -- paragon`.
-3. **Rosters.** Tried on real orders on 2 Dec 2026 (below). The floor's six-digit order number is the API's `paragonNumber`. Ask for the website's roster by it (`npm run db -- roster 276752`). The token goes in `.env.local` as `AK_ROSTERS_TOKEN`. Next: the order screen offers the website's roster.
+3. **Rosters.** Tried on real orders on 2 Dec 2026 (below). The floor's six-digit order number is the API's `paragonNumber`. Ask for the website's roster by it (`npm run db -- roster 276752`). The token goes in `.env.local` as `AK_ROSTERS_TOKEN`. The order screen uses it (the order lookup, [ORDER-LOOKUP.md](ORDER-LOOKUP.md)).
 4. **4D-MPC.** Decide pull (ODBC on `reporting.productivity_*`) or push, and the level of detail (to discuss with Noam).
 5. **Stations on the database.** Lift the hub out of Vite into its own Node server, make stations send events instead of whole snapshots, and make the database the source of truth. This is the big step.
 6. **Docker for the app.** This needs a small Windows print agent, because the Zebras are USB on the station PCs.
