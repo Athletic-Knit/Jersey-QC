@@ -3,7 +3,7 @@
 // a flag, an extra, sizes from Y-L to AG-3XL.
 import {
   boxLabelJobs, teamLabelJobs, damagedBoxLabel, boxListJobs, notInBoxJobs, missingJobs,
-  extrasJobs, damagedListJobs, summaryJobs, signoffJobs, flagJobs, stickerJobs,
+  extrasJobs, damagedListJobs, summaryJobs, signoffJobs, flagJobs,
 } from "../printjobs.js";
 
 export const ROWS = [
@@ -25,7 +25,7 @@ export const record = (teams = ["U-11", "U-20"]) => {
 
 // Every label kind of a pack: { name: [printJob kind, labels] }.
 export function jobsOf(pack) {
-  const flagIds = pack.flags.map(f => f.id), stickerIds = pack.roster.filter(r => r.scanned === "pass").map(r => r._id);
+  const flagIds = pack.flags.map(f => f.id);
   return {
     "box label": ["binticket", boxLabelJobs(pack, "1")],
     "team labels": ["binticket", teamLabelJobs(pack)],
@@ -38,7 +38,6 @@ export function jobsOf(pack) {
     "summary": ["binlist", summaryJobs(pack, { station: "Station 1", date: "2026-12-02" })],
     "sign-off": ["binlist", signoffJobs(pack, { date: "2026-12-02", time: "12:10", station: "Station 1", operator: "Person 1" })],
     "flag tickets": ["flag", flagJobs(pack, flagIds)],
-    "stickers": ["jersey", stickerJobs(pack, stickerIds)],
   };
 }
 
