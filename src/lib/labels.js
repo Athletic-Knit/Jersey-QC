@@ -57,8 +57,14 @@ const charUnits = c =>
   WIDE.includes(c) ? 0.98 : c === "m" || c === "w" ? 0.92 : NARROW.includes(c) ? 0.34 : SLIM.includes(c) ? 0.4
   : c >= "A" && c <= "Z" ? 0.72 : c >= "0" && c <= "9" ? 0.63 : 0.6;
 export const textUnits = text => Math.max(0.6, [...String(text ?? "")].reduce((t, c) => t + charUnits(c), 0));
-// The tallest font that still fits `text` in `width` dots.
-const fit = (text, width, maxH) => Math.max(10, Math.min(maxH, Math.floor(width / textUnits(text))));
+// A one-line text in a ^FB block never takes more than this share of the block by `textUnits`. Sized to the
+// last dot it was not safe: on 2 Dec 2026 a box label's "U-11 + U-20" took 573 of its 577 dots by the estimate,
+// the printer's letters came out a little wider, and it wrapped "U-20" over "U-11 +" ("UU-1120+"), on the
+// 2 x 3 in roll. "BOX 1" on the same label took 574 and only just fitted. The spare room costs a big line about
+// a tenth of its size and is the difference between a line a little small and one printed over itself.
+export const FB_ROOM = 0.88;
+// The tallest font that still fits `text` in `width` dots, with that spare room.
+const fit = (text, width, maxH) => Math.max(10, Math.min(maxH, Math.floor(width * FB_ROOM / textUnits(text))));
 // One line that can never wrap: no ^FB, so nothing is printed over. A text
 // too wide for `width` is first squeezed (narrower letters at the same
 // height, down to 70%), and only then made smaller.
@@ -74,7 +80,7 @@ const tight = (x, y, maxH, width, text) => {
 // does not fit at `fh` gets narrower letters (the font's width setting) until
 // it does. `textUnits` is declared below; it is only called when a label is built.
 const line = (x, y, fh, width, align, text, { lines = 1, reverse = false } = {}) => {
-  const fw = lines === 1 ? Math.max(5, Math.min(fh, Math.floor(width / textUnits(text)))) : fh;
+  const fw = lines === 1 ? Math.max(5, Math.min(fh, Math.floor(width * FB_ROOM / textUnits(text)))) : fh;   // spare room: FB_ROOM
   return `^FO${x},${y}^A0N,${fh},${fw}^FB${width},${lines},0,${align}${reverse ? "^FR" : ""}^FD${safe(text)}^FS`;
 };
 
@@ -494,7 +500,7 @@ export function binLabelZPL(l, size = labelSize()) {
 // on top to read it. 2 mm clear of every edge (the ZD411 cuts at the top and
 // the left of the roll).
 const turnedLine = (S, X, Y, fh, length, align, text) => {
-  const fw = Math.max(5, Math.min(fh, Math.floor(length / textUnits(text))));
+  const fw = Math.max(5, Math.min(fh, Math.floor(length * FB_ROOM / textUnits(text))));   // spare room: FB_ROOM (the "U-11 + U-20" of 2 Dec 2026)
   return `^FO${Math.max(0, S - Y - fh)},${X}^A0R,${fh},${fw}^FB${length},1,0,${align}^FD${safe(text)}^FS`;
 };
 function binLabelTurnedZPL(l, size) {

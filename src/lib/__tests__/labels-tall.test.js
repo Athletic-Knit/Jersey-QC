@@ -152,7 +152,7 @@ describe("box label on a tall roll: turned a quarter turn, filling the label (th
         expect(x.y).toBe(m); expect(x.y + x.len).toBe(size.h - m);
       }
       const used = Math.max(...f.map(x => x.x + x.fh)) - Math.min(...f.map(x => x.x));
-      expect(used).toBeGreaterThan(size.w * 0.8);                   // the lines take the label's width
+      expect(used).toBeGreaterThan(size.w * 0.75);                  // the lines take the label's width (a little less since 2 Dec 2026: FB_ROOM)
       expect(f[0].fh).toBeGreaterThan(f[1].fh);                      // BOX 5.1 the biggest
       expect(f[1].fh).toBeGreaterThan(f[2].fh);
       expect(f[0].x).toBeGreaterThan(f[2].x);                        // BOX 5.1 at the top when the label is turned to read it

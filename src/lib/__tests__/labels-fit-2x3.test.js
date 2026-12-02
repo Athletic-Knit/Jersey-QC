@@ -93,7 +93,9 @@ describe("every label of order 656565 fits the 2 x 3 in roll", () => {
             expect(f.x >= 0 && f.y >= 0, `${at} starts off the label`).toBe(true);
             expect(f.x + f.w <= f.PW + 2 && f.y + f.h <= f.LL + 2, `${at} ends off the ${f.PW}x${f.LL} label`).toBe(true);
             // A one-line ^FB text wider than its block is wrapped by the printer and the piece printed over the line.
-            if (f.fb && f.fb.lines === 1) expect(f.full, `${at} is wider than its one-line block (${f.fb.width}): it would print over itself`).toBeLessThanOrEqual(f.fb.width);
+            // Sized to the last dot is not safe either: "U-11 + U-20" at 573 of 577 dots did it (2 Dec 2026), so a
+            // one-line text keeps a tenth of its block spare by the estimate (FB_ROOM in labels.js is 0.88).
+            if (f.fb && f.fb.lines === 1) expect(f.full, `${at} takes more than 90% of its one-line block (${f.fb.width}): it may print over itself`).toBeLessThanOrEqual(Math.floor(f.fb.width * 0.9));
           }
         });
       }
@@ -102,7 +104,13 @@ describe("every label of order 656565 fits the 2 x 3 in roll", () => {
         expect(zpl).toContain("^LL609");
         const team = fields(zpl).find(f => f.text?.includes(teams[0].slice(0, 6)));
         expect(team, "the teams' line").toBeTruthy();
-        expect(team.full).toBeLessThanOrEqual(team.fb?.width ?? Infinity);
+        expect(team.full).toBeLessThanOrEqual(Math.floor((team.fb?.width ?? Infinity) * 0.9));
+      });
+      it("the box label of 2 Dec 2026: 'U-11 + U-20' no longer fills its 577 dots (it took 573 and printed over itself)", () => {
+        if (teams[0] !== "U-11") return;
+        const team = fields(printJob(boxLabelJobs(pack, "1"), roll, "binticket").zpl).find(f => f.text === "U-11 + U-20");
+        expect(team.fb.width).toBe(577);
+        expect(team.full).toBeLessThanOrEqual(508);   // 88% of 577
       });
     });
   }
