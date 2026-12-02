@@ -72,6 +72,9 @@ describe("lookupOrder", () => {
     const r = await lookupOrder({ db, number: "276761", token: "t", fetch: fetchFor({}) });
     expect(r).toMatchObject({ found: true, sources: { paragon: true, website: false }, roster: [] });
     expect(r.garments).toEqual([{ style: "HS925", size: 'M-25"', qty: 15 }, { style: "HS925", size: 'L-30"', qty: 25 }]);
+    // the notepad's empty label alone is no note
+    await importParagonRows(db, paragon.filter(x => x.number === "276761").map(x => ({ ...x, notepad: "Internal note:", lines_id: x.lines_id + 10, qty: x.qty + 1 })));
+    expect((await lookupOrder({ db, number: "276761", token: "" })).notes).toBe("");
   });
   it("says when the roster and Paragon's count differ, and when the website cannot be asked", async () => {
     await importParagonRows(db, paragon.map(r => (r.lines_id === 1 && r.number === "276745" ? { ...r, qty: 3 } : r)));

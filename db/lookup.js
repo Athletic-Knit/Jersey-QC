@@ -81,6 +81,7 @@ export async function lookupOrder({ db = null, number, token = process.env.AK_RO
       garments = [...sized.values()];
       decorations = items.filter(i => i.kind).map(i => ({ kind: i.kind, words: DECO_WORDS[i.kind] || i.kind, code: S(i.code), type: S(i.production_type), qty: Number(i.qty) || 0 }));
       notes = S((await db.query(`SELECT body FROM order_note WHERE order_id = $1 AND source = 'paragon' AND source_ref = 'notepad'`, [o.id])).rows[0]?.body);
+      if (/^internal note:?$/i.test(notes)) notes = "";   // the notepad's empty label alone (real orders, 2 Dec 2026) says nothing
       const changed = (await db.query(`SELECT body FROM order_note WHERE order_id = $1 AND source = 'paragon_change' ORDER BY at DESC LIMIT 1`, [o.id])).rows[0];
       if (changed) warnings.push(changed.body);
     }

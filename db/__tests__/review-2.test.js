@@ -92,3 +92,15 @@ describe("the lock", () => {
     fs.unlinkSync(file);
   });
 });
+
+describe("test round 4 (2 Dec 2026)", () => {
+  it("an open box takes its size, team and label from the station's Packing screen (binSummary)", async () => {
+    const db = await openDb({ pglite: true }); await migrate(db);
+    const rows = [0, 1].map(i => ({ _id: i, number: String(i + 1), team: "ESJ Volleyball", size: "L-S", scanned: "pass" }));
+    await importHub(db, { ledger: { "2026-12-02": { events: {}, orders: { "st-b|276796|7": { station: "st-b", order: "276796", run: 7, rows, bins: { "esj volleyball": "1" }, closedBins: [],
+      binSummary: [{ bin: "1", key: "esj volleyball", label: "ESJ Volleyball", size: "medium", boxId: "small", open: true, count: 2 }] } } } } }, { reference: reference() });
+    expect((await db.query("SELECT box_no, size, label, group_key, (SELECT count(*)::int FROM box_item bi WHERE bi.box_id = box.id) AS n FROM box")).rows)
+      .toEqual([{ box_no: "1", size: "medium", label: "ESJ Volleyball", group_key: "esj volleyball", n: 2 }]);
+    await db.close();
+  });
+});

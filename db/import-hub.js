@@ -136,7 +136,7 @@ const saneSpells = b => (plain(b) ? { ...b, spells: list(b.spells).filter(plain)
 const saneRec = r => ({ ...r, order: scalar(r.order), run: scalar(r.run), station: typeof r.station === "string" ? r.station : "", operator: typeof r.operator === "string" ? r.operator : "",
   firstSeen: Number.isFinite(r.firstSeen) ? r.firstSeen : null, lastSeen: Number.isFinite(r.lastSeen) ? r.lastSeen : null,
   rows: list(r.rows).filter(plain).map(x => ({ ...x, _id: scalar(x._id), scanned: typeof x.scanned === "string" ? x.scanned : false })),
-  bins: plain(r.bins), closedBins: list(r.closedBins).filter(c => plain(c) && Array.isArray(c.ids)), counts: plain(r.counts) || {}, idle: saneSpells(r.idle), away: saneSpells(r.away) });
+  bins: plain(r.bins), closedBins: list(r.closedBins).filter(c => plain(c) && Array.isArray(c.ids)), binSummary: list(r.binSummary).filter(plain), counts: plain(r.counts) || {}, idle: saneSpells(r.idle), away: saneSpells(r.away) });
 export function saneState(state) {
   const s = plain(state) || {};
   const ledger = Object.fromEntries(Object.entries(plain(s.ledger) || {}).filter(([day, d]) => /^\d{4}-\d{2}-\d{2}$/.test(day) && plain(d))
@@ -376,6 +376,14 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
         if (isEmpty(bin)) continue;
         if (!boxes.has(key(bin))) boxes.set(key(bin), { source_key: key(bin), order_id: oid, run_id: rid, box_no: S(bin), group_key: "", label: "", size: null, weight_lb: null, opened_at: null, closed_at: null });
         items.push({ k: key(bin), gid: garmentId.get(`${oid}|${rowKeyOf(rec.run, r._id)}`) });
+      }
+      // An open box's size, team and label, as the station's Packing screen has them (binSummary: the box started with
+      // Start packing, its size chosen; test round 4, 2 Dec 2026: only a closed box had a size).
+      for (const b of rec.binSummary || []) {
+        if (isEmpty(b.bin) || b.open === false) continue;
+        const k = key(b.bin), have = boxes.get(k) || { source_key: k, order_id: oid, run_id: rid, box_no: S(b.bin), group_key: "", label: "", size: null, weight_lb: null, opened_at: null, closed_at: null };
+        if (have.closed_at) continue;   // a closed box keeps what its closing said
+        boxes.set(k, { ...have, group_key: have.group_key || S(b.key), label: have.label || S(b.label), size: have.size || boxSizeOf(b.size) });
       }
     }
     const bx = await upsert(t, "box", { source_key: "text", order_id: "bigint", run_id: "bigint", box_no: "text", group_key: "text", label: "text", size: "text", weight_lb: "numeric", opened_at: "timestamptz", closed_at: "timestamptz" },
