@@ -7938,7 +7938,7 @@ export default function App() {
 
       {/* Header: a dark brand band (the co-op, 27 Nov 2026) so the buttons and pills, white chips on it, stand out.
           Inside it --k-card is the chip colour, so every Pill picks it up. */}
-      <div className="k-head" style={{ "--k-card": "var(--k-head-chip)", background: "repeating-linear-gradient(120deg, var(--k-head-stripe) 0 10px, transparent 10px 26px), linear-gradient(100deg, var(--k-head-bg) 30%, var(--k-head-bg-2))", borderBottom: "3px solid var(--k-head-accent)", padding: "0 16px", height: 58, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "nowrap", flexShrink: 0, overflow: "hidden" }}>
+      <div className="k-head" style={{ "--k-card": "var(--k-head-chip)", background: "repeating-linear-gradient(120deg, var(--k-head-stripe) 0 10px, transparent 10px 26px), linear-gradient(100deg, var(--k-head-bg) 30%, var(--k-head-bg-2))", borderBottom: "3px solid var(--k-head-accent)", padding: "4px 16px", minHeight: 58, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "nowrap", flexShrink: 0, overflow: "hidden" }}>
         <div style={{ flex: "0 1000 auto", minWidth: 168, overflow: "hidden" }}>
           <div style={{ display: "flex", alignItems: "center" }}>
             <BrandMark height={22} title="" />
@@ -7961,7 +7961,9 @@ export default function App() {
         <input value={orderNumber} onChange={e => setOrderNumber(e.target.value)} placeholder="Order number…" title="Order number"
           onKeyDown={e => { if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur(); }}
           style={{ padding: "6px 12px", borderRadius: 6, border: "1px solid var(--k-rule-3)", background: "var(--k-head-chip)", color: "var(--k-ink-1)", fontSize: 16, fontWeight: 700, width: 140, flexShrink: 0, marginLeft: 2 }} />
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "nowrap", flex: "1 1 auto", minWidth: 0, overflow: "hidden", justifyContent: "flex-end" }}>
+        {/* The pills wrap onto a second row rather than lose the first ones (the co-op, 2 Dec 2026: in full screen on a
+            27" monitor, zoom 1.3, Pass and half of Mis · Dup · Flag were cut off on the left). */}
+        <div data-testid="head-pills" style={{ display: "flex", gap: "4px 8px", alignItems: "center", flexWrap: "wrap", flex: "1 1 auto", minWidth: 0, overflow: "hidden", justifyContent: "flex-end" }}>
           <Pill color="var(--k-green)" active={rosterFilter === "pass"} onClick={() => filterRoster("pass")} title="Show the passed garments">{passCount} Pass</Pill>
           {/* The order's tracker in the header, always in view (the co-op, 27 Nov 2026: in the bottom bar it was cut off on a
               smaller screen). It replaces the Flag and Missing pills; a tap opens the Missing · Duplicate · Flagged lists. */}

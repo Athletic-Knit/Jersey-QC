@@ -1144,3 +1144,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** packing-checks.test.js (new: on the table in the summary, not missing while open, on a finished order's MISSING list; `left` and `listReprinted`); app-smoke: a count that differs, the size changed on the weight step, Finish with garments on the table; the Box done tests count the box. eslint clean; 77 files, 1667 tests pass; operator sim 500 orders: wrong greens 0, lost 0.
 - **Help:** boxdone, finish
 - **Not done:** not tried on the test server (5174) yet; merged into development 2 Dec 2026; not on testing or the floor. The box names 1.1 / 1.2 the floor still shows are the old production code: whole numbers (Box 1, 2, 3) are on development since 27 Nov (49f61a1) and reach the floor with the next promotion.
+
+## 2026-12-02 · Station header: the pills wrap instead of being cut off
+- **Asked for:** in full screen on a 27" monitor (the page zoom goes from 1.15 to 1.3) the header lost the Pass pill and the start of Mis · Dup · Flag on its left.
+- **Changed:** the header's pill group wraps onto a second row when it has no room (`head-pills`; the header is `minHeight` 58 and grows by a row), so no pill is cut; the logo's name still gives way first. Nothing changes when they fit.
+- **Tests:** layout only (jsdom draws no layout); lint and the suite.
+- **Help:** none — no button or wording changed.
+- **Not done:** not on testing or the floor; not seen in a browser by Claude (the certificate), to be checked on the 27" screen in full screen.
