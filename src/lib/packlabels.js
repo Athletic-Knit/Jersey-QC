@@ -119,53 +119,127 @@ export function packListLabel(rows, { bin, label = "", orderNumber = "", by = "t
 // The packing list prints UPRIGHT on the tall rolls (the co-op, 1 Dec 2026: "change the packing list to
 // portrait"; it had printed sideways since 30 Nov, and every other box label stays sideways): the label is read
 // as the roll runs, 2 in wide and 3 in high on the 2 x 3 in roll. A header (the team and the box as big as they
-// fit, then the order and the pieces and the page), then the rows flowed down three columns: a size's heading
-// with a rule under it, then its rows, the number big and the name behind it at ONE size (a name too long for the
-// room is cut with "…", never made smaller; the co-op, 30 Nov 2026). A box of several teams (or, sorted by size,
-// several sizes) puts a black band with the team and its pieces over each team's first size. A heading is never
-// the last thing in a column; a size that runs on into the next column has its heading again at the top of it
-// (and the team's band, on a new page).
+// fit, then the order and the pieces and the page), then the rows in a grid of three columns (`packListLayout`,
+// the owner's sketch of 2 Dec 2026): a size's heading with a rule under it, then its rows, the number big and the
+// name behind it at ONE size (a name too long for the room is cut with "…", never made smaller; the co-op, 30 Nov
+// 2026). A box of several teams (or, sorted by size, several sizes) puts a black band the full width with the team
+// and its pieces over each team's tiers. (Until 2 Dec 2026 the sizes flowed down the columns one after another,
+// so the rows of two columns did not line up.)
 const PACK_COLS = 3, PACK_TOP = 92, PACK_STEP = 34;
 const PACK_NAME_FW = 20;   // the name's letter width (22 dots high)
 // The number is 32 dots high, its letters 28 wide; past two digits they get narrower, so "100" takes about the room of "12".
 const packNumFw = num => (num.length > 2 ? Math.floor(60 / num.length) : 28);
-// The rows of a packing list flowed into columns: { columns: [[item]], pages: [[column]], perCol, pitch, colW }.
-// An item is { band, pcs } (a team's band), { head } (a size's heading) or { r: { number, name } } (a row).
+// The rows of a packing list laid out as a GRID (the owner's sketch, 2 Dec 2026). The page is `perCol` slots high
+// (a slot is one line, PACK_STEP dots; 14 on 2 x 3 in). Down the page come blocks the full width: a team's band
+// (one slot, only on a box of several teams) and tiers. A tier is up to three size columns side by side, each its
+// heading and its rows, row k of every column on the same line; it is as tall as its longest column and a shorter
+// column leaves its cells empty. A size longer than a column (R rows: 13, 12 under bands) takes 2 or 3 columns of its
+// tier, each with the heading, the rows shared out evenly and read down then across. A tier never breaks across
+// labels: one that does not fit in the room left starts the next label whole. Only a size longer than a whole label
+// (3 x R rows) carries on: whole labels of it (three full columns), then the rest as a size of its own, the heading
+// again over every column.
+// A band never ends a label: it goes with its team's first tier. Every label of a box of several teams starts
+// with the band of the team on it (`more`: it carries on from the label before).
+// The columns go in rack order (the label's own order of `sizes`: rack order, or by name on a by-size box). On a
+// box by team the space-saving order (sizes of a like length together, longest first, three to a tier, rack order
+// inside a tier) is used instead when it saves a row of height or a whole label (the owner, 2 Dec 2026).
+// Returns { pages: [{ items, tiers }], perCol, rowsMax, pitch, colW }: an item is { band, pcs, slot } (a team's
+// band), { head, col, slot, tier } (a size's heading) or { r: { number, name }, col, slot, tier } (a row); a tier is
+// { top, h, ncols } in slots.
 export function packListLayout(l, size) {
   const { w: W, h: H } = sizeOf(size);
   const pitch = Math.floor((W - 24) / PACK_COLS), colW = pitch - 4;
   const perCol = Math.max(3, Math.floor((H - 10 - PACK_TOP) / PACK_STEP));
   const groups = (l.groups || []).map(g => ({ ...g, sizes: (g.sizes || []).filter(s => s.rows?.length) })).filter(g => g.sizes.length);
-  const band = groups.length > 1, columns = [];
-  let col = null;
-  const newCol = () => { col = []; columns.push(col); };
-  // A column that starts a page carries the band of the team it goes on with.
-  const startCol = g => { newCol(); if (band && (columns.length - 1) % PACK_COLS === 0) col.push({ band: g.team, pcs: g.pcs, more: true }); };
-  newCol();
-  for (const g of groups) {
-    g.sizes.forEach((s, si) => {
-      let heads = [...(band && si === 0 ? [{ band: g.team, pcs: g.pcs }] : []), { head: s.size }];
-      if (col.length && perCol - col.length < heads.length + 1) {   // a heading and at least one row of it
-        startCol(g);
-        if (col.length) heads = heads.filter(h => h.band === undefined);   // the page's band is there already
+  const band = groups.length > 1;
+  const R = Math.max(1, perCol - 1 - (band ? 1 : 0));   // the rows a column holds under its heading
+  const LABEL = PACK_COLS * R;   // the rows a whole label holds of one size
+  // A size as pieces: a size longer than a whole label is whole labels of it (`full`), then the rest as a size of its own.
+  const piecesOf = s => {
+    const out = [];
+    for (let i = 0; i < s.rows.length; i += LABEL) {
+      const rows = s.rows.slice(i, i + LABEL);
+      out.push({ s, rows, full: s.rows.length > LABEL && rows.length === LABEL });
+    }
+    return out;
+  };
+  // The tiers of `pieces` in this order: { parts: [{ s, rows, c, per }], ncols, h } (c columns of `per` rows, h slots).
+  const tiersOf = pieces => {
+    const out = []; let t = null;
+    const close = () => { if (t) out.push(t); t = null; };
+    for (const p of pieces) {
+      const n = p.rows.length, c = Math.ceil(n / R), per = Math.ceil(n / c);
+      if (t && (p.full || t.ncols + c > PACK_COLS)) close();
+      if (!t) t = { parts: [], ncols: 0, h: 0 };
+      t.parts.push({ ...p, c, per }); t.ncols += c; t.h = Math.max(t.h, per + 1);
+      if (p.full) close();
+    }
+    close();
+    return out;
+  };
+  const heightOf = tiers => tiers.reduce((n, t) => n + t.h, 0);
+  // The space-saving order: a size's whole labels first, then the sizes (and the rest of a long one) longest first
+  // (rack order among equals), three columns to a tier, rack order inside each tier.
+  const saving = sizes => {
+    const rank = new Map(sizes.map((s, i) => [s, i])), all = sizes.flatMap(piecesOf);
+    const rest = all.filter(p => !p.full).sort((a, b) => b.rows.length - a.rows.length || rank.get(a.s) - rank.get(b.s));
+    return tiersOf([...all.filter(p => p.full), ...rest]).map(t => ({ ...t, parts: [...t.parts].sort((a, b) => rank.get(a.s) - rank.get(b.s)) }));
+  };
+  const place = plan => {
+    const pages = [];
+    let pg = null, used = 0;
+    const newPage = (g, more) => {
+      pg = { items: [], tiers: [] }; pages.push(pg); used = 0;
+      if (band) { pg.items.push({ band: g.team, pcs: g.pcs, slot: 0, ...(more ? { more: true } : {}) }); used = 1; }
+    };
+    // `parts` side by side from slot `top`: each part's rows in its columns, a heading over each column.
+    const putTier = (parts, h) => {
+      const tier = pg.tiers.length, top = used;
+      let col = 0;
+      for (const { s, c, per, rows } of parts) {
+        for (let j = 0; j < c; j++, col++) {
+          const chunk = rows.slice(j * per, (j + 1) * per);
+          if (!chunk.length) break;
+          pg.items.push({ head: s.size, col, slot: top, tier, ...(j > 0 ? { more: true } : {}) });
+          chunk.forEach((r, k) => pg.items.push({ r, col, slot: top + 1 + k, tier }));
+        }
       }
-      col.push(...heads);
-      for (const r of s.rows) {
-        if (col.length >= perCol) { startCol(g); col.push({ head: s.size, more: true }); }
-        col.push({ r });
-      }
+      pg.tiers.push({ top, h, ncols: col });
+      used += h;
+    };
+    groups.forEach((g, gi) => {
+      let first = true;
+      // The team's band goes with the first `need` slots of it: on this label when they fit under it, else on a new one.
+      const room = need => {
+        const want = need + (band && first ? 1 : 0);
+        if (!pg || used + want > perCol) newPage(g, !first);
+        else if (band && first) { pg.items.push({ band: g.team, pcs: g.pcs, slot: used }); used++; }
+        first = false;
+      };
+      for (const t of plan[gi]) { room(t.h); putTier(t.parts, t.h); }
     });
+    return pages;
+  };
+  const rack = groups.map(g => tiersOf(g.sizes.flatMap(piecesOf)));
+  let plan = rack, pages = place(rack);
+  if (l.by !== "size") {
+    const save = groups.map(g => saving(g.sizes));
+    // Per team: the space-saving order where it is a row shorter; then the whole list, kept only if no longer.
+    const mixed = groups.map((g, i) => (heightOf(save[i]) < heightOf(rack[i]) ? save[i] : rack[i]));
+    for (const p of [mixed, save]) {
+      if (p.every((t, i) => t === plan[i])) continue;
+      const pp = place(p);
+      if (pp.length < pages.length || (pp.length === pages.length && p === mixed)) { plan = p; pages = pp; }
+    }
   }
-  const pages = [];
-  for (let i = 0; i < columns.length; i += PACK_COLS) pages.push(columns.slice(i, i + PACK_COLS));
-  return { columns, pages, perCol, pitch, colW };
+  return { pages, perCol, rowsMax: R, pitch, colW };
 }
 
 // Every page of the list as ZPL, the last page first; each page is printed `copies` times.
 export const layoutPackList = (l, size) => recorded(() => packListBuild(l, size));
 export const packListZPL = (l, size) => layoutPackList(l, size).zpl;
 function packListBuild(l, size) {
-  const { w: W, h: H } = sizeOf(size), { pages, perCol, pitch, colW } = packListLayout(l, size);
+  const { w: W, h: H } = sizeOf(size), { pages, pitch, colW } = packListLayout(l, size);
   const copies = Math.max(1, Math.min(99, Math.round(Number(l.copies) || LIST_COPIES)));
   const groups = (l.groups || []).filter(g => (g.sizes || []).some(s => s.rows?.length));
   const title = groups.length > 1 ? `${groups.length} ${l.by === "size" ? "SIZES" : "TEAMS"}` : upper(l.team ?? groups[0]?.team ?? "");
@@ -180,28 +254,26 @@ function packListBuild(l, size) {
     P.fit(`Order ${l.orderNumber ?? ""}`, 20, 52, full - RW - 10, 28, { minH: 16 });
     P.fit(`${pcs} pcs  ${p + 1}/${pages.length}`, W - 20 - RW, 52, RW, 28, { align: "R", minH: 16 });
     P.rule(20, 84, full);
-    pages[p].forEach((items, c) => {
-      const x = 20 + c * pitch;
-      if (c > 0) P.fill(x - 6, PACK_TOP, 2, perCol * PACK_STEP - 6);
-      items.forEach((it, i) => {
-        const y = PACK_TOP + i * PACK_STEP;
-        if (it.band !== undefined) {
-          P.fill(x, y + 1, colW - 10, 30);
-          // An upright column is narrow (123 dots on 2 x 3 in): the band's text takes all of the band but 4 dots each side,
-          // down to 16 high with narrower letters, then the team's name is cut (never its pieces).
-          fitLine(P, upper(it.band), ` · ${it.pcs ?? ""} pcs`, x + 6, y + 5, colW - 20, 22, 16, { reverse: true });
-        } else if (it.head !== undefined) {
-          P.fit(it.head || "-", x, y + 2, colW - 10, 28, { minH: 18 });
-          P.rule(x, y + 30, colW - 10, 2);
-        } else {
-          // The name gets the room the number leaves in the column, so it never reaches the rule.
-          const num = String(it.r.number ?? "").trim() || "-", fw = packNumFw(num), nw = dotsOf(num, fw) + 8;
-          const nm = cutTo(it.r.name, PACK_NAME_FW, colW - nw - 8);
-          P.place(num, x, y, 32, fw);
-          if (nm) P.place(nm, x + nw, y + 7, 22, PACK_NAME_FW);
-        }
-      });
-    });
+    // Each tier's own rules between its columns, as tall as the tier.
+    for (const t of pages[p].tiers) for (let c = 1; c < t.ncols; c++) P.fill(20 + c * pitch - 6, PACK_TOP + t.top * PACK_STEP, 2, t.h * PACK_STEP - 6);
+    for (const it of pages[p].items) {
+      const x = 20 + (it.col || 0) * pitch, y = PACK_TOP + it.slot * PACK_STEP;
+      if (it.band !== undefined) {
+        // The band runs the full width; its text takes all of it but 6 dots each side, down to 16 high with narrower
+        // letters, then the team's name is cut (never its pieces).
+        P.fill(20, y + 1, full, 30);
+        fitLine(P, upper(it.band), ` · ${it.pcs ?? ""} pcs`, 26, y + 5, full - 12, 22, 16, { reverse: true });
+      } else if (it.head !== undefined) {
+        P.fit(it.head || "-", x, y + 2, colW - 10, 28, { minH: 18 });
+        P.rule(x, y + 30, colW - 10, 2);
+      } else {
+        // The name gets the room the number leaves in the column, so it never reaches the rule.
+        const num = String(it.r.number ?? "").trim() || "-", fw = packNumFw(num), nw = dotsOf(num, fw) + 8;
+        const nm = cutTo(it.r.name, PACK_NAME_FW, colW - nw - 8);
+        P.place(num, x, y, 32, fw);
+        if (nm) P.place(nm, x + nw, y + 7, 22, PACK_NAME_FW);
+      }
+    }
     out.push(P.zpl(copies));
   }
   return out.join("\n");

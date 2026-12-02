@@ -529,7 +529,7 @@ export const HELP_TOPICS = [
     when: "The 2 x 3 in roll. Everything prints sideways except the flag ticket and the packing list, which print upright.",
     steps: [
       "**BOX label** (at Start packing): goes **inside** the box.",
-      "**Packing list** (at Box done, one copy, upright): it goes inside the box; it has the names, in three columns by size. Need another? **🖨 Print** → the box → List.",
+      "**Packing list** (at Box done, one copy, upright): it goes inside the box; it has the names in a grid: up to three sizes side by side, each with its heading and its garments on lines that run straight across; the next sizes start under the longest. A size of more than 13 takes two or three columns. Need another? **🖨 Print** → the box → List.",
       "**Count label**: the team (or size) big, the pieces, the sizes.",
       "**Outside labels**, two: the ID label (ORDER, the weight, the customer) and the detail label. Stick both on the **outside**. No names on them.",
       "**NOT IN BOX** list: with a team's last box, the garments of that team in no box, and why.",
