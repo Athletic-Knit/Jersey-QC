@@ -1,28 +1,36 @@
 // The Packing screen's "Now" step and the list-printed test (the owner, 25 Nov 2026).
 import { describe, it, expect } from "vitest";
-import { nowStep, listUnchanged, listIds } from "../packing.js";
+import { nowStep, orderComplete, listUnchanged, listIds } from "../packing.js";
 import { notInBox, isLastBox } from "../printjobs.js";
 import { sessionBody } from "../persist.js";
 
 describe("nowStep", () => {
-  it("keeps scanning while jerseys are left to scan", () => {
-    const s = nowStep({ toScan: 12, openBoxes: [{ count: 5, printed: false }] });
+  it("keeps scanning while jerseys are left", () => {
+    const s = nowStep({ toScan: 12, unboxed: 3, waiting: 2 });
     expect(s.step).toBe("scan");
-    expect(s.text).toBe("Now: keep scanning · 12 to go");
+    expect(s.text).toMatch(/12 to go/);
   });
-  it("asks for the lists once everything is accounted for and a box has none", () => {
-    expect(nowStep({ toScan: 0, openBoxes: [{ count: 5, printed: true }, { count: 3, printed: false }] }).step).toBe("print");
+  it("then the garments on the table go in a box", () => {
+    expect(nowStep({ toScan: 0, unboxed: 3, waiting: 2 }).step).toBe("pack");
   });
-  it("says finish when every list is printed", () => {
-    expect(nowStep({ toScan: 0, openBoxes: [{ count: 5, printed: true }] }).step).toBe("finish");
+  it("then waits for the damaged and missing: the boxes' labels wait for a complete order (2 Dec 2026)", () => {
+    const s = nowStep({ toScan: 0, unboxed: 0, waiting: 2 });
+    expect(s.step).toBe("wait");
+    expect(s.text).toMatch(/Waiting on 2 damaged or missing/);
   });
-  it("a box with no jerseys never asks for a list", () => {
-    expect(nowStep({ toScan: 0, openBoxes: [{ count: 0, printed: false }] }).step).toBe("finish");
-    expect(nowStep({ toScan: 0, openBoxes: [] }).step).toBe("finish");
+  it("says finish when every garment passed and is in a box; there is no print step any more", () => {
+    expect(nowStep({ toScan: 0, unboxed: 0, waiting: 0 }).step).toBe("finish");
+    expect(nowStep({}).step).toBe("finish");
   });
-  it("a printed box whose contents changed counts as unprinted", () => {
-    const printed = listUnchanged(["1", "2"], listIds([{ _id: 1 }, { _id: 2 }, { _id: 3 }]));
-    expect(nowStep({ toScan: 0, openBoxes: [{ count: 3, printed }] }).step).toBe("print");
+});
+
+describe("orderComplete", () => {
+  it("is every roster garment passed and in a box", () => {
+    expect(orderComplete({ total: 3, passed: 3, onTable: 0 })).toBe(true);
+    expect(orderComplete({ total: 3, passed: 2, onTable: 0 })).toBe(false);   // one flagged, missing or unscanned
+    expect(orderComplete({ total: 3, passed: 3, onTable: 1 })).toBe(false);   // one passed but on the table
+    expect(orderComplete({ total: 0, passed: 0 })).toBe(false);               // an empty order is never complete
+    expect(orderComplete(undefined)).toBe(false);
   });
 });
 

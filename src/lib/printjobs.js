@@ -360,6 +360,22 @@ const extraKind = reason => { const t = String(reason || "").trim(); const m = t
 export const extraItems = pack => orderSummary(pack).extra.map(x => ({ row: x, what: extraKind(x.reason) }));
 export const extrasJobs = pack => listLabels(extraItems(pack).map(x => ({ who: who(x.row), why: x.what })), { title: "EXTRAS & DUPLICATES", orderNumber: pack?.orderNumber });
 
+// What a set of labels says, as one string: two prints with the same string are the same labels. The station keeps
+// it for every automatic print (the owner, 2 Dec 2026: "the app should not print twice because of a sequence of
+// buttons"), so a second Finish order, or Finish after Print open items, prints only what changed.
+export const labelSig = labels => JSON.stringify(labels || []);
+// The company's lists of what an order still waits for (the owner, 2 Dec 2026: "it must print what's damaged,
+// missing, duplicate and extra so we know what to do"): MISSING (every roster garment in no box, and why; with the
+// ones left on the table), DAMAGED, EXTRAS & DUPLICATES. Never for a box: they go on the order form.
+// → [{ key, labels, sig }] for the lists that have anything on them, in print order (the MISSING list last, so it comes
+// off the printer first).
+export function openItemsParts(pack) {
+  const p = { ...pack, finished: true };
+  return [["extras", extrasJobs(p)], ["damaged", damagedListJobs(p)], ["missing", missingJobs(p)]]
+    .filter(([, labels]) => labels.length)
+    .map(([key, labels]) => ({ key, labels, sig: labelSig(labels) }));
+}
+
 // The summary's labels (kind "binlist"), in print order: the PASSED list (only `withPassed`: on a 500-jersey
 // order it is 70 labels by itself, and the box lists carry every passed jersey), the EXTRAS & DUPLICATES
 // list, the MISSING list, then the count label, so the strip off the printer reads count label, MISSING,

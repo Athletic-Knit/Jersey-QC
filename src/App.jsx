@@ -28,7 +28,7 @@ import { flushSync } from "react-dom";
 import { parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, startBox, addToBox, binCount, binFieldOf, binOfRow, binContents, closeBin, bySize, dropFromClosed, listReprinted, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS } from "./lib/roster.js";
 import { findMatches, differingFields, isDone } from "./lib/match.js";
 import { normNum, norm, nameMatches, letterDiff, diffWords } from "./lib/text.js";
-import { summarise, summariseLog, exportRosterXLSX, exportLogCSV, exportDaySheetXLSX, exportCompareXLSX, localTimeStamp, readRows } from "./lib/export.js";
+import { summarise, summariseLog, exportRosterXLSX, exportLogCSV, exportDaySheetXLSX, exportCompareXLSX, localTimeStamp, localDateStamp, readRows } from "./lib/export.js";
 import { saveSession, loadSession, clearSession, saveSettings, loadSettings, saveSignIn, loadSignIn, clearSignIn, rememberName, shrinkDataUrl, downscaleImage, frameForUpload, cropDataUrl, rotateDataUrl } from "./lib/persist.js";
 import { buildDamageRows, exportDamageReportXLSX, buildNotConfirmedRows, exportNotConfirmedXLSX } from "./lib/damage.js";
 import { createAwayWatch } from "./lib/attention.js";
@@ -57,10 +57,14 @@ import { jerseyLabel, flagLabel, listChunks, cleanSpots, printJob, isTallTicket,
 import { LIST_COPIES } from "./lib/packlabels.js";
 // The status line of a print with a packing list in it: says the copies only when there is more than one (one since 2 Dec 2026).
 const copiesNote = labels => (LIST_COPIES > 1 && labels.some(l => l?.kind === "packlist") ? `, the packing list ${LIST_COPIES} copies` : "");
-import { nowStep, listUnchanged, partUnchanged, listIds } from "./lib/packing.js";
+import { nowStep, orderComplete } from "./lib/packing.js";
+import { openItemsParts, labelSig, signoffJobs } from "./lib/printjobs.js";
+// What the end-of-order printing has printed (2 Dec 2026), as saved with the order; an order saved before has none.
+const NO_PRINTED = Object.freeze({ paper: [], open: {}, signoff: "" });
+const printedOf = p => ({ paper: Array.isArray(p?.paper) ? p.paper.map(String) : [], open: p?.open && typeof p.open === "object" ? { ...p.open } : {}, signoff: typeof p?.signoff === "string" ? p.signoff : "" });
 import { photoSet, photoCaption } from "./lib/photoset.js";
 import { A4_SECTIONS, a4Sections, a4Html } from "./lib/a4.js";
-import { packBoxes, boxLabelJobs, teamLabelJobs, boxListJobs, boxListLabels, boxFaceJobs, stickerRows, stickerJobs, flagJobs, packFromRecord, damagedItems, damagedBoxLabel, orderSummary, missingJobs, notInBox, notInBoxJobs, finishNotInBoxJobs, isLastBox, teamsNotInBoxJobs, openParts, openWords } from "./lib/printjobs.js";
+import { packBoxes, boxLabelJobs, teamLabelJobs, boxListJobs, boxListLabels, boxFaceJobs, stickerRows, stickerJobs, flagJobs, packFromRecord, damagedItems, damagedBoxLabel, orderSummary, missingJobs, notInBox, notInBoxJobs, isLastBox, openParts, openWords } from "./lib/printjobs.js";
 import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, JERSEY_TYPES, jerseyTypeOf, jerseyTypeLabel, reasonGroupsFor, setFlagCatalogue, flagOf, flagCatalogue, ROLES, STATIONS, stationOf, PIN_REQUIRED, DEFAULT_SETTINGS, severityOf, reasonCategory, FIXED_AT_STATION, GARMENT_MENU, DEFAULT_ORDER_GARMENT, LABEL_ROLLS } from "./config.js";
 import { garment as garmentShape, garmentOf, garmentView, toView, fromView, spotAt, spotWords, rosterGarment, orderGarmentOf, SIDES, sideLabel, MAX_SPOTS, GARMENT_GROUPS, stopSpot, styleKind } from "./lib/garments.js";
 
@@ -4310,14 +4314,15 @@ function flaggedAs(o) {
 // ── Packing: the one screen from the last jersey to Finish order ────────────
 // The owner, 25 Nov 2026: seven end-of-order screens were too many. One place
 // with the summary and the boxes together, a "Now" strip that says what to do
-// next, and a button that prints a box's list WITHOUT closing the box. Rows:
-// every box, open then closed, then the DAMAGED box; under them the summary
-// (folded), Excel and Print missing list. Enter does nothing here (the pedal is Enter).
+// next. Rows: every box, open then closed, then the DAMAGED box; the Summary tab has the counts, Excel and
+// Print open items. Enter does nothing here (the pedal is Enter).
 //   Start packing  the operator takes a box off the shelf: its size, and the teams or sizes that go in it (the owner,
 //                  30 Nov 2026). It gets the next free number and its label prints, for inside the box.
-//   Print list     prints the list of what is in the open box now; nothing closes.
-//   Box done       closes the box: what went in, the weight off the scale, then the box's
-//                  lists and outside labels print, with the weight in the WEIGHT square.
+//   Box done       closes the box: what went in, the weight off the scale. Its paperwork (packing list, count label,
+//                  outside labels) does NOT print here: it prints once, at Finish order, when every garment of the order
+//                  has passed (the owner, 2 Dec 2026: "no labels of the packing ... until the order is 100% complete").
+//                  A box whose teams still lack garments prints what it waits for (NOT IN BOX, the company's, for the
+//                  order form).
 const BOX_CHOICES = BOXES;   // a box on the floor is one box: small, medium or large
 const sizeName = id => BOX_CHOICES.find(c => c.id === id)?.label || "";
 // The fill bar (the owner, 30 Nov 2026): how much of the box the operator chose the jerseys take, by room, or by
@@ -4343,8 +4348,8 @@ function FillBar({ fill, size }) {
 }
 // A plain function, not memo: `open` and `short` are rebuilt on every roster change, and an
 // order has a handful of open boxes (review, 25 Nov 2026).
-function PackingRow({ b, sh, unfolded, onUnfold, onDone, onList, waiting = [], noun = "team", onAdd, inside = false, onInside, onTakeOut, onPutBack, onTakeKeyOut, onSize }) {
-  const toScan = sh?.toScan || 0, shortN = sh?.short?.length || 0, st = b.listState;
+function PackingRow({ b, sh, unfolded, onUnfold, onDone, waiting = [], noun = "team", onAdd, inside = false, onInside, onTakeOut, onPutBack, onTakeKeyOut, onSize }) {
+  const toScan = sh?.toScan || 0, shortN = sh?.short?.length || 0;
   const full = (b.fill?.frac || 0) >= 1;
   // What is in the box, a group a size (or team), and what was taken out of it (the owner, 2 Dec 2026: jerseys could
   // go into a box but not come out, and nobody could see which ones were in it). A whole group can come out only while
@@ -4377,8 +4382,6 @@ function PackingRow({ b, sh, unfolded, onUnfold, onDone, onList, waiting = [], n
           ) : <span style={{ fontWeight: 800, border: "1px solid var(--k-rule-3)", borderRadius: 999, padding: "1px 12px", fontSize: 15, whiteSpace: "nowrap" }}>{b.size ? sizeName(b.size) : "Size not set"}</span>}
           <span><strong style={{ color: "var(--k-green-ink)" }}>{b.count}</strong> in it · <strong style={{ color: toScan > 0 ? "var(--k-amber-ink)" : "var(--k-green-ink)" }}>{toScan}</strong> to scan</span>
           {onInside && (b.count > 0 || (b.takenOut || []).length > 0) && <button onClick={() => onInside(b.bin)} aria-expanded={inside} title="Every garment in this box: take one out, or put one back" style={{ ...btnGhost, fontSize: 15, padding: "4px 12px" }}>{inside ? "▲ Hide" : "▼ What's in it"} ({b.count})</button>}
-          {st === "printed" && <span style={{ fontSize: 16, fontWeight: 800, color: "var(--k-green-ink-2)", border: "1px solid var(--k-green)", borderRadius: 999, padding: "2px 12px", background: "var(--k-tint-green)", whiteSpace: "nowrap" }}>✓ List printed · {b.count} pcs</span>}
-          {st === "changed" && <span style={{ fontSize: 16, fontWeight: 800, color: "var(--k-amber-ink-2)", whiteSpace: "nowrap" }}>List changed since it printed</span>}
           {toScan > 0 && <button onClick={() => onUnfold(b.bin)} title="The garments still to scan for this box" style={{ ...btnGhost, fontSize: 15, padding: "4px 12px" }}>{unfolded ? "▲ Hide" : "▼ Show"} the {toScan} left</button>}
         </div>
         {b.count > 0 && <FillBar fill={b.fill} size={b.size} />}
@@ -4436,11 +4439,7 @@ function PackingRow({ b, sh, unfolded, onUnfold, onDone, onList, waiting = [], n
           </div>
         )}
       </div>
-      <button data-click-only onClick={() => onList(b.bin)} disabled={b.count === 0} title={b.count === 0 ? "Nothing is in this box yet" : "Print the list of what is in this box now. The box stays open."}
-        style={{ ...btnPri, fontSize: 18, padding: "12px 20px", whiteSpace: "nowrap", background: "var(--k-blue)", color: "var(--k-page)", opacity: b.count === 0 ? 0.4 : 1, cursor: b.count === 0 ? "not-allowed" : "pointer" }}>
-        🖨 {st === "printed" ? "Print again" : "Print list"}
-      </button>
-      <button onClick={() => onDone(b)} title="Close the box: say what went in it, weigh it, and its labels print"
+      <button onClick={() => onDone(b)} title="Close the box: say what went in it and weigh it. Its labels print at Finish order, once every garment of the order has passed"
         style={{ ...btnGhost, fontSize: 18, padding: "12px 20px", whiteSpace: "nowrap", ...(full ? { background: "var(--k-red)", borderColor: "var(--k-red)", color: "var(--k-page)" } : { borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }) }}>
         Box done
       </button>
@@ -4750,7 +4749,7 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team" }) {
       <div style={{ display: "flex", gap: 22, flexWrap: "wrap", alignItems: "flex-start" }}>
         <WeightPad value={weight} onChange={setWeight} />
         <div style={{ display: "grid", gap: 10, flex: 1, minWidth: 240, alignContent: "start" }}>
-          <div style={{ fontSize: 18, color: "var(--k-ink-2)" }}>Put the box on the scale and type its weight. It prints on the outside label and teaches the app what boxes weigh.</div>
+          <div style={{ fontSize: 18, color: "var(--k-ink-2)" }}>Put the box on the scale and type its weight. It goes on the outside label (printed at Finish order) and teaches the app what boxes weigh.</div>
           {/* The size, once more, as a tap (2 Dec 2026): a box swapped for another size and never changed on the screen
               would teach the weights the wrong empty box. */}
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 17, color: "var(--k-ink-2)" }}>
@@ -4759,8 +4758,8 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team" }) {
             <span>{box.label} · {chosen} {chosen === 1 ? "garment" : "garments"}{chosen < box.count ? ` (${box.count - chosen} stay on the table)` : ""}{counted !== null && counted !== chosen ? ` · counted ${counted}` : ""}</span>
           </div>
           <button onClick={() => finish(Number(weight))} disabled={!weightOk(weight)}
-            style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: "var(--k-green)", color: "var(--k-page)", opacity: weightOk(weight) ? 1 : 0.45, cursor: weightOk(weight) ? "pointer" : "not-allowed" }}>Close and print labels</button>
-          <button onClick={() => finish(null)} style={{ ...btnGhost, fontSize: 16, padding: "10px 14px", justifySelf: "start" }}>No scale right now (the labels print with a blank weight)</button>
+            style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: "var(--k-green)", color: "var(--k-page)", opacity: weightOk(weight) ? 1 : 0.45, cursor: weightOk(weight) ? "pointer" : "not-allowed" }}>Close the box</button>
+          <button onClick={() => finish(null)} style={{ ...btnGhost, fontSize: 16, padding: "10px 14px", justifySelf: "start" }}>No scale right now (the weight is left blank on the outside label, to write in)</button>
           <button onClick={back} style={{ ...btnGhost, fontSize: 16, padding: "10px 14px", justifySelf: "start" }}>Back <Kbd light>Esc</Kbd></button>
         </div>
       </div>
@@ -4769,10 +4768,11 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team" }) {
   return null;
 }
 
-// `finished`: opened from the "Order N is done" screen; the Now strip only says so (the lists
-// printed at Finish are not in `listPrinted`, and nothing is left to scan or finish).
-function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, damaged = [], toScan = 0, summary, stats, status, missingLabels = 0, finished = false, startTab = "packing",
-  groups = [], onStart, onAdd, onUndo, onTakeOut, onPutBack, onTakeKeyOut, onSize, onPrintList, onPrintAll, onFull, onReprint, onLabels, onExport, onPrintMissing, onFinish, onFinishLater, onClose }) {
+// `finished`: opened from the "Order N is done" screen; the Now strip only says so.
+// `openLabels`: how many labels "Print open items" prints (MISSING, DAMAGED, EXTRAS & DUPLICATES); `paperDone`: the
+// boxes whose paperwork has printed (only those offer "Print again").
+function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, damaged = [], toScan = 0, summary, stats, status, openLabels = 0, paperDone = [], finished = false, startTab = "packing",
+  groups = [], onStart, onAdd, onUndo, onTakeOut, onPutBack, onTakeKeyOut, onSize, onFull, onReprint, onLabels, onExport, onPrintOpen, onFinish, onFinishLater, onClose }) {
   const [unfolded, setUnfolded] = useState(null);   // the box whose jerseys still to scan are listed
   const [inside, setInside]     = useState(null);   // the box whose "What's in it" list is open
   const [starting, setStarting] = useState(false);  // the Start packing dialog
@@ -4799,9 +4799,9 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
   const waiting = groups.filter(g => g.bin === null && (g.onTable > 0 || g.total > 0));
   const unboxed = waiting.reduce((t, g) => t + g.onTable, 0);
   const now = finished ? { step: "done", text: "The order is finished" }
-    : nowStep({ toScan, unboxed, openBoxes: open.map(b => ({ count: b.count, printed: b.listState === "printed" })) });
+    : nowStep({ toScan, unboxed, waiting: (summary?.counts?.failed || 0) + (summary?.counts?.marked || 0) });
   const c = summary.counts, printing = status?.status === "printing";
-  const tone = { scan: "var(--k-amber)", pack: "var(--k-sky)", print: "var(--k-blue)", finish: "var(--k-green)", done: "var(--k-green)" }[now.step];
+  const tone = { scan: "var(--k-amber)", pack: "var(--k-sky)", wait: "var(--k-red)", finish: "var(--k-green)", done: "var(--k-green)" }[now.step];
   const rowSt = { display: "flex", alignItems: "center", gap: 16, padding: "12px 18px", borderRadius: 12, background: "var(--k-field)", border: "1px solid var(--k-rule-3)" };
   const bigBtn = { ...btnPri, fontSize: 20, padding: "14px 28px", whiteSpace: "nowrap", background: tone, color: "var(--k-page)" };
   const pcs = n => `${n} ${n === 1 ? "garment" : "garments"}`;
@@ -4820,7 +4820,7 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
           <div style={{ flex: 1 }} />
           {tab === "packing" && onLabels && <button onClick={onLabels} title={`The ${by === "size" ? "size" : "team"} labels of this order, to print again`} style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", whiteSpace: "nowrap" }}>🖨 {by === "size" ? "Size labels" : "Team labels"}</button>}
           {tab === "summary" && onExport && <button onClick={onExport} style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", whiteSpace: "nowrap" }}>⬇ Excel</button>}
-          {tab === "summary" && <button data-click-only onClick={onPrintMissing} disabled={printing || !missingLabels} title="The MISSING list: every garment of the order that is in no box, and why (flagged, marked missing, not scanned)" style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", whiteSpace: "nowrap", opacity: printing || !missingLabels ? 0.5 : 1 }}>🖨 Print missing list · {missingLabels} {missingLabels === 1 ? "label" : "labels"}</button>}
+          {onPrintOpen && <button data-click-only onClick={onPrintOpen} disabled={printing || !openLabels} title="The company's lists of what the order still waits for: MISSING (every garment in no box, and why), DAMAGED, EXTRAS & DUPLICATES. For the order form, never for a box" style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", whiteSpace: "nowrap", opacity: printing || !openLabels ? 0.5 : 1 }}>🖨 Print open items · {openLabels} {openLabels === 1 ? "label" : "labels"}</button>}
           <button onClick={onClose} style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", whiteSpace: "nowrap" }}>Close <Kbd light>Esc</Kbd></button>
         </div>
         {tab === "summary" && (
@@ -4840,7 +4840,6 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
             </div>
           </div>
           {now.step === "pack" && onStart && <button onClick={() => setStarting(true)} style={bigBtn}>▶ Start packing</button>}
-          {now.step === "print" && <button data-click-only onClick={onPrintAll} disabled={printing} style={{ ...bigBtn, opacity: printing ? 0.5 : 1 }}>🖨 Print every list</button>}
           {now.step === "finish" && <button onClick={onFinish} style={bigBtn}>🏁 Finish order</button>}
         </div>
         {status && (
@@ -4855,7 +4854,7 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
               <button onClick={() => setStarting(true)} disabled={!waiting.length} title={waiting.length ? `Take a box: say its size and which ${nouns} go in it` : `Every ${noun} has a box`}
                 style={{ ...btnPri, fontSize: 20, padding: "12px 24px", background: "var(--k-green)", color: "var(--k-page)", opacity: waiting.length ? 1 : 0.45, cursor: waiting.length ? "pointer" : "not-allowed" }}>▶ Start packing</button>
             )}
-            <div style={{ fontSize: 16, color: "var(--k-ink-3)", flex: 1, minWidth: 240 }}>{by === "all" ? "The whole order" : `Sorted by ${by}`}. Start packing takes a box and the {nouns} that go in it. Another {noun} goes in an open box with one tap on its row. Box done closes the box: weigh it and its labels print.</div>
+            <div style={{ fontSize: 16, color: "var(--k-ink-3)", flex: 1, minWidth: 240 }}>{by === "all" ? "The whole order" : `Sorted by ${by}`}. Start packing takes a box and the {nouns} that go in it. Another {noun} goes in an open box with one tap on its row. Box done closes the box and weighs it. The boxes' labels print at Finish order, once every garment has passed.</div>
           </div>
         )}
         {waiting.length > 0 && (
@@ -4874,7 +4873,7 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
         {open.length > 0 && <div style={{ fontSize: 15, color: "var(--k-ink-3)", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5, margin: "16px 0 8px" }}>Open boxes</div>}
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {open.map(b => (
-            <PackingRow key={b.bin} b={b} sh={short[b.bin]} unfolded={unfolded === b.bin} onUnfold={onUnfold} onDone={setDoneFor} onList={onPrintList}
+            <PackingRow key={b.bin} b={b} sh={short[b.bin]} unfolded={unfolded === b.bin} onUnfold={onUnfold} onDone={setDoneFor}
               waiting={finished ? [] : waiting} noun={noun} onAdd={onAdd} by={by} inside={inside === b.bin} onInside={onInside}
               onTakeOut={finished ? null : onTakeOut} onPutBack={finished ? null : onPutBack} onTakeKeyOut={finished ? null : onTakeKeyOut} onSize={finished ? null : onSize} />
           ))}
@@ -4895,9 +4894,10 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
                   <div style={{ flex: 1, fontSize: 18, color: "var(--k-ink-2)" }}>{x.label} · {pcs(x.count)}{x.box ? <span style={{ color: "var(--k-amber-ink-2)", fontWeight: 700 }}> · {x.box}</span> : null}{x.weighed !== null && x.weighed !== undefined ? <span style={{ fontWeight: 700 }}> · {x.weighed} lb</span> : null}
                     {x.counted !== null && x.counted !== undefined && <span style={{ color: "var(--k-amber-ink-2)", fontWeight: 700 }}> · counted {x.counted} when it was sealed</span>}
                     {/* Un-checked or flagged after the box was sealed (2 Dec 2026): the box and its list still have it. */}
-                    {x.left?.length > 0 && <div role="alert" style={{ marginTop: 4, fontSize: 16, fontWeight: 700, color: "var(--k-red-ink)" }}>⚠ Sealed with {jerseyList(x.left, 4)} in it, which left the box since. Open the box, take {x.left.length === 1 ? "it" : "them"} out, then Print list again.</div>}
+                    {x.left?.length > 0 && <div role="alert" style={{ marginTop: 4, fontSize: 16, fontWeight: 700, color: "var(--k-red-ink)" }}>⚠ Sealed with {jerseyList(x.left, 4)} in it, which left the box since. Open the box and take {x.left.length === 1 ? "it" : "them"} out{paperDone.includes(String(x.bin)) ? ", then Print again" : ""}.</div>}
                   </div>
-                  <button data-click-only onClick={() => onReprint(x.bin)} disabled={x.count === 0 && !x.left?.length} title="Print this box's list again" style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", opacity: x.count === 0 && !x.left?.length ? 0.4 : 1, ...(x.left?.length ? { borderColor: "var(--k-red)", color: "var(--k-red-ink)", fontWeight: 800 } : {}) }}>🖨 Print list again</button>
+                  {/* Only a box whose paperwork printed (at Finish) can print it again: before that nothing has printed (2 Dec 2026). */}
+                  {paperDone.includes(String(x.bin)) && <button data-click-only onClick={() => onReprint(x.bin)} disabled={x.count === 0} title="Print this box's paperwork again: packing list, count label, outside labels" style={{ ...btnGhost, fontSize: 16, padding: "8px 16px", opacity: x.count === 0 ? 0.4 : 1, ...(x.left?.length ? { borderColor: "var(--k-red)", color: "var(--k-red-ink)", fontWeight: 800 } : {}) }}>🖨 Print again</button>}
                 </div>
               ))}
             </div>
@@ -5293,7 +5293,7 @@ function BlanksModal({ groups, boxOf, last, sticker, scanKey, onCount, onUndo, o
 // anything here: the pedal must not start a new order.
 // `unsent`: New order could not reach the server (M16): the order is kept, and starting a new
 // one anyway (losing this one from the station) is a separate button, clicked, never a key.
-function FinishedModal({ orderNumber, status, onReprint, onPrint, onPacking, onNew,onBack, onNewAnyway, unsent = "", sendingLast = false }) {
+function FinishedModal({ orderNumber, status, onReprint, onRetry, onPrint, onPacking, onFinishLater, onNew,onBack, onNewAnyway, unsent = "", sendingLast = false }) {
   const colour = { printing: "var(--k-ink-3)", done: "var(--k-green-ink)", error: "var(--k-red-ink)", none: "var(--k-amber-ink)" }[status?.status] || "var(--k-ink-3)";
   const busy = status?.status === "printing" || sendingLast;
   return (
@@ -5301,10 +5301,14 @@ function FinishedModal({ orderNumber, status, onReprint, onPrint, onPacking, onN
       <div style={{ position: "relative", background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-green)", padding: 44, maxWidth: 680, width: "90vw", textAlign: "center", boxSizing: "border-box" }}>
         <CardBrand />
         <div style={{ fontSize: 56, marginBottom: 10 }}>🏁</div>
-        <div style={{ ...titleBig, fontSize: 40, marginBottom: 12 }}>Order {orderNumber || "—"} is done</div>
+        <div style={{ ...titleBig, fontSize: 40, marginBottom: 12 }}>{status?.waiting ? `Order ${orderNumber || "—"} is waiting` : `Order ${orderNumber || "—"} is done`}</div>
         <div style={{ fontSize: 19, fontWeight: 700, color: colour, marginBottom: 26, minHeight: 26 }}>{status?.status === "printing" ? "🖨 " : ""}{status?.text || ""}</div>
         <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap", marginBottom: 14 }}>
-          <button data-click-only onClick={onReprint} disabled={busy} style={{ ...btnGhost, fontSize: 18, padding: "14px 22px", opacity: busy ? 0.5 : 1 }} title="Every open box's list with its NOT IN BOX list, and the MISSING list">🖨 Print the lists again</button>
+          {/* After a printer error: the rest only (what came out is recorded). Otherwise: everything again, the operator's own reprint. */}
+          {status?.status === "error" && onRetry
+            ? <button data-click-only onClick={onRetry} disabled={busy} style={{ ...btnPri, fontSize: 18, padding: "14px 22px", opacity: busy ? 0.5 : 1 }} title="Print what did not come out">🖨 Print the rest</button>
+            : <button data-click-only onClick={onReprint} disabled={busy} style={{ ...btnGhost, fontSize: 18, padding: "14px 22px", opacity: busy ? 0.5 : 1 }} title={status?.waiting ? "The open-items lists and the sign-off ticket, all again" : "Every box's labels and the sign-off ticket, all again"}>🖨 Print the lists again</button>}
+          {status?.waiting && onFinishLater && <button onClick={onFinishLater} disabled={busy} title="Put the order aside until the damaged and missing garments are sorted out: its boxes' labels print when it is finished complete" style={{ ...btnPri, fontSize: 18, padding: "14px 22px", background: "var(--k-amber)", color: "var(--k-page)", opacity: busy ? 0.5 : 1 }}>⏸ Finish later</button>}
           {onPacking && <button onClick={onPacking} style={{ ...btnGhost, fontSize: 18, padding: "14px 22px", borderColor: "var(--k-green)", color: "var(--k-green-ink-2)" }}>📦 Packing</button>}
           <button onClick={onPrint} style={{ ...btnGhost, fontSize: 18, padding: "14px 22px" }}>🖨 Print something else…</button>
         </div>
@@ -5489,8 +5493,8 @@ function PrintModal({ current = null, tagOf, onClose }) {
               ))}
             </div>
 
-            {/* The DAMAGED box's label only: its list, the order summary, the extras and the sign-off ticket are the
-                supervisor's, printed from the board (the owner, 30 Nov 2026). */}
+            {/* The DAMAGED box's label here; its list, the order summary and the extras are on the board (the owner, 30 Nov
+                2026). The sign-off ticket is back on the station (2 Dec 2026), under Order form below. */}
             <div style={secSt}>Damaged box · {inDamaged.length} in it</div>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               <button style={smBtn} onClick={() => send([[[damagedBoxLabel(pack)], "binticket"]], "the DAMAGED box label")}>Its label</button>
@@ -5498,6 +5502,12 @@ function PrintModal({ current = null, tagOf, onClose }) {
             <div style={secSt}>Missing · {missN} in no box{missN ? ` · ${sum.counts.failed} flagged · ${sum.counts.marked} marked missing · ${sum.counts.notScanned} not scanned` : ""}</div>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               <button style={{ ...smBtn, opacity: missN ? 1 : 0.4 }} disabled={!missN} title="Every garment of the order that is in no box, and why" onClick={() => many(missCount ?? missJobs.length, "labels") && send([[missJobs, "binlist"]], "the missing list")}>Missing list{missCount === null ? "" : ` · ${missCount}`}</button>
+            </div>
+            {/* The sign-off ticket for the order form (the owner, 25 Nov 2026; back on the station 2 Dec 2026): the order,
+                passed per size, the totals and two lines to sign, Operator and Supervisor. A past order prints the way it was finished. */}
+            <div style={secSt}>Order form</div>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <button style={smBtn} title="The order, the passed garments per size, the totals, and two lines to sign: Operator and Supervisor" onClick={() => send([[signoffJobs({ ...pack, final: true }, { date: localDateStamp(), time: localTimeStamp().slice(11, 16), station: stationLabel(pack.station), operator: pack.operator || "" }), "binlist"]], "the sign-off ticket")}>Sign-off ticket</button>
             </div>
             <div style={secSt}>Flag tickets · {flags.length}</div>
             {flags.length === 0 ? <div style={{ color: "var(--k-ink-4)" }}>No flags on this order.</div> : (
@@ -5521,7 +5531,7 @@ function PrintModal({ current = null, tagOf, onClose }) {
 // ── Finish order: one look at where it stands, then confirm ─────────────────
 // Confirm clears the order and the station goes back to "waiting for an
 // order"; the hub keeps the order's record and sheets. Keep going closes it.
-function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, counts = null, scans = 0, binLists = 0, bins = [], short = [], shipWith = [], unboxed = [], onConfirm, onCancel, onSummary, onPack }) {
+function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, counts = null, scans = 0, complete = false, binLists = 0, bins = [], short = [], shipWith = [], unboxed = [], onConfirm, onCancel, onSummary, onPack }) {
   const lacking = short.reduce((t, x) => t + x.toScan + x.short.length, 0);
   // Ships with another order (the owner, 20 Nov 2026): a box that is not full stays open for it
   // (its list prints when it is full); a full one is closed now. Suggested by the box model:
@@ -5561,7 +5571,11 @@ function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, counts = nu
             ? `${remaining} ${remaining === 1 ? "garment is" : "garments are"} unscanned. You can finish anyway; the supervisor keeps this order's record and sheets.`
             : "Every garment is scanned. The supervisor keeps this order's record and sheets."}
           {scans === 0 ? " Nothing was scanned on it." : ""}
-          {shipWith.length ? ` Ships with order ${shipWith.join(", ")}: a box that is not full stays open for it.` : binLists > 0 ? " Every open box is closed and its list prints, then the MISSING list (every garment in no box). The DAMAGED list and the summary are the supervisor's." : ""}
+          {shipWith.length ? ` Ships with order ${shipWith.join(", ")}: a box that is not full stays open for it.` : ""}
+          {/* The boxes' labels wait for a complete order (the owner, 2 Dec 2026). */}
+          {binLists > 0 ? (complete
+            ? ` Every box's labels print now (packing list and count label for inside, the two outside labels), with the sign-off ticket for the order form: ${binLists} ${binLists === 1 ? "label" : "labels"}.`
+            : ` The order is not complete, so the boxes' labels do NOT print yet. What it waits for prints instead (missing, damaged, extras) with the sign-off ticket, for the order form: ${binLists} ${binLists === 1 ? "label" : "labels"}. Finish later keeps the order until they are sorted out.`) : ""}
         </div>
         </div>
         <div style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", margin: "0 -8px", padding: "0 8px" }}>
@@ -5891,7 +5905,10 @@ export default function App() {
   // Open boxes whose list was printed from the Packing screen: { [bin]: ids of the jerseys in it then }
   // (saved in the session, not sent to the hub). Finish order prints no list for an open box that has
   // not changed since, so the floor never gets a list twice.
-  const [listPrinted,        setListPrinted]        = useState({});
+  // What the end-of-order printing has printed (the owner, 2 Dec 2026: nothing prints twice because of the order of the
+  // buttons): `paper` the boxes whose paperwork printed, `open` each open-items list as it printed, `signoff` the
+  // sign-off ticket as it printed. Saved with the order (session, Finish later, pick-up).
+  const [printed,            setPrinted]            = useState(NO_PRINTED);
   const [binPrint,           setBinPrint]           = useState(null);    // { status: "printing" | "done" | "error" | "off", text } — the last bin closed or list printed
   // The bin of a roster row, or of a log entry's match (a copy of the row from
   // when it was scanned): the live row decides, so a jersey in a closed bin
@@ -6037,7 +6054,12 @@ export default function App() {
   // (the co-op, 1 Dec 2026: closing it left the roster on screen and the count screen had to be opened again).
   const [countBack, setCountBack] = useState(false);
   const [boxLabelled, setBoxLabelled] = useState([]);   // the boxes whose label has been printed (saved in the session)
-  const boxesLabelled = useCallback(() => {}, []);   // team labels name no box: nothing to remember
+  // The team (or size) labels print by themselves once an order (the owner, 2 Dec 2026: "why is it printing twice? It
+  // should only print at the start"): "← Back" on the set-out screen and starting the same order again opened the screen
+  // afresh and printed them again. Remembered by the order and its teams until New order; "Print them again" still prints.
+  const teamSig = `${orderNumber}|${teamLabels.map(l => l.title).join(",")}`;
+  const [teamLabelsDone, setTeamLabelsDone] = useState("");
+  const boxesLabelled = useCallback(() => setTeamLabelsDone(teamSig), [teamSig]);
 
   // ── The sticker on every pass ─────────────────────────────────────────────
   // A pass (a green confirmed, a pick from the list, a by-hand pass) sets
@@ -6223,12 +6245,12 @@ export default function App() {
   // Persist the session after every change; warn before leaving mid-order.
   useEffect(() => {
     if (!sessionStarted) return;
-    const s = { sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, garment: orderGarment, customer: orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole: orderRole || kindOfRole(role), vigil: vigilRef.current.state(), inspect: inspectRef.current.state(), flags: flagsRef.current, construction };
+    const s = { sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, garment: orderGarment, customer: orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole: orderRole || kindOfRole(role), vigil: vigilRef.current.state(), inspect: inspectRef.current.state(), flags: flagsRef.current, construction };
     savedRef.current = s;   // Sign out saves it once more, with the read on screen ended "signout"
     const saved = saveSession(s);
     const t = setTimeout(() => setSaveOk(prev => (prev === saved ? prev : saved)), 0);   // said in the header when it fails
     return () => clearTimeout(t);
-  }, [sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, orderGarment, orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole, checksLeft, inspect, construction]);
+  }, [sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, orderGarment, orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole, checksLeft, inspect, construction]);
 
   // An order with scans in it asks "Leave site?" before the tab closes or reloads; so does one with a
   // result on screen or reads not confirmed (the scan journal, 30 Nov 2026), though nothing is lost:
@@ -6307,7 +6329,7 @@ export default function App() {
     const field = binBy === "size" ? "size" : binBy === "team" ? "team" : "all";
     const existing = boxesIn.length ? { ...Object.fromEntries(boxesIn.flatMap(b => (Array.isArray(b.keys) && b.keys.length ? b.keys : [b.key]).map(k => [k, b.bin]))), ...(field === "size" ? { __by: "size" } : field === "all" ? { __by: "all" } : {}) } : {};
     const bins = buildBinMap(parsed, existing, binBy, [], { open: false });   // no box until the operator starts one (Start packing, the owner, 30 Nov 2026)
-    setClosedBins([]); setBoxInfo(Object.fromEntries(boxesIn.filter(b => b.size).map(b => [b.bin, { size: b.size, openedAt: b.at || 0 }]))); setBinPrint(null); setListPrinted({}); setBoxLabelled(boxesIn.map(b => b.bin));   // a carried box keeps the size it was started with   // every roster row starts unscanned: no box is closed; a carried box has its label
+    setClosedBins([]); setBoxInfo(Object.fromEntries(boxesIn.filter(b => b.size).map(b => [b.bin, { size: b.size, openedAt: b.at || 0 }]))); setBinPrint(null); setPrinted(NO_PRINTED); setBoxLabelled(boxesIn.map(b => b.bin));   // a carried box keeps the size it was started with   // every roster row starts unscanned: no box is closed; a carried box has its label
     setBoxFilter(""); setDoneFilter(""); setRosterSearch("");    // the last order's box is not this order's
     setBinMap(binCount(bins) > 0 ? bins : null); setShowBinSetup(binCount(bins) > 0); setBoxAuto(settings.boxAutoPrint === true);   // only a station that switched it on prints the labels by itself (the owner, 25 Nov 2026)
   }, [syncInspect, settings.boxAutoPrint]);
@@ -6327,7 +6349,7 @@ export default function App() {
     const loaded = (s.log || []).map(l => { if (!l?.locating) return l; const { locating: _locating, ...rest } = l; return { ...rest, spots: [] }; });
     heldTickets.current = new Set(wasLocating);
     setJournal(resumeJournal(s.journal, s.savedAt || Date.now()));   // a result that was up when the page went: ended "reload", kept under Not confirmed
-    setLog(loaded); setOrderGarment(orderGarmentOf(s.garment)); setOrderCustomer(s.customer || ""); setBinMap(modernBins(s.binMap || null)); setClosedBins(s.closedBins || []); setShipWith(s.shipWith || []); setCarried(s.carried || []); setBoxLabelled(s.boxLabelled || []); setBoxInfo(s.boxInfo || {}); setListPrinted(s.listPrinted || {}); setFirstScanTime(s.firstScanTime || null); setIdleSpells(s.idleSpells || []); setAwaySpells(s.awaySpells || []);
+    setLog(loaded); setOrderGarment(orderGarmentOf(s.garment)); setOrderCustomer(s.customer || ""); setBinMap(modernBins(s.binMap || null)); setClosedBins(s.closedBins || []); setShipWith(s.shipWith || []); setCarried(s.carried || []); setBoxLabelled(s.boxLabelled || []); setBoxInfo(s.boxInfo || {}); setPrinted(printedOf(s.printed)); setFirstScanTime(s.firstScanTime || null); setIdleSpells(s.idleSpells || []); setAwaySpells(s.awaySpells || []);
     ticketPrinted.current = new Set((s.log || []).filter(l => l && !l.locating).map(l => l.id));   // printed when they happened
     vigilRef.current.load(s.vigil); setChecksLeft(vigilRef.current.remaining);
     inspectRef.current.load(s.inspect); syncInspect();
@@ -6335,7 +6357,7 @@ export default function App() {
     // An order that was finished (Finish order) and not yet cleared by New order comes back
     // on its done screen, so New order or "Back to this order" decides it: without it the
     // station scanned on while the board called the order finished (review of phase 2).
-    if (s.finishedAt) setFinished({ status: "none", text: `This order was finished at ${new Date(s.finishedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. Print the box lists again if they are missing, or start a new order.` });
+    if (s.finishedAt) setFinished({ status: "none", waiting: !orderComplete(orderSummary({ roster: s.roster || [], binMap: modernBins(s.binMap || null), closedBins: s.closedBins || [], flags: (s.log || []).filter(l => l?.status === S_FLAGGED) }).counts), text: `This order was finished at ${new Date(s.finishedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. Print the box lists again if they are missing, or start a new order.` });
     setSessionStarted(true); setResumeDecided(true);
   }, [savedSession, syncInspect]);
 
@@ -6390,7 +6412,7 @@ export default function App() {
     gateRef.current.disarm(); setArmed(false); setCameraOn(false);
     rosterVersion.current++;
     setSessionStarted(false); setResumeDecided(true); setPickedUp(null); setOrderRole("");
-    setRoster([]); setRosterFile(null); setOrderNumber(""); setOrderRun(0); setFinishedAt(null); setHubRosterId(null); setNotes(""); setStopSign(false); setOrderGarment(DEFAULT_ORDER_GARMENT); setOrderCustomer(""); setLog([]); setJournal([]); setShowNotConfirmed(false); setShowFinishCheck(false); setMissingAsk(null); setBinMap(null); setClosedBins([]); setBoxInfo({}); setShipWith([]); setCarried([]); keptOpen.current = new Set(); setBoxLabelled([]); setListPrinted({}); setBinPrint(null); setShowPacking(false); setFirstScanTime(null); setIdleSpells([]); setAwaySpells([]); setNewRosters([]); setOrderSetBy(null); setHandsFreePaused(false);
+    setRoster([]); setRosterFile(null); setOrderNumber(""); setOrderRun(0); setFinishedAt(null); setHubRosterId(null); setNotes(""); setStopSign(false); setOrderGarment(DEFAULT_ORDER_GARMENT); setOrderCustomer(""); setLog([]); setJournal([]); setShowNotConfirmed(false); setShowFinishCheck(false); setMissingAsk(null); setBinMap(null); setClosedBins([]); setBoxInfo({}); setShipWith([]); setCarried([]); keptOpen.current = new Set(); setBoxLabelled([]); setPrinted(NO_PRINTED); setBinPrint(null); setShowPacking(false); setFirstScanTime(null); setIdleSpells([]); setAwaySpells([]); setNewRosters([]); setOrderSetBy(null); setHandsFreePaused(false);
     setLastResult(null); setLastConfirmed(null); setOverlay(null); setThumb(null); setShowRosterComplete(false); setRetried(null);
     // the Packing screen, opened on the done screen, must not come back over the next order (review, 24 Nov 2026; setShowPacking above)
     waitPedalRef.current = false; setWaitPedal(false);
@@ -6425,56 +6447,82 @@ export default function App() {
   }, []);
   // The order as printjobs.js takes it, right now (the Print menu's `printPack` is the same with more).
   const packNow = useMemo(() => ({ orderNumber, roster, binMap, closedBins, flags: log.filter(l => l.status === S_FLAGGED) }), [orderNumber, roster, binMap, closedBins, log]);
-  // What an open box's printed list carries (packing.js): its jerseys and, with `withNotIn`, the ones its
-  // NOT IN BOX list names. Print list sends that list with the group's last box (isLastBox); Finish order
-  // with every open box that has jerseys. Kept in `listPrinted` when it prints (review, 25 Nov 2026).
-  const listIdsOf = useCallback((bin, withNotIn) => listIds(inBox(bin), withNotIn ? notInBox(packNow, bin) : []), [inBox, packNow]);
-  // Each open box with the state of its list: "none" (never printed from Packing), "printed" (what
-  // Print list would print now is what it printed) or "changed" (it would print something else now).
-  const packOpen = useMemo(() => openBins.map(b => {
-    const was = listPrinted[b.bin];
-    return { ...b, listState: !Array.isArray(was) ? "none" : listUnchanged(was, listIdsOf(b.bin, isLastBox(packNow, b.bin))) ? "printed" : "changed" };
-  }), [openBins, listPrinted, listIdsOf, packNow]);
-  // What Finish order prints: the list of every bin still open with something in it, each with its
-  // NOT IN BOX list (the open box is the group's last), then the order's MISSING list (every garment in no
-  // box, and why). Nothing else: the DAMAGED list, the EXTRAS & DUPLICATES list, the summary and the
-  // sign-off ticket are the supervisor's, printed from the board (the owner, 30 Nov 2026: "the operator
-  // only prints Missing / Not in box").
-  // `again` (the done screen's "Print the lists again"): every list, the ones printed from Packing too
-  // (the Fable check, 25 Nov 2026: "again" went through the skip and left those boxes out).
-  const finishListsOf = useCallback(again => !settings.binLists ? []
-    : [...(!binMap ? [] : [...openBins.flatMap(b => {
-         // A box whose list printed from the Packing screen: each part prints again only if it changed since (the owner,
-         // 2 Dec 2026). The jerseys in it the same: no packing list, count label or outside labels again. What it lacks
-         // changed (a jersey flagged, marked missing, or still not scanned when the list printed): its NOT IN BOX list only.
-         const was = again ? undefined : listPrinted[b.bin], now = b.count > 0 ? listIdsOf(b.bin, true) : [];
-         const sameIn = b.count > 0 && partUnchanged(was, now, "in"), sameOut = b.count > 0 && partUnchanged(was, now, "out");
-         return [...(sameOut ? [] : finishNotInBoxJobs(packNow, b.bin, b.label, b.count)), ...(b.count > 0 && !sameIn ? listOf(b.bin, b.label, true) : [])];
-       }),
-       ...teamsNotInBoxJobs({ ...packNow, finished: true }, { finish: true })]),   // a team with no open box: what it lacks (review, 30 Nov 2026)   // an empty open box: what its team lacks, under the name of the box on the floor, only when Box full did not print it already (printjobs.js; the third check, 24 Nov 2026)
-       // The MISSING list goes LAST, so it comes off the printer first.
-       ...missingJobs({ ...packNow, finished: true })],   // finished: it names the garments left on the table too ("passed, in no box")
-  [settings.binLists, binMap, openBins, packNow, listOf, listPrinted, listIdsOf]);
-  const finishLists = useMemo(() => finishListsOf(false), [finishListsOf]);
-  // The summary on the Packing screen and its printing.
+  // ── Printing at the end of an order (the owner, 2 Dec 2026) ──────────────────────
+  // "No labels of the packing list, box detail summary and box number with order (customer and weight) should be
+  // printed until the order is 100% complete with all the damages and missing sorted out. It must print what's
+  // damaged, missing, duplicate and extra so we know what to do." And: "the app should not print twice because of a
+  // sequence of buttons, that's just wasting labels; the operator can print again if they need."
+  //   complete      every roster garment passed and in a box (orderComplete, packing.js)
+  //   paperwork     a box's packing list and count label (inside) and its two outside labels: Finish order on a
+  //                 complete order prints them for every box with garments, once (`printed.paper`)
+  //   open items    MISSING, DAMAGED, EXTRAS & DUPLICATES, the company's (for the order form): Finish order on an
+  //                 order that is not complete, and "Print open items"; each list prints again only when it changed
+  //                 (`printed.open`, the list's labels as one string)
+  //   sign-off      the ticket with the Operator and Supervisor lines, for the order form: last at Finish order,
+  //                 again only when what it says changed (`printed.signoff`)
+  // `printed` is saved with the order (session, Finish later, pick-up), so a reload or a second Finish prints nothing
+  // it printed before. The explicit reprints (Print again, Print the lists again, the Print menu) always print.
   const summaryNow = useMemo(() => orderSummary(packNow), [packNow]);
+  const complete = useMemo(() => orderComplete(summaryNow.counts), [summaryNow]);
+  const openItems = useMemo(() => (settings.binLists ? openItemsParts(packNow) : []), [packNow, settings.binLists]);
+  // How many labels come out, as the hub counts them on the roll chosen in Settings (a tall roll holds ten lines a label).
+  const countOnRoll = useCallback(labels => (settings.boxRoll ? printJob(labels, labelDots(settings.boxRoll), "binlist").count : labels.length), [settings.boxRoll]);
+  const openLabelCount = useMemo(() => countOnRoll(openItems.flatMap(p => p.labels)), [openItems, countOnRoll]);
+  // The sign-off ticket as it reads now; `sig` leaves out the date and time, which are stamped when it prints.
+  const signoffNow = useMemo(() => {
+    const labels = signoffJobs({ ...packNow, carried, customer: orderCustomer, final: true }, { station: stationLabel(stationId()), operator: operatorName });
+    return { labels, sig: labelSig(labels) };
+  }, [packNow, carried, orderCustomer, operatorName]);
+  // What Finish order prints, as groups printed one after another, each recorded as soon as it is out (`done`): a
+  // printer that stops halfway leaves the groups already out recorded, so trying again prints only the rest.
+  // `again` (the done screen's "Print the lists again"): everything, printed before or not. `kept`: the boxes left open
+  // for a ship-with order (their paperwork prints with the order that closes them).
+  const finishGroupsOf = useCallback((again = false, kept = new Set()) => {
+    if (!settings.binLists) return [];
+    const groups = [];
+    if (complete) {
+      const p = { orderNumber, roster, binMap, closedBins, carried, customer: orderCustomer, plan: null, final: true };
+      for (const b of packBoxes(p)) {
+        const id = String(b.bin);
+        if (b.count === 0 || kept.has(id) || (!again && printed.paper.includes(id))) continue;
+        groups.push({ key: `box:${id}`, labels: listOf(b.bin, b.label, true), done: () => setPrinted(x => ({ ...x, paper: [...new Set([...x.paper, id])] })) });
+      }
+    } else {
+      for (const part of openItems) {
+        if (!again && printed.open?.[part.key] === part.sig) continue;
+        groups.push({ key: part.key, labels: part.labels, done: () => setPrinted(x => ({ ...x, open: { ...x.open, [part.key]: part.sig } })) });
+      }
+    }
+    // The sign-off ticket goes LAST, so it comes off the printer first (the owner, 25 Nov 2026).
+    if (again || printed.signoff !== signoffNow.sig) groups.push({ key: "signoff", labels: signoffNow.labels, done: () => setPrinted(x => ({ ...x, signoff: signoffNow.sig })) });
+    return groups.filter(g => g.labels.length);
+  }, [settings.binLists, complete, orderNumber, roster, binMap, closedBins, carried, orderCustomer, printed, listOf, openItems, signoffNow]);
+  const finishCount = useMemo(() => countOnRoll(finishGroupsOf(false).flatMap(g => g.labels)), [finishGroupsOf, countOnRoll]);
+  // Print groups in turn; each one's `done` runs once it is out. → { printer, count }; throws at the first that fails.
+  const printGroups = useCallback(async groups => {
+    let count = 0, printer = "";
+    for (const g of groups) {
+      const labels = g.key === "signoff" ? g.labels.map(l => ({ ...l, date: localDateStamp(), time: localTimeStamp().slice(11, 16) })) : g.labels;
+      const r = await printOnTicketRoll(labels, "binlist");
+      count += Number.isFinite(r?.count) ? r.count : labels.length; printer = r?.printer || printer;
+      g.done?.();
+    }
+    return { printer, count };
+  }, [printOnTicketRoll]);
   // Pass rate, flag rate and pace, as the order sheet's Summary has them. From the station's
   // own log; the board's order view takes them from the hub's events of the order, which are
   // this log as the snapshot sent it, so the two agree.
   const summaryStats = useMemo(() => summariseLog(log), [log]);
-  // The Summary tab prints the MISSING list (30 Nov 2026): the summary itself is the supervisor's.
-  const missingLabels = useMemo(() => missingJobs(packNow), [packNow]);
-  // How many labels come out, as the hub counts them on the roll chosen in Settings (a tall roll holds ten lines a label).
-  const missingCount = useMemo(() => (settings.boxRoll ? printJob(missingLabels, labelDots(settings.boxRoll), "binlist").count : missingLabels.length), [missingLabels, settings.boxRoll]);
-  const printMissing = useCallback(() => {
-    const labels = missingLabels, what = "Missing list";
-    if (!labels.length) { setBinPrint({ status: "off", text: "Every garment of the order is in a box: no missing list to print." }); return; }
-    if (labels.length > 30 && !window.confirm(`Print ${labels.length} labels?`)) return;   // a 500-jersey order is dozens of labels (review, 24 Nov 2026)
+  // "Print open items" (Packing screen): the open-items lists as they are now, on request: they always print.
+  const printOpenItems = useCallback(() => {
+    const labels = openItems.flatMap(p => p.labels), what = "Open items";
+    if (!labels.length) { setBinPrint({ status: "off", text: "Nothing is open: every garment of the order has passed and is in a box." }); return; }
+    if (openLabelCount > 30 && !window.confirm(`Print ${openLabelCount} labels?`)) return;   // a 500-jersey order is dozens of labels (review, 24 Nov 2026)
     setBinPrint({ status: "printing", text: what });
-    printOnTicketRoll(labels, "binlist")
-      .then(res => setBinPrint({ status: "done", text: `${what} printed: ${res.count} ${res.count === 1 ? "label" : "labels"} on ${res.printer}` }))
+    printGroups(openItems.map(part => ({ key: part.key, labels: part.labels, done: () => setPrinted(x => ({ ...x, open: { ...x.open, [part.key]: part.sig } })) })))
+      .then(res => setBinPrint({ status: "done", text: `${what} printed (${openItems.map(p => ({ missing: "MISSING", damaged: "DAMAGED", extras: "EXTRAS & DUPLICATES" })[p.key]).join(", ")}): ${res.count} ${res.count === 1 ? "label" : "labels"} on ${res.printer}. For the order form.` }))
       .catch(e => setBinPrint({ status: "error", text: `${what}. ${printProblem(e)}` }));
-  }, [missingLabels, printOnTicketRoll]);
+  }, [openItems, openLabelCount, printGroups]);
   // (Box full and Print list used to teach the box model the box size; with Start packing the size is chosen before the
   // box is filled, so nothing is taught from it: review, 30 Nov 2026. The weighed boxes teach the weights.)
   // ── Start packing, Box done (the owner, 30 Nov 2026) ─────────────────────────
@@ -6559,63 +6607,37 @@ export default function App() {
     // No room-model answer from a close any more (review, 30 Nov 2026): the size was chosen before the box was filled, so a
     // part-filled last box would teach "8 jerseys need a large". The weighed boxes teach the weights instead.
     if (kg !== null && rows.length) hub.boxWeight({ counts: binCounts(rows, stitched), size: sizeId, weight: kg, station: stationId(), order: String(orderNumber || ""), bin }).catch(() => {});
-    setListPrinted(p => { if (!(bin in p)) return p; const n = { ...p }; delete n[bin]; return n; });   // closed: the closed entry prints its own list
-    // A team whose last box this is (nothing of it left to scan) gets what is NOT in it and why (the owner, 24 Nov 2026).
-    // The closed entry keeps the rows that list named (`notIn`) once it has printed, so Finish order prints
-    // it again only when it changed since (finishNotInBoxJobs in printjobs.js; the third check, 24 Nov 2026).
+    // The box's paperwork (packing list, count label, outside labels) does NOT print here: it prints once, at Finish
+    // order, when every garment of the order has passed (the owner, 2 Dec 2026). The weight is kept on the closed entry
+    // for the outside label then.
+    // A team whose last box this is (nothing of it left to scan) and that still lacks garments gets what is NOT in the
+    // box and why (the owner, 24 Nov 2026): the company's, for the order form, never for the box (2 Dec 2026). The closed
+    // entry keeps the rows it named (`notIn`) once it has printed.
     const packAfter = { orderNumber, roster, binMap: r.binMap, closedBins: closedNow, flags: log.filter(l => l.status === S_FLAGGED) };
     const last = isLastBox(packAfter, bin);
     const notInIds = last ? notInBox(packAfter, bin).map(x => x.row._id) : null;
     const notIn = last ? notInBoxJobs(packAfter, bin, r.entry.label) : [];
-    // The order as it is after the close, so the outside label numbers the box as a closed one (printjobs.js boxFaceLabel).
-    const lists = [...notIn, ...boxListLabels({ ...packAfter, carried, customer: orderCustomer, plan: null }, { bin, label: r.entry.label, rows, keys: r.entry.keys, weight: kg ?? undefined }, { tall: tallBoxRoll })];
     const what  = `Box ${bin} closed with ${rows.length} ${rows.length === 1 ? "garment" : "garments"}${kg !== null ? `, ${kg} lb` : ""}${carriedIn(bin).length ? ` (${carriedIn(bin).length} from order ${[...new Set(carriedIn(bin).map(x => x.order))].join(", ")})` : ""}${leftOut > 0 ? `; ${leftOut} stay on the table for the next box` : ""}${Number.isInteger(counted) && counted !== rows.length ? ` (counted ${counted}: look into it)` : ""}`;
-    if (!settings.binLists) { setBinPrint({ status: "off", text: `${what}. Box lists are switched off in Settings.` }); return; }
-    if (!lists.length) { setBinPrint({ status: "done", text: `${what}. Nothing to print: the box is empty.` }); return; }   // review, 30 Nov 2026: an empty close showed a false printer error
+    const later = "Its labels print at Finish order, once every garment of the order has passed.";
+    if (!settings.binLists || !notIn.length) { setBinPrint({ status: "done", text: `${what}. ${later}` }); return; }
     setBinPrint({ status: "printing", text: what });
-    printOnTicketRoll(lists, "binlist")
+    printOnTicketRoll(notIn, "binlist")
       .then(res => {
-        if (notInIds) setClosedBins(prev => prev.map(c => c.bin === bin ? { ...c, notIn: notInIds } : c));   // printed: Finish order need not print it again unless it changes
-        setBinPrint({ status: "done", text: `${what}. Printed ${res.count} list ${res.count === 1 ? "label" : "labels"} for Box ${bin}${copiesNote(lists)} on ${res.printer}` });
+        setClosedBins(prev => prev.map(c => c.bin === bin ? { ...c, notIn: notInIds } : c));
+        setBinPrint({ status: "done", text: `${what}. Printed what it waits for (NOT IN BOX, for the order form, not the box): ${res.count} ${res.count === 1 ? "label" : "labels"} on ${res.printer}. ${later}` });
       })
-      .catch(e => setBinPrint({ status: "error", text: `${what}. ${printProblem(e)}` }));
-  }, [roster, binMap, closedBins, boxInfo, orderNumber, settings.binLists, printOnTicketRoll, carriedIn, inBox, carried, tallBoxRoll, orderCustomer, log, stitched]);
-  // Print list (Packing screen): the list of what is in an OPEN box now, with its NOT IN BOX list when it is
-  // the group's last box (as boxListJobs does). Nothing closes and no next label prints. `boxId` is what the
-  // operator said the box is in (teaches the model, as Box full does); null: just print. The jerseys it
-  // named are kept in `listPrinted`, so the row says "List printed" and Finish order skips it unless it changed.
-  // `printOpenLists` prints the lists of `boxes` (open boxes from `packOpen`) in one job and keeps what each carried.
-  const printOpenLists = useCallback((boxes, what) => {
-    if (!settings.binLists) { setBinPrint({ status: "off", text: `${what}: box lists are switched off in Settings.` }); return; }
-    const jobs = boxes.map(b => { const last = isLastBox(packNow, b.bin); return { bin: b.bin, ids: listIdsOf(b.bin, last), lists: [...(last ? notInBoxJobs(packNow, b.bin, b.label) : []), ...listOf(b.bin, b.label)] }; });
-    const lists = jobs.flatMap(j => j.lists);
-    setBinPrint({ status: "printing", text: what });
-    printOnTicketRoll(lists, "binlist")
-      .then(res => {
-        setListPrinted(p => ({ ...p, ...Object.fromEntries(jobs.map(j => [j.bin, j.ids])) }));
-        setBinPrint({ status: "done", text: `${what} printed: ${res.count} ${res.count === 1 ? "label" : "labels"}${copiesNote(lists)} on ${res.printer}. ${boxes.length === 1 ? "The box stays" : "The boxes stay"} open.` });
-      })
-      .catch(e => setBinPrint({ status: "error", text: `${what}. ${printProblem(e)}` }));
-  }, [settings.binLists, packNow, listIdsOf, listOf, printOnTicketRoll]);
-  // The box size is known from Start packing, so Print list asks nothing and teaches nothing (a part-filled box).
-  const printBoxList = useCallback(bin => {
-    const b = packOpen.find(x => x.bin === bin); if (!b || b.count === 0) return;
-    printOpenLists([b], `Box ${bin} list`);
-  }, [packOpen, printOpenLists]);
-  // "Print every list": every open box with jerseys whose list is not printed with what it would carry now.
-  const printAllLists = useCallback(() => {
-    const todo = packOpen.filter(b => b.count > 0 && b.listState !== "printed");
-    if (todo.length) printOpenLists(todo, `${todo.length} box ${todo.length === 1 ? "list" : "lists"}`);
-  }, [packOpen, printOpenLists]);
+      .catch(e => setBinPrint({ status: "error", text: `${what}. ${later} The NOT IN BOX list did not print: ${printProblem(e)}` }));
+  }, [roster, binMap, closedBins, boxInfo, orderNumber, settings.binLists, printOnTicketRoll, carriedIn, inBox, log, stitched]);
+  // "Print again" on a box whose paperwork printed at Finish: the operator's own reprint, so it always prints.
   const reprintBinList = useCallback(bin => {
-    const c = closedBins.find(x => x.bin === bin); if (!c) return;
-    const lists = [...(isLastBox(packNow, bin) ? notInBoxJobs(packNow, bin, c.label) : []), ...listOf(bin, c.label)];
+    const b = binSummary.find(x => String(x.bin) === String(bin)); if (!b) return;
+    const lists = listOf(b.bin, b.label, true);
     if (!lists.length) return;
-    setBinPrint({ status: "printing", text: `Box ${bin} list` });
+    setBinPrint({ status: "printing", text: `Box ${bin} labels` });
     printOnTicketRoll(lists, "binlist")
-      .then(res => { setClosedBins(prev => listReprinted(prev, bin)); setBinPrint({ status: "done", text: `Box ${bin} list printed again: ${res.count} ${res.count === 1 ? "label" : "labels"}${copiesNote(lists)} on ${res.printer}` }); })
-      .catch(e => setBinPrint({ status: "error", text: `Box ${bin} list. ${printProblem(e)}` }));
-  }, [closedBins, listOf, printOnTicketRoll, packNow]);
+      .then(res => { setClosedBins(prev => listReprinted(prev, bin)); setBinPrint({ status: "done", text: `Box ${bin} labels printed again: ${res.count} ${res.count === 1 ? "label" : "labels"}${copiesNote(lists)} on ${res.printer}` }); })
+      .catch(e => setBinPrint({ status: "error", text: `Box ${bin} labels. ${printProblem(e)}` }));
+  }, [binSummary, listOf, printOnTicketRoll]);
 
   const [showFinish, setShowFinish] = useState(false);
   // Finish order prints the list of every open box and then STAYS on the
@@ -6652,15 +6674,20 @@ export default function App() {
   const finishAnyway = useCallback(() => { setShowFinishCheck(false); setShowNotConfirmed(false); setShowFinish(true); }, []);
   // Boxes left open at Finish order for a ship-with order: their lists do not print (they are not full).
   const keptOpen = useRef(new Set());
+  // Finish order's printing (finishGroupsOf above): on a complete order every box's paperwork and the sign-off ticket;
+  // on one that is not, what it waits for (open items) and the sign-off ticket, and the done screen offers Finish later.
+  // Only what has not printed yet, unless `again` (the done screen's "Print the lists again").
   const printFinishLists = useCallback((note = "", again = false) => {
-    const lists = (again ? finishListsOf(true) : finishLists).filter(l => !keptOpen.current.has(String(l.box ?? l.bin)));   // a box kept open for the ship-with order: neither its list nor its NOT IN BOX list (review, 24 Nov 2026)
-    const n = lists.length, pre = note ? note + " " : "";
-    if (!n) { setFinished({ status: "none", text: pre + (settings.binLists ? "No other box has anything in it and every garment is in a box: no list to print." : "Box lists are switched off in Settings.") }); return; }
-    setFinished({ status: "printing", text: `${pre}Printing the box lists and the missing list…` });
-    printOnTicketRoll(lists, "binlist")
-      .then(r => setFinished({ status: "done", text: `${pre}Lists printed: ${r.count} ${r.count === 1 ? "label" : "labels"}${copiesNote(lists)} on ${r.printer}` }))
-      .catch(e => setFinished({ status: "error", text: `${pre}The lists were NOT printed. ${printProblem(e)}. Fix the printer and print them again.` }));
-  }, [finishLists, finishListsOf, settings.binLists, printOnTicketRoll]);
+    const groups = finishGroupsOf(again, keptOpen.current);   // a box kept open for the ship-with order prints with the order that closes it (review, 24 Nov 2026)
+    const pre = note ? note + " " : "", waiting = !complete;
+    const waitWords = waiting ? ` Not complete yet (${openWords(openParts(summaryNow.counts)) || "garments in no box"}): the boxes' labels print when every garment has passed. Finish later keeps the order until then.` : "";
+    if (!groups.length) { setFinished({ status: "none", waiting, text: pre + (settings.binLists ? (waiting ? "Nothing new to print: the open-items lists and the sign-off ticket are as they printed." : "Every box's labels and the sign-off ticket have printed already: nothing new to print.") : "Box lists are switched off in Settings.") + waitWords }); return; }
+    const words = waiting ? "what the order waits for (missing, damaged, extras) and the sign-off ticket" : "every box's labels and the sign-off ticket";
+    setFinished({ status: "printing", waiting, text: `${pre}Printing ${words}…` });
+    printGroups(groups)
+      .then(r => setFinished({ status: "done", waiting, text: `${pre}Printed ${words}: ${r.count} ${r.count === 1 ? "label" : "labels"} on ${r.printer}.${waitWords}` }))
+      .catch(e => setFinished({ status: "error", waiting, text: `${pre}Not everything printed. ${printProblem(e)}. Fix the printer and press Print again: what already came out is not printed twice.${waitWords}` }));
+  }, [finishGroupsOf, complete, summaryNow, settings.binLists, printGroups]);
   // `keep`: the boxes the operator left open for the ship-with order. They go to the hub
   // with everything in them (this order's and what they carried) and the orders they serve.
   const finishOrder  = useCallback(async (keep = []) => {
@@ -6710,7 +6737,7 @@ export default function App() {
       setSendingLast(false);
     }
     setUnsent("");
-    setFinished(null); setShowPrint(false);
+    setFinished(null); setShowPrint(false); setTeamLabelsDone("");
     if (hubRosterId) hub.removeRoster(hubRosterId).catch(() => {});   // the hub keeps the order's record and sheets in its ledger
     if (pickedUp) { dropOrder(pickedUp.key).catch(() => {}); if (pickedUp.hubId) hub.dropUnfinished(pickedUp.hubId).catch(() => {}); }   // finished: out of the unfinished pile, and its file off the server's disk
     resetOrder();
@@ -6726,7 +6753,7 @@ export default function App() {
     // open, so no Not confirmed count or report had it); the parked copy keeps only the not-confirmed reads' pictures
     // (trimJournal level 1: the passed and flagged ones are the log's, and the body has a 20 MB cap).
     const parkedJournal = endOpen(journal, "parked");   // not set here: the order is cleared once the server has it, and kept as it is if not
-    const session = { sessionStarted: true, role, orderRole: kind, roster, rosterFile, orderNumber, orderRun, hubRosterId: null, operatorName, notes, jerseyType, stopSign, garment: orderGarment, customer: orderCustomer, log, journal: trimJournal(parkedJournal, 1), binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, vigil: vigilRef.current.state(), inspect: inspectRef.current.state(), flags: flagsRef.current, construction };
+    const session = { sessionStarted: true, role, orderRole: kind, roster, rosterFile, orderNumber, orderRun, hubRosterId: null, operatorName, notes, jerseyType, stopSign, garment: orderGarment, customer: orderCustomer, log, journal: trimJournal(parkedJournal, 1), binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, vigil: vigilRef.current.state(), inspect: inspectRef.current.state(), flags: flagsRef.current, construction };
     setParking(true); setParkErr("");
     await Promise.race([reportNow({ journal: parkedJournal }), new Promise((_, no) => setTimeout(() => no(new Error("no answer in 10 s")), 10000))]).catch(() => {});   // the park below says whether the server is there
     try { await hub.parkOrder({ id: pickedUp?.hubId || undefined, station: st, order: orderNumber, run: orderRun, operator: operatorName, jerseyType, kind: kind === "sorter" ? "sorter" : "", ...summary, out: outList(roster, log), session }); }
@@ -6736,7 +6763,7 @@ export default function App() {
     if (hubRosterId) hub.removeRoster(hubRosterId).catch(() => {});
     setShowPark(false); setParkErr("");
     resetOrder();
-  }, [roster, role, orderRole, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, construction, stopSign, orderGarment, orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, pickedUp, resetOrder, reportNow]);
+  }, [roster, role, orderRole, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, construction, stopSign, orderGarment, orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, resetOrder, reportNow]);
   // Pick an unfinished order up again, at any station: the server says this station has it
   // now (another station gets "open on Station N"), then sends the whole order. One put
   // aside before the server kept them is taken from this PC, or rebuilt from the order's record.
@@ -8023,7 +8050,7 @@ export default function App() {
       )}
 
       {showBinSetup && binMap && (
-        <BinSetupModal entries={teamPlan} by={binFieldOf(binMap)} labels={teamLabels} autoPrint={boxAuto} onPrinted={boxesLabelled} onConfirm={() => { setShowBinSetup(false); setBoxAuto(false); if (typedOrder && blanks.some(g => g.next)) setShowBlanks(true); }}
+        <BinSetupModal entries={teamPlan} by={binFieldOf(binMap)} labels={teamLabels} autoPrint={boxAuto && teamLabelsDone !== teamSig} onPrinted={boxesLabelled} onConfirm={() => { setShowBinSetup(false); setBoxAuto(false); if (typedOrder && blanks.some(g => g.next)) setShowBlanks(true); }}
           onBack={showBinSetup === "packing" ? () => { setShowBinSetup(false); setShowPacking(true); } : null}
           onBackToSetup={showBinSetup !== "packing" && canBackToSetup ? backToSetup : null} />
       )}
@@ -8080,14 +8107,14 @@ export default function App() {
       )}
       {/* No Box labels on the done screen: the set-out screen (z 1500) would open under it; the Print menu has them (review, 25 Nov 2026). */}
       {showPacking && (
-        <PackingScreen startTab={showPacking === "summary" ? "summary" : "packing"} orderNumber={orderNumber} by={binFieldOf(binMap)} open={packOpen} closed={closedList} cap={boxCap} short={shortByBox} damaged={flaggedRows}
-          toScan={summaryNow.counts.notScanned} summary={summaryNow} stats={summaryStats} status={binPrint} missingLabels={missingCount} finished={!!finished}
+        <PackingScreen startTab={showPacking === "summary" ? "summary" : "packing"} orderNumber={orderNumber} by={binFieldOf(binMap)} open={openBins} closed={closedList} cap={boxCap} short={shortByBox} damaged={flaggedRows}
+          toScan={summaryNow.counts.notScanned} summary={summaryNow} stats={summaryStats} status={binPrint} openLabels={openLabelCount} paperDone={printed.paper} finished={!!finished}
           groups={teamPlan} onStart={startPacking} onAdd={addToOpenBox} onUndo={undoAddToBox}
           onTakeOut={takeOutOfBox} onPutBack={putBackInBox} onTakeKeyOut={takeKeyOutOfBox} onSize={setOpenBoxSize}
-          onPrintList={printBoxList} onPrintAll={printAllLists} onFull={binFull} onReprint={reprintBinList}
+          onFull={binFull} onReprint={reprintBinList}
           onLabels={finished ? null : () => { setShowPacking(false); setBoxAuto(false); setShowBinSetup("packing"); }}
           onExport={canSupervise ? () => exportRosterXLSX(roster, log, exportMeta, rosterCols, binOf) : null}
-          onPrintMissing={printMissing}
+          onPrintOpen={printOpenItems}
           onFinish={finished ? null : () => { setShowPacking(false); askFinish(); }}
           onFinishLater={finished ? null : () => { setShowPacking(false); setShowPark(true); }}
           onClose={() => closeDialog(() => setShowPacking(false))} />
@@ -8172,7 +8199,7 @@ export default function App() {
           onDismiss={() => closeDialog(() => setShowRosterComplete(false))} onFinish={askFinish} />
       )}
       {finished && (
-        <FinishedModal orderNumber={orderNumber} status={finished} onReprint={() => printFinishLists("", true)} onPrint={() => setShowPrint(true)} onPacking={() => setShowPacking(true)} onNew={() => newOrder()} onNewAnyway={() => newOrder(true)} unsent={unsent} sendingLast={sendingLast} onBack={() => closeDialog(() => { setFinished(null); setFinishedAt(null); setUnsent(""); })} />
+        <FinishedModal orderNumber={orderNumber} status={finished} onReprint={() => printFinishLists("", true)} onRetry={() => printFinishLists("", false)} onFinishLater={() => closeDialog(() => { setFinished(null); setFinishedAt(null); setUnsent(""); setShowPark(true); })} onPrint={() => setShowPrint(true)} onPacking={() => setShowPacking(true)} onNew={() => newOrder()} onNewAnyway={() => newOrder(true)} unsent={unsent} sendingLast={sendingLast} onBack={() => closeDialog(() => { setFinished(null); setFinishedAt(null); setUnsent(""); })} />
       )}
       {showBlanks && blanks.length > 0 && !overlay && (
         <BlanksModal groups={blanks} boxOf={binOf} scanKey={scanKey} last={lastConfirmed && isBlank(lastConfirmed.match) ? lastConfirmed : null}
@@ -8191,7 +8218,7 @@ export default function App() {
         <PrintModal current={printPack} tagOf={flagTag} onClose={() => closeDialog(() => { setShowPrint(false); backToCount(); })} />
       )}
       {showFinish && (
-        <FinishOrderModal orderNumber={orderNumber} roster={roster} offRosterFlags={summaryNow.counts.extra} counts={summaryNow.counts} scans={log.length} binLists={finishLists.length} bins={binSummary.filter(b => b.count > 0)} short={shortList} shipWith={shipWith} unboxed={teamPlan.filter(g => g.bin === null && g.onTable > 0)}
+        <FinishOrderModal orderNumber={orderNumber} roster={roster} offRosterFlags={summaryNow.counts.extra} counts={summaryNow.counts} scans={log.length} complete={complete} binLists={finishCount} bins={binSummary.filter(b => b.count > 0)} short={shortList} shipWith={shipWith} unboxed={teamPlan.filter(g => g.bin === null && g.onTable > 0)}
           onConfirm={finishOrder} onCancel={() => closeDialog(() => setShowFinish(false))} onSummary={() => { setShowFinish(false); setShowPacking("summary"); }} onPack={() => { setShowFinish(false); setShowPacking(true); }} />
       )}
 
