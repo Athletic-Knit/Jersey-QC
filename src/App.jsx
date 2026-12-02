@@ -879,7 +879,9 @@ function TypedSizesModal({ lines, item, onChange, onClose }) {
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{g.sizes.map(x => tile(`${g.key}-${x}`, x))}</div>
               </div>
             ))}
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            {/* A heading of its own, so OSFA does not look like a Ladies size (the co-op, 2 Dec 2026). */}
+            <div style={{ fontSize: 14, fontWeight: 700, color: "var(--k-ink-3)", marginBottom: 4 }}>Other</div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
               {tile("OSFA", "OSFA")}
               {lines.filter(l => !onTiles(l.size)).map(l => tile(l.size, l.size))}
               <button type="button" onClick={() => { setOther(true); setSize(""); setQty(""); }}
@@ -4002,22 +4004,29 @@ function FinishCheckModal({ closedBins = [], orderNumber, entries, roster, binMa
 
 function StillOutModal({ orderNumber, groups, rowOf, binOf, onPass, onClose }) {
   const [sure, setSure] = useState(null);   // the row whose Pass it was tapped once
+  // Passed from this list while it is open: it stays open and they show under "Passed now" (the co-op, 2 Dec 2026:
+  // passing one closed the list and, from the count screen, left the roster on screen).
+  const [passedNow, setPassedNow] = useState([]);
+  const pass = j => { if (onPass(j.rowId) === false) return; setSure(null); setPassedNow(p => [{ ...j, status: "passed", was: j.status }, ...p]); };
   useEffect(() => {
     const h = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } };
     window.addEventListener("keydown", h, true);
     return () => window.removeEventListener("keydown", h, true);
   }, [onClose]);
   const boxOf = j => { const r = rowOf(j.rowId); return r && binOf ? binOf(r) : null; };
+  const said = j => j.status === "passed"
+    ? <span style={{ color: "var(--k-green-ink)", fontWeight: 800 }}>✓ Passed{j.was === "flag" ? ` · was flagged: ${j.reason || "—"}` : " · was missing"}</span>
+    : j.status === "flag" ? `Was flagged: ${j.reason || "—"}` : j.status === "extra" ? j.reason : "Marked missing";
   const row = (j, colour, passLabel) => (
     <div key={j.rowId ?? "x" + j.xid} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderRadius: 10, background: "var(--k-page)", border: `1px solid color-mix(in srgb, ${colour} 33%, transparent)` }}>
       <div style={{ fontFamily: FONT_DISPLAY, fontSize: 30, fontWeight: 900, minWidth: 64 }}>#{j.number || "?"}</div>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 18, fontWeight: 800 }}><span style={{ fontFamily: FONT_READ }}>{j.name || "—"}</span> <span style={{ color: "var(--k-amber-ink)" }}>{shortSize(j.size)}</span> <span style={{ color: "var(--k-ink-3)", fontWeight: 400 }}>{j.team}</span></div>
-        <div style={{ fontSize: 15, color: "var(--k-ink-2)" }}>{j.status === "flag" ? `Was flagged: ${j.reason || "—"}` : j.status === "extra" ? j.reason : "Marked missing"}{boxOf(j) ? <span style={{ color: "var(--k-blue-ink)", fontWeight: 800 }}> · goes in Box {boxOf(j)}</span> : null}</div>
+        <div style={{ fontSize: 15, color: "var(--k-ink-2)" }}>{said(j)}{boxOf(j) ? <span style={{ color: "var(--k-blue-ink)", fontWeight: 800 }}> · {j.status === "passed" ? "in" : "goes in"} Box {boxOf(j)}</span> : null}</div>
       </div>
       {passLabel && (sure === j.rowId
         ? <span style={{ display: "flex", gap: 6 }}>
-            <button onClick={() => onPass(j.rowId)} style={{ ...btnPri, padding: "10px 16px", fontSize: 16, background: "var(--k-green)", color: "var(--k-page)" }}>✓ Yes, pass #{j.number}</button>
+            <button onClick={() => pass(j)} style={{ ...btnPri, padding: "10px 16px", fontSize: 16, background: "var(--k-green)", color: "var(--k-page)" }}>✓ Yes, pass #{j.number}</button>
             <button onClick={() => setSure(null)} style={{ ...btnGhost, fontSize: 15 }}>No</button>
           </span>
         : <button onClick={() => setSure(j.rowId)} style={{ ...btnGhost, padding: "10px 16px", fontSize: 16, fontWeight: 800, borderColor: "var(--k-green)", color: "var(--k-green-ink-2)" }}>{passLabel}</button>)}
@@ -4043,6 +4052,8 @@ function StillOutModal({ orderNumber, groups, rowOf, binOf, onPass, onClose }) {
         {section("Back from repair", groups.flag, "var(--k-red-ink)", "✓ It's back — pass it")}
         {section("Missing", groups.missing, "var(--k-amber-ink)", "✓ Found — pass it")}
         {section("Extra, not on this order", groups.extra, "var(--k-pink-ink)", null, "With the supervisor: they decide on the board.")}
+        {section("Passed now", passedNow, "var(--k-green-ink)", null, "Back and passed while this list was open: put each in its box.")}
+        {!groups.flag.length && !groups.missing.length && passedNow.length > 0 && <div style={{ marginTop: 16, fontSize: 18, fontWeight: 800, color: "var(--k-green-ink)" }}>Nothing is waiting to come back.</div>}
         {groups.todo.length > 0 && <div style={{ marginTop: 16, fontSize: 17, color: "var(--k-ink-2)" }}><strong>Unscanned · {groups.todo.length}</strong> — scan them as usual.</div>}
         <div style={{ marginTop: 18, fontSize: 15, color: "var(--k-ink-3)", lineHeight: 1.45 }}>A garment that will not come back: the supervisor marks it <strong>Ship short</strong> on the board (Unfinished orders). When nothing is out, finish the order.</div>
       </div>
@@ -6974,7 +6985,8 @@ export default function App() {
     },
     // Pass a jersey that came back without the camera (the Still out list, the roster's
     // Mark menu, the ALREADY DONE screen of a flagged one): a plain pass, said so in the log.
-    passBack(id) {
+    // `quiet` (from the Still out list, the co-op, 2 Dec 2026): no green flash, the list stays open and shows it under "Passed now".
+    passBack(id, { quiet = false } = {}) {
       const row = roster.find(r => r._id === id); if (!row || !["flag", "missing", "short"].includes(row.scanned)) return;
       const why = String(log.find(l => l.status === S_FLAGGED && l.match?._id === id && !l.resolution)?.reason || "").replace(/ — found after it passed$/, "");
       const back = row.scanned === "flag" ? { was: "flag", reason: why } : { was: "missing" };
@@ -6985,7 +6997,7 @@ export default function App() {
       setLastResult(entry); setLastConfirmed(entry); settleRow(id, "passed");
       if (overlay?.match?._id === id) endJ(overlay.scan?.jid, "passed", row);   // from its own ALREADY DONE screen ("Back from repair — pass it"): that read passed
       inspectRef.current.jerseyDone(); syncInspect();
-      setOverlay({ mode: "done", scan: {}, match: passed });
+      if (!quiet) setOverlay({ mode: "done", scan: {}, match: passed });
       playTone("pass");
     },
     retry()  {
@@ -7736,7 +7748,7 @@ export default function App() {
         </div>
       )}
       {showStillOut && <StillOutModal orderNumber={orderNumber} groups={stillOut} rowOf={id => roster.find(r => r._id === id)} binOf={binMap ? binOf : null}
-        onPass={id => { if (resultUp) return; setShowStillOut(false); setCountBack(false); actions.passBack(id); }} onClose={() => closeDialog(() => { setShowStillOut(false); backToCount(); })} />}{/* nothing while a result is up: it would be replaced unrecorded */}
+        onPass={id => { if (resultUp) return false; actions.passBack(id, { quiet: true }); return true; }} onClose={() => closeDialog(() => { setShowStillOut(false); backToCount(); })} />}{/* nothing while a result is up: it would be replaced unrecorded */}
       {showNotConfirmed && (
         <NotConfirmedModal entries={notConfirmed} rowOf={rowOfId} binOf={binOf} groupOf={groupOf} busy={journalBusy} photoOpen={!!bigPhoto} repaired={repairedRead}
           onPass={passFromJournal} onFlag={flagFromJournal} onDismiss={dismissJournal} onRescanned={rescannedJournal} onPhoto={journalPhoto}

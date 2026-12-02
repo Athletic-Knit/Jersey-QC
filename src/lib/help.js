@@ -367,7 +367,7 @@ export const HELP_TOPICS = [
     words: ["blank", "plain", "count", "no number", "socks", "pass", "duplicate", "extra", "non-rostered", "unrostered"],
   }),
   T({
-    id: "typed-order", group: "howto", screens: ["setup"], updated: "2026-12-01",
+    id: "typed-order", group: "howto", screens: ["setup"], updated: "2026-12-02",
     title: "Start an order with no roster (socks, blanks)",
     when: "The order has no names or numbers (socks and the like): it comes with an order number and how many of each size, and no roster file.",
     steps: [
@@ -375,7 +375,7 @@ export const HELP_TOPICS = [
       "Tap a size, type how many on the keypad, then **Add**. Do it for every size.",
       "• A goalie size: turn on **☐ Goalie** first, then tap the size (it becomes \"A-XL Goalie\").",
       "• Typed a wrong one? Tap its **✕**, or tap the size and **✕ Remove**. Tap a size again to change its number.",
-      "• A size not on the tiles: **Other size…**. OSFA means One Size Fits All.",
+      "• Under **Other**: **OSFA** (One Size Fits All), and **Other size…** for a size not on the tiles.",
       "Tap **Done**. Pick what the garments are under **Garment** (Hockey socks…).",
       "Type the **Order number**. If they ship with a jersey order, put its number in **Ships with**.",
       "Press **Start order →**, then **Sizes ready**: the count screen opens.",
@@ -614,12 +614,14 @@ export const HELP_TOPICS = [
     words: ["resume", "unfinished", "continue", "repair", "came back"],
   }),
   T({
-    id: "stillout", group: "howto", screens: ["stillout"],
+    id: "stillout", group: "howto", screens: ["stillout"], updated: "2026-12-02",
     title: "Still out · N",
-    when: "On a picked-up order: what the order still waits for.",
+    when: "**🔧 Still out** at the bottom (and on the count screen): what the order still waits for.",
     steps: [
       "The list: back from repair, missing, extra garments with the supervisor, not scanned.",
       "A garment that is back: scan it, or **Pass it** here without the camera (tap twice to be sure).",
+      "The list stays open: what you passed moves to **Passed now**, with its box. Put each in its box.",
+      "**Close** when you are done. Opened from the count screen, it takes you back there.",
     ],
     next: ["pickup"],
     words: ["still out", "waiting", "repair"],

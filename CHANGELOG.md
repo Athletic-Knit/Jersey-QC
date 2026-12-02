@@ -1089,3 +1089,12 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** packlabels.test.js rewritten for the upright page (no ^A0R, every field inside 406 × 609, the header's two lines, 14 rows a column, 13/13/13/1 for 40 garments of one size, the bands); the four `packlist-*.zpl` fixtures regenerated (every other fixture byte-identical, so the sideways labels did not move); the 300-order fuzz checks an upright page and three columns. eslint clean; 76 files, 1658 tests pass.
 - **Help:** boxlabels
 - **Not done:** not printed on the Zebra, not tried on the test server (5174); not merged into development (the co-op merges).
+
+## 2026-12-02 · Still out stays open with Passed now; Other sizes under their own heading
+- **Asked for:** passing a garment back from Still out closed the list and, opened from the count screen, left the roster on screen; keep the list open and show what was passed in a section of its own, and come back to the count screen on Close. On the typed sizes window OSFA looked like a Ladies size: a heading of its own with Other size….
+- **Changed:**
+  - Still out (`StillOutModal`): Yes, pass keeps it open; the garment moves to **Passed now** ("✓ Passed · was flagged: …", "in Box N"), and "Nothing is waiting to come back" when the list is empty. The pass is the same as before (`passBack(id, { quiet: true })`: no green flash over the list). Close goes back to the count screen when it was opened there.
+  - Typed sizes window: **Other** heading under Ladies, with OSFA and Other size….
+- **Tests:** app-smoke "Still out: passing one back keeps the list open and shows it under Passed now".
+- **Help:** stillout, typed-order
+- **Not done:** not on testing or the floor.

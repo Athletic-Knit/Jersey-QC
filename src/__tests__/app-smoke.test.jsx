@@ -75,6 +75,20 @@ describe("the station screen", () => {
     expect(screen.getByDisplayValue("999100")).toBeTruthy();
   });
 
+  it("Still out: passing one back keeps the list open and shows it under Passed now", async () => {
+    const flagged = roster.map(r => (r._id === 0 ? { ...r, scanned: "flag" } : r));
+    await resumeOrder({ roster: flagged, log: [{ id: 1, status: "flagged", reason: "Holes", match: { ...flagged[0] }, time: "10:00", ts: 1 }] });
+    fireEvent.click(screen.getByRole("button", { name: /Still out · 1/ }));
+    await screen.findByText(/Still out on order 999100/);
+    fireEvent.click(screen.getByRole("button", { name: /It's back — pass it/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Yes, pass #12/ }));
+    await screen.findByText(/Passed now · 1/);
+    expect(screen.getByText(/Still out on order 999100/)).toBeTruthy();
+    expect(screen.getByText(/✓ Passed · was flagged: Holes/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /It's back — pass it/ })).toBeNull();
+    expect(screen.getAllByText(/^1 Pass$/).length).toBeGreaterThan(0);
+  });
+
   it("scan → green → the checklist → Confirm passes the jersey", async () => {
     await resumeOrder();
     reads.push(read("12", "SMITH"));
