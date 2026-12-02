@@ -1174,3 +1174,9 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tried:** on 5174 (`--http`): sign-in with the PIN, the order lookup, Start order, the hub, the PGlite copy, the clean stop (exit 0 in about 1 s).
 - **Not done:** not on testing or the floor; IT's certificate; Postgres 17 on the server PC; step 2 (the database as the record); Daniel's MCP access (later).
 - **Help:** none — no screen changed.
+
+## 2026-12-02 · The database setup guide and a status report (node-server)
+- **Asked for:** Noam: a guide for Shiv and Arshil on setting up the database, and a check of their changes since 1 Dec.
+- **Changed:** docs/DATABASE-SETUP.md (new: PGlite, Postgres 17 on Windows or Docker, the data, running and trying it, what a new feature must add to the database); docs/reports/2026-12-02-status.md (what is done, what is left, what their changes need in the database); README lists the guide.
+- **Tried:** development (26 commits) merged into node-server on a local branch `trial-merge`: 7 conflicts resolved, 1,869 tests pass. Not pushed.
+- **Help:** none — documents only.

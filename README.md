@@ -164,6 +164,7 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
   - [docs/PARAGON.md](docs/PARAGON.md): the Paragon pull and import.
   - [docs/WEBSITE-ROSTERS.md](docs/WEBSITE-ROSTERS.md): the website's Rosters API.
   - [docs/ORDER-LOOKUP.md](docs/ORDER-LOOKUP.md): the order screen filling itself in.
+  - [docs/DATABASE-SETUP.md](docs/DATABASE-SETUP.md): setting up the database on a development PC, and what a new feature must add to it.
   - [docs/NODE-SERVER.md](docs/NODE-SERVER.md): the Node.js server that replaced Vite dev (step 1, built), and the plan to make the database the back end.
   - [docs/TESTING-DATABASE.md](docs/TESTING-DATABASE.md): every test round, and how to run them again.
   - [docs/REVIEWS-2026-12-02.md](docs/REVIEWS-2026-12-02.md): the two code reviews.
