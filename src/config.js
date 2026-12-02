@@ -2,6 +2,7 @@
 import { KEY_DEFAULTS } from "./lib/keydefaults.js";
 import { DEFAULT_MODEL, DEFAULT_EFFORT, DEFAULT_THINKING } from "./lib/vision.js";
 import { DEFAULT_GARMENT, GARMENTS, GARMENT_IDS } from "./lib/garments.js";
+import { cleanCatalogue, flatFlags, isAppRaised, DEFECT_CATEGORIES } from "./lib/flags.js";
 
 // Vite fills import.meta.env in the page; the Node server (server/index.js, db/reference.js) loads this file too,
 // where there is none: the defaults then.
@@ -30,15 +31,14 @@ export const OPERATORS = String(ENV.VITE_OPERATORS || "Person 1,Person 2,Person 
 // `reasons`: the flag reasons that ask for the check on the next garments (REASON_CHECK below).
 // The admin panel's Floor rules can replace the whole list (src/lib/checks.js, the co-op, 27 Nov 2026).
 // The flag menu's areas (1 Dec 2026): Decoration and Sublimation faults (and Bad artwork) ask for
-// Decoration, the Sewing faults for Thread damage (Wrong label for Size tag), Spill or dirty and
+// Decoration, the Sewing faults for Thread damage (Wrong label and Missing label for Size tag), Spill or dirty and
 // Marker or pen for Fabric damage, Holes in garment for Holes; Wrong order form and Other for none.
 // An admin-saved list from before the areas does not name the new ids: checkOfReason (checks.js)
 // falls back to these.
 export const CHECKS = [
   { id: "decoration", label: "Decoration",    quick: true, reasons: ["missing_name", "missing_number", "missing_logo", "wrong_logo", "wrong_thread", "mismatch", "placing", "pressing", "deco_stitching", "twill", "other_decoration", "print", "colour_mismatch", "bad_artwork"] },   // the name, the number, a logo or crest, sublimated graphics
-  { id: "size",       label: "Size tag",      quick: true, reasons: ["label", "no_size_tag"] },
-  { id: "fabric",     label: "Fabric damage",              reasons: ["mark", "mark_stays", "marker"] },
-  { id: "holes",      label: "Holes",                      reasons: ["fabric"] },
+  { id: "size",       label: "Size tag",      quick: true, reasons: ["label", "missing_label", "no_size_tag"] },
+  { id: "fabric",     label: "Fabric damage",              reasons: ["mark", "mark_stays", "marker", "marker_stays", "fabric"] },   // Holes in garment too: Holes is part of Fabric damage (the owner, 2 Dec 2026)
   { id: "thread",     label: "Thread damage",              reasons: ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "missing_operation", "missing_tape", "stitching", "loose_thread", "other_sewing", "thread_stays"] },
 ];
 export const CHECKLIST = CHECKS.map(c => c.label);   // the words alone, for anything that only lists them
@@ -57,6 +57,9 @@ export const FIXED_AT_STATION = "Fixed at the station";
 export const MARK_STAYS = { id: "mark_stays", label: "Dirt that will not come out", route: "Supervisor → back to cleaning", cat: "Cleaning", where: true };
 // "Loose thread" is cut at the station. This is the flag when it needs the stitcher.
 export const THREAD_STAYS = { id: "thread_stays", label: "Loose thread — to the stitcher", route: "Supervisor → stitcher", cat: "Sewing", where: true };
+// "Marker or pen on garment" is cleaned at the station first (the user, 1 Dec 2026: "there should be a
+// cleaning option, does it come out or not"). This is the flag when it will not come out.
+export const MARKER_STAYS = { id: "marker_stays", label: "Marker or pen that will not come out", route: "Supervisor → back to cleaning", cat: "Cleaning", where: true };
 
 // One tap on the "not right" menu. `route` is where the jersey goes (the board
 // weighs it, routeOfReason); every reason flags the jersey (the FLAGGED
@@ -98,19 +101,23 @@ export const REASONS = [
   { id: "loose_thread", label: "Loose thread", group: "sewing", route: "Fix in place", cat: "Sewing",          // cut at the station, a flag resolved at once: the "Cut it now" screen (the owner, 25 Nov 2026); not asked where (fixed in place), its `stays` flag is
     inPlace: { emoji: "✂️", title: "CUT IT NOW", text: "Cut the loose thread off.", done: "✓ It is cut now", fail: "🚩 It needs the stitcher", note: "Loose thread, cut at the station", stays: THREAD_STAYS } },
   { id: "label",               label: "Wrong label",                   group: "sewing", route: STITCHER, cat: "Label" },   // was "Size label"
+  { id: "missing_label",       label: "Missing label",                 group: "sewing", route: STITCHER, cat: "Label" },   // the user, 1 Dec 2026: Wrong label alone did not cover a label that is not there
   { id: "other_sewing",        label: "Other sewing",                  group: "sewing", route: STITCHER, cat: "Sewing" },
   // Decoration
-  { id: "missing_name",     label: "Missing name",               group: "decoration", route: DECO, cat: "Decoration", where: true, inScan: true },
-  { id: "missing_number",   label: "Missing number",             group: "decoration", route: DECO, cat: "Decoration", where: true, inScan: true },
+  // `needs`: offered only for a garment whose roster row has a name / a number / both (the user, 1 Dec
+  // 2026: an order with no names or numbers must not be offered them, as Sublimation is not on a stitched one).
+  { id: "missing_name",     label: "Missing name",               group: "decoration", route: DECO, cat: "Decoration", where: true, inScan: true, needs: "name" },
+  { id: "missing_number",   label: "Missing number",             group: "decoration", route: DECO, cat: "Decoration", where: true, inScan: true, needs: "number" },
   { id: "missing_logo",     label: "Missing logo",               group: "decoration", route: DECO, cat: "Decoration", where: true },
   { id: "wrong_logo",       label: "Wrong logo",                 group: "decoration", route: DECO, cat: "Decoration", where: true },
   { id: "wrong_thread",     label: "Wrong thread",               group: "decoration", route: DECO, cat: "Decoration", where: true, only: "stitched" },
-  { id: "mismatch",         label: "Names and numbers mismatch", group: "decoration", route: DECO, cat: "Decoration", where: true, inScan: true },
+  { id: "mismatch",         label: "Names and numbers mismatch", group: "decoration", route: DECO, cat: "Decoration", where: true, inScan: true, needs: "both" },
   { id: "placing",          label: "Bad placing or spacing",     group: "decoration", route: DECO, cat: "Decoration", where: true },
   { id: "pressing",         label: "Bad pressing",               group: "decoration", route: DECO, cat: "Decoration", where: true, only: "stitched" },
   { id: "deco_stitching",   label: "Missing stitching",          group: "decoration", route: DECO, cat: "Decoration", where: true, only: "stitched" },
   { id: "twill",            label: "Twill peeling",              group: "decoration", route: DECO, cat: "Decoration", where: true, only: "stitched" },
-  { id: "marker",           label: "Marker or pen on garment",   group: "decoration", route: "Supervisor → back to cleaning", cat: "Cleaning", where: true },
+  { id: "marker",           label: "Marker or pen on garment",   group: "decoration", route: "Clean in place", cat: "Cleaning",   // cleaned at the station like Spill or dirty: a resolved flag when it comes out, MARKER_STAYS (asked where, ticket) when not
+    inPlace: { emoji: "🧽", title: "CLEAN IT NOW", text: "Take the marker or pen off.", done: "✓ It is clean now", fail: "🚩 It will not come out", note: "Marker or pen, cleaned at the station", stays: MARKER_STAYS } },
   { id: "other_decoration", label: "Other decoration",           group: "decoration", route: DECO, cat: "Decoration" },
   // Sublimation (sublimated orders only)
   { id: "print",           label: "Bad sublimation", group: "sublimation", route: REMAKE, cat: "Artwork", where: true, only: "sublimated" },   // was "Sublimation error"
@@ -166,15 +173,74 @@ export const REASONS_BY_CONSTRUCTION = {
 // fault but the Sublimation ones: those come only on an order marked sublimated
 // (the user, 1 Dec 2026). The stitched-only faults stay, as nobody ruled them out.
 export const ALL_REASONS_MENU = REASONS.filter(r => r.only !== "sublimated");
+
+// ── The flag catalogue (src/lib/flags.js; the owner, 2 Dec 2026) ─────────────────────────────
+// The menu goes CATEGORY → its flags, the categories being the inspector's checks (CHECKS above)
+// and General (a category that is no check). APP_CATALOGUE is the app's own; the admin panel may
+// save one of its own (`settings.flags`), which setFlagCatalogue makes the one in use. Each flag
+// in use is the app's definition of that id (its `inPlace` screen and so on) with the saved
+// fields over it; a flag an admin added has only the saved fields.
+const BASE_FLAGS = new Map([...REASONS, MARK_STAYS, THREAD_STAYS, MARKER_STAYS, NO_SIZE_TAG, STOP_MISSING, STOP_MISPLACED, STOP_TURNED].map(r => [r.id, r]));
+const flagFields = r => ({ id: r.id, label: r.label, route: r.route, cat: r.cat, ...(r.only ? { only: r.only } : {}), ...(r.where ? { where: true } : {}), ...(r.inScan ? { inScan: true } : {}), ...(r.needs ? { needs: r.needs } : {}) });
+const CATALOGUE_LAYOUT = [
+  ["decoration", [["name-number", "Name and number", ["missing_name", "missing_number", "mismatch"]], ["logo", "Logo or crest", ["missing_logo", "wrong_logo"]], ["twill-stitching", "Twill and stitching", ["wrong_thread", "pressing", "deco_stitching", "twill"]], ["placing", "Placing", ["placing"]], ["sublimation", "Sublimation and artwork", ["print", "colour_mismatch", "bad_artwork"]], ["decoration-other", "Other", ["other_decoration"]]]],
+  ["size", [["labels", "Labels", ["label", "missing_label", "no_size_tag"]]]],
+  ["fabric", [["dirt", "Dirt", ["mark", "mark_stays"]], ["marker-pen", "Marker or pen", ["marker", "marker_stays"]], ["holes", "Holes", ["fabric"]]]],
+  ["thread", [["hems-neck", "Hems and neck", ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve"]], ["missing-work", "Missing work", ["missing_operation", "missing_tape"]], ["stitching-thread", "Stitching and thread", ["stitching", "loose_thread", "thread_stays", "other_sewing"]]]],
+];
+const subsOf = list => list.map(([id, label, ids]) => ({ id, label, flags: ids.map(fid => flagFields(BASE_FLAGS.get(fid))) }));
+export const APP_CATALOGUE = {
+  cats: [
+    ...CATALOGUE_LAYOUT.map(([cid, subs]) => { const c = CHECKS.find(x => x.id === cid); return { id: c.id, label: c.label, ...(c.quick ? { quick: true } : {}), subs: subsOf(subs) }; }),
+    { id: "general", label: "General", check: false, subs: subsOf([["order", "Order", ["wrong_order_form"]], ["stop-sign", "STOP sign", ["no_stop_sign", "stop_sign_place", "stop_sign_turned"]], ["general-other", "Other", ["other"]]]) },
+  ],
+};
+// The catalogue in use, as the station needs it: every flag merged with the app's definition.
+function buildLive(catalogue) {
+  const all = flatFlags(catalogue).map(f => { const b = BASE_FLAGS.get(f.id); return { ...(b || {}), ...f, group: f.catId }; });
+  const byId = new Map(all.map(f => [f.id, f]));
+  for (const f of all) if (f.inPlace?.stays) f.inPlace = { ...f.inPlace, stays: byId.get(f.inPlace.stays.id) || f.inPlace.stays };
+  return { catalogue, all, byId, menu: all.filter(f => !f.off && !isAppRaised(f.id)) };
+}
+const APP_LIVE = buildLive(APP_CATALOGUE);
+let live = APP_LIVE;
+// The admin panel's catalogue (`flags` of /api/admin/config), or none for the app's own. One that
+// does not pass cleanCatalogue is not used. Returns the catalogue now in use.
+export function setFlagCatalogue(saved) {
+  const r = saved && typeof saved === "object" ? cleanCatalogue(saved) : null;
+  live = r && !r.error ? buildLive(r.catalogue) : APP_LIVE;
+  return live.catalogue;
+}
+export const flagCatalogue = () => live.catalogue;
+// A flag as it is now (its words may have been changed in the admin panel), by id: what the
+// station uses for the flags it raises itself (No size tag, the STOP sign, a fix that did not work).
+export const flagOf = id => live.byId.get(id) || APP_LIVE.byId.get(id) || BASE_FLAGS.get(id) || null;
 export function reasonsFor(jerseyType) {
+  // A list of kinds ("stitched", "sublimated"): what the order's construction types say (src/lib/construction.js
+  // menuKinds, 2 Dec 2026); a fault for one kind shows when the order has it; none: as with no type.
+  if (Array.isArray(jerseyType)) { const k = new Set(jerseyType); return live.menu.filter(r => !r.only || (k.size ? k.has(r.only) : r.only !== "sublimated")); }
   const t = jerseyTypeOf(jerseyType);
-  return t ? REASONS_BY_CONSTRUCTION[t.construction] : ALL_REASONS_MENU;
+  return live.menu.filter(r => t ? !r.only || r.only === t.construction : r.only !== "sublimated");
 }
 // The same menu by area, as the station shows it: [{ id, label, only?, reasons }],
 // an area with no fault for this type left out (no Sublimation on a stitched order).
-export function reasonGroupsFor(jerseyType) {
-  const leaves = reasonsFor(jerseyType);
-  return REASON_GROUPS.map(g => ({ ...g, reasons: leaves.filter(r => r.group === g.id) })).filter(g => g.reasons.length);
+// `has` ({ name, number }, booleans): what the garment's roster row carries; a fault that
+// `needs` a name or a number it does not have is left out (Missing name on a garment with no
+// name, Names and numbers mismatch unless it has both). Not given: nothing is left out.
+export function hasWhatItNeeds(r, has) {
+  if (!r.needs || !has) return true;
+  if (r.needs === "both") return !!has.name && !!has.number;
+  return !!has[r.needs];
+}
+export function reasonGroupsFor(jerseyType, has = null) {
+  const leaves = reasonsFor(jerseyType).filter(r => hasWhatItNeeds(r, has));
+  // By category, in the catalogue's order. A flag's tile names its sub-category when the
+  // category shows more than one; a category whose flags are all sublimated-only says so.
+  return live.catalogue.cats.map(c => {
+    const reasons = leaves.filter(r => r.catId === c.id);
+    const many = new Set(reasons.map(r => r.subId)).size > 1;
+    return { id: c.id, label: c.label, ...(reasons.length && reasons.every(r => r.only === "sublimated") ? { only: "sublimated" } : {}), reasons: reasons.map(r => (many && r.subLabel.toLowerCase() !== r.label.toLowerCase() ? { ...r, hint: r.subLabel } : r)) };
+  }).filter(g => g.reasons.length);
 }
 
 // Role gate, so a passer-by cannot use a station. The PINs are checked by the server
@@ -264,14 +330,21 @@ export const OLD_REASONS = [   // exported for the database (db/reference.js): o
   ["Holes", "Supervisor → full remake", "Fabric"],
   ["Others", "Supervisor decides", "Other"],
 ].map(([label, route, cat]) => ({ label, route, cat }));
-const ALL_REASONS = [...REASONS, MARK_STAYS, THREAD_STAYS, NO_SIZE_TAG, STOP_MISSING, STOP_MISPLACED, STOP_TURNED, ...OLD_REASONS];
+const ALL_REASONS = [...REASONS, MARK_STAYS, THREAD_STAYS, MARKER_STAYS, NO_SIZE_TAG, STOP_MISSING, STOP_MISPLACED, STOP_TURNED, ...OLD_REASONS];
 // The defect category of a flag, from its reason's label, for the reports'
 // breakdown. A reason typed by the operator is "Other"; a jersey that is not
 // on the roster, or a duplicate, is an order problem, not a defect.
-export const DEFECT_CATEGORIES = ["Decoration", "Artwork", "Sewing", "Label", "Fabric", "Cleaning", "Order", "Other"];
+export { DEFECT_CATEGORIES };
+// A flag by its words: the catalogue in use (a name an admin gave it, or one it had before a
+// rename), then the app's own and every wording used before, so an old flag never loses its
+// route or category.
+function findReason(label) {
+  const has = f => f.label.toLowerCase() === label || (f.was || []).some(w => w.toLowerCase() === label);
+  return live.all.find(has) || ALL_REASONS.find(x => x.label.toLowerCase() === label) || null;
+}
 export function reasonCategory(reason) {
   const label = String(reason || "").replace(/ — found after it passed$/, "").trim().toLowerCase();
-  const r = ALL_REASONS.find(x => x.label.toLowerCase() === label);
+  const r = findReason(label);
   if (r) return r.cat || "Other";
   if (/not on the roster|duplicate|^extra\b/.test(label)) return "Order";
   return "Other";
@@ -279,7 +352,7 @@ export function reasonCategory(reason) {
 export function routeOfReason(reason) {
   const label = String(reason || "").replace(/ — found after it passed$/, "").trim().toLowerCase();
   if (!label) return "Supervisor decides";
-  const r = ALL_REASONS.find(x => x.label.toLowerCase() === label);
+  const r = findReason(label);
   if (r) return r.route;
   if (/not on the roster|duplicate|^extra\b/.test(label)) return "Supervisor → check the order";
   if (/could not read|entered by operator/.test(label)) return "Supervisor → sign off";
@@ -302,10 +375,10 @@ export function severityOf(reason) {
 }
 
 // The label rolls a station can choose in Settings → Label printer (the owner, 25 Nov 2026).
-// The hub accepts the same four (LABEL_ROLLS in hub-plugin.js).
+// The hub accepts the same three (LABEL_ROLLS in hub-plugin.js, ROLL_IDS in lib/rolls.js). 2 x 4 in was taken
+// out on 2 Dec 2026 (the co-op: the floor has only 2 x 3 in); a station saved on it uses 2 x 3 in (withCurrentRolls).
 export const LABEL_ROLLS = [
   { id: "2x3",   label: "2 × 3 in" },
-  { id: "2x4",   label: "2 × 4 in" },
   { id: "2x1",   label: "2 × 1 in" },
   { id: "1x0.5", label: "1 × ½ in" },
 ];

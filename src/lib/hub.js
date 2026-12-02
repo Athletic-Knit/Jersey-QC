@@ -3,6 +3,7 @@
 // station keeps working from files.
 import { cleanSpots } from "./labels.js";
 import { pinFor } from "./pins.js";
+import { currentRoll } from "./rolls.js";
 
 const STATION_KEY = "jerseyqc.station.v1";
 const BROWSER_KEY = "jerseyqc.browser.v1";
@@ -61,7 +62,7 @@ export function holdPrints(reason = "") { printsHeld = String(reason || ""); }
 // flagRoll, boxRoll; the owner, 25 Nov 2026). App sets it whenever the settings
 // change; every print sends it as `roll`, unless the caller gave one.
 let printRolls = {};
-export function setPrintRolls(s = {}) { printRolls = { stickerRoll: s.stickerRoll, flagRoll: s.flagRoll, boxRoll: s.boxRoll }; }
+export function setPrintRolls(s = {}) { printRolls = { stickerRoll: currentRoll(s.stickerRoll), flagRoll: currentRoll(s.flagRoll), boxRoll: currentRoll(s.boxRoll) }; }   // never a retired roll (rolls.js)
 export function rollFor(kind) {
   return kind === "flag" ? printRolls.flagRoll : kind === "binlist" || kind === "binticket" ? printRolls.boxRoll : printRolls.stickerRoll;
 }
@@ -79,7 +80,7 @@ export async function loadFloorConfig() {
   // Only a real answer replaces what is kept: a server without the admin panel answers the
   // page itself, which would wipe the names and defaults (Fable's review, L4).
   if (!c || !Number.isFinite(c.configVersion)) throw new Error("no admin settings on this server");
-  const kept = { configVersion: c.configVersion || 0, operators: Array.isArray(c.operators) ? c.operators : [], defaults: c.defaults && typeof c.defaults === "object" ? c.defaults : {}, ai: c.ai && typeof c.ai === "object" ? c.ai : {}, inspection: c.inspection && typeof c.inspection === "object" ? c.inspection : {}, checks: Array.isArray(c.checks) ? c.checks : [] };
+  const kept = { configVersion: c.configVersion || 0, operators: Array.isArray(c.operators) ? c.operators : [], defaults: c.defaults && typeof c.defaults === "object" ? c.defaults : {}, ai: c.ai && typeof c.ai === "object" ? c.ai : {}, inspection: c.inspection && typeof c.inspection === "object" ? c.inspection : {}, checks: Array.isArray(c.checks) ? c.checks : [], flags: c.flags && typeof c.flags === "object" ? c.flags : null, qc: c.qc && typeof c.qc === "object" ? c.qc : null, breaks: Array.isArray(c.breaks) ? c.breaks : null };
   try { localStorage.setItem(FLOOR_KEY, JSON.stringify(kept)); } catch { /* private window: this page only */ }
   try { window.dispatchEvent(new CustomEvent("jqc-floorconfig", { detail: kept })); } catch { /* not a browser (tests) */ }   // the station takes the defaults when no order is open (App)
   return c;
@@ -186,7 +187,7 @@ const marksOf = l => ({ ...(l.garment ? { garment: l.garment } : {}), ...(cleanS
 // `journal`: the station's scan journal (scanjournal.js), newest first. Every read in it goes to
 // the ledger as an event with status "read" (id "r-<id>", so it never lands on the log line the
 // read became); the reports count it only where they mean to (export.js `notRead`).
-export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, notes, jerseyType = "", garment = "", customer = "", rosterFile, roster, log, journal = [], lastConfirmed, binMap, closedBins = [], binSummary = [], idleSpells = [], awaySpells = [], finishedAt = null }, { had = photosHad } = {}) {
+export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, notes, jerseyType = "", garment = "", customer = "", rosterFile, roster, log, journal = [], lastConfirmed, binMap, closedBins = [], binSummary = [], idleSpells = [], awaySpells = [], finishedAt = null, shift = null }, { had = photosHad } = {}) {
   const count = s => roster.filter(r => r.scanned === s).length;
   const sum = (xs, f) => xs.reduce((t, x) => t + (f(x) || 0), 0);
   const reads = Array.isArray(journal) ? journal : [];
@@ -200,6 +201,9 @@ export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, note
     // window in front). Counts for the day sheet, the spells for the order sheet.
     idle: { count: idleSpells.length, minutes: sum(idleSpells, s => s.minutes), spells: idleSpells.slice(-200) },
     away: { count: awaySpells.length, seconds: sum(awaySpells, s => s.seconds), spells: awaySpells.slice(-200) },
+    // The station's day, timed in the background (src/lib/dayclock.js, 2 Dec 2026): for the supervisor
+    // only, never shown at the station. { date, worked, breaks, idle } in minutes.
+    ...(shift ? { shift } : {}),
     // orderRun: when this order was started on this station. The same order
     // number started again is a new run with its own record on the hub.
     operatorName, role, orderNumber, orderRun, notes, jerseyType, garment, customer, rosterFile, browserId: browserId(),

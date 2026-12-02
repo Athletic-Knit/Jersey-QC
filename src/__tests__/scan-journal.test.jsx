@@ -21,12 +21,11 @@ vi.mock("../lib/persist.js", async orig => ({
 import { createElement } from "react";
 import App from "../App.jsx";
 import { saveSignIn, saveSession, loadSession } from "../lib/persist.js";
-import { REASONS, REASON_GROUPS } from "../config.js";
+import { reasonGroupsFor } from "../config.js";
 
-// The flag menu by area (the owner, 1 Dec 2026): the fault's area first, then the fault.
+// The flag menu (the owner, 1 Dec 2026; by category since 2 Dec 2026): the fault's category first, then the fault.
 async function pickReason(label) {
-  const r = REASONS.find(x => x.label === label);
-  const area = REASON_GROUPS.find(g => g.id === r.group).label;
+  const area = [...reasonGroupsFor(""), ...reasonGroupsFor("sublimated")].find(g => g.reasons.some(x => x.label === label)).label;
   fireEvent.click(within(await screen.findByTestId("reason-tiles")).getByText(area));
   fireEvent.click(within(await screen.findByTestId("reason-tiles")).getByText(label));
 }
@@ -139,6 +138,9 @@ describe("the scan journal at the station", () => {
     fireEvent.click(await screen.findByText("Not confirmed · 1"));
     fireEvent.click(await screen.findByRole("button", { name: /🚩 Flag/ }));
     await pickReason("Holes in garment");
+    await screen.findByText("Where is the damage?");
+    expect(loadSession().journal[0].settled ?? null).toBeNull();   // nothing recorded until Done or Skip (1 Dec 2026)
+    fireEvent.click(screen.getByRole("button", { name: /Skip — no mark/ }));
     await waitFor(() => expect(loadSession().journal[0].settled).toBe("flagged later"));
     expect(loadSession().roster.find(r => r._id === 1).scanned).toBe("flag");
     expect(loadSession().log[0]).toMatchObject({ status: "flagged", match: { _id: 1 } });
@@ -269,6 +271,7 @@ describe("the scan journal, after the review", () => {
     fireEvent.click(await screen.findByRole("button", { name: /None of these — flag the read/ }));
     await pickReason("Spill or dirty");
     fireEvent.click(await screen.findByRole("button", { name: /It will not come out/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Skip — no mark/ }));   // Dirt that will not come out asks where; recorded at Skip
     await waitFor(() => expect(loadSession().journal[0].settled).toBe("flagged later"));
     expect(loadSession().log[0]).toMatchObject({ status: "flagged", reason: "Dirt that will not come out" });
   });

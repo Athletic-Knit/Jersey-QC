@@ -10,6 +10,7 @@
 // difference forgot a choice whenever a floor default happened to equal it).
 // The camera and its rotation belong to the PC and are never taken from the floor.
 import { ON_SCREEN_KEYS, keysClash } from "./keydefaults.js";
+import { withCurrentRolls } from "./rolls.js";
 
 export const PC_ONLY = ["rotation", "cameraId"];
 export const OWN_KEY = "jerseyqc.settings.own.v1";
@@ -46,7 +47,9 @@ export function recordOwn(own, prev, next, base) {
 export function effectiveSettings(base, own, appDefaults = null) {
   const out = { ...base, ...(own || {}) };
   if (appDefaults && keysClash(out)) for (const k of ON_SCREEN_KEYS) if (!has(own || {}, k)) out[k] = appDefaults[k];
-  return out;
+  // A roll the floor no longer has (2 x 4 in, taken out 2 Dec 2026), saved on this PC or in the floor's
+  // defaults, is the roll that replaced it (rolls.js).
+  return withCurrentRolls(out);
 }
 
 // This browser's own settings. A station from before phase 4 has only the whole settings

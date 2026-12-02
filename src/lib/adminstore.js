@@ -10,7 +10,11 @@
 // store says why, and the panel shows it); a file that reads but does not parse is
 // kept aside as .unreadable-… and the store starts fresh.
 import { cleanChecks } from "./checks.js";
-export { cleanChecks };
+import { ROLL_IDS, ROLL_KEYS, currentRoll } from "./rolls.js";
+import { cleanCatalogue, checksOf, catalogueChanges } from "./flags.js";
+import { cleanQc, checksForOrder } from "./construction.js";
+import { cleanBreaks } from "./dayclock.js";
+export { cleanChecks, cleanCatalogue, checksOf, catalogueChanges, cleanQc, checksForOrder, cleanBreaks };
 import fs from "node:fs";
 import path from "node:path";
 import { KEY_DEFAULTS, ON_SCREEN_KEYS } from "./keydefaults.js";
@@ -35,10 +39,13 @@ export function cleanAdmin(raw, dropped = []) {
   const audit = Array.isArray(o.audit) ? o.audit.filter(e => e && typeof e === "object" && Number.isFinite(e.at) && typeof e.what === "string") : [];
   const given = o.settings && typeof o.settings === "object" && !Array.isArray(o.settings) ? o.settings : {};
   const settings = {};
-  for (const [k, v] of Object.entries(given)) if (!["operators", "printers", "defaults", "ai", "prices", "inspection", "checks"].includes(k)) settings[k] = v;   // a later version's section: kept
+  for (const [k, v] of Object.entries(given)) if (!["operators", "printers", "defaults", "ai", "prices", "inspection", "checks", "flags", "qc", "breaks"].includes(k)) settings[k] = v;   // a later version's section: kept
   if (given.ai && typeof given.ai === "object") { const r = cleanAi(given.ai); if (r.error) dropped.push(`ai: ${r.error}`); else if (Object.keys(r.map).length) settings.ai = r.map; }
   if (given.inspection && typeof given.inspection === "object") { const r = cleanInspection(given.inspection); if (r.error) dropped.push(`inspection: ${r.error}`); else if (Object.keys(r.map).length) settings.inspection = r.map; }
   if (Array.isArray(given.checks)) { const r = cleanChecks(given.checks); if (r.error) dropped.push(`checks: ${r.error}`); else settings.checks = r.list; }   // the whole list or none: a check alone means nothing
+  if (Array.isArray(given.breaks)) { const r = cleanBreaks(given.breaks); if (r.error) dropped.push(`breaks: ${r.error}`); else settings.breaks = r.list; }   // the floor's break times (2 Dec 2026)
+  if (given.qc && typeof given.qc === "object") { const r = cleanQc(given.qc); if (r.error) dropped.push(`qc: ${r.error}`); else settings.qc = r.qc; }   // construction types, styles, checks (2 Dec 2026), whole or none
+  if (given.flags && typeof given.flags === "object") { const r = cleanCatalogue(given.flags); if (r.error) dropped.push(`flags: ${r.error}`); else settings.flags = r.catalogue; }   // the flag catalogue (2 Dec 2026), whole or none
   if (given.prices && typeof given.prices === "object") { const r = cleanPrices(given.prices); if (r.error) dropped.push(`prices: ${r.error}`); else if (Object.keys(r.map).length) settings.prices = r.map; }
   if (Array.isArray(given.operators)) {
     const ok = given.operators.filter(n => { const r = cleanOperators([n]); if (r.error) dropped.push(`operator ${JSON.stringify(n)}: ${r.error}`); return !r.error; });
@@ -162,17 +169,19 @@ export const DEFAULT_RULES = {
   boxAutoPrint: v => typeof v === "boolean",
   boxWeights: v => typeof v === "boolean",
   boxWeightCap: v => typeof v === "number" && v >= 10 && v <= 100,
-  stickerRoll: v => ["2x4", "2x3", "2x1", "1x0.5"].includes(v),
-  flagRoll: v => ["2x4", "2x3", "2x1", "1x0.5"].includes(v),
-  boxRoll: v => ["2x4", "2x3", "2x1", "1x0.5"].includes(v),
+  stickerRoll: v => ROLL_IDS.includes(v),
+  flagRoll: v => ROLL_IDS.includes(v),
+  boxRoll: v => ROLL_IDS.includes(v),
   listSort: v => ["size", "team", "number"].includes(v),
   theme: v => ["dark", "light", "system"].includes(v),
 };
 export function cleanDefaults(obj) {
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return { map: {}, error: "The defaults must be a map of settings." };
   const out = {};
-  for (const [k, v] of Object.entries(obj)) {
-    if (v === null || v === undefined || v === "") continue;   // blank: the app's own default
+  for (const [k, given] of Object.entries(obj)) {
+    if (given === null || given === undefined || given === "") continue;   // blank: the app's own default
+    // A retired roll (2 x 4 in, 2 Dec 2026) kept from before is the roll that replaced it (rolls.js).
+    const v = ROLL_KEYS.includes(k) ? currentRoll(given) : given;
     if (!own(DEFAULT_RULES, k)) return { map: {}, error: `"${k}" is not a setting the floor's defaults can hold.` };
     if (!DEFAULT_RULES[k](v)) return { map: {}, error: `${k}: ${JSON.stringify(v)} is not a value it can take.` };
     out[k] = v;

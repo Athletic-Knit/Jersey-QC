@@ -26,12 +26,11 @@ import App from "../App.jsx";
 import { saveSignIn, saveSession, loadSession } from "../lib/persist.js";
 import { garmentView, toView, stopSpot } from "../lib/garments.js";
 import { damagedListJobs, extrasJobs } from "../lib/printjobs.js";
-import { REASONS, REASON_GROUPS } from "../config.js";
+import { reasonGroupsFor } from "../config.js";
 
-// The flag menu by area (the owner, 1 Dec 2026): the fault's area first, then the fault.
+// The flag menu (the owner, 1 Dec 2026; by category since 2 Dec 2026): the fault's category first, then the fault.
 async function pickReason(label) {
-  const r = REASONS.find(x => x.label === label);
-  const area = REASON_GROUPS.find(g => g.id === r.group).label;
+  const area = [...reasonGroupsFor(""), ...reasonGroupsFor("sublimated")].find(g => g.reasons.some(x => x.label === label)).label;
   fireEvent.click(within(await screen.findByTestId("reason-tiles")).getByText(area));
   fireEvent.click(within(await screen.findByTestId("reason-tiles")).getByText(label));
 }
@@ -73,6 +72,20 @@ describe("the station screen", () => {
     await resumeOrder();
     expect(screen.getByText("Jones")).toBeTruthy();
     expect(screen.getByDisplayValue("999100")).toBeTruthy();
+  });
+
+  it("Still out: passing one back keeps the list open and shows it under Passed now", async () => {
+    const flagged = roster.map(r => (r._id === 0 ? { ...r, scanned: "flag" } : r));
+    await resumeOrder({ roster: flagged, log: [{ id: 1, status: "flagged", reason: "Holes", match: { ...flagged[0] }, time: "10:00", ts: 1 }] });
+    fireEvent.click(screen.getByRole("button", { name: /Still out · 1/ }));
+    await screen.findByText(/Still out on order 999100/);
+    fireEvent.click(screen.getByRole("button", { name: /It's back — pass it/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Yes, pass #12/ }));
+    await screen.findByText(/Passed now · 1/);
+    expect(screen.getByText(/Still out on order 999100/)).toBeTruthy();
+    expect(screen.getByText(/✓ Passed · was flagged: Holes/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /It's back — pass it/ })).toBeNull();
+    expect(screen.getAllByText(/^1 Pass$/).length).toBeGreaterThan(0);
   });
 
   it("scan → green → the checklist → Confirm passes the jersey", async () => {
@@ -134,6 +147,20 @@ describe("the station screen", () => {
     expect(screen.getByText(/no list to print/)).toBeTruthy();
   });
 
+  it("a print button ignores Enter (the pedal, a held key) and prints on a click", async () => {
+    await resumeOrder({ roster: [{ ...roster[0], scanned: "pass" }, { ...roster[1], scanned: "pass" }] });
+    fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
+    await screen.findByText(/Now: print the box lists and seal the boxes/);
+    const btn = screen.getByRole("button", { name: /🖨 Print list$/ });
+    btn.focus();
+    for (let i = 0; i < 5; i++) { fireEvent.keyDown(btn, { key: "Enter" }); fireEvent.click(btn, { detail: 0 }); }   // Enter held: the browser clicks again and again
+    await new Promise(r => setTimeout(r, 20));
+    expect(hubCalls.filter(c => c.url.includes("/api/hub/print"))).toHaveLength(0);
+    fireEvent.click(btn, { detail: 1 });   // a real click
+    await screen.findByText(/✓ List printed · 2 pcs/);
+    expect(hubCalls.filter(c => c.url.includes("/api/hub/print"))).toHaveLength(1);
+  });
+
   // What Finish order prints (the owner, 30 Nov 2026): the box lists with their NOT IN BOX lists and the MISSING list, last.
   it("Finish order prints the box list, its NOT IN BOX list and the MISSING list; no summary, DAMAGED list, extras or sign-off", async () => {
     // A flagged roster row and a flag with no row (not on the roster): before 30 Nov 2026 Finish printed a DAMAGED list
@@ -163,6 +190,28 @@ describe("the station screen", () => {
   const noBoxes = { roster: twoTeams, binMap: { navy: null, red: null }, boxLabelled: [] };
   const prints = kind => hubCalls.filter(c => c.url.includes("/api/hub/print") && (!kind || c.body.kind === kind));
   const settle = () => act(async () => { await new Promise(r => setTimeout(r, 30)); });
+  // Box done's count (2 Dec 2026): "Next: count them" → the number on the keypad → Check the count.
+  const countBox = async n => {
+    fireEvent.click(await screen.findByRole("button", { name: /Next: count them/ }));
+    for (const k of String(n)) fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${k}$`) }));
+    fireEvent.click(screen.getByRole("button", { name: /Check the count/ }));
+  };
+  // Passed garments left on the table at Finish (2 Dec 2026): the confirm offers to pack them first; finished anyway,
+  // the MISSING list names them "passed, in no box".
+  it("Finish order with garments on the table: Pack them first opens Packing; finished anyway they are on the MISSING list", async () => {
+    await resumeOrder(noBoxes);
+    fireEvent.click(screen.getAllByRole("button", { name: /🏁 Finish order/ })[0]);
+    await screen.findByText(/Still on the table, in no box: 3 passed/);
+    fireEvent.click(screen.getByRole("button", { name: /Pack them first/ }));
+    await screen.findByText(/On the table, no box yet/);
+    fireEvent.click(screen.getAllByRole("button", { name: /Finish order/ }).find(b => !/Finish later/.test(b.textContent)));
+    fireEvent.click(await screen.findByRole("button", { name: /✓ Finish order/ }));
+    await screen.findByText(/Order 999100 is done/);
+    await screen.findByText(/Lists printed/);
+    const lists = prints("binlist").flatMap(c => c.body.labels);
+    expect(lists.at(-1)).toMatchObject({ head: "MISSING", count: 3 });
+    expect(lists.at(-1).items.map(i => i.text).every(t => /: passed, in no box$/.test(t))).toBe(true);
+  });
   it("Start packing: size and teams, its label prints; Box done → What went in → the weight → the lists print with the weight", async () => {
     await resumeOrder(noBoxes);
     fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
@@ -183,7 +232,7 @@ describe("the station screen", () => {
     hubCalls.length = 0;
     fireEvent.click(screen.getByRole("button", { name: /^Box done$/ }));
     await screen.findByText(/What went in Box 1\?/);                                        // every garment ticked: one tap on
-    fireEvent.click(screen.getByRole("button", { name: /Next: the weight/ }));
+    await countBox(2);
     for (const k of ["3", "8", ".", "4"]) fireEvent.click(screen.getByRole("button", { name: k === "." ? /^\.$/ : new RegExp(`^${k}$`) }));
     fireEvent.click(screen.getByRole("button", { name: /Close and print labels/ }));
     await screen.findByText(/Box 1 closed with 2 garments, 38\.4 lb/);
@@ -222,7 +271,7 @@ describe("the station screen", () => {
     await screen.findByText(/Red goes in Box 1 now/);
     fireEvent.click(screen.getByRole("button", { name: /^Box done$/ }));
     expect(screen.queryByRole("button", { name: /^Keep it open/ })).toBeNull();             // Box done only closes now
-    fireEvent.click(await screen.findByRole("button", { name: /Next: the weight/ }));
+    await countBox(3);
     fireEvent.click(screen.getByRole("button", { name: /No scale right now/ }));
     await screen.findByText(/Box 1 closed with 3 garments/);
     await settle();
@@ -325,10 +374,41 @@ describe("the station screen", () => {
     await screen.findByText(/is out of Box 1/);
     fireEvent.click(screen.getByRole("button", { name: /^Box done$/ }));
     await screen.findByText(/1 in Box 1/);
-    fireEvent.click(screen.getByRole("button", { name: /Next: the weight/ }));
+    await countBox(1);
     fireEvent.click(screen.getByRole("button", { name: /No scale right now/ }));
     await screen.findByText(/Box 1 closed with 1 garment/);
     expect(screen.getByText(/On the table, no box yet/)).toBeTruthy();
+  });
+  // The count at Box done (2 Dec 2026): a count that differs shows what the list has; Count again, or go on with the list.
+  it("Box done: a count that differs from the list is shown, can be counted again, and is kept with the box", async () => {
+    await startNavy();
+    fireEvent.click(screen.getByRole("button", { name: /^Box done$/ }));
+    await screen.findByText(/What went in Box 1\?/);
+    await countBox(1);
+    await screen.findByText(/You counted 1: the list has 2/);
+    expect(screen.queryByRole("button", { name: /No scale right now/ })).toBeNull();      // not on to the weight
+    fireEvent.click(screen.getByRole("button", { name: /^Count again$/ }));
+    for (const k of ["3"]) fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${k}$`) }));
+    fireEvent.click(screen.getByRole("button", { name: /Check the count/ }));
+    await screen.findByText(/You counted 3: the list has 2/);
+    fireEvent.click(screen.getByRole("button", { name: /Go on with the list's 2/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /No scale right now/ }));
+    await screen.findByText(/Box 1 closed with 2 garments \(counted 3: look into it\)/);
+    expect(screen.getByText(/counted 3 when it was sealed/)).toBeTruthy();
+  });
+  it("Box done: the right count goes straight to the weight, where the box size can still be changed", async () => {
+    await startNavy("Medium box");
+    fireEvent.click(screen.getByRole("button", { name: /^Box done$/ }));
+    await countBox(2);
+    fireEvent.click(await screen.findByRole("button", { name: /not this size\?/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Large box$/ }));
+    await screen.findByRole("button", { name: /Large box ▾/ });
+    hubCalls.length = 0;
+    for (const k of ["2", "0"]) fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${k}$`) }));
+    fireEvent.click(screen.getByRole("button", { name: /Close and print labels/ }));
+    await screen.findByText(/Box 1 closed with 2 garments, 20 lb/);
+    await settle();
+    expect(hubCalls.find(c => c.url.includes("/api/hub/boxweights"))?.body).toMatchObject({ size: "large", weight: 20 });
   });
   it("a whole team out of a box that holds two; a box's only team cannot come out", async () => {
     await startNavy();
@@ -365,7 +445,7 @@ describe("the station screen", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Red A-S: in the box, tap to leave it out/ }));
     await screen.findByText(/2 in Box 1/);
     expect((await screen.findAllByText(/^1 stay on the table$/)).length).toBeGreaterThan(0);   // on the tile and in the bar
-    fireEvent.click(screen.getByRole("button", { name: /Next: the weight/ }));
+    await countBox(2);
     fireEvent.click(screen.getByRole("button", { name: /No scale right now/ }));
     await screen.findByText(/Box 1 closed with 2 garments; 1 stay on the table for the next box/);
     await settle();
@@ -515,13 +595,54 @@ describe("where is the damage", () => {
     expect(flagPrints()[0].body.labels[0].garment).toBe("hockey");
   });
 
-  it("Esc is Skip", async () => {
+  it("← Back and Esc go back to the faults, with nothing recorded (the user, 1 Dec 2026: a wrong fault tapped had no way back)", async () => {
     await resumeOrder();
     await flagWith("Wrong logo");
     await screen.findByText("Where is the damage?");
+    tapGarment("front", 0.5, 0.5);
+    await screen.findByRole("button", { name: /Done · 1 marked/ });
+    fireEvent.click(screen.getByRole("button", { name: /^← Back$/ }));
+    await screen.findByText("Decoration — what's wrong?");                       // the area it was picked in
+    await wait(50);
+    expect(flagPrints()).toHaveLength(0);
+    expect(loadSession().log.filter(l => l.status === "flagged")).toHaveLength(0);
+    expect(loadSession().roster.find(r => r._id === 0).scanned).not.toBe("flag");
+    expect(hubCalls.some(c => c.body?.events?.some(e => e.status === "flagged"))).toBe(false);
+    // Another fault, then Esc on its step: back again, still nothing.
+    fireEvent.click(within(screen.getByTestId("reason-tiles")).getByText("Missing logo"));
+    await screen.findByText("Where is the damage?");
     await act(() => { fireEvent.keyDown(window, { key: "Escape", code: "Escape" }); });
+    await screen.findByText("Decoration — what's wrong?");
+    await wait(50);
+    expect(flagPrints()).toHaveLength(0);
+    // The right one this time: one flag, one ticket.
+    fireEvent.click(within(screen.getByTestId("reason-tiles")).getByText("Wrong logo"));
+    fireEvent.click(await screen.findByRole("button", { name: /Skip — no mark/ }));
     await screen.findByText("FLAGGED");
     await waitFor(() => expect(flagPrints()).toHaveLength(1));
+    expect(flagPrints()[0].body.labels[0].reason).toBe("Wrong logo");
+    expect(loadSession().log.filter(l => l.status === "flagged")).toHaveLength(1);
+  });
+
+  it("Marker or pen on garment: CLEAN IT NOW first; cleaned is a resolved flag with no ticket, not cleaned asks where and prints one (the user, 1 Dec 2026)", async () => {
+    await resumeOrder();
+    await flagWith("Marker or pen on garment");
+    await screen.findByText("CLEAN IT NOW");
+    expect(screen.getByText(/Take the marker or pen off/)).toBeTruthy();
+    fireEvent.click(screen.getByText(/It is clean now/));
+    await screen.findByText(/Confirm · \d+ to check/);                          // back on the green
+    await wait(50);
+    expect(flagPrints()).toHaveLength(0);
+    expect(loadSession().log[0]).toMatchObject({ status: "flagged", reason: "Marker or pen on garment", resolution: "Fixed at the station" });
+    // The same garment, and this time the mark stays.
+    fireEvent.click(screen.getByRole("button", { name: /^🚩 Flag$/ }));
+    await pickReason("Marker or pen on garment");
+    fireEvent.click(await screen.findByText(/It will not come out/));
+    await screen.findByText("Where is the damage?");
+    fireEvent.click(screen.getByRole("button", { name: /Skip — no mark/ }));
+    await screen.findByText("FLAGGED");
+    await waitFor(() => expect(flagPrints()).toHaveLength(1));
+    expect(flagPrints()[0].body.labels[0].reason).toBe("Marker or pen that will not come out");
   });
 
   it("the pedal on the step never scans: it skips", async () => {
@@ -586,9 +707,9 @@ describe("where is the damage", () => {
     await waitFor(() => expect(flagPrints()).toHaveLength(1));
   });
 
-  it("a flag whose step is left another way still prints its ticket, once", async () => {
-    // #7 is missing; while #12's step is up, #7 is passed from the roster's Mark menu (Found — pass it):
-    // the step is gone and a new entry is on top of the flag.
+  it("while the step is up its flag is not recorded yet: the roster's Found — pass it waits, and Skip then prints one ticket", async () => {
+    // #7 is missing; while #12's step is up, "pass it" on #7 from the roster's Mark menu does nothing
+    // (a result waiting for its answer is never replaced, the scan journal); the step stays.
     await resumeOrder({ roster: [roster[0], { ...roster[1], scanned: "missing" }] });
     await flagWith("Holes in garment");
     await screen.findByText("Where is the damage?");
@@ -597,7 +718,10 @@ describe("where is the damage", () => {
       const select = screen.getByText("Jones").closest("tr").querySelector("select");
       fireEvent.change(select, { target: { value: "back" } });
     } finally { window.confirm = confirm; }
-    await waitFor(() => expect(screen.queryByText("Where is the damage?")).toBeNull());
+    await wait(50);
+    expect(screen.getByText("Where is the damage?")).toBeTruthy();
+    expect(flagPrints()).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: /Skip — no mark/ }));
     await waitFor(() => expect(flagPrints()).toHaveLength(1));
     expect(flagPrints()[0].body.labels[0]).toMatchObject({ reason: "Holes in garment", spots: [], garment: "hockey" });
     await wait(50);
@@ -756,7 +880,7 @@ describe("the flag menu's areas in the App", () => {
     await screen.findByText("Decoration — what's wrong?");
     await escape();
     await screen.findByText("What's wrong with it?");
-    expect(areaTiles()).toEqual(["Sewing", "Decoration", "General", "← Back"]);   // no jersey type: no Sublimation, it comes only on a sublimated order
+    expect(areaTiles()).toEqual(["Decoration", "Size tag", "Fabric damage", "Thread damage", "General", "← Back"]);   // by category (2 Dec 2026)
     fireEvent.click(within(screen.getByTestId("reason-tiles")).getByText("← Back"));
     await waitFor(() => expect(screen.queryByTestId("reason-tiles")).toBeNull());
     await wait(30);
@@ -765,16 +889,16 @@ describe("the flag menu's areas in the App", () => {
     expect(hubCalls.some(c => c.body?.events?.some(e => e.status === "flagged"))).toBe(false);
   });
 
-  it("on a green: Back to areas, then General › Spill or dirty › It is clean now returns to the green", async () => {
+  it("on a green: Back to the categories, then Fabric damage › Spill or dirty › It is clean now returns to the green", async () => {
     await resumeOrder();
     await scan(read("12", "SMITH"));
     await screen.findByText(/Confirm · \d+ to check/);
     fireEvent.click(screen.getByRole("button", { name: /^🚩 Flag$/ }));
-    fireEvent.click(within(await screen.findByTestId("reason-tiles")).getByText("General"));
-    await screen.findByText("General — what's wrong?");
-    fireEvent.click(within(screen.getByTestId("reason-tiles")).getByText("← Back to areas"));
+    fireEvent.click(within(await screen.findByTestId("reason-tiles")).getByText("Fabric damage"));
+    await screen.findByText("Fabric damage — what's wrong?");
+    fireEvent.click(within(screen.getByTestId("reason-tiles")).getByText("← Back"));
     await screen.findByText("What's wrong with it?");
-    fireEvent.click(within(screen.getByTestId("reason-tiles")).getByText("General"));
+    fireEvent.click(within(screen.getByTestId("reason-tiles")).getByText("Fabric damage"));
     fireEvent.click(within(await screen.findByTestId("reason-tiles")).getByText("Spill or dirty"));
     fireEvent.click(await screen.findByText(/It is clean now/));
     await screen.findByText(/Confirm · \d+ to check/);                                   // back on the green, not on the menu
@@ -786,8 +910,8 @@ describe("the flag menu's areas in the App", () => {
     await scan(read("12", "SMITH"));
     await screen.findByText(/Confirm · \d+ to check/);
     fireEvent.click(screen.getByRole("button", { name: /^🚩 Flag$/ }));
-    fireEvent.click(within(await screen.findByTestId("reason-tiles")).getByText("Sewing"));
-    await screen.findByText("Sewing — what's wrong?");
+    fireEvent.click(within(await screen.findByTestId("reason-tiles")).getByText("Thread damage"));
+    await screen.findByText("Thread damage — what's wrong?");
     await escape();
     await screen.findByText("What's wrong with it?");
     fireEvent.click(within(screen.getByTestId("reason-tiles")).getByText("← Back"));
@@ -877,13 +1001,13 @@ describe("a non-rostered order", () => {
     const checks = screen.getByTestId("count-checks").textContent;
     expect(checks).toMatch(/Inspect fully · 5 to go/);
     expect(checks).not.toMatch(/Size tag/);
-    expect(screen.getByRole("button", { name: /Pass A-L · 4 to check/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Pass A-L · 3 to check/ })).toBeTruthy();
     for (let i = 0; i < 5; i++) await pressEnter();
     await waitFor(() => expect(panel().textContent).toMatch(/1 passed/));
     // Switching size clears the ticks and moves the panel.
     fireEvent.click(screen.getByRole("tab", { name: /A-XL Goalie/ }));
     expect(panel().textContent).toMatch(/Working on\s*A-XL Goalie/);
-    expect(screen.getByRole("button", { name: /Pass A-XL Goalie · 4 to check/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Pass A-XL Goalie · 3 to check/ })).toBeTruthy();
     // Duplicate: flagged as the size in hand, with no row; then Extra, its size picked.
     fireEvent.click(screen.getByRole("button", { name: /Flag…/ }));
     fireEvent.click(screen.getByRole("button", { name: /Duplicate/ }));
@@ -900,4 +1024,36 @@ describe("a non-rostered order", () => {
     expect(reasons).toEqual(["Duplicate — Hockey socks A-XL Goalie", "Extra — Hockey socks A-S"]);
   });
 
+});
+
+// ── Round 2 of the construction branch (the owner, 2 Dec 2026) ───────────────
+describe("putting a screen aside, and a full inspection by hand", () => {
+  it("Put aside closes the green without passing it; the amber strip brings the same screen back, its read open again", async () => {
+    await resumeOrder();
+    await scan(read("12", "SMITH"));
+    await screen.findByText(/Confirm · \d+ to check/);
+    fireEvent.click(screen.getByTestId("put-aside"));
+    await waitFor(() => expect(screen.queryByText(/Confirm · \d+ to check/)).toBeNull());
+    expect(screen.getByTestId("retried-strip").textContent).toMatch(/⏸ Put aside · #12 SMITH is NOT checked · tap to bring it back/i);
+    await wait(30);
+    expect(loadSession().journal[0].ended).toBe("aside");
+    fireEvent.click(screen.getByTestId("retried-strip"));
+    await screen.findByText(/Confirm · \d+ to check/);
+    await wait(30);
+    expect(loadSession().journal[0].ended).toBeNull();
+    expect(screen.queryByTestId("retried-strip")).toBeNull();
+  });
+  it("Inspect fully +5 adds five garments each press; it never shortens", async () => {
+    await resumeOrder();
+    expect(screen.getAllByText(/Inspect fully · 5 to go/).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByTestId("more-full"));
+    expect(screen.getAllByText(/Inspect fully · 10 to go/).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByTestId("more-full"));
+    expect(screen.getAllByText(/Inspect fully · 15 to go/).length).toBeGreaterThan(0);
+    // The day's time is timed in the background: never on the station, only in its report to the hub.
+    expect(screen.queryByTestId("day-clock")).toBeNull();
+    await wait(30);
+    const rep = hubCalls.filter(c => c.url.includes("/api/hub/stations/") && c.body?.shift).pop();
+    expect(rep?.body.shift).toMatchObject({ worked: expect.any(Number), breaks: 0, idle: 0 });
+  });
 });

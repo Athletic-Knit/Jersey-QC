@@ -12,8 +12,8 @@ Last brought up to date: 1 Dec 2026 (development `066ebd3`).
 | 2. Scan | Scans jersey by jersey | A passed jersey goes on its group's spot, or into the group's open box if it has one. A flagged jersey gets two flag tickets and goes in the DAMAGED box |
 | 3. Start packing | Takes a box (small, medium, large) and picks the groups that go in it | The box gets the next free whole number (Box 1, 2, 3 …) and its **BOX label** prints, for inside the box. Every jersey of those groups on the table is in it at once |
 | 4. Fill | Packs. Taps a group on the box's row ("Also put in Box N") to add it to the same box | A fill bar per box (room, and weight once weights are on). One tap adds a group; the status line offers Undo |
-| 5. Box done | Says what went in ("What went in Box N?"), the size if unknown, and the weight off the scale | Closes the box with only the ticked jerseys; the rest stay on the table for the group's next box. Prints the box's paperwork (below) and sends the weight to the server |
-| 6. Finish order | Confirms with a click | Prints what was not printed yet: the open boxes' paperwork, NOT IN BOX lists, and the MISSING list. The supervisor prints the rest on A4 |
+| 5. Box done | Says what went in ("What went in Box N?"), the size if unknown, counts the box (a count that differs shows the list), and the weight off the scale (the size can still be changed there) | Closes the box with only the ticked jerseys; the rest stay on the table for the group's next box. Prints the box's paperwork (below) and sends the weight to the server |
+| 6. Finish order | Confirms with a click (garments still on the table: **Pack them first** opens Packing) | Prints what was not printed yet: the open boxes' paperwork, NOT IN BOX lists, and the MISSING list (with "passed, in no box" for garments finished on the table). The supervisor prints the rest on A4 |
 
 ## What prints, and where
 
@@ -24,7 +24,7 @@ The floor uses one roll, **2 × 3 in** (406 × 609 dots at 203 dpi). On it every
 | Order start, and on request | Team / size label (the group's name, the order, no box number) | `teamLabelJobs` (printjobs.js) | `binLabelZPL` → `binLabelTurnedZPL` (labels.js) |
 | Start packing | BOX N label, inside the box | `boxLabelJobs` | `binLabelZPL` |
 | A flag | Flag ticket × 2 | `flagLabel` (labels.js) | `flagLabelZPL` |
-| Box done → close | NOT IN BOX (a group's last box only), the packing list × 4 copies, the count label, the two outside labels (detail, then ID with the weight) | `notInBoxJobs`, `boxListLabels` → `packListLabel` + count label + `boxFaceLabel` | `listSideways`, `packListBuild`, `binCountSideways`, `layoutBoxFace` |
+| Box done → close | NOT IN BOX (a group's last box only), the packing list (one copy), the count label, the two outside labels (detail, then ID with the weight) | `notInBoxJobs`, `boxListLabels` → `packListLabel` + count label + `boxFaceLabel` | `listSideways`, `packListBuild`, `binCountSideways`, `layoutBoxFace` |
 | Finish order | The open boxes' paperwork not printed yet, NOT IN BOX, the MISSING list | `finishListsOf` (App.jsx), `missingJobs` | as above |
 | Supervisor, on A4 | Order summary with signature lines, Missing list, DAMAGED list, Extras & duplicates | `a4Sections` (a4.js) | `a4Html` (a4.js), printed from a hidden frame |
 
@@ -56,7 +56,7 @@ Which box a jersey is in: `binOfRow(binMap, closedBins, row)`: a closed box that
 | Change the box size | `setOpenBoxSize` → `boxInfo[bin].size` | App.jsx |
 | "fits" on the row | `noBoxRows`, `fits` on `openBins`, measured with `fillOf` (the fill bar's own measure) | App.jsx |
 | Fill bar | `fillOf(rows, size)` → `loadOf`, `weightOf` against the box size's capacity and the 45 lb cap | App.jsx, src/lib/boxmodel.js |
-| Box done | `BoxDoneModal` (what went in → size → weight) → `binFull(bin, { size, weight, ids })` → `closeBin(…, { next: false, ids })` | App.jsx, roster.js |
+| Box done | `BoxDoneModal` (what went in → size → count → weight) → `binFull(bin, { size, weight, ids, counted })` → `closeBin(…, { next: false, ids })` | App.jsx, roster.js |
 | A group's last box | `lastKeysOf` / `isLastBox`: no later box of the group has jerseys, nothing of it is left to scan or on the table | src/lib/printjobs.js |
 | What the screen says to do next | `nowStep` (keep scanning / pack / print / finish) | src/lib/packing.js |
 | Printed or changed since | `listIds`, `listUnchanged` | src/lib/packing.js |

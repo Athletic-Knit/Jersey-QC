@@ -171,7 +171,7 @@ describe("phase 2: operator names", () => {
   it("/config is public and holds no secret; with nothing set it has no names (the stations keep .env.local's)", async () => {
     const r = await call(handle, "GET", "/config");
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ configVersion: 0, operators: [], defaults: {}, ai: {}, inspection: {}, checks: [] });
+    expect(r.body).toEqual({ configVersion: 0, operators: [], defaults: {}, ai: {}, inspection: {}, checks: [], flags: null, qc: null, breaks: null });
     expect(r.text).not.toContain(PASSWORD);
   });
   it("saving needs a sign-in; a save goes in the change log with before and after, raises the version and reaches /config", async () => {
@@ -181,7 +181,7 @@ describe("phase 2: operator names", () => {
     expect(s0).toMatchObject({ operators: [], fallbackOperators: ["Shiv", "Priya"], configVersion: 0, writable: true });
     const r = await call(handle, "PUT", "/settings/operators", { cookie: c, body: { operators: ["Shiv", "Priya", "Arshil"] } });
     expect(r.status).toBe(200);
-    expect((await call(handle, "GET", "/config")).body).toEqual({ configVersion: 1, operators: ["Shiv", "Priya", "Arshil"], defaults: {}, ai: {}, inspection: {}, checks: [] });
+    expect((await call(handle, "GET", "/config")).body).toEqual({ configVersion: 1, operators: ["Shiv", "Priya", "Arshil"], defaults: {}, ai: {}, inspection: {}, checks: [], flags: null, qc: null, breaks: null });
     const same = await call(handle, "PUT", "/settings/operators", { cookie: c, body: { operators: ["Shiv", "Priya", "Arshil"] } });
     expect(same.body.unchanged).toBe(true);   // no new version, no log line
     const back = await call(handle, "PUT", "/settings/operators", { cookie: c, body: { operators: [] } });
@@ -268,12 +268,13 @@ describe("phase 3: printers", () => {
     expect(printed.at(-1).zpl).toMatch(/\^PW406\^LL609/);
     expect(printed.at(-1).zpl).toMatch(/Jersey QC test/);
     failNext = "Printing is off on the development server";
+    // 2 x 4 in is retired (2 Dec 2026): asked for, the test label is laid out for 2 x 3 in.
     const bad = await call(a.handle, "POST", "/printers/test", { cookie: c, body: { queue: "Office Laser", roll: "2x4" } });
     expect(bad.status).toBe(502);
     expect(bad.body.error).toMatch(/off/);
     expect((await call(a.handle, "GET", "/printers", { cookie: c })).body.last).toMatchObject({ ok: false, printer: "Office Laser" });
     const what = (await call(a.handle, "GET", "/audit", { cookie: c })).body.entries.map(e => e.what);
-    expect(what[0]).toMatch(/test label on Office Laser \(2x4 in\): failed/);
+    expect(what[0]).toMatch(/test label on Office Laser \(2x3 in\): failed/);
     expect(what[1]).toMatch(/test label on Office Laser \(2x3 in\): sent/);
   });
   it("production refuses changes and test labels unless JQC_ADMIN_WRITE=1", async () => {
@@ -849,7 +850,7 @@ describe("the inspector's checks in the admin panel (the co-op, 27 Nov 2026)", (
     const deco = ["missing_name", "missing_number", "missing_logo", "wrong_logo", "wrong_thread", "mismatch", "placing", "pressing", "deco_stitching", "twill", "other_decoration", "print", "colour_mismatch", "bad_artwork"];
     const thread = ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "missing_operation", "missing_tape", "stitching", "loose_thread", "other_sewing", "thread_stays"];
     expect(REASON_CHECK).toEqual({
-      ...Object.fromEntries(deco.map(r => [r, "decoration"])), label: "size", no_size_tag: "size", mark: "fabric", mark_stays: "fabric", marker: "fabric", fabric: "holes",
+      ...Object.fromEntries(deco.map(r => [r, "decoration"])), label: "size", missing_label: "size", no_size_tag: "size", mark: "fabric", mark_stays: "fabric", marker: "fabric", marker_stays: "fabric", fabric: "fabric",   // Holes is part of Fabric damage (2 Dec 2026)
       ...Object.fromEntries(thread.map(r => [r, "thread"])),
     });
     expect(REASON_CHECK.other).toBeUndefined();              // Other and Wrong order form start Inspect fully again
@@ -889,7 +890,7 @@ describe("the inspector's checks in the admin panel (the co-op, 27 Nov 2026)", (
     expect(checkOfReason("missing_tape", CHECKS, CHECKS)).toBe("thread");
     // The station passes the app's own list as the fallback.
     const app = fs.readFileSync(new URL("../../App.jsx", import.meta.url), "utf8");
-    expect(app).toMatch(/checkOfReason\(r\.id, inspectRef\.current\.current\(\)\.checks \|\| CHECKS, CHECKS\)/);
+    expect(app).toMatch(/checksOfReason\(r\.id, inspectRef\.current\.current\(\)\.checks \|\| CHECKS, CHECKS\)/);   // every check that catches it (2 Dec 2026)
   });
   // The review of 1 Dec 2026: the admin panel showed such a list as saved (every new fault on no
   // check, "starts Inspect fully"), while the stations gave them checks; and one tick on a new fault
@@ -923,11 +924,11 @@ describe("the inspector's checks in the admin panel (the co-op, 27 Nov 2026)", (
     const since = [{ id: "decoration", label: "Decoration", reasons: ["missing_name"] }];
     expect(placeNewReasons(since, CHECKS, ids)).toBe(since);
     expect(placeNewReasons(CHECKS, CHECKS, ids)).toBe(CHECKS);
-    // The panel starts its editor from the placed list and says so.
+    // Since 2 Dec 2026 the panel opens such a list as a flag catalogue (fromChecks, src/lib/flags.js),
+    // every flag on the check the stations give it (flags.test.js), and says so.
     const panel = fs.readFileSync(new URL("../../admin/AdminPanel.jsx", import.meta.url), "utf8");
-    expect(panel).toMatch(/placeNewReasons\(checksSaved\(cfg\), APP_CHECKS, \[\.\.\.FLAG_REASON_IDS\]\)/);
-    expect(panel).toMatch(/useState\(start\)/);
-    expect(panel).toMatch(/saved before the flag menu was split into areas/);
+    expect(panel).toMatch(/fromChecks\(cfg\.checks, APP_CATALOGUE, CHECKS\)/);
+    expect(panel).toMatch(/Showing the checks saved before, with the flags placed where the stations put them/);
   });
   it("PUT /settings/checks saves the list, serves it in /config, logs it, goes back to the app's own, and is refused on production", async () => {
     const a = createAdmin({ dataFile: path.join(tmp(), "hub-test.json"), stage: "development", env: ENV, git: async () => ({}) });
@@ -942,6 +943,63 @@ describe("the inspector's checks in the admin panel (the co-op, 27 Nov 2026)", (
     const prod = createAdmin({ dataFile: path.join(tmp(), "hub.json"), stage: "production", env: ENV, git: async () => ({}) });
     const pc = cookieFrom(await call(prod.handle, "POST", "/login", { body: { name: "Coop", password: PASSWORD } }));
     expect((await call(prod.handle, "PUT", "/settings/checks", { cookie: pc, body: { checks: list } })).status).toBe(403);
+  });
+  // The flag catalogue (the owner, 2 Dec 2026): saved whole, served to the stations with the checks it
+  // gives, logged with what changed, back to the app's own, refused on production.
+  // Construction and checks (2 Dec 2026): saved whole, served in /config with the checks it gives, logged, back to the app's own.
+  it("PUT /settings/breaks saves the break times, serves them in /config, logs them, goes back to the app's own", async () => {
+    const a = createAdmin({ dataFile: path.join(tmp(), "hub-test.json"), stage: "development", env: ENV, git: async () => ({}) });
+    const c = cookieFrom(await call(a.handle, "POST", "/login", { body: { name: "Coop", password: PASSWORD } }));
+    const breaks = [{ start: "10:00", end: "10:15", label: "Morning", paid: true }, { start: "12:00", end: "12:30", label: "Lunch", paid: false }];
+    expect((await call(a.handle, "PUT", "/settings/breaks", { cookie: c, body: { breaks: [{ start: "10", end: "9" }] } })).status).toBe(400);
+    expect((await call(a.handle, "PUT", "/settings/breaks", { cookie: c, body: { breaks } })).status).toBe(200);
+    expect((await call(a.handle, "GET", "/config")).body.breaks).toEqual(breaks);
+    expect((await call(a.handle, "GET", "/audit", { cookie: c })).body.entries[0]).toMatchObject({ what: "break times", after: ["Morning 10:00–10:15", "Lunch 12:00–12:30 (unpaid)"] });
+    expect((await call(a.handle, "PUT", "/settings/breaks", { cookie: c, body: { breaks: null } })).status).toBe(200);
+    expect((await call(a.handle, "GET", "/config")).body.breaks).toBeNull();
+  });
+  it("PUT /settings/qc saves the construction settings, serves them and their checks in /config, logs it, goes back to the app's own", async () => {
+    const { APP_CATALOGUE } = await import("../../config.js");
+    const { defaultQc, checksForOrder } = await import("../construction.js");
+    const a = createAdmin({ dataFile: path.join(tmp(), "hub-test.json"), stage: "development", env: ENV, git: async () => ({}) });
+    const c = cookieFrom(await call(a.handle, "POST", "/login", { body: { name: "Coop", password: PASSWORD } }));
+    const qc = defaultQc(APP_CATALOGUE);
+    qc.checks.find(x => x.id === "fabric").look = [];   // on a full inspection only
+    expect((await call(a.handle, "PUT", "/settings/qc", { body: { qc } })).status).toBe(401);
+    expect((await call(a.handle, "PUT", "/settings/qc", { cookie: c, body: { qc: { ...qc, checks: [] } } })).status).toBe(400);
+    expect((await call(a.handle, "PUT", "/settings/qc", { cookie: c, body: { qc } })).status).toBe(200);
+    const cfg = (await call(a.handle, "GET", "/config")).body;
+    expect(cfg.qc.checks.find(x => x.id === "fabric")).toMatchObject({ full: ["*"], look: [] });
+    expect(cfg.checks).toEqual(checksForOrder(cfg.qc, []));
+    expect((await call(a.handle, "GET", "/audit", { cookie: c })).body.entries[0].what).toBe("construction and checks");
+    expect((await call(a.handle, "PUT", "/settings/qc", { cookie: c, body: { qc: null } })).status).toBe(200);
+    expect((await call(a.handle, "GET", "/config")).body.qc).toBeNull();
+    const prod = createAdmin({ dataFile: path.join(tmp(), "hub.json"), stage: "production", env: ENV, git: async () => ({}) });
+    const pc = cookieFrom(await call(prod.handle, "POST", "/login", { body: { name: "Coop", password: PASSWORD } }));
+    expect((await call(prod.handle, "PUT", "/settings/qc", { cookie: pc, body: { qc } })).status).toBe(403);
+  });
+  it("PUT /settings/flags saves the catalogue, serves it and its checks in /config, logs the changes, goes back to the app's own", async () => {
+    const { APP_CATALOGUE } = await import("../../config.js");
+    const { checksOf } = await import("../flags.js");
+    const a = createAdmin({ dataFile: path.join(tmp(), "hub-test.json"), stage: "development", env: ENV, git: async () => ({}) });
+    const c = cookieFrom(await call(a.handle, "POST", "/login", { body: { name: "Coop", password: PASSWORD } }));
+    expect((await call(a.handle, "PUT", "/settings/flags", { body: { flags: APP_CATALOGUE } })).status).toBe(401);
+    const bad = JSON.parse(JSON.stringify(APP_CATALOGUE)); bad.cats[0].subs[0].flags[0].label = "";
+    expect((await call(a.handle, "PUT", "/settings/flags", { cookie: c, body: { flags: bad } })).status).toBe(400);
+    const cat = JSON.parse(JSON.stringify(APP_CATALOGUE));
+    Object.assign(cat.cats[0].subs.find(s => s.id === "twill-stitching").flags.find(f => f.id === "twill"), { label: "Twill lifting", was: ["Twill peeling"] });
+    expect((await call(a.handle, "PUT", "/settings/flags", { cookie: c, body: { flags: cat } })).status).toBe(200);
+    const cfg = (await call(a.handle, "GET", "/config")).body;
+    expect(cfg.flags).toEqual(cat);
+    expect(cfg.checks).toEqual(checksOf(cat));                      // a station from before the catalogue asks the same checks
+    const next = JSON.parse(JSON.stringify(cat)); next.cats[0].subs[0].flags.find(f => f.id === "missing_name").off = true;
+    expect((await call(a.handle, "PUT", "/settings/flags", { cookie: c, body: { flags: next, configVersion: cfg.configVersion } })).status).toBe(200);
+    expect((await call(a.handle, "GET", "/audit", { cookie: c })).body.entries[0].what).toMatch(/flags and checks: took "Missing name" off the menu/);
+    expect((await call(a.handle, "PUT", "/settings/flags", { cookie: c, body: { flags: null } })).status).toBe(200);
+    expect((await call(a.handle, "GET", "/config")).body).toMatchObject({ flags: null, checks: [] });
+    const prod = createAdmin({ dataFile: path.join(tmp(), "hub.json"), stage: "production", env: ENV, git: async () => ({}) });
+    const pc = cookieFrom(await call(prod.handle, "POST", "/login", { body: { name: "Coop", password: PASSWORD } }));
+    expect((await call(prod.handle, "PUT", "/settings/flags", { cookie: pc, body: { flags: cat } })).status).toBe(403);
   });
   it("an order keeps the checks it started with: the ticks, the quick look and a flag's check follow them, a resume too", async () => {
     const { checksFor } = await import("../vigilance.js");
@@ -958,12 +1016,12 @@ describe("the inspector's checks in the admin panel (the co-op, 27 Nov 2026)", (
     expect(createInspection().current().checks).toBeUndefined();                       // nothing saved: config.js's CHECKS
     expect(createInspection({ checks: [{ id: "x", label: "" }] }).current().checks).toBeUndefined();   // a bad list: the same
     const app = fs.readFileSync(new URL("../../App.jsx", import.meta.url), "utf8");
-    expect(app).toMatch(/checks: cachedFloorConfig\(\)\?\.checks/);
+    expect(app).toMatch(/checksForOrder\(qcInUse\(\), types\) : cachedFloorConfig\(\)\?\.checks/);   // the order\'s construction checks, else the floor\'s list
     expect(app).not.toMatch(/REASON_CHECK\[/);
   });
   it("the Health page no longer lists uncommitted files", () => {
     const panel = fs.readFileSync(new URL("../../admin/AdminPanel.jsx", import.meta.url), "utf8");
     expect(panel).not.toMatch(/Uncommitted/);
-    expect(panel).toMatch(/<CheckEditor /);
+    expect(panel).toMatch(/<FlagEditor /);
   });
 });

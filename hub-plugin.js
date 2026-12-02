@@ -49,11 +49,14 @@ import { fileURLToPath } from "node:url";
 import { Buffer } from "node:buffer";
 import { printJob, labelSize as labelDots, cleanSpots, DEFAULT_LABEL_SIZE, DEFAULT_FLAG_LABEL_SIZE } from "./src/lib/labels.js";
 import { GARMENT_IDS } from "./src/lib/garments.js";
+import { ROLL_IDS, currentRoll, isRetiredRoll } from "./src/lib/rolls.js";
+import { cleanOrderConstruction, cleanOrderCounts } from "./src/lib/construction.js";
 import { ofRun, pickRun, isDupFlag } from "./src/lib/ledgerview.js";
 import { PRIOR as BOX_PRIOR, FEATURES as BOX_FEATURES, BOXES, MORE, fitBoxModel, boxAccuracy, fitWeightModel, withLearntWeights } from "./src/lib/boxmodel.js";
 
-// The rolls a station may choose for its labels (LABEL_ROLLS in src/config.js, which the hub does not import).
-export const LABEL_ROLLS = ["2x4", "2x3", "2x1", "1x0.5"];
+// The rolls a station may choose for its labels (rolls.js; LABEL_ROLLS in src/config.js, which the hub does not import).
+// 2 x 4 in was taken out on 2 Dec 2026: a request for it is laid out for 2 x 3 in (currentRoll).
+export const LABEL_ROLLS = ROLL_IDS;
 // The garment an order is (the outline of the "where is the damage" step):
 // one of garments.js's kinds, or "" (the station then draws a hockey jersey).
 const knownGarment = g => (typeof g === "string" && GARMENT_IDS.includes(g) ? g : "");
@@ -296,8 +299,15 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
   // slow Get-Printer past the 30 s limit, seen on the floor 6 Nov 2026 as
   // "No label printer" on a ticket) keeps the last good list and is tried
   // again after 5 s, so one bad call does not blank the printer for a minute.
-  const printerName = String(printer || "").trim(), labelSpec = String(labelSize || "").trim() || DEFAULT_LABEL_SIZE;
-  const flagName = String(flagPrinter || "").trim(), flagSpec = String(flagLabelSize || "").trim() || DEFAULT_FLAG_LABEL_SIZE;
+  // A roll the floor no longer has (2 x 4 in, taken out 2 Dec 2026: rolls.js) set in .env.local is the roll that
+  // replaced it, and the server log says which variable to put right.
+  const rollFromEnv = (name, spec) => {
+    if (!isRetiredRoll(spec)) return spec;
+    console.error(`[hub] ${name}="${spec}": that roll is no longer used, labels are laid out for ${currentRoll(spec)} in (put ${name}=${currentRoll(spec)} in .env.local)`);
+    return currentRoll(spec);
+  };
+  const printerName = String(printer || "").trim(), labelSpec = rollFromEnv("JERSEY_LABEL_SIZE", String(labelSize || "").trim() || DEFAULT_LABEL_SIZE);
+  const flagName = String(flagPrinter || "").trim(), flagSpec = rollFromEnv("JERSEY_FLAG_LABEL_SIZE", String(flagLabelSize || "").trim() || DEFAULT_FLAG_LABEL_SIZE);
   const byStation = map => Object.fromEntries(Object.entries(map || {}).filter(([, v]) => String(v || "").trim()).map(([k, v]) => [String(k).trim().toLowerCase(), String(v).trim()]));
   const perStation = byStation(stationPrinters), perStationFlag = byStation(stationFlagPrinters);
   // The ticket roll of each station (JERSEY_FLAG_LABEL_SIZE_STATION1 …, else
@@ -308,9 +318,9 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
   // roll, and the server log says which variable to put right.
   const perStationFlagSize = Object.fromEntries(Object.entries(byStation(stationFlagSizes)).filter(([k, v]) => {
     if (/^\s*[\d.]+\s*[x×]\s*[\d.]+\s*$/i.test(v)) return true;
-    console.error(`[hub] JERSEY_FLAG_LABEL_SIZE_${k.replace(/^st-/, "").toUpperCase()}="${v}" is not a size like 2x4: that station uses ${flagSpec}`);
+    console.error(`[hub] JERSEY_FLAG_LABEL_SIZE_${k.replace(/^st-/, "").toUpperCase()}="${v}" is not a size like 2x3: that station uses ${flagSpec}`);
     return false;
-  }));
+  }).map(([k, v]) => [k, rollFromEnv(`JERSEY_FLAG_LABEL_SIZE_${k.replace(/^st-/, "").toUpperCase()}`, v)]));
   const flagSpecOf = station => perStationFlagSize[String(station || "").trim().toLowerCase()] || flagSpec;
   let printers = { at: -Infinity, list: [], ok: false };
   const printerList = async () => {
@@ -701,7 +711,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           if (!Array.isArray(body.rows) || body.rows.length === 0) return json(res, 400, { error: "rows required" });
           const newId = now_().toString(36) + Math.random().toString(36).slice(2, 6);
           // forStation: a station id ("st-line1") when the supervisor sends it to one station; "" = any station may take it.
-          state.rosters[newId] = { id: newId, shipWith: (Array.isArray(body.shipWith) ? body.shipWith : []).map(String).filter(Boolean).slice(0, 20), orderNumber: String(body.orderNumber ?? ""), notes: String(body.notes ?? ""), jerseyType: String(body.jerseyType ?? ""), garment: knownGarment(body.garment), customer: String(body.customer ?? "").trim().slice(0, 80), binBy: String(body.binBy ?? ""), fileName: String(body.fileName ?? ""), rows: body.rows, by: String(body.by ?? ""), forStation: String(body.forStation ?? ""), createdAt: now_() };
+          state.rosters[newId] = { id: newId, shipWith: (Array.isArray(body.shipWith) ? body.shipWith : []).map(String).filter(Boolean).slice(0, 20), orderNumber: String(body.orderNumber ?? ""), notes: String(body.notes ?? ""), jerseyType: String(body.jerseyType ?? ""), construction: cleanOrderConstruction(body.construction), inspection: cleanOrderCounts(body.inspection), garment: knownGarment(body.garment), customer: String(body.customer ?? "").trim().slice(0, 80), binBy: String(body.binBy ?? ""), fileName: String(body.fileName ?? ""), rows: body.rows, by: String(body.by ?? ""), forStation: String(body.forStation ?? ""), createdAt: now_() };
           save();
           return json(res, 200, { id: newId });
         }
@@ -1003,7 +1013,9 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           // to the station's sticker printer, the others to its ticket printer. With no
           // roll sent (an older station) it is as before: flag tickets, lists and box
           // labels on the ticket roll, stickers on the sticker roll, sizes from .env.local.
-          const roll = LABEL_ROLLS.includes(body.roll) ? body.roll : null;
+          // A station still set to a retired roll (2 x 4 in) gets the roll that replaced it (rolls.js), never a label an inch too long.
+          if (isRetiredRoll(body.roll)) console.error(`[hub] ${body.station || "a station"} asked for the ${body.roll} in roll, which is no longer used: laid out for ${currentRoll(body.roll)} in (set the station's Settings → Label printer to ${currentRoll(body.roll)})`);
+          const roll = LABEL_ROLLS.includes(currentRoll(body.roll)) ? currentRoll(body.roll) : null;
           const onTicketRoll = roll ? roll !== "1x0.5" : kind === "flag" || kind === "binlist" || kind === "binticket";
           const name = await (onTicketRoll ? ticketPrinter : labelPrinter)(body.station); if (!name) return json(res, 503, { error: "no label printer" });
           // `count`: the labels that really come out. On a tall roll the lists are
