@@ -1650,7 +1650,7 @@ export function A4PrintDialog({ data, onClose }) {
 }
 
 // Which record is the order, which events are its, and whether it is finished: src/lib/ledgerview.js.
-export function OrderView({ station, order, run = 0, stationLabel, onClose, onDownload, onPhoto = () => {}, date = "", initialTab = "summary" }) {
+export function OrderView({ station, order, run = 0, stationLabel, onClose, onDownload, onPhoto = () => {}, date = "", initialTab = "summary", zIndex = 1900 }) {
   const [data, setData] = useState(null);     // { rec, events }
   const [tab,  setTab]  = useState(initialTab || "summary");   // the summary as the operator sees it comes first (the owner, 25 Nov 2026)
   const [err,  setErr]  = useState(null);
@@ -1695,7 +1695,7 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
   const th = { textAlign: "left", fontSize: 10, color: "var(--k-ink-4)", textTransform: "uppercase", letterSpacing: 0.5, padding: "6px 8px", borderBottom: "1px solid var(--k-rule)", position: "sticky", top: 0, background: "var(--k-page)" };
   const td = { padding: "6px 8px", borderBottom: "1px solid var(--k-card)", fontSize: 13, verticalAlign: "top" };
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 1900, background: "var(--k-scrim-lite)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={onClose}>
+    <div style={{ position: "fixed", inset: 0, zIndex, background: "var(--k-scrim-lite)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={onClose}>
       <div onClick={e => e.stopPropagation()} style={{ width: "min(1100px, 100%)", height: "min(820px, 100%)", background: "var(--k-page)", border: "1px solid var(--k-rule-2)", borderRadius: 12, display: "flex", flexDirection: "column", overflow: "hidden", color: "var(--k-ink-1)" }}>
         <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--k-rule)", display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -1739,7 +1739,7 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
                       <td style={{ ...td, color: "var(--k-blue-ink)" }}>{rec.bins && binOfRow(rec.bins, rec.closedBins, r) !== null ? `Box ${binOfRow(rec.bins, rec.closedBins, r)}` : ""}</td>
                       <td style={{ ...td, color: "var(--k-ink-2)" }}>{e?.status === "flagged" && <><RouteTag item={e} /> </>}{e?.reason || ""}{e?.resolution ? <div style={{ color: "var(--k-ink-3)", fontSize: 12 }}>→ {e.resolution}</div> : null}</td>
                       <td style={{ ...td, color: "var(--k-ink-4)", fontSize: 12, whiteSpace: "nowrap" }}>{e ? `${e.operator || ""} · ${String(e.t).slice(11)}` : ""}</td>
-                      {tab === "problems" && <td style={td}><div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}><PhotoThumbs photo={e?.photo} damagePhotos={e?.damagePhotos} onOpen={onPhoto} caption={photoCaption(r.number, r.name, e?.reason)} />{e?.status === "flagged" && <FlagMarks item={e} />}</div></td>}
+                      {tab === "problems" && <td style={td}><div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}><PhotoThumbs damagePhotos={e?.damagePhotos} w={120} h={90} onOpen={onPhoto} caption={photoCaption(r.number, r.name, e?.reason)} />{e?.status === "flagged" && <FlagMarks item={e} />}</div></td>}
                     </tr>
                   );
                 })}
@@ -1749,7 +1749,7 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
                     <td style={{ ...td, fontFamily: FONT_READ }}>{e.name || "—"}</td><td style={{ ...td, fontWeight: 700 }}>{e.number}</td><td style={td}>{e.team || ""}</td><td style={{ ...td, color: "var(--k-amber-ink-2)" }}>{shortSize(e.size) || ""}</td><td style={td}></td>
                     <td style={{ ...td, color: "var(--k-ink-2)" }}><RouteTag item={e} /> {e.reason}{e.resolution ? <div style={{ color: "var(--k-ink-3)", fontSize: 12 }}>→ {e.resolution}</div> : null}</td>
                     <td style={{ ...td, color: "var(--k-ink-4)", fontSize: 12, whiteSpace: "nowrap" }}>{e.operator || ""} · {String(e.t).slice(11)}</td>
-                    <td style={td}><div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}><PhotoThumbs photo={e.photo} damagePhotos={e.damagePhotos} onOpen={onPhoto} caption={photoCaption(e.number, e.name, e.reason)} /><FlagMarks item={e} /></div></td>
+                    <td style={td}><div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}><PhotoThumbs damagePhotos={e.damagePhotos} w={120} h={90} onOpen={onPhoto} caption={photoCaption(e.number, e.name, e.reason)} /><FlagMarks item={e} /></div></td>
                   </tr>
                 ))}
                 {tab === "problems" && flaggedRows.length + byHandRows.length + offRoster.length === 0 && <tr><td colSpan={9} style={{ ...td, color: "var(--k-green)", padding: 18 }}>No problems on this order — nothing went to the supervisor and nothing was entered by hand.</td></tr>}
@@ -1767,7 +1767,7 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
                     <td style={td}>{r.screenWords}</td><td style={{ ...td, color: "var(--k-amber-ink-2)" }}>{r.endedWords}</td>
                     <td style={td}>{r.would || r.candidates}</td><td style={{ ...td, color: "var(--k-blue-ink)" }}>{r.box !== null && r.box !== "" ? `Box ${r.box}` : ""}</td>
                     <td style={{ ...td, color: "var(--k-ink-3)" }}>{r.operator}</td>
-                    <td style={td}><PhotoThumbs photo={r.photo} onOpen={onPhoto} caption={photoCaption(r.number, r.name, `Not confirmed: ${r.endedWords}`)} /></td>
+                    <td style={td}><PhotoThumbs photo={r.photo} w={120} h={90} onOpen={onPhoto} caption={photoCaption(r.number, r.name, `Not confirmed: ${r.endedWords}`)} /></td>
                   </tr>
                 ))}
                 {notConf.length === 0 && <tr><td colSpan={8} style={{ ...td, color: "var(--k-green)", padding: 18 }}>Every read of this order was passed, flagged or settled.</td></tr>}

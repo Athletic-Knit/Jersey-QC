@@ -169,10 +169,10 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
         </div>
       </div>
 
-      {panelStation && <StationPanel s={panelStation} stale={age(panelStation) > 30} call={calls.find(c => c.station === panelStation.id)} todayStr={todayStr} by={operatorName}
+      {panelStation && <StationPanel s={panelStation} stale={age(panelStation) > 30} call={calls.find(c => c.station === panelStation.id)} todayStr={todayStr} by={operatorName} paused={!!openOrder || !!bigPhoto}
         onClose={() => setPanel(null)} onOpenOrder={o => setOpenOrder(o)} onAssign={() => { setPanel(null); setAssign({ station: panelStation.id }); }} onChanged={refresh} onMsg={setMsg} />}
       {assign && <AssignOrderDialog stations={data.stations} age={age} initialStation={assign.station} by={operatorName} onClose={() => setAssign(null)} onSent={() => { refresh(); }} />}
-      {openOrder && <OrderView station={openOrder.station} order={openOrder.order} run={openOrder.run || 0} date={openOrder.date || ""} initialTab={openOrder.tab} stationLabel={stationLabel} onClose={() => setOpenOrder(null)} onDownload={sheet} onPhoto={setBigPhoto} />}
+      {openOrder && <OrderView station={openOrder.station} order={openOrder.order} run={openOrder.run || 0} date={openOrder.date || ""} initialTab={openOrder.tab} zIndex={2080} stationLabel={stationLabel} onClose={() => setOpenOrder(null)} onDownload={sheet} onPhoto={setBigPhoto} />}
       {bigPhoto && <PhotoLightbox photo={bigPhoto} onClose={() => setBigPhoto(null)} />}
       {showPile && <UnfinishedPile by={operatorName} initialQ={typeof showPile === "string" ? showPile : ""} onClose={() => { setShowPile(false); loadPile(); }} />}
     </div>

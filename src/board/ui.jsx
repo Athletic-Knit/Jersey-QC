@@ -100,11 +100,13 @@ export function Dialog({ title, sub, onClose, children, foot, width = 720, testI
 }
 
 // A panel that slides in from the right (the station panel).
-export function Drawer({ onClose, children, width = 460, testId }) {
+// `paused`: something is open over it (the order view, a photo) and takes Esc; the panel waits under it.
+export function Drawer({ onClose, children, width = 460, testId, paused = false }) {
   useEffect(() => {
+    if (paused) return undefined;
     const h = e => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
     window.addEventListener("keydown", h, true); return () => window.removeEventListener("keydown", h, true);
-  }, [onClose]);
+  }, [onClose, paused]);
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 2050, background: "var(--k-scrim-lite)", display: "flex", justifyContent: "flex-end" }}>
       <div data-testid={testId} onClick={e => e.stopPropagation()} style={{ width: `min(${width}px, 100%)`, height: "100%", background: "var(--k-page)", borderLeft: "1px solid var(--k-rule-2)", boxShadow: "-12px 0 40px rgba(0,0,0,0.18)", overflowY: "auto", fontFamily: FONT_UI, color: "var(--k-ink-1)" }}>

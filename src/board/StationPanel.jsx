@@ -17,7 +17,7 @@ function Row({ label, children, tone }) {
   );
 }
 
-export default function StationPanel({ s, stale, call, todayStr, by, onClose, onOpenOrder, onAssign, onChanged, onMsg }) {
+export default function StationPanel({ s, stale, call, todayStr, by, paused, onClose, onOpenOrder, onAssign, onChanged, onMsg }) {
   const c = s.counts || {};
   const total = c.total || 0, done = total - (c.remaining ?? 0);
   const st = stationStatus(s, { stale, call });
@@ -33,7 +33,7 @@ export default function StationPanel({ s, stale, call, todayStr, by, onClose, on
   const now = useNow(15000);
   const shift = s.shift?.date === todayStr ? s.shift : null;
   return (
-    <Drawer onClose={onClose} testId="station-panel">
+    <Drawer onClose={onClose} testId="station-panel" paused={paused}>
       <div style={{ padding: "22px 24px", borderBottom: "1px solid var(--k-rule)", background: "var(--k-card)", position: "sticky", top: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <div style={{ fontFamily: FONT_DISPLAY, fontSize: 34, fontWeight: 800, color: "var(--k-blue-ink)", flex: 1 }}>{stationLabel(s.id)}</div>
@@ -63,7 +63,6 @@ export default function StationPanel({ s, stale, call, todayStr, by, onClose, on
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
               <Btn kind="primary" onClick={() => order("summary")}>Open the order</Btn>
               {c.flag > 0 && <Btn onClick={() => order("problems")}>See the flags</Btn>}
-              {c.notConfirmed > 0 && <Btn onClick={() => order("reads")}>See not confirmed</Btn>}
             </div>
           </>
         ) : (

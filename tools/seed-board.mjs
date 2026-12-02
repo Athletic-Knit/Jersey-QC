@@ -19,6 +19,19 @@ const NAMES = ["SMITH", "LEACH", "ROSS", "JONES", "BAKER", "MARTIN", "COTE", "OL
 const SIZES = ["Y-M", "Y-L", "A-S", "A-M", "A-L", "A-XL", "A-2XL"];
 const REASONS = ["Twill peeling", "Bad stitching", "Missing name", "Holes in garment", "Spill or dirty", "Bad pressing", "Wrong logo", "Loose thread — to the stitcher", "Bad placing or spacing", "Missing label"];
 
+// Stand-in pictures (SVG drawn here, no real garment): a scan photo of the jersey on the table, and a
+// damage photo close up with the fault ringed, so the board's photo columns have something to show.
+const svg = s => "data:image/svg+xml;base64," + Buffer.from(s).toString("base64");
+const COLOURS = ["#1f3a8a", "#9b1c1c", "#14532d", "#4c1d95", "#7c2d12", "#0f172a"];
+const shirt = (fill, number, name) => `<path d="M95 40 L135 25 Q160 45 185 25 L225 40 L290 80 L262 125 L230 108 L230 215 L90 215 L90 108 L58 125 L30 80 Z" fill="${fill}" stroke="#0005" stroke-width="2"/>`
+  + `<text x="160" y="92" font-family="Arial" font-weight="700" font-size="20" fill="#fff" text-anchor="middle">${name}</text>`
+  + `<text x="160" y="175" font-family="Arial Black,Arial" font-weight="900" font-size="78" fill="#fff" text-anchor="middle">${number}</text>`;
+const scanPhoto = (number, name, i) => svg(`<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240" viewBox="0 0 320 240"><rect width="320" height="240" fill="#c9c4b8"/>${shirt(COLOURS[i % COLOURS.length], number, name)}</svg>`);
+const damagePhoto = (number, reason, i) => svg(`<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240" viewBox="0 0 320 240"><rect width="320" height="240" fill="${COLOURS[i % COLOURS.length]}"/>`
+  + `<text x="40" y="200" font-family="Arial Black,Arial" font-weight="900" font-size="190" fill="#fff" opacity="0.9">${number}</text>`
+  + `<circle cx="${150 + (i * 37) % 80}" cy="${100 + (i * 23) % 60}" r="38" fill="none" stroke="#ff2b2b" stroke-width="7"/>`
+  + `<rect x="0" y="0" width="320" height="30" fill="#0008"/><text x="10" y="21" font-family="Arial" font-size="16" fill="#fff">Damage photo · ${reason}</text></svg>`);
+
 // An order: rows, and which of them are passed / flagged (with the day they were flagged).
 function order({ teams, n, passed, flags = [], runAgo = 0 }) {
   const rows = Array.from({ length: n }, (_, i) => ({ _id: i, number: String((i * 7) % 98 + 1), name: NAMES[i % NAMES.length], team: teams[i % teams.length], size: SIZES[i % SIZES.length], scanned: false }));
@@ -26,7 +39,8 @@ function order({ teams, n, passed, flags = [], runAgo = 0 }) {
   rows.slice(0, passed).forEach((r, i) => { r.scanned = "pass"; events.push({ id: 1000 + i, t: stamp(runAgo, 9, i % 60), status: "pass", rowId: r._id, number: r.number, name: r.name, size: r.size, team: r.team }); });
   flags.forEach(([row, ago, reason], i) => {
     const r = rows[row]; r.scanned = "flag";
-    events.push({ id: 2000 + i, t: stamp(ago, 11, i), status: "flagged", rowId: r._id, number: r.number, name: r.name, size: r.size, team: r.team, reason, garment: "hockey", spots: [{ side: "back", x: 0.5, y: 0.4 }] });
+    events.push({ id: 2000 + i, t: stamp(ago, 11, i), status: "flagged", rowId: r._id, number: r.number, name: r.name, size: r.size, team: r.team, reason, garment: "hockey", spots: [{ side: "back", x: 0.5, y: 0.4 }],
+      photo: scanPhoto(r.number, r.name, row), damagePhotos: [damagePhoto(r.number, reason, row)] });
   });
   return { rows, events };
 }
@@ -51,6 +65,9 @@ const A = order({ teams: ["Hawks", "Wolves"], n: 40, passed: 34, runAgo: 9, flag
 const B = order({ teams: ["Kings", "Titans", "Rangers"], n: 60, passed: 34, flags: [[40, 0, REASONS[0]], [41, 0, REASONS[5]], [42, 0, REASONS[8]]] });
 const C = order({ teams: ["Storm"], n: 30, passed: 26, runAgo: 6, flags: [[26, 6, REASONS[1]], [27, 5, REASONS[9]], [28, 2, REASONS[3]], [29, 1, REASONS[0]]] });
 const D = order({ teams: ["Panthers", "Eagles"], n: 40, passed: 12, flags: [[20, 0, REASONS[4]], [21, 0, REASONS[1]]] });
+// Two reads at station 2 that nobody passed or flagged (Retry, then the garment went in a box): Not confirmed.
+[[13, "retry", 3], [14, "skipped", 7]].forEach(([row, ended, i]) => { const r = D.rows[row];
+  D.events.push({ id: `r-${row}`, t: stamp(0, 13, i), status: "read", rowId: r._id, number: r.number, name: r.name, size: r.size, team: r.team, read: `#${r.number} ${r.name}`, screen: "green", title: "", ended, decidedAt: stamp(0, 13, i + 1), settled: null, box: 1, group: r.team, photo: scanPhoto(r.number, r.name, row) }); });
 const E = order({ teams: ["Comets"], n: 24, passed: 22, runAgo: 2, flags: [[22, 2, REASONS[2]]] });
 
 if (process.argv.includes("--passback")) {
