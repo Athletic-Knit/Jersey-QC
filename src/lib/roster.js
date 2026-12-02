@@ -757,7 +757,14 @@ export function groupSize(roster, binMap, rows) {
 }
 
 // A row taken back (un-checked) is no longer in the closed bin it was in.
-export const dropFromClosed = (closed, id) => (closed || []).map(c => c.ids.includes(id) ? { ...c, ids: c.ids.filter(x => x !== id) } : c);
+// The box itself is sealed and its printed list still names the garment, so the entry keeps it in `left` (the co-op,
+// 2 Dec 2026) until the list is printed again (`listReprinted`): the Packing screen says to open the box and take it out.
+export const dropFromClosed = (closed, id) => (closed || []).map(c => (c.ids.includes(id)
+  ? { ...c, ids: c.ids.filter(x => x !== id), left: [...new Set([...(c.left || []), id])] } : c));
+export const listReprinted = (closed, bin) => (closed || []).map(c => {
+  if (String(c.bin) !== String(bin) || !c.left) return c;
+  const { left: _left, ...rest } = c; return rest;
+});
 
 // The OPEN boxes: [{ label, bin, key, keys }] in bin order, using the roster's own spelling of each team
 // or size. A box holding several teams or sizes is one entry ("Hawks + Tigers", `keys` all of them,

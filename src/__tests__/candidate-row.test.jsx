@@ -46,4 +46,30 @@ describe("CandidateRow", () => {
     const blank = tile({ _id: 4, number: "", name: "", team: "", size: "Y-M" });
     expect(blank.children[0].textContent).toBe("—");
   });
+  it("a roster name misspelt against the read: the differing letter is marked and a line says what it is (2 Dec 2026)", () => {
+    const el = tile({ _id: 7, number: "22", name: "STEPHEENSON", team: "U-11", size: "A-L" }, ["name"], { seenName: "STEPHENSON" });
+    const marked = el.querySelectorAll("[data-letter]");
+    expect(marked).toHaveLength(1);
+    expect(marked[0].dataset.letter).toBe("extra");
+    expect(marked[0].textContent).toBe("E");
+    expect(el.querySelector("[data-name]").textContent).toBe("STEPHEENSON");   // the whole name still reads
+    expect(el.querySelector("[data-name]").style.color).toBe("");               // the letter is amber, not the whole name
+    expect(screen.getByText("roster has an extra E")).toBeTruthy();
+  });
+  it("a letter the camera saw that the roster lacks is a mark between letters; a typed name says typed", () => {
+    const el = tile({ _id: 8, number: "4", name: "MCDONALD", team: "", size: "A-M" }, [], { seenName: "MACDONALD", seenBy: "typed" });
+    expect(el.querySelector("[data-letter]").dataset.letter).toBe("missing");
+    expect(screen.getByText("you typed an A the roster does not have")).toBeTruthy();
+  });
+  it("no marks: the same name, another name altogether, or a row that has passed", () => {
+    expect(tile({ _id: 9, number: "22", name: "Stephenson", team: "", size: "A-L" }, [], { seenName: "STEPHENSON" }).querySelector("[data-letter]")).toBeNull();
+    cleanup();
+    const other = tile({ _id: 10, number: "22", name: "BAKER", team: "", size: "A-L" }, ["name"], { seenName: "STEPHENSON" });
+    expect(other.querySelector("[data-letter]")).toBeNull();
+    expect(screen.getByText("BAKER").style.color).toBe("rgb(245, 158, 11)");   // the whole name amber, as before
+    cleanup();
+    const done = tile({ _id: 11, number: "22", name: "STEPHEENSON", team: "", size: "A-L", scanned: "pass" }, [], { seenName: "STEPHENSON", disabled: true });
+    expect(done.querySelector("[data-letter]")).toBeNull();
+    expect(done.querySelector("[data-diff-words]")).toBeNull();
+  });
 });

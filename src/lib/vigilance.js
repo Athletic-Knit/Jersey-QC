@@ -169,7 +169,8 @@ export const INSPECT_EVERY = 10;   // clean jerseys between spot checks
 // with the order (state / load), so a resumed order keeps the counts it started with.
 // `checks`: the admin panel's checklist at the order's start (src/lib/checks.js), kept with the
 // order like the counts; none (or a list that does not pass cleanChecks) is config.js's CHECKS.
-const checksOrNull = c => (Array.isArray(c) && c.length && !cleanChecks(c).error ? cleanChecks(c).list : null);
+// A damage may ask for several checks since the construction checks (2 Dec 2026): `many`.
+const checksOrNull = c => (Array.isArray(c) && c.length && !cleanChecks(c, { many: true }).error ? cleanChecks(c, { many: true }).list : null);
 export function createInspection({ full: givenFull = INSPECT_FULL, every: givenEvery = INSPECT_EVERY, checks: givenChecks, log } = {}) {
   let full = count(givenFull, 1, 20) ?? INSPECT_FULL, every = count(givenEvery, 1, 50) ?? INSPECT_EVERY;
   let checks = checksOrNull(givenChecks);
@@ -185,11 +186,14 @@ export function createInspection({ full: givenFull = INSPECT_FULL, every: givenE
     // What the operator should do with the jersey on the screen now.
     current() { return { phase, remaining, clean, full, every, focus: { ...focus }, ...(checks ? { checks } : {}) }; },
     get full() { return phase !== "quick"; },
-    // `check`: the related check of the reason, or nothing for a full restart.
+    // `check`: the related check of the reason (or a list of them: a damage caught by several
+    // checks, 2 Dec 2026), or nothing (or an empty list) for a full restart.
     defect(check) {
       defects++;
-      if (check) {
-        focus = { ...focus, [check]: full };
+      const add = (Array.isArray(check) ? check : [check]).filter(Boolean);
+      if (add.length) {
+        focus = { ...focus, ...Object.fromEntries(add.map(k => [k, full])) };
+        check = add.join(", ");
         // The quick look's count carries on (the owner, 20 Nov 2026: 5/10 stays 5/10);
         // a spot check that found it is done, and a new run of 10 starts.
         if (phase === "sample") { phase = "quick"; clean = 0; }
@@ -209,6 +213,15 @@ export function createInspection({ full: givenFull = INSPECT_FULL, every: givenE
       else                         { phase = "quick"; clean = 0; }   // the spot check was clean
     },
     reset() { phase = "full"; remaining = full; clean = 0; focus = {}; },
+    // The operator's "Inspect fully" button (the owner, 2 Dec 2026): N more garments on a full
+    // inspection (5 a press: 5, 10, 15 …), then the quick look (military) as before. It only ever
+    // adds: an operator cannot shorten a full inspection.
+    moreFull(n = INSPECT_FULL) {
+      const add = count(n, 1, 50) ?? INSPECT_FULL;
+      remaining = (phase === "full" ? remaining : 0) + add; phase = "full"; clean = 0;
+      log?.(`[inspect] full inspection by hand — ${remaining} to go`);
+      return remaining;
+    },
     state() { return { phase, remaining, clean, defects, focus: { ...focus }, full, every, ...(checks ? { checks } : {}) }; },
     load(s) {
       if (!s || typeof s !== "object") return;
@@ -231,9 +244,14 @@ export function createInspection({ full: givenFull = INSPECT_FULL, every: givenE
 // ticked — the rest. `checks` is the order's (`cur.checks`), else CHECKS from config.js.
 export function checksFor(cur, checks) {
   if (!cur) return { required: [], look: [], remind: [] };
-  if (cur.phase !== "quick") return { required: checks, look: [], remind: [] };
+  // When a check runs (construction.js, 2 Dec 2026): `onFull` / `onLook` for this order (red and blue in
+  // the admin panel); a list from before says `freq: "full"` for a check not on a quick look.
+  const onFull = c => c.onFull !== false, onLook = c => (typeof c.onLook === "boolean" ? c.onLook : c.freq !== "full");
   const added = c => !!(cur.focus && cur.focus[c.id] > 0);
-  return { required: checks.filter(added), look: checks.filter(c => !added(c) && c.quick), remind: checks.filter(c => !added(c) && !c.quick) };
+  if (cur.phase !== "quick") { const full = checks.filter(onFull); return { required: full.length ? full : checks, look: [], remind: [] }; }
+  // On a quick look, a check that is not on it shows only when a flag added it.
+  const shown = checks.filter(c => added(c) || onLook(c));
+  return { required: shown.filter(added), look: shown.filter(c => !added(c) && c.quick), remind: shown.filter(c => !added(c) && !c.quick) };
 }
 
 // The words on the header pill and the green screen.

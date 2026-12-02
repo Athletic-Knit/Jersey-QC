@@ -298,21 +298,54 @@ export function orderSummary(pack) {
   const extra  = dmg.filter(x => x._id === undefined);
   const marked = roster.filter(r => r.scanned === "missing" || r.scanned === "short").sort(byNumber);
   const notScanned = roster.filter(r => !r.scanned).sort(byNumber);
-  return { passed, failed, extra, missing: { marked, notScanned },
-    counts: { total: roster.length, passed: passed.length, failed: failed.length, extra: extra.length, missing: marked.length + notScanned.length, marked: marked.length, notScanned: notScanned.length } };
+  // Passed, but in no box: left on the table (Start packing never taken for its team, a garment taken out of a box, or
+  // unticked at Box done). Still counted as passed; listed apart so a finished order names them (the co-op, 2 Dec 2026:
+  // two passed Wolves finished on the table were on no list at all).
+  const onTable = binMap ? passed.filter(p => p.bin === null).map(p => p.row) : [];
+  // The extras by kind (the co-op, 2 Dec 2026: the end of an order said only how many were "with the
+  // supervisor"): a duplicate, not on the roster, no size tag. They add up to `extra`.
+  const extraOf = k => extra.filter(x => x.kind === k).length;
+  return { passed, failed, extra, onTable, missing: { marked, notScanned },
+    counts: { total: roster.length, passed: passed.length, failed: failed.length, extra: extra.length, dup: extraOf("dup"), offRoster: extra.length - extraOf("dup") - extraOf("notag"), notag: extraOf("notag"),
+      missing: marked.length + notScanned.length, marked: marked.length, notScanned: notScanned.length, onTable: onTable.length } };
 }
+
+// What is still open at the end of an order, by kind, in the order the screens say it (the co-op,
+// 2 Dec 2026): damaged (a roster garment flagged), duplicate, not on the roster, no size tag, missing
+// (marked missing or short), by hand. `counts` is orderSummary's; `manual` the rows passed by hand.
+// Each part { key, n, words, withSupervisor }; parts with nothing are left out.
+export function openParts(counts, manual = 0) {
+  const c = counts || {};
+  const offRoster = c.offRoster ?? Math.max(0, (c.extra || 0) - (c.dup || 0) - (c.notag || 0));
+  return [
+    { key: "damaged",   n: c.failed || 0, words: "damaged", withSupervisor: true },
+    { key: "dup",       n: c.dup || 0, words: c.dup === 1 ? "duplicate" : "duplicates", withSupervisor: true },
+    { key: "offRoster", n: offRoster, words: "not on the roster", withSupervisor: true },
+    { key: "notag",     n: c.notag || 0, words: "no size tag", withSupervisor: true },
+    { key: "missing",   n: c.marked || 0, words: "missing", withSupervisor: false },
+    { key: "manual",    n: manual || 0, words: "entered by hand", withSupervisor: false },
+  ].filter(p => p.n > 0);
+}
+// "2 damaged, 1 duplicate, 1 not on the roster, 1 missing"
+export const openWords = parts => parts.map(p => `${p.n} ${p.words}`).join(", ");
 // ── The MISSING list (the owner, 30 Nov 2026) ───────────────────────────────
 // One list for every roster garment of the order that is in no box, saying why, in the NOT IN BOX
 // list's words: "#7 SMITH Wolves A-L: flagged — Twill peeling", "#21 BAKER Wolves A-2XL: marked
 // missing", "#29 COLLINS Tigers A-3XL: not scanned". It replaces the FAILED, UNSCANNED and MISSING
 // lists of the order summary ("instead of failed, say missing"). From orderSummary's failed and missing,
 // in jersey-number order. → [{ row, why }] (`row`: the roster row, or the failed entry with its fields).
+// A finished order (`pack.finished`, `pack.past`) also lists the garments that passed and were left on the table, in no
+// box: "#12 ROSS Wolves A-M: passed, in no box" (the co-op, 2 Dec 2026). While the order is open they are still to pack,
+// not missing (the Packing screen's "On the table" shows them).
+export const ON_TABLE_WHY = "passed, in no box";
 export function missingItems(pack) {
   const s = orderSummary(pack), rows = new Map((pack?.roster || []).map(r => [r._id, r]));
+  const done = pack?.finished || pack?.past;
   return [
     ...s.failed.map(f => ({ row: rows.get(f._id) || f, why: whyOut({ scanned: "flag" }, f.reason) })),
     ...s.missing.marked.map(r => ({ row: r, why: whyOut(r) })),
     ...s.missing.notScanned.map(r => ({ row: r, why: whyOut(r) })),
+    ...(done ? s.onTable.map(r => ({ row: r, why: ON_TABLE_WHY })) : []),
   ].sort((a, b) => byNumber(a.row, b.row));
 }
 // Its labels (kind "binlist"): "MISSING  Order 264247" and a line a garment. Finish order prints it,
@@ -390,6 +423,10 @@ export function flagJobs(pack, ids, tagOf = () => "DECIDE") {
 // since passed or been un-checked is out of the box; one the supervisor has
 // resolved is too. A flag with no roster row (not on the roster) counts: the
 // jersey is in the box all the same.
+// A flag with no roster row of its own: "notag" (No size tag: its id, or its default words on an
+// older line or a ledger record without the id) or "extra" (not on the roster). A duplicate is told
+// apart before this, by its reason.
+const rowlessKind = e => (e.reasonId === "no_size_tag" || /^No size tag\b/i.test(String(e.reason || "")) ? "notag" : "extra");
 export function damagedItems(pack) {
   const roster = pack?.roster || [], seen = new Set(), out = [];
   const newestFirst = [...(pack?.flags || [])].sort((a, b) => String(b.timestamp || "").localeCompare(String(a.timestamp || "")) || (Number(b.id) || 0) - (Number(a.id) || 0));
@@ -410,7 +447,7 @@ export function damagedItems(pack) {
     seen.add(key);
     const from = row || e.match || {};
     if (copy) row = null;
-    out.push({ _id: row?._id, number: from.number ?? e.detected?.number ?? "", name: from.name ?? e.detected?.name ?? "", team: from.team ?? "", size: from.size ?? "", reason: e.reason || "" });   // _id and size for the order summary and the NOT IN BOX list (24 Nov 2026)
+    out.push({ _id: row?._id, number: from.number ?? e.detected?.number ?? "", name: from.name ?? e.detected?.name ?? "", team: from.team ?? "", size: from.size ?? "", reason: e.reason || "", kind: copy ? "dup" : row ? "row" : rowlessKind(e) });   // _id and size for the order summary and the NOT IN BOX list (24 Nov 2026); kind for the open items by kind (2 Dec 2026)
   });
   const num = x => { const n = parseInt(String(x.number).replace(/\D/g, ""), 10); return Number.isFinite(n) ? n : 1e9; };
   return out.sort((a, b) => num(a) - num(b) || String(a.name).localeCompare(String(b.name)));
@@ -432,7 +469,7 @@ export function packFromRecord(rec) {
       // `resolution` comes along: without it a past order's DAMAGED list kept the
       // off-roster jerseys the supervisor had already dealt with (code review of
       // 23 Nov 2026; damagedItems leaves a resolved flag with no row out).
-      id: ev.id, reason: ev.reason || "", resolution: ev.resolution || "", timestamp: ev.t || "", detected: null,
+      id: ev.id, reason: ev.reason || "", resolution: ev.resolution || "", timestamp: ev.t || "", detected: null, ...(ev.reasonId ? { reasonId: ev.reasonId } : {}),
       // Where the damage was marked (24 Nov 2026): a reprint of a past order's ticket shows the marks.
       ...(ev.garment ? { garment: ev.garment } : {}), ...(Array.isArray(ev.spots) && ev.spots.length ? { spots: ev.spots } : {}),
       match: roster.find(r => r._id === ev.rowId) || { number: ev.number, name: ev.name, size: ev.size, team: ev.team },

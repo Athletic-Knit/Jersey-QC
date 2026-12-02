@@ -1090,6 +1090,159 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Help:** boxlabels
 - **Not done:** not printed on the Zebra, not tried on the test server (5174); not merged into development (the co-op merges).
 
+## 2026-12-02 · Still out stays open with Passed now; Other sizes under their own heading
+- **Asked for:** passing a garment back from Still out closed the list and, opened from the count screen, left the roster on screen; keep the list open and show what was passed in a section of its own, and come back to the count screen on Close. On the typed sizes window OSFA looked like a Ladies size: a heading of its own with Other size….
+- **Changed:**
+  - Still out (`StillOutModal`): Yes, pass keeps it open; the garment moves to **Passed now** ("✓ Passed · was flagged: …", "in Box N"), and "Nothing is waiting to come back" when the list is empty. The pass is the same as before (`passBack(id, { quiet: true })`: no green flash over the list). Close goes back to the count screen when it was opened there.
+  - Typed sizes window: **Other** heading under Ladies, with OSFA and Other size….
+- **Tests:** app-smoke "Still out: passing one back keeps the list open and shows it under Passed now".
+- **Help:** stillout, typed-order
+- **Not done:** not on testing or the floor.
+
+## 2026-12-01 · Missing label in Sewing (feature/flag-areas)
+- **Asked for (the user):** "in sewing have a missing label as well, because right now we only have wrong label".
+- **Changed:** Sewing has **Missing label** after Wrong label (`missing_label` in config.js: route stitcher, category Label, not asked where, like Wrong label). It asks for the Size tag check on the next garments, as Wrong label does. Sewing now shows 10 faults (in three columns, as Decoration).
+- **Tests:** `config.test.js` (the Sewing list, the wording, its route, category and area, not asked where), `admin.test.js` (REASON_CHECK: Missing label → Size tag).
+- **Docs:** operator guide (the Sewing row, the checks, which faults ask where), CLAUDE.md (the faults, the checks, the where step).
+- **Help:** flag, board-tags
+- **Not done:** not on testing or the floor; not tried in the browser.
+
+## 2026-12-01 · Back on Where is the damage; Marker or pen cleaned first; name and number faults only when there is a name or number (feature/flag-areas)
+- **Asked for (the user):** "on the jersey outline there is no option to go back when you mis-select a wrong option"; "marker or pen straight up flags, there should be a cleaning option, does it come out or not; it records both but prints a ticket only when the mark does not go"; "it shouldn't show the name/number flag when the order doesn't have numbers or names, just like sublimation".
+- **Changed:**
+  - Where is the damage has **← Back** (after Done, Skip and Undo, so they do not move); Esc does the same (it was Skip). It returns to the list the fault was picked from. Nothing is recorded until Done or Skip now (before, the flag went in the log, to the hub and onto the row the moment the fault was tapped), so Back leaves no flag behind anywhere. While the step is up it counts as a result waiting for its answer: the roster's Mark → pass it waits, and Finish order says to answer it first.
+  - **Marker or pen on garment** opens CLEAN IT NOW ("Take the marker or pen off."), as Spill or dirty does: It is clean now writes a flag resolved at once ("Fixed at the station", no ticket, the garment carries on); It will not come out flags "Marker or pen that will not come out" (back to cleaning, asks where, prints its ticket).
+  - CLEAN IT NOW and CUT IT NOW said "It stays passed" also on a garment flagged from the green, which had not passed: there it now says "Clean, it goes back to the green screen"; "stays passed" only for one that had passed (seen in the browser check).
+  - **Missing name**, **Missing number** and **Names and numbers mismatch** show only for a garment whose roster row has a name / a number / both (`needs` in config.js); with no row, what the order's roster has. A blank garment or a socks order sees none of them.
+- **Tests:** app-smoke (Back and Esc on the step record nothing, then the right fault prints one ticket; Mark → pass it waits while the step is up; Marker or pen cleaned and not cleaned), scan-journal (flags from a card are recorded at Skip), flag-areas (the name and number faults by row and by roster), config (`MARKER_STAYS`, `needs`, `hasWhatItNeeds`), admin (`REASON_CHECK`).
+- **Docs:** operator guide (Where is the damage, CLEAN IT NOW), CLAUDE.md (where is the damage, the faults).
+- **Help:** locate, clean, flag, board-tags
+- **Not done:** not on testing or the floor.
+
+## 2026-12-02 · Flags and checks: one list, by category, that admins control (feature/flag-catalogue)
+- **Asked for (the owner):** "in the admin panel we have a config setting about removing and changing the types of flags, but they are based on sections; instead I want them under categories: decoration is just one category and all damage inside is under it, but the damage under that can be divided into categories"; "I also want to be able to change the flag name, giving admins full control of the flags". Chose: the station's flag menu follows the same categories; any admin may change them.
+- **Changed:**
+  - One list for the flag menu and the inspector's checks (`src/lib/flags.js`, `APP_CATALOGUE` in config.js): categories (the checks, plus General, which is no check), split into sub-categories, holding the flags. The checks themselves are the same as before.
+  - The station's flag menu goes by category: Decoration, Size tag, Fabric damage, Holes, Thread damage, General (it was Sewing, Decoration, Sublimation, General). A fault's tile names its group (Name and number, Logo or crest, …). "← Back to areas" is "← Back".
+  - Admin panel → Floor rules: **Flags and checks** replaces Inspector checks. Rename a flag, add one, set where it goes, its report category, stitched / sublimated / both and whether it asks where; move it; take it off the menu (kept for old reports; Put back). Add, rename, reorder and remove categories and sub-categories. Flags the station acts on show 🔒: renamed and moved, never removed.
+  - A renamed flag keeps its old words, so the reports and the board still count old flags under the right category and route. Every change goes in the change log ("renamed …", "took … off the menu", …).
+  - A station takes a new list at its next order; an order already open keeps its own, a resume too. A checks list saved before opens converted, with every flag on the check it had.
+- **Tests:** `flags.test.js` (new: the app's own list gives the same checks; renames keep category and route; off the menu still reports; locked flags; two flags with one name; a list saved before converts with the same checks; the change log words), `admin.test.js` (`PUT /settings/flags`, `/config`), `config.test.js` and `flag-areas.test.jsx` (the menu by category), `flag-editor.test.jsx` (new: the admin editor in jsdom: rename, add, take off, the 🔒 flags, a name used twice, a checks list saved before), app-smoke and scan-journal (`pickReason` by category), help-modal (What's new comes before the screen's topics). 1692 tests pass; operator sim, 500 orders: 0 wrong greens, 0 lost, 0 findings.
+- **Docs:** README, operator guide (the flag menu table by category and group), CLAUDE.md (the flag catalogue).
+- **Help:** flag
+- **Not done:** not on testing or the floor. The board and reports pick up a renamed flag's words only in a browser that has fetched the admin settings (every station and board does on load).
+
+## 2026-12-02 · Packing checks: the count at Box done, garments left on the table, sealed boxes (feature/packing-checks)
+- **Asked for:** the co-op: critique the packing walkthrough ("Packing, step by step"), say what is missing and where it could go wrong, and whether garments should be added and removed one by one.
+- **Changed:**
+  - **Box done counts the box.** Before the weight the operator types how many garments are in the box. The same as the list: on to the weight. Different: the list is shown with Count again, Change what went in, or Go on with the list (the count is kept with the box, "counted 8 when it was sealed").
+  - **The box size on the weight step** is a button: a box swapped for another size can be put right before the weight teaches the app the wrong empty box.
+  - **Garments finished on the table** (passed, never put in a box) were on no list. The Finish confirm's red block has **📦 Pack them first**; finished anyway, the MISSING list names them "passed, in no box".
+  - **A garment un-checked or flagged after its box was sealed**: the un-check question says the box is sealed, and the closed box's row turns red until **Print list again**.
+  - **Back from repair after its box was sealed**: the On the table row says so, with the sealed box's number.
+  - **Single garments:** take one out and put it back stays as it is; no free "add any garment to any box" (a box holds teams, and the lists work by team); a team's left-over garments go in an open box with its one tap.
+- **Tests:** packing-checks.test.js (new: on the table in the summary, not missing while open, on a finished order's MISSING list; `left` and `listReprinted`); app-smoke: a count that differs, the size changed on the weight step, Finish with garments on the table; the Box done tests count the box. eslint clean; 77 files, 1667 tests pass; operator sim 500 orders: wrong greens 0, lost 0.
+- **Help:** boxdone, finish
+- **Not done:** not tried on the test server (5174) yet; merged into development 2 Dec 2026; not on testing or the floor. The box names 1.1 / 1.2 the floor still shows are the old production code: whole numbers (Box 1, 2, 3) are on development since 27 Nov (49f61a1) and reach the floor with the next promotion.
+
+## 2026-12-02 · Station header: the pills wrap instead of being cut off
+- **Asked for:** in full screen on a 27" monitor (the page zoom goes from 1.15 to 1.3) the header lost the Pass pill and the start of Mis · Dup · Flag on its left.
+- **Changed:** the header's pill group wraps onto a second row when it has no room (`head-pills`; the header is `minHeight` 58 and grows by a row), so no pill is cut; the logo's name still gives way first. Nothing changes when they fit.
+- **Tests:** layout only (jsdom draws no layout); lint and the suite.
+- **Help:** none — no button or wording changed.
+- **Not done:** not on testing or the floor; not seen in a browser by Claude (the certificate), to be checked on the 27" screen in full screen.
+
+## 2026-12-02 · Construction types decide the checks; the Paragon order form fills them (feature/construction-checks)
+- **Asked for (the owner's spec):** every garment is made one or more ways (Cut & Sew, Sublimation, Tackle Twill, Screen Print, Embroidery, Sub Twill, DTF, Sub Perma Twill, Perma Twill, Heat Transfer); global checks on every garment, others tied to construction types; each check every garment or sampled (the quick look / full inspection, following the order); damages linked to one or more checks; editable tables; a garment with a type no check covers is stopped. Filled from the Paragon order form, and changeable. Stock is where the garment comes from, not how it is made; every catalogue style is Cut & Sew unless printed otherwise. Built on a feature branch only, to be tested before development.
+- **Changed:**
+  - Order setup (station) and Send a roster (supervisor): **How it is made**, with **📄 Paragon order form (PDF)**: how it is made (from the style, the 2026 catalogue), decorated with (the form's ticked boxes, DTF codes), comes from Stock; also the order number and customer when empty, and the garment outline from the style. Each line can be tapped.
+  - The green screen asks the order's checks: those on every garment and those of its construction types. A check for full inspections only is not on a quick look. A flag asks every check that catches its damage on the next garments.
+  - A type of the order that no check names stops Start (and Send) with "No check is set up for …".
+  - Admin panel → Floor rules → **Construction and checks**: construction types (and what shows each on the form), checks (On, How often, order, Look at), what catches each damage, and the 100 catalogue styles. The Flags and checks editor keeps the menu; its Check / Look at boxes moved here.
+  - Nothing saved: the same checks as before (Thread damage on Cut & Sew and Knitted, Decoration on every decoration type), and an order with no construction set asks every check.
+- **Tests:** `construction.test.js` (new: the app's own asks what the floor asked; an order's checks; a type with no check; a damage on two checks; full inspections only; the stitched / sublimated menu; the sample order form 204063 read: order, style, Tackle Twill and Stock, DTFFRONT), `construction-screens.test.jsx` (new: the PDF fills the picker; the stop; the admin page edits and saves), `admin.test.js` (`PUT /settings/qc`, `/config`). 1721 tests pass (one admin health test fails now and then on its own: a number in the answer happens to contain "4321"); operator sim, 500 orders: 0 wrong greens, 0 lost, 0 findings.
+- **Docs:** README, operator guide (Start an order, Send a roster), CLAUDE.md.
+- **Help:** setup, inspect
+- **Not done:** not merged into development (the owner tests it first); not tried in a browser (no free test server here); the PDF reader not tried on a real PDF in a browser (tested on the sample's text); the box-weight guess still uses the jersey type for stitched or sublimated; the ledger and reports do not show the construction yet.
+
+## 2026-12-02 · Construction checks, round 2: full and quick look apart, prefixes, per-order counts, Inspect fully +5, Put aside, idle Back at work?, the day clock (feature/construction-checks)
+- **Asked for (the owner, after trying the branch):** Holes part of Fabric damage; Sublimation is how it is made; each check set for both full inspection and military (red and blue); a button to engage a full check (5, 10, 15 …, never below 5); H hockey, HS hockey socks, Z sublimation, ZH sublimated hockey jersey, ZHS sublimated hockey socks, BA baseball, B basketball; the supervisor sets the inspection counts per order; a tap on the retry strip brings the screen back; a way back from a scanned screen to the lists without hands-free scanning the next garment; the idle screen asks Back at work? before anything moves; a garment left on a green screen over a break; live time tracking (a shift is 480 min with two paid 10-min breaks).
+- **Changed:**
+  - Holes in garment is in Fabric damage; no Holes check or menu category.
+  - Sublimation is how a garment is made (the form's box adds it to the build).
+  - Admin panel → Construction and checks: each check has a red row (on a full inspection) and a blue row (on a quick look), each on every garment, chosen types, or never. A Style prefixes table for codes not in the styles.
+  - Send a roster: the order's inspection counts (empty: the floor's).
+  - Station header: **🔍 Inspect fully +5** and **⏱ Today** (working time, breaks, this order's time).
+  - Result screens: **⏸ Put aside**; the amber strip (Put aside, Retry, left while idle) brings the screen back.
+  - Idle screen: the first press asks Back at work? (Back at work / Back from a break / No); no key reaches the station meanwhile; a result screen left up is put aside and asked about on return (bring it back to pass it, or leave it under Not confirmed).
+- **Tests:** construction (full / look, migration of round 1's settings, prefixes, Holes and Sublimation, per-order counts), dayclock (new: the day's time, moreFull), idle-two-step (new), app-smoke (Put aside and the strip; Inspect fully +5; the day clock), construction-screens (red and blue rows, prefixes), and the menu tests without Holes. 1732 tests pass; operator sim, 500 orders: 0 wrong greens, 0 lost, 0 findings.
+- **Docs:** operator guide (Put aside, Retry, the idle screen, Inspect fully +5, the day clock, per-order counts), CLAUDE.md.
+- **Help:** retry, inspect
+- **Not done:** not merged into development (the owner tests it first); the supervisor board does not show the day's time yet; the day's time is kept in the station's browser only.
+
+## 2026-12-02 · Time tracking in the background only; break times; ☕ Going on break (feature/construction-checks)
+- **Asked for (the owner):** operators must not see the time; how do we know they went on a break? Breaks are 9:40–9:50 (paid), 11:50–12:20 (lunch, unpaid), 2:40–2:50 (paid), and rolling breaks are planned. Build both: the break times and a Going on break button.
+- **Changed:**
+  - No clock at the station. The station reports today's working time, breaks, lunch and idle time to the hub; the supervisor board's station card shows it, red over what is allowed (20 min of breaks, 30 of lunch by default).
+  - Admin panel → Floor rules → **Break times**: name, from, to, paid; idle time inside a break time counts as that break or lunch.
+  - Station header: **☕ Going on break**. Any result screen is put aside, the station shows ☕ On break (or 🍽 At lunch) and scans nothing until Back at work.
+- **Tests:** dayclock (break times, lunch, a break said at the station, cleanBreaks), idle-two-step (Going on break, lunch), admin (`PUT /settings/breaks`, `/config`), app-smoke (no clock at the station; the report carries the day's time). 1735 tests pass.
+- **Docs:** operator guide, CLAUDE.md.
+- **Help:** inspect
+- **Not done:** not merged into development; whether break times may sit beside the operator's name on the board is for the owner or the manager (9 Nov 2026: idle spells carry no name).
+
+## 2026-12-02 · Station: the status pills under the header
+- **Asked for:** Pass, Mis · Dup · Flag, Not confirmed and Inspect fully below the header's top row, under a very thin red line, on the right (they were cut off in the header in full screen on a 27" monitor).
+- **Changed:** the pills (`head-pills`, also Checking, By hand, Supervisor called, Board offline, NOT SAVING) are on the right of the row under the header, beside the garment type, STOP sign and order notes on its left; that row shows for every open order. The header is one row again (logo, order number, buttons) and its red rule is 1 px. The pills wrap rather than being cut.
+- **Tests:** layout only; lint and the whole suite pass.
+- **Help:** none — the pills and what they do are the same, only their place changed.
+- **Not done:** not on testing or the floor; not seen in a browser by Claude (the certificate).
+
+## 2026-12-02 · Print buttons print on a click only
+- **Asked for:** Enter held on a focused Print button (the pedal is Enter) repeated it and the Zebra printed team labels over and over; a button must not print unless it is clicked.
+- **Changed:** a button marked `data-click-only`, or any button inside an element so marked, ignores a click the keyboard made (Enter on keydown and every repeat, Space on keyup: a click with `detail` 0 in the same task as the key; one window capture listener in App.jsx, `__jqcClickOnly`). Marked: the whole Print menu card, the set-out screen's print button, Print list / Print again, Print every list, Print missing list, Print list again (closed boxes), the done screen's Print the lists again, the sticker and flag ticket Reprint buttons, and the A4 dialog's Print. A mouse click or a tap prints as before; Esc still closes.
+- **Tests:** app smoke test "a print button ignores Enter (the pedal, a held key) and prints on a click": five Enter presses with their clicks print nothing, one click prints once. Lint and the whole suite.
+- **Help:** print
+- **Not done:** not on testing or the floor; not tried with the real pedal (it is Enter, as in the test).
+
+## 2026-12-02 · The 2 × 4 in roll is taken out: everything is laid out for 2 × 3 in (feature/rolls-2x3-only)
+- **Asked for:** the co-op, after order 656565 on AK-NB-164's test server (5174): the box label came out with "U-11 + U-20" printed over itself ("UU-1120+"), and the labels looked wrong; "fix this and make sure every label printed is properly". Chosen: take 2 × 4 out of the app.
+- **Cause:** that station or that server was still set to the 2 × 4 in roll (the hub there reports `flagLabelSize` 2x4) while the printer had 2 × 3 in labels in it. Every label was laid out an inch too long: the box label's team line was sized for 780 dots on a 577-dot label, so the printer wrapped it in its one-line ^FB block and printed "U-20" on top of "U-11 +"; the packing list ran 15 rows a column (a 2 × 3 column holds 14).
+- **Changed:** `src/lib/rolls.js` (new): `ROLL_IDS` (2x3, 2x1, 1x0.5), `RETIRED_ROLLS` (2x4 → 2x3), `currentRoll`, `withCurrentRolls`. Settings → Label printer and the admin panel (Station defaults, Printers' test label) no longer offer 2 × 4. A 2 × 4 still saved on a station PC or in the floor's defaults is read as 2 × 3 (`effectiveSettings`, `setPrintRolls`, `cleanDefaults`); the hub lays a print that asks for 2 × 4 out for 2 × 3, and reads `JERSEY_LABEL_SIZE` / `JERSEY_FLAG_LABEL_SIZE(_STATIONn)=2x4` as 2x3, each time with a line in the server log saying which setting to put right. The label layouts are unchanged (on 2 × 3 they were already right).
+- **Tests:** `labels-fit-2x3.test.js` (new): every label kind (box label, team labels, DAMAGED box label, the box list with packing list, count label and outside labels, NOT IN BOX, MISSING, EXTRAS & DUPLICATES, DAMAGED list, summary, sign-off, flag tickets, stickers) of an order shaped like 656565, and of one with long team names, on 2 × 3: every field inside the label, no one-line ^FB text wider than its block, no label longer than 3 in (checked: it fails on 2 × 4). label-rolls: three rolls, a 2 × 4 request and a 2 × 4 `.env.local` laid out for 2 × 3, saved settings and floor defaults read as 2 × 3. damage-location-hub and admin tests moved to 2 × 3. Lint and the whole suite pass.
+- **Help:** none — the operator's screens change only by one roll fewer in Settings → Label printer; no Help topic names the rolls.
+- **Not done:** not merged into development. AK-NB-164's test server gets it only when that copy pulls development; its `.env.local` should say `JERSEY_FLAG_LABEL_SIZE=2x3` (it is read as 2x3 meanwhile, with a line in its log).
+
+## 2026-12-02 · One-line label text keeps spare room, so the box label no longer prints over itself (feature/rolls-2x3-only)
+- **Asked for:** the co-op, after the test print of order 656565 laid out for 2 × 3: "the box label is still like that" (the team line still read "UU-1120+").
+- **Cause:** the 2 × 4 setting was not the whole story. The box label sizes each line to fill the label's length: "U-11 + U-20" took 573 of its 577 dots by the width estimate (`textUnits`), the printer's own letters came out a little wider, and the printer wrapped the line in its one-line ^FB block and printed "U-20" over "U-11 +". "BOX 1" took 574 and only just fitted. (The NOT IN BOX label that came out twice in the test set was the test set's own: it sent the box's paperwork, which carries NOT IN BOX already, and NOT IN BOX again. The station prints it once.)
+- **Changed:** `FB_ROOM` = 0.88 in labels.js: a one-line text in a ^FB block is sized to at most 88% of its block by the estimate (`fit`, `line`, `turnedLine`). Text that was sized to fill its block is about a tenth smaller: the tall box label's "BOX 1" 180 → 159 dots high and its team line 93 → 82; the 2 × 1 in box label's "BOX 5.1" 89 → 79; a three-digit number on the flag ticket 80 → 70 (about 8.8 mm); team · size on the ticket 24 → 23. Text limited by its height (a one-digit number, short names) is unchanged. The packing list and the sideways lists use no ^FB and were not touched.
+- **Tests:** `labels-fit-2x3.test.js` now fails on any one-line ^FB text over 90% of its block, and checks the "U-11 + U-20" line keeps its room. The 2 × 1 in fixture (`labels-2x1.json`) regenerated for the cases whose text was sized to its block, with a line in its note; the size floors in labels.test.js (three-digit number 80 → 70, team · size 24 → 22) and labels-tall.test.js (the box label's lines over 75% of the width, was 80%) lowered with a note. Lint and the whole suite pass.
+- **Help:** none — what is printed is the same, a little smaller where it filled its line.
+- **Not done:** not merged into development; the box label reprinted once on the Zebra for the co-op to look at.
+
+## 2026-12-02 · The packing list prints one copy, not four (feature/station-fixes-demo-2026-12-02)
+- **Asked for:** the co-op, after the demo test: "why is the packing list printing 4 of them? who said to do 4? I never mentioned printing it 4 times".
+- **Cause:** on 25 Nov 2026 "print 4 of this", then "packinglist ticket", "actually print it now, queue it", "2x3 label" asked for four TEST prints of the list at that moment. The session read it as four copies on every box and set `LIST_COPIES = 4`.
+- **Changed:** `LIST_COPIES` = 1 in packlabels.js (`^PQ1` on every page). A label that carries its own `copies` still prints that many. The station's print message names the copies only when there is more than one.
+- **Tests:** packlabels.test.js and printjobs.test.js expect one copy; the four packing-list ZPL fixtures say `^PQ1`.
+- **Help:** boxlabels
+- **Not done:** not on testing or the floor.
+
+## 2026-12-02 · Pick list: the letters that differ from the roster are marked (feature/station-fixes-demo-2026-12-02)
+- **Asked for:** the co-op, after the demo test: the roster said STEPHEENSON (an extra E added on purpose), the garment STEPHENSON. The yellow list came up, but nothing showed what was wrong: "highlight what could be wrong from the order roster, maybe highlighting extra letters, so the operator knows what is wrong".
+- **Changed:** `letterDiff` and `diffWords` in text.js. On a pick-list tile whose name is the name read (or typed) misspelt, an extra or changed letter is on an amber block, a letter the camera saw that the roster lacks is a thin amber bar between letters, and a line under the name says it ("roster has an extra E"). Names too far apart to be a misspelling, a name the camera cut off, and passed or flagged rows are not marked. The matcher is unchanged: the same rows come up, in the same order.
+- **Tests:** `text-letterdiff.test.js` (new): extra, changed and missing letters, several at once, equal names after capitals, accents, spaces and apostrophes, names too far apart. candidate-row.test.jsx: the extra E is marked with its line, a typed name says "you typed", no marks on another name or a passed row.
+- **Help:** yellow
+- **Not done:** not on testing or the floor.
+
+## 2026-12-02 · After the last scan: what is open, kind by kind (feature/station-fixes-demo-2026-12-02)
+- **Asked for:** the co-op, after the demo test: after the last scan the screen gave one number "with the supervisor"; it should say what is there: damaged, missing, duplicate, extra.
+- **Changed:** `orderSummary` counts the flags with no roster row by kind (`dup`, `offRoster`, `notag`; they add up to `extra`). `openParts` and `openWords` in printjobs.js. The screen after the last scan shows Passed, Damaged, Duplicate, Not on roster, No size tag, Missing and By hand (each only when there is one), "6 still open: 2 damaged, 1 duplicate, 1 not on the roster, 1 missing, 1 entered by hand", and a line naming those with the supervisor, in the DAMAGED box. The Finish order confirm says under its Open count what Open holds.
+- **Tests:** printjobs.test.js: a duplicate, a not-on-the-roster, two no-size-tag flags (one with its id, one an older line without) and a resolved extra are counted apart. `roster-complete.test.jsx` (new): each count, the sentence and the supervisor line; nothing open when every garment passed.
+- **Help:** finish
+- **Not done:** not on testing or the floor.
+
 ## 2026-12-02 · Leftovers from the 23 Nov code review (Noam-Testing)
 - **Asked for:** Noam: clean up the follow-ups the code review's phases left open.
 - **Changed:**

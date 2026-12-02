@@ -19,7 +19,7 @@ vi.mock("../lib/persist.js", async orig => ({
 import { createElement } from "react";
 import App from "../App.jsx";
 import { saveSignIn, saveSession } from "../lib/persist.js";
-import { helpFor } from "../lib/help.js";
+import { helpFor, whatsNew } from "../lib/help.js";
 
 beforeEach(() => {
   localStorage.clear(); reads.length = 0;
@@ -81,7 +81,8 @@ describe("Help on the station", () => {
     fireEvent.click(screen.getByTestId("help-chip"));
     const help = await screen.findByTestId("help");
     expect(within(help).getByText(/· Green screen/)).toBeTruthy();
-    expect(topicTiles(help)).toEqual(helpFor("green").map(t => t.id));
+    // the screen's topics, after its What's new (a topic changed in the last days is listed there too)
+    expect(topicTiles(help)).toEqual([...whatsNew(helpFor("green")).map(n => n.topic.id), ...helpFor("green").map(t => t.id)]);
     for (let i = 0; i < 12; i++) await key("Enter");   // the pedal, many times: it must tick nothing and confirm nothing
     await key("Escape");
     await waitFor(() => expect(screen.queryByTestId("help")).toBeNull());
@@ -95,7 +96,8 @@ describe("Help on the station", () => {
     fireEvent.click(await screen.findByTestId("help-chip"));
     const help = await screen.findByTestId("help");
     expect(within(help).getByText(/· Print menu/)).toBeTruthy();
-    expect(topicTiles(help)).toEqual(helpFor("print").map(t => t.id));
+    // A topic changed in the last 14 days is listed again under What's new: compare the topics, not the tiles.
+    expect([...new Set(topicTiles(help))].sort()).toEqual(helpFor("print").map(t => t.id).sort());
     expect(topicTiles(help)).not.toContain("yellow");
     fireEvent.click(within(help).getByRole("button", { name: "Show all help" }));
     expect(topicTiles(help)).toContain("yellow");

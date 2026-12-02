@@ -8,8 +8,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { brandName } from "../lib/brand.js";
 import akLogo from "../assets/ak-logo.jpg";
 import { THEMES, loadTheme, saveTheme } from "../lib/theme.js";
-import { DEFAULT_SETTINGS, MODEL, EFFORT, THINKING, SEND_MAX_PX, CHECKS, REASONS, REASON_GROUPS, MARK_STAYS, THREAD_STAYS, NO_SIZE_TAG } from "../config.js";
-import { cleanChecks, checkIdFor, placeNewReasons, MAX_CHECKS, CHECK_LABEL_MAX } from "../lib/checks.js";
+import { DEFAULT_SETTINGS, MODEL, EFFORT, THINKING, SEND_MAX_PX, CHECKS, APP_CATALOGUE } from "../config.js";
+import { cleanCatalogue, flatFlags, fromChecks, withHistory, idFor, allIds, isLocked, isAppRaised, IN_PLACE_IDS, ROUTES, DEFECT_CATEGORIES, MAX_CATS, CAT_LABEL_MAX, FLAG_LABEL_MAX } from "../lib/flags.js";
+import { defaultQc, cleanQc, uncovered } from "../lib/construction.js";
+import { APP_BREAKS, cleanBreaks, allowed, SHIFT_MIN } from "../lib/dayclock.js";
+import { checkIdFor, MAX_CHECKS } from "../lib/checks.js";
 import { SIZE_CLASSES, FEATURES, PRIOR, BOXES, WEIGHT_READY } from "../lib/boxmodel.js";
 
 const api = async (path, opts = {}) => {
@@ -275,7 +278,7 @@ function Operators() {
 // queues this server PC has; the last print; a test label on any queue and roll. A queue set
 // here is used before .env.local (the station's own, then "every station"); a blank box
 // means .env.local as before. Changes take effect with the next print, no restart.
-const ROLLS = [{ id: "2x3", label: "2 × 3 in" }, { id: "2x4", label: "2 × 4 in" }, { id: "2x1", label: "2 × 1 in" }, { id: "1x0.5", label: "1 × ½ in" }];
+const ROLLS = [{ id: "2x3", label: "2 × 3 in" }, { id: "2x1", label: "2 × 1 in" }, { id: "1x0.5", label: "1 × ½ in" }];   // no 2 x 4 in since 2 Dec 2026 (rolls.js)
 function Printers() {
   const [p, setP] = useState(null);
   const [draft, setDraft] = useState({});
@@ -378,7 +381,7 @@ function Printers() {
 // Station defaults (phase 4): what a station uses for each setting its operator has not
 // changed there (the co-op: no locks, admins set the defaults). Blank = the app's own default.
 // A station takes them at its next sign-in, or as soon as no order is open; never mid-order.
-const ROLL_OPTS = [["2x3", "2 × 3 in"], ["2x4", "2 × 4 in"], ["2x1", "2 × 1 in"], ["1x0.5", "1 × ½ in"]];
+const ROLL_OPTS = [["2x3", "2 × 3 in"], ["2x1", "2 × 1 in"], ["1x0.5", "1 × ½ in"]];   // no 2 x 4 in since 2 Dec 2026 (rolls.js)
 const DEFAULT_ROWS = [
   { group: "Keys and the pedal" },
   { k: "scanKey", label: "Scan", type: "key" },
@@ -592,103 +595,392 @@ const COUNT_ROWS = [
   ["selfCheck", "Camera self-check", "After the operator corrects the app, the next garments are read twice and must agree before a green.", 5, 1, 20],
 ];
 const PIN_LABEL = { inspector: "Inspector", sorter: "Sorter", packer: "Packer", supervisor: "Supervisor", station1: "Station 1", station2: "Station 2", station3: "Station 3" };
-// The inspector's checks (the co-op, 27 Nov 2026): the tick buttons on the green screen. Add,
-// rename, remove, put in order; "Look at" = shown big on a quick look; the flag reasons that ask
-// for the check on the next garments (a reason on one check at most: picking it here takes it off
-// the other). Saved whole in the admin file (`settings.checks`); a station takes it at its next order.
-// The reasons as the station's flag menu has them, by area (1 Dec 2026), then the flags that are
-// on no menu: a fix at the station that did not work, and No size tag from the pick list.
-const FLAG_REASON_GROUPS = [
-  ...REASON_GROUPS.map(g => ({ id: g.id, label: g.only ? `${g.label} (${g.only} only)` : g.label, reasons: REASONS.filter(r => r.group === g.id) })),
-  { id: "more", label: "Other flags", reasons: [MARK_STAYS, THREAD_STAYS, NO_SIZE_TAG] },
-];
-const FLAG_REASON_IDS = new Set(FLAG_REASON_GROUPS.flatMap(g => g.reasons.map(r => r.id)));
-const APP_CHECKS = CHECKS.map(c => ({ id: c.id, label: c.label, ...(c.quick ? { quick: true } : {}), reasons: [...c.reasons] }));
-// What the editor starts from: the saved list, or the app's own. A list saved before the areas
-// (1 Dec 2026) has the new faults put on the checks the stations already give them
-// (placeNewReasons), so the editor shows what the floor does and a tick on one new fault cannot
-// unplace the rest; the panel says so and Save keeps it.
-const checksSaved = cfg => (cfg.checks?.length ? cfg.checks : APP_CHECKS);
-const checksStart = cfg => placeNewReasons(checksSaved(cfg), APP_CHECKS, [...FLAG_REASON_IDS]);
-function CheckEditor({ cfg, onSaved, setMsg }) {
-  const saved = checksSaved(cfg);
-  const start = useMemo(() => checksStart(cfg), [cfg]);
-  const placed = start !== saved;
-  const [draft, setDraft] = useState(start);
+// ── Flags and checks (the owner, 2 Dec 2026; src/lib/flags.js) ─────────────────────────────────
+// One list for the station's flag menu and the inspector's checks: categories (each a tick button
+// on the green screen, Look at = shown big on a quick look, unless it is no check), split into
+// sub-categories, holding the flags. An admin renames, adds, moves and takes flags off the menu;
+// a rename keeps the old wording (`was`), so old flags still report and route. The flags the
+// station acts on (🔒) can be renamed and moved, never removed. Saved whole in the admin file
+// (`settings.flags`); a station takes it at its next order. A checks list saved before the
+// catalogue opens converted (fromChecks): the same checks, nothing changes on the floor.
+const copyOf = o => JSON.parse(JSON.stringify(o));
+const tidyName = s => String(s ?? "").replace(/\s+/g, " ").trim();
+const appIds = new Set(flatFlags(APP_CATALOGUE).map(f => f.id));
+const flagsStart = cfg => (cfg.flags ? cfg.flags : cfg.checks?.length ? fromChecks(cfg.checks, APP_CATALOGUE, CHECKS) : APP_CATALOGUE);
+const CHOOSE_ONLY = [["", "Every order"], ["stitched", "Stitched only"], ["sublimated", "Sublimated only"]];
+export function FlagEditor({ cfg, onSaved, setMsg }) {
+  const start = useMemo(() => flagsStart(cfg), [cfg]);
+  const [draft, setDraft] = useState(() => copyOf(start));
+  const [open, setOpen] = useState(null);          // the flag whose details are open
+  const [folded, setFolded] = useState(() => new Set());
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setDraft(checksStart(cfg)); }, [cfg]);
-  const changed = JSON.stringify(draft) !== JSON.stringify(saved);
-  const { error } = cleanChecks(draft);
+  useEffect(() => { setDraft(copyOf(start)); setOpen(null); }, [start]);
   const ro = !cfg.writable;
-  const put = (i, patch) => setDraft(d => d.map((c, j) => (j === i ? { ...c, ...patch } : c)));
-  const move = (i, by) => setDraft(d => { const n = [...d], j = i + by; if (j < 0 || j >= n.length) return d; [n[i], n[j]] = [n[j], n[i]]; return n; });
-  const toggleReason = (i, rid) => setDraft(d => d.map((c, j) => {
-    if (j === i) return { ...c, reasons: c.reasons.includes(rid) ? c.reasons.filter(r => r !== rid) : [...c.reasons, rid] };
-    return c.reasons.includes(rid) ? { ...c, reasons: c.reasons.filter(r => r !== rid) } : c;   // a reason asks for one check
-  }));
-  const add = () => {
-    const label = name.replace(/\s+/g, " ").trim();
+  const toSave = useMemo(() => withHistory(draft, start), [draft, start]);
+  const { error } = cleanCatalogue(toSave);
+  const changed = JSON.stringify(toSave) !== JSON.stringify(start) || (!cfg.flags && !!cfg.checks?.length);
+  const flags = flatFlags(draft);
+  const savedIds = new Set([...flatFlags(start).map(f => f.id), ...appIds]);
+  const before = new Map(flatFlags(start).map(f => [f.id, f.label]));
+  const edit = fn => setDraft(d => { const n = copyOf(d); fn(n); return n; });
+  const flagAt = (n, id) => { for (const c of n.cats) for (const s of c.subs) { const i = s.flags.findIndex(f => f.id === id); if (i >= 0) return { c, s, i, f: s.flags[i] }; } return null; };
+  const setFlag = (id, patch) => edit(n => { const at = flagAt(n, id); Object.assign(at.f, patch); for (const k of Object.keys(patch)) if (patch[k] === undefined || patch[k] === "" || patch[k] === false) delete at.f[k]; });
+  const moveFlag = (id, subId) => edit(n => { const at = flagAt(n, id); const to = n.cats.flatMap(c => c.subs).find(s => s.id === subId); if (!at || !to || at.s === to) return; at.s.flags.splice(at.i, 1); to.flags.push(at.f); });
+  const addFlag = (ci, si) => {
+    const id = idFor("new flag", allIds(draft));
+    const taken = new Set(flags.map(f => f.label.toLowerCase()));
+    let label = "New flag";
+    for (let k = 2; taken.has(label.toLowerCase()); k++) label = `New flag ${k}`;
+    const cat = draft.cats[ci].subs.flatMap(s => s.flags).find(f => !isLocked(f.id))?.cat || "Other";
+    edit(n => { n.cats[ci].subs[si].flags.push({ id, label, route: "Supervisor decides", cat, where: true }); });
+    setOpen(id);
+  };
+  const addSub = ci => edit(n => {
+    const taken = new Set(n.cats[ci].subs.map(s => s.label.toLowerCase()));
+    let label = "New sub-category";
+    for (let k = 2; taken.has(label.toLowerCase()); k++) label = `New sub-category ${k}`;
+    n.cats[ci].subs.push({ id: idFor(`${n.cats[ci].id}-sub`, allIds(n), "-"), label, flags: [] });
+  });
+  const moveCat = (ci, by) => edit(n => { const j = ci + by; if (j < 0 || j >= n.cats.length) return; [n.cats[ci], n.cats[j]] = [n.cats[j], n.cats[ci]]; });
+  const addCat = () => {
+    const label = tidyName(name);
     if (!label) return;
-    setDraft(d => [...d, { id: checkIdFor(label, d.map(c => c.id)), label, reasons: [] }]); setName("");
+    edit(n => { const id = idFor(label, allIds(n), "-"); n.cats.push({ id, label, subs: [{ id: idFor(`${id}-all`, [...allIds(n), id], "-"), label, flags: [] }] }); });
+    setName("");
   };
   const save = async body => {
     setBusy(true); setMsg({ tone: "", text: "" });
-    try { const r = await api("/settings/checks", { method: "PUT", body: JSON.stringify({ ...body, configVersion: cfg.configVersion }) }); setMsg({ tone: "pass", text: r.unchanged ? "Nothing to save." : "Saved. Each station uses the new checks from its next order; an order already open keeps its own." }); await onSaved(); }
+    try { const r = await api("/settings/flags", { method: "PUT", body: JSON.stringify({ ...body, configVersion: cfg.configVersion }) }); setMsg({ tone: "pass", text: r.unchanged ? "Nothing to save." : "Saved. Each station uses the new flags and checks from its next order; an order already open keeps its own." }); await onSaved(); }
     catch (e) { setMsg({ tone: "fail", text: e.message }); }
     finally { setBusy(false); }
   };
-  const cell = { padding: "8px", borderBottom: "1px solid var(--line)", verticalAlign: "top" };
-  const owner = rid => draft.find(c => c.reasons.includes(rid));
+  const small = { ...st.btn, padding: "3px 10px", fontSize: 13 };
+  const subInput = { ...st.input, padding: "4px 8px", fontSize: 14, width: 220 };
+  const field = { display: "grid", gridTemplateColumns: "minmax(130px, max-content) minmax(0, 1fr)", gap: "8px 12px", alignItems: "center", fontSize: 14 };
+  const pick = { ...st.input, padding: "6px 8px" };
+  const dim = { color: "var(--text-dim)" };
+  const offFlags = flags.filter(f => f.off);
+  const chip = f => {
+    const on = open === f.id, raised = isAppRaised(f.id);
+    return (
+      <button key={f.id} disabled={ro} aria-pressed={on} onClick={() => setOpen(on ? null : f.id)}
+        title={raised ? "Raised by the app itself, never on the menu" : isLocked(f.id) ? "The station acts on this flag: it can be renamed and moved, not taken off" : undefined}
+        style={{ ...small, fontWeight: on ? 700 : 600, fontStyle: raised ? "italic" : "normal", ...(on ? { background: "var(--accent)", color: "var(--on-accent)" } : { background: "var(--surface-2)" }) }}>
+        {isLocked(f.id) ? "🔒 " : ""}{f.label || "(no name)"}
+      </button>
+    );
+  };
+  const details = f => {
+    const at = flagAt(draft, f.id), locked = isLocked(f.id), fresh = !savedIds.has(f.id);
+    const was = [...new Set([...(before.get(f.id) && before.get(f.id) !== f.label ? [before.get(f.id)] : []), ...(f.was || [])])];
+    return (
+      <div data-testid="flag-details" style={{ ...field, margin: "8px 0", padding: 12, border: "1px solid var(--line-strong)", borderRadius: 8, background: "var(--surface-2)" }}>
+        <span style={dim}>Name on the menu</span>
+        <input aria-label="Name of the flag" maxLength={FLAG_LABEL_MAX} style={pick} value={f.label} onChange={e => setFlag(f.id, { label: e.target.value })} />
+        {was.length > 0 && <><span /><span style={{ ...dim, fontSize: 13 }}>Was {was.map(w => `"${w}"`).join(", ")}: old flags with those words still count as this flag.</span></>}
+        <span style={dim}>Goes to</span>
+        {IN_PLACE_IDS.includes(f.id)
+          ? <span>Fixed at the station first ({f.route}); its own flag goes on when the fix does not work</span>
+          : <select aria-label="Where the flag goes" style={pick} value={f.route} onChange={e => setFlag(f.id, { route: e.target.value })}>{ROUTES.map(r => <option key={r} value={r}>{r}</option>)}</select>}
+        <span style={dim}>Report category</span>
+        <select aria-label="Report category" style={pick} value={f.cat} onChange={e => setFlag(f.id, { cat: e.target.value })}>{DEFECT_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}</select>
+        <span style={dim}>On which orders</span>
+        <select aria-label="On which orders" style={pick} value={f.only || ""} onChange={e => setFlag(f.id, { only: e.target.value || undefined })}>{CHOOSE_ONLY.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+        <span style={dim}>Ask where on the garment</span>
+        <label style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" style={{ width: 18, height: 18 }} checked={!!f.where} onChange={e => setFlag(f.id, { where: e.target.checked })} />Yes, the station asks where the damage is</label>
+        <span style={dim}>Move to</span>
+        <select aria-label="Move the flag to" style={pick} value={at.s.id} onChange={e => moveFlag(f.id, e.target.value)}>{draft.cats.flatMap(c => c.subs.map(s => <option key={s.id} value={s.id}>{c.label} · {s.label}</option>))}</select>
+        <span />
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <button style={small} onClick={() => setOpen(null)}>Done</button>
+          {locked
+            ? <span style={{ ...dim, fontSize: 13 }}>{isAppRaised(f.id) ? "Raised by the app itself (never on the menu): it can be renamed and moved, not taken off." : "The station acts on this flag: it can be renamed and moved, not taken off."}</span>
+            : fresh
+              ? <button style={small} onClick={() => { edit(n => { const a = flagAt(n, f.id); a.s.flags.splice(a.i, 1); }); setOpen(null); }}>Delete this new flag</button>
+              : <><button style={small} onClick={() => { setFlag(f.id, { off: true }); setOpen(null); }}>Take off the menu</button><span style={{ ...dim, fontSize: 13 }}>kept for the reports of old orders</span></>}
+        </div>
+      </div>
+    );
+  };
   return (
     <section style={st.card}>
-      <h2 style={st.h2}>Inspector checks</h2>
+      <h2 style={st.h2}>Flags and checks</h2>
       <p style={{ margin: "0 0 10px", color: "var(--text-dim)" }}>
-        The tick buttons on the green screen. On Inspect fully every check is ticked before Confirm; on a quick look nothing is ticked: the ones marked <strong>Look at</strong> show big, the rest small under "Also look for". A flag for one of a check's reasons makes that check a tick on the next garments; a flag whose reason is on no check starts Inspect fully again.
-        {cfg.checks?.length ? "" : " Showing the app's own checks (nothing saved)."} {ro ? "Read only on this server." : ""}
+        The station's flag menu: each category is its first step, then the category's flags. The inspector's checks, and which checks each flag asks on the next garments, are under <strong>Construction and checks</strong> below. Tap a flag to rename it, change where it goes, move it or take it off the menu; 🔒 flags are ones the station acts on.
+        {cfg.flags ? "" : cfg.checks?.length ? " Showing the checks saved before, with the flags placed where the stations put them: Save keeps it that way." : " Showing the app's own (nothing saved)."} {ro ? "Read only on this server." : ""}
       </p>
-      {placed && <p data-testid="checks-placed" style={{ margin: "0 0 10px", color: "var(--text)" }}>
-        These checks were saved before the flag menu was split into areas. The new faults are shown on the checks the stations already give them; <strong>Save checks</strong> keeps it that way.
-      </p>}
-      <div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%", fontSize: 15 }}>
-        <thead><tr style={{ textAlign: "left", color: "var(--text-dim)" }}><th style={cell}>Order</th><th style={cell}>Name on the button</th><th style={cell}>Look at</th><th style={cell}>Asked after a flag for</th><th style={cell}></th></tr></thead>
-        <tbody>
-          {draft.map((c, i) => (
-            <tr key={c.id}>
-              <td style={{ ...cell, whiteSpace: "nowrap" }}>
-                <button aria-label={`Move ${c.label} up`} style={{ ...st.btn, padding: "4px 10px" }} disabled={ro || i === 0} onClick={() => move(i, -1)}>↑</button>{" "}
-                <button aria-label={`Move ${c.label} down`} style={{ ...st.btn, padding: "4px 10px" }} disabled={ro || i === draft.length - 1} onClick={() => move(i, 1)}>↓</button>
-              </td>
-              <td style={{ ...cell, minWidth: 180 }}><input aria-label={`Name of ${c.label || "the check"}`} maxLength={CHECK_LABEL_MAX} style={{ ...st.input, padding: "6px 8px" }} disabled={ro} value={c.label} onChange={e => put(i, { label: e.target.value })} /></td>
-              <td style={cell}><input type="checkbox" aria-label={`${c.label}: look at on a quick look`} style={{ width: 20, height: 20 }} disabled={ro} checked={!!c.quick} onChange={e => { const { quick: _q, ...rest } = c; setDraft(d => d.map((x, j) => (j === i ? (e.target.checked ? { ...rest, quick: true } : rest) : x))); }} /></td>
-              <td style={cell}>
-                {[...FLAG_REASON_GROUPS, ...(c.reasons.some(rid => !FLAG_REASON_IDS.has(rid)) ? [{ id: "gone", label: "No longer on the menu", reasons: c.reasons.filter(rid => !FLAG_REASON_IDS.has(rid)).map(rid => ({ id: rid, label: rid })) }] : [])].map(g => (
-                  <div key={g.id} style={{ marginBottom: 6 }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-dim)", margin: "2px 0 4px", textTransform: "uppercase", letterSpacing: 0.5 }}>{g.label}</div>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                      {g.reasons.map(r => {
-                        const on = c.reasons.includes(r.id), other = !on && owner(r.id);
-                        return <button key={r.id} disabled={ro} aria-pressed={on} title={other ? `Now on "${other.label}"; picking it here moves it` : g.id === "gone" ? "A reason the flag menu no longer has: tap to take it off" : undefined} onClick={() => toggleReason(i, r.id)}
-                          style={{ ...st.btn, padding: "3px 10px", fontSize: 13, fontWeight: on ? 700 : 400, ...(on ? { background: "var(--accent)", color: "var(--on-accent)", borderColor: "var(--accent)" } : other ? { opacity: 0.55 } : {}) }}>{r.label}</button>;
-                      })}
-                    </div>
+      {draft.cats.map((c, ci) => {
+        const all = c.subs.flatMap(s => s.flags), shut = folded.has(c.id), isCheck = c.check !== false;
+        return (
+          <div key={c.id} data-testid="flag-category" style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "10px 12px", marginBottom: 10 }}>
+            <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+              <span style={{ whiteSpace: "nowrap" }}>
+                <button aria-label={`Move ${c.label} up`} style={{ ...st.btn, padding: "4px 10px" }} disabled={ro || ci === 0} onClick={() => moveCat(ci, -1)}>↑</button>{" "}
+                <button aria-label={`Move ${c.label} down`} style={{ ...st.btn, padding: "4px 10px" }} disabled={ro || ci === draft.cats.length - 1} onClick={() => moveCat(ci, 1)}>↓</button>
+              </span>
+              <input aria-label={`Name of ${c.label || "the category"}`} maxLength={CAT_LABEL_MAX} style={{ ...st.input, padding: "6px 8px", width: 200, fontWeight: 700 }} disabled={ro} value={c.label} onChange={e => edit(n => { n.cats[ci].label = e.target.value; })} />
+              {!isCheck && <span style={{ ...dim, fontSize: 13 }}>no check</span>}
+              <span style={{ ...dim, fontSize: 13 }}>{all.filter(f => !f.off).length} flags · {c.subs.length} {c.subs.length === 1 ? "sub-category" : "sub-categories"}</span>
+              <span style={{ flex: 1 }} />
+              <button style={small} aria-expanded={!shut} onClick={() => setFolded(s => { const n = new Set(s); if (n.has(c.id)) n.delete(c.id); else n.add(c.id); return n; })}>{shut ? "Show ▸" : "Fold ▾"}</button>
+              <button aria-label={`Remove ${c.label}`} style={small} disabled={ro || all.length > 0} title={all.length ? "Move its flags to another category first" : undefined} onClick={() => edit(n => { n.cats.splice(ci, 1); })}>Remove</button>
+            </div>
+            {!shut && c.subs.map((s, si) => {
+              const opened = s.flags.find(f => f.id === open && !f.off);
+              return (
+                <div key={s.id} style={{ borderLeft: "3px solid var(--accent)", padding: "4px 0 4px 10px", margin: "8px 0 0 4px" }}>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                    <input aria-label={`Name of the sub-category ${s.label}`} maxLength={CAT_LABEL_MAX} style={subInput} disabled={ro} value={s.label} onChange={e => edit(n => { n.cats[ci].subs[si].label = e.target.value; })} />
+                    {!ro && s.flags.length === 0 && <button style={small} onClick={() => edit(n => { n.cats[ci].subs.splice(si, 1); })}>Remove</button>}
                   </div>
-                ))}
-              </td>
-              <td style={cell}><button aria-label={`Remove ${c.label}`} style={st.btn} disabled={ro || draft.length <= 1} onClick={() => setDraft(d => d.filter((_, j) => j !== i))}>Remove</button></td>
-            </tr>
-          ))}
-        </tbody>
-      </table></div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+                    {s.flags.filter(f => !f.off).map(chip)}
+                    {!ro && <button style={{ ...small, borderStyle: "dashed" }} onClick={() => addFlag(ci, si)}>+ new flag</button>}
+                  </div>
+                  {opened && !ro && details(opened)}
+                </div>
+              );
+            })}
+            {!shut && !ro && <button style={{ ...small, marginTop: 8, borderStyle: "dashed" }} onClick={() => addSub(ci)}>+ add a sub-category</button>}
+          </div>
+        );
+      })}
+      {offFlags.length > 0 && (
+        <div data-testid="flags-off" style={{ border: "1px dashed var(--line-strong)", borderRadius: 10, padding: "10px 12px", marginBottom: 10 }}>
+          <div style={{ fontWeight: 700 }}>Taken off the menu</div>
+          <div style={{ ...dim, fontSize: 13, margin: "2px 0 8px" }}>No station offers these any more; flags already made with them still report and route.</div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
+            {offFlags.map(f => <span key={f.id} style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 14 }}>{f.label} <span style={dim}>({f.catLabel} · {f.subLabel})</span>{!ro && <button style={small} onClick={() => setFlag(f.id, { off: false })}>Put back</button>}</span>)}
+          </div>
+        </div>
+      )}
       {!ro && <div style={{ display: "flex", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
-        <input aria-label="Name of a new check" placeholder="A new check, e.g. Zip works" maxLength={CHECK_LABEL_MAX} style={{ ...st.input, width: 280 }} value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === "Enter") add(); }} />
-        <button style={name.trim() && draft.length < MAX_CHECKS ? st.btn : { ...st.btn, opacity: 0.45, cursor: "not-allowed" }} disabled={!name.trim() || draft.length >= MAX_CHECKS} onClick={add}>+ Add check</button>
+        <input aria-label="Name of a new category" placeholder="A new category, e.g. Zip works" maxLength={CAT_LABEL_MAX} style={{ ...st.input, width: 280 }} value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === "Enter") addCat(); }} />
+        <button style={tidyName(name) && draft.cats.length < MAX_CATS ? st.btn : { ...st.btn, opacity: 0.45, cursor: "not-allowed" }} disabled={!tidyName(name) || draft.cats.length >= MAX_CATS} onClick={addCat}>+ Add category</button>
       </div>}
-      {changed && error && <p style={{ margin: "8px 0 0", color: "var(--fail-text)" }}>{error}</p>}
+      {changed && error && <p role="alert" style={{ margin: "8px 0 0", color: "var(--fail-text)" }}>{error}</p>}
       {!ro && <div style={{ display: "flex", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
-        <button style={changed && !error ? st.pri : { ...st.pri, opacity: 0.45, cursor: "not-allowed" }} disabled={!changed || !!error || busy} onClick={() => save({ checks: draft })}>Save checks</button>
-        {JSON.stringify(draft) !== JSON.stringify(start) && <button style={st.btn} onClick={() => setDraft(start)}>Undo changes</button>}
-        {cfg.checks?.length > 0 && <button style={st.btn} disabled={busy} onClick={() => save({ checks: null })}>Use the app's own checks</button>}
+        <button style={changed && !error ? st.pri : { ...st.pri, opacity: 0.45, cursor: "not-allowed" }} disabled={!changed || !!error || busy} onClick={() => save({ flags: toSave })}>Save flags and checks</button>
+        {JSON.stringify(draft) !== JSON.stringify(start) && <button style={st.btn} onClick={() => { setDraft(copyOf(start)); setOpen(null); }}>Undo changes</button>}
+        {(cfg.flags || cfg.checks?.length > 0) && <button style={st.btn} disabled={busy} onClick={() => save({ flags: null })}>Use the app's own</button>}
+      </div>}
+    </section>
+  );
+}
+
+// ── Construction and checks (the owner, 2 Dec 2026; src/lib/construction.js) ──────────────────
+// The construction types (how a garment is made, how it is decorated, and what on the Paragon order
+// form shows each), the inspector's checks (every garment, or the types named; every garment or full
+// inspections only), what catches each damage (one or more checks), and the styles (what each is and
+// how it is built, from the 2026 catalogue). Saved whole as `settings.qc`; a station takes it at its
+// next order. A construction type that no check names stops an order that has it.
+// When a check runs: red on a full inspection, blue on a quick look (military) (the owner, 2 Dec 2026).
+const QC_ROWS = [["full", "On a full inspection", "var(--fail)", "var(--fail-bg)", "var(--fail-text)"], ["look", "On a quick look (military)", "var(--accent)", "var(--info-bg, var(--surface-2))", "var(--accent)"]];
+export function QcEditor({ cfg, onSaved, setMsg }) {
+  const start = useMemo(() => (cfg.qc ? cleanQc(cfg.qc).qc || cfg.qc : null) || defaultQc(cfg.flags || APP_CATALOGUE), [cfg]);   // a saved one in today's shape (cleanQc: full / look, prefixes)
+  const [draft, setDraft] = useState(() => copyOf(start));
+  const [busy, setBusy] = useState(false);
+  const [find, setFind] = useState("");
+  const [newType, setNewType] = useState("");
+  const [newCheck, setNewCheck] = useState("");
+  const [newStyle, setNewStyle] = useState("");
+  const [newPrefix, setNewPrefix] = useState("");
+  useEffect(() => { setDraft(copyOf(start)); }, [start]);
+  const ro = !cfg.writable;
+  const { error } = cleanQc(draft);
+  const changed = JSON.stringify(draft) !== JSON.stringify(start);
+  const edit = fn => setDraft(d => { const n = copyOf(d); fn(n); return n; });
+  const save = async body => {
+    setBusy(true); setMsg({ tone: "", text: "" });
+    try { const r = await api("/settings/qc", { method: "PUT", body: JSON.stringify({ ...body, configVersion: cfg.configVersion }) }); setMsg({ tone: "pass", text: r.unchanged ? "Nothing to save." : "Saved. Each station uses the new construction checks from its next order; an order already open keeps its own." }); await onSaved(); }
+    catch (e) { setMsg({ tone: "fail", text: e.message }); }
+    finally { setBusy(false); }
+  };
+  const small = { ...st.btn, padding: "3px 10px", fontSize: 13 };
+  const cell = { padding: "6px 8px", borderBottom: "1px solid var(--line)", verticalAlign: "top" };
+  const inp = { ...st.input, padding: "5px 8px", fontSize: 14 };
+  const chip = (on, label, onClick, key) => (
+    <button key={key} type="button" disabled={ro} aria-pressed={on} onClick={onClick}
+      style={{ ...small, ...(on ? { background: "var(--accent)", color: "var(--on-accent)" } : { background: "var(--surface-2)" }) }}>{label}</button>
+  );
+  const typeName = id => draft.types.find(t => t.id === id)?.label || id;
+  const used = id => draft.checks.some(c => [...(c.full || []), ...(c.look || [])].includes(id)) || draft.styles.some(s => s.build.includes(id)) || (draft.prefixes || []).some(x => x.build.includes(id));
+  const loose = uncovered(draft, draft.types.map(t => t.id));
+  const flags = flatFlags(cfg.flags || APP_CATALOGUE).filter(f => !f.off);
+  const styles = draft.styles.map((s, i) => ({ s, i })).filter(({ s }) => !find.trim() || `${s.code} ${s.what || ""} ${s.section || ""} ${(s.custom || []).join(" ")}`.toLowerCase().includes(find.trim().toLowerCase()));
+  const SHOW = 40;
+  const h3 = { margin: "16px 0 6px", fontSize: 17, fontFamily: DISPLAY, color: "var(--accent)" };
+  return (
+    <section style={st.card} data-testid="qc-editor">
+      <h2 style={st.h2}>Construction and checks</h2>
+      <p style={{ margin: "0 0 10px", color: "var(--text-dim)" }}>
+        How each garment is made and decorated decides which checks the green screen asks. Each check says when it runs, apart: <strong style={{ color: "var(--fail-text)" }}>red</strong>, on a full inspection (the first garments of an order, the ones after a defect, the spot checks); <strong style={{ color: "var(--accent)" }}>blue</strong>, on a quick look (military). Each on every garment, on the construction types picked, or not at all. An order with a construction type that no check names cannot start.
+        {cfg.qc ? "" : " Showing the app's own (nothing saved): the same checks as before, Thread damage on Cut & Sew and Knitted, Decoration on every way of decorating."} {ro ? "Read only on this server." : ""}
+      </p>
+
+      <h3 style={h3}>Construction types</h3>
+      <div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%", fontSize: 14 }}>
+        <thead><tr style={{ textAlign: "left", color: "var(--text-dim)" }}><th style={cell}>Name</th><th style={cell}>Is</th><th style={cell}>On the order form</th><th style={cell}>Flag menu</th><th style={cell}></th></tr></thead>
+        <tbody>{draft.types.map((t, i) => (
+          <tr key={t.id}>
+            <td style={cell}><input aria-label={`Name of ${t.label}`} maxLength={30} style={{ ...inp, width: 170 }} disabled={ro} value={t.label} onChange={e => edit(n => { n.types[i].label = e.target.value; })} /></td>
+            <td style={cell}><select aria-label={`${t.label}: made or decorated`} style={inp} disabled={ro} value={t.part} onChange={e => edit(n => { n.types[i].part = e.target.value; })}><option value="build">How it is made</option><option value="decoration">How it is decorated</option></select></td>
+            <td style={cell}>
+              <input aria-label={`${t.label}: box on the form`} placeholder="box, e.g. TACKLE TWILL" maxLength={30} style={{ ...inp, width: 170 }} disabled={ro} value={t.box || ""} onChange={e => edit(n => { n.types[i].box = e.target.value.toUpperCase(); if (!n.types[i].box) delete n.types[i].box; })} />{" "}
+              <input aria-label={`${t.label}: code on the form`} placeholder="or code, e.g. DTF" maxLength={12} style={{ ...inp, width: 120 }} disabled={ro} value={t.code || ""} onChange={e => edit(n => { n.types[i].code = e.target.value.toUpperCase(); if (!n.types[i].code) delete n.types[i].code; })} />
+            </td>
+            <td style={cell}><select aria-label={`${t.label}: flag menu`} style={inp} disabled={ro} value={t.menu || ""} onChange={e => edit(n => { if (e.target.value) n.types[i].menu = e.target.value; else delete n.types[i].menu; })}><option value="">—</option><option value="stitched">Stitched faults</option><option value="sublimated">Sublimated faults</option></select></td>
+            <td style={cell}><button style={small} disabled={ro || used(t.id)} title={used(t.id) ? "A check or a style uses it" : undefined} onClick={() => edit(n => { n.types.splice(i, 1); })}>Remove</button></td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+      {!ro && <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+        <input aria-label="Name of a new construction type" placeholder="A new type, e.g. Foil" maxLength={30} style={{ ...st.input, width: 240 }} value={newType} onChange={e => setNewType(e.target.value)} />
+        <button style={st.btn} disabled={!newType.trim()} onClick={() => { const label = newType.replace(/\s+/g, " ").trim(); edit(n => { n.types.push({ id: idFor(label, n.types.map(t => t.id)), label, part: "decoration" }); }); setNewType(""); }}>+ Add type</button>
+      </div>}
+
+      <h3 style={h3}>Checks</h3>
+      <div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%", fontSize: 14 }}>
+        <thead><tr style={{ textAlign: "left", color: "var(--text-dim)" }}><th style={cell}>Order</th><th style={cell}>Name on the button</th><th style={cell}>Look at</th><th style={cell}>When it runs</th><th style={cell}></th></tr></thead>
+        <tbody>{draft.checks.map((c, i) => (
+          <tr key={c.id} data-testid="qc-check">
+            <td style={{ ...cell, whiteSpace: "nowrap" }}>
+              <button aria-label={`Move ${c.label} up`} style={small} disabled={ro || i === 0} onClick={() => edit(n => { [n.checks[i - 1], n.checks[i]] = [n.checks[i], n.checks[i - 1]]; })}>↑</button>{" "}
+              <button aria-label={`Move ${c.label} down`} style={small} disabled={ro || i === draft.checks.length - 1} onClick={() => edit(n => { [n.checks[i + 1], n.checks[i]] = [n.checks[i], n.checks[i + 1]]; })}>↓</button>
+            </td>
+            <td style={cell}><input aria-label={`Name of the check ${c.label}`} maxLength={30} style={{ ...inp, width: 160 }} disabled={ro} value={c.label} onChange={e => edit(n => { n.checks[i].label = e.target.value; })} /></td>
+            <td style={cell}><input type="checkbox" aria-label={`${c.label}: look at`} style={{ width: 18, height: 18 }} disabled={ro} checked={!!c.quick} onChange={e => edit(n => { if (e.target.checked) n.checks[i].quick = true; else delete n.checks[i].quick; })} /></td>
+            <td style={cell}>{QC_ROWS.map(([k, label, edge, bg, ink]) => {
+              const list = c[k] || [];
+              const pick = (on, text, onClick, key) => (
+                <button key={key} type="button" disabled={ro} aria-pressed={on} onClick={onClick}
+                  style={{ ...small, borderColor: edge, color: on ? "var(--on-accent)" : ink, background: on ? edge : bg, fontWeight: on ? 700 : 600 }}>{text}</button>
+              );
+              const set = fn => edit(n => { const l = new Set(n.checks[i][k] || []); fn(l); n.checks[i][k] = [...l]; });
+              return (
+                <div key={k} data-testid={`qc-${k}`} style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center", padding: "4px 6px", margin: "2px 0", borderLeft: `4px solid ${edge}` }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: ink, width: 150 }}>{label}</span>
+                  {pick(list.includes("*"), "Every garment", () => set(l => { const all = l.has("*"); l.clear(); if (!all) l.add("*"); }), "*")}
+                  {draft.types.map(t => pick(list.includes(t.id), t.label, () => set(l => { l.delete("*"); if (l.has(t.id)) l.delete(t.id); else l.add(t.id); }), t.id))}
+                  {!list.length && <span style={{ fontSize: 12, color: "var(--text-dim)" }}>never</span>}
+                </div>
+              );
+            })}</td>
+            <td style={cell}><button style={small} disabled={ro || draft.checks.length <= 1} onClick={() => edit(n => { const id = n.checks[i].id; n.checks.splice(i, 1); for (const k of Object.keys(n.caught)) { n.caught[k] = n.caught[k].filter(x => x !== id); if (!n.caught[k].length) delete n.caught[k]; } })}>Remove</button></td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+      {loose.length > 0 && <p role="alert" data-testid="qc-loose" style={{ margin: "8px 0 0", color: "var(--fail-text)" }}>No check is on {loose.map(typeName).join(", ")}: an order made or decorated that way cannot start until a check names it.</p>}
+      {!ro && <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+        <input aria-label="Name of a new check" placeholder="A new check, e.g. Print quality" maxLength={30} style={{ ...st.input, width: 240 }} value={newCheck} onChange={e => setNewCheck(e.target.value)} />
+        <button style={st.btn} disabled={!newCheck.trim() || draft.checks.length >= MAX_CHECKS} onClick={() => { const label = newCheck.replace(/\s+/g, " ").trim(); edit(n => { n.checks.push({ id: checkIdFor(label, n.checks.map(c => c.id)), label, full: ["*"], look: ["*"] }); }); setNewCheck(""); }}>+ Add check</button>
+      </div>}
+
+      <h3 style={h3}>What catches each damage</h3>
+      <p style={{ margin: "0 0 6px", color: "var(--text-dim)", fontSize: 14 }}>A flag asks the checks ticked here on the next garments; a flag on no check starts Inspect fully again.</p>
+      <div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%", fontSize: 14 }}>
+        <tbody>{flags.map(f => (
+          <tr key={f.id} data-testid="qc-caught">
+            <td style={{ ...cell, width: "34%" }}>{f.label} <span style={{ color: "var(--text-dim)", fontSize: 12 }}>{f.catLabel}</span></td>
+            <td style={cell}><div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>{draft.checks.map(c => chip((draft.caught[f.id] || []).includes(c.id), c.label, () => edit(n => { const s = new Set(n.caught[f.id] || []); if (s.has(c.id)) s.delete(c.id); else s.add(c.id); if (s.size) n.caught[f.id] = n.checks.map(x => x.id).filter(x => s.has(x)); else delete n.caught[f.id]; }), c.id))}</div></td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+
+      <h3 style={h3}>Style prefixes <span style={{ fontWeight: 400, fontSize: 14, color: "var(--text-dim)" }}>· a style the table below does not have: by how its code starts, the longest first</span></h3>
+      <div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%", fontSize: 14 }}>
+        <thead><tr style={{ textAlign: "left", color: "var(--text-dim)" }}><th style={cell}>Starts with</th><th style={cell}>What it is</th><th style={cell}>How it is made</th><th style={cell}></th></tr></thead>
+        <tbody>{(draft.prefixes || []).map((x, i) => (
+          <tr key={x.prefix} data-testid="qc-prefix">
+            <td style={cell}><strong>{x.prefix}</strong></td>
+            <td style={cell}><input aria-label={`${x.prefix}: what it is`} maxLength={40} style={{ ...inp, width: 200 }} disabled={ro} value={x.what || ""} onChange={e => edit(n => { n.prefixes[i].what = e.target.value; })} /></td>
+            <td style={cell}><div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>{draft.types.filter(t => t.part === "build").map(t => chip(x.build.includes(t.id), t.label, () => edit(n => { const b = new Set(n.prefixes[i].build); if (b.has(t.id)) b.delete(t.id); else b.add(t.id); n.prefixes[i].build = [...b]; }), t.id))}</div></td>
+            <td style={cell}><button style={small} disabled={ro} onClick={() => edit(n => { n.prefixes.splice(i, 1); })}>Remove</button></td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+      {!ro && <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+        <input aria-label="A new style prefix" placeholder="A new prefix, e.g. ZB" maxLength={6} style={{ ...st.input, width: 200 }} value={newPrefix} onChange={e => setNewPrefix(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} />
+        <button style={st.btn} disabled={!newPrefix || (draft.prefixes || []).some(x => x.prefix === newPrefix)} onClick={() => { edit(n => { (n.prefixes ||= []).push({ prefix: newPrefix, build: n.types.some(t => t.id === "cut_sew") ? ["cut_sew"] : [] }); }); setNewPrefix(""); }}>+ Add prefix</button>
+      </div>}
+
+      <h3 style={h3}>Styles <span style={{ fontWeight: 400, fontSize: 14, color: "var(--text-dim)" }}>· {draft.styles.length}, from the 2026 catalogue</span></h3>
+      <input aria-label="Find a style" placeholder="Find a style: code, what it is, sport" style={{ ...st.input, width: 320, marginBottom: 6 }} value={find} onChange={e => setFind(e.target.value)} />
+      <div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%", fontSize: 14 }}>
+        <thead><tr style={{ textAlign: "left", color: "var(--text-dim)" }}><th style={cell}>Style</th><th style={cell}>What it is</th><th style={cell}>How it is made</th><th style={cell}>Custom versions</th></tr></thead>
+        <tbody>{styles.slice(0, SHOW).map(({ s, i }) => (
+          <tr key={s.code} data-testid="qc-style">
+            <td style={cell}><strong>{s.code}</strong><div style={{ color: "var(--text-dim)", fontSize: 12 }}>{s.section}{s.page ? ` · p. ${s.page}` : ""}</div></td>
+            <td style={cell}><input aria-label={`${s.code}: what it is`} maxLength={40} style={{ ...inp, width: 180 }} disabled={ro} value={s.what || ""} onChange={e => edit(n => { n.styles[i].what = e.target.value; })} /></td>
+            <td style={cell}><div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>{draft.types.filter(t => t.part === "build").map(t => chip(s.build.includes(t.id), t.label, () => edit(n => { const b = new Set(n.styles[i].build); if (b.has(t.id)) b.delete(t.id); else b.add(t.id); n.styles[i].build = [...b]; }), t.id))}</div></td>
+            <td style={cell}><input aria-label={`${s.code}: custom versions`} style={{ ...inp, width: 160 }} disabled={ro} value={(s.custom || []).join(", ")} onChange={e => edit(n => { n.styles[i].custom = e.target.value.toUpperCase().split(/[\s,]+/).filter(Boolean); })} /></td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+      {styles.length > SHOW && <p style={{ margin: "6px 0 0", color: "var(--text-dim)", fontSize: 14 }}>{styles.length - SHOW} more: type in Find a style to narrow the list.</p>}
+      {!ro && <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+        <input aria-label="Code of a new style" placeholder="A new style code, e.g. H900" maxLength={15} style={{ ...st.input, width: 240 }} value={newStyle} onChange={e => setNewStyle(e.target.value.toUpperCase())} />
+        <button style={st.btn} disabled={!newStyle.trim() || draft.styles.some(s => s.code === newStyle.trim())} onClick={() => { const code = newStyle.trim(); edit(n => { n.styles.unshift({ code, build: n.types.some(t => t.id === "cut_sew") ? ["cut_sew"] : [], custom: [] }); }); setFind(code); setNewStyle(""); }}>+ Add style</button>
+      </div>}
+
+      {changed && error && <p role="alert" style={{ margin: "10px 0 0", color: "var(--fail-text)" }}>{error}</p>}
+      {!ro && <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
+        <button style={changed && !error ? st.pri : { ...st.pri, opacity: 0.45, cursor: "not-allowed" }} disabled={!changed || !!error || busy} onClick={() => save({ qc: cleanQc(draft).qc })}>Save construction and checks</button>
+        {changed && <button style={st.btn} onClick={() => setDraft(copyOf(start))}>Undo changes</button>}
+        {cfg.qc && <button style={st.btn} disabled={busy} onClick={() => save({ qc: null })}>Use the app's own</button>}
+      </div>}
+    </section>
+  );
+}
+
+// ── Break times (the owner, 2 Dec 2026; src/lib/dayclock.js) ───────────────────────────────────
+// The floor's breaks: time a station sits idle inside one counts as that break (paid) or lunch (unpaid),
+// on the supervisor board's station card. Rolling breaks are said at the station ("☕ Going on break").
+// Operators never see the time.
+export function BreaksEditor({ cfg, onSaved, setMsg }) {
+  const start = useMemo(() => cfg.breaks || APP_BREAKS, [cfg]);
+  const [draft, setDraft] = useState(() => start.map(b => ({ ...b })));
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setDraft(start.map(b => ({ ...b }))); }, [start]);
+  const ro = !cfg.writable;
+  const { list, error } = cleanBreaks(draft);
+  const changed = JSON.stringify(list) !== JSON.stringify(start) && !error;
+  const put = (i, patch) => setDraft(d => d.map((b, j) => (j === i ? { ...b, ...patch } : b)));
+  const save = async breaks => {
+    setBusy(true); setMsg({ tone: "", text: "" });
+    try { const r = await api("/settings/breaks", { method: "PUT", body: JSON.stringify({ breaks, configVersion: cfg.configVersion }) }); setMsg({ tone: "pass", text: r.unchanged ? "Nothing to save." : "Saved. The board counts breaks by these times from now on." }); await onSaved(); }
+    catch (e) { setMsg({ tone: "fail", text: e.message }); }
+    finally { setBusy(false); }
+  };
+  const cell = { padding: "6px 8px", borderBottom: "1px solid var(--line)", verticalAlign: "middle" };
+  const inp = { ...st.input, padding: "5px 8px", fontSize: 14 };
+  const a = allowed(list.length || !draft.length ? list : start);
+  return (
+    <section style={st.card} data-testid="breaks-editor">
+      <h2 style={st.h2}>Break times</h2>
+      <p style={{ margin: "0 0 10px", color: "var(--text-dim)" }}>
+        A shift is {SHIFT_MIN} min with the paid breaks in it; lunch is unpaid. Time a station sits idle inside one of these counts as that break on the supervisor board; any other time, the operator taps <strong>☕ Going on break</strong> (for rolling breaks). Operators never see the times.
+        {cfg.breaks ? "" : " Showing the app's own (nothing saved)."} {ro ? "Read only on this server." : ""}
+      </p>
+      <div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%", fontSize: 14 }}>
+        <thead><tr style={{ textAlign: "left", color: "var(--text-dim)" }}><th style={cell}>Name</th><th style={cell}>From</th><th style={cell}>To</th><th style={cell}>Paid</th><th style={cell}></th></tr></thead>
+        <tbody>{draft.map((b, i) => (
+          <tr key={i} data-testid="break-row">
+            <td style={cell}><input aria-label={`Break ${i + 1}: name`} maxLength={30} style={{ ...inp, width: 180 }} disabled={ro} value={b.label} onChange={e => put(i, { label: e.target.value })} /></td>
+            <td style={cell}><input type="time" aria-label={`${b.label}: from`} style={{ ...inp, width: 120 }} disabled={ro} value={b.start} onChange={e => put(i, { start: e.target.value })} /></td>
+            <td style={cell}><input type="time" aria-label={`${b.label}: to`} style={{ ...inp, width: 120 }} disabled={ro} value={b.end} onChange={e => put(i, { end: e.target.value })} /></td>
+            <td style={cell}><input type="checkbox" aria-label={`${b.label}: paid`} style={{ width: 18, height: 18 }} disabled={ro} checked={b.paid !== false} onChange={e => put(i, { paid: e.target.checked })} /></td>
+            <td style={cell}><button style={{ ...st.btn, padding: "3px 10px", fontSize: 13 }} disabled={ro} onClick={() => setDraft(d => d.filter((_, j) => j !== i))}>Remove</button></td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+      <p style={{ margin: "8px 0 0", color: "var(--text-dim)", fontSize: 14 }}>A day: {a.paid} min of paid breaks, {a.unpaid} min unpaid.</p>
+      {error && <p role="alert" style={{ margin: "8px 0 0", color: "var(--fail-text)" }}>{error}</p>}
+      {!ro && <div style={{ display: "flex", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
+        <button style={st.btn} disabled={draft.length >= 8} onClick={() => setDraft(d => [...d, { start: "15:00", end: "15:10", label: "Break", paid: true }])}>+ Add a break</button>
+        <button style={changed ? st.pri : { ...st.pri, opacity: 0.45, cursor: "not-allowed" }} disabled={!changed || busy} onClick={() => save(list)}>Save break times</button>
+        {cfg.breaks && <button style={st.btn} disabled={busy} onClick={() => save(null)}>Use the app's own</button>}
       </div>}
     </section>
   );
@@ -716,7 +1008,9 @@ function FloorRules() {
   return (
     <>
       {msg.text && <div role="status" style={{ ...st.card, borderColor: `var(--${msg.tone || "info"})`, background: `var(--${msg.tone || "info"}-bg)`, color: `var(--${msg.tone || "info"}-text)` }}>{msg.text}</div>}
-      <CheckEditor cfg={cfg} onSaved={load} setMsg={setMsg} />
+      <FlagEditor cfg={cfg} onSaved={load} setMsg={setMsg} />
+      <QcEditor cfg={cfg} onSaved={load} setMsg={setMsg} />
+      <BreaksEditor cfg={cfg} onSaved={load} setMsg={setMsg} />
       <section style={st.card}>
         <h2 style={st.h2}>Inspection counts</h2>
         <p style={{ margin: "0 0 10px", color: "var(--text-dim)" }}>Blank means the app's own number. {cfg.writable ? "A station takes a change at its next order, never in the middle of one." : "Read only on this server."}</p>

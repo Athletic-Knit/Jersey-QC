@@ -95,9 +95,10 @@ describe("ZPL", () => {
     expect(fonts(team)[0]).toBeGreaterThan(fonts(team)[1]);
     const damaged = binLabelZPL({ bin: "", title: "DAMAGED", label: "Flagged garments", by: "size", orderNumber: "1" }, size2x1);
     expect(damaged.indexOf("^FDDAMAGED^FS")).toBeLessThan(damaged.indexOf("^FDFlagged garments^FS"));
-    // byte for byte what 438f67a printed (before 5c): by team and DAMAGED did not change
-    expect(team).toBe("^XA\n^CI28\n^PW406\n^LL203\n^LH0,0\n^LT0\n^FO16,23^A0N,89,89^FB374,1,0,C^FDBOX 5.1^FS\n^FO16,119^A0N,50,50^FB374,1,0,C^FDNavy^FS\n^FO16,174^A0N,22,22^FB374,1,0,C^FDOrder 264247   by team^FS\n^PQ1\n^XZ");
-    expect(damaged).toBe("^XA\n^CI28\n^PW406\n^LL203\n^LH0,0\n^LT0\n^FO16,23^A0N,70,70^FB374,1,0,C^FDDAMAGED^FS\n^FO16,119^A0N,40,40^FB374,1,0,C^FDFlagged garments^FS\n^FO16,174^A0N,22,22^FB374,1,0,C^FDOrder 1   by size^FS\n^PQ1\n^XZ");
+    // byte for byte what 438f67a printed (before 5c): by team and DAMAGED did not change; then, 2 Dec 2026, the lines
+    // that filled their block (BOX 5.1 at 361 of 374 dots) keep 12% of it spare (FB_ROOM), so they are a tenth smaller
+    expect(team).toBe("^XA\n^CI28\n^PW406\n^LL203\n^LH0,0\n^LT0\n^FO16,23^A0N,79,79^FB374,1,0,C^FDBOX 5.1^FS\n^FO16,119^A0N,50,50^FB374,1,0,C^FDNavy^FS\n^FO16,174^A0N,22,22^FB374,1,0,C^FDOrder 264247   by team^FS\n^PQ1\n^XZ");
+    expect(damaged).toBe("^XA\n^CI28\n^PW406\n^LL203\n^LH0,0\n^LT0\n^FO16,23^A0N,62,62^FB374,1,0,C^FDDAMAGED^FS\n^FO16,119^A0N,35,35^FB374,1,0,C^FDFlagged garments^FS\n^FO16,174^A0N,22,22^FB374,1,0,C^FDOrder 1   by size^FS\n^PQ1\n^XZ");
     // by size: the size fitted to the width in the big line, the footer as before
     expect(sized).toBe("^XA\n^CI28\n^PW406\n^LL203\n^LH0,0\n^LT0\n^FO16,23^A0N,94,94^FB374,1,0,C^FDA-2XL^FS\n^FO16,119^A0N,50,50^FB374,1,0,C^FDBOX 6.1^FS\n^FO16,174^A0N,22,22^FB374,1,0,C^FDOrder 264247   by size^FS\n^PQ1\n^XZ");
   });
@@ -272,14 +273,14 @@ describe("flagLabelZPL (2 x 1 in)", () => {
     expect(z).toContain("^FR^FDNavy · A-L^FS");
     expect(fontOf(z, "7")).toBeGreaterThanOrEqual(90);               // ~11 mm, read from across the table
     expect(fontOf(z, "SMITH")).toBeGreaterThanOrEqual(28);
-    expect(fontOf(z, "Navy · A-L")).toBeGreaterThanOrEqual(24);
+    expect(fontOf(z, "Navy · A-L")).toBeGreaterThanOrEqual(22);   // 24 before 2 Dec 2026: a line keeps 12% of its block spare (FB_ROOM)
   });
   it("a long team name: the team over the size on their own lines, the number still big", () => {
     const z = flagLabelZPL({ ...l, number: "100", name: "VANDERMEULEN", team: "Ottawa Senators", size: "A-2XL" });
     expect(z).toContain("^FR^FDOttawa Senators^FS");
     expect(z).toContain("^FR^FDA-2XL^FS");
     expect(z).not.toContain("Ottawa Senators · A-2XL");
-    expect(fontOf(z, "100")).toBeGreaterThanOrEqual(80);
+    expect(fontOf(z, "100")).toBeGreaterThanOrEqual(70);   // ~8.8 mm; 80 before 2 Dec 2026 (FB_ROOM: three digits filled the column to the dot)
     expect(fontOf(z, "A-2XL")).toBeGreaterThanOrEqual(22);
     expect(fontOf(z, "Ottawa Senators")).toBeGreaterThanOrEqual(20);   // squeezed to the column's width (narrower letters) at 85% of the line's height or more, not made small
     const team = fieldsOf(z).find(x => x.text === "Ottawa Senators"), name = fieldsOf(z).find(x => x.text === "VANDERMEULEN");
@@ -307,7 +308,7 @@ describe("flagLabelZPL (2 x 1 in)", () => {
     expect(parts).toMatchObject({ x: 16, reverse: true });           // team · size is on the black, with the jersey
     expect(parts.x + parts.width).toBeLessThanOrEqual(reason.x);     // left of everything on the right
     expect(z).not.toMatch(/Box|BOX|2\.1/);                          // the box is not on the ticket
-    expect(parts.fh).toBeGreaterThanOrEqual(24);
+    expect(parts.fh).toBeGreaterThanOrEqual(22);   // 24 before 2 Dec 2026 (FB_ROOM)
     expect(footer).toMatchObject({ x: reason.x, reverse: false });
     expect(reason.y + reason.lines * reason.fh).toBeLessThanOrEqual(st.y);   // three lines of reason end above the station and the order
     expect(topOf(z).every(y => y >= 16)).toBe(true);
