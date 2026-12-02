@@ -18,8 +18,10 @@
 import { textUnits, byNumber, isTallTicket } from "./labels.js";
 import { bySize, shortSize } from "./roster.js";
 
-// Every page of a packing list comes out this many times (the owner, 25 Nov 2026: "print 4 of this").
-export const LIST_COPIES = 4;
+// Every page of a packing list comes out this many times: once. It was 4 from 25 Nov to 2 Dec 2026,
+// built from "print 4 of this", which asked for four TEST prints of the list at that moment, not four
+// on every box (the co-op, 2 Dec 2026). A label that carries its own `copies` still gets that many.
+export const LIST_COPIES = 1;
 
 const safe = s => String(s ?? "").replace(/[\^~]/g, " ");
 // Every label of this module records the box of each field it lays out (the page is `{ PAGE_W, PAGE_H, boxes }`,

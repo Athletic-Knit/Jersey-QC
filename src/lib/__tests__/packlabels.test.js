@@ -30,7 +30,7 @@ describe("the packing list as a table (kind packlist), upright", () => {
   const numbersOf = pg => texts(pg).filter(t => t.h === 32).map(t => t.text);
   it("builds one label object a box: a group a team, a section a size in rack order, rows by number, short sizes", () => {
     const l = packListLabel(WALK.u12.rows, { bin: "2", label: "U12 Bombers", orderNumber: "123456" });
-    expect(l).toMatchObject({ kind: "packlist", bin: "2", team: "U12 Bombers", orderNumber: "123456", pcs: 9, copies: 4 });
+    expect(l).toMatchObject({ kind: "packlist", bin: "2", team: "U12 Bombers", orderNumber: "123456", pcs: 9, copies: 1 });
     expect(l.groups).toHaveLength(1);
     expect(l.groups[0].sizes.map(s => s.size)).toEqual(["A-S", "A-M", "A-L", "A-XL"]);
     expect(l.groups[0].sizes[2].rows.map(r => r.number)).toEqual(["11", "14", "23", "44"]);
@@ -127,13 +127,14 @@ describe("the packing list as a table (kind packlist), upright", () => {
     const rows = [...walkBox("u11"), ...walkBox("u12")];
     expect(packListZPL(packListLabel(rows, { bin: "1", label: "Shared" }), roll)).toBe(packListZPL(packListLabel([...rows].reverse(), { bin: "1", label: "Shared" }), roll));
   });
-  it("copies: every page prints four times (^PQ4), the label's own count when it says so", () => {
+  it("copies: every page prints once (^PQ1), the label's own count when it says so", () => {
     const l = packListLabel(walkBox("u11"), { bin: "1", label: "U11 Tigers", orderNumber: "1" });
-    expect(LIST_COPIES).toBe(4);
-    expect(packListZPL(l, roll)).toContain("^PQ4");
+    expect(LIST_COPIES).toBe(1);
+    expect(packListZPL(l, roll)).toContain("^PQ1");
+    expect(packListZPL(l, roll)).not.toContain("^PQ4");
     expect(packListZPL({ ...l, copies: 2 }, roll)).toContain("^PQ2");
     const over = packListZPL(packListLabel(Array.from({ length: 40 }, (_, i) => ({ number: String(i + 1), name: "X", size: "A-S", team: "T" })), { bin: "1", label: "T" }), roll);
-    expect(over.match(/\^PQ4/g)).toHaveLength(2);
+    expect(over.match(/\^PQ1/g)).toHaveLength(2);
   });
   it("the hub: a packing list passes repageLists and listChunks untouched and counts its pages", () => {
     const l = packListLabel(walkBox("u11"), { bin: "1", label: "U11 Tigers", orderNumber: "1" });
@@ -145,12 +146,12 @@ describe("the packing list as a table (kind packlist), upright", () => {
     const box2 = [{ ...l, bin: "2" }, { title: true, bin: "2" }, { kind: "boxface", bin: "2" }];
     expect(listChunks([l, { title: true, bin: "1" }, ...box2], 3).map(c => c.map(x => x.bin))).toEqual([["1", "1"], ["2", "2", "2"]]);
     const job = printJob([l], roll, "binlist");
-    expect(job.count).toBe(1); expect(job.zpl).toContain("^PQ4");
+    expect(job.count).toBe(1); expect(job.zpl).toContain("^PQ1");
   });
   it("on the 2 x 1 in roll it falls back to the rows list (no table), and an unknown label kind does not crash", () => {
     const l = packListLabel(walkBox("u11"), { bin: "1", label: "U11 Tigers", orderNumber: "1" });
     const job = printJob([l], labelSize("2x1"), "binlist");
-    expect(job.zpl).not.toContain("^PQ4"); expect(job.zpl).toContain("LEACH"); expect(job.count).toBeGreaterThanOrEqual(1);
+    expect(job.zpl).not.toMatch(/\^PQ[2-9]/); expect(job.zpl).toContain("LEACH"); expect(job.count).toBeGreaterThanOrEqual(1);
     expect(() => printJob([{ kind: "mystery", bin: "1" }, { items: null }], roll, "binlist")).not.toThrow();
   });
 });
