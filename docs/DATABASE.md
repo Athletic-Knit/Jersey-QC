@@ -97,6 +97,30 @@ npm run db -- help
 2. Run `docker compose --env-file .env.local up -d`.
 3. Run `npm run db -- migrate`.
 
+## The order lookup and the database on the testing server
+
+When an order number is typed on the order screen, the station asks the server, `GET /api/orders/lookup?number=276752` (`db/lookup.js`). The server answers from two places:
+- **Paragon's order from the database:** customer, due date, rush, type, garment type and kind, STOP sign, the garment lines in the station's sizes, the decoration lines and the notepad.
+- **The website's roster:** asked for right then, by the order number as its `paragonNumber`, and kept in the database.
+
+The screen fills in what is still empty and shows a green box. The details are in the operator guide and in Help ("Start an order").
+
+**Where it runs:**
+- `db-plugin.js` is on the development and testing servers only (`vite.config.stage.js`); the floor's `vite.config.js` does not load it. A server without it answers the lookup with 404, and the screen shows nothing.
+- The plugin copies the hub into the database every 2 minutes (`JQC_DB_SYNC_SECONDS`), from the hub's memory.
+- It answers `/api/db/status`, `/api/db/order?number=…` and `POST /api/db/sync` (import now), for whoever tests it.
+
+**On the test rig (`.env.local` of the testing folder, never in git):**
+- `AK_ROSTERS_TOKEN=…`: the website's token. Without it there is no roster in the lookup.
+- `DATABASE_URL=postgres://…`: a Postgres server (docker-compose.yml). Without it the database is PGlite in `data/pg-testing`, one process at a time: stop the testing server before running `npm run db -- …` on that folder.
+- `JQC_DB=off`: turns the plugin off.
+
+**Paragon's orders:** stop the server, run `npm run db -- paragon <dump.json|csv> --pglite data/pg-testing` (or with `DATABASE_URL`), then start the server again. The dump is `db/paragon/pull.sql` run on BigQuery, as 4D-MPC does.
+
+**Tried on 2 Dec 2026 on this PC's development server:** the 15 real Paragon orders were in the database, and order 276752 was run through. Typing 276752 filled in the customer, due date, decoration and the website's 12 players. The mock order (8 passed by hand, 2 flagged with a spot and a reason, 1 marked missing, 1 extra not on the roster, 2 left unscanned, then Finish order) came out in the database exactly as the station had it:
+- **The order:** 7 passed, 2 flagged, 1 missing, 2 not scanned, 1 extra.
+- **The flags:** each with its category and route; the finished run and its time.
+
 ## Changing the schema
 
 - **New migration file for every change.** Add `db/migrations/004_….sql`; never edit one that has been applied anywhere. `migrate` refuses a file whose checksum changed (line endings don't count, so Windows checkouts are fine).

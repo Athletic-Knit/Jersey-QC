@@ -37,13 +37,18 @@ export async function fetchOrderRosters({ magId = "", paragonNumber = "", token 
 
 // The website's size → the station's words: A-M, Y-L, L-S (Adult, Youth, Ladies), and an adult goalie cut as the
 // station types it, "A-4XL Goalie" (the website's group goalie_cut_sizes, "Adult Goalie Cut": seen 2 Dec 2026).
-const GROUP = { adult_sizes: "A", youth_sizes: "Y", ladies_sizes: "L", goalie_cut_sizes: "A" };
+// The groups seen on real orders (2 Dec 2026), more than the API guide lists: adult_sizes, men_sizes (Men),
+// youth_sizes, ladies_sizes, goalie_cut_sizes (Adult Goalie Cut), adult_goalie_cut_down_sizes (Adult Goalie Cut-Down
+// Sleeves), youth_goalie_cut_sizes (Youth Goalie Cut). The letter comes from the group's words: youth → Y,
+// ladies / women / girls → L, adult / men / goalie → A; any goalie group is a goalie size. One size is "OS", as
+// Paragon's O/S is.
 export function sizeOf(p) {
-  const label = S(p?.size_group_label);
-  const goalie = S(p?.size_group) === "goalie_cut_sizes" || /goalie/i.test(label);
-  const g = GROUP[S(p?.size_group)] || (/^youth/i.test(label) ? "Y" : /^ladies|^women/i.test(label) ? "L" : /^adult/i.test(label) ? "A" : "");
+  const words = `${S(p?.size_group)} ${S(p?.size_group_label)}`.toLowerCase().replace(/_/g, " ");
+  const goalie = /goalie/.test(words);
+  const g = /youth|boys?\b|kids?\b/.test(words) ? "Y" : /ladies|women|girls?\b/.test(words) ? "L" : /adult|\bmen\b|mens\b|goalie/.test(words) ? "A" : "";
   const sz = S(p?.size_label || p?.size).toUpperCase();
   if (!sz) return "";
+  if (sz === "OS" || sz === "O/S" || /^ONE SIZE$/.test(sz)) return "OS";
   const size = g && !/^[AYL]-/.test(sz) ? `${g}-${sz}` : sz;
   return goalie ? `${size} Goalie` : size;
 }

@@ -20,11 +20,14 @@ export function paragonSize({ scale = "", size = "", sku = "" } = {}) {
   if (!sz) return "";
   if (sz === "O/S" || sz === "OS" || /^one size$/i.test(sz)) return "OS";
   const sc = S(scale).toLowerCase();
-  // The letter in the item code before the size: H845A-L adult, ZBA72Y-L youth, H845AG-4XLG adult goalie, ZVC22L-S ladies.
-  const code = /^[A-Z]+\d+[A-Z]*?([AYL])(G?)-/.exec(S(sku).toUpperCase());
-  const goalie = code?.[2] === "G" || (/G$/.test(sz) && /^\d?X*[SML]G$|^\d?XLG$/.test(sz));
-  if (goalie && /G$/.test(sz)) sz = sz.slice(0, -1);
-  const letter = /youth/.test(sc) ? "Y" : /ladies|women/.test(sc) ? "L" : /adult|goalie/.test(sc) ? "A" : code?.[1] || "";
+  // The letter in the item code before the size: H845A-L adult, ZBA72Y-L youth, H845AG-4XLG adult goalie,
+  // ZH131YG-LG youth goalie, ZVC22L-S ladies, A1800M-004-S men's (adult). The scale's words win when they say an
+  // age (Adult, Youth, Ladies); "Goalie Cuts", "Hockey" and blank say none, and the code decides.
+  const code = /^[A-Z]+\d+[A-Z]*?([AYLM])(G?)-/.exec(S(sku).toUpperCase());
+  const goalie = code?.[2] === "G" || /goalie/.test(sc) || (/G$/.test(sz) && /^\d?X*[SML]G$|^\d?XLG$/.test(sz));
+  if (goalie && /^\d?X*[SML]G$|^\d?XLG$/.test(sz)) sz = sz.slice(0, -1);
+  const fromCode = code ? (code[1] === "M" ? "A" : code[1]) : "";
+  const letter = /youth/.test(sc) ? "Y" : /ladies|women/.test(sc) ? "L" : /adult|\bmen/.test(sc) ? "A" : fromCode || (goalie ? "A" : "");
   if (!letter || /["']/.test(sz)) return goalie ? `${sz} Goalie` : sz;
   return `${letter}-${sz}${goalie ? " Goalie" : ""}`;
 }

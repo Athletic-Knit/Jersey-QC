@@ -1125,3 +1125,17 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** sources.test.js: the 45 production types, the goalie cut, a split web order (made-up names).
 - **Not done:** no customer data is in git (the real responses stay on this PC); the token is not in any file.
 - **Help:** none — no screen changed; the database is behind the scenes.
+
+## 2026-12-02 · The order screen fills itself in from Paragon and the website (Noam-Testing)
+- **Asked for:** Noam: "when an order number is entered the details are filled automatically (roster, deco items, qtys and sizes, customer name, due date, etc)"; test everything with a whole mock order, the database and the website API.
+- **Changed:**
+  - **Lookup:** `db/lookup.js` combines Paragon's order from the database with the website's roster, asked right then.
+  - **Server:** `db-plugin.js` runs on the development and testing servers only. It copies the hub into the database every 2 minutes and answers `/api/orders/lookup` and `/api/db/*`.
+  - **Order screen:** `OrderSetupModal` asks when the number has 6 digits, shows the green box, fills what is empty and starts from the website's roster. What it filled is replaced by the next number.
+  - **Database:** `order_item.scale`. An abandoned start (Back on the set-out screen) is left out of productivity.
+- **Tested:**
+  - **Unit and screen tests:** lookup.test.js (sizes, both sources, socks, warnings, no database); order-lookup.test.jsx (fill, socks, not found, no lookup, switching numbers).
+  - **A whole mock order in the browser** on this PC's development server with real data (order 276752), checked in the database. It found that switching order numbers kept the first order's customer; that is fixed and tested.
+  - **All tests:** 83 files, 1,738 tests, the operator simulation with 0 wrong greens, lint clean.
+- **Not done:** not on testing or the floor; not pushed. The camera was not used (no camera and no Claude key on this PC): garments were entered by hand.
+- **Help:** setup

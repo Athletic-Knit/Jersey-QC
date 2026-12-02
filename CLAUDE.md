@@ -599,6 +599,12 @@ How it is built:
 - **Reporting views:** `db/gen-reporting.mjs` generates them, and they count what the day sheet's `summarise()` counts. `db/__tests__/reporting.test.js` checks that on random ledgers.
 - **Reference data:** `db/reference.js` loads `src/config.js`, so the db tools run through vite-node: `npm run db -- <command>`.
 - **Schema changes** go in a new migration file. `migrate` refuses an applied file that changed.
+- **The order lookup (Noam, 2 Dec 2026):** "when an order number is entered the details are filled automatically: roster, deco items, qtys and sizes, customer name, due date".
+  - **Where it runs:** `db-plugin.js` on the development and testing servers only (`vite.config.stage.js`), with `GET /api/orders/lookup` (`db/lookup.js`).
+  - **What it fills:** the order screen (OrderSetupModal) asks once the number has 6 digits and fills only what is empty. What the lookup filled is replaced by the next number; what the operator changed stays. A file or the supervisor's roster wins.
+  - **Website orders:** the floor's order number is the website API's `paragonNumber`. A web order split into several Paragon orders gives each its own items (`itemsOf`).
+  - **Where it is described:** Help topic `setup`, `docs/DATABASE.md`.
+- **Typing a wrong number:** in the mock order a typed number that is not on the roster (29) offered a near number (#20) on a list, and the Select key passed it. That is the list's design (the highlighted row), but worth knowing on the floor.
 
 ## Security note
 

@@ -170,7 +170,12 @@ describe("real data, 2 Dec 2026", () => {
 
   it("a goalie cut is 'A-4XL Goalie', as the station writes it; one size stays one size", () => {
     expect(sizeOf({ size_group: "goalie_cut_sizes", size_group_label: "Adult Goalie Cut", size: "4XL", size_label: "4XL" })).toBe("A-4XL Goalie");
-    expect(sizeOf({ size_group: "adult_sizes", size_group_label: "Adult", size: "OS", size_label: "OS" })).toBe("A-OS");
+    expect(sizeOf({ size_group: "adult_sizes", size_group_label: "Adult", size: "OS", size_label: "OS" })).toBe("OS");   // as Paragon's O/S
+    // Groups seen on real orders, beyond the guide (round 1, 2 Dec 2026).
+    expect(sizeOf({ size_group: "men_sizes", size_group_label: "Men", size: "S", size_label: "S" })).toBe("A-S");
+    expect(sizeOf({ size_group: "adult_goalie_cut_down_sizes", size_group_label: "Adult Goalie Cut-Down Sleeves", size: "2XL", size_label: "2XL" })).toBe("A-2XL Goalie");
+    expect(sizeOf({ size_group: "youth_goalie_cut_sizes", size_group_label: "Youth Goalie Cut", size: "L", size_label: "L" })).toBe("Y-L Goalie");
+    expect(sizeOf({ size_group: "women_sizes", size_group_label: "Women", size: "M", size_label: "M" })).toBe("L-M");
   });
 
   it("a web order split into several Paragon orders: each takes only its own items' rosters, and the order's account", async () => {

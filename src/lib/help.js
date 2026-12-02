@@ -286,12 +286,13 @@ export const HELP_TOPICS = [
     words: ["login", "pin", "role", "name", "station"],
   }),
   T({
-    id: "setup", group: "howto", screens: ["setup"], updated: "2026-12-01",
+    id: "setup", group: "howto", screens: ["setup"], updated: "2026-12-02",
     title: "Start an order",
     when: "The \"Set up the order\" screen: the order on the left, the garment on the right.",
     steps: [
-      "Tap **📥 Assigned orders** and pick the order the supervisor sent, or tap **Roster file** and pick the file. No roster (socks and the like)? **✎ No roster - type qty for each size**.",
-      "Check the **Order number**. Tap it to type on the keypad; **Done** puts the keypad away.",
+      "Type the **Order number** on the keypad. On a server that has the order lookup, a green box appears under it: **✓ Order found in Paragon and on the website**, with the customer, due date, sizes and decoration. The customer, garment, STOP sign and the website's roster are filled in for you; a socks order gets its sizes and quantities. Check them.",
+      "No green box (\"not in Paragon or on the website\")? Tap **📥 Assigned orders** and pick the order the supervisor sent, or tap **Roster file** and pick the file. No roster (socks and the like)? **✎ No roster - type qty for each size**.",
+      "A roster file or the supervisor's roster always wins over the website's. Anything you change by hand stays.",
       "**Customer**: printed on the box's outside label. Left empty, the team name prints.",
       "**Ships with**: the other orders' numbers, only if they ship together.",
       "**Boxes**: By team, By size or Not sorted (it may say \"set by the supervisor\").",
@@ -302,7 +303,7 @@ export const HELP_TOPICS = [
     ],
     watch: "An order already open on another station is greyed (\"In progress on Station N\"). **⏸ Unfinished orders** picks up an order put aside with Finish later. Started it with a mistake? **← Back** on the next screen (Set out the teams) brings this form back as you filled it in.",
     next: ["setout", "pickup", "typed-order"],
-    words: ["roster", "file", "order number", "customer", "ships with", "garment type", "new order"],
+    words: ["roster", "file", "order number", "customer", "ships with", "garment type", "new order", "lookup", "paragon", "website", "due date"],
   }),
   T({
     id: "scan", group: "howto", screens: ["main"],

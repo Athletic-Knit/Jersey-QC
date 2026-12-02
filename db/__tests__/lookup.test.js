@@ -42,6 +42,13 @@ describe("Paragon sizes in the station's words", () => {
     expect(paragonSize({ scale: "Adult", size: "4XLG", sku: "H845AG-4XLG" })).toBe("A-4XL Goalie");
     expect(paragonSize({ scale: "One Size", size: "O/S", sku: "ZAA501-O/S" })).toBe("OS");
     expect(paragonSize({ scale: "", size: 'M-25"', sku: 'HS925-25"' })).toBe('M-25"');
+    // Round 1 of the real orders (2 Dec 2026): youth goalie on the "Goalie Cuts" scale, stock items on a sport's scale,
+    // men's items.
+    expect(paragonSize({ scale: "Goalie Cuts", size: "LG", sku: "ZH131YG-LG" })).toBe("Y-L Goalie");
+    expect(paragonSize({ scale: "Hockey", size: "2XL", sku: "H8000A-346-2XL" })).toBe("A-2XL");
+    expect(paragonSize({ scale: "Hockey", size: "3XL", sku: "H550DA-806-3XL" })).toBe("A-3XL");
+    expect(paragonSize({ scale: "Adult", size: "S", sku: "A1800M-004-S" })).toBe("A-S");
+    expect(paragonSize({ scale: "", size: "S", sku: "BR1302M-206-S" })).toBe("A-S");
   });
 });
 
