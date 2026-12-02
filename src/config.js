@@ -2,6 +2,7 @@
 import { KEY_DEFAULTS } from "./lib/keydefaults.js";
 import { DEFAULT_MODEL, DEFAULT_EFFORT, DEFAULT_THINKING } from "./lib/vision.js";
 import { DEFAULT_GARMENT, GARMENTS, GARMENT_IDS } from "./lib/garments.js";
+import { cleanCatalogue, flatFlags, isAppRaised, DEFECT_CATEGORIES } from "./lib/flags.js";
 
 export const MODEL = import.meta.env.VITE_CLAUDE_MODEL || DEFAULT_MODEL;
 // Effort (low | medium | high) and thinking ("off" | "adaptive") for the read.
@@ -169,9 +170,52 @@ export const REASONS_BY_CONSTRUCTION = {
 // fault but the Sublimation ones: those come only on an order marked sublimated
 // (the user, 1 Dec 2026). The stitched-only faults stay, as nobody ruled them out.
 export const ALL_REASONS_MENU = REASONS.filter(r => r.only !== "sublimated");
+
+// ── The flag catalogue (src/lib/flags.js; the owner, 2 Dec 2026) ─────────────────────────────
+// The menu goes CATEGORY → its flags, the categories being the inspector's checks (CHECKS above)
+// and General (a category that is no check). APP_CATALOGUE is the app's own; the admin panel may
+// save one of its own (`settings.flags`), which setFlagCatalogue makes the one in use. Each flag
+// in use is the app's definition of that id (its `inPlace` screen and so on) with the saved
+// fields over it; a flag an admin added has only the saved fields.
+const BASE_FLAGS = new Map([...REASONS, MARK_STAYS, THREAD_STAYS, MARKER_STAYS, NO_SIZE_TAG, STOP_MISSING, STOP_MISPLACED, STOP_TURNED].map(r => [r.id, r]));
+const flagFields = r => ({ id: r.id, label: r.label, route: r.route, cat: r.cat, ...(r.only ? { only: r.only } : {}), ...(r.where ? { where: true } : {}), ...(r.inScan ? { inScan: true } : {}), ...(r.needs ? { needs: r.needs } : {}) });
+const CATALOGUE_LAYOUT = [
+  ["decoration", [["name-number", "Name and number", ["missing_name", "missing_number", "mismatch"]], ["logo", "Logo or crest", ["missing_logo", "wrong_logo"]], ["twill-stitching", "Twill and stitching", ["wrong_thread", "pressing", "deco_stitching", "twill"]], ["placing", "Placing", ["placing"]], ["sublimation", "Sublimation and artwork", ["print", "colour_mismatch", "bad_artwork"]], ["decoration-other", "Other", ["other_decoration"]]]],
+  ["size", [["labels", "Labels", ["label", "missing_label", "no_size_tag"]]]],
+  ["fabric", [["dirt", "Dirt", ["mark", "mark_stays"]], ["marker-pen", "Marker or pen", ["marker", "marker_stays"]]]],
+  ["holes", [["holes-all", "Holes", ["fabric"]]]],
+  ["thread", [["hems-neck", "Hems and neck", ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve"]], ["missing-work", "Missing work", ["missing_operation", "missing_tape"]], ["stitching-thread", "Stitching and thread", ["stitching", "loose_thread", "thread_stays", "other_sewing"]]]],
+];
+const subsOf = list => list.map(([id, label, ids]) => ({ id, label, flags: ids.map(fid => flagFields(BASE_FLAGS.get(fid))) }));
+export const APP_CATALOGUE = {
+  cats: [
+    ...CATALOGUE_LAYOUT.map(([cid, subs]) => { const c = CHECKS.find(x => x.id === cid); return { id: c.id, label: c.label, ...(c.quick ? { quick: true } : {}), subs: subsOf(subs) }; }),
+    { id: "general", label: "General", check: false, subs: subsOf([["order", "Order", ["wrong_order_form"]], ["stop-sign", "STOP sign", ["no_stop_sign", "stop_sign_place", "stop_sign_turned"]], ["general-other", "Other", ["other"]]]) },
+  ],
+};
+// The catalogue in use, as the station needs it: every flag merged with the app's definition.
+function buildLive(catalogue) {
+  const all = flatFlags(catalogue).map(f => { const b = BASE_FLAGS.get(f.id); return { ...(b || {}), ...f, group: f.catId }; });
+  const byId = new Map(all.map(f => [f.id, f]));
+  for (const f of all) if (f.inPlace?.stays) f.inPlace = { ...f.inPlace, stays: byId.get(f.inPlace.stays.id) || f.inPlace.stays };
+  return { catalogue, all, byId, menu: all.filter(f => !f.off && !isAppRaised(f.id)) };
+}
+const APP_LIVE = buildLive(APP_CATALOGUE);
+let live = APP_LIVE;
+// The admin panel's catalogue (`flags` of /api/admin/config), or none for the app's own. One that
+// does not pass cleanCatalogue is not used. Returns the catalogue now in use.
+export function setFlagCatalogue(saved) {
+  const r = saved && typeof saved === "object" ? cleanCatalogue(saved) : null;
+  live = r && !r.error ? buildLive(r.catalogue) : APP_LIVE;
+  return live.catalogue;
+}
+export const flagCatalogue = () => live.catalogue;
+// A flag as it is now (its words may have been changed in the admin panel), by id: what the
+// station uses for the flags it raises itself (No size tag, the STOP sign, a fix that did not work).
+export const flagOf = id => live.byId.get(id) || APP_LIVE.byId.get(id) || BASE_FLAGS.get(id) || null;
 export function reasonsFor(jerseyType) {
   const t = jerseyTypeOf(jerseyType);
-  return t ? REASONS_BY_CONSTRUCTION[t.construction] : ALL_REASONS_MENU;
+  return live.menu.filter(r => t ? !r.only || r.only === t.construction : r.only !== "sublimated");
 }
 // The same menu by area, as the station shows it: [{ id, label, only?, reasons }],
 // an area with no fault for this type left out (no Sublimation on a stitched order).
@@ -185,7 +229,13 @@ export function hasWhatItNeeds(r, has) {
 }
 export function reasonGroupsFor(jerseyType, has = null) {
   const leaves = reasonsFor(jerseyType).filter(r => hasWhatItNeeds(r, has));
-  return REASON_GROUPS.map(g => ({ ...g, reasons: leaves.filter(r => r.group === g.id) })).filter(g => g.reasons.length);
+  // By category, in the catalogue's order. A flag's tile names its sub-category when the
+  // category shows more than one; a category whose flags are all sublimated-only says so.
+  return live.catalogue.cats.map(c => {
+    const reasons = leaves.filter(r => r.catId === c.id);
+    const many = new Set(reasons.map(r => r.subId)).size > 1;
+    return { id: c.id, label: c.label, ...(reasons.length && reasons.every(r => r.only === "sublimated") ? { only: "sublimated" } : {}), reasons: reasons.map(r => (many && r.subLabel.toLowerCase() !== r.label.toLowerCase() ? { ...r, hint: r.subLabel } : r)) };
+  }).filter(g => g.reasons.length);
 }
 
 // Role gate, so a passer-by cannot use a station. The PINs are checked by the server
@@ -279,10 +329,17 @@ const ALL_REASONS = [...REASONS, MARK_STAYS, THREAD_STAYS, MARKER_STAYS, NO_SIZE
 // The defect category of a flag, from its reason's label, for the reports'
 // breakdown. A reason typed by the operator is "Other"; a jersey that is not
 // on the roster, or a duplicate, is an order problem, not a defect.
-export const DEFECT_CATEGORIES = ["Decoration", "Artwork", "Sewing", "Label", "Fabric", "Cleaning", "Order", "Other"];
+export { DEFECT_CATEGORIES };
+// A flag by its words: the catalogue in use (a name an admin gave it, or one it had before a
+// rename), then the app's own and every wording used before, so an old flag never loses its
+// route or category.
+function findReason(label) {
+  const has = f => f.label.toLowerCase() === label || (f.was || []).some(w => w.toLowerCase() === label);
+  return live.all.find(has) || ALL_REASONS.find(x => x.label.toLowerCase() === label) || null;
+}
 export function reasonCategory(reason) {
   const label = String(reason || "").replace(/ — found after it passed$/, "").trim().toLowerCase();
-  const r = ALL_REASONS.find(x => x.label.toLowerCase() === label);
+  const r = findReason(label);
   if (r) return r.cat || "Other";
   if (/not on the roster|duplicate|^extra\b/.test(label)) return "Order";
   return "Other";
@@ -290,7 +347,7 @@ export function reasonCategory(reason) {
 export function routeOfReason(reason) {
   const label = String(reason || "").replace(/ — found after it passed$/, "").trim().toLowerCase();
   if (!label) return "Supervisor decides";
-  const r = ALL_REASONS.find(x => x.label.toLowerCase() === label);
+  const r = findReason(label);
   if (r) return r.route;
   if (/not on the roster|duplicate|^extra\b/.test(label)) return "Supervisor → check the order";
   if (/could not read|entered by operator/.test(label)) return "Supervisor → sign off";

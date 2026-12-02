@@ -45,32 +45,45 @@ describe("jersey types and their reason menus", () => {
     expect(REASONS.filter(r => r.only === "sublimated").map(r => r.id)).toEqual(["print", "colour_mismatch"]);
     for (const gone of ["wrong_decoration", "logo", "seam", "colour", "sublimation", "cleaning"]) expect(REASONS.map(r => r.id)).not.toContain(gone);   // the old ids
   });
-  it("stitched orders: no Sublimation area, Decoration keeps the stitched-only faults", () => {
+  // Since 2 Dec 2026 the station's menu goes by the CATEGORIES of the flag catalogue (the
+  // inspector's checks, and General), not by the areas above (src/lib/flags.js): one list for
+  // the menu and the checks, which the admin panel may change.
+  const MENU = {
+    decoration: ["missing_name", "missing_number", "mismatch", "missing_logo", "wrong_logo", "wrong_thread", "pressing", "deco_stitching", "twill", "placing", "print", "colour_mismatch", "bad_artwork", "other_decoration"],
+    size: ["label", "missing_label"],
+    fabric: ["mark", "marker"],
+    holes: ["fabric"],
+    thread: ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "missing_operation", "missing_tape", "stitching", "loose_thread", "other_sewing"],
+    general: ["wrong_order_form", "other"],
+  };
+  const MENU_IDS = Object.values(MENU).flat();
+  const SUB_ONLY = ["print", "colour_mismatch"];
+  it("the menu by category holds every fault of the areas once", () => {
+    expect([...MENU_IDS].sort()).toEqual([...ALL_IDS].sort());
+  });
+  it("stitched orders: by category, Decoration keeps the stitched-only faults and has no sublimation ones", () => {
     const g = reasonGroupsFor("echl");
-    expect(g.map(x => x.id)).toEqual(["sewing", "decoration", "general"]);
-    expect(g.find(x => x.id === "decoration").reasons.map(r => r.id)).toEqual(AREAS.decoration);
-    expect(reasonsFor("echl").map(r => r.id)).toEqual(ALL_IDS.filter(id => !AREAS.sublimation.includes(id)));
-    expect(reasonsFor("echl_replica")).toBe(reasonsFor("echl"));
+    expect(g.map(x => x.id)).toEqual(Object.keys(MENU));
+    expect(g.map(x => x.label)).toEqual(["Decoration", "Size tag", "Fabric damage", "Holes", "Thread damage", "General"]);
+    expect(g.find(x => x.id === "decoration").reasons.map(r => r.id)).toEqual(MENU.decoration.filter(id => !SUB_ONLY.includes(id)));
+    expect(reasonsFor("echl").map(r => r.id)).toEqual(MENU_IDS.filter(id => !SUB_ONLY.includes(id)));
+    expect(reasonsFor("echl_replica")).toEqual(reasonsFor("echl"));
     expect(reasonGroupsFor("echl_replica")).toEqual(g);
+    expect(g.find(x => x.id === "decoration").reasons.find(r => r.id === "twill").hint).toBe("Twill and stitching");   // a category with sub-categories names them on the tiles
+    expect(g.find(x => x.id === "size").reasons[0].hint).toBeUndefined();                                             // one sub-category: no hint
   });
-  it("sublimated orders: the Sublimation area (Bad sublimation, Color mismatch), Decoration without the stitched-only four", () => {
+  it("sublimated orders: Bad sublimation and Color mismatch under Decoration, without the stitched-only four", () => {
     const g = reasonGroupsFor("sublimated");
-    expect(g.map(x => x.id)).toEqual(["sewing", "decoration", "sublimation", "general"]);
-    expect(g.find(x => x.id === "sublimation").reasons.map(r => r.label)).toEqual(["Bad sublimation", "Color mismatch"]);
-    expect(g.find(x => x.id === "decoration").reasons.map(r => r.id)).toEqual(AREAS.decoration.filter(id => !STITCHED_ONLY.includes(id)));
-    expect(reasonsFor("sublimated").map(r => r.id)).toEqual(ALL_IDS.filter(id => !STITCHED_ONLY.includes(id)));
+    expect(g.map(x => x.id)).toEqual(Object.keys(MENU));
+    expect(g.find(x => x.id === "decoration").reasons.map(r => r.id)).toEqual(MENU.decoration.filter(id => !STITCHED_ONLY.includes(id)));
+    expect(reasonsFor("sublimated").map(r => r.id)).toEqual(MENU_IDS.filter(id => !STITCHED_ONLY.includes(id)));
   });
-  it("no type: every area but Sublimation, which comes only on a sublimated order (the user, 1 Dec 2026)", () => {
-    const noSub = REASONS.filter(r => r.only !== "sublimated");
-    expect(reasonsFor("")).toEqual(noSub);
-    expect(reasonsFor("nonsense")).toBe(reasonsFor(""));
-    expect(reasonsFor("").map(r => r.id)).not.toContain("print");
-    expect(reasonsFor("").map(r => r.id)).not.toContain("colour_mismatch");
+  it("no type: everything but the sublimated-only faults, which come only on a sublimated order (the user, 1 Dec 2026)", () => {
+    expect(reasonsFor("").map(r => r.id)).toEqual(MENU_IDS.filter(id => !SUB_ONLY.includes(id)));
+    expect(reasonsFor("nonsense")).toEqual(reasonsFor(""));
     expect(reasonsFor("").map(r => r.id)).toEqual(expect.arrayContaining(["wrong_thread", "pressing", "deco_stitching", "twill"]));   // stitched-only stay: nobody ruled them out
-    expect(reasonGroupsFor("").map(x => x.id)).toEqual(["sewing", "decoration", "general"]);
-    expect(reasonGroupsFor("").flatMap(x => x.reasons)).toEqual(noSub);
-    for (const t of ["echl", "echl_replica", ""]) expect(reasonGroupsFor(t).map(x => x.id)).not.toContain("sublimation");
-    expect(reasonGroupsFor("sublimated").map(x => x.id)).toContain("sublimation");
+    expect(reasonGroupsFor("").flatMap(x => x.reasons).map(r => r.id)).toEqual(reasonsFor("").map(r => r.id));
+    for (const t of ["echl", "echl_replica", ""]) expect(reasonsFor(t).map(r => r.id)).not.toContain("print");
   });
   it("the wording of the menu", () => {
     expect(Object.fromEntries(REASONS.map(r => [r.id, r.label]))).toEqual({
@@ -106,8 +119,8 @@ describe("jersey types and their reason menus", () => {
       const rs = reasonsFor(t);
       expect(rs.at(-1).id).toBe("other");
       expect(rs.some(r => r.custom)).toBe(false);
-      expect(rs.filter(r => r.inPlace).map(r => r.id)).toEqual(["loose_thread", "marker", "mark"]);
-      for (const g of reasonGroupsFor(t)) if (g.id !== "sublimation") expect(g.reasons.at(-1).id).toMatch(/^other/);   // every area but Sublimation ends with its Other
+      expect(rs.filter(r => r.inPlace).map(r => r.id).sort()).toEqual(["loose_thread", "mark", "marker"]);
+      for (const id of ["decoration", "thread", "general"]) expect(reasonGroupsFor(t).find(g => g.id === id).reasons.at(-1).id).toMatch(/^other/);   // the categories with an Other end with it
     }
   });
   it("Marker or pen on garment is cleaned at the station first; MARKER_STAYS is the flag when it will not come out (the user, 1 Dec 2026)", () => {
@@ -128,8 +141,8 @@ describe("jersey types and their reason menus", () => {
     expect(deco({ name: false, number: false }).filter(id => nameNum.includes(id))).toEqual([]);   // a blank garment, socks
     expect(deco({ name: false, number: true }).filter(id => nameNum.includes(id))).toEqual(["missing_number"]);
     expect(deco({ name: true, number: false }).filter(id => nameNum.includes(id))).toEqual(["missing_name"]);
-    expect(deco({ name: false, number: false })).toEqual(expect.arrayContaining(["missing_logo", "wrong_logo", "marker", "other_decoration"]));   // the rest stay
-    expect(reasonGroupsFor("sublimated", { name: false, number: false }).map(g => g.id)).toEqual(["sewing", "decoration", "sublimation", "general"]);
+    expect(deco({ name: false, number: false })).toEqual(expect.arrayContaining(["missing_logo", "wrong_logo", "other_decoration"]));   // the rest stay
+    expect(reasonGroupsFor("sublimated", { name: false, number: false }).map(g => g.id)).toEqual(["decoration", "size", "fabric", "holes", "thread", "general"]);
     expect(hasWhatItNeeds({ needs: "both" }, { name: true, number: false })).toBe(false);
     expect(hasWhatItNeeds({}, { name: false, number: false })).toBe(true);
   });

@@ -26,12 +26,11 @@ import App from "../App.jsx";
 import { saveSignIn, saveSession, loadSession } from "../lib/persist.js";
 import { garmentView, toView, stopSpot } from "../lib/garments.js";
 import { damagedListJobs, extrasJobs } from "../lib/printjobs.js";
-import { REASONS, REASON_GROUPS } from "../config.js";
+import { reasonGroupsFor } from "../config.js";
 
-// The flag menu by area (the owner, 1 Dec 2026): the fault's area first, then the fault.
+// The flag menu (the owner, 1 Dec 2026; by category since 2 Dec 2026): the fault's category first, then the fault.
 async function pickReason(label) {
-  const r = REASONS.find(x => x.label === label);
-  const area = REASON_GROUPS.find(g => g.id === r.group).label;
+  const area = [...reasonGroupsFor(""), ...reasonGroupsFor("sublimated")].find(g => g.reasons.some(x => x.label === label)).label;
   fireEvent.click(within(await screen.findByTestId("reason-tiles")).getByText(area));
   fireEvent.click(within(await screen.findByTestId("reason-tiles")).getByText(label));
 }
@@ -814,7 +813,7 @@ describe("the flag menu's areas in the App", () => {
     await screen.findByText("Decoration — what's wrong?");
     await escape();
     await screen.findByText("What's wrong with it?");
-    expect(areaTiles()).toEqual(["Sewing", "Decoration", "General", "← Back"]);   // no jersey type: no Sublimation, it comes only on a sublimated order
+    expect(areaTiles()).toEqual(["Decoration", "Size tag", "Fabric damage", "Holes", "Thread damage", "General", "← Back"]);   // by category (2 Dec 2026)
     fireEvent.click(within(screen.getByTestId("reason-tiles")).getByText("← Back"));
     await waitFor(() => expect(screen.queryByTestId("reason-tiles")).toBeNull());
     await wait(30);
@@ -823,16 +822,16 @@ describe("the flag menu's areas in the App", () => {
     expect(hubCalls.some(c => c.body?.events?.some(e => e.status === "flagged"))).toBe(false);
   });
 
-  it("on a green: Back to areas, then General › Spill or dirty › It is clean now returns to the green", async () => {
+  it("on a green: Back to the categories, then Fabric damage › Spill or dirty › It is clean now returns to the green", async () => {
     await resumeOrder();
     await scan(read("12", "SMITH"));
     await screen.findByText(/Confirm · \d+ to check/);
     fireEvent.click(screen.getByRole("button", { name: /^🚩 Flag$/ }));
-    fireEvent.click(within(await screen.findByTestId("reason-tiles")).getByText("General"));
-    await screen.findByText("General — what's wrong?");
-    fireEvent.click(within(screen.getByTestId("reason-tiles")).getByText("← Back to areas"));
+    fireEvent.click(within(await screen.findByTestId("reason-tiles")).getByText("Fabric damage"));
+    await screen.findByText("Fabric damage — what's wrong?");
+    fireEvent.click(within(screen.getByTestId("reason-tiles")).getByText("← Back"));
     await screen.findByText("What's wrong with it?");
-    fireEvent.click(within(screen.getByTestId("reason-tiles")).getByText("General"));
+    fireEvent.click(within(screen.getByTestId("reason-tiles")).getByText("Fabric damage"));
     fireEvent.click(within(await screen.findByTestId("reason-tiles")).getByText("Spill or dirty"));
     fireEvent.click(await screen.findByText(/It is clean now/));
     await screen.findByText(/Confirm · \d+ to check/);                                   // back on the green, not on the menu
@@ -844,8 +843,8 @@ describe("the flag menu's areas in the App", () => {
     await scan(read("12", "SMITH"));
     await screen.findByText(/Confirm · \d+ to check/);
     fireEvent.click(screen.getByRole("button", { name: /^🚩 Flag$/ }));
-    fireEvent.click(within(await screen.findByTestId("reason-tiles")).getByText("Sewing"));
-    await screen.findByText("Sewing — what's wrong?");
+    fireEvent.click(within(await screen.findByTestId("reason-tiles")).getByText("Thread damage"));
+    await screen.findByText("Thread damage — what's wrong?");
     await escape();
     await screen.findByText("What's wrong with it?");
     fireEvent.click(within(screen.getByTestId("reason-tiles")).getByText("← Back"));

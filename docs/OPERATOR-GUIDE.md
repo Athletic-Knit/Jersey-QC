@@ -178,24 +178,37 @@ Garments with no name and no number cannot be read by the camera. When the roste
 ### Flag a garment
 
 1. On the green screen, press **🚩 Flag**. (For a garment that already passed: **🚩 Flag it** on the "Last passed" bar, or **🕘 History** → Flag it, or the roster row's Mark menu → Flag / damage.)
-2. Pick the **area** of the fault (since 1 Dec 2026 the menu has two steps): **Sewing**, **Decoration**, **Sublimation** or **General**. Each area says how many faults it holds. **Sublimation** is offered on sublimated orders only.
-3. Pick the **fault** in that area. Picked the wrong area? **← Back to areas** (or Esc) shows the four areas again.
+2. Pick the **category** of the fault (since 2 Dec 2026 the menu follows the same categories as the checks on the green screen): **Decoration**, **Size tag**, **Fabric damage**, **Holes**, **Thread damage** or **General**. Each category says how many faults it holds.
+3. Pick the **fault** in that category. A small line under each fault names its group (for example *Name and number*, *Logo or crest*, *Twill and stitching*). Picked the wrong category? **← Back** (or Esc) shows the categories again.
 
-   | Area | Faults |
-   |---|---|
-   | Sewing | Missing neck top stitch · Missing stitching, bottom hem · Missing stitching, sleeve hem · Missing operation · Missing tape · Bad stitching · Loose thread (see below: cut off at the station) · Wrong label (the label is the wrong one) · Missing label (no label sewn in) · Other sewing |
-   | Decoration | Missing name · Missing number · Missing logo · Wrong logo · Wrong thread · Names and numbers mismatch · Bad placing or spacing · Bad pressing · Missing stitching · Twill peeling · Marker or pen on garment · Other decoration |
-   | Sublimation (sublimated orders only) | Bad sublimation · Color mismatch |
-   | General | Spill or dirty (see below: cleaned at the station) · Holes in garment · Bad artwork · Wrong order form · Other |
+   | Category | Group | Faults |
+   |---|---|---|
+   | Decoration | Name and number | Missing name · Missing number · Names and numbers mismatch |
+   | | Logo or crest | Missing logo · Wrong logo |
+   | | Twill and stitching (stitched orders) | Wrong thread · Bad pressing · Missing stitching · Twill peeling |
+   | | Placing | Bad placing or spacing |
+   | | Sublimation and artwork | Bad sublimation · Color mismatch (sublimated orders only) · Bad artwork |
+   | | Other | Other decoration |
+   | Size tag | Labels | Wrong label (the label is the wrong one) · Missing label (no label sewn in) |
+   | Fabric damage | Dirt | Spill or dirty (see below: cleaned at the station) |
+   | | Marker or pen | Marker or pen on garment (cleaned at the station first) |
+   | Holes | Holes | Holes in garment |
+   | Thread damage | Hems and neck | Missing neck top stitch · Missing stitching, bottom hem · Missing stitching, sleeve hem |
+   | | Missing work | Missing operation · Missing tape |
+   | | Stitching and thread | Bad stitching · Loose thread (see below: cut off at the station) · Other sewing |
+   | General | Order | Wrong order form |
+   | | Other | Other |
 
-   On a sublimated order, Decoration leaves out the four that only happen on stitched garments: Wrong thread, Bad pressing, Missing stitching and Twill peeling. With no garment type set on the order, every area but Sublimation is offered (Sublimation comes only on a sublimated order). **Other sewing**, **Other decoration** and **Other** flag at once, with nothing to type.
+   This is the app's own list. An admin can rename faults, add new ones, move them between categories and groups, or take them off the menu (**Admin panel → Floor rules → Flags and checks**), so your station may show other words. A station takes the new list at its next order; an order already open keeps its own.
+
+   On a sublimated order, Decoration leaves out the four that only happen on stitched garments: Wrong thread, Bad pressing, Missing stitching and Twill peeling. Bad sublimation and Color mismatch come only on a sublimated order. **Other sewing**, **Other decoration** and **Other** flag at once, with nothing to type.
 
 4. For a fault you can point to (every fault except Loose thread, Wrong label, Missing label, Spill or dirty, Wrong order form and the three Others; also Dirt that will not come out and Loose thread that needs the stitcher) the app asks **where the damage is** (below). The others go straight on.
 5. The **FLAGGED** screen shows the garment and the reason, and the outline with your marks. Two flag tickets print (a black column with the garment in white, and the reason; on the tall labels also the outline with your marks).
 6. Stick a ticket on the garment and put it in the **DAMAGED** box.
 7. Press **Continue**.
 
-The pedal waits a moment after an area opens or closes, so a double press on an area does not also flag its first fault.
+The pedal waits a moment after a category opens or closes, so a double press on a category does not also flag its first fault.
 
 **Where is the damage.** The screen shows the garment from the **FRONT** and from the **BACK**, side by side.
 
