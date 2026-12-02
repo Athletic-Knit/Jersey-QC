@@ -55,4 +55,21 @@ describe("the idle screen", () => {
     expect(screen.queryByTestId("idle-screen")).toBeNull();
     t.done();
   });
+  it("Going on break: up at once, a lunch if said so, and the spell is that kind", () => {
+    vi.useFakeTimers({ now: new Date("2026-12-02T10:00:00") });
+    const onSpell = vi.fn(), onAway = vi.fn();
+    const since = Date.now();
+    const { rerender } = render(createElement(IdleWatch, { pulse: 0, onSpell, away: { kind: "break", since }, onAway }));
+    expect(screen.getByTestId("on-break").textContent).toMatch(/On break/);
+    fireEvent.click(screen.getByText("🍽 It is my lunch"));
+    expect(onAway).toHaveBeenCalledWith({ kind: "lunch", since });
+    rerender(createElement(IdleWatch, { pulse: 0, onSpell, away: { kind: "lunch", since }, onAway }));
+    expect(screen.getByTestId("on-break").textContent).toMatch(/At lunch/);
+    act(() => { vi.advanceTimersByTime(30 * 60000); });
+    enter();
+    expect(screen.queryByText("☕ Back from a break")).toBeNull();   // it was said already
+    enter();
+    expect(onSpell).toHaveBeenCalledWith(expect.objectContaining({ kind: "lunch", start: since }));
+    expect(onAway).toHaveBeenLastCalledWith(null);
+  });
 });

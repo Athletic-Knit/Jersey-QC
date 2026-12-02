@@ -1179,3 +1179,14 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Docs:** operator guide (Put aside, Retry, the idle screen, Inspect fully +5, the day clock, per-order counts), CLAUDE.md.
 - **Help:** retry, inspect
 - **Not done:** not merged into development (the owner tests it first); the supervisor board does not show the day's time yet; the day's time is kept in the station's browser only.
+
+## 2026-12-02 · Time tracking in the background only; break times; ☕ Going on break (feature/construction-checks)
+- **Asked for (the owner):** operators must not see the time; how do we know they went on a break? Breaks are 9:40–9:50 (paid), 11:50–12:20 (lunch, unpaid), 2:40–2:50 (paid), and rolling breaks are planned. Build both: the break times and a Going on break button.
+- **Changed:**
+  - No clock at the station. The station reports today's working time, breaks, lunch and idle time to the hub; the supervisor board's station card shows it, red over what is allowed (20 min of breaks, 30 of lunch by default).
+  - Admin panel → Floor rules → **Break times**: name, from, to, paid; idle time inside a break time counts as that break or lunch.
+  - Station header: **☕ Going on break**. Any result screen is put aside, the station shows ☕ On break (or 🍽 At lunch) and scans nothing until Back at work.
+- **Tests:** dayclock (break times, lunch, a break said at the station, cleanBreaks), idle-two-step (Going on break, lunch), admin (`PUT /settings/breaks`, `/config`), app-smoke (no clock at the station; the report carries the day's time). 1735 tests pass.
+- **Docs:** operator guide, CLAUDE.md.
+- **Help:** inspect
+- **Not done:** not merged into development; whether break times may sit beside the operator's name on the board is for the owner or the manager (9 Nov 2026: idle spells carry no name).

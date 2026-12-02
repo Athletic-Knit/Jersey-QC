@@ -11,6 +11,7 @@ import { THEMES, loadTheme, saveTheme } from "../lib/theme.js";
 import { DEFAULT_SETTINGS, MODEL, EFFORT, THINKING, SEND_MAX_PX, CHECKS, APP_CATALOGUE } from "../config.js";
 import { cleanCatalogue, flatFlags, fromChecks, withHistory, idFor, allIds, isLocked, isAppRaised, IN_PLACE_IDS, ROUTES, DEFECT_CATEGORIES, MAX_CATS, CAT_LABEL_MAX, FLAG_LABEL_MAX } from "../lib/flags.js";
 import { defaultQc, cleanQc, uncovered } from "../lib/construction.js";
+import { APP_BREAKS, cleanBreaks, allowed, SHIFT_MIN } from "../lib/dayclock.js";
 import { checkIdFor, MAX_CHECKS } from "../lib/checks.js";
 import { SIZE_CLASSES, FEATURES, PRIOR, BOXES, WEIGHT_READY } from "../lib/boxmodel.js";
 
@@ -933,6 +934,58 @@ export function QcEditor({ cfg, onSaved, setMsg }) {
   );
 }
 
+// ── Break times (the owner, 2 Dec 2026; src/lib/dayclock.js) ───────────────────────────────────
+// The floor's breaks: time a station sits idle inside one counts as that break (paid) or lunch (unpaid),
+// on the supervisor board's station card. Rolling breaks are said at the station ("☕ Going on break").
+// Operators never see the time.
+export function BreaksEditor({ cfg, onSaved, setMsg }) {
+  const start = useMemo(() => cfg.breaks || APP_BREAKS, [cfg]);
+  const [draft, setDraft] = useState(() => start.map(b => ({ ...b })));
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setDraft(start.map(b => ({ ...b }))); }, [start]);
+  const ro = !cfg.writable;
+  const { list, error } = cleanBreaks(draft);
+  const changed = JSON.stringify(list) !== JSON.stringify(start) && !error;
+  const put = (i, patch) => setDraft(d => d.map((b, j) => (j === i ? { ...b, ...patch } : b)));
+  const save = async breaks => {
+    setBusy(true); setMsg({ tone: "", text: "" });
+    try { const r = await api("/settings/breaks", { method: "PUT", body: JSON.stringify({ breaks, configVersion: cfg.configVersion }) }); setMsg({ tone: "pass", text: r.unchanged ? "Nothing to save." : "Saved. The board counts breaks by these times from now on." }); await onSaved(); }
+    catch (e) { setMsg({ tone: "fail", text: e.message }); }
+    finally { setBusy(false); }
+  };
+  const cell = { padding: "6px 8px", borderBottom: "1px solid var(--line)", verticalAlign: "middle" };
+  const inp = { ...st.input, padding: "5px 8px", fontSize: 14 };
+  const a = allowed(list.length || !draft.length ? list : start);
+  return (
+    <section style={st.card} data-testid="breaks-editor">
+      <h2 style={st.h2}>Break times</h2>
+      <p style={{ margin: "0 0 10px", color: "var(--text-dim)" }}>
+        A shift is {SHIFT_MIN} min with the paid breaks in it; lunch is unpaid. Time a station sits idle inside one of these counts as that break on the supervisor board; any other time, the operator taps <strong>☕ Going on break</strong> (for rolling breaks). Operators never see the times.
+        {cfg.breaks ? "" : " Showing the app's own (nothing saved)."} {ro ? "Read only on this server." : ""}
+      </p>
+      <div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%", fontSize: 14 }}>
+        <thead><tr style={{ textAlign: "left", color: "var(--text-dim)" }}><th style={cell}>Name</th><th style={cell}>From</th><th style={cell}>To</th><th style={cell}>Paid</th><th style={cell}></th></tr></thead>
+        <tbody>{draft.map((b, i) => (
+          <tr key={i} data-testid="break-row">
+            <td style={cell}><input aria-label={`Break ${i + 1}: name`} maxLength={30} style={{ ...inp, width: 180 }} disabled={ro} value={b.label} onChange={e => put(i, { label: e.target.value })} /></td>
+            <td style={cell}><input type="time" aria-label={`${b.label}: from`} style={{ ...inp, width: 120 }} disabled={ro} value={b.start} onChange={e => put(i, { start: e.target.value })} /></td>
+            <td style={cell}><input type="time" aria-label={`${b.label}: to`} style={{ ...inp, width: 120 }} disabled={ro} value={b.end} onChange={e => put(i, { end: e.target.value })} /></td>
+            <td style={cell}><input type="checkbox" aria-label={`${b.label}: paid`} style={{ width: 18, height: 18 }} disabled={ro} checked={b.paid !== false} onChange={e => put(i, { paid: e.target.checked })} /></td>
+            <td style={cell}><button style={{ ...st.btn, padding: "3px 10px", fontSize: 13 }} disabled={ro} onClick={() => setDraft(d => d.filter((_, j) => j !== i))}>Remove</button></td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+      <p style={{ margin: "8px 0 0", color: "var(--text-dim)", fontSize: 14 }}>A day: {a.paid} min of paid breaks, {a.unpaid} min unpaid.</p>
+      {error && <p role="alert" style={{ margin: "8px 0 0", color: "var(--fail-text)" }}>{error}</p>}
+      {!ro && <div style={{ display: "flex", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
+        <button style={st.btn} disabled={draft.length >= 8} onClick={() => setDraft(d => [...d, { start: "15:00", end: "15:10", label: "Break", paid: true }])}>+ Add a break</button>
+        <button style={changed ? st.pri : { ...st.pri, opacity: 0.45, cursor: "not-allowed" }} disabled={!changed || busy} onClick={() => save(list)}>Save break times</button>
+        {cfg.breaks && <button style={st.btn} disabled={busy} onClick={() => save(null)}>Use the app's own</button>}
+      </div>}
+    </section>
+  );
+}
+
 function FloorRules() {
   const [cfg, setCfg] = useState(null);
   const [pins, setPins] = useState([]);
@@ -957,6 +1010,7 @@ function FloorRules() {
       {msg.text && <div role="status" style={{ ...st.card, borderColor: `var(--${msg.tone || "info"})`, background: `var(--${msg.tone || "info"}-bg)`, color: `var(--${msg.tone || "info"}-text)` }}>{msg.text}</div>}
       <FlagEditor cfg={cfg} onSaved={load} setMsg={setMsg} />
       <QcEditor cfg={cfg} onSaved={load} setMsg={setMsg} />
+      <BreaksEditor cfg={cfg} onSaved={load} setMsg={setMsg} />
       <section style={st.card}>
         <h2 style={st.h2}>Inspection counts</h2>
         <p style={{ margin: "0 0 10px", color: "var(--text-dim)" }}>Blank means the app's own number. {cfg.writable ? "A station takes a change at its next order, never in the middle of one." : "Read only on this server."}</p>

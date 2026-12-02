@@ -22,7 +22,7 @@ import path from "node:path";
 import process from "node:process";
 import { Buffer } from "node:buffer";
 import { execFile } from "node:child_process";
-import { adminFileFor, readAdmin, writeAdmin, auditEntry, withAudit, cleanOperators, cleanPrinters, cleanDefaults, printerNameOk, cleanAi, cleanPrices, AI_MODELS, cleanInspection, INSPECTION_RULES, cleanChecks, cleanCatalogue, checksOf, catalogueChanges, cleanQc, checksForOrder } from "./src/lib/adminstore.js";
+import { adminFileFor, readAdmin, writeAdmin, auditEntry, withAudit, cleanOperators, cleanPrinters, cleanDefaults, printerNameOk, cleanAi, cleanPrices, AI_MODELS, cleanInspection, INSPECTION_RULES, cleanChecks, cleanCatalogue, checksOf, catalogueChanges, cleanQc, checksForOrder, cleanBreaks } from "./src/lib/adminstore.js";
 import { pinFor, PIN_IDS } from "./src/lib/pins.js";
 
 export const SESSION_MS = 8 * 60 * 60 * 1000;
@@ -110,7 +110,7 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
     // checks taken from it, so a station from before the catalogue still asks the same checks.
     // The construction settings (2 Dec 2026) when saved: the checks are theirs (every check, with the
     // flags that ask for it; a station from before asks them all), and the station picks an order's own.
-    checks: store.data.settings.qc ? checksForOrder(store.data.settings.qc, []) : store.data.settings.flags ? checksOf(store.data.settings.flags) : store.data.settings.checks || [], flags: store.data.settings.flags || null, qc: store.data.settings.qc || null });
+    checks: store.data.settings.qc ? checksForOrder(store.data.settings.qc, []) : store.data.settings.flags ? checksOf(store.data.settings.flags) : store.data.settings.checks || [], flags: store.data.settings.flags || null, qc: store.data.settings.qc || null, breaks: store.data.settings.breaks || null });
   (globalThis.__jqcAdminConfig ||= new Map()).set(path.resolve(dataFile), { version: () => store.data.configVersion || 0, printers: () => store.data.settings.printers || {}, ai: aiFor });
   const hubPrinting = () => hubs?.()?.get?.(path.resolve(dataFile))?.printing || null;
   const STATION_IDS = ["st-station1", "st-station2", "st-station3"];
@@ -414,6 +414,22 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
       }
       // Construction types, styles, checks and what each damage is caught by (src/lib/construction.js,
       // 2 Dec 2026): the whole section, or null for the app's own.
+      // The floor's break times (2 Dec 2026): the list, or null for the app's own (src/lib/dayclock.js).
+      if (route === "/settings/breaks" && req.method === "PUT") {
+        const body = await readJson(req);
+        if (Number.isFinite(body.configVersion) && body.configVersion !== (store.data.configVersion || 0)) return send(res, 409, { error: "Someone saved the admin settings since this page loaded them. Reload the page and make your change again." });
+        const back = body.breaks === null;
+        const { list, error } = back ? { list: null, error: "" } : cleanBreaks(body.breaks);
+        if (error) return send(res, 400, { error });
+        const before = store.data.settings.breaks || null;
+        if (JSON.stringify(before) === JSON.stringify(list)) return send(res, 200, { breaks: list, unchanged: true });
+        const settings = { ...store.data.settings };
+        if (list) settings.breaks = list; else delete settings.breaks;
+        const show = l => (l ? l.map(b => `${b.label} ${b.start}–${b.end}${b.paid ? "" : " (unpaid)"}`) : ["(the app's own)"]);
+        const bad = change(req, me, "break times", settings, show(before), show(list));
+        if (bad) return send(res, bad.code, { error: bad.error });
+        return send(res, 200, { breaks: list, configVersion: store.data.configVersion });
+      }
       if (route === "/settings/qc" && req.method === "PUT") {
         const body = await readJson(req);
         if (Number.isFinite(body.configVersion) && body.configVersion !== (store.data.configVersion || 0)) return send(res, 409, { error: "Someone saved the admin settings since this page loaded them. Reload the page and make your change again." });

@@ -171,7 +171,7 @@ describe("phase 2: operator names", () => {
   it("/config is public and holds no secret; with nothing set it has no names (the stations keep .env.local's)", async () => {
     const r = await call(handle, "GET", "/config");
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ configVersion: 0, operators: [], defaults: {}, ai: {}, inspection: {}, checks: [], flags: null, qc: null });
+    expect(r.body).toEqual({ configVersion: 0, operators: [], defaults: {}, ai: {}, inspection: {}, checks: [], flags: null, qc: null, breaks: null });
     expect(r.text).not.toContain(PASSWORD);
   });
   it("saving needs a sign-in; a save goes in the change log with before and after, raises the version and reaches /config", async () => {
@@ -181,7 +181,7 @@ describe("phase 2: operator names", () => {
     expect(s0).toMatchObject({ operators: [], fallbackOperators: ["Shiv", "Priya"], configVersion: 0, writable: true });
     const r = await call(handle, "PUT", "/settings/operators", { cookie: c, body: { operators: ["Shiv", "Priya", "Arshil"] } });
     expect(r.status).toBe(200);
-    expect((await call(handle, "GET", "/config")).body).toEqual({ configVersion: 1, operators: ["Shiv", "Priya", "Arshil"], defaults: {}, ai: {}, inspection: {}, checks: [], flags: null, qc: null });
+    expect((await call(handle, "GET", "/config")).body).toEqual({ configVersion: 1, operators: ["Shiv", "Priya", "Arshil"], defaults: {}, ai: {}, inspection: {}, checks: [], flags: null, qc: null, breaks: null });
     const same = await call(handle, "PUT", "/settings/operators", { cookie: c, body: { operators: ["Shiv", "Priya", "Arshil"] } });
     expect(same.body.unchanged).toBe(true);   // no new version, no log line
     const back = await call(handle, "PUT", "/settings/operators", { cookie: c, body: { operators: [] } });
@@ -946,6 +946,17 @@ describe("the inspector's checks in the admin panel (the co-op, 27 Nov 2026)", (
   // The flag catalogue (the owner, 2 Dec 2026): saved whole, served to the stations with the checks it
   // gives, logged with what changed, back to the app's own, refused on production.
   // Construction and checks (2 Dec 2026): saved whole, served in /config with the checks it gives, logged, back to the app's own.
+  it("PUT /settings/breaks saves the break times, serves them in /config, logs them, goes back to the app's own", async () => {
+    const a = createAdmin({ dataFile: path.join(tmp(), "hub-test.json"), stage: "development", env: ENV, git: async () => ({}) });
+    const c = cookieFrom(await call(a.handle, "POST", "/login", { body: { name: "Coop", password: PASSWORD } }));
+    const breaks = [{ start: "10:00", end: "10:15", label: "Morning", paid: true }, { start: "12:00", end: "12:30", label: "Lunch", paid: false }];
+    expect((await call(a.handle, "PUT", "/settings/breaks", { cookie: c, body: { breaks: [{ start: "10", end: "9" }] } })).status).toBe(400);
+    expect((await call(a.handle, "PUT", "/settings/breaks", { cookie: c, body: { breaks } })).status).toBe(200);
+    expect((await call(a.handle, "GET", "/config")).body.breaks).toEqual(breaks);
+    expect((await call(a.handle, "GET", "/audit", { cookie: c })).body.entries[0]).toMatchObject({ what: "break times", after: ["Morning 10:00–10:15", "Lunch 12:00–12:30 (unpaid)"] });
+    expect((await call(a.handle, "PUT", "/settings/breaks", { cookie: c, body: { breaks: null } })).status).toBe(200);
+    expect((await call(a.handle, "GET", "/config")).body.breaks).toBeNull();
+  });
   it("PUT /settings/qc saves the construction settings, serves them and their checks in /config, logs it, goes back to the app's own", async () => {
     const { APP_CATALOGUE } = await import("../../config.js");
     const { defaultQc, checksForOrder } = await import("../construction.js");

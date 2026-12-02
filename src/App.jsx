@@ -39,7 +39,7 @@ import { createVigilance, reconcile, turnMatters, settleTurned, createInspection
 import { checksOfReason } from "./lib/checks.js";
 import { defaultQc, cleanQc, checksForOrder, uncovered, typesOf, typeLabel, menuKinds, constructionFromForm, cleanOrderConstruction, cleanOrderCounts, styleInfo } from "./lib/construction.js";
 import { readOrderPdf } from "./lib/orderpdf.js";
-import { touchDay, addDaySpell, dayTotals, dayOf, SHIFT_MIN, PAID_BREAKS_MIN } from "./lib/dayclock.js";
+import { touchDay, addDaySpell, dayTotals, dayOf, allowed, APP_BREAKS, SHIFT_MIN } from "./lib/dayclock.js";
 import { hub, stationId, snapshotOf, stationUse, holdPrints, setPrintRolls, rollFor, cachedFloorConfig, loadFloorConfig, operatorsFrom, checkPin } from "./lib/hub.js";
 import { baseSettings, effectiveSettings, recordOwn, loadOwn, saveOwn, loadFloorInUse, saveFloorInUse } from "./lib/floorsettings.js";
 import { applyTheme, THEMES } from "./lib/theme.js";
@@ -269,7 +269,9 @@ const IDLE_AFTER_MIN = 3;
 // answer names the spell (`kind`: "break" or "idle"). `onIdle`: the idle screen just came up (the station
 // puts a result screen left up aside, so a pedal press after a break cannot pass it); `left`: what was
 // put aside, asked about after the answer (bring it back to pass it, or leave it under Not confirmed).
-export function IdleWatch({ pulse, onSpell, onIdle = null, left = null, onLeft = null }) {
+export // `away` ({ kind: "break" | "lunch", since }): the operator said "☕ Going on break" (rolling breaks): the
+// screen is up at once, and the spell is that kind; `onAway` changes the kind (lunch) or ends it (null).
+function IdleWatch({ pulse, onSpell, onIdle = null, left = null, onLeft = null, away = null, onAway = null }) {
   const lastScan = useRef(0);
   const lastTouch = useRef(0);
   const shownMin = useRef(0);                                              // minutes on the notice now up, 0 when hidden
@@ -281,12 +283,15 @@ export function IdleWatch({ pulse, onSpell, onIdle = null, left = null, onLeft =
   const stepRef = useRef(null);
   const leftRef = useRef(left);
   const onLeftRef = useRef(onLeft);
-  useEffect(() => { onSpellRef.current = onSpell; onIdleRef.current = onIdle; leftRef.current = left; onLeftRef.current = onLeft; }, [onSpell, onIdle, left, onLeft]);
+  const awayRef = useRef(away);
+  const onAwayRef = useRef(onAway);
+  useEffect(() => { onSpellRef.current = onSpell; onIdleRef.current = onIdle; leftRef.current = left; onLeftRef.current = onLeft; awayRef.current = away; onAwayRef.current = onAway; }, [onSpell, onIdle, left, onLeft, away, onAway]);
   const go = s => { stepRef.current = s; setStep(s); };
   // Back: the spell is over, named. A result put aside is asked about next.
   const back = useCallback(kind => {
-    const now = Date.now(), since = lastScan.current || now;
-    onSpellRef.current?.({ start: since, end: now, minutes: Math.floor((now - since) / 60000), kind });
+    const now = Date.now(), aw = awayRef.current, since = aw ? aw.since : lastScan.current || now;
+    onSpellRef.current?.({ start: since, end: now, minutes: Math.floor((now - since) / 60000), kind: aw ? aw.kind : kind });
+    if (aw) onAwayRef.current?.(null);
     lastScan.current = now; lastTouch.current = now; shownMin.current = 0;
     if (leftRef.current) { go("left"); return; }
     go(null); setIdle(null);
@@ -303,7 +308,7 @@ export function IdleWatch({ pulse, onSpell, onIdle = null, left = null, onLeft =
   useEffect(() => {
     // While the idle screen is up it takes every key first: nothing behind it scans, confirms or moves.
     const key = e => {
-      if (!shownMin.current && !stepRef.current) { lastTouch.current = Date.now(); return; }
+      if (!shownMin.current && !stepRef.current && !awayRef.current) { lastTouch.current = Date.now(); return; }
       e.preventDefault(); e.stopImmediatePropagation();
       if (!stepRef.current) { go("ask"); return; }
       if (stepRef.current === "ask") { if (e.key === "Enter" || e.code === "Enter") back("idle"); else if (e.key === "Escape") go(null); return; }
@@ -325,22 +330,27 @@ export function IdleWatch({ pulse, onSpell, onIdle = null, left = null, onLeft =
     return () => { window.removeEventListener("keydown", key, true); evs.forEach(e => window.removeEventListener(e, touch, true)); clearInterval(tick); };
   }, [back, closeLeft]);
 
-  if (!idle || (idle.pulse !== pulse && !step)) return null;
+  if (!away && (!idle || (idle.pulse !== pulse && !step))) return null;
   const big = { ...btnPri, fontSize: 26, padding: "16px 30px", borderRadius: 14 };
   const soft = { ...btnGhost, fontSize: 22, padding: "14px 24px", borderRadius: 14, background: "var(--k-field)", color: "var(--k-ink-1)" };
   const fmt = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 2500, background: "var(--k-amber)", color: "var(--k-on-blue)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", fontFamily: FONT_UI, textAlign: "center", padding: 24 }} onClick={() => { if (!stepRef.current) go("ask"); }} data-testid="idle-screen">
-      {!step && <>
+      {!step && !away && <>
         <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: 2, textTransform: "uppercase", opacity: 0.9 }}>Idle for</div>
         <div style={{ fontSize: "clamp(64px, 18vw, 180px)", fontWeight: 900, lineHeight: 1, margin: "16px 0" }}>{fmt(idle.minutes)}</div>
         <div style={{ fontSize: 22, fontWeight: 700, opacity: 0.9 }}>Press Enter or tap to come back</div>
       </>}
+      {!step && away && <div data-testid="on-break">
+        <div style={{ fontSize: "clamp(56px, 12vw, 140px)", fontWeight: 900, lineHeight: 1, marginBottom: 16 }}>{away.kind === "lunch" ? "🍽 At lunch" : "☕ On break"}</div>
+        <div style={{ fontSize: 22, fontWeight: 700, opacity: 0.9, marginBottom: 20 }}>Nothing is scanned until you come back. Press Enter or tap to come back.</div>
+        <button type="button" style={soft} onClick={e => { e.stopPropagation(); onAwayRef.current?.({ ...away, kind: away.kind === "lunch" ? "break" : "lunch" }); }}>{away.kind === "lunch" ? "☕ It is a break, not lunch" : "🍽 It is my lunch"}</button>
+      </div>}
       {step === "ask" && <div data-testid="idle-ask">
         <div style={{ fontSize: "clamp(40px, 7vw, 72px)", fontWeight: 900, marginBottom: 24 }}>Back at work?</div>
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", justifyContent: "center" }}>
           <button type="button" style={big} onClick={() => back("idle")}>✓ Back at work</button>
-          <button type="button" style={soft} onClick={() => back("break")}>☕ Back from a break</button>
+          {!away && <button type="button" style={soft} onClick={() => back("break")}>☕ Back from a break</button>}
           <button type="button" style={soft} onClick={() => go(null)}>No</button>
         </div>
       </div>}
@@ -810,9 +820,9 @@ function OrderCountsPicker({ value, onChange }) {
 // at the station, only reported to the hub for the supervisor's board, in whole minutes.
 function shiftNow(now = Date.now()) {
   const d = touchDay(stationId(), now);   // a station reporting is at work: its day starts with its first report
-  const t = dayTotals(d, now);
+  const sched = cachedFloorConfig()?.breaks || APP_BREAKS, t = dayTotals(d, now, sched), a = allowed(sched);
   const m = ms => Math.floor(ms / 60000);
-  return { date: dayOf(now), worked: m(t.worked), breaks: m(t.breaks), idle: m(t.idle) };
+  return { date: dayOf(now), worked: m(t.worked), breaks: m(t.breaks), lunch: m(t.lunch), idle: m(t.idle), allowedBreaks: a.paid, allowedLunch: a.unpaid };
 }
 
 function JerseyTypePicker({ value, onChange }) {
@@ -2263,7 +2273,7 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
                 </div>
                 {s.lastScan && <div style={{ fontSize: 11, color: "var(--k-ink-4)", marginTop: 4 }}>Now at: {s.lastScan.text} · {s.lastScan.time.slice(11)}</div>}
                 {s.shift?.date === todayStr && <div data-testid="board-shift" title={`A shift is ${SHIFT_MIN} min with two paid 10-min breaks. The station times its day in the background; operators do not see it.`} style={{ fontSize: 12, color: "var(--k-ink-3)", marginTop: 4 }}>
-                  ⏱ Today <strong style={{ color: "var(--k-ink-1)" }}>{fmtMin(s.shift.worked)}</strong> working · breaks <strong style={{ color: s.shift.breaks > PAID_BREAKS_MIN ? "var(--k-red-ink)" : "var(--k-ink-1)" }}>{fmtMin(s.shift.breaks)}</strong> · idle {fmtMin(s.shift.idle)}
+                  ⏱ Today <strong style={{ color: "var(--k-ink-1)" }}>{fmtMin(s.shift.worked)}</strong> working · breaks <strong style={{ color: s.shift.breaks > (s.shift.allowedBreaks ?? 20) ? "var(--k-red-ink)" : "var(--k-ink-1)" }}>{fmtMin(s.shift.breaks)}</strong>{s.shift.lunch ? <> · lunch <strong style={{ color: s.shift.lunch > (s.shift.allowedLunch ?? 30) ? "var(--k-red-ink)" : "var(--k-ink-1)" }}>{fmtMin(s.shift.lunch)}</strong></> : null} · idle {fmtMin(s.shift.idle)}
                 </div>}
                 {s.attention?.length > 0 && (
                   <div style={{ marginTop: 10, borderTop: "1px solid var(--k-rule)", paddingTop: 8 }}>
@@ -7182,6 +7192,7 @@ export default function App() {
   // untouched, or was left, not who was signed in (owner's decision, 9 Nov 2026).
   const overlayNow = useRef(null);
   useEffect(() => { overlayNow.current = overlay; }, [overlay]);
+  const [onBreak, setOnBreak] = useState(null);   // "☕ Going on break" (rolling breaks): { kind, since } until the operator is back
   const leaveIdle = useCallback(() => {
     const o = overlayNow.current;
     if (!o || !["confirm", "pick", "close", "flag", "duplicate"].includes(o.mode)) return;   // a flag being made (reasons, where) stays as it is
@@ -7938,7 +7949,8 @@ export default function App() {
 
       {sessionStarted && !showSupervisor && <IdleWatch pulse={log.filter(l => l.status === S_PASS || l.status === S_MANUAL || l.status === S_FLAGGED).length} onSpell={recordIdle}
         onIdle={leaveIdle} left={retried?.idle ? { label: retried.number || retried.name ? `#${retried.number || "?"}${retried.name ? " " + retried.name : ""}` : "The garment" } : null}
-        onLeft={bring => { const o = retried?.overlay; if (bring && o) { reopenJ(o.scan?.jid); setRetried(null); setOverlay(o); } }} />}
+        onLeft={bring => { const o = retried?.overlay; if (bring && o) { reopenJ(o.scan?.jid); setRetried(null); setOverlay(o); } }}
+        away={onBreak} onAway={setOnBreak} />}
 
       {!showResume && signedIn && !sessionStarted && !showSupervisor && (
         <OrderSetupModal operatorName={operatorName} role={role} xlsxReady={xlsxReady} onSignOut={signOut} onPrint={() => setShowPrint(true)} stationLabel={stationLabel} onPickUp={pickUpOrder}
@@ -8174,6 +8186,10 @@ export default function App() {
           {!sorting && checksLeft > 0 && <span title="After a mistake the next garments are read twice and must agree before a green"><Pill color="var(--k-blue-ink)">Checking · {checksLeft}</Pill></span>}
           {!sorting && sessionStarted && <span title={`After a defect, inspect the next ${inspect.full} fully; after ${inspect.every} clean, one spot check`}><Pill color={inspect.phase === "quick" ? "var(--k-ink-3)" : "var(--k-amber)"}>{inspectLabel(inspect, inspect.checks || CHECKS)}</Pill></span>}
           {/* Full inspection by hand (the owner, 2 Dec 2026): 5 more garments a press (5, 10, 15 …), then the quick look; it only adds. */}
+          {sessionStarted && <button type="button" data-testid="going-on-break" onMouseDown={e => e.preventDefault()}
+            onClick={e => { e.currentTarget.blur(); leaveIdle(); setOnBreak({ kind: "break", since: Date.now() }); }}
+            title="Going on a break: puts any screen aside and nothing is scanned until you are back"
+            style={{ ...btnGhost, padding: "2px 12px", fontSize: 14, fontWeight: 800, borderRadius: 999, background: "var(--k-card)", whiteSpace: "nowrap" }}>☕ Going on break</button>}
           {!sorting && sessionStarted && <button type="button" data-testid="more-full" onMouseDown={e => e.preventDefault()}
             onClick={e => { e.currentTarget.blur(); inspectRef.current.moreFull(5); syncInspect(); }}
             title="Inspect the next garments fully: 5 more for each press"

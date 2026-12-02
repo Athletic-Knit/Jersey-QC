@@ -814,7 +814,7 @@ export const HELP_TOPICS = [
       "**Checking · N**: after you corrected the app, the next N garments are read twice and must agree before a green.",
       "Which checks you see follows how the order is made (Cut & Sew, Tackle Twill, DTF, …): each check is set apart for a full inspection and for a quick look (military).",
       "**🔍 Inspect fully +5** in the header: the next 5 garments are inspected fully; each press adds 5 more (5, 10, 15 …). It never shortens it.",
-      "**⏱ Today**: your working time today (breaks and idle time left out), and how long this order has taken. A shift is 480 min with two paid 10-min breaks.",
+      "**☕ Going on break** in the header: before a break or lunch. The screen is put aside and nothing is scanned until you are back (🍽 It is my lunch, for lunch).",
     ],
     next: ["green"],
     words: ["inspect", "quick", "spot check", "checking", "double"],

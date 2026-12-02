@@ -12,7 +12,8 @@
 import { cleanChecks } from "./checks.js";
 import { cleanCatalogue, checksOf, catalogueChanges } from "./flags.js";
 import { cleanQc, checksForOrder } from "./construction.js";
-export { cleanChecks, cleanCatalogue, checksOf, catalogueChanges, cleanQc, checksForOrder };
+import { cleanBreaks } from "./dayclock.js";
+export { cleanChecks, cleanCatalogue, checksOf, catalogueChanges, cleanQc, checksForOrder, cleanBreaks };
 import fs from "node:fs";
 import path from "node:path";
 import { KEY_DEFAULTS, ON_SCREEN_KEYS } from "./keydefaults.js";
@@ -37,10 +38,11 @@ export function cleanAdmin(raw, dropped = []) {
   const audit = Array.isArray(o.audit) ? o.audit.filter(e => e && typeof e === "object" && Number.isFinite(e.at) && typeof e.what === "string") : [];
   const given = o.settings && typeof o.settings === "object" && !Array.isArray(o.settings) ? o.settings : {};
   const settings = {};
-  for (const [k, v] of Object.entries(given)) if (!["operators", "printers", "defaults", "ai", "prices", "inspection", "checks", "flags", "qc"].includes(k)) settings[k] = v;   // a later version's section: kept
+  for (const [k, v] of Object.entries(given)) if (!["operators", "printers", "defaults", "ai", "prices", "inspection", "checks", "flags", "qc", "breaks"].includes(k)) settings[k] = v;   // a later version's section: kept
   if (given.ai && typeof given.ai === "object") { const r = cleanAi(given.ai); if (r.error) dropped.push(`ai: ${r.error}`); else if (Object.keys(r.map).length) settings.ai = r.map; }
   if (given.inspection && typeof given.inspection === "object") { const r = cleanInspection(given.inspection); if (r.error) dropped.push(`inspection: ${r.error}`); else if (Object.keys(r.map).length) settings.inspection = r.map; }
   if (Array.isArray(given.checks)) { const r = cleanChecks(given.checks); if (r.error) dropped.push(`checks: ${r.error}`); else settings.checks = r.list; }   // the whole list or none: a check alone means nothing
+  if (Array.isArray(given.breaks)) { const r = cleanBreaks(given.breaks); if (r.error) dropped.push(`breaks: ${r.error}`); else settings.breaks = r.list; }   // the floor's break times (2 Dec 2026)
   if (given.qc && typeof given.qc === "object") { const r = cleanQc(given.qc); if (r.error) dropped.push(`qc: ${r.error}`); else settings.qc = r.qc; }   // construction types, styles, checks (2 Dec 2026), whole or none
   if (given.flags && typeof given.flags === "object") { const r = cleanCatalogue(given.flags); if (r.error) dropped.push(`flags: ${r.error}`); else settings.flags = r.catalogue; }   // the flag catalogue (2 Dec 2026), whole or none
   if (given.prices && typeof given.prices === "object") { const r = cleanPrices(given.prices); if (r.error) dropped.push(`prices: ${r.error}`); else if (Object.keys(r.map).length) settings.prices = r.map; }

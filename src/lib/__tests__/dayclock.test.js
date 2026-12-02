@@ -32,3 +32,20 @@ describe("a full inspection by hand", () => {
     expect(i.current().remaining).toBe(9);
   });
 });
+
+describe("the floor's break times (2 Dec 2026)", () => {
+  it("idle inside a break time counts as that break, lunch apart; a break said at the station counts whenever it is", async () => {
+    const { APP_BREAKS, cleanBreaks, allowed } = await import("../dayclock.js");
+    const s = store();
+    touchDay("st", at(7), s);
+    addDaySpell("st", { start: at(9, 38), end: at(9, 52), kind: "idle" }, s);    // 9:40–9:50 is a break: 10 min break, 4 min idle
+    addDaySpell("st", { start: at(11, 50), end: at(12, 20), kind: "idle" }, s);  // lunch
+    addDaySpell("st", { start: at(13), end: at(13, 10), kind: "break" }, s);     // a rolling break, said at the station
+    const t = dayTotals(loadDay("st", at(14), s), at(14), APP_BREAKS);
+    expect([t.breaks, t.lunch, t.idle].map(fmtMin)).toEqual(["20 min", "30 min", "4 min"]);
+    expect(allowed(APP_BREAKS)).toEqual({ paid: 20, unpaid: 30 });
+    expect(cleanBreaks([{ start: "10:00", end: "09:00" }]).error).toMatch(/end after/);
+    expect(cleanBreaks([{ start: "09:00", end: "09:30", label: "A" }, { start: "09:20", end: "09:40", label: "B" }]).error).toMatch(/overlap/);
+    expect(cleanBreaks(APP_BREAKS).list).toEqual(APP_BREAKS);
+  });
+});

@@ -401,13 +401,13 @@ The DAMAGED list, the extras and duplicates, the order summary and the sign-off 
 - **Not confirmed · N** (in the header, only when there are any): see "Not confirmed".
 - **⚙ Settings**: keys, camera and its rotation, the wait after a confirm, the pick list's order, light or dark screen, the label printer switches (stickers, flag tickets, box lists, each with its roll), packing.
 
-### Put a screen aside, Retry, and coming back from a break (2 Dec 2026)
+### Put a screen aside, Retry, breaks, and coming back (2 Dec 2026)
 
 - **⏸ Put aside** (top left of a result screen): closes the screen without passing or flagging, so you can look at the roster or **Not confirmed**. Hands-free waits for the pedal. The amber strip "⏸ Put aside · #N is NOT checked" brings the same screen back when tapped.
 - **Retry**: the amber strip "↻ Scanned again · #N is NOT checked" also brings the screen back when tapped.
 - **Idle screen**: after 3 minutes untouched the amber "Idle for" screen comes up. A result screen that was up is put aside (its garment is NOT passed). The first Enter or tap asks **Back at work?**: **✓ Back at work**, **☕ Back from a break**, or **No**. Nothing else on the station moves until you answer. If a garment was left on the screen, it then asks whether it is in the box: **Yes** brings the screen back to pass it, **No** leaves it under Not confirmed to scan again.
 - **🔍 Inspect fully +5** (header): inspect the next 5 garments fully; each press adds 5 more. It never shortens a full inspection.
-- **⏱ Today** (header): working time today (breaks and idle left out), breaks, and this order's time. A shift is 480 min with two paid 10-min breaks; breaks over 20 min show in red.
+- **☕ Going on break** (header): before you leave for a break or lunch, tap it. Any result screen is put aside (not passed), and the station shows **☕ On break** until you come back; nothing is scanned meanwhile. Going to lunch? Tap **🍽 It is my lunch** on that screen. Coming back: Enter or tap, then **✓ Back at work**.
 
 ### When something goes wrong
 
