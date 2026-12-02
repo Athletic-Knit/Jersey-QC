@@ -23,7 +23,7 @@
 //                                    FinishOrderModal, RosterCompleteModal
 //   App                              state, scan flow (doRunScan), result actions,
 //                                    order start and finish, the station layout
-import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo, Fragment } from "react";
+import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo, Fragment, lazy, Suspense } from "react";
 import { flushSync } from "react-dom";
 import { parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, startBox, addToBox, binCount, binFieldOf, binOfRow, binContents, closeBin, bySize, dropFromClosed, listReprinted, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS } from "./lib/roster.js";
 import { findMatches, differingFields, isDone } from "./lib/match.js";
@@ -37,7 +37,7 @@ import { readJersey, uprightRotation } from "./lib/vision.js";
 import { sampleFrame, createMotionGate } from "./lib/motion.js";
 import { createVigilance, reconcile, turnMatters, settleTurned, createInspection, inspectLabel, checksFor } from "./lib/vigilance.js";
 import { checksOfReason } from "./lib/checks.js";
-import { defaultQc, cleanQc, checksForOrder, uncovered, typesOf, typeLabel, menuKinds, constructionFromForm, cleanOrderConstruction, cleanOrderCounts, styleInfo } from "./lib/construction.js";
+import { checksForOrder, typesOf, typeLabel, menuKinds, constructionFromForm, cleanOrderConstruction, cleanOrderCounts, styleInfo } from "./lib/construction.js";
 import { readOrderPdf } from "./lib/orderpdf.js";
 import { touchDay, addDaySpell, dayTotals, dayOf, allowed, APP_BREAKS, SHIFT_MIN } from "./lib/dayclock.js";
 import { hub, stationId, snapshotOf, stationUse, holdPrints, setPrintRolls, rollFor, cachedFloorConfig, loadFloorConfig, operatorsFrom, checkPin } from "./lib/hub.js";
@@ -46,6 +46,7 @@ import { applyTheme, THEMES } from "./lib/theme.js";
 import { orderDone, doneAt, eventsAsLog, orderOfLedger, isRead, notRead } from "./lib/ledgerview.js";
 import { outOf, outList, outGroups, jerseyWords, dropOrder, listOrders, applyCheckOff, kindOfRole, kindOfSession, kindOfEntry, moveLocalToServer } from "./lib/orderstore.js";
 import akLogo from "./assets/ak-logo.jpg";
+import { card, FONT_UI, FONT_READ, FONT_DISPLAY, btnPri, btnGhost, btnSm, inputSt, labelSt, titleSt, errSt, bigBtn, STICKY_HEAD, stationLabel, attnIcon, attnColour, attnSeverity, bySeverity, GONE_MS, qcInUse, constructionStop } from "./shared.js";
 import { brandName } from "./lib/brand.js";
 import { replaySteps, findReplayRow, sameReplayRow, placeholderFrame } from "./lib/replay.js";
 import { PRIOR as BOX_PRIOR, BOXES, predictBox, binCounts, blindBox, loadOf, weightOf } from "./lib/boxmodel.js";
@@ -61,7 +62,7 @@ import { nowStep, listUnchanged, partUnchanged, listIds } from "./lib/packing.js
 import { photoSet, photoCaption } from "./lib/photoset.js";
 import { A4_SECTIONS, a4Sections, a4Html } from "./lib/a4.js";
 import { packBoxes, boxLabelJobs, teamLabelJobs, boxListJobs, boxListLabels, boxFaceJobs, stickerRows, stickerJobs, flagJobs, packFromRecord, damagedItems, damagedBoxLabel, orderSummary, missingJobs, notInBox, notInBoxJobs, finishNotInBoxJobs, isLastBox, teamsNotInBoxJobs } from "./lib/printjobs.js";
-import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, JERSEY_TYPES, jerseyTypeOf, jerseyTypeLabel, reasonGroupsFor, setFlagCatalogue, flagOf, flagCatalogue, ROLES, STATIONS, stationOf, PIN_REQUIRED, DEFAULT_SETTINGS, severityOf, reasonCategory, FIXED_AT_STATION, GARMENT_MENU, DEFAULT_ORDER_GARMENT, LABEL_ROLLS } from "./config.js";
+import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, JERSEY_TYPES, jerseyTypeOf, jerseyTypeLabel, reasonGroupsFor, setFlagCatalogue, flagOf, ROLES, STATIONS, stationOf, PIN_REQUIRED, DEFAULT_SETTINGS, severityOf, reasonCategory, FIXED_AT_STATION, GARMENT_MENU, DEFAULT_ORDER_GARMENT, LABEL_ROLLS } from "./config.js";
 import { garment as garmentShape, garmentOf, garmentView, toView, fromView, spotAt, spotWords, rosterGarment, orderGarmentOf, SIDES, sideLabel, MAX_SPOTS, GARMENT_GROUPS, stopSpot, styleKind } from "./lib/garments.js";
 
 
@@ -92,25 +93,13 @@ function formatKey(code) {
 }
 
 // ── Shared styles ─────────────────────────────────────────────────────────────
-const card     = { background: "var(--k-card)", borderRadius: 10, border: "1px solid var(--k-rule)", marginBottom: 10, overflow: "hidden" };
-const FONT_UI      = '"Barlow", system-ui, sans-serif';                          // the interface text (brand body face)
-const FONT_READ    = '"Atkinson Hyperlegible", system-ui, sans-serif';           // a player's name and the roster cells: keeps 0/O, 1/l/I, 6/9 apart from 4-5 ft
-const FONT_DISPLAY = '"Barlow Condensed", "Arial Narrow", system-ui, sans-serif'; // the big numerals: number, size, bin, counters
-const btnPri   = { padding: "10px 20px", borderRadius: 8, border: "none", background: "var(--k-blue)", color: "var(--k-on-blue)", fontWeight: 600, fontSize: 16, cursor: "pointer" };
 const headChip = { padding: "6px 12px", fontSize: 14, background: "var(--k-head-chip)" };   // a button on the station's dark header band: a chip of its own
-const btnGhost = { padding: "8px 14px", borderRadius: 8, border: "1px solid var(--k-blue)", background: "transparent", color: "var(--k-blue)", fontWeight: 600, fontSize: 14, cursor: "pointer" };
-const btnSm    = { padding: "7px 14px", borderRadius: 6, fontWeight: 700, fontSize: 14, cursor: "pointer" };
 const codeSt   = { background: "var(--k-field)", padding: "2px 8px", borderRadius: 4, fontSize: 14 };
 const thSt     = { padding: "10px 12px", textAlign: "left", fontSize: 14, fontWeight: 700, color: "var(--k-ink-3)" };
 const tdSt     = { padding: "10px 12px", color: "var(--k-ink-1)", fontSize: 18 };
-const inputSt  = { width: "100%", boxSizing: "border-box", padding: "11px 14px", borderRadius: 8, border: "1px solid var(--k-rule-3)", background: "var(--k-field)", color: "var(--k-ink-1)", fontSize: 17 };
-const labelSt  = { fontSize: 14, color: "var(--k-ink-3)", fontWeight: 700, display: "block", marginBottom: 6 };
-const titleSt   = { fontFamily: FONT_DISPLAY, fontWeight: 700, color: "var(--k-blue)" };                 // a dialog or screen title
 const titleBig  = { ...titleSt, fontWeight: 800, fontStyle: "italic" };                                                   // the big screen titles
 const modalBg   = { position: "fixed", inset: 0, background: "var(--k-page)", zIndex: 2000, display: "flex", alignItems: "center", justifyContent: "center", overflowY: "auto" };
 const modalCard = { background: "var(--k-card)", borderRadius: 10, border: "1px solid var(--k-rule)", padding: 40, width: 560, maxWidth: "90vw" };
-const errSt     = { fontSize: 15, color: "var(--k-red-ink)", marginBottom: 12, padding: "10px 14px", background: "var(--k-tint-red-faint)", borderRadius: 6 };
-const bigBtn    = { width: "100%", padding: "15px", borderRadius: 8, border: "none", background: "var(--k-blue)", color: "var(--k-on-blue)", fontWeight: 600, fontSize: 19, cursor: "pointer" };
 
 // A log entry's colour by its status: green passed, red flagged, amber undone or missing.
 function statusColor(s) {
@@ -122,7 +111,7 @@ function statusColor(s) {
 }
 
 // A small rounded count in the header ("3 By hand"); `active` fills it, when it is the filter shown.
-function Pill({ color, children, onClick, active = false, alert = false, title }) {
+export function Pill({ color, children, onClick, active = false, alert = false, title }) {
   // The brand's status tag: a coloured dot and a word, never the colour alone. The selected
   // filter is outlined and tinted in its own colour.
   return (
@@ -137,7 +126,7 @@ function Pill({ color, children, onClick, active = false, alert = false, title }
 // light theme, on a white tile in the dark one (.ak-logo in index.css decides, so nothing re-renders).
 // The name is sized and placed from the logo's height (brandName in src/lib/brand.js), so it lines up with
 // the logo's "Athletic Knit" at every size.
-function BrandMark({ height = 28, title = "Jersey QC", color = "var(--k-blue)", style }) {
+export function BrandMark({ height = 28, title = "Jersey QC", color = "var(--k-blue)", style }) {
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 10, minWidth: 0, ...style }}>
       <img src={akLogo} alt="Athletic Knit" className="ak-logo" style={{ height, width: "auto", display: "block", flexShrink: 0 }} />
@@ -189,7 +178,7 @@ const KEY_ROWS = {
   search: [["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"], ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"], ["A", "S", "D", "F", "G", "H", "J", "K", "L", "-"], ["Z", "X", "C", "V", "B", "N", "M", "⌫"], ["⌧", "␣", "⏎"]],
 };
 const KEY_NAMES = { "␣": "Space", "⌧": "Clear", ",": "Next number" };
-function ScreenKeys({ layout = "digits", onKey, onEnter, enterLabel = "OK" }) {
+export function ScreenKeys({ layout = "digits", onKey, onEnter, enterLabel = "OK" }) {
   const rows = KEY_ROWS[layout] || KEY_ROWS.digits;
   const wide = layout === "digits" || layout === "shipdigits";
   return (
@@ -215,7 +204,7 @@ function ScreenKeys({ layout = "digits", onKey, onEnter, enterLabel = "OK" }) {
 // `keysInline` false: the keypad is drawn elsewhere by the form (the station's order setup puts it in its right
 // column, so the page does not grow; the co-op, 30 Nov 2026); `onFocusChange` says when the cursor comes and goes,
 // and `inputRef` lets that keypad's Done leave the box.
-function ShipWithField({ value, onChange, placeholder, keysInline = true, onFocusChange, inputRef }) {
+export function ShipWithField({ value, onChange, placeholder, keysInline = true, onFocusChange, inputRef }) {
   const [keys, setKeys] = useState(false);
   const ownRef = useRef(null), ref = inputRef || ownRef;
   const { done, cur } = shipParts(value);
@@ -244,7 +233,7 @@ function ShipWithField({ value, onChange, placeholder, keysInline = true, onFocu
 }
 
 // A key cap drawn beside a button's label, so the operator sees which key does it.
-function Kbd({ light, children }) {
+export function Kbd({ light, children }) {
   return (
     <kbd style={{ background: light ? "color-mix(in srgb, var(--k-strong) 12%, transparent)" : "var(--k-kbd-bg)", border: light ? "1px solid color-mix(in srgb, var(--k-strong) 30%, transparent)" : "1px solid var(--k-kbd-line)", padding: "3px 9px", borderRadius: 6, fontSize: 15, fontWeight: 700 }}>
       {children}
@@ -408,7 +397,7 @@ const RosterRow = memo(function RosterRow({ r, cols, hasBins, bin, canSupervise,
 // One workbook over a range of days from the hub's ledger: a row per day, per
 // operator, per station, per part of the day, and the defect categories day by
 // day. `days` is every day the hub has; the range starts on the last seven.
-function CompareDays({ days = [], stationLabel, onProblem }) {
+export function CompareDays({ days = [], stationLabel, onProblem }) {
   const known = [...days].sort();
   const [open, setOpen] = useState(false);
   const [from, setFrom] = useState("");
@@ -526,7 +515,6 @@ const openAdminPanel = () => { const u = new URL(window.location.href); u.search
 // The head of a long dialog (its title and Close) stays at the top while the
 // list under it scrolls, like a frozen header row in Excel (the owner, 19 Nov
 // 2026: no keyboard on the floor, so Esc was a scroll to the end and a click).
-const STICKY_HEAD = { display: "flex", alignItems: "baseline", gap: 14, flexWrap: "wrap", position: "sticky", top: -30, zIndex: 3, background: "var(--k-card)", margin: "-30px -30px 0", padding: "30px 30px 12px", borderBottom: "1px solid var(--k-rule)" };
 const BLOCKED_ROLES = ["packer"];   // shown, but not signable: the packer side is not built yet
 const roleOfStation = id => stationOf(id) ? "inspector" : id === "packing" ? "packer" : id === "supervisor" ? "supervisor" : "";
 const atStation = role => role === "inspector" || role === "sorter";   // signs in at a station, with the station's PIN
@@ -726,7 +714,7 @@ function SignInModal({ onSignIn, initial, onCancel, title }) {   // onCancel + t
 
 // ── Order setup (every order; no PIN) ─────────────────────────────────────────
 // How the order is sorted at the station: a bin per team, a bin per size, or none.
-function BinByPicker({ value, onChange }) {
+export function BinByPicker({ value, onChange }) {
   return (
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
       {BIN_BY.map(t => (
@@ -744,16 +732,7 @@ function BinByPicker({ value, onChange }) {
 // Sublimation ones, which come only on a sublimated order (the user, 1 Dec 2026).
 // ── How the order is made (the owner, 2 Dec 2026; src/lib/construction.js) ─────────────────────
 // The admin panel's construction settings, or the app's own: the types, the styles, the checks.
-function qcInUse() {
-  const c = cachedFloorConfig();
-  const r = c?.qc ? cleanQc(c.qc) : null;
-  return r && !r.error ? r.qc : defaultQc(flagCatalogue());
-}
 // The words an order's construction stops on (a type no check names), or "".
-function constructionStop(construction) {
-  const qc = qcInUse(), loose = uncovered(qc, typesOf(construction));
-  return loose.length ? `No check is set up for ${loose.map(t => typeLabel(qc, t)).join(", ")}. An order made or decorated that way cannot start: an admin adds a check for it in the admin panel (Floor rules → Construction and checks).` : "";
-}
 // The order's construction: the Paragon order form PDF fills it (order number, customer and the garment
 // too, through `onForm`), and each line can be tapped. No text box: the stations have no keyboard.
 export function ConstructionPicker({ value, onChange, onForm }) {
@@ -801,7 +780,7 @@ export function ConstructionPicker({ value, onChange, onForm }) {
 // longer full inspection, spot checks more often, a longer double-check. Empty: the floor's.
 const ORDER_COUNTS = [["full", "Inspect fully, first", 1, 20], ["every", "Spot check every", 1, 50], ["selfCheck", "Double-check after a mistake", 1, 20]];
 const orderCounts = cleanOrderCounts;   // construction.js: whole numbers in range, or null
-function OrderCountsPicker({ value, onChange }) {
+export function OrderCountsPicker({ value, onChange }) {
   return (
     <div data-testid="order-counts" style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
       {ORDER_COUNTS.map(([k, label, lo, hi]) => (
@@ -824,7 +803,7 @@ function shiftNow(now = Date.now()) {
   return { date: dayOf(now), worked: m(t.worked), breaks: m(t.breaks), lunch: m(t.lunch), idle: m(t.idle), allowedBreaks: a.paid, allowedLunch: a.unpaid };
 }
 
-function JerseyTypePicker({ value, onChange }) {
+export function JerseyTypePicker({ value, onChange }) {
   return (
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
       {JERSEY_TYPES.map(t => (
@@ -857,7 +836,7 @@ function StopSignPicker({ value, onChange }) {
 // What the order's garments are, for the outline of the "where is the damage"
 // step and the flag ticket (the plan, 23 Nov 2026): one button a kind, hockey
 // by default. A roster whose rows mostly carry a known style picks it by itself.
-function GarmentPicker({ value, onChange }) {
+export function GarmentPicker({ value, onChange }) {
   const v = orderGarmentOf(value);
   // One row a group (Hockey, Basketball, Baseball, Apparel: the owner, 26 Nov 2026).
   return (
@@ -1514,12 +1493,12 @@ function ManualEntryForm({ detected, initial = null, teams, onSubmit, onBack }) 
 // Where the damage was marked (24 Nov 2026), beside a flag's photos on the
 // board: the garment small, front and back, the spots numbered, read only; the
 // words when the pointer rests on it. Nothing when no spot was marked.
-function FlagMarks({ item, height = 40 }) {
+export function FlagMarks({ item, height = 40 }) {
   if (!Array.isArray(item?.spots) || !item.spots.length) return null;
   const words = spotWords(item.garment, item.spots);
   return <div data-flag-marks="" style={{ flexShrink: 0 }}><GarmentMap kind={item.garment} spots={item.spots} height={height} captions={false} title={words ? `Where: ${words}` : "Where the damage was marked"} /></div>;
 }
-function PhotoThumbs({ photo, damagePhotos = [], w = 80, h = 60, onOpen, caption = "" }) {
+export function PhotoThumbs({ photo, damagePhotos = [], w = 80, h = 60, onOpen, caption = "" }) {
   const set = photoSet(photo, damagePhotos);
   if (!set.pics.length) return null;
   return (
@@ -1636,7 +1615,7 @@ function printA4Page(html) {
     } catch (e) { reject(e); }
   });
 }
-function A4PrintDialog({ data, onClose }) {
+export function A4PrintDialog({ data, onClose }) {
   const [pick, setPick] = useState(() => new Set(A4_SECTIONS.map(s => s.id)));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -1671,9 +1650,9 @@ function A4PrintDialog({ data, onClose }) {
 }
 
 // Which record is the order, which events are its, and whether it is finished: src/lib/ledgerview.js.
-export function OrderView({ station, order, run = 0, stationLabel, onClose, onDownload, onPhoto = () => {}, date = "" }) {
+export function OrderView({ station, order, run = 0, stationLabel, onClose, onDownload, onPhoto = () => {}, date = "", initialTab = "summary" }) {
   const [data, setData] = useState(null);     // { rec, events }
-  const [tab,  setTab]  = useState("summary");   // the summary as the operator sees it comes first (the owner, 25 Nov 2026)
+  const [tab,  setTab]  = useState(initialTab || "summary");   // the summary as the operator sees it comes first (the owner, 25 Nov 2026)
   const [err,  setErr]  = useState(null);
   const [a4,   setA4]   = useState(false);   // the Print on A4 dialog
   useEffect(() => {
@@ -1820,25 +1799,19 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
 
 // ── Supervisor view: every station live, and rosters to send ─────────────────
 // "st-line2" (from ?station=line2) reads as "Line 2"; any other id as itself.
-const stationLabel = id => { const n = String(id || "").replace(/^st-/, ""); const st = stationOf(n); if (st) return st.label; if (n === "packing") return "Packing"; const m = n.match(/^line[-_ ]?(\d+)$/i); return m ? `Line ${m[1]}` : n || "station"; };
 
 // How an attention item looks on the board: by-hand and missing/short are
 // amber questions, a flag is a red stop.
-const attnIcon   = s => s === "manual" ? "✍" : s === "missing" ? "❓" : s === "short" ? "📦" : "🛑";
-const attnColour = s => (s === "manual" || s === "missing" || s === "short") ? "var(--k-amber)" : "var(--k-red)";
 // How much an item weighs: a flag by where it goes (REMAKE over DECORATION and
 // STITCHER over CLEANING over DECIDE); by-hand, missing and short are light.
 // Open items come before resolved ones, then the heavier, then the newer.
-const attnSeverity = a => a.status === "flagged" ? severityOf(a.reason) : { tag: a.status === "manual" ? "SIGN OFF" : a.status === "missing" ? "MISSING" : "SHORT", weight: 1, colour: "var(--k-amber-ink)" };
-const bySeverity = (a, b) => ((a.resolution ? 1 : 0) - (b.resolution ? 1 : 0)) || (attnSeverity(b).weight - attnSeverity(a).weight) || String(b.time || b.t || "").localeCompare(String(a.time || a.t || ""));
 // The board's tag on an open item (REMAKE, STITCHER, SIGN OFF…), filled when it weighs most.
-function RouteTag({ item, size = 10 }) {
+export function RouteTag({ item, size = 10 }) {
   const s = attnSeverity(item);
   const hot = s.weight >= 4;
   return <span title={s.route || ""} style={{ fontSize: size, fontWeight: 800, letterSpacing: 0.5, padding: "1px 6px", borderRadius: 4, background: hot ? s.colour : `color-mix(in srgb, ${s.colour} 13.33%, transparent)`, color: hot ? "var(--k-strong)" : s.colour, border: `1px solid color-mix(in srgb, ${s.colour} 40%, transparent)`, whiteSpace: "nowrap", flexShrink: 0, verticalAlign: "middle" }}>{s.tag}</span>;
 }
 // A station that has not reported for this long steps back off the cards.
-const GONE_MS = 2 * 3600 * 1000;
 // Someone is "at the board" for this long after the last mouse or key.
 // ── The unfinished pile, on the board (23–25; the owner, 19 Nov 2026) ──────
 // Every order a station parked with "Finish later": search by order number,
@@ -1846,8 +1819,8 @@ const GONE_MS = 2 * 3600 * 1000;
 // check off the jerseys still out — ticked ones count as passed, "checked off
 // by supervisor", in the order and the reports; with none left the order is
 // closed. The whole order is on the server's disk; this lists the small entries.
-function UnfinishedPile({ by, onClose }) {
-  const [list, setList] = useState(null), [q, setQ] = useState(""), [err, setErr] = useState("");
+export function UnfinishedPile({ by, onClose, initialQ = "" }) {
+  const [list, setList] = useState(null), [q, setQ] = useState(initialQ), [err, setErr] = useState("");
   const [open, setOpen] = useState(null);           // the entry being checked off
   const [seenAt, setSeenAt] = useState(0);          // when the list was last loaded (how long each order has waited)
   const [ticked, setTicked] = useState(new Set());
@@ -4963,7 +4936,7 @@ function IssuesModal({ missing, dups, flagged, binOf, onClose }) {
 // garment in no box, as the printed MISSING list) in three parts, Flagged with its
 // reason, Marked missing and Not scanned, then Extras & duplicates (the flags with no
 // roster row) when there are any. orderSummary keeps its `failed` field.
-function OrderSummaryBody({ summary, bins = [] }) {
+export function OrderSummaryBody({ summary, bins = [] }) {
   const c = summary.counts;
   const line = (key, j, extra, colour, box = null) => (
     <div key={key} style={{ display: "flex", alignItems: "baseline", gap: 10, padding: "5px 10px", borderRadius: 8, background: "var(--k-page)", flexWrap: "wrap" }}>
@@ -5019,7 +4992,7 @@ function OrderSummaryBody({ summary, bins = [] }) {
 // extras, then pass rate, flag rate and pace (`stats`: summarise() of the order's
 // events, src/lib/export.js). The Packing screen's summary and the board's
 // order view both draw it.
-function SummaryCounts({ summary, stats = null }) {
+export function SummaryCounts({ summary, stats = null }) {
   const c = summary.counts, num = v => v !== "" && v !== null && v !== undefined;
   return (
     <div style={{ fontSize: 17, color: "var(--k-ink-2)", flex: 1 }}>
@@ -5676,6 +5649,11 @@ const printProblem = e => e.status === 503 ? "No label printer for this station"
 // The whole app: sign-in, then the supervisor board, or a station with its
 // order, camera, scan flow, roster table and dialogs. Every piece of state
 // lives here.
+// The supervisor board, rebuilt (the owner, 2 Dec 2026): src/board/, loaded only for a supervisor, so a
+// station never downloads it. ?board=old shows the old one while the owner reviews the new.
+const Board = lazy(() => import("./board/Board.jsx"));
+const OLD_BOARD = (() => { try { return new URLSearchParams(window.location.search).get("board") === "old"; } catch { return false; } })();
+
 export default function App() {
   const videoRef        = useRef(null);
   const canvasRef       = useRef(null);
@@ -7965,7 +7943,9 @@ export default function App() {
       {signedIn && showResume && <ResumeModal session={savedSession} role={role} onResume={() => resumeSession()} onDiscard={discardSession} onSetAside={setAsideSaved} error={asideErr} onSignOut={signOut} />}
 
 
-      {showSupervisor && <SupervisorPanel operatorName={operatorName} onSignOut={signOut} onHelp={() => setShowHelp("board")} />}
+      {showSupervisor && (OLD_BOARD
+        ? <SupervisorPanel operatorName={operatorName} onSignOut={signOut} onHelp={() => setShowHelp("board")} />
+        : <Suspense fallback={null}><Board operatorName={operatorName} onSignOut={signOut} onHelp={() => setShowHelp("board")} /></Suspense>)}
 
       {sessionStarted && !showSupervisor && <IdleWatch pulse={log.filter(l => l.status === S_PASS || l.status === S_MANUAL || l.status === S_FLAGGED).length} onSpell={recordIdle}
         onIdle={leaveIdle} left={retried?.idle ? { label: retried.number || retried.name ? `#${retried.number || "?"}${retried.name ? " " + retried.name : ""}` : "The garment" } : null}

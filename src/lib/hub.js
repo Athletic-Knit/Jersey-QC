@@ -149,6 +149,9 @@ export const hub = {
   callSupervisor: body          => call("/api/hub/help", { method: "POST", body: JSON.stringify(body) }),                // { station, operator, order, screen, topic } → { call }
   helpComing:     (station, by) => call(`/api/hub/help/${encodeURIComponent(station)}/coming`, { method: "POST", body: JSON.stringify({ by }) }),
   endHelpCall:    (station, how = "done") => call(`/api/hub/help/${encodeURIComponent(station)}?how=${how}`, { method: "DELETE" }),   // how: "done" (the supervisor) or "cancelled" (the station)
+  // Garments out for repair, every order (the board's Repairs tab, 2 Dec 2026): { now, repairs }; close: { keys, how, by }.
+  repairs:        ()            => call("/api/hub/repairs"),
+  closeRepairs:   body          => call("/api/hub/repairs/close", { method: "POST", body: JSON.stringify(body) }),
   unfinishedOrder:    id        => call(`/api/hub/unfinished/${id}/order`),                                             // { session, entry } — the whole order, kept on the server's disk; 404 when it is not there
   takeUnfinished:     (id, station, operator) => call(`/api/hub/unfinished/${id}/take`, { method: "POST", body: JSON.stringify({ station, operator }) }),   // a station opens it; 409 { openOn } while another station has it open
 };

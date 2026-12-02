@@ -31,6 +31,17 @@
       ],
       "port": 5174,
       "url": "https://localhost:5174"
+    },
+    {
+      "name": "jersey-qc-feature",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "vite.config.feature.js"
+      ],
+      "port": 5176,
+      "url": "https://localhost:5176"
     }
   ]
 }
