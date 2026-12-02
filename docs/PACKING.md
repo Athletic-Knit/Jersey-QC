@@ -2,7 +2,7 @@
 
 A guide for a developer new to the packing part of Jersey QC: what the operator does, what the app decides, which code does it, and what prints. The rules and the reasons behind them are in `CLAUDE.md` (section "Boxes" and "Labels and printers"); the operator's own instructions are in [OPERATOR-GUIDE.md](OPERATOR-GUIDE.md). This page is the map between the two.
 
-Last brought up to date: 1 Dec 2026 (development `066ebd3`).
+Last brought up to date: 2 Dec 2026 (`feature/print-at-complete`: the box paperwork waits for a complete order and prints once).
 
 ## The flow on the floor
 
@@ -12,8 +12,8 @@ Last brought up to date: 1 Dec 2026 (development `066ebd3`).
 | 2. Scan | Scans jersey by jersey | A passed jersey goes on its group's spot, or into the group's open box if it has one. A flagged jersey gets two flag tickets and goes in the DAMAGED box |
 | 3. Start packing | Takes a box (small, medium, large) and picks the groups that go in it | The box gets the next free whole number (Box 1, 2, 3 …) and its **BOX label** prints, for inside the box. Every jersey of those groups on the table is in it at once |
 | 4. Fill | Packs. Taps a group on the box's row ("Also put in Box N") to add it to the same box | A fill bar per box (room, and weight once weights are on). One tap adds a group; the status line offers Undo |
-| 5. Box done | Says what went in ("What went in Box N?"), the size if unknown, counts the box (a count that differs shows the list), and the weight off the scale (the size can still be changed there) | Closes the box with only the ticked jerseys; the rest stay on the table for the group's next box. Prints the box's paperwork (below) and sends the weight to the server |
-| 6. Finish order | Confirms with a click (garments still on the table: **Pack them first** opens Packing) | Prints what was not printed yet: the open boxes' paperwork, NOT IN BOX lists, and the MISSING list (with "passed, in no box" for garments finished on the table). The supervisor prints the rest on A4 |
+| 5. Box done | Says what went in ("What went in Box N?"), the size if unknown, counts the box (a count that differs shows the list), and the weight off the scale (the size can still be changed there) | Closes the box with only the ticked jerseys; the rest stay on the table for the group's next box. Keeps the weight on the closed box and sends it to the server. Prints none of the box's paperwork (the owner, 2 Dec 2026); only on a group's last box that still lacks jerseys its NOT IN BOX list, for the order form, not the box |
+| 6. Finish order | Confirms with a click (garments still on the table: **Pack them first** opens Packing) | On a **complete** order (`orderComplete`: every roster jersey passed and in a box): every box's paperwork, once, then the sign-off ticket. On an order that is not: what it waits for (EXTRAS & DUPLICATES, DAMAGED, MISSING; `openItemsParts`) and the sign-off ticket; the done screen reads "Order N is waiting" and offers Finish later. Only what has not printed yet (`printed`) |
 
 ## What prints, and where
 
@@ -24,8 +24,10 @@ The floor uses one roll, **2 × 3 in** (406 × 609 dots at 203 dpi). On it every
 | Order start, and on request | Team / size label (the group's name, the order, no box number) | `teamLabelJobs` (printjobs.js) | `binLabelZPL` → `binLabelTurnedZPL` (labels.js) |
 | Start packing | BOX N label, inside the box | `boxLabelJobs` | `binLabelZPL` |
 | A flag | Flag ticket × 2 | `flagLabel` (labels.js) | `flagLabelZPL` |
-| Box done → close | NOT IN BOX (a group's last box only), the packing list (one copy), the count label, the two outside labels (detail, then ID with the weight) | `notInBoxJobs`, `boxListLabels` → `packListLabel` + count label + `boxFaceLabel` | `listSideways`, `packListBuild`, `binCountSideways`, `layoutBoxFace` |
-| Finish order | The open boxes' paperwork not printed yet, NOT IN BOX, the MISSING list | `finishListsOf` (App.jsx), `missingJobs` | as above |
+| Box done → close | NOT IN BOX only (a group's last box that lacks jerseys; for the order form) | `notInBoxJobs` | `listSideways` |
+| Finish order, complete order | Every box's paperwork not printed yet: the packing list (one copy), the count label, the two outside labels (detail, then ID with the weight); then the sign-off ticket | `finishGroupsOf` (App.jsx), `boxListLabels` → `packListLabel` + count label + `boxFaceLabel`, `signoffJobs` | `packListBuild`, `binCountSideways`, `layoutBoxFace`, `signoffZPL` |
+| Finish order, order not complete; "Print open items" (Packing) | EXTRAS & DUPLICATES, DAMAGED, MISSING (those with anything on them); Finish adds the sign-off ticket | `openItemsParts` → `extrasJobs`, `damagedListJobs`, `missingJobs` (printjobs.js) | `listSideways` |
+| Print menu | Anything again, the sign-off ticket under Order form; always prints | `PrintModal` | as above |
 | Supervisor, on A4 | Order summary with signature lines, Missing list, DAMAGED list, Extras & duplicates | `a4Sections` (a4.js) | `a4Html` (a4.js), printed from a hidden frame |
 
 Every label goes to the server (`POST /api/hub/print { labels, kind, station, roll }`), which builds the ZPL with `printJob` (labels.js) and sends it to the station's Windows print queue. On a tall roll the server first re-pages the lists (`repageLists`: 10 lines a list label) and the station sends long prints in whole lists (`listChunks`).
@@ -41,7 +43,9 @@ All of it lives in `App` (src/App.jsx) and is saved with the open order in the s
 | `binMap` | Which box each group is in now: `{ hawks: "3", tigers: "3", lions: null }` (`null`: no box, on the table). A size map carries `__by: "size"`; an order not sorted is `{ "*": … , __by: "all" }`. The group of a jersey is `keyOfRow(binMap, row)` |
 | `closedBins` | One entry a closed box: `{ bin, key, keys, label, ids, size, weight, closedAt }`. `ids` are exactly the jerseys that went in |
 | `boxInfo` | Per open box: `{ size, openedAt }` |
-| `boxLabelled`, `listPrinted` | Which BOX labels and which box lists have printed, and with which jerseys, so nothing prints twice |
+| `boxLabelled` | Which BOX labels have printed |
+| `printed` | What the end-of-order printing has printed: `{ paper: [box ids], open: { missing, damaged, extras: labelSig }, signoff: labelSig }`, so a second Finish, Finish after Print open items, or a reload prints only what changed. Saved with the order, Finish later and pick-up |
+| `teamLabelsDone` | The order and teams whose spot labels printed by themselves (memory only, until New order) |
 
 Which box a jersey is in: `binOfRow(binMap, closedBins, row)`: a closed box that lists its id, else its group's open box, else none (on the table).
 
@@ -58,9 +62,10 @@ Which box a jersey is in: `binOfRow(binMap, closedBins, row)`: a closed box that
 | Fill bar | `fillOf(rows, size)` → `loadOf`, `weightOf` against the box size's capacity and the 45 lb cap | App.jsx, src/lib/boxmodel.js |
 | Box done | `BoxDoneModal` (what went in → size → count → weight) → `binFull(bin, { size, weight, ids, counted })` → `closeBin(…, { next: false, ids })` | App.jsx, roster.js |
 | A group's last box | `lastKeysOf` / `isLastBox`: no later box of the group has jerseys, nothing of it is left to scan or on the table | src/lib/printjobs.js |
-| What the screen says to do next | `nowStep` (keep scanning / pack / print / finish) | src/lib/packing.js |
-| Printed or changed since | `listIds`, `listUnchanged` | src/lib/packing.js |
-| Finish order | `finishListsOf` | App.jsx |
+| What the screen says to do next | `nowStep` (keep scanning / pack / wait / finish) | src/lib/packing.js |
+| Is the order complete | `orderComplete(orderSummary(pack).counts)` | src/lib/packing.js |
+| Finish order | `finishGroupsOf`, `printGroups`, `printFinishLists` (each group recorded in `printed` as it comes out) | App.jsx |
+| Print open items | `printOpenItems` → `openItemsParts` | App.jsx, src/lib/printjobs.js |
 | The order's totals | `orderSummary` (passed, failed, extra, missing), used by the station and the A4 page | src/lib/printjobs.js |
 
 The screens: `BinSetupModal` (set-out), `PackingScreen` with one `PackingRow` per open box, `StartBoxModal`, `BoxDoneModal`, `PrintModal` (the Print menu), `FinishedModal` (the done screen), all in src/App.jsx.
