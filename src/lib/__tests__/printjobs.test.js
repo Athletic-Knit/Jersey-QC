@@ -141,7 +141,7 @@ describe("GET /orders: an order by its number", () => {
 });
 
 // ── The order summary and what is NOT in a box (the owner, 24 Nov 2026) ─────
-import { orderSummary, summaryJobs, notInBox, notInBoxJobs, isLastBox, finishNotInBoxJobs, damagedItems } from "../printjobs.js";
+import { orderSummary, summaryJobs, notInBox, notInBoxJobs, isLastBox, finishNotInBoxJobs, damagedItems, openParts, openWords } from "../printjobs.js";
 import { binListZPL } from "../labels.js";
 
 describe("the order summary", () => {
@@ -154,7 +154,26 @@ describe("the order summary", () => {
     expect(s.failed.map(f => [f.number, f.size, f.reason])).toEqual([["6", "A-L", "Loose thread"]]);
     expect(s.missing.marked.map(r => r.number)).toEqual(["8"]);
     expect(s.missing.notScanned.map(r => r.number)).toEqual(["7"]);
-    expect(s.counts).toEqual({ total: 8, passed: 5, failed: 1, extra: 0, missing: 2, marked: 1, notScanned: 1, onTable: 0 });
+    expect(s.counts).toEqual({ total: 8, passed: 5, failed: 1, extra: 0, dup: 0, offRoster: 0, notag: 0, missing: 2, marked: 1, notScanned: 1, onTable: 0 });
+  });
+  // The end of an order says what is open by kind, not only "with the supervisor" (the co-op, 2 Dec 2026).
+  it("the flags with no row are told apart: duplicate, not on the roster, no size tag", () => {
+    const at = (id, t) => ({ id, status: "flagged", timestamp: `2026-12-02 10:0${t}:00` });
+    const flags = [...(pack2.flags || []),
+      { ...at(91, 1), reason: "Duplicate — #3 A-L", dup: true, match: { number: "3", name: "", size: "A-L", noRow: true } },
+      { ...at(92, 2), reason: "Not on the roster — #29 A-M", match: { number: "29", name: "", size: "A-M", offRoster: true } },
+      { ...at(93, 3), reason: "No size tag", reasonId: "no_size_tag", match: { number: "12", name: "", noRow: true } },
+      { ...at(94, 4), reason: "No size tag", match: { number: "14", name: "", noRow: true } },           // an older line, no id
+      { ...at(95, 5), reason: "Not on the roster — #30 A-M", resolution: "accepted", match: { number: "30", offRoster: true } },   // resolved: not open
+    ];
+    const c = orderSummary({ ...pack2, flags }).counts;
+    expect(c).toMatchObject({ failed: 1, extra: 4, dup: 1, offRoster: 1, notag: 2, marked: 1 });
+    const parts = openParts(c, 2);
+    expect(parts.map(p => [p.key, p.n])).toEqual([["damaged", 1], ["dup", 1], ["offRoster", 1], ["notag", 2], ["missing", 1], ["manual", 2]]);
+    expect(openWords(parts)).toBe("1 damaged, 1 duplicate, 1 not on the roster, 2 no size tag, 1 missing, 2 entered by hand");
+    expect(parts.filter(p => p.withSupervisor).map(p => p.key)).toEqual(["damaged", "dup", "offRoster", "notag"]);
+    expect(openParts({ failed: 0, extra: 0, marked: 0 })).toEqual([]);
+    expect(openWords(openParts({ extra: 2, dup: 2 }))).toBe("2 duplicates");   // counts from before 2 Dec 2026: the split is worked out
   });
   // One MISSING list replaces the FAILED, UNSCANNED and MISSING lists (the owner, 30 Nov 2026).
   it("its labels: the MISSING list then the count label; the PASSED list only on request", () => {

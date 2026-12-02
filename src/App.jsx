@@ -60,7 +60,7 @@ const copiesNote = labels => (LIST_COPIES > 1 && labels.some(l => l?.kind === "p
 import { nowStep, listUnchanged, partUnchanged, listIds } from "./lib/packing.js";
 import { photoSet, photoCaption } from "./lib/photoset.js";
 import { A4_SECTIONS, a4Sections, a4Html } from "./lib/a4.js";
-import { packBoxes, boxLabelJobs, teamLabelJobs, boxListJobs, boxListLabels, boxFaceJobs, stickerRows, stickerJobs, flagJobs, packFromRecord, damagedItems, damagedBoxLabel, orderSummary, missingJobs, notInBox, notInBoxJobs, finishNotInBoxJobs, isLastBox, teamsNotInBoxJobs } from "./lib/printjobs.js";
+import { packBoxes, boxLabelJobs, teamLabelJobs, boxListJobs, boxListLabels, boxFaceJobs, stickerRows, stickerJobs, flagJobs, packFromRecord, damagedItems, damagedBoxLabel, orderSummary, missingJobs, notInBox, notInBoxJobs, finishNotInBoxJobs, isLastBox, teamsNotInBoxJobs, openParts, openWords } from "./lib/printjobs.js";
 import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, JERSEY_TYPES, jerseyTypeOf, jerseyTypeLabel, reasonGroupsFor, setFlagCatalogue, flagOf, flagCatalogue, ROLES, STATIONS, stationOf, PIN_REQUIRED, DEFAULT_SETTINGS, severityOf, reasonCategory, FIXED_AT_STATION, GARMENT_MENU, DEFAULT_ORDER_GARMENT, LABEL_ROLLS } from "./config.js";
 import { garment as garmentShape, garmentOf, garmentView, toView, fromView, spotAt, spotWords, rosterGarment, orderGarmentOf, SIDES, sideLabel, MAX_SPOTS, GARMENT_GROUPS, stopSpot, styleKind } from "./lib/garments.js";
 
@@ -5521,7 +5521,7 @@ function PrintModal({ current = null, tagOf, onClose }) {
 // ── Finish order: one look at where it stands, then confirm ─────────────────
 // Confirm clears the order and the station goes back to "waiting for an
 // order"; the hub keeps the order's record and sheets. Keep going closes it.
-function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, scans = 0, binLists = 0, bins = [], short = [], shipWith = [], unboxed = [], onConfirm, onCancel, onSummary, onPack }) {
+function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, counts = null, scans = 0, binLists = 0, bins = [], short = [], shipWith = [], unboxed = [], onConfirm, onCancel, onSummary, onPack }) {
   const lacking = short.reduce((t, x) => t + x.toScan + x.short.length, 0);
   // Ships with another order (the owner, 20 Nov 2026): a box that is not full stays open for it
   // (its list prints when it is full); a full one is closed now. Suggested by the box model:
@@ -5533,6 +5533,8 @@ function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, scans = 0, 
   const count = s => roster.filter(r => r.scanned === s).length;
   const remaining = roster.filter(r => !r.scanned).length;
   const open = count("flag") + offRosterFlags + count("manual") + count("missing") + count("short");
+  // What "Open" holds, by kind, as on the order-complete screen (2 Dec 2026).
+  const openLine = counts ? openWords(openParts(counts, count("manual"))) : "";
   useEffect(() => {
     // Enter does NOT finish the order: the pedal sends Enter (since 17 Nov 2026), so one reflex press
     // finished the order (code review, low finding). Finish is a click; Enter is swallowed so it
@@ -5615,7 +5617,7 @@ function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, scans = 0, 
         )}
         </div>
         <div style={{ flexShrink: 0, borderTop: "1px solid var(--k-rule)", paddingTop: 14, marginTop: 10 }}>
-        <div style={{ display: "flex", justifyContent: "center", gap: 28, marginBottom: 16 }}>
+        <div style={{ display: "flex", justifyContent: "center", gap: 28, marginBottom: open > 0 && openLine ? 8 : 16 }}>
           {stats.map(s => (
             <div key={s.label}>
               <div style={{ fontFamily: FONT_DISPLAY, fontSize: 52, fontWeight: 900, color: s.color, lineHeight: 1 }}>{s.value}</div>
@@ -5623,6 +5625,7 @@ function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, scans = 0, 
             </div>
           ))}
         </div>
+        {open > 0 && openLine && <div data-open-line="1" style={{ fontSize: 16, color: "var(--k-ink-2)", marginBottom: 16 }}>Open: {openLine}</div>}
         <div style={{ display: "flex", gap: 12, justifyContent: "center" }}>
           <button onClick={confirm} style={{ ...btnPri, fontSize: 19, padding: "14px 32px", background: remaining ? "var(--k-amber)" : "var(--k-green)", color: "var(--k-page)" }}>✓ Finish order</button>
           {onSummary && <button onClick={onSummary} title="The Packing screen: the boxes, their lists and the summary, on screen before anything prints (the owner, 24 and 25 Nov 2026)" style={{ ...btnGhost, fontSize: 17, padding: "14px 22px", borderColor: "var(--k-blue)", color: "var(--k-blue-ink-2)" }}>📋 See the summary first</button>}
@@ -5638,32 +5641,51 @@ function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, scans = 0, 
 // Every roster row has a status: the order is complete, or every jersey is at
 // least accounted for (some with the supervisor or missing). Offers the Excel
 // export and Finish order.
-function RosterCompleteModal({ roster, offRosterFlags = 0, canExport = true, onExport, onPacking, onDismiss, onFinish }) {
+// What is open is told by kind (the co-op, 2 Dec 2026: "With supervisor" was one
+// number for damaged, duplicate and extra garments alike): Damaged, Duplicate,
+// Not on roster, No size tag, Missing, By hand, from `openParts` in printjobs.js
+// over orderSummary's `counts`. Exported for its test.
+const OPEN_LOOK = {
+  damaged:   { label: "Damaged",       color: "var(--k-red)" },
+  dup:       { label: "Duplicate",     color: "var(--k-pink-ink)" },
+  offRoster: { label: "Not on roster", color: "var(--k-pink-ink)", line: "not on the roster" },
+  notag:     { label: "No size tag",   color: "var(--k-pink-ink)" },
+  missing:   { label: "Missing",       color: "var(--k-amber)" },
+  manual:    { label: "By hand",       color: "var(--k-amber)" },
+};
+// The line under the counts: which of them are with the supervisor (in the DAMAGED box).
+const withSupervisorLine = parts => {
+  const at = parts.filter(p => p.withSupervisor).map(p => OPEN_LOOK[p.key].line || OPEN_LOOK[p.key].label.toLowerCase());
+  if (!at.length) return "";
+  const list = at.length === 1 ? at[0] : `${at.slice(0, -1).join(", ")} and ${at[at.length - 1]}`;
+  return `${list[0].toUpperCase()}${list.slice(1)} ${at.length === 1 && parts.find(p => p.withSupervisor).n === 1 ? "is" : "are"} with the supervisor, in the DAMAGED box.`;
+};
+export function RosterCompleteModal({ roster, counts = null, canExport = true, onExport, onPacking, onDismiss, onFinish }) {
   const count = s => roster.filter(r => r.scanned === s).length;
-  const stats = [
-    { label: "Passed",        value: count("pass"),    color: "var(--k-green)" },
-    { label: "By hand",       value: count("manual"),  color: "var(--k-amber)" },
-    { label: "With supervisor", value: count("flag") + offRosterFlags,  color: "var(--k-red)" },
-    { label: "Missing",       value: count("missing"), color: "var(--k-amber)" },
-  ].filter(s => s.value > 0 || s.label === "Passed");
-  const open = count("flag") + offRosterFlags + count("manual") + count("missing") + count("short");
+  // Without the summary's counts (none given) the flagged rows still count as damaged and missing as missing.
+  const parts = openParts(counts || { failed: count("flag"), marked: count("missing") + count("short") }, count("manual"));
+  const stats = [{ key: "passed", label: "Passed", value: count("pass"), color: "var(--k-green)" },
+    ...parts.map(p => ({ key: p.key, label: OPEN_LOOK[p.key].label, value: p.n, color: OPEN_LOOK[p.key].color }))];
+  const open = parts.reduce((t, p) => t + p.n, 0);
+  const atSupervisor = withSupervisorLine(parts);
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 1600, display: "flex", alignItems: "center", justifyContent: "center" }}>
       <div style={{ background: "var(--k-card)", borderRadius: 16, border: `2px solid ${open ? "var(--k-amber)" : "var(--k-green)"}`, padding: 44, maxWidth: 640, width: "90vw", textAlign: "center", boxSizing: "border-box" }}>
         <div style={{ fontSize: 64, marginBottom: 12 }}>{open ? "📋" : "🎉"}</div>
         <div style={{ fontSize: 36, fontWeight: 900, color: open ? "var(--k-amber)" : "var(--k-green)", marginBottom: 10 }}>{open ? "Every garment accounted for" : "Order complete"}</div>
         <div style={{ fontSize: 18, color: "var(--k-ink-2)", marginBottom: 8, lineHeight: 1.4 }}>
-          {open ? `${open} still open — with the supervisor, entered by hand, or missing. The box stays open until they are signed off or come back.` : `All ${roster.length} garments passed.`}
+          {open ? `${open} still open: ${openWords(parts)}. The box stays open until they are signed off or come back.` : `All ${roster.length} garments passed.`}
         </div>
         {canExport && <div style={{ fontSize: 16, color: "var(--k-ink-3)", marginBottom: 26 }}>Review the roster before exporting.</div>}
-        <div style={{ display: "flex", justifyContent: "center", gap: 22, marginBottom: 28, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", justifyContent: "center", gap: 22, marginBottom: atSupervisor ? 10 : 28, flexWrap: "wrap" }}>
           {stats.map(s => (
-            <div key={s.label}>
+            <div key={s.key} data-stat={s.key}>
               <div style={{ fontFamily: FONT_DISPLAY, fontSize: 52, fontWeight: 900, color: s.color, lineHeight: 1 }}>{s.value}</div>
               <div style={{ fontSize: 15, color: "var(--k-ink-3)", marginTop: 4 }}>{s.label}</div>
             </div>
           ))}
         </div>
+        {atSupervisor && <div data-at-supervisor="1" style={{ fontSize: 16, color: "var(--k-ink-3)", marginBottom: 24 }}>{atSupervisor}</div>}
         <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
           {/* Packing is what comes next, so it is the main button; Export stays (the owner, 25 Nov 2026). */}
           {onPacking && <button onClick={onPacking} style={{ ...btnPri, fontSize: 19, padding: "14px 32px", background: "var(--k-green)", color: "var(--k-page)" }}>📦 Packing</button>}
@@ -8144,7 +8166,7 @@ export default function App() {
           onFlag={l => { if (resultUp) return; setShowHistory(false); setCountBack(false); actions.reopen(l); }} />
       )}
       {showRosterComplete && (
-        <RosterCompleteModal roster={roster} offRosterFlags={summaryNow.counts.extra} canExport={canSupervise}
+        <RosterCompleteModal roster={roster} counts={summaryNow.counts} canExport={canSupervise}
           onExport={() => { exportRosterXLSX(roster, log, exportMeta, rosterCols, binOf); closeDialog(() => setShowRosterComplete(false)); }}
           onPacking={() => { setShowRosterComplete(false); setShowPacking(true); }}
           onDismiss={() => closeDialog(() => setShowRosterComplete(false))} onFinish={askFinish} />
@@ -8169,7 +8191,7 @@ export default function App() {
         <PrintModal current={printPack} tagOf={flagTag} onClose={() => closeDialog(() => { setShowPrint(false); backToCount(); })} />
       )}
       {showFinish && (
-        <FinishOrderModal orderNumber={orderNumber} roster={roster} offRosterFlags={summaryNow.counts.extra} scans={log.length} binLists={finishLists.length} bins={binSummary.filter(b => b.count > 0)} short={shortList} shipWith={shipWith} unboxed={teamPlan.filter(g => g.bin === null && g.onTable > 0)}
+        <FinishOrderModal orderNumber={orderNumber} roster={roster} offRosterFlags={summaryNow.counts.extra} counts={summaryNow.counts} scans={log.length} binLists={finishLists.length} bins={binSummary.filter(b => b.count > 0)} short={shortList} shipWith={shipWith} unboxed={teamPlan.filter(g => g.bin === null && g.onTable > 0)}
           onConfirm={finishOrder} onCancel={() => closeDialog(() => setShowFinish(false))} onSummary={() => { setShowFinish(false); setShowPacking("summary"); }} onPack={() => { setShowFinish(false); setShowPacking(true); }} />
       )}
 
