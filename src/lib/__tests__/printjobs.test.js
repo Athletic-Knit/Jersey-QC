@@ -154,7 +154,7 @@ describe("the order summary", () => {
     expect(s.failed.map(f => [f.number, f.size, f.reason])).toEqual([["6", "A-L", "Loose thread"]]);
     expect(s.missing.marked.map(r => r.number)).toEqual(["8"]);
     expect(s.missing.notScanned.map(r => r.number)).toEqual(["7"]);
-    expect(s.counts).toEqual({ total: 8, passed: 5, failed: 1, extra: 0, missing: 2, marked: 1, notScanned: 1 });
+    expect(s.counts).toEqual({ total: 8, passed: 5, failed: 1, extra: 0, missing: 2, marked: 1, notScanned: 1, onTable: 0 });
   });
   // One MISSING list replaces the FAILED, UNSCANNED and MISSING lists (the owner, 30 Nov 2026).
   it("its labels: the MISSING list then the count label; the PASSED list only on request", () => {

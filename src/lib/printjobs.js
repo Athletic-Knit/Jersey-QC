@@ -298,8 +298,12 @@ export function orderSummary(pack) {
   const extra  = dmg.filter(x => x._id === undefined);
   const marked = roster.filter(r => r.scanned === "missing" || r.scanned === "short").sort(byNumber);
   const notScanned = roster.filter(r => !r.scanned).sort(byNumber);
-  return { passed, failed, extra, missing: { marked, notScanned },
-    counts: { total: roster.length, passed: passed.length, failed: failed.length, extra: extra.length, missing: marked.length + notScanned.length, marked: marked.length, notScanned: notScanned.length } };
+  // Passed, but in no box: left on the table (Start packing never taken for its team, a garment taken out of a box, or
+  // unticked at Box done). Still counted as passed; listed apart so a finished order names them (the co-op, 2 Dec 2026:
+  // two passed Wolves finished on the table were on no list at all).
+  const onTable = binMap ? passed.filter(p => p.bin === null).map(p => p.row) : [];
+  return { passed, failed, extra, onTable, missing: { marked, notScanned },
+    counts: { total: roster.length, passed: passed.length, failed: failed.length, extra: extra.length, missing: marked.length + notScanned.length, marked: marked.length, notScanned: notScanned.length, onTable: onTable.length } };
 }
 // ── The MISSING list (the owner, 30 Nov 2026) ───────────────────────────────
 // One list for every roster garment of the order that is in no box, saying why, in the NOT IN BOX
@@ -307,12 +311,18 @@ export function orderSummary(pack) {
 // missing", "#29 COLLINS Tigers A-3XL: not scanned". It replaces the FAILED, UNSCANNED and MISSING
 // lists of the order summary ("instead of failed, say missing"). From orderSummary's failed and missing,
 // in jersey-number order. → [{ row, why }] (`row`: the roster row, or the failed entry with its fields).
+// A finished order (`pack.finished`, `pack.past`) also lists the garments that passed and were left on the table, in no
+// box: "#12 ROSS Wolves A-M: passed, in no box" (the co-op, 2 Dec 2026). While the order is open they are still to pack,
+// not missing (the Packing screen's "On the table" shows them).
+export const ON_TABLE_WHY = "passed, in no box";
 export function missingItems(pack) {
   const s = orderSummary(pack), rows = new Map((pack?.roster || []).map(r => [r._id, r]));
+  const done = pack?.finished || pack?.past;
   return [
     ...s.failed.map(f => ({ row: rows.get(f._id) || f, why: whyOut({ scanned: "flag" }, f.reason) })),
     ...s.missing.marked.map(r => ({ row: r, why: whyOut(r) })),
     ...s.missing.notScanned.map(r => ({ row: r, why: whyOut(r) })),
+    ...(done ? s.onTable.map(r => ({ row: r, why: ON_TABLE_WHY })) : []),
   ].sort((a, b) => byNumber(a.row, b.row));
 }
 // Its labels (kind "binlist"): "MISSING  Order 264247" and a line a garment. Finish order prints it,
