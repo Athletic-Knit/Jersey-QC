@@ -333,12 +333,11 @@ function IdleWatch({ pulse, onSpell, onIdle = null, left = null, onLeft = null, 
   if (!away && (!idle || (idle.pulse !== pulse && !step))) return null;
   const big = { ...btnPri, fontSize: 26, padding: "16px 30px", borderRadius: 14 };
   const soft = { ...btnGhost, fontSize: 22, padding: "14px 24px", borderRadius: 14, background: "var(--k-field)", color: "var(--k-ink-1)" };
-  const fmt = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 2500, background: "var(--k-amber)", color: "var(--k-on-blue)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", fontFamily: FONT_UI, textAlign: "center", padding: 24 }} onClick={() => { if (!stepRef.current) go("ask"); }} data-testid="idle-screen">
       {!step && !away && <>
-        <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: 2, textTransform: "uppercase", opacity: 0.9 }}>Idle for</div>
-        <div style={{ fontSize: "clamp(64px, 18vw, 180px)", fontWeight: 900, lineHeight: 1, margin: "16px 0" }}>{fmt(idle.minutes)}</div>
+        {/* No minutes on it (the owner, 2 Dec 2026): operators never see the time; the board does. */}
+        <div style={{ fontSize: "clamp(56px, 12vw, 140px)", fontWeight: 900, lineHeight: 1, margin: "16px 0" }}>Station idle</div>
         <div style={{ fontSize: 22, fontWeight: 700, opacity: 0.9 }}>Press Enter or tap to come back</div>
       </>}
       {!step && away && <div data-testid="on-break">
