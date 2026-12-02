@@ -226,12 +226,16 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
     // ── Runs ──────────────────────────────────────────────────────────────
     const parked = new Set(Object.values(state?.unfinished || {}).filter(u => u && !u.closed).map(u => `${S(u.order).trim()}|${runOfStamp(u.run)}`));
     const runRows = new Map();
+    // The station that has the run now: the one whose record of it is newest (byRun). A run picked up on another
+    // station (Unfinished orders) is handed over on the first one.
+    const holder = new Map(garmentRecs.map(r => [`${S(r.order).trim()}|${runOfStamp(r.run)}`, S(r.station)]));
+    const holderOf = r => holder.get(`${S(r.order).trim()}|${runOfStamp(r.run)}`) ?? S(r.station);
     for (const r of runRecs) {
       const k = runKeyOf(r.station, r.order, r.run);
       const fin = isoOf(r.finishedAt);
       runRows.set(k, { run_key: k, order_id: oidOf(r.order), station_id: S(r.station) || null, operator_id: opOf(r.operator), run_stamp: runOfStamp(r.run),
         started_at: isoOf(runOfStamp(r.run) > 1e12 ? runOfStamp(r.run) : r.firstSeen), last_seen_at: isoOf(r.lastSeen), finished_at: fin,
-        state: fin ? "finished" : parked.has(`${S(r.order).trim()}|${runOfStamp(r.run)}`) ? "parked" : "open",
+        state: fin ? "finished" : holderOf(r) !== S(r.station) ? "handed_over" : parked.has(`${S(r.order).trim()}|${runOfStamp(r.run)}`) ? "parked" : "open",
         roster_file: S(r.rosterFile), notes: S(r.notes), counts: r.counts || {} });
     }
     for (const e of [...events, ...reads]) {
@@ -385,6 +389,15 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
         if (have.closed_at) continue;   // a closed box keeps what its closing said
         boxes.set(k, { ...have, group_key: have.group_key || S(b.key), label: have.label || S(b.label), size: have.size || boxSizeOf(b.size) });
       }
+    }
+    // Finish order seals every open box with garments, except those left open for an order it ships with (they go
+    // to the hub's open boxes). The hub's record keeps them "open"; here they close when the run finished
+    // (test round 4, 2 Dec 2026).
+    const leftOpen = new Set(Object.values(state?.openBoxes || {}).filter(b => b && typeof b === "object")
+      .map(b => `${S(b.from).trim()}|${runOfStamp(b.run)}|${S(b.bin)}`));
+    for (const rec of garmentRecs) {
+      const fin = isoOf(rec.finishedAt); if (!fin) continue;
+      for (const b of boxes.values()) if (b.source_key.startsWith(`${S(rec.order).trim()}|${runOfStamp(rec.run)}|`) && !b.closed_at && !leftOpen.has(b.source_key)) b.closed_at = fin;
     }
     const bx = await upsert(t, "box", { source_key: "text", order_id: "bigint", run_id: "bigint", box_no: "text", group_key: "text", label: "text", size: "text", weight_lb: "numeric", opened_at: "timestamptz", closed_at: "timestamptz" },
       [...boxes.values()], { conflict: ["source_key"], update: ["run_id", "group_key", "label", "size", "weight_lb", "closed_at"], returning: "id, source_key" });
