@@ -7938,7 +7938,7 @@ export default function App() {
 
       {/* Header: a dark brand band (the co-op, 27 Nov 2026) so the buttons and pills, white chips on it, stand out.
           Inside it --k-card is the chip colour, so every Pill picks it up. */}
-      <div className="k-head" style={{ "--k-card": "var(--k-head-chip)", background: "repeating-linear-gradient(120deg, var(--k-head-stripe) 0 10px, transparent 10px 26px), linear-gradient(100deg, var(--k-head-bg) 30%, var(--k-head-bg-2))", borderBottom: "3px solid var(--k-head-accent)", padding: "4px 16px", minHeight: 58, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "nowrap", flexShrink: 0, overflow: "hidden" }}>
+      <div className="k-head" style={{ "--k-card": "var(--k-head-chip)", background: "repeating-linear-gradient(120deg, var(--k-head-stripe) 0 10px, transparent 10px 26px), linear-gradient(100deg, var(--k-head-bg) 30%, var(--k-head-bg-2))", borderBottom: "1px solid var(--k-head-accent)", padding: "0 16px", height: 58, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "nowrap", flexShrink: 0, overflow: "hidden" }}>
         <div style={{ flex: "0 1000 auto", minWidth: 168, overflow: "hidden" }}>
           <div style={{ display: "flex", alignItems: "center" }}>
             <BrandMark height={22} title="" />
@@ -7961,32 +7961,6 @@ export default function App() {
         <input value={orderNumber} onChange={e => setOrderNumber(e.target.value)} placeholder="Order number…" title="Order number"
           onKeyDown={e => { if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur(); }}
           style={{ padding: "6px 12px", borderRadius: 6, border: "1px solid var(--k-rule-3)", background: "var(--k-head-chip)", color: "var(--k-ink-1)", fontSize: 16, fontWeight: 700, width: 140, flexShrink: 0, marginLeft: 2 }} />
-        {/* The pills wrap onto a second row rather than lose the first ones (the co-op, 2 Dec 2026: in full screen on a
-            27" monitor, zoom 1.3, Pass and half of Mis · Dup · Flag were cut off on the left). */}
-        <div data-testid="head-pills" style={{ display: "flex", gap: "4px 8px", alignItems: "center", flexWrap: "wrap", flex: "1 1 auto", minWidth: 0, overflow: "hidden", justifyContent: "flex-end" }}>
-          <Pill color="var(--k-green)" active={rosterFilter === "pass"} onClick={() => filterRoster("pass")} title="Show the passed garments">{passCount} Pass</Pill>
-          {/* The order's tracker in the header, always in view (the co-op, 27 Nov 2026: in the bottom bar it was cut off on a
-              smaller screen). It replaces the Flag and Missing pills; a tap opens the Missing · Duplicate · Flagged lists. */}
-          {sessionStarted && (() => { const n = issues.missing.length + issues.dups.length + issues.flagged.length; return (
-            <Pill color={n ? "var(--k-amber)" : "var(--k-ink-4)"} active={showIssues} onClick={() => setShowIssues(true)} title="The lists of what is missing, what came twice and what is flagged">
-              ⚠ Mis <span style={{ color: "var(--k-amber-ink)" }}>{issues.missing.length}</span> · Dup <span style={{ color: "var(--k-purple)" }}>{issues.dups.length}</span> · Flag <span style={{ color: "var(--k-red-ink)" }}>{issues.flagged.length}</span>
-            </Pill>
-          ); })()}
-          {/* The scan journal (30 Nov 2026): reads that left the screen with no pass and no flag. Only when there are any. */}
-          {sessionStarted && notConfirmed.length > 0 && (
-            <Pill color="var(--k-amber)" active onClick={() => setShowNotConfirmed(true)} title="Garments read and never passed or flagged (Retry, Skip, Back, a reload…): pass, flag or clear each one">
-              <span style={{ color: "var(--k-amber-ink)" }}>Not confirmed · {notConfirmed.length}</span>
-            </Pill>
-          )}
-          {sorting && <span title="Signed in as a sorter: sorting only, no inspection"><Pill color="var(--k-violet)">Sorting</Pill></span>}
-          {!sorting && checksLeft > 0 && <span title="After a mistake the next garments are read twice and must agree before a green"><Pill color="var(--k-blue-ink)">Checking · {checksLeft}</Pill></span>}
-          {!sorting && sessionStarted && <span title={`After a defect, inspect the next ${inspect.full} fully; after ${inspect.every} clean, one spot check`}><Pill color={inspect.phase === "quick" ? "var(--k-ink-3)" : "var(--k-amber)"}>{inspectLabel(inspect, inspect.checks || CHECKS)}</Pill></span>}
-          {manualCount > 0 && <Pill color="var(--k-amber)" active={rosterFilter === "manual"} onClick={() => filterRoster("manual")} title="Show the garments entered by hand">{manualCount} By hand</Pill>}
-          {helpCall && <Pill alert={!helpCall.coming} color={helpCall.coming ? "var(--k-green)" : "var(--k-red)"} onClick={() => setShowHelp("main")} title="You called the supervisor from Help. Tap to open Help (Cancel the call is at its foot).">🙋 {helpCall.coming ? "Supervisor is coming" : `Supervisor called · ${Math.max(0, Math.round((Date.now() - helpCall.at) / 60000))} min`}</Pill>}
-          {hubOk === false && <Pill alert color="var(--k-red-ink)" title="The supervisor's board cannot be reached; scanning still works">Board offline</Pill>}
-          {saveOk === false && <Pill alert color="var(--k-red-ink)" title="This PC's storage is full or blocked: the order is not being saved, so a reload or a crash would lose the work since. Tell the supervisor; do not close or reload this page.">⚠ NOT SAVING — tell the supervisor</Pill>}
-
-        </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "nowrap", flexShrink: 0 }}>
           {sessionStarted && <button onClick={() => setShowPrint(true)} title="Print any label of this order again, or of an order done before" style={{ ...btnGhost, ...headChip }}>🖨 Print</button>}
           {sessionStarted && <button onClick={() => setShowPark(true)} disabled={locatingUp} title="Put this order aside: it is saved on the server until the garments come back. Any station opens it again from Unfinished orders" style={{ ...btnGhost, ...headChip, borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }}>⏸ Finish later</button>}
@@ -7999,11 +7973,38 @@ export default function App() {
         </div>
       </div>
 
-      {(notes || jerseyType || stopSign) && (
-        <div style={{ background: "var(--k-tint-blue-faint)", borderBottom: "1px solid var(--k-rule)", borderLeft: "5px solid var(--k-blue)", padding: "9px 16px", fontSize: 16, color: "var(--k-ink-1)", flexShrink: 0, display: "flex", gap: 14, alignItems: "center" }}>
+      {/* The order's status pills (Pass, Mis · Dup · Flag, Not confirmed, Inspect fully …) sit on the right of the row
+          under the header, the garment type and STOP sign on its left (the co-op, 2 Dec 2026: in the header, in full
+          screen on a 27" monitor, the first pills were cut off). */}
+      {(sessionStarted || notes || jerseyType || stopSign || hubOk === false || saveOk === false || helpCall) && (
+        <div style={{ background: "var(--k-tint-blue-faint)", borderBottom: "1px solid var(--k-rule)", borderLeft: "5px solid var(--k-blue)", padding: "7px 16px", fontSize: 16, color: "var(--k-ink-1)", flexShrink: 0, display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
           {jerseyType && <span style={{ border: "1px solid var(--k-blue-ink)", color: "var(--k-blue-ink-2)", borderRadius: 999, padding: "2px 12px", fontWeight: 700, whiteSpace: "nowrap" }}>{jerseyTypeLabel(jerseyType)} · {jerseyTypeOf(jerseyType)?.construction}</span>}
           {stopSign && <span style={{ border: "1px solid var(--k-red)", color: "var(--k-red-ink)", borderRadius: 999, padding: "2px 12px", fontWeight: 700, whiteSpace: "nowrap" }}>🛑 STOP sign</span>}
           {notes && <span><strong style={{ color: "var(--k-blue-ink-2)" }}>Order notes:</strong> {notes}</span>}
+          <div data-testid="head-pills" style={{ display: "flex", gap: "4px 8px", alignItems: "center", flexWrap: "wrap", marginLeft: "auto", justifyContent: "flex-end" }}>
+            <Pill color="var(--k-green)" active={rosterFilter === "pass"} onClick={() => filterRoster("pass")} title="Show the passed garments">{passCount} Pass</Pill>
+            {/* The order's tracker in the header, always in view (the co-op, 27 Nov 2026: in the bottom bar it was cut off on a
+                smaller screen). It replaces the Flag and Missing pills; a tap opens the Missing · Duplicate · Flagged lists. */}
+            {sessionStarted && (() => { const n = issues.missing.length + issues.dups.length + issues.flagged.length; return (
+              <Pill color={n ? "var(--k-amber)" : "var(--k-ink-4)"} active={showIssues} onClick={() => setShowIssues(true)} title="The lists of what is missing, what came twice and what is flagged">
+                ⚠ Mis <span style={{ color: "var(--k-amber-ink)" }}>{issues.missing.length}</span> · Dup <span style={{ color: "var(--k-purple)" }}>{issues.dups.length}</span> · Flag <span style={{ color: "var(--k-red-ink)" }}>{issues.flagged.length}</span>
+              </Pill>
+            ); })()}
+            {/* The scan journal (30 Nov 2026): reads that left the screen with no pass and no flag. Only when there are any. */}
+            {sessionStarted && notConfirmed.length > 0 && (
+              <Pill color="var(--k-amber)" active onClick={() => setShowNotConfirmed(true)} title="Garments read and never passed or flagged (Retry, Skip, Back, a reload…): pass, flag or clear each one">
+                <span style={{ color: "var(--k-amber-ink)" }}>Not confirmed · {notConfirmed.length}</span>
+              </Pill>
+            )}
+            {sorting && <span title="Signed in as a sorter: sorting only, no inspection"><Pill color="var(--k-violet)">Sorting</Pill></span>}
+            {!sorting && checksLeft > 0 && <span title="After a mistake the next garments are read twice and must agree before a green"><Pill color="var(--k-blue-ink)">Checking · {checksLeft}</Pill></span>}
+            {!sorting && sessionStarted && <span title={`After a defect, inspect the next ${inspect.full} fully; after ${inspect.every} clean, one spot check`}><Pill color={inspect.phase === "quick" ? "var(--k-ink-3)" : "var(--k-amber)"}>{inspectLabel(inspect, inspect.checks || CHECKS)}</Pill></span>}
+            {manualCount > 0 && <Pill color="var(--k-amber)" active={rosterFilter === "manual"} onClick={() => filterRoster("manual")} title="Show the garments entered by hand">{manualCount} By hand</Pill>}
+            {helpCall && <Pill alert={!helpCall.coming} color={helpCall.coming ? "var(--k-green)" : "var(--k-red)"} onClick={() => setShowHelp("main")} title="You called the supervisor from Help. Tap to open Help (Cancel the call is at its foot).">🙋 {helpCall.coming ? "Supervisor is coming" : `Supervisor called · ${Math.max(0, Math.round((Date.now() - helpCall.at) / 60000))} min`}</Pill>}
+            {hubOk === false && <Pill alert color="var(--k-red-ink)" title="The supervisor's board cannot be reached; scanning still works">Board offline</Pill>}
+            {saveOk === false && <Pill alert color="var(--k-red-ink)" title="This PC's storage is full or blocked: the order is not being saved, so a reload or a crash would lose the work since. Tell the supervisor; do not close or reload this page.">⚠ NOT SAVING — tell the supervisor</Pill>}
+
+          </div>
         </div>
       )}
 

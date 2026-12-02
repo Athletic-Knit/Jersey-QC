@@ -1151,3 +1151,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** layout only (jsdom draws no layout); lint and the suite.
 - **Help:** none — no button or wording changed.
 - **Not done:** not on testing or the floor; not seen in a browser by Claude (the certificate), to be checked on the 27" screen in full screen.
+
+## 2026-12-02 · Station: the status pills under the header
+- **Asked for:** Pass, Mis · Dup · Flag, Not confirmed and Inspect fully below the header's top row, under a very thin red line, on the right (they were cut off in the header in full screen on a 27" monitor).
+- **Changed:** the pills (`head-pills`, also Checking, By hand, Supervisor called, Board offline, NOT SAVING) are on the right of the row under the header, beside the garment type, STOP sign and order notes on its left; that row shows for every open order. The header is one row again (logo, order number, buttons) and its red rule is 1 px. The pills wrap rather than being cut.
+- **Tests:** layout only; lint and the whole suite pass.
+- **Help:** none — the pills and what they do are the same, only their place changed.
+- **Not done:** not on testing or the floor; not seen in a browser by Claude (the certificate).
