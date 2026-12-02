@@ -3,7 +3,7 @@
 // row keep the file's own spelling.
 import { describe, it, expect } from "vitest";
 import { shortSize, sameSize, lastSizeLetter, binEntries, buildBinMap } from "../roster.js";
-import { jerseyLabel, flagLabel, binListItem, binListLabels } from "../labels.js";
+import { flagLabel, binListItem, binListLabels } from "../labels.js";
 import { summaryJobs } from "../printjobs.js";
 
 describe("shortSize", () => {
@@ -47,10 +47,8 @@ describe("where a size is printed", () => {
     const map = buildBinMap(roster, {}, "size");
     expect(binEntries(roster, map).map(e => e.label).sort()).toEqual(["L-S", "Y-M"]);
   });
-  it("the sticker, the ticket and the list line carry the short size", () => {
+  it("the ticket and the list line carry the short size", () => {
     const map = buildBinMap(roster, {}, "size");
-    expect(jerseyLabel(roster[0], map).value).toBe("L-S");
-    expect(jerseyLabel(roster[0], buildBinMap(roster, {}, "team")).value).toBe("Navy");   // by team: the team, untouched
     expect(flagLabel({ match: roster[1], reason: "x" }, map).size).toBe("Y-M");
     expect(binListItem(roster[0])).toBe("12-LS");
   });

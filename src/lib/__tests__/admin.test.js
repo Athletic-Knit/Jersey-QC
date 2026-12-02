@@ -288,44 +288,46 @@ describe("phase 3: printers", () => {
 });
 
 describe("phase 4: station defaults", () => {
-  const APP = { scanKey: "Enter", confirmKey: "Enter", cancelKey: "KeyA", upKey: "ArrowUp", retryKey: "KeyR", byHandKey: "KeyW", rotation: 180, cameraId: "", autoScan: true, stickers: false, flagRoll: "2x4", listSort: "size", theme: "dark" };
+  const APP = { scanKey: "Enter", confirmKey: "Enter", cancelKey: "KeyA", upKey: "ArrowUp", retryKey: "KeyR", byHandKey: "KeyW", rotation: 180, cameraId: "", autoScan: true, boxWeights: false, flagRoll: "2x4", listSort: "size", theme: "dark" };
   it("cleans the defaults: known settings with good values only, blanks dropped, two on-screen keys the same refused", () => {
-    expect(cleanDefaults({ stickers: true, flagRoll: "2x3", theme: "light", listSort: "", autoScanDelay: 5 })).toEqual({ map: { stickers: true, flagRoll: "2x3", theme: "light", autoScanDelay: 5 }, error: "" });
+    expect(cleanDefaults({ boxWeights: true, flagRoll: "2x3", theme: "light", listSort: "", autoScanDelay: 5 })).toEqual({ map: { boxWeights: true, flagRoll: "2x3", theme: "light", autoScanDelay: 5 }, error: "" });
     expect(cleanDefaults({ rotation: 90 }).error).toMatch(/not a setting/);          // the camera belongs to the PC
-    expect(cleanDefaults({ stickers: "yes" }).error).toMatch(/not a value/);
+    expect(cleanDefaults({ boxWeights: "yes" }).error).toMatch(/not a value/);
+    // the jersey sticker was taken out (2 Dec 2026): a default kept for it, or its roll, is left out without a word
+    expect(cleanDefaults({ stickers: true, stickerRoll: "1x0.5", theme: "light" })).toEqual({ map: { theme: "light" }, error: "" });
     expect(cleanDefaults({ autoScanDelay: 99 }).error).toBeTruthy();
     expect(cleanDefaults({ retryKey: "KeyW", byHandKey: "KeyW" }).error).toMatch(/same key/);
   });
   it("a station: the app's default, then the floor's, then what its operator changed, which always wins", () => {
-    const base = baseSettings(APP, { stickers: true, flagRoll: "2x3", rotation: 0, nonsense: 1 });
-    expect(base).toMatchObject({ stickers: true, flagRoll: "2x3", rotation: 180 });   // never the PC's rotation, nothing unknown
+    const base = baseSettings(APP, { boxWeights: true, flagRoll: "2x3", rotation: 0, nonsense: 1 });
+    expect(base).toMatchObject({ boxWeights: true, flagRoll: "2x3", rotation: 180 });   // never the PC's rotation, nothing unknown
     expect(base.nonsense).toBeUndefined();
-    const mine = { ...base, stickers: false };                                         // the operator turned stickers off here
+    const mine = { ...base, boxWeights: false };                                         // the operator turned the weight estimate off here
     const own = ownOf(mine, base);
-    expect(own).toEqual({ stickers: false });
-    const later = baseSettings(APP, { stickers: true, flagRoll: "2x1", listSort: "team" });   // the floor's defaults change
-    expect(effectiveSettings(later, own)).toMatchObject({ stickers: false, flagRoll: "2x1", listSort: "team" });
+    expect(own).toEqual({ boxWeights: false });
+    const later = baseSettings(APP, { boxWeights: true, flagRoll: "2x1", listSort: "team" });   // the floor's defaults change
+    expect(effectiveSettings(later, own)).toMatchObject({ boxWeights: false, flagRoll: "2x1", listSort: "team" });
   });
   it("a station from before phase 4 keeps everything it had set (its whole saved object, against the app's defaults)", () => {
     const store = new Map(), storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
-    expect(loadOwn(APP, { ...APP, rotation: 90, stickers: true }, storage)).toEqual({ rotation: 90, stickers: true });
+    expect(loadOwn(APP, { ...APP, rotation: 90, boxWeights: true }, storage)).toEqual({ rotation: 90, boxWeights: true });
     saveOwn({ listSort: "team" }, storage);
     expect(loadOwn(APP, { ...APP, rotation: 90 }, storage)).toEqual({ listSort: "team" });
   });
   it("saving defaults needs a sign-in, goes in the change log, raises the version and reaches /config; production refuses", async () => {
     const dir = tmp(), dataFile = path.join(dir, "hub-test.json");
     const { handle } = createAdmin({ dataFile, stage: "development", env: ENV, git: () => ({}) });
-    expect((await call(handle, "PUT", "/settings/defaults", { body: { defaults: { stickers: true } } })).status).toBe(401);
+    expect((await call(handle, "PUT", "/settings/defaults", { body: { defaults: { boxWeights: true } } })).status).toBe(401);
     const c = cookieFrom(await call(handle, "POST", "/login", { body: { name: "Coop", password: PASSWORD } }));
     expect((await call(handle, "PUT", "/settings/defaults", { cookie: c, body: { defaults: { rotation: 0 } } })).status).toBe(400);
-    const r = await call(handle, "PUT", "/settings/defaults", { cookie: c, body: { defaults: { stickers: true, theme: "light" } } });
+    const r = await call(handle, "PUT", "/settings/defaults", { cookie: c, body: { defaults: { boxWeights: true, theme: "light" } } });
     expect(r.status).toBe(200);
-    expect((await call(handle, "GET", "/config")).body).toMatchObject({ configVersion: 1, defaults: { stickers: true, theme: "light" } });
+    expect((await call(handle, "GET", "/config")).body).toMatchObject({ configVersion: 1, defaults: { boxWeights: true, theme: "light" } });
     const e = (await call(handle, "GET", "/audit", { cookie: c })).body.entries[0];
-    expect(e).toMatchObject({ what: "station defaults", before: "(the app's own defaults)", after: ["stickers true", "theme light"] });
+    expect(e).toMatchObject({ what: "station defaults", before: "(the app's own defaults)", after: ["boxWeights true", "theme light"] });
     const ro = createAdmin({ dataFile: path.join(dir, "hub.json"), stage: "production", env: ENV, git: () => ({}) });
     const rc = cookieFrom(await call(ro.handle, "POST", "/login", { body: { name: "Coop", password: PASSWORD } }));
-    expect((await call(ro.handle, "PUT", "/settings/defaults", { cookie: rc, body: { defaults: { stickers: true } } })).status).toBe(403);
+    expect((await call(ro.handle, "PUT", "/settings/defaults", { cookie: rc, body: { defaults: { boxWeights: true } } })).status).toBe(403);
   });
   it("the app: defaults are taken only with no order open, and light or dark on every screen (phase 8)", () => {
     const src = fs.readFileSync(new URL("../../App.jsx", import.meta.url), "utf8");
@@ -355,30 +357,30 @@ describe("Fable's review of phases 1-4 (26 Nov 2026)", () => {
     expect(cleanDefaults({ retryKey: "Enter" }).error).toMatch(/same key/);
     expect(cleanDefaults({ byHandKey: "KeyA" }).error).toMatch(/same key/);
     expect(cleanDefaults({ retryKey: "KeyQ" }).error).toBe("");
-    const APP = { confirmKey: "Enter", cancelKey: "KeyA", upKey: "ArrowUp", retryKey: "KeyR", byHandKey: "KeyW", stickers: false };
+    const APP = { confirmKey: "Enter", cancelKey: "KeyA", upKey: "ArrowUp", retryKey: "KeyR", byHandKey: "KeyW", boxWeights: false };
     expect(effectiveSettings({ ...APP, retryKey: "Enter" }, {}, APP).retryKey).toBe("KeyR");
     expect(effectiveSettings({ ...APP, byHandKey: "KeyQ" }, { retryKey: "KeyQ" }, APP)).toMatchObject({ retryKey: "KeyQ", byHandKey: "KeyW" });
   });
   it("M4: one bad entry drops only itself, says so, and a section this version does not know is kept", () => {
     const dropped = [];
-    const d = cleanAdmin({ settings: { operators: ["Shiv", "Other", "Priya"], printers: { "*": { sticker: "Zebra", ticket: "bad|name" }, kitchen: { sticker: "X" } }, defaults: { stickers: true, newThing: 1, flagRoll: "9x9" }, models: { reads: 3 } } }, dropped);
+    const d = cleanAdmin({ settings: { operators: ["Shiv", "Other", "Priya"], printers: { "*": { sticker: "Zebra", ticket: "bad|name" }, kitchen: { sticker: "X" } }, defaults: { boxWeights: true, newThing: 1, flagRoll: "9x9" }, models: { reads: 3 } } }, dropped);
     expect(d.settings.operators).toEqual(["Shiv", "Priya"]);
     expect(d.settings.printers).toEqual({ "*": { sticker: "Zebra" } });
-    expect(d.settings.defaults).toEqual({ stickers: true });
+    expect(d.settings.defaults).toEqual({ boxWeights: true });
     expect(d.settings.models).toEqual({ reads: 3 });
     expect(dropped.length).toBe(5);
   });
   it("M7: an operator's own choice stays when a floor default happens to equal it, and goes back to the floor only when they set it back", () => {
-    const base0 = { stickers: false, listSort: "size" };
-    let own = recordOwn({}, base0, { ...base0, stickers: true }, base0);
-    expect(own).toEqual({ stickers: true });
-    const base1 = { stickers: true, listSort: "size" };
-    const base2 = { stickers: false, listSort: "size" };
-    expect(effectiveSettings(base2, own).stickers).toBe(true);
-    own = recordOwn(own, effectiveSettings(base1, own), { stickers: true, listSort: "team" }, base1);
-    expect(own).toEqual({ stickers: true, listSort: "team" });
-    own = recordOwn(own, { stickers: true, listSort: "team" }, { stickers: true, listSort: "size" }, base1);
-    expect(own).toEqual({ stickers: true });
+    const base0 = { boxWeights: false, listSort: "size" };
+    let own = recordOwn({}, base0, { ...base0, boxWeights: true }, base0);
+    expect(own).toEqual({ boxWeights: true });
+    const base1 = { boxWeights: true, listSort: "size" };
+    const base2 = { boxWeights: false, listSort: "size" };
+    expect(effectiveSettings(base2, own).boxWeights).toBe(true);
+    own = recordOwn(own, effectiveSettings(base1, own), { boxWeights: true, listSort: "team" }, base1);
+    expect(own).toEqual({ boxWeights: true, listSort: "team" });
+    own = recordOwn(own, { boxWeights: true, listSort: "team" }, { boxWeights: true, listSort: "size" }, base1);
+    expect(own).toEqual({ boxWeights: true });
   });
   it("M1, L6: the tags and pills tint with color-mix at the old strength, so a colour token works and dark looks as before", () => {
     const src = fs.readFileSync(new URL("../../App.jsx", import.meta.url), "utf8");

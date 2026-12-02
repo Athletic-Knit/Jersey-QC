@@ -312,7 +312,7 @@ function Printers() {
       {msg.text && <div role="status" style={{ ...st.card, borderColor: `var(--${msg.tone || "info"})`, background: `var(--${msg.tone || "info"}-bg)`, color: `var(--${msg.tone || "info"}-text)` }}>{msg.text}</div>}
       <section style={st.card}>
         <h2 style={st.h2}>Where each station prints now</h2>
-        <p style={{ margin: "0 0 10px", color: "var(--text-dim)" }}>Stickers are the 1 × ½ in roll; tickets are the flag tickets, box labels and lists (any taller roll). Printing on this server: <strong style={{ color: "var(--text)" }}>{p.printing}</strong>{p.printing === "off" && " (JQC_STAGE_PRINT=1 in .env.local turns it on)"}.</p>
+        <p style={{ margin: "0 0 10px", color: "var(--text-dim)" }}>Stickers are any label on the 1 × ½ in roll (no sticker prints on a pass); tickets are the flag tickets, box labels and lists (any taller roll). Printing on this server: <strong style={{ color: "var(--text)" }}>{p.printing}</strong>{p.printing === "off" && " (JQC_STAGE_PRINT=1 in .env.local turns it on)"}.</p>
         <div style={{ overflowX: "auto" }}>
           <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 15 }}>
             <thead><tr>{["Station", "Stickers", "Tickets and lists"].map(h => <th key={h} style={{ ...cell, textAlign: "left", color: "var(--text-dim)", borderBottom: "2px solid var(--line-strong)" }}>{h}</th>)}</tr></thead>
@@ -394,8 +394,6 @@ const DEFAULT_ROWS = [
   { k: "autoScan", label: "Hands-free on", type: "bool" },
   { k: "autoScanDelay", label: "Wait after a confirm (seconds)", type: "num", min: 0, max: 30 },
   { group: "Label printer" },
-  { k: "stickers", label: "Sticker on every passed garment", type: "bool" },
-  { k: "stickerRoll", label: "Sticker roll", type: "pick", opts: ROLL_OPTS },
   { k: "flagTickets", label: "Flag ticket on every flag", type: "bool" },
   { k: "flagRoll", label: "Flag ticket roll", type: "pick", opts: ROLL_OPTS },
   { k: "binLists", label: "Box lists at Box full and Finish", type: "bool" },

@@ -40,7 +40,7 @@
 //   GET    /api/hub/boxes               { model, answers } — the box model (src/lib/boxmodel.js) fitted to every answer so far
 //   POST   /api/hub/boxes               { counts, box, station, order, bin, suggested } — a bin was closed and went in this box; → { model, answers }
 //   GET    /api/hub/print?station=…     { printer, printers, labelSize, flagPrinter, flagLabelSize } — the label printer for that station (JERSEY_PRINTER_<STATION>), else the hub's (JERSEY_PRINTER, else the first Zebra queue); the flag-ticket printer likewise (JERSEY_FLAG_PRINTER_<STATION>, JERSEY_FLAG_PRINTER), else the label printer; the ticket roll JERSEY_FLAG_LABEL_SIZE_<STATION>, else JERSEY_FLAG_LABEL_SIZE
-//   POST   /api/hub/print               { labels, kind, station } — prints one label per entry (labels.js: kind "jersey" = the sticker on a pass, "flag" = the ticket on a flag, on the flag printer and the station's ticket roll, "bin" = a bin label) → { ok, printer, count } (count: the labels that came out, after a tall roll's lists were re-paged); 503 when there is no label printer
+//   POST   /api/hub/print               { labels, kind, station } — prints one label per entry (labels.js: kind "jersey" = the sticker a pass used to print (no station sends it since 2 Dec 2026; still answered for an old station page), "flag" = the ticket on a flag, on the flag printer and the station's ticket roll, "bin" = a bin label) → { ok, printer, count } (count: the labels that came out, after a tall roll's lists were re-paged); 503 when there is no label printer
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";

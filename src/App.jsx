@@ -53,14 +53,14 @@ import { duplicateOptions } from "./lib/dupoptions.js";
 import { HELP_GROUPS, HELP_SCREENS, helpFor, helpTopic, searchHelp, whatsNew, helpParts, helpSteps, helpScreenOfOverlay } from "./lib/help.js";
 import { matchRead, screenFor, tapOnly, holdBack } from "./lib/scanpolicy.js";
 import { journalEntry, openJournal, endJournal, endOpen, reopenJournal, resumeJournal, unsettled, settleEntry, unsettleEntry, settleByRow, unsettleByRow, settleRescanned, isRowless, trimJournal, missedFor, readsForRow, likelyHere, SETTLED, SCREEN_WORDS, ENDED_WORDS } from "./lib/scanjournal.js";
-import { jerseyLabel, flagLabel, listChunks, cleanSpots, printJob, isTallTicket, labelSize as labelDots, DEFAULT_FLAG_LABEL_SIZE } from "./lib/labels.js";
+import { flagLabel, listChunks, cleanSpots, printJob, isTallTicket, labelSize as labelDots, DEFAULT_FLAG_LABEL_SIZE } from "./lib/labels.js";
 import { LIST_COPIES } from "./lib/packlabels.js";
 // The status line of a print with a packing list in it: says the copies only when there is more than one (one since 2 Dec 2026).
 const copiesNote = labels => (LIST_COPIES > 1 && labels.some(l => l?.kind === "packlist") ? `, the packing list ${LIST_COPIES} copies` : "");
 import { nowStep, listUnchanged, partUnchanged, listIds } from "./lib/packing.js";
 import { photoSet, photoCaption } from "./lib/photoset.js";
 import { A4_SECTIONS, a4Sections, a4Html } from "./lib/a4.js";
-import { packBoxes, boxLabelJobs, teamLabelJobs, boxListJobs, boxListLabels, boxFaceJobs, stickerRows, stickerJobs, flagJobs, packFromRecord, damagedItems, damagedBoxLabel, orderSummary, missingJobs, notInBox, notInBoxJobs, finishNotInBoxJobs, isLastBox, teamsNotInBoxJobs, openParts, openWords } from "./lib/printjobs.js";
+import { packBoxes, boxLabelJobs, teamLabelJobs, boxListJobs, boxListLabels, boxFaceJobs, flagJobs, packFromRecord, damagedItems, damagedBoxLabel, orderSummary, missingJobs, notInBox, notInBoxJobs, finishNotInBoxJobs, isLastBox, teamsNotInBoxJobs, openParts, openWords } from "./lib/printjobs.js";
 import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, JERSEY_TYPES, jerseyTypeOf, jerseyTypeLabel, reasonGroupsFor, setFlagCatalogue, flagOf, flagCatalogue, ROLES, STATIONS, stationOf, PIN_REQUIRED, DEFAULT_SETTINGS, severityOf, reasonCategory, FIXED_AT_STATION, GARMENT_MENU, DEFAULT_ORDER_GARMENT, LABEL_ROLLS } from "./config.js";
 import { garment as garmentShape, garmentOf, garmentView, toView, fromView, spotAt, spotWords, rosterGarment, orderGarmentOf, SIDES, sideLabel, MAX_SPOTS, GARMENT_GROUPS, stopSpot, styleKind } from "./lib/garments.js";
 
@@ -3801,7 +3801,6 @@ function SettingsPanel({ settings, cameras, onSave, onClose }) {
         <div style={{ marginBottom: 18 }}>
           <div style={labelSt}>Label printer</div>
           {[
-            { on: "stickers", roll: "stickerRoll", text: "Print a sticker for every passed garment (its box, and the team or size)" },
             { on: "flagTickets", roll: "flagRoll", text: "Print a flag ticket for every flagged garment (where it goes and why)" },
             { on: "binLists", roll: "boxRoll", text: "Print what is in a box when it is closed (full, or the order finished): a count label and the garments in it (on 2 × 1 in, fourteen a label; twenty-one when no garment on the list has a name). Box labels print on this roll too" },
           ].map(o => (
@@ -4154,7 +4153,7 @@ function NotConfirmedModal({ entries, rowOf, binOf, groupOf, busy, photoOpen, re
           <button onClick={onClose} style={{ ...btnGhost, fontSize: 15 }}>Close <Kbd light>Esc</Kbd></button>
         </div>
         <div style={{ fontSize: 17, color: "var(--k-ink-2)", marginTop: 10, lineHeight: 1.45 }}>
-          These garments were read and never passed or flagged. Find each one: <strong>Pass it</strong> if it is fine (it gets its sticker and goes in its box), <strong>Flag</strong> it if it is not, or <strong>Not this order</strong>. A garment scanned again and passed clears its card by itself.
+          These garments were read and never passed or flagged. Find each one: <strong>Pass it</strong> if it is fine (it goes in its box), <strong>Flag</strong> it if it is not, or <strong>Not this order</strong>. A garment scanned again and passed clears its card by itself.
         </div>
         {busy && <div style={{ ...errSt, marginTop: 12 }}>A scan result is on the screen: answer it first, then come back here.</div>}
         {entries.length === 0
@@ -5099,8 +5098,8 @@ function HistoryModal({ log, roster, binOf, onFlag, onClose }) {
 // ── Blank jerseys: counted, not scanned ──────────────────────────────────────
 // A jersey with no name and no number gives the camera nothing to read. The
 // operator looks it over and presses the button of its team and size: that
-// passes the next row of that kind, prints its sticker and puts it in its
-// box, like a green confirmed. The scan key (the pedal) or Enter counts one
+// passes the next row of that kind and puts it in its box, like a green
+// confirmed. The scan key (the pedal) or Enter counts one
 // more of the kind last pressed, so a stack of one size is one press each.
 // `onCountMany(g, n)` counts a bundle at once (Count several, the co-op, 1 Dec 2026: socks come
 // in dozens); `batch` is the bundle counted last, which Undo takes back whole. `title` and `intro`
@@ -5118,7 +5117,7 @@ function HistoryModal({ log, roster, binOf, onFlag, onClose }) {
 // The head and foot (the co-op, 1 Dec 2026): the logo, the order's Pass and Mis · Dup · Flag counts as in the station
 // header (`counts`), and History, Still out, Packing / Summary and Finish later at the foot, so the operator never has to
 // close this screen to see or reach them. One screen, no scrolling: the sizes are in units of the card's height (cqh).
-function BlanksModal({ groups, boxOf, last, sticker, scanKey, onCount, onUndo, onFlag, onDuplicate, onExtra, onClose, onPacking, onLater, onHistory, onStillOut, onPrint, counts = null, title = "Count garments", inspect = null }) {
+function BlanksModal({ groups, boxOf, last, scanKey, onCount, onUndo, onFlag, onDuplicate, onExtra, onClose, onPacking, onLater, onHistory, onStillOut, onPrint, counts = null, title = "Count garments", inspect = null }) {
   const items = new Set(groups.map(g => g.item).filter(Boolean));
   const name = g => [items.size > 1 ? g.item : "", g.team, shortSize(g.size), g.style].filter(Boolean).join(" · ") || "Blank garment";
   // The size in hand: the first one with garments left when the screen opens, then only a tap on another size moves it
@@ -5269,13 +5268,13 @@ function BlanksModal({ groups, boxOf, last, sticker, scanKey, onCount, onUndo, o
             {groups.every(g => !g.next)
               ? <strong style={{ color: "var(--k-green-ink)" }}>Every garment is done: pack them from 📦 Packing / Summary.</strong>
               : last ? <>
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><strong style={{ color: "var(--k-green-ink)" }}>Last passed:</strong> {[last.match?.item, last.match?.team, shortSize(last.match?.size), last.match?.style].filter(Boolean).join(" · ")}{boxOf(last.match) !== null ? <> → <strong style={{ color: "var(--k-blue-ink)" }}>Box {boxOf(last.match)}</strong></> : null}{sticker ? <span style={{ color: "var(--k-ink-3)" }}> · {sticker}</span> : null}</span>
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><strong style={{ color: "var(--k-green-ink)" }}>Last passed:</strong> {[last.match?.item, last.match?.team, shortSize(last.match?.size), last.match?.style].filter(Boolean).join(" · ")}{boxOf(last.match) !== null ? <> → <strong style={{ color: "var(--k-blue-ink)" }}>Box {boxOf(last.match)}</strong></> : null}</span>
                   <button onClick={() => onUndo(last.match._id)} style={{ ...btnGhost, fontSize: 15, padding: "6px 12px", flexShrink: 0 }}>Undo</button>
                 </> : null}
           </div>
           {onHistory && <button type="button" onClick={onHistory.open} title="Every garment passed or flagged this order, latest first" style={footBtn}>🕘 History · {onHistory.count}</button>}
           {onStillOut && <button type="button" onClick={onStillOut.open} title="The garments this order is waiting for: back from repair, missing, extra" style={{ ...footBtn, borderColor: "var(--k-sky)", color: "var(--k-sky-ink)", fontWeight: 800 }}>🔧 Still out · {onStillOut.count}</button>}
-          {onPrint && <button type="button" onClick={onPrint} title="Print any label of this order again: size labels, box labels and lists, stickers, flag tickets" style={footBtn}>🖨 Print</button>}
+          {onPrint && <button type="button" onClick={onPrint} title="Print any label of this order again: size labels, box labels and lists, flag tickets" style={footBtn}>🖨 Print</button>}
           {onPacking && <button type="button" onClick={onPacking} title="The boxes: start one, put sizes in, Box done" style={footBtn}>📦 Packing / Summary</button>}
           {onLater && <button type="button" onClick={onLater} title="Put this order aside: it is saved on the server and any station picks it up again" style={{ ...footBtn, borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }}>⏸ Finish later</button>}
         </div>
@@ -5325,7 +5324,7 @@ function FinishedModal({ orderNumber, status, onReprint, onPrint, onPacking, onN
 
 // ── Print: anything an order prints, again ───────────────────────────────────
 // Everything that goes to the label printer, on request (printjobs.js): the
-// box labels, the list of what is in a box, both, a jersey's sticker, a
+// box labels, the list of what is in a box, both, a
 // flag's ticket — for all of the order or for one box or jersey. It opens on
 // the order on the station (`current`); "Another order" finds one done in the
 // past by its number in the hub's records (90 days) and prints from that.
@@ -5335,8 +5334,7 @@ function PrintModal({ current = null, tagOf, onClose }) {
   const [q,      setQ]      = useState("");
   const [found,  setFound]  = useState(null);   // { status: "searching" | "done" | "error", orders, message }
   const [status, setStatus] = useState(null);   // { kind: "printing" | "done" | "error", text }
-  const [pick,   setPick]   = useState("");     // the sticker search
-  const [keys,   setKeys]   = useState(null);   // which box the on-screen keys are under: "order" | "pick" | null (no keyboard at a station)
+  const [keys,   setKeys]   = useState(null);   // whether the on-screen keys are under the order box: "order" | null (no keyboard at a station)
   const leave = () => document.activeElement?.blur?.();
   const pack = past || current;
   // The roll the box lists print on: a tall roll prints a list on fewer labels,
@@ -5378,12 +5376,9 @@ function PrintModal({ current = null, tagOf, onClose }) {
   // The team (or size) spot labels, every team of the order, one with a box too (teamLabelJobs).
   const spots    = useMemo(() => (pack ? teamLabelJobs(pack) : []), [pack]);
   const spotWord = binFieldOf(pack?.binMap) === "size" ? "size" : binFieldOf(pack?.binMap) === "all" ? "order" : "team";
-  const stickers = useMemo(() => stickerRows(pack), [pack]);
   // A flag fixed at the station never had a ticket and its garment is in its box: no ticket to reprint (25 Nov 2026).
   const flags    = (pack?.flags || []).filter(f => f.resolution !== FIXED_AT_STATION);
   const inDamaged = useMemo(() => damagedItems(pack), [pack]);
-  const needle   = pick.trim().toLowerCase();
-  const picked   = needle ? stickers.filter(r => rosterMatches(r, pick)).slice(0, 8) : [];   // the same search as the roster table's
   const tall = roll ? isTallTicket(roll) : false;   // a tall roll prints a box's list as a table (printjobs.js boxListLabels)
   const allLabels = pack ? boxLabelJobs(pack) : [];
   const allLists = useMemo(() => (pack ? boxListJobs(pack, undefined, { tall }) : []), [pack, tall]);
@@ -5427,7 +5422,7 @@ function PrintModal({ current = null, tagOf, onClose }) {
         {found?.status === "done" && found.orders.length > 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 10 }}>
             {found.orders.map(o => (
-              <button key={`${o.station}|${o.order}|${o.run}`} onClick={() => { setPast(packFromRecord(o)); setStatus(null); setFound(null); setPick(""); }} style={{ ...rowSt, cursor: "pointer", color: "var(--k-ink-1)", fontSize: 16, textAlign: "left" }}>
+              <button key={`${o.station}|${o.order}|${o.run}`} onClick={() => { setPast(packFromRecord(o)); setStatus(null); setFound(null); }} style={{ ...rowSt, cursor: "pointer", color: "var(--k-ink-1)", fontSize: 16, textAlign: "left" }}>
                 <strong>Order {o.order}</strong>
                 <span style={{ color: "var(--k-ink-3)" }}>{o.date} · {String(o.station || "").replace(/^st-/, "")}{o.operator ? ` · ${o.operator}` : ""} · {o.rows.length} garments{o.counts ? `, ${(o.counts.pass || 0) + (o.counts.manual || 0)} passed` : ""}</span>
               </button>
@@ -5473,22 +5468,6 @@ function PrintModal({ current = null, tagOf, onClose }) {
 
         {pack && (
           <>
-            <div style={secSt}>Garment stickers · {stickers.length} passed</div>
-            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <input value={pick} onChange={e => setPick(e.target.value)} onFocus={() => setKeys("pick")} onBlur={() => setKeys(k => (k === "pick" ? null : k))} onKeyDown={e => e.stopPropagation()} placeholder="garment number or name" style={{ ...inputSt, width: 260, padding: "8px 12px" }} />
-              <button style={{ ...smBtn, opacity: stickers.length ? 1 : 0.4 }} disabled={!stickers.length} onClick={() => many(stickers.length, "stickers") && send([[stickerJobs(pack), "jersey"]], "every sticker")}>All {stickers.length} stickers</button>
-            </div>
-            {keys === "pick" && <div style={{ maxWidth: 560 }}><ScreenKeys layout="search" onKey={k => setPick(v => typeKey(v, k))} onEnter={leave} enterLabel="Done" /></div>}
-            {needle && picked.length === 0 && <div style={{ marginTop: 6, color: "var(--k-amber-ink)" }}>No passed garment matches “{pick.trim()}”.</div>}
-            <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
-              {picked.map(r => (
-                <div key={r._id} style={rowSt}>
-                  <div style={{ flex: 1, fontSize: 16, color: "var(--k-ink-1)" }}><strong>#{r.number}</strong> <span style={{ fontFamily: FONT_READ }}>{r.name}</span> <span style={{ color: "var(--k-ink-3)" }}>{[r.team, shortSize(r.size)].filter(Boolean).join(" · ")}</span></div>
-                  <button style={smBtn} onClick={() => send([[stickerJobs(pack, [r._id]), "jersey"]], `the sticker of #${r.number}`)}>Print sticker</button>
-                </div>
-              ))}
-            </div>
-
             {/* The DAMAGED box's label only: its list, the order summary, the extras and the sign-off ticket are the
                 supervisor's, printed from the board (the owner, 30 Nov 2026). */}
             <div style={secSt}>Damaged box · {inDamaged.length} in it</div>
@@ -6039,38 +6018,17 @@ export default function App() {
   const [boxLabelled, setBoxLabelled] = useState([]);   // the boxes whose label has been printed (saved in the session)
   const boxesLabelled = useCallback(() => {}, []);   // team labels name no box: nothing to remember
 
-  // ── The sticker on every pass ─────────────────────────────────────────────
-  // A pass (a green confirmed, a pick from the list, a by-hand pass) sets
-  // `lastConfirmed`; each new one prints a sticker — the bin and the team or
-  // size — on this station's label printer through the hub, without holding
-  // the operator up. `sticker` is how the last one went, shown on the Last
-  // passed strip with a Reprint button. Nothing prints on a flag, or on a
-  // resumed order (lastConfirmed is not saved).
-  const [sticker, setSticker] = useState(null);   // { id, status: "done" | "none" | "error", printer, message }
-  const stickerPrinted = useRef(null);            // the log id of the last pass sent to the printer
-  const printSticker = useCallback(entry => {
-    if (!entry?.match) return Promise.resolve();
-    const label = jerseyLabel(entry.match, binMap, { orderNumber });
-    return hub.printLabels([label], { kind: "jersey", station: stationId() })
-      .then(r => setSticker({ id: entry.id, status: "done", printer: r.printer }))
-      .catch(e => setSticker({ id: entry.id, status: e.status === 503 ? "none" : "error", message: e.status ? e.message : "could not reach the server" }));
-  }, [binMap, orderNumber]);
-  // Each new pass prints its sticker once, when stickers are on.
-  useEffect(() => {
-    if (!settings.stickers || !lastConfirmed || stickerPrinted.current === lastConfirmed.id) return;
-    stickerPrinted.current = lastConfirmed.id;
-    printSticker(lastConfirmed);
-  }, [lastConfirmed, settings.stickers, printSticker]);
+  // No sticker prints on a pass (the owner, 2 Dec 2026: "We don't need jersey tickets").
 
   // (The next box's label used to print with its first garment; since Start packing (30 Nov 2026) a box's label prints when the operator starts it.)
 
   // ── The ticket on every flag ──────────────────────────────────────────────
-  // The newest log entry, when it is a flag, prints a ticket — the mirror of
-  // the sticker, black down the left so the packer never boxes it — once
+  // The newest log entry, when it is a flag, prints a ticket — black down
+  // the left so the packer never boxes it — once
   // (`ticketPrinted`); a resumed order starts with its last entry already
   // counted, so nothing reprints. `ticket` is how the last one went, shown on
   // the GO TO SUPERVISOR screen with a Reprint button. Its own switch in
-  // Settings (`flagTickets`), apart from the stickers'.
+  // Settings (`flagTickets`).
   const [ticket, setTicket] = useState(null);      // { id, status: "done" | "none" | "error", printer, message }
   const ticketPrinted = useRef(new Set());       // the log ids of the flags sent to the printer
   const heldTickets = useRef(new Set());         // flags whose ticket waits on "where is the damage"
@@ -7712,7 +7670,7 @@ export default function App() {
   const onMarkRow = useCallback((r, v) => markHandler.current(r, v), []);
   // Blank jerseys (no name, no number): the groups to count, and one count —
   // the next row of that team and size is passed exactly as a confirmed green
-  // is: a log entry, the last pass (so its sticker prints), the inspection count.
+  // is: a log entry, the last pass, the inspection count.
   const isBlank = r => !!r && !String(r.name ?? "").trim() && !String(r.number ?? "").trim();
   const blanks = useMemo(() => blankGroups(roster), [roster]);
   const historyCount = useMemo(() => new Set(log.filter(l => l.match && l.match._id !== undefined && (l.status === S_PASS || l.status === S_FLAGGED || l.status === S_MANUAL)).map(l => l.match._id)).size, [log]);
@@ -7751,7 +7709,7 @@ export default function App() {
   // ── Not confirmed: the cards' Pass it, Flag and Not this order (the scan journal; clicks only) ──
   // Nothing while a result is up or a read is on its way: it would replace it (the cards say so).
   const journalBusy = !!overlay || scanning;
-  // Pass it: an open row passes as a scan would (its sticker, its box, the inspection count), said so in the log;
+  // Pass it: an open row passes as a scan would (its box, the inspection count), said so in the log;
   // a row that has passed or been flagged since only clears the card.
   // When row `rowId` was last flagged (ms), from its newest flag line; null when the log has none.
   const flaggedAt = rowId => {
@@ -8176,7 +8134,6 @@ export default function App() {
       )}
       {showBlanks && blanks.length > 0 && !overlay && (
         <BlanksModal groups={blanks} boxOf={binOf} scanKey={scanKey} last={lastConfirmed && isBlank(lastConfirmed.match) ? lastConfirmed : null}
-          sticker={lastConfirmed && sticker?.id === lastConfirmed.id ? (sticker.status === "done" ? "sticker printed" : sticker.status === "none" ? "no label printer" : "sticker NOT printed") : ""}
           onCount={countBlank} title={typedOrder ? `Count the ${typedItem.toLowerCase()}` : "Count garments (no name or number)"} inspect={sorting ? null : inspect}
           counts={{ pass: passCount, mis: issues.missing.length, dup: issues.dups.length, flag: issues.flagged.length,
             onPass: fromCount(() => setShowHistory(true)), onIssues: fromCount(() => setShowIssues(true)) }}
@@ -8416,14 +8373,6 @@ export default function App() {
                   )}
                   {lastConfirmed.match?._id !== undefined && roster.some(r => r._id === lastConfirmed.match._id && (r.scanned === "pass" || r.scanned === "manual")) && (
                     <button onClick={actions.reopenLast} disabled={locatingUp || resultUp} title="Found a problem after confirming? Flag this garment" style={{ ...btnGhost, padding: "5px 12px", fontSize: 14, borderColor: "var(--k-red)", color: "var(--k-red-ink-2)", whiteSpace: "nowrap" }}>🚩 Flag it</button>
-                  )}
-                  {settings.stickers && (
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 14, whiteSpace: "nowrap", color: sticker?.id === lastConfirmed.id && sticker.status === "done" ? "var(--k-green-ink)" : sticker?.id === lastConfirmed.id ? "var(--k-amber-ink)" : "var(--k-ink-3b)" }}>
-                      {sticker?.id !== lastConfirmed.id ? "🖨 Printing the sticker…" : sticker.status === "done" ? "🖨 Sticker printed" : sticker.status === "none" ? "🖨 No label printer for this station" : `🖨 Sticker not printed: ${sticker.message}`}
-                      {sticker?.id === lastConfirmed.id && (
-                        <button data-click-only onClick={() => { setSticker(null); printSticker(lastConfirmed); }} title="Print this garment's sticker again" style={{ ...btnGhost, padding: "4px 10px", fontSize: 13, whiteSpace: "nowrap" }}>Reprint</button>
-                      )}
-                    </span>
                   )}
                   <span style={{ fontSize: 14, color: "var(--k-ink-3b)", marginLeft: "auto" }}>{lastConfirmed.timestamp}</span>
                 </div>

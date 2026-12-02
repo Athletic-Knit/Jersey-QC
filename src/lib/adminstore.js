@@ -163,23 +163,25 @@ export const DEFAULT_RULES = {
   ...Object.fromEntries(DEFAULT_KEYS.map(k => [k, v => typeof v === "string" && /^[A-Za-z0-9]{1,24}$/.test(v)])),
   autoScan: v => typeof v === "boolean",
   autoScanDelay: v => typeof v === "number" && v >= 0 && v <= 30,
-  stickers: v => typeof v === "boolean",
   flagTickets: v => typeof v === "boolean",
   binLists: v => typeof v === "boolean",
   boxAutoPrint: v => typeof v === "boolean",
   boxWeights: v => typeof v === "boolean",
   boxWeightCap: v => typeof v === "number" && v >= 10 && v <= 100,
-  stickerRoll: v => ROLL_IDS.includes(v),
   flagRoll: v => ROLL_IDS.includes(v),
   boxRoll: v => ROLL_IDS.includes(v),
   listSort: v => ["size", "team", "number"].includes(v),
   theme: v => ["dark", "light", "system"].includes(v),
 };
+// Settings taken out of the app: a default saved for one before is left out without a word, so an
+// older admin file or panel still saves (the jersey sticker and its roll, the owner, 2 Dec 2026).
+export const RETIRED_DEFAULTS = ["stickers", "stickerRoll"];
 export function cleanDefaults(obj) {
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return { map: {}, error: "The defaults must be a map of settings." };
   const out = {};
   for (const [k, given] of Object.entries(obj)) {
     if (given === null || given === undefined || given === "") continue;   // blank: the app's own default
+    if (RETIRED_DEFAULTS.includes(k)) continue;
     // A retired roll (2 x 4 in, 2 Dec 2026) kept from before is the roll that replaced it (rolls.js).
     const v = ROLL_KEYS.includes(k) ? currentRoll(given) : given;
     if (!own(DEFAULT_RULES, k)) return { map: {}, error: `"${k}" is not a setting the floor's defaults can hold.` };
