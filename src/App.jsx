@@ -58,7 +58,7 @@ import { nowStep, listUnchanged, partUnchanged, listIds } from "./lib/packing.js
 import { photoSet, photoCaption } from "./lib/photoset.js";
 import { A4_SECTIONS, a4Sections, a4Html } from "./lib/a4.js";
 import { packBoxes, boxLabelJobs, teamLabelJobs, boxListJobs, boxListLabels, boxFaceJobs, stickerRows, stickerJobs, flagJobs, packFromRecord, damagedItems, damagedBoxLabel, orderSummary, missingJobs, notInBox, notInBoxJobs, finishNotInBoxJobs, isLastBox, teamsNotInBoxJobs } from "./lib/printjobs.js";
-import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, REASONS, JERSEY_TYPES, jerseyTypeOf, jerseyTypeLabel, reasonGroupsFor, ROLES, STATIONS, stationOf, PIN_REQUIRED, DEFAULT_SETTINGS, severityOf, reasonCategory, NO_SIZE_TAG, STOP_MISSING, STOP_MISPLACED, STOP_TURNED, FIXED_AT_STATION, GARMENT_MENU, DEFAULT_ORDER_GARMENT, LABEL_ROLLS } from "./config.js";
+import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, JERSEY_TYPES, jerseyTypeOf, jerseyTypeLabel, reasonGroupsFor, setFlagCatalogue, flagOf, ROLES, STATIONS, stationOf, PIN_REQUIRED, DEFAULT_SETTINGS, severityOf, reasonCategory, FIXED_AT_STATION, GARMENT_MENU, DEFAULT_ORDER_GARMENT, LABEL_ROLLS } from "./config.js";
 import { garment as garmentShape, garmentOf, garmentView, toView, fromView, spotAt, spotWords, rosterGarment, orderGarmentOf, SIDES, sideLabel, MAX_SPOTS, GARMENT_GROUPS, stopSpot } from "./lib/garments.js";
 
 
@@ -2439,10 +2439,10 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
   // "not in the right place" or "turned" when the camera saw the patch so (the co-op, 30 Nov 2026), and
   // then the question asks about that and No flags it. Unticking needs no question.
   const stopWords = stopSeen === "misplaced"
-    ? { line: "🛑 STOP sign is not in the right place", ask: "🛑 Is the STOP sign in the right place?", hint: "Its place: the back, in the middle, just under the collar.", no: "🚩 No — wrong place", flag: STOP_MISPLACED.label }
+    ? { line: "🛑 STOP sign is not in the right place", ask: "🛑 Is the STOP sign in the right place?", hint: "Its place: the back, in the middle, just under the collar.", no: "🚩 No — wrong place", flag: flagOf("stop_sign_place").label }
     : stopSeen === "turned"
-      ? { line: "🛑 STOP sign looks turned", ask: "🛑 Is the STOP sign the right way up?", hint: "STOP reads the same way up as the name and number.", no: "🚩 No — it is turned", flag: STOP_TURNED.label }
-      : { line: "🛑 No STOP sign seen", ask: "🛑 Is there a STOP sign?", hint: "", no: "🚩 No — Missing STOP sign", flag: STOP_MISSING.label };
+      ? { line: "🛑 STOP sign looks turned", ask: "🛑 Is the STOP sign the right way up?", hint: "STOP reads the same way up as the name and number.", no: "🚩 No — it is turned", flag: flagOf("stop_sign_turned").label }
+      : { line: "🛑 No STOP sign seen", ask: "🛑 Is there a STOP sign?", hint: "", no: "🚩 No — Missing STOP sign", flag: flagOf("no_stop_sign").label };
   // The highlighted option: null until a key, a hover or a shot moves it, and
   // then the first option that can be picked (below, once the options exist).
   const [picked, setSelectedIdx] = useState(null);
@@ -2596,7 +2596,8 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
     if (mode === "duplicate")  return duplicateOptions({ match: state.match, actions, retry });   // a flagged jersey scanned again: Skip first, "Back from repair" a mouse click only (src/lib/dupoptions.js)
     if (mode === "reasons") {
       // An area open: its faults, each flagged as before (where, FLAGGED, the clean and cut screens), and Back to the areas.
-      if (openGroup) return [...openGroup.reasons.map(r => ({ id: r.id, label: r.label, run: () => actions.chooseReason(r) })), { id: "back", label: "← Back to areas", run: actions.back }];
+      // A category's flags; each tile names its sub-category when the category has more than one (r.hint, config.js).
+      if (openGroup) return [...openGroup.reasons.map(r => ({ id: r.id, label: r.label, ...(r.hint ? { hint: r.hint } : {}), run: () => actions.chooseReason(r) })), { id: "back", label: "← Back", run: actions.back }];
       return [...reasonGroups.map(g => ({ id: "area-" + g.id, label: g.label, hint: `${g.reasons.length} ${g.reasons.length === 1 ? "fault" : "faults"}${g.only === "sublimated" ? " · sublimated only" : ""}`, area: true, run: () => actions.reasonGroup(g.id) })), { id: "back", label: "← Back", run: actions.back }];
     }
     if (mode === "supervisor") {
@@ -3194,6 +3195,10 @@ function ResultCard({ result, onResolve, canResolve = true }) {
 // theirs and the pedal would act on the dialog under Help. This one is added when the module loads, before any
 // dialog's, and hands every key to the open Help (window.__jqcHelpKey), which stops it there: under Help no key
 // reaches anything else. Kept on window so a hot reload does not leave a guard that reads an old variable.
+// The flag catalogue the admin panel saved (src/lib/flags.js): in use from the start for the board's
+// reports and the menu; an order takes the newest when it starts and keeps it to its end (flagsRef).
+setFlagCatalogue(cachedFloorConfig()?.flags);
+
 if (typeof window !== "undefined" && !window.__jqcHelpGuard) {
   window.__jqcHelpGuard = true;
   window.addEventListener("keydown", e => { const h = window.__jqcHelpKey; if (h) h(e); }, true);
@@ -5567,6 +5572,9 @@ export default function App() {
   // a spot check after 10 clean (createInspection). `inspect` mirrors it for
   // the header pill and the green screen.
   const inspectRef = useRef(createInspection({ log: m => console.log(m) }));
+  // The flag catalogue this order started with (the admin panel's, or null for the app's own); saved
+  // with the session, so a resume keeps its menu and its words though the panel changed them since.
+  const flagsRef = useRef(null);
   const [inspect, setInspect] = useState(() => inspectRef.current.current());
   const syncInspect = useCallback(() => setInspect(inspectRef.current.current()), []);
   // Browser full screen (hides tabs and address bar). Browsers allow it only
@@ -5928,7 +5936,7 @@ export default function App() {
   // Persist the session after every change; warn before leaving mid-order.
   useEffect(() => {
     if (!sessionStarted) return;
-    const s = { sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, garment: orderGarment, customer: orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole: orderRole || kindOfRole(role), vigil: vigilRef.current.state(), inspect: inspectRef.current.state() };
+    const s = { sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, garment: orderGarment, customer: orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole: orderRole || kindOfRole(role), vigil: vigilRef.current.state(), inspect: inspectRef.current.state(), flags: flagsRef.current };
     savedRef.current = s;   // Sign out saves it once more, with the read on screen ended "signout"
     const saved = saveSession(s);
     const t = setTimeout(() => setSaveOk(prev => (prev === saved ? prev : saved)), 0);   // said in the header when it fails
@@ -5991,6 +5999,7 @@ export default function App() {
       // phase 7; blank = the app's own 5 / 10 / 5) and its checklist (none saved = CHECKS); the
       // order keeps them to its end, a resume too.
       const counts = cachedFloorConfig()?.inspection || {};
+      flagsRef.current = cachedFloorConfig()?.flags || null; setFlagCatalogue(flagsRef.current);
       inspectRef.current = createInspection({ full: counts.full, every: counts.every, checks: cachedFloorConfig()?.checks, log: m => console.log(m) }); syncInspect();
       const was = vigilRef.current.state();   // a self-check under way carries on into the new order, as before
       vigilRef.current = createVigilance({ checks: counts.selfCheck, log: m => console.log(m) });
@@ -6029,6 +6038,7 @@ export default function App() {
     ticketPrinted.current = new Set((s.log || []).filter(l => l && !l.locating).map(l => l.id));   // printed when they happened
     vigilRef.current.load(s.vigil); setChecksLeft(vigilRef.current.remaining);
     inspectRef.current.load(s.inspect); syncInspect();
+    flagsRef.current = s.flags || null; setFlagCatalogue(flagsRef.current);   // the order's own flags (none saved: the app's own, as before 2 Dec 2026)
     // An order that was finished (Finish order) and not yet cleared by New order comes back
     // on its done screen, so New order or "Back to this order" decides it: without it the
     // station scanned on while the board called the order finished (review of phase 2).
@@ -6423,7 +6433,7 @@ export default function App() {
     // open, so no Not confirmed count or report had it); the parked copy keeps only the not-confirmed reads' pictures
     // (trimJournal level 1: the passed and flagged ones are the log's, and the body has a 20 MB cap).
     const parkedJournal = endOpen(journal, "parked");   // not set here: the order is cleared once the server has it, and kept as it is if not
-    const session = { sessionStarted: true, role, orderRole: kind, roster, rosterFile, orderNumber, orderRun, hubRosterId: null, operatorName, notes, jerseyType, stopSign, garment: orderGarment, customer: orderCustomer, log, journal: trimJournal(parkedJournal, 1), binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, vigil: vigilRef.current.state(), inspect: inspectRef.current.state() };
+    const session = { sessionStarted: true, role, orderRole: kind, roster, rosterFile, orderNumber, orderRun, hubRosterId: null, operatorName, notes, jerseyType, stopSign, garment: orderGarment, customer: orderCustomer, log, journal: trimJournal(parkedJournal, 1), binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, listPrinted, firstScanTime, idleSpells, awaySpells, vigil: vigilRef.current.state(), inspect: inspectRef.current.state(), flags: flagsRef.current };
     setParking(true); setParkErr("");
     await Promise.race([reportNow({ journal: parkedJournal }), new Promise((_, no) => setTimeout(() => no(new Error("no answer in 10 s")), 10000))]).catch(() => {});   // the park below says whether the server is there
     try { await hub.parkOrder({ id: pickedUp?.hubId || undefined, station: st, order: orderNumber, run: orderRun, operator: operatorName, jerseyType, kind: kind === "sorter" ? "sorter" : "", ...summary, out: outList(roster, log), session }); }
@@ -7075,7 +7085,7 @@ export default function App() {
     reopenLast() { actions.reopen(lastConfirmed); },
     // "Is there a STOP sign?" answered No on the green: flag it Missing STOP sign, with its spot.
     // The camera saw it in the wrong place or turned: No flags that instead (the co-op, 30 Nov 2026).
-    stopMissing(seen) { if (overlay?.mode === "confirm") actions.chooseReason(seen === "misplaced" ? STOP_MISPLACED : seen === "turned" ? STOP_TURNED : STOP_MISSING); },
+    stopMissing(seen) { if (overlay?.mode === "confirm") actions.chooseReason(flagOf(seen === "misplaced" ? "stop_sign_place" : seen === "turned" ? "stop_sign_turned" : "no_stop_sign")); },
     // The flag menu in two steps (the owner, 1 Dec 2026): a tap on an area (Sewing, Decoration,
     // Sublimation, General) opens its faults on the same screen; Back (or Esc) shuts it again.
     reasonGroup(id) { setOverlay(o => (o?.mode === "reasons" ? { ...o, group: id || null } : o)); },
@@ -7201,6 +7211,7 @@ export default function App() {
       const who = flaggedAs(o);
       const teams = [...new Set((o.candidates || []).map(c => teamKey(c.team)).filter(Boolean))];
       const row = { number: who.number, name: who.name, team: o.typed ? who.team : teams.length === 1 ? (o.candidates.find(c => c.team)?.team || "") : "", size: "", noRow: true };
+      const NO_SIZE_TAG = flagOf("no_size_tag");   // its words as the admin panel has them
       inspectRef.current.defect(checkOfReason(NO_SIZE_TAG.id, inspectRef.current.current().checks || CHECKS)); syncInspect();   // Size tag (the check that names No size tag) is ticked on the next 5 garments
       const entry = { id: o.scan?.id || Date.now(), detected: d, thumb: o.scan?.smallThumb, photo: o.scan?.photo || null, match: row, status: S_FLAGGED, reason: NO_SIZE_TAG.label, reasonId: NO_SIZE_TAG.id, ...stamp() };
       setLog(prev => [entry, ...prev]); setLastResult(entry); endJ(o.scan?.jid, "flagged");

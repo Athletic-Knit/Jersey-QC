@@ -1118,3 +1118,16 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Docs:** operator guide (Where is the damage, CLEAN IT NOW), CLAUDE.md (where is the damage, the faults).
 - **Help:** locate, clean, flag, board-tags
 - **Not done:** not on testing or the floor.
+
+## 2026-12-02 · Flags and checks: one list, by category, that admins control (feature/flag-catalogue)
+- **Asked for (the owner):** "in the admin panel we have a config setting about removing and changing the types of flags, but they are based on sections; instead I want them under categories: decoration is just one category and all damage inside is under it, but the damage under that can be divided into categories"; "I also want to be able to change the flag name, giving admins full control of the flags". Chose: the station's flag menu follows the same categories; any admin may change them.
+- **Changed:**
+  - One list for the flag menu and the inspector's checks (`src/lib/flags.js`, `APP_CATALOGUE` in config.js): categories (the checks, plus General, which is no check), split into sub-categories, holding the flags. The checks themselves are the same as before.
+  - The station's flag menu goes by category: Decoration, Size tag, Fabric damage, Holes, Thread damage, General (it was Sewing, Decoration, Sublimation, General). A fault's tile names its group (Name and number, Logo or crest, …). "← Back to areas" is "← Back".
+  - Admin panel → Floor rules: **Flags and checks** replaces Inspector checks. Rename a flag, add one, set where it goes, its report category, stitched / sublimated / both and whether it asks where; move it; take it off the menu (kept for old reports; Put back). Add, rename, reorder and remove categories and sub-categories. Flags the station acts on show 🔒: renamed and moved, never removed.
+  - A renamed flag keeps its old words, so the reports and the board still count old flags under the right category and route. Every change goes in the change log ("renamed …", "took … off the menu", …).
+  - A station takes a new list at its next order; an order already open keeps its own, a resume too. A checks list saved before opens converted, with every flag on the check it had.
+- **Tests:** `flags.test.js` (new: the app's own list gives the same checks; renames keep category and route; off the menu still reports; locked flags; two flags with one name; a list saved before converts with the same checks; the change log words), `admin.test.js` (`PUT /settings/flags`, `/config`), `config.test.js` and `flag-areas.test.jsx` (the menu by category), `flag-editor.test.jsx` (new: the admin editor in jsdom: rename, add, take off, the 🔒 flags, a name used twice, a checks list saved before), app-smoke and scan-journal (`pickReason` by category), help-modal (What's new comes before the screen's topics). 1692 tests pass; operator sim, 500 orders: 0 wrong greens, 0 lost, 0 findings.
+- **Docs:** README, operator guide (the flag menu table by category and group), CLAUDE.md (the flag catalogue).
+- **Help:** flag
+- **Not done:** not on testing or the floor. The board and reports pick up a renamed flag's words only in a browser that has fetched the admin settings (every station and board does on load).

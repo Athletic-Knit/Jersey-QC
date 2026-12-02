@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// The flag menu in two steps (the owner, 1 Dec 2026): first the area (Sewing,
-// Decoration, Sublimation on a sublimated order, General), then that area's
-// faults. Back (or Esc) in an area goes back to the areas; a fault is flagged
+// The flag menu in two steps (the owner, 1 Dec 2026; by category since 2 Dec 2026): first the
+// category (Decoration, Size tag, Fabric damage, Holes, Thread damage, General), then its
+// faults. Back (or Esc) in a category goes back to the categories; a fault is flagged
 // exactly as before (actions.chooseReason).
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, act } from "@testing-library/react";
@@ -9,7 +9,7 @@ import { createElement, useState, useMemo } from "react";
 
 vi.mock("../lib/audio.js", () => ({ playTone: () => {} }));
 import { ScanOverlay } from "../App.jsx";
-import { REASONS } from "../config.js";
+import { REASONS, reasonGroupsFor, APP_CATALOGUE, setFlagCatalogue } from "../config.js";
 
 afterEach(cleanup);
 if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};   // jsdom has none; the menu scrolls the highlighted tile into view
@@ -33,92 +33,103 @@ const draw = (jerseyType = "echl", scan, more = {}) => {
 };
 const tiles = () => [...screen.getByTestId("reason-tiles").children].map(el => el.firstChild.firstChild.textContent);
 
-describe("the flag menu by area", () => {
-  it("opens on the areas: a stitched order has no Sublimation", () => {
+// Since 2 Dec 2026 the first step is the CATEGORY of the flag catalogue (src/lib/flags.js, config.js:
+// the inspector's checks, then General), not the area; a flag's tile names its sub-category.
+const CATS = ["Decoration", "Size tag", "Fabric damage", "Holes", "Thread damage", "General"];
+describe("the flag menu by category", () => {
+  it("opens on the categories", () => {
     draw("echl");
     expect(screen.getByText("What's wrong with it?")).toBeTruthy();
-    expect(tiles()).toEqual(["Sewing", "Decoration", "General", "← Back"]);
-    expect(screen.getByText("12 faults")).toBeTruthy();   // Decoration, stitched: all twelve
+    expect(tiles()).toEqual([...CATS, "← Back"]);
+    expect(screen.getByText("12 faults")).toBeTruthy();   // Decoration, stitched: twelve (no sublimation ones)
     expect(screen.queryByText("Missing name")).toBeNull();
   });
-  it("Decoration opens its faults in three columns; Back to areas returns", () => {
+  it("Decoration opens its faults in three columns, each named with its sub-category; Back returns", () => {
     draw("echl");
     fireEvent.click(screen.getByText("Decoration"));
     expect(screen.getByText("Decoration — what's wrong?")).toBeTruthy();
-    expect(tiles()).toEqual([...REASONS.filter(r => r.group === "decoration").map(r => r.label), "← Back to areas"]);
+    expect(tiles()).toEqual([...reasonGroupsFor("echl").find(g => g.id === "decoration").reasons.map(r => r.label), "← Back"]);
     expect(tiles()).toContain("Twill peeling");
+    expect(screen.getAllByText("Twill and stitching").length).toBeGreaterThan(0);   // the sub-category under the flag
     expect(screen.getByTestId("reason-tiles").style.gridTemplateColumns).toBe("1fr 1fr 1fr");   // 13 tiles: no scrolling at 1080p
-    fireEvent.click(screen.getByText("← Back to areas"));
-    expect(tiles()).toEqual(["Sewing", "Decoration", "General", "← Back"]);
+    fireEvent.click(screen.getByText("← Back"));
+    expect(tiles()).toEqual([...CATS, "← Back"]);
   });
   it("a fault calls chooseReason with it", () => {
     const { chooseReason } = draw("echl");
     fireEvent.click(screen.getByText("Decoration"));
     fireEvent.click(screen.getByText("Missing name"));
     expect(chooseReason).toHaveBeenCalledTimes(1);
-    expect(chooseReason.mock.calls[0][0]).toBe(REASONS.find(r => r.id === "missing_name"));
+    expect(chooseReason.mock.calls[0][0]).toMatchObject({ id: "missing_name", label: "Missing name", route: REASONS.find(r => r.id === "missing_name").route });
   });
-  it("General holds Spill or dirty (the CLEAN IT NOW reason), Sewing holds Loose thread (CUT IT NOW)", () => {
+  it("Fabric damage holds Spill or dirty (CLEAN IT NOW), Thread damage holds Loose thread (CUT IT NOW)", () => {
     const { chooseReason } = draw("echl");
-    fireEvent.click(screen.getByText("General"));
-    expect(tiles()).toEqual(["Spill or dirty", "Holes in garment", "Bad artwork", "Wrong order form", "Other", "← Back to areas"]);
+    fireEvent.click(screen.getByText("Fabric damage"));
+    expect(tiles()).toEqual(["Spill or dirty", "Marker or pen on garment", "← Back"]);
     fireEvent.click(screen.getByText("Spill or dirty"));
     expect(chooseReason.mock.calls[0][0].inPlace.title).toBe("CLEAN IT NOW");
     cleanup();
     const second = draw("echl");
-    fireEvent.click(screen.getByText("Sewing"));
+    fireEvent.click(screen.getByText("Thread damage"));
     fireEvent.click(screen.getByText("Loose thread"));
     expect(second.chooseReason.mock.calls[0][0].inPlace.title).toBe("CUT IT NOW");
   });
-  it("Esc in an area goes back to the areas; Back on the areas leaves the menu", () => {
+  it("Esc in a category goes back to the categories; Back on them leaves the menu", () => {
     const { offMenu } = draw("echl");
-    fireEvent.click(screen.getByText("Sewing"));
-    expect(screen.getByText("Sewing — what's wrong?")).toBeTruthy();
+    fireEvent.click(screen.getByText("Thread damage"));
+    expect(screen.getByText("Thread damage — what's wrong?")).toBeTruthy();
     fireEvent.keyDown(window, { code: "Escape" });
     expect(screen.getByText("What's wrong with it?")).toBeTruthy();
     expect(offMenu).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("← Back"));
     expect(offMenu).toHaveBeenCalledTimes(1);
   });
-  it("the pedal opens the highlighted area; a second press at once does not flag its first fault", () => {
+  it("the pedal opens the highlighted category; a second press at once does not flag its first fault", () => {
     const { chooseReason } = draw("echl");
     fireEvent.keyDown(window, { code: "Enter" });
-    expect(screen.getByText("Sewing — what's wrong?")).toBeTruthy();
+    expect(screen.getByText("Decoration — what's wrong?")).toBeTruthy();
     fireEvent.keyDown(window, { code: "Enter" });
     expect(chooseReason).not.toHaveBeenCalled();
-    expect(screen.getByText("Missing neck top stitch").closest("[data-sel]")).toBeTruthy();   // the highlight is on the first fault
+    expect(screen.getByText("Missing name").closest("[data-sel]")).toBeTruthy();   // the highlight is on the first fault
   });
-  it("a double click or double tap on an area opens it and does not flag the fault under the pointer", () => {
+  it("a double click or double tap on a category opens it and does not flag the fault under the pointer", () => {
     const { chooseReason } = draw("echl");
-    fireEvent.click(screen.getByText("Sewing"), { detail: 1 });
-    expect(screen.getByText("Sewing — what's wrong?")).toBeTruthy();
+    fireEvent.click(screen.getByText("Thread damage"), { detail: 1 });
+    expect(screen.getByText("Thread damage — what's wrong?")).toBeTruthy();
     fireEvent.click(screen.getByText("Missing neck top stitch"), { detail: 2 });   // the second click lands on the tile now in the same place
     expect(chooseReason).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("Missing neck top stitch"), { detail: 1 });   // a click of its own still flags it
     expect(chooseReason).toHaveBeenCalledTimes(1);
   });
-  it("the highlight starts on the first tile when an area opens", async () => {
+  it("the highlight starts on the first tile when a category opens", async () => {
     vi.useFakeTimers();
     try {
       const { chooseReason } = draw("echl");
-      fireEvent.keyDown(window, { code: "KeyA" });   // down to Decoration
+      fireEvent.keyDown(window, { code: "KeyA" });   // down to Size tag
       fireEvent.keyDown(window, { code: "Enter" });
-      expect(screen.getByText("Decoration — what's wrong?")).toBeTruthy();
+      expect(screen.getByText("Size tag — what's wrong?")).toBeTruthy();
       await act(async () => { vi.advanceTimersByTime(600); });
       fireEvent.keyDown(window, { code: "Enter" });
-      expect(chooseReason.mock.calls[0][0].id).toBe("missing_name");
+      expect(chooseReason.mock.calls[0][0].id).toBe("label");
     } finally { vi.useRealTimers(); }
   });
-  it("a sublimated order: the Sublimation area, and Decoration without the stitched-only four", () => {
+  it("a sublimated order: Bad sublimation and Color mismatch in Decoration, without the stitched-only four", () => {
     draw("sublimated");
-    expect(tiles()).toEqual(["Sewing", "Decoration", "Sublimation", "General", "← Back"]);
-    expect(screen.getByText("2 faults · sublimated only")).toBeTruthy();
-    fireEvent.click(screen.getByText("Sublimation"));
-    expect(tiles()).toEqual(["Bad sublimation", "Color mismatch", "← Back to areas"]);
-    fireEvent.click(screen.getByText("← Back to areas"));
+    expect(tiles()).toEqual([...CATS, "← Back"]);
     fireEvent.click(screen.getByText("Decoration"));
     for (const gone of ["Wrong thread", "Bad pressing", "Missing stitching", "Twill peeling"]) expect(tiles()).not.toContain(gone);
-    expect(tiles()).toContain("Marker or pen on garment");
+    expect(tiles()).toEqual(expect.arrayContaining(["Bad sublimation", "Color mismatch"]));
+  });
+  it("a flag renamed in the admin panel shows with its new name", () => {
+    const c = JSON.parse(JSON.stringify(APP_CATALOGUE));
+    c.cats[0].subs.find(s => s.id === "twill-stitching").flags.find(f => f.id === "twill").label = "Twill lifting";
+    setFlagCatalogue(c);
+    try {
+      draw("echl");
+      fireEvent.click(screen.getByText("Decoration"));
+      expect(tiles()).toContain("Twill lifting");
+      expect(tiles()).not.toContain("Twill peeling");
+    } finally { setFlagCatalogue(null); }
   });
   // The review of 1 Dec 2026: the menu kept the 116 px of bottom room the scan thumbnail has on other
   // screens, though it does not draw the thumbnail; on an ECHL order at 1080p Decoration's tiles then
@@ -148,7 +159,7 @@ describe("Missing name, Missing number and the mismatch only for a garment that 
     expect(screen.getByText("9 faults")).toBeTruthy();
     const t = decoration();
     for (const l of nameNum) expect(t).not.toContain(l);
-    expect(t).toEqual(expect.arrayContaining(["Missing logo", "Wrong logo", "Marker or pen on garment", "Other decoration"]));
+    expect(t).toEqual(expect.arrayContaining(["Missing logo", "Wrong logo", "Other decoration"]));
   });
   it("numbers only: Missing number, no Missing name, no mismatch", () => {
     draw("echl", undefined, { row: { _id: 4, number: "7", name: "", size: "A-M" } });
