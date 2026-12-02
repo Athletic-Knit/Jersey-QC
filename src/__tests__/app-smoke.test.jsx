@@ -114,6 +114,7 @@ describe("the station screen", () => {
     expect(left?.body).toMatchObject({ order: "999100", run: 1000, station: expect.any(String), boxes: [expect.objectContaining({ bin: "1.1", orders: expect.arrayContaining(["999100", "999101"]) })] });
     const reportsBefore = hubCalls.filter(c => c.url.includes("/api/hub/stations/")).length;
     fireEvent.click(screen.getByRole("button", { name: /new order/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Tap again: new order/ }));   // a waiting order: New order takes a second tap
     await screen.findByText(/Set up the order/);
     expect(hubCalls.filter(c => c.url.includes("/api/hub/stations/")).length).toBeGreaterThan(reportsBefore);   // the last report went first (M16)
   });
@@ -219,6 +220,26 @@ describe("the station screen", () => {
     await finishNow();
     expect(printedLabels().filter(l => l.head === "MISSING")).toHaveLength(1);           // not twice
     expect(printedLabels().at(-1)).toMatchObject({ kind: "signoff" });                     // the sign-off had not printed yet
+  });
+  // Orders saved before the record existed (the review of 2 Dec 2026): their sealed boxes printed at Box done then.
+  it("an order saved before the update: its sealed boxes do not print again at Finish; an open box does", async () => {
+    const rows = [{ ...roster[0], scanned: "pass" }, { _id: 2, name: "Brown", number: "9", team: "Red", size: "A-S", scanned: "pass" }];
+    await resumeOrder({ roster: rows, binMap: { navy: null, red: "2" }, boxLabelled: ["1", "2"], closedBins: [{ bin: "1", key: "navy", keys: ["navy"], label: "Navy", ids: [0], closedAt: 1 }] });
+    await finishNow();
+    const faces = printedLabels().filter(l => l.kind === "boxface").map(l => l.bin);
+    expect(faces).toEqual(["2"]);
+  });
+  it("a box whose labels say something else now than when they printed prints again at Finish; one that says the same does not", async () => {
+    const rows = [{ ...roster[0], scanned: "pass" }, { ...roster[1], scanned: "pass" }];
+    // Box 1.1 printed when its labels read differently (a garment taken out since, a weight typed later): it prints again.
+    await resumeOrder({ roster: rows, printed: { paper: { "1.1": "[\"what it said before\"]" }, open: {}, signoff: "" } });
+    await finishNow();
+    expect(printedLabels().filter(l => l.kind === "packlist")).toHaveLength(1);
+    // …and once printed as it is, Back and Finish again: nothing.
+    const n = allPrints().length;
+    await backToOrder();
+    await finishNow();
+    expect(allPrints()).toHaveLength(n);
   });
   it("a reload of a finished order prints nothing by itself", async () => {
     await resumeOrder({ roster: [{ ...roster[0], scanned: "pass" }, { ...roster[1], scanned: "pass" }], finishedAt: 1, printed: { paper: ["1.1"], open: {}, signoff: "x" } });
@@ -379,7 +400,7 @@ describe("the station screen", () => {
   it("the repaired jersey passes after the box was sealed: Finish on the now complete order prints the box's paperwork once", async () => {
     // Box 1 sealed with Smith while Jones was out for repair; Jones is back and passed (a picked-up order): complete.
     const rows = [{ ...roster[0], scanned: "pass" }, { ...roster[1], scanned: "pass" }];
-    await resumeOrder({ roster: rows, binMap: { navy: null }, boxLabelled: ["1"], closedBins: [{ bin: "1", key: "navy", keys: ["navy"], label: "Navy", ids: [0, 1], closedAt: 1, weight: 22 }] });
+    await resumeOrder({ roster: rows, binMap: { navy: null }, boxLabelled: ["1"], closedBins: [{ bin: "1", key: "navy", keys: ["navy"], label: "Navy", ids: [0, 1], closedAt: 1, weight: 22 }], printed: { paper: {}, open: {}, signoff: "" } });
     await finishNow();
     await screen.findByText(/Order 999100 is done/);
     const lists = printedLabels();
