@@ -1,9 +1,9 @@
 // Orders: every order in one list (the owner, 2 Dec 2026), from three places on the hub:
 //   the rosters sent and not started yet   → Waiting (any station, or the one it was sent to);
 //   the ledger's orders of the day picked  → Running / Done;
-//   the unfinished pile                    → Put aside (how long), whatever day it was put aside.
+//   the unfinished pile                    → Unfinished (how long), whatever day it was put aside.
 // One line an order; a click opens it (the order view), or for a put-aside order the pile.
-import { stationQueue, ordinal } from "../lib/queue.js";
+import { stationQueue, ordinal, byQueue } from "../lib/queue.js";
 import { useEffect, useMemo, useState } from "react";
 import { hub } from "../lib/hub.js";
 import { orderDone, doneAt } from "../lib/ledgerview.js";
@@ -11,7 +11,7 @@ import { stationLabel, FONT_DISPLAY } from "../shared.js";
 import { Btn, Chip, Panel, Status, Bar } from "./ui.jsx";
 import { input, hm, useNow } from "./util.js";
 
-const FILTERS = [["all", "All"], ["waiting", "Waiting"], ["running", "Running"], ["done", "Done"], ["aside", "Put aside"]];
+const FILTERS = [["all", "All"], ["waiting", "Waiting"], ["running", "Running"], ["done", "Done"], ["aside", "Unfinished"]];
 
 // The orders of a day ("" = today) or a range, newest record of each run.
 function useLedgerOrders(day, range) {
@@ -85,10 +85,11 @@ export default function OrdersTab({ rosters, pile, stations, todayStr, by, onOpe
     for (const p of pile) {
       const d = p.parkedAt ? Math.max(0, Math.floor((now - p.parkedAt) / 86400000)) : 0;
       out.push({ kind: "aside", key: `u-${p.id}`, order: p.order, customer: p.customer || "", who: p.openOn ? `open on ${stationLabel(p.openOn.station)}` : p.assignedTo ? `given to ${stationLabel(p.assignedTo)}` : `${stationLabel(p.station)} · ${p.operator || "—"}`,
-        total: p.total || 0, done: p.done || 0, flags: p.flagged || 0, status: { tone: d >= 5 ? "red" : d >= 2 ? "amber" : "grey", text: d ? `Put aside ${d} day${d === 1 ? "" : "s"}` : "Put aside today" }, at: p.parkedAt || 0, entry: p });
+        total: p.total || 0, done: p.done || 0, flags: p.flagged || 0, status: { tone: d >= 5 ? "red" : d >= 2 ? "amber" : "grey", text: d ? `Unfinished · ${d} day${d === 1 ? "" : "s"}` : "Unfinished · today" }, at: p.parkedAt || 0, entry: p });
     }
     const rank = { waiting: 0, running: 1, aside: 2, done: 3 };
-    return out.sort((a, b) => (rank[a.kind] - rank[b.kind]) || (b.at - a.at));
+    // Waiting orders in the order the stations get them (a rush first); the rest newest first.
+    return out.sort((a, b) => (rank[a.kind] - rank[b.kind]) || (a.kind === "waiting" ? byQueue(a.roster, b.roster) : b.at - a.at));
   }, [rosters, orders, pile, stations, day, range, now]);
 
   const counts = FILTERS.reduce((m, [id]) => ({ ...m, [id]: id === "all" ? lines.length : lines.filter(l => l.kind === id).length }), {});

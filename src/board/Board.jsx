@@ -89,7 +89,6 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
   const [openOrder, setOpenOrder] = useState(null);  // { station, order, run, date, tab }
   const [bigPhoto, setBigPhoto] = useState(null);
   const [showPile, setShowPile] = useState(false);
-  const [menu, setMenu] = useState(false);
   const [wall, setWall] = useState(() => { try { return new URLSearchParams(window.location.search).get("view") === "wall"; } catch { return false; } });
   const sheet = o => downloadOrderSheet(o, setMsg);
   const toggleFull = () => { if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); else document.documentElement.requestFullscreen?.()?.catch(() => {}); };
@@ -110,35 +109,32 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
     <div data-testid="board" style={{ position: "fixed", inset: 0, background: "var(--k-page)", zIndex: 1800, display: "flex", flexDirection: "column", color: "var(--k-ink-1)", fontFamily: FONT_UI, fontSize: 16 }}>
       {/* The header: the brand band, the tabs, Assign an order. */}
       <div style={{ background: "linear-gradient(90deg, var(--k-head-bg), var(--k-head-bg-2))", color: "var(--k-head-ink)", borderBottom: "3px solid var(--k-head-accent)", flexShrink: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 20px", flexWrap: "wrap", rowGap: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 16px", flexWrap: "wrap", rowGap: 8 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <img src={akLogo} alt="Athletic Knit" style={{ height: 34, background: "#fff", padding: "3px 6px", borderRadius: 8, display: "block" }} />
             <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 800, ...brandName(28) }}>Jersey QC</span>
-            <span style={{ fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: 700, color: "var(--k-head-ink-dim)", borderLeft: "1px solid var(--k-head-ink-dim)", paddingLeft: 12 }}>Supervisor</span>
+            <span style={{ fontFamily: FONT_DISPLAY, fontSize: 19, fontWeight: 700, color: "var(--k-head-ink-dim)", borderLeft: "1px solid var(--k-head-ink-dim)", paddingLeft: 10 }}>Supervisor</span>
           </div>
           <nav role="tablist" style={{ display: "flex", gap: 2, marginLeft: 8 }}>
             {TABS.map(t => (
               <button key={t.id} role="tab" aria-selected={tab === t.id} data-testid={`tab-${t.id}`} onClick={() => setTab(t.id)}
-                style={{ fontFamily: FONT_UI, fontSize: 17, fontWeight: 700, padding: "8px 14px", borderRadius: 10, border: 0, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 8,
+                style={{ fontFamily: FONT_UI, fontSize: 17, fontWeight: 700, padding: "8px 12px", borderRadius: 10, border: 0, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 8,
                   background: tab === t.id ? "var(--k-card)" : "transparent", color: tab === t.id ? "var(--k-blue-ink)" : "var(--k-head-ink)" }}>
                 {t.label}{badges[t.id]}
               </button>
             ))}
           </nav>
           <span style={{ flex: 1 }} />
+          {/* The buttons as one group: on a narrow screen (full screen at 1080p) they go to a second line together, right-aligned. */}
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto", flexWrap: "wrap", justifyContent: "flex-end" }}>
           <Btn kind="primary" data-testid="assign-open" onClick={() => setAssign({ station: "" })} style={{ background: "var(--k-head-accent)", borderColor: "var(--k-head-accent)", color: "#fff" }}>＋ Assign an order</Btn>
-          {onHelp && <Btn kind="quiet" onClick={onHelp} data-testid="help-board" title="Help: the board, assigning orders, repairs, reports" style={{ color: "var(--k-head-ink)" }}>❓ Help</Btn>}
-          <div style={{ position: "relative" }}>
-            <Btn kind="quiet" onClick={() => setMenu(m => !m)} title="More" style={{ color: "var(--k-head-ink)", fontSize: 20, padding: "6px 12px" }}>⋯</Btn>
-            {menu && (
-              <div onMouseLeave={() => setMenu(false)} style={{ position: "absolute", right: 0, top: "110%", zIndex: 5, background: "var(--k-card)", border: "1px solid var(--k-rule-2)", borderRadius: 12, boxShadow: "0 10px 30px rgba(0,0,0,0.2)", padding: 6, minWidth: 220, display: "flex", flexDirection: "column" }}>
-                {[["⛶ Full screen", toggleFull], ["📺 Wall view (for a TV)", () => setWall(true)], ["⏸ Put-aside orders", () => setShowPile(true)]].map(([label, fn]) => (
-                  <button key={label} onClick={() => { setMenu(false); fn(); }} style={{ textAlign: "left", fontFamily: FONT_UI, fontSize: 16, padding: "10px 14px", border: 0, borderRadius: 8, background: "transparent", color: "var(--k-ink-1)", cursor: "pointer" }}>{label}</button>
-                ))}
-              </div>
-            )}
+          {onHelp && <Btn kind="quiet" size="sm" onClick={onHelp} data-testid="help-board" title="Help: the board, assigning orders, repairs, reports" style={{ color: "var(--k-head-ink)" }}>❓ Help</Btn>}
+          {/* On the bar itself, no ⋯ menu (the owner, 3 Dec 2026). */}
+          <Btn kind="quiet" size="sm" data-testid="open-unfinished" onClick={() => setShowPile(true)} title="Orders a station put aside with Finish later" style={{ color: "var(--k-head-ink)" }}>⏸ Unfinished orders{pile.length ? ` · ${pile.length}` : ""}</Btn>
+          <Btn kind="quiet" size="sm" data-testid="open-wall" onClick={() => setWall(true)} title="One row a station, for a TV" style={{ color: "var(--k-head-ink)" }}>📺 Wall view</Btn>
+          <Btn kind="quiet" size="sm" onClick={toggleFull} title="Full screen (Esc leaves it)" style={{ color: "var(--k-head-ink)" }}>⛶ Full screen</Btn>
+          <Btn kind="quiet" size="sm" onClick={onSignOut} style={{ color: "var(--k-head-ink)", border: "1px solid var(--k-head-ink-dim)" }}>Sign out</Btn>
           </div>
-          <Btn kind="quiet" onClick={onSignOut} style={{ color: "var(--k-head-ink)", border: "1px solid var(--k-head-ink-dim)" }}>Sign out</Btn>
         </div>
       </div>
 
