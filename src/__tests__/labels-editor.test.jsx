@@ -329,4 +329,17 @@ describe("the Labels tab, editing", () => {
     await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Saved/));
     expect(calls.find(c => c.method === "PUT").body.values).toMatchObject({ boxFaceDetail: { order: ["sizes", "teams"] } });
   });
+  it("the packing list's header fields: the pieces and the page have arrows, the team, box and order only a tick", async () => {
+    const { calls } = drawEditable();
+    await waitFor(() => screen.getByText(/Nothing saved/));
+    fireEvent.click(entry("Packing list"));
+    expect(within(screen.getByLabelText("Fields in order")).getAllByTestId("field-chip").map(c => c.dataset.field)).toEqual(["pcs", "page"]);
+    expect(within(screen.getByLabelText("Fields in a fixed place")).getAllByTestId("field-chip").map(c => c.dataset.field)).toEqual(["team", "box", "order", "grid"]);
+    expect(screen.getByLabelText("The grid of names is locked and always shows")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Move The page up"));
+    fireEvent.click(screen.getByLabelText("Show The order"));
+    fireEvent.click(screen.getByRole("button", { name: "Save Packing list" }));
+    await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Saved/));
+    expect(calls.find(c => c.method === "PUT").body.values).toEqual({ packList: { hide: ["order"], order: ["page", "pcs"] } });
+  });
 });

@@ -18,7 +18,7 @@ const TYPES = [...LABEL_TYPES.filter(t => t !== "boxFace" && t !== "jerseySticke
 // Choices the check may legitimately refuse on the worst sample order (the old upright box label cannot hold a very long
 // team name on a 2 x 3 in roll); they are tried on their own below, and left out of the random sets that must all pass.
 const REFUSABLE = { "boxLabel.orientation": ["upright"] };
-const ALLOWED_PAGES_ONLY = { "packList.page": "the page shows only on a list of two pages or more, which no sample order has; tried in labels-config.test.js (the packing list with 120 rows)" };
+const ALLOWED_PAGES_ONLY = { "packList.order": "the order of the pieces and the page shows only on a list of two pages or more; tried in labels-config.test.js", "packList.page": "the page shows only on a list of two pages or more, which no sample order has; tried in labels-config.test.js (the packing list with 120 rows)" };
 const FUZZ = Number(process.env.LABEL_FUZZ) || 40;
 
 function prng(seed) {
@@ -91,6 +91,7 @@ describe("random option sets keep every label inside the 2 x 3 in roll", () => {
   });
   it("every order the catalogue offers changes the label when the fields are turned round", () => {
     for (const type of TYPES) for (const o of LABEL_OPTIONS[type].options.filter(x => x.kind === "order")) {
+      if (ALLOWED_PAGES_ONLY[`${type}.${o.id}`]) continue;
       const own = printsOf(type, null).map(j => j.zpl), turned = printsOf(type, setOf(type, { [o.id]: [...o.default].reverse() })).map(j => j.zpl);
       expect(turned.some((z, i) => z !== own[i]), `${type}: reversing ${o.id} changes no sample label`).toBe(true);
       expect(fieldOrder(setOf(type, { [o.id]: [o.default.at(-1)] }), type, o.default, o.id), `${type}: a short order is completed`).toHaveLength(o.default.length);

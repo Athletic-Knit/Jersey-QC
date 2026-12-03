@@ -308,6 +308,16 @@ describe("options: wording, marks, hiding", () => {
     expect(z({ hide: ["page"] })).not.toMatch(/page \d/);
     expect(z({ hide: ["page"] })).toMatch(/\d+ pcs/);
   });
+  it("the packing list: the pieces and the page change places in the header line, and the order is only the order of what shows", () => {
+    const rows = Array.from({ length: 120 }, (_, i) => ({ number: String(i + 1), name: `PLAYER ${i + 1}`, size: "A-M", team: "Navy" }));
+    const l = packListLabel(rows, { bin: "1", label: "Navy", orderNumber: "1" });
+    const z = cfg => printJob([l], tall, "binlist", set({ packList: cfg })).zpl;
+    expect(z({})).toMatch(/\^FD120 pcs · page 1\/\d\^FS/);
+    expect(z({ order: ["page", "pcs"] })).toMatch(/\^FDpage 1\/\d · 120 pcs\^FS/);
+    expect(z({ order: ["page", "pcs"], hide: ["page"] })).toBe(z({ hide: ["page"] }));
+    expect(z({ order: ["pcs", "page"] })).toBe(z({}));
+    expect(checkLabels(set({ packList: { order: ["page", "pcs"] } }), { types: ["packList"] }).problems).toEqual([]);
+  });
   it("a long name shrinks (narrower letters) instead of being cut when the packing list says so", () => {
     const rows = [{ number: "12", name: "VANDERMEULENBURGSTEIN", size: "A-M", team: "Navy" }];
     const l = packListLabel(rows, { bin: "1", label: "Navy", orderNumber: "1" });

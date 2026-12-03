@@ -66,6 +66,7 @@ export const LABEL_OPTIONS = {
   packList: { name: "Packing list", group: "Inside the box", mark: "I", kind: "binlist", locked: ["grid"],
     options: [...COMMON("I"), nm("columns", "Columns of rows", 2, 3, 3), pick("names", "A name too long for its column", ["cut", "shrink"], "cut"),
       hideOpt([["team", "The team"], ["box", "The box"], ["order", "The order"], ["pcs", "The pieces"], ["page", "The page"]]),
+      orderOpt([["pcs", "The pieces"], ["page", "The page"]]),
       wordsOpt([["teams", "Several teams", "TEAMS"], ["sizes", "Several sizes", "SIZES"], ORDER_WORD, ["box", "The word before the box", "BOX", 12], ["pcs", "Pieces", "pcs", 12], ["noTeam", "A row with no team", "No team"], ["noSize", "A row with no size", "No size"]])] },
   boxList: { name: "Box list (short roll rows)", group: "Inside the box", mark: "I", kind: "binlist", locked: ["items"], options: [onOpt(), copiesOpt(), markOpt("I")] },
   countLabel: { name: "Count label", group: "Inside the box", mark: "I", kind: "binlist", locked: ["head", "pcs", "orderNumber"],

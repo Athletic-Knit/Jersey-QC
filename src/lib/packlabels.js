@@ -291,7 +291,8 @@ function packListBuild(l, size, cfg) {
     // Under it the order on the left, the pieces (and the page, when there are several) on the right. No "1/1":
     // the customer reads this list, and a fraction there read as garments missing (the owner, 2 Dec 2026).
     if (shows(cfg, T, "order")) P.fit(`${W_("order", "Order")} ${l.orderNumber ?? ""}`, 20, 52, full - RW - 10, 28, { minH: 16 });
-    const right = [shows(cfg, T, "pcs") ? `${pcs} ${W_("pcs", "pcs")}` : "", shows(cfg, T, "page") && pages.length > 1 ? `page ${p + 1}/${pages.length}` : ""].filter(Boolean).join(" · ");
+    const rightOf = { pcs: shows(cfg, T, "pcs") ? `${pcs} ${W_("pcs", "pcs")}` : "", page: shows(cfg, T, "page") && pages.length > 1 ? `page ${p + 1}/${pages.length}` : "" };
+    const right = fieldOrder(cfg, T, ["pcs", "page"]).map(k => rightOf[k]).filter(Boolean).join(" · ");   // the pieces then the page, or the other way round
     if (right) P.fit(right, W - 20 - RW, 52, RW, 28, { align: "R", minH: 16 });
     P.rule(20, 84, full);
     // Each tier's own rules between its columns, as tall as the tier.

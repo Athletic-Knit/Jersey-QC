@@ -1346,3 +1346,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Help:** boxlabels
 - **Compatibility:** with nothing saved every label prints byte for byte as before (the golden fixtures are unchanged); saving restarts nothing; an order already open keeps the labels it started with.
 - **Not done:** the order of fields for the packing list, flag ticket, sign-off, line lists, box labels and summary (the next commits of this phase); not merged into development; no label was printed.
+
+## 2026-12-03 · Configurable labels, phase 8: packing list (`feature/configurable-labels`)
+- **What changed:** the packing list's header can put the pieces and the page number in either order (arrows on their chips; the page shows on a list of two pages or more), and keeps the ticks for the team, box, order, pieces and page (the team and the box are never both hidden). The grid of names is locked, and the locked chips are named in plain words.
+- **Why:** the plan's phase 8: an admin chooses which fields a label shows and, where the layout can take it, in what order, and cannot save a set that will not fit.
+- **Tests:** `labels-config.test.js` (the pieces and the page changing places on a 120-row list, today's order unchanged, a hidden page, the check), `labels-editor.test.jsx` (the chips in order and in a fixed place, the padlock on the grid, Save's body), `labels-config-fit.test.js` (the two options that show only on a list of two pages are named in the test)
+- **Help:** boxlabels
+- **Compatibility:** with nothing saved every label prints byte for byte as before (the golden fixtures are unchanged); saving restarts nothing; an order already open keeps the labels it started with.
+- **Not done:** the order of fields for the flag ticket, sign-off, line lists, box labels and summary (the next commits of this phase); not merged into development; no label was printed.
