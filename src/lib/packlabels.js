@@ -15,7 +15,7 @@
 // Each of them is laid out whole by its function below, which returns the ZPL of
 // every label it needs (the list: every page, last page first).
 // The tall rolls are the flag ticket's (`isTallTicket` in labels.js: 2 in wide, 2.5 in or more high).
-import { textUnits, byNumber, isTallTicket } from "./labels.js";
+import { textUnits, byNumber, isTallTicket, FB_ROOM } from "./labels.js";
 import { bySize, shortSize } from "./roster.js";
 
 // Every page of a packing list comes out this many times: once. It was 4 from 25 Nov to 2 Dec 2026,
@@ -391,7 +391,9 @@ function makePage(PW, PH, turned) {
       const t = String(text ?? "").trim();
       if (!t) return null;
       let h = maxH;
-      while (h > minH && dotsOf(t, Math.round(h * 0.9)) > width) h--;
+      // Sized to fill only FB_ROOM of the width (12% spare): sized to the last dot, "U-11 + U-20" at 150 dots high ran past
+      // the right edge into the I mark on the Zebra (the co-op's photo of 3 Dec 2026), the rule labels.js keeps for ^FB text.
+      while (h > minH && dotsOf(t, Math.round(h * 0.9)) > width * FB_ROOM) h--;
       const fw = Math.round(h * 0.9);
       return P.place(t, lx, ly, h, fw, { maxW: width, floor: Math.max(6, Math.round(fw * 0.7)), align, reverse });
     },

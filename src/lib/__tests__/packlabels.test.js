@@ -29,7 +29,7 @@ describe("the packing list as a table (kind packlist), upright", () => {
   const texts = pg => pg.boxes.filter(b => b.kind === "text");
   const PITCH = Math.floor((406 - 24) / 3), COLW = PITCH - 4;   // three columns on 2 x 3 in
   const colOf = x => 20 + Math.floor((x - 20) / PITCH) * PITCH;
-  const numbersOf = pg => texts(pg).filter(t => t.h === 32).map(t => t.text);
+  const numbersOf = pg => texts(pg).filter(t => t.h === 32 && t.ly >= 92).map(t => t.text);   // the rows (a heading may be 32 high too)
   it("builds one label object a box: a group a team, a section a size in rack order, rows by number, short sizes", () => {
     const l = packListLabel(WALK.u12.rows, { bin: "2", label: "U12 Bombers", orderNumber: "123456" });
     expect(l).toMatchObject({ kind: "packlist", bin: "2", team: "U12 Bombers", orderNumber: "123456", pcs: 9, copies: 1 });

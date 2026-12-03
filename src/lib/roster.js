@@ -697,8 +697,14 @@ export const inBin = r => !!r && (r.scanned === "pass" || r.scanned === "manual"
 // it will go in.
 // A passed garment taken out of its open box (`outOf`, the box it came out of: the owner, 2 Dec 2026) is in no box
 // while that box is open; once its team or size is in another box it goes in that one.
+// A passed garment put in an open box by hand (`into`, the co-op, 3 Dec 2026: "+ Add" on the box's jersey list) is in that
+// box whatever its team or size, while that box is open; after the box closes it is in it if it went in at Box done.
 export function binOfRow(binMap, closed, row) {
   if (inBin(row)) { const c = (closed || []).find(c => c.ids.includes(row._id)); if (c) return c.bin; }
+  if (inBin(row) && row?.into !== undefined) {
+    const open = Object.entries(binMap || {}).find(([k, v]) => k !== "__by" && v !== null && String(v) === String(row.into));
+    if (open) return open[1];
+  }
   const b = binFor(binMap, row);
   return b !== null && row?.outOf !== undefined && String(row.outOf) === String(b) ? null : b;
 }

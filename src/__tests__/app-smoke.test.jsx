@@ -499,21 +499,33 @@ describe("the station screen", () => {
     fireEvent.click(screen.getByRole("button", { name: /▶ Start the box/ }));
     await screen.findByText(/Box 1 started/);
   };
-  it("What's in it: every garment in the box; one taken out waits on the table, Put back puts it in again", async () => {
+  it("Jerseys: every garment in the box; one taken out waits on the table, Put back puts it in again", async () => {
     await startNavy();
-    fireEvent.click(screen.getByRole("button", { name: /What's in it \(2\)/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Jerseys \(2\)/ }));
     fireEvent.click(screen.getByRole("button", { name: "Take #12 out of Box 1" }));
     await screen.findByText(/#12 Smith is out of Box 1: it waits on the table/);
-    expect(screen.getByRole("button", { name: /Hide \(1\)/ })).toBeTruthy();                // the list stays open: 1 in it now
-    expect(screen.getByText(/Taken out, on the table/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Hide jerseys \(1\)/ })).toBeTruthy();        // the list stays open: 1 in it now
+    expect(screen.getByText(/Taken out of this box/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Put #12 back in Box 1" }));
     await screen.findByText(/#12 Smith is back in Box 1/);
-    expect(screen.getByRole("button", { name: /Hide \(2\)/ })).toBeTruthy();
-    expect(screen.queryByText(/Taken out, on the table/)).toBeNull();
+    expect(screen.getByRole("button", { name: /Hide jerseys \(2\)/ })).toBeTruthy();
+    expect(screen.queryByText(/Taken out of this box/)).toBeNull();
+  });
+  // The jersey list (the co-op, 3 Dec 2026): one garment of any team added to this box, and taken out again.
+  it("Jerseys: + Add puts a garment of another team in this box; ✕ Remove puts it back on the table", async () => {
+    await startNavy();
+    fireEvent.click(screen.getByRole("button", { name: /Jerseys \(2\)/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add #9 to Box 1" }));              // Brown, team Red, on the table
+    await screen.findByText(/#9 Brown goes in Box 1/);
+    expect(screen.getByRole("button", { name: /Hide jerseys \(3\)/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Take #9 out of Box 1" }));
+    await screen.findByText(/#9 Brown is out of Box 1/);
+    expect(screen.getByRole("button", { name: /Hide jerseys \(2\)/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add #9 to Box 1" })).toBeTruthy();           // back on the table
   });
   it("a garment taken out is not in the box when it closes: What went in lists the rest, it stays on the table", async () => {
     await startNavy();
-    fireEvent.click(screen.getByRole("button", { name: /What's in it \(2\)/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Jerseys \(2\)/ }));
     fireEvent.click(screen.getByRole("button", { name: "Take #12 out of Box 1" }));
     await screen.findByText(/is out of Box 1/);
     fireEvent.click(screen.getByRole("button", { name: /^Box done$/ }));
@@ -556,7 +568,7 @@ describe("the station screen", () => {
   });
   it("a whole team out of a box that holds two; a box's only team cannot come out", async () => {
     await startNavy();
-    fireEvent.click(screen.getByRole("button", { name: /What's in it/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Jerseys/ }));
     expect(screen.queryByRole("button", { name: /Take all Navy out/ })).toBeNull();     // the box's last team keeps it
     fireEvent.click(screen.getByRole("button", { name: "Put team Red in Box 1" }));
     await screen.findByText(/Red goes in Box 1 now/);
@@ -600,7 +612,7 @@ describe("the station screen", () => {
   });
   it("a garment taken out of an open box counts on the table in the Now line", async () => {
     await startNavy();
-    fireEvent.click(screen.getByRole("button", { name: /What's in it/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Jerseys/ }));
     fireEvent.click(screen.getByRole("button", { name: "Take #12 out of Box 1" }));
     await screen.findByText(/Now: put the 2 garments on the table in a box/);   // Red on the table and #12 taken out (it counted none before)
   });

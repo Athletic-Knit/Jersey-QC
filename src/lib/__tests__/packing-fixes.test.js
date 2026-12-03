@@ -156,3 +156,22 @@ describe("packing logic (audit)", () => {
     expect(weightOf({ "a2x|st": 34 }, PRIOR)).toBeLessThanOrEqual(PRIOR.weightCap);
   });
 });
+
+describe("after the co-op's tries (3 Dec 2026)", () => {
+  it("a garment put in an open box by hand is in it whatever its team; after the box closes, only if it went in", async () => {
+    const { binOfRow } = await import("../roster.js");
+    const binMap = { "u-11": "1", "u-20": "2" }, row = { _id: 9, team: "U-20", scanned: "pass", into: "1" };
+    expect(binOfRow(binMap, [], row)).toBe("1");
+    expect(binOfRow({ "u-11": null, "u-20": "2" }, [], row)).toBe("2");                 // box 1 closed without it: its team's box
+    expect(binOfRow(binMap, [], { ...row, scanned: "flag" })).toBe("2");                 // not passed: the mark means nothing
+  });
+  it("the count label's heading keeps 12% spare: 'U-11 + U-20' no longer reaches the I mark", async () => {
+    const { layoutPackList } = await import("../packlabels.js");
+    const { binListLabels, printJob: pj } = await import("../labels.js");
+    const rows = Array.from({ length: 14 }, (_, i) => ({ number: String(i + 1), name: "", team: i < 8 ? "U-11" : "U-20", size: "A-L" }));
+    const zpl = pj([binListLabels(rows, { bin: "1", label: "U-11 + U-20", orderNumber: "656565", by: "team", upTo: 14, of: 15 }).at(-1)], roll, "binlist").zpl;
+    const fw = Number(zpl.match(/\^A0R,\d+,(\d+)\^FDU-11 \+ U-20/)[1]);
+    expect(fw).toBeLessThan(97);                                                          // 97 on 3 Dec 2026 ran into the mark
+    expect(typeof layoutPackList).toBe("function");
+  });
+});
