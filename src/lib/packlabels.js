@@ -391,9 +391,12 @@ function makePage(PW, PH, turned) {
       const t = String(text ?? "").trim();
       if (!t) return null;
       let h = maxH;
-      // Sized to fill only FB_ROOM of the width (12% spare): sized to the last dot, "U-11 + U-20" at 150 dots high ran past
-      // the right edge into the I mark on the Zebra (the co-op's photo of 3 Dec 2026), the rule labels.js keeps for ^FB text.
-      while (h > minH && dotsOf(t, Math.round(h * 0.9)) > width * FB_ROOM) h--;
+      // Sized to fill only FB_ROOM of the width (12% spare), and big text (40 dots and up) measured at its full letter
+      // width: dotsOf's 0.85 comes from 22-dot names, and at heading size the Zebra prints about 15% wider than that.
+      // The co-op's photos of 3 Dec 2026: "U-11 + U-20" at 108 dots (estimated 508 dots wide, printed about 580) and
+      // again at 94 dots ran into the I mark in the top-right corner (there since the label marks of that morning).
+      const wide = hh => (hh >= 40 ? Math.ceil(textUnits(t) * Math.round(hh * 0.9)) : dotsOf(t, Math.round(hh * 0.9)));
+      while (h > minH && wide(h) > width * FB_ROOM) h--;
       const fw = Math.round(h * 0.9);
       return P.place(t, lx, ly, h, fw, { maxW: width, floor: Math.max(6, Math.round(fw * 0.7)), align, reverse });
     },

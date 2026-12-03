@@ -671,7 +671,9 @@ function binCountSideways(l, size) {
   const named = l.by !== "all" && !!l.label && !/^whole order$/i.test(l.label);
   const pcs = countText(l), total = orderLine(l);
   const mk = P.mark("I", LW - 20 - markSize("I").w, 8);
-  P.fit(named ? l.label : order || "Order", 20, 18, mk.lx - 16 - 20, 150, { align: "C", minH: 40 });
+  // The head starts at the left edge, UNDER the I mark (the co-op, 3 Dec 2026, on the printed label: "move the U-11 + U-20 to
+  // the left and down"): beside the mark, centred, "U-11 + U-20" ran into it twice. Under the mark it has the whole width.
+  P.fit(named ? l.label : order || "Order", 20, mk.ly + mk.h + 6, full, 110, { align: "L", minH: 40 });
   // The box's own count big; the order's running total small under it; then the mix.
   P.fit(pcs, 20, 176, full, total ? 80 : 90, { align: "C", minH: 30 });
   if (total) P.fit(total, 20, 260, full, 30, { align: "C", minH: 18 });
