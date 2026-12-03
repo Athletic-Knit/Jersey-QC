@@ -56,7 +56,7 @@ import { duplicateOptions } from "./lib/dupoptions.js";
 import { HELP_GROUPS, HELP_SCREENS, helpFor, helpTopic, searchHelp, whatsNew, helpParts, helpSteps, helpScreenOfOverlay } from "./lib/help.js";
 import { matchRead, screenFor, tapOnly, holdBack } from "./lib/scanpolicy.js";
 import { journalEntry, openJournal, endJournal, endOpen, reopenJournal, resumeJournal, unsettled, settleEntry, unsettleEntry, settleByRow, unsettleByRow, settleRescanned, isRowless, trimJournal, missedFor, readsForRow, likelyHere, SETTLED, SCREEN_WORDS, ENDED_WORDS } from "./lib/scanjournal.js";
-import { jerseyLabel, flagLabel, listChunks, cleanSpots, printJob, isTallTicket, labelSize as labelDots, DEFAULT_FLAG_LABEL_SIZE } from "./lib/labels.js";
+import { jerseyLabel, flagLabel, listChunks, cleanSpots, printJobSafe, isTallTicket, labelSize as labelDots, DEFAULT_FLAG_LABEL_SIZE } from "./lib/labels.js";
 // The hub's count of a print includes the copies (printJob), so the status line needs no note about them.
 import { nowStep, orderComplete } from "./lib/packing.js";
 import { openItemsParts, labelSig, signoffJobs, lateRows } from "./lib/printjobs.js";
@@ -5378,6 +5378,7 @@ function PrintModal({ current = null, tagOf, onClose }) {
     return () => { on = false; };
   }, [pastVersion]);
   const labelCfg = pastVersion ? (pastSet.version === pastVersion ? pastSet.set : null) : stationLabelSet();
+  const cfgKnown = !pastVersion || pastVersion === LABELS_NONE || pastSet.version === pastVersion;   // a past order's set is still on its way: its counts are not known yet, rather than counted with the wrong labels
   const versionOpt = pastVersion ? { labelsVersion: pastVersion } : {};
   // The roll the box lists print on: a tall roll prints a list on fewer labels,
   // so the counts on the list buttons come from it. The roll chosen in Settings
@@ -5405,7 +5406,9 @@ function PrintModal({ current = null, tagOf, onClose }) {
       : Array.from({ length: Math.ceil(labels.length / 50) }, (_, i) => [labels.slice(i * 50, i * 50 + 50), kind]));
     // The count is the hub's: the labels that came out (a tall roll's lists are re-paged).
     chunks.reduce((pr, [labels, kind]) => pr.then(t => hub.printLabels(labels, { kind, station: stationId(), ...versionOpt }).then(r => ({ printer: r?.printer, count: t.count + (Number.isFinite(r?.count) ? r.count : labels.length) }))), Promise.resolve({ count: 0 }))
-      .then(r => setStatus({ kind: "done", text: `Printed ${what}: ${r.count} ${r.count === 1 ? "label" : "labels"} on ${r.printer}` }))
+      .then(r => setStatus(r.count === 0
+        ? { kind: "error", text: `${what} NOT printed: this label is switched off under Admin → Labels` }   // the hub sent nothing (every label of the job is off): never "Printed … 0 labels"
+        : { kind: "done", text: `Printed ${what}: ${r.count} ${r.count === 1 ? "label" : "labels"} on ${r.printer}` }))
       .catch(e => setStatus({ kind: "error", text: `${what} NOT printed: ${e.status === 503 ? "no label printer for this station" : e.status ? e.message : "could not reach the server"}` }));
   };
   const search = () => {
@@ -5430,12 +5433,12 @@ function PrintModal({ current = null, tagOf, onClose }) {
   const sum = pack ? orderSummary(pack) : null;
   // The list labels that come out on this station's roll, counted as the hub counts them (printJob): a tall roll
   // re-pages the lists, a packing list is all its pages and an outside label is two (the ID and the detail label).
-  const listCount = useMemo(() => (roll ? printJob(allLists, roll, "binlist", labelCfg).count : null), [allLists, roll, labelCfg]);
+  const listCount = useMemo(() => (roll && cfgKnown ? printJobSafe(allLists, roll, "binlist", labelCfg).count : null), [allLists, roll, labelCfg, cfgKnown]);
   const listN = listCount ?? allLists.length, countOf = n => (listCount === null ? "" : ` · ${n}`);
   // The MISSING list (30 Nov 2026): every garment in no box, counted on this roll as the box lists are.
   const missJobs = useMemo(() => (pack ? missingJobs(pack) : []), [pack]);
   const missN = sum ? sum.counts.failed + sum.counts.missing : 0;
-  const missCount = useMemo(() => (roll ? printJob(missJobs, roll, "binlist", labelCfg).count : null), [missJobs, roll, labelCfg]);
+  const missCount = useMemo(() => (roll && cfgKnown ? printJobSafe(missJobs, roll, "binlist", labelCfg).count : null), [missJobs, roll, labelCfg, cfgKnown]);
   const many = (n, what) => n <= 30 || window.confirm(`Print ${n} ${what}?`);
   const secSt  = { fontSize: 14, fontWeight: 800, color: "var(--k-ink-3)", letterSpacing: 1, textTransform: "uppercase", margin: "20px 0 8px" };
   const rowSt  = { display: "flex", alignItems: "center", gap: 12, padding: "8px 14px", borderRadius: 10, background: "var(--k-field)", border: "1px solid var(--k-rule-3)" };
@@ -5567,7 +5570,7 @@ function PrintModal({ current = null, tagOf, onClose }) {
 // ── Finish order: one look at where it stands, then confirm ─────────────────
 // Confirm clears the order and the station goes back to "waiting for an
 // order"; the hub keeps the order's record and sheets. Keep going closes it.
-function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, counts = null, scans = 0, complete = false, binLists = 0, bins = [], short = [], shipWith = [], unboxed = [], onConfirm, onCancel, onSummary, onPack }) {
+function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, counts = null, scans = 0, complete = false, binLists = 0, onRequest = [], bins = [], short = [], shipWith = [], unboxed = [], onConfirm, onCancel, onSummary, onPack }) {
   const lacking = short.reduce((t, x) => t + x.toScan + x.short.length, 0);
   // Ships with another order (the owner, 20 Nov 2026): a box that is not full stays open for it
   // (its list prints when it is full); a full one is closed now. Suggested by the box model:
@@ -5613,7 +5616,7 @@ function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, counts = nu
           {complete && counts?.short > 0 ? ` Shipping short: ${counts.short} ${counts.short === 1 ? "garment follows" : "garments follow"} later; the boxes' count labels count only what ships (${counts.total - counts.short}), and the MISSING list names what follows.` : ""}
           {binLists > 0 ? (complete
             ? ` Every box's labels print now (packing list and count label for inside, the two outside labels), with the sign-off ticket for the order form: ${binLists} ${binLists === 1 ? "label" : "labels"}.`
-            : ` The order is not complete, so the boxes' labels do NOT print yet. What it waits for prints instead (missing, damaged, extras) with the sign-off ticket, for the order form: ${binLists} ${binLists === 1 ? "label" : "labels"}. Finish later keeps the order until they are sorted out.`) : ""}
+            : ` The order is not complete, so the boxes' labels do NOT print yet. What it waits for prints instead (missing, damaged, extras) with the sign-off ticket, for the order form: ${binLists} ${binLists === 1 ? "label" : "labels"}. Finish later keeps the order until they are sorted out.`) + (onRequest.length ? ` By the floor's print rules ${onRequest.join(", ")} ${onRequest.length === 1 ? "prints" : "print"} only on request: use the Print menu.` : "") : ""}
         </div>
         </div>
         <div style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", margin: "0 -8px", padding: "0 8px" }}>
@@ -6150,11 +6153,11 @@ export default function App() {
   const printOnFlag = useCallback(entry => {
     const rules = stationPrintRules();
     if (printsOn(rules, "flagTicket", "flag")) printTicket(entry);
-    if (!damagedLabelled.current && printsOn(rules, "damagedBox", "flag")) {
+    if (!damagedLabelled.current && settings.binLists && printsOn(rules, "damagedBox", "flag")) {   // a box label: the station's box labels switch turns it off like the others
       damagedLabelled.current = true;
       hub.printLabels([damagedBoxLabel({ orderNumber })], { kind: "binticket", station: stationId() }).catch(() => { damagedLabelled.current = false; });
     }
-  }, [printTicket, orderNumber]);
+  }, [printTicket, orderNumber, settings.binLists]);
   const newestEntry = log[0];
   const locatingUp = overlay?.mode === "locate";   // "where is the damage" is up: the left panel's ways out are greyed
   // Each new flag in the log prints its tickets once, when flag tickets are on.
@@ -6520,7 +6523,7 @@ export default function App() {
   const complete = useMemo(() => orderComplete(summaryNow.counts), [summaryNow]);
   const openItems = useMemo(() => (settings.binLists ? openItemsParts(packNow) : []), [packNow, settings.binLists]);
   // How many labels come out, as the hub counts them on the roll chosen in Settings (a tall roll holds ten lines a label).
-  const countOnRoll = useCallback(labels => (settings.boxRoll ? printJob(labels, labelDots(settings.boxRoll), "binlist", stationLabelSet()).count : labels.length), [settings.boxRoll]);
+  const countOnRoll = useCallback(labels => (settings.boxRoll ? printJobSafe(labels, labelDots(settings.boxRoll), "binlist", stationLabelSet()).count : labels.length), [settings.boxRoll]);
   const openLabelCount = useMemo(() => countOnRoll(openItems.flatMap(p => p.labels)), [openItems, countOnRoll]);
   // The sign-off ticket as it reads now; `sig` leaves out the date and time, which are stamped when it prints.
   const signoffNow = useMemo(() => {
@@ -6578,6 +6581,14 @@ export default function App() {
     return groups.filter(g => g.labels.length);
   }, [settings.binLists, complete, orderNumber, roster, binMap, closedBins, carried, orderCustomer, printed, listOf, openItems, signoffNow, summaryNow]);
   const finishCount = useMemo(() => countOnRoll(finishGroupsOf(false).flatMap(g => g.labels)), [finishGroupsOf, countOnRoll]);
+  // The labels Finish order would print by itself that the floor's print rules leave to a request (Admin → Labels → Print rules): the
+  // Finish dialog names them, so nobody waits for outside labels that are not coming.
+  const finishOnRequest = (() => {
+    const rules = stationPrintRules(), ev = complete ? "finishComplete" : "finishIncomplete";
+    const names = complete ? [["boxFace", "the outside labels"], ["signoff", "the sign-off ticket"]]
+      : [["missing", "the MISSING list"], ["damagedList", "the DAMAGED list"], ["extras", "the EXTRAS list"], ["signoff", "the sign-off ticket"]];
+    return names.filter(([t]) => !printsOn(rules, t, ev)).map(([, n]) => n);
+  })();
   // Print groups in turn; each one's `done` runs once it is out. → { printer, count }; throws at the first that fails.
   const printGroups = useCallback(async groups => {
     let count = 0, printer = "";
@@ -8314,7 +8325,7 @@ export default function App() {
         <PrintModal current={printPack} tagOf={flagTag} onClose={() => closeDialog(() => { setShowPrint(false); backToCount(); })} />
       )}
       {showFinish && (
-        <FinishOrderModal orderNumber={orderNumber} roster={roster} offRosterFlags={summaryNow.counts.extra} counts={summaryNow.counts} scans={log.length} complete={complete} binLists={finishCount} bins={binSummary.filter(b => b.count > 0)} short={shortList} shipWith={shipWith} unboxed={teamPlan.filter(g => g.bin === null && g.onTable > 0)}
+        <FinishOrderModal orderNumber={orderNumber} roster={roster} offRosterFlags={summaryNow.counts.extra} counts={summaryNow.counts} scans={log.length} complete={complete} binLists={finishCount} onRequest={finishOnRequest} bins={binSummary.filter(b => b.count > 0)} short={shortList} shipWith={shipWith} unboxed={teamPlan.filter(g => g.bin === null && g.onTable > 0)}
           onConfirm={finishOrder} onCancel={() => closeDialog(() => setShowFinish(false))} onSummary={() => { setShowFinish(false); setShowPacking("summary"); }} onPack={() => { setShowFinish(false); setShowPacking(true); }} />
       )}
 

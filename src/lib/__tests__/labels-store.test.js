@@ -4,7 +4,8 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { LABEL_TYPES, LABEL_OPTIONS, cleanLabelType, cleanLabels, labelChanges } from "../labeltypes.js";
+import { LABEL_TYPES, LABEL_OPTIONS, ALWAYS_ON, isOn, cleanLabelType, cleanLabels, labelChanges } from "../labeltypes.js";
+import { PRINT_RULES } from "../printrules.js";
 import { cleanAdmin, withLabels, labelSetFor, labelSetId, labelHash, cleanPrintRules, LABEL_SETS_KEEP, NO_LABELS } from "../adminstore.js";
 import { checkLabels } from "../labelcheck.js";
 import { printJob, labelSize } from "../labels.js";
@@ -44,7 +45,8 @@ describe("cleanLabelType", () => {
     expect(r.value).toEqual({ reasonLines: 2, hide: ["station"], words: { orderPrefix: "Order " } });
     expect(r.problems.join("\n")).toMatch(/flagTicket\.copies: must be a whole number from 1 to 3/);
     expect(r.problems.join("\n")).toMatch(/flagTicket\.mark: must be one of I, O, AK, none/);
-    expect(r.problems.join("\n")).toMatch(/flagTicket\.on: must be on or off/);
+    expect(r.problems.join("\n")).toMatch(/flagTicket\.on: this label always prints and cannot be switched off/);
+    expect(cleanLabelType("boxLabel", { on: "yes" }).problems.join("\n")).toMatch(/boxLabel\.on: must be on or off/);
     expect(r.problems.join("\n")).toMatch(/flagTicket\.hide: number is locked and always shows/);
     expect(r.problems.join("\n")).toMatch(/flagTicket\.words\.noReason: .*\^ and ~/);
   });
@@ -166,7 +168,26 @@ describe("the labels sections of the admin file", () => {
     expect(back.labels.types).toEqual({ countLabel: { hide: ["boxNo"] }, missing: { rowsPerLabel: 8 } });
     expect(dropped.join("\n")).toMatch(/labels countLabel\.pcsStyle/);
     expect(dropped.join("\n")).toMatch(/labels missing\.words\.title/);
-    expect(back.labels.hash).toBe(labelHash(back.labels.types));   // the hash is of what is kept
+    // The set keeps the id it was saved with (orders carry it as labelsVersion), also when a value is left out on the read.
+    expect(back.labels.hash).toBe(s.labels.hash);
+    expect(Object.keys(back.labelSets)).toEqual(Object.keys(s.labelSets));
+    expect(labelSetFor(back, labelSetId(s.labels)).id).toBe(labelSetId(s.labels));
+    // A hash that is not one (a file edited by hand) is worked out again from what is kept.
+    const odd = JSON.parse(JSON.stringify(s)); odd.labels.hash = "x";
+    const read = cleanAdmin({ settings: odd }).settings.labels;
+    expect(read.hash).toBe(labelHash(read.types));
+  });
+  it("the labels the floor and the customer depend on cannot be switched off: refused at a save, never kept, never read", () => {
+    for (const t of ALWAYS_ON) {
+      expect(LABEL_OPTIONS[t].options.some(o => o.id === "on"), t).toBe(false);
+      const r = cleanLabelType(t, { on: false, copies: 2 });
+      expect(r.problems.join("\n")).toContain(`${t}.on: this label always prints`);
+      expect(r.value).toEqual(t === "flagTicket" ? null : { copies: 2 });   // not kept as an unknown option either (two tickets is the flag ticket's own)
+      expect(cleanLabelType(t, { on: true })).toEqual({ value: null, problems: [] });
+      expect(isOn({ types: { [t]: { on: false } } }, t)).toBe(true);   // a file edited by hand
+    }
+    expect(ALWAYS_ON.slice().sort()).toEqual(Object.keys(PRINT_RULES).filter(t => PRINT_RULES[t].locked.length).sort());   // the same labels whose trigger is locked
+    expect(isOn({ types: { boxLabel: { on: false } } }, "boxLabel")).toBe(false);
   });
   it("a type this build does not know survives a read and a write of the file", () => {
     const s = { labels: { version: 3, hash: "x", types: { countLabel: { pcsStyle: "box" }, tomorrow: { a: 1 } } } };

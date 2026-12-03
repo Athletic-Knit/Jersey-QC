@@ -485,7 +485,8 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
       // printed to memory on the 2 x 3 in roll against the sample orders (checkLabels): a label that would overlap, run off
       // the label or print over itself is refused, naming the field. A save restarts nothing: the hub reads the set at each print.
       if ((route === "/settings/labels" || route.startsWith("/settings/labels/")) && req.method === "PUT") {
-        const type = route === "/settings/labels" ? "" : decodeURIComponent(route.slice("/settings/labels/".length));
+        let type = "";
+        if (route !== "/settings/labels") { try { type = decodeURIComponent(route.slice("/settings/labels/".length)); } catch { return send(res, 400, { error: "That is not a label." }); } }
         const body = await readJson(req);
         if (Number.isFinite(body.configVersion) && body.configVersion !== (store.data.configVersion || 0)) return send(res, 409, { error: "Someone saved the admin settings since this page loaded them. Reload the page and make your change again." });
         if (Number.isFinite(body.version) && body.version !== (store.data.settings.labels?.version || 0)) return send(res, 409, { error: "Someone saved the labels since this page loaded them. Reload the page and make your change again." });
@@ -514,7 +515,7 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
           if (r.problems.length) return send(res, 400, { error: r.problems.join("; "), problems: r.problems });
           types = { ...before }; if (r.value) types[type] = r.value; else delete types[type];
         }
-        touched = type ? [type] : null;
+        if (type) touched = [type];   // a save checks the labels it changes: one that was saved before is not checked again
         if (JSON.stringify(types) === JSON.stringify(before)) return send(res, 200, { ...labelsView(), unchanged: true });
         if (Object.keys(types).length) {
           const c = checkLabels({ types }, { types: touched || Object.keys(types) });

@@ -120,8 +120,9 @@ describe("the readers of a set", () => {
     expect(copiesOf(c, "countLabel", { copies: 3 }, 1)).toBe(3);
     expect(copiesOf(null, "flagTicket", {}, 2)).toBe(2);
     expect(copiesOf(set({ flagTicket: { copies: 9 } }), "flagTicket", {}, 2)).toBe(3);   // the standing setting stops at 3
-    expect(isOn(set({ countLabel: { on: false } }), "countLabel")).toBe(false);
-    expect(isOn(set({ countLabel: { on: 0 } }), "countLabel")).toBe(true);   // only false is off
+    expect(isOn(set({ signoff: { on: false } }), "signoff")).toBe(false);
+    expect(isOn(set({ signoff: { on: 0 } }), "signoff")).toBe(true);   // only false is off
+    expect(isOn(set({ countLabel: { on: false } }), "countLabel")).toBe(true);   // the customer's label always prints
   });
 });
 
@@ -150,7 +151,9 @@ describe("the catalogue of options", () => {
   it("every label that can print has on, standing copies 1-3 and a mark (the sticker, being removed, has none)", () => {
     for (const t of types.filter(x => !["jerseySticker", "boxFaceId", "boxFaceDetail", "boxList"].includes(x))) {
       const ids = LABEL_OPTIONS[t].options.map(o => o.id);
-      expect(ids, t).toContain("on"); expect(ids, t).toContain("copies");
+      if (["flagTicket", "packList", "countLabel"].includes(t)) expect(ids, t).not.toContain("on");   // these always print
+      else expect(ids, t).toContain("on");
+      expect(ids, t).toContain("copies");
       const copies = LABEL_OPTIONS[t].options.find(o => o.id === "copies");
       expect([copies.min, copies.max]).toEqual([1, 3]);
       const mark = LABEL_OPTIONS[t].options.find(o => o.id === "mark");   // an outside label is drawn as two, each with its own mark
@@ -545,11 +548,15 @@ describe("a type switched off", () => {
   it("is left out of the job, and the count with it", () => {
     const [p] = ORDERS["656565"], labels = [...labelsOf("656565", "countLabel"), ...labelsOf("656565", "packList")];
     const all = printJob(labels, tall, "binlist");
-    const off = printJob(labels, tall, "binlist", set({ countLabel: { on: false } }));
-    expect(off.count).toBe(all.count - 1);
-    expect(off.zpl).not.toContain("^FXMARK I ".repeat(3));
-    expect(printJob(labels, tall, "binlist", set({ countLabel: { on: false }, packList: { on: false } })).count).toBe(0);
-    expect(printJob(flagJobs(p, [1]), tall, "flag", set({ flagTicket: { on: false } })).count).toBe(0);
+    const face = labelsOf("656565", "boxFace"), withFace = [...labels, ...face];
+    const both = printJob(withFace, tall, "binlist"), off = printJob(withFace, tall, "binlist", set({ boxFace: { on: false } }));
+    expect(both.count).toBeGreaterThan(all.count);
+    expect(off.count).toBe(all.count);
+    expect(off.zpl).toBe(all.zpl);
+    expect(printJob(face, tall, "binlist", set({ boxFace: { on: false } })).count).toBe(0);
+    // The flag ticket, the packing list and the count label cannot be switched off, whatever a set says.
+    expect(printJob(labels, tall, "binlist", set({ countLabel: { on: false }, packList: { on: false } })).zpl).toBe(all.zpl);
+    expect(printJob(flagJobs(p, [1]), tall, "flag", set({ flagTicket: { on: false } })).zpl).toBe(printJob(flagJobs(p, [1]), tall, "flag").zpl);
     expect(printJob(labelsOf("656565", "boxLabel"), tall, "binticket", set({ boxLabel: { on: false } })).count).toBe(0);
   });
 });
@@ -661,10 +668,23 @@ describe("the hub's print route", () => {
     expect(err.mock.calls.some(c => /\[labels\] countLabel: boom, printed with the app's own/.test(String(c[0])))).toBe(true);
   });
   it("a job whose every label is switched off sends nothing and says so", async () => {
-    const h = hubWith(() => set({ countLabel: { on: false } })), r = await h.call(body());
+    const h = hubWith(() => set({ signoff: { on: false } })), r = await h.call(body({ labels: labelsOf("656565", "signoff") }));
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ ok: true, count: 0 });
     expect(h.printed.length).toBe(0);
+  });
+  it("a set that says the count label is off still prints it", async () => {
+    const h = hubWith(() => set({ countLabel: { on: false } })), r = await h.call(body());
+    expect(r.body.count).toBeGreaterThan(0);
+    expect(h.printed[0].zpl).toBe(printJob(labels, tall, "binlist").zpl);
+  });
+  it("a set this server does not hold prints with the current one and says so once", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const h = hubWith(() => ({ id: "9-ffffff", ...set({ countLabel: { words: { pcs: "PIECES" } } }) }));
+    await h.call(body({ labelsVersion: "3-abc123" })); await h.call(body({ labelsVersion: "3-abc123" })); await h.call(body({ labelsVersion: "9-ffffff" }));
+    expect(h.printed).toHaveLength(3);
+    expect(err.mock.calls.filter(c => /label set 3-abc123 is not kept on this server: printed with the current set 9-ffffff/.test(String(c[0])))).toHaveLength(1);
+    expect(err.mock.calls.some(c => /label set 9-ffffff is not kept/.test(String(c[0])))).toBe(false);
   });
   it("the hub remembers the roll each station last printed on, and says so once for a 2 x 1 in station when a changed set is saved", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -672,8 +692,6 @@ describe("the hub's print route", () => {
     const h = hubWith(() => set({ countLabel: { copies: 2 } }));
     await h.call(body({ roll: "2x1" })); await h.call(body({ roll: "2x1" }));
     await h.call(body({ station: "st-station2" }));
-    const seen = globalThis.__jqcAdminConfig;   // the plugin's `printing` object is read by the admin panel through the hubs map; here it is the print route's own effect that is checked
-    expect(seen).toBeTruthy();
     expect(err.mock.calls.filter(c => /\[labels\] st-station1 prints on the 2 x 1 in roll/.test(String(c[0])))).toHaveLength(1);
     expect(err.mock.calls.some(c => /st-station2 prints on the 2 x 1/.test(String(c[0])))).toBe(false);
     expect(globalThis.__jerseyQcHubs.get(path.resolve(file)).printing.rolls().map(r => `${r.station}:${r.roll}`).sort()).toEqual(["st-station1:2x1", "st-station2:2x3"]);

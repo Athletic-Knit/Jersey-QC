@@ -95,6 +95,7 @@ describe("what the floor prints now", () => {
   });
   it("a set that cannot be laid out is a message, never a throw", () => {
     const r = previewType("packList", { cfg: { types: { packList: { columns: { toString() { throw new Error("boom"); } } } } } });
-    expect(r.error === undefined || /could not be laid out/.test(r.error)).toBe(true);
+    expect(r.error).toMatch(/Packing list could not be laid out on .*: boom/);
+    expect(r.pages).toEqual([]);
   });
 });

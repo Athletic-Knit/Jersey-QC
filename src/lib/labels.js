@@ -30,7 +30,7 @@
 import { binEntries, binFieldOf, binFor, boxParts, bySize, shortSize, twoPartBox } from "./roster.js";
 import { labelTypeOf, opt, intOpt, flag, word, shows, markOf, copiesOf, isOn, fieldOrder, typeCfg } from "./labeltypes.js";
 import { GARMENTS, MAX_SPOTS, SIDES, garment as garmentShape, sideLabel } from "./garments.js";
-import { packListZPL, packListRows, boxFaceZPL, signoffZPL, landscapePage, cutTo, dotsOf, markZPL, markSize } from "./packlabels.js";
+import { packListZPL, packListRows, boxFaceZPL, signoffZPL, landscapePage, cutTo, dotsOf, markZPL, markSize, LIST_COPIES } from "./packlabels.js";
 
 // "1x0.5" (inches, width x height) → dots at the printer's resolution.
 // `top` is where printing starts: the ZD411 begins its label about 2 mm
@@ -516,7 +516,7 @@ export function binLabelZPL(l, size = labelSize(), cfg = null) {
   const bySize = l.by === "size" && !l.title, saved = Array.isArray(typeCfg(cfg, wd.T)?.order);
   const texts = { box: wd.box, label: bySize ? l.label : wd.sub };
   const pair = (saved ? fieldOrder(cfg, wd.T, TICKET_LINES).filter(k => k !== "footer") : bySize ? ["label", "box"] : ["box", "label"]).filter(k => k !== "label" || shows(cfg, wd.T, "label"));
-  const head = texts[pair[0]], sub = pair.length > 1 ? texts[pair[1]] : undefined;
+  const head = texts[pair[0]], sub = texts[pair[1]], second = pair.length > 1;   // a label object with no team or size still draws its (empty) second line, as it always did: only a set that hides the line leaves it out
   // Upright on a tall roll (a setting): the mark in the top-right corner, the head clear of it. On the other rolls no mark, as ever.
   const mk = tallRoll(size) ? markSize("I") : null, hw = mk ? w - mk.w - 12 : w;
   const mark = mk ? markOf(cfg, wd.T, wd.T === "boxLabel" ? "I" : "AK") : "";
@@ -524,7 +524,7 @@ export function binLabelZPL(l, size = labelSize(), cfg = null) {
     "^XA", "^CI28", `^PW${full}`, `^LL${label}`, "^LH0,0", "^LT0",
     ...(mk ? markZPL(mark, full - side - mk.w, top + pad) : []),
     line(side, top + pad, fit(head, hw, big), hw, "C", head),
-    ...(sub === undefined ? [] : [line(side, top + pad + big + Math.round(a * 0.01), fit(sub, w, mid), w, "C", sub)]),
+    ...(second ? [line(side, top + pad + big + Math.round(a * 0.01), fit(sub, w, mid), w, "C", sub)] : []),
     ...(footer ? [line(side, h - small - pad, fit(footer, w, small), w, "C", footer)] : []),
     "^PQ1", "^XZ",
   ].join("\n");
@@ -780,7 +780,8 @@ function garmentParts(items, cfg, T) {
   return items.map(it => {
     const p = it && typeof it === "object" ? it.parts : null;
     if (!p || typeof p !== "object") return it;
-    const who = [p.number, ...order.map(k => p[k])].filter(Boolean).join(" ") || "Garment";
+    const part = v => (typeof v === "string" || typeof v === "number" ? String(v).trim().slice(0, 60) : "");   // text only: a part that is anything else is left out
+    const who = [p.number, ...order.map(k => p[k])].map(part).filter(Boolean).join(" ") || "Garment";
     if (who === it.who) return it;
     const own = typeof it.text === "string" && it.who !== undefined && it.text === `${it.who}: ${it.why}`;
     const text = it.tail !== undefined && typeof it.text === "string" ? who + it.tail : own ? `${who}: ${it.why}` : it.text;
@@ -1145,7 +1146,7 @@ export function printJob(labels, size = labelSize(), kind = "bin", cfg = null) {
   const zpls = list.map(l => one(kind === "binlist" && l?.kind === "packlist" ? { ...l, copies: 1 } : l, size, cfg));
   // The labels that come out: a packing list is one object and several pages.
   const pages = (l, z) => (kind === "binlist" && (l?.kind === "packlist" || l?.kind === "boxface" || l?.kind === "signoff") ? (z.match(/\^XA/g) || []).length : 1);
-  const times = list.map(l => (kind === "flag" ? 1 : copiesOf(cfg, labelTypeOf(l, kind), l, 1)));
+  const times = list.map(l => (kind === "flag" ? 1 : copiesOf(cfg, labelTypeOf(l, kind), l, kind === "binlist" && l?.kind === "packlist" ? LIST_COPIES : 1)));
   const out = [];
   let count = 0;
   for (let k = 1; k <= Math.max(1, ...times); k++) {
@@ -1156,4 +1157,12 @@ export function printJob(labels, size = labelSize(), kind = "bin", cfg = null) {
     });
   }
   return { zpl: out.join("\n") + "\n", count };
+}
+// printJob that never fails because of a label set: a set the layouts cannot read prints the labels as the app builds
+// them (`fellBack` says why). The hub prints with this rule (POST /print) and the station counts with it, so the two
+// agree on how many labels come out also when a set is at fault, and a bad set can never stop a station's screen.
+export function printJobSafe(labels, size = labelSize(), kind = "bin", cfg = null) {
+  if (!cfg) return printJob(labels, size, kind);
+  try { return printJob(labels, size, kind, cfg); }
+  catch (e) { return { ...printJob(labels, size, kind), fellBack: String(e?.message || e) }; }
 }

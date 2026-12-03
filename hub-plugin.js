@@ -385,6 +385,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
     catch (e) { lastPrint = { at: now_(), ok: false, printer: queue, what: `test label (${roll} in)`, error: e.message }; console.error(`[hub] test label on ${queue} failed: ${e.message}`); return { ok: false, error: e.message }; }
   };
   // One sample label for the admin panel's "Print a sample" (the job is built there, from a draft and a sample order): sent raw to the queue named.
+  const unknownSets = new Set();   // label set ids a print named that this server does not hold (logged once each)
   const rollsSeen = new Map();   // station -> { roll, at } of its last label on the ticket roll
   const samplePrint = async (queue, zpl, what, who = "") => {
     try { await print(queue, zpl); lastPrint = { at: now_(), ok: true, printer: queue, what }; console.log(`[hub] ${what} on ${queue}${who ? " by " + who : ""}`); return { ok: true }; }
@@ -1038,17 +1039,21 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           const spec = roll || (onTicketRoll ? flagSpecOf(body.station) : labelSpec);
           // The roll each station last printed a ticket-roll label on (the admin panel's Labels tab warns about a station still on
           // 2 x 1 in: the label options change the 2 x 3 in layouts only). Said once in the log for a station that prints a changed set on it.
+          const labelSet = labelSetFor(body.labelsVersion);   // read once a print
           if (onTicketRoll) {
             const stationKey = String(body.station || "").slice(0, 40) || "(unnamed)", had = rollsSeen.get(stationKey);
             rollsSeen.set(stationKey, { roll: spec, at: now_() });
-            if (spec === "2x1" && (!had || had.roll !== "2x1") && Object.keys(labelSetFor(body.labelsVersion)?.types || {}).length) console.error(`[labels] ${stationKey} prints on the 2 x 1 in roll: the label options of Admin → Labels change the 2 x 3 in labels only (copies and on or off apply on every roll)`);
+            if (spec === "2x1" && (!had || had.roll !== "2x1") && Object.keys(labelSet?.types || {}).length) console.error(`[labels] ${stationKey} prints on the 2 x 1 in roll: the label options of Admin → Labels change the 2 x 3 in labels only (copies and on or off apply on every roll)`);
           }
           let job;
-          try { job = printJob(labels, labelDots(spec), kind, labelSetFor(body.labelsVersion)); }
+          try { job = printJob(labels, labelDots(spec), kind, labelSet); }
           catch (e) {
             console.error(`[labels] ${[...new Set(labels.map(l => labelTypeOf(l, kind)))].filter(Boolean).join(", ") || kind}: ${e.message}, printed with the app's own`);
             job = printJob(labels, labelDots(spec), kind);
           }
+          // A set this server does not hold (pruned, or from another server): the current one was used; said once a set, so a wrong-looking label can be traced.
+          { const v = labelsVersionOf(body.labelsVersion), used = labelSet;
+            if (v && v !== "none" && (used?.id || "") !== v && !unknownSets.has(v)) { unknownSets.add(v); if (unknownSets.size > 200) unknownSets.clear(); console.error(`[labels] label set ${v} is not kept on this server: printed with ${used ? "the current set " + used.id : "the app's own labels"}`); } }
           const n = job.count;
           if (!n) return json(res, 200, { ok: true, printer: name, count: 0, skipped: "every label of this job is switched off" });   // a type switched off in the admin panel: nothing to send
           try { await print(name, job.zpl); }

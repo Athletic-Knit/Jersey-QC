@@ -4,7 +4,7 @@
 // config.js, so the tests read it as it is. Nothing here prints: printJob only builds the text.
 import { printJob, labelSize } from "./labels.js";
 import { sampleLabels, SAMPLE_ORDERS, SAMPLE_IDS, sampleKindOf } from "./labelsamples.js";
-import { LABEL_OPTIONS, LABEL_TYPES, TYPE_PARTS } from "./labeltypes.js";
+import { LABEL_OPTIONS, LABEL_TYPES, TYPE_PARTS, isOn } from "./labeltypes.js";
 import { previewZpl } from "./zplpreview.js";
 
 // The groups of the list, in the order the tab shows them (the names come from the catalogue).
@@ -60,7 +60,7 @@ const onceOnly = cfg => {
   for (const [k, v] of Object.entries(cfg.types)) { if (v && typeof v === "object" && !Array.isArray(v)) { const { copies: _c, ...rest } = v; types[k] = k === "flagTicket" ? v : rest; } else types[k] = v; }
   return { ...cfg, types };
 };
-const isOff = (cfg, type) => [type, LABEL_OPTIONS[type]?.of].filter(Boolean).some(t => cfg?.types?.[t]?.on === false);
+const isOff = (cfg, type) => [type, LABEL_OPTIONS[type]?.of].filter(Boolean).some(t => !isOn(cfg, t));   // isOn: the flag ticket, the packing list and the count label are never off
 
 // The first sample order that has a label of this type (the order asked for first).
 export const sampleFor = (type, order) => [order, ...SAMPLE_IDS].find(id => id && sampleLabels(id).some(k => k.type === sampleKindOf(type)));

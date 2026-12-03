@@ -15,7 +15,7 @@
 import { printJob, labelSize } from "./labels.js";
 import { fields, marks, overlap } from "./zplfields.js";
 import { sampleLabels, SAMPLE_IDS, sampleKindOf } from "./labelsamples.js";
-import { LABEL_OPTIONS, typeCfg } from "./labeltypes.js";
+import { LABEL_OPTIONS, typeCfg, isOn } from "./labeltypes.js";
 
 export const MIN_TEXT_DOTS = 12;      // the smallest text the defaults print is 12 dots (1.5 mm)
 export const FB_LIMIT = 0.88;         // one-line ^FB text at most this share of its block (FB_ROOM in labels.js)
@@ -48,9 +48,8 @@ export function checkLabels(cfg, { types, orders = SAMPLE_IDS } = {}) {
   for (const order of orders) {
     for (const k of sampleLabels(order)) {
       if (!want.has(k.type)) continue;
-      const kinds = k.type === "boxFace" ? ["boxFace", "boxFaceId", "boxFaceDetail"] : [k.type];
       let off = false;
-      try { off = kinds.every(t => typeCfg(cfg, t)?.on === false); } catch { /* unreadable: the layout below reports it */ }
+      try { off = !isOn(cfg, k.type); } catch { /* unreadable: the layout below reports it */ }
       if (off) continue;   // switched off: it prints nothing
       let zpl;
       try { zpl = printJob(k.labels, roll, k.kind, cfg).zpl; }

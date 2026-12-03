@@ -171,8 +171,9 @@ function FieldChips({ entry, vals, set }) {
     set(own, "order", same(list, orderSpec.default) ? undefined : list);
   };
   const locked = id => entry.locked.includes(id), name = id => labels[id] || LOCKED_NAMES[id] || id;
-  const Row = ({ id, i, n, movable }) => (
-    <li data-testid="field-chip" data-field={id} style={chip}>
+  // A plain function, not a component: a component made anew at each render would rebuild every chip and drop the keyboard focus after a tick or a move.
+  const row = (id, i, n, movable) => (
+    <li key={id} data-testid="field-chip" data-field={id} style={chip}>
       {locked(id)
         ? <span title="Always shown" aria-label={`${name(id)} is locked and always shows`} style={{ width: 18, textAlign: "center" }}>🔒</span>
         : <input type="checkbox" aria-label={`Show ${name(id)}`} checked={!hidden.includes(id)} onChange={e => toggle(id, e.target.checked)} />}
@@ -184,8 +185,8 @@ function FieldChips({ entry, vals, set }) {
   return (
     <fieldset style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "8px 10px", margin: 0 }}>
       <legend style={{ fontWeight: 700, fontSize: 15, padding: "0 6px" }}>Fields</legend>
-      {moving.length > 0 && <ul aria-label="Fields in order" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 }}>{moving.map((id, i) => <Row key={id} id={id} i={i} n={moving.length} movable />)}</ul>}
-      {fixed.length > 0 && <ul aria-label="Fields in a fixed place" style={{ listStyle: "none", margin: moving.length ? "8px 0 0" : 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 }}>{fixed.map(id => <Row key={id} id={id} i={0} n={1} />)}</ul>}
+      {moving.length > 0 && <ul aria-label="Fields in order" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 }}>{moving.map((id, i) => row(id, i, moving.length, true))}</ul>}
+      {fixed.length > 0 && <ul aria-label="Fields in a fixed place" style={{ listStyle: "none", margin: moving.length ? "8px 0 0" : 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 }}>{fixed.map(id => row(id, 0, 1, false))}</ul>}
       <span style={{ display: "block", marginTop: 6, fontSize: 13, color: "var(--text-dim)" }}>{moving.length ? "Tick a field to show it; the arrows move it. " : "Tick a field to show it. "}A padlock is a field the label always has.</span>
     </fieldset>
   );
@@ -280,7 +281,13 @@ export default function LabelsEditor(props) {
   const valuesOf = () => Object.fromEntries(targets.map(t => [t, Object.keys(draftTypes[t] || {}).length ? draftTypes[t] : null]));
   const save = async () => {
     const r = await send("/settings/labels", { method: "PUT", body: JSON.stringify({ values: valuesOf(), ...base() }) }, "Saved. The next print uses it; an order already open keeps the labels it started with.");
-    if (r) dropDraft();
+    // The draft saved is done with. A draft of the pair's other label (the two outside labels share "prints at all" and the copies)
+    // takes the pair's values just saved, or saving it later would quietly put the old ones back.
+    if (r) setDrafts(d => {
+      const n = { ...d }; delete n[entry.type];
+      if (entry.of) for (const k of Object.keys(n)) if (n[k] && n[k][entry.of] !== undefined) n[k] = { ...n[k], [entry.of]: r.types?.[entry.of] || {} };
+      return n;
+    });
   };
   const reset = async () => {
     if (ask === "all") { const r = await send("/settings/labels", { method: "PUT", body: JSON.stringify({ labels: null, ...base() }) }, "Every label is back to the app's own."); if (r) setDrafts({}); }
@@ -440,7 +447,7 @@ export default function LabelsEditor(props) {
                   {!stations?.length && <option value="">{stations ? "No station has a printer" : "Loading…"}</option>}
                   {(stations || []).map(x => <option key={x.id} value={x.id}>{x.label}: {x.ticket.name}</option>)}
                 </select></label>
-              <button style={st.btn} disabled={busy || !station} onClick={sample}>Print a sample</button>
+              <button style={st.btn} disabled={busy || !station || check.problems.length > 0} title={check.problems.length ? "The draft has problems (see the check above): a label that cannot be saved is not sent to a printer" : undefined} onClick={sample}>Print a sample</button>
               <span style={{ fontSize: 13, color: "var(--text-dim)" }}>One real label of the draft, on {SAMPLE_ORDERS[shownOrder]?.title || shownOrder}, on the {roll === "2x3" ? "2 × 3" : "2 × 1"} in roll.</span>
             </div>
           </div>}

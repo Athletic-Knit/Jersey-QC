@@ -146,17 +146,19 @@ describe("the Labels tab, editing", () => {
     const { calls } = drawEditable();
     await waitFor(() => screen.getByText(/Nothing saved/));
     fireEvent.click(entry("Packing list"));
+    expect(screen.queryByRole("checkbox", { name: /Prints at all/ })).toBeNull();   // the packing list always prints: no switch
+    fireEvent.click(entry("Sign-off ticket"));
     expect(screen.getByText(/Every time this label prints\. A count for one print only/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Copies"), { target: { value: "2" } });
     fireEvent.change(screen.getByLabelText("Corner mark"), { target: { value: "none" } });
-    expect(screen.getByTestId("label-audit").textContent).toMatch(/copies 1 -> 2; mark "I" -> "none"/);
+    expect(screen.getByTestId("label-audit").textContent).toMatch(/copies 1 -> 2; mark "AK" -> "none"/);
     expect(screen.getByTestId("label-draft").textContent).toMatch(/it comes out 2 times/);
     fireEvent.click(screen.getByRole("checkbox", { name: /Prints at all/ }));
     expect(screen.getByText(/switched off: this label is left out of every job/)).toBeTruthy();
     expect(screen.getByTestId("label-draft").textContent).toMatch(/Switched off/);
-    fireEvent.click(screen.getByRole("button", { name: "Save Packing list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Sign-off ticket" }));
     await waitFor(() => expect(calls.some(c => c.method === "PUT")).toBe(true));
-    expect(calls.find(c => c.method === "PUT").body.values).toEqual({ packList: { on: false, copies: 2, mark: "none" } });
+    expect(calls.find(c => c.method === "PUT").body.values).toEqual({ signoff: { on: false, copies: 2, mark: "none" } });
   });
   it("the outside labels keep on and copies on the pair, and their wording on the part", async () => {
     const { calls } = drawEditable();

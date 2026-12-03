@@ -5,7 +5,7 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import { printJob, labelSize } from "../labels.js";
 import { sampleLabels, SAMPLE_IDS, sampleKindOf } from "../labelsamples.js";
-import { LABEL_OPTIONS } from "../labeltypes.js";
+import { LABEL_OPTIONS, ALWAYS_ON } from "../labeltypes.js";
 import { ENTRY_TYPES } from "../labelpreview.js";
 
 const size = labelSize("2x3");
@@ -49,7 +49,8 @@ describe("the editor's options reach the printed label", () => {
   for (const type of ["flagTicket", "boxLabel", "teamSpot", "damagedBox", "packList", "countLabel", "boxFace", "signoff", "notInBox", "missing", "extras", "damagedList", "summary"]) {
     it(`${type}: switched off it is left out, and standing copies repeat it`, () => {
       const off = zplFor(type, { types: { [type]: { on: false } } });
-      expect(off.every(z => !z.includes("^XA")), `${type} off`).toBe(true);
+      if (ALWAYS_ON.includes(type)) expect(off, `${type} cannot be switched off`).toEqual(zplFor(type, null));
+      else expect(off.every(z => !z.includes("^XA")), `${type} off`).toBe(true);
       const own = zplFor(type, null).map(z => (z.match(/\^XA/g) || []).length);
       const two = zplFor(type, { types: { [type]: { copies: 2 } } }).map(z => (z.match(/\^XA/g) || []).length);
       // a flag ticket is already a pair (^PQ2): its count is the setting itself, the others repeat the job

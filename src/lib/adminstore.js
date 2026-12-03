@@ -271,6 +271,7 @@ const stable = v => (Array.isArray(v) ? `[${v.map(stable).join(",")}]` : v && ty
 export const labelHash = types => crypto.createHash("sha1").update(stable(types || {})).digest("hex").slice(0, 6);
 export const labelSetId = l => (l && Number.isInteger(l.version) && l.version >= 1 && l.hash ? `${l.version}-${l.hash}` : "");
 const isMap = v => !!v && typeof v === "object" && !Array.isArray(v);
+const HASH = { test: h => typeof h === "string" && /^[0-9a-f]{6}$/.test(h) };
 
 // The saved sections, read tolerantly. `dropped`: why anything was left out.
 export function cleanLabelSection(rawLabels, rawSets) {
@@ -279,7 +280,9 @@ export function cleanLabelSection(rawLabels, rawSets) {
   if (isMap(rawLabels)) {
     const r = cleanLabels(rawLabels);
     dropped.push(...r.dropped.map(d => `labels ${d}`));
-    if (Object.keys(r.types).length) labels = { version: Number.isInteger(rawLabels.version) && rawLabels.version >= 1 ? rawLabels.version : 1, hash: labelHash(r.types), types: r.types };
+    // The hash it was saved with is kept when it is one: the set's id is what open orders carry (`labelsVersion`), and it
+    // must not change because a later build reads a value differently and leaves it out.
+    if (Object.keys(r.types).length) labels = { version: Number.isInteger(rawLabels.version) && rawLabels.version >= 1 ? rawLabels.version : 1, hash: HASH.test(rawLabels.hash) ? rawLabels.hash : labelHash(r.types), types: r.types };
   }
   if (isMap(rawSets)) {
     const sets = {};
@@ -288,7 +291,7 @@ export function cleanLabelSection(rawLabels, rawSets) {
       const r = cleanLabels(s);
       dropped.push(...r.dropped.map(d => `labelSets ${String(id).slice(0, 20)} ${d}`));
       if (!Object.keys(r.types).length) continue;
-      const hash = labelHash(r.types);
+      const hash = HASH.test(s.hash) && id === `${s.version}-${s.hash}` ? s.hash : labelHash(r.types);   // its own id kept: orders name it
       sets[`${s.version}-${hash}`] = { version: s.version, hash, at: Number.isFinite(s.at) ? s.at : 0, by: String(s.by || "").slice(0, 60), types: r.types };
     }
     if (Object.keys(sets).length) labelSets = sets;

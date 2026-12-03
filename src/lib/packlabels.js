@@ -303,7 +303,7 @@ function packListBuild(l, size, cfg) {
         // The band runs the full width; its text takes all of it but 6 dots each side, down to 16 high with narrower
         // letters, then the team's name is cut (never its pieces).
         P.fill(20, y + 1, full, 30);
-        fitLine(P, upper(it.band), ` · ${it.pcs ?? ""} pcs`, 26, y + 5, full - 12, 22, 16, { reverse: true });
+        fitLine(P, upper(it.band), ` · ${it.pcs ?? ""} ${W_("pcs", "pcs")}`, 26, y + 5, full - 12, 22, 16, { reverse: true });
       } else if (it.head !== undefined) {
         P.fit(noWord(it.head) || "-", x, y + 2, colW - 10, 28, { minH: 18 });
         P.rule(x, y + 30, colW - 10, 2);

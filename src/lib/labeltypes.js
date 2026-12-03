@@ -34,6 +34,10 @@ const sw = (id, label, def = true) => ({ id, kind: "switch", label, default: def
 const nm = (id, label, min, max, def) => ({ id, kind: "number", label, min, max, default: def });
 const pick = (id, label, choices, def) => ({ id, kind: "choice", label, choices, default: def });
 const onOpt = () => sw("on", "Prints at all", true);
+// The labels the floor or the customer depends on (the same three whose automatic trigger printrules.js locks): they have
+// no "prints at all" switch, a saved `on: false` is refused at a save and never read by the engine, so no setting can
+// leave a flagged garment without its ticket or a box without its packing list and count label.
+export const ALWAYS_ON = ["flagTicket", "packList", "countLabel"];
 const copiesOpt = () => nm("copies", "Standing copies, every time this label prints", 1, COPIES_MAX, 1);
 const markOpt = def => pick("mark", "Corner mark", ["I", "O", "AK", "none"], def);
 const hideOpt = fields => ({ id: "hide", kind: "fields", label: "Fields that can be hidden", fields: fields.map(([id, label]) => ({ id, label })) });
@@ -56,7 +60,7 @@ const LIST_OPTIONS = (title, why, parts = GARMENT_PARTS) => [...COMMON("AK"), nm
 // setting must never hide, and its options. `of`: a part of a type drawn as more than one label.
 export const LABEL_OPTIONS = {
   flagTicket: { name: "Flag ticket", group: "Flag and sign-off", mark: "AK", kind: "flag", locked: ["number", "reason", "orderNumber"],
-    options: [onOpt(), nm("copies", "Tickets a flag prints (the ticket is printed in pairs)", 1, COPIES_MAX, 2), markOpt("AK"),
+    options: [nm("copies", "Tickets a flag prints (the ticket is printed in pairs)", 1, COPIES_MAX, 2), markOpt("AK"),
       hideOpt([["station", "The station"], ["name", "The name"], ["teamSize", "The team and size"]]), orderOpt([["name", "The name"], ["teamSize", "The team and size"]]), nm("reasonLines", "Lines the reason may take", 1, 3, 3), sw("garment", "The garment drawing (2 x 3 in)", true),
       wordsOpt([["orderPrefix", "Before the order number", "Ord ", 12], ["noReason", "When there is no reason", "Flagged"]])] },
   boxLabel: { name: "Box label", group: "Inside the box", mark: "I", kind: "binticket", locked: ["box"],
@@ -70,13 +74,13 @@ export const LABEL_OPTIONS = {
     options: [...COMMON("AK"), hideOpt([["label", "The line under it (Flagged garments)"], ["footer", "The order number"]]),
       orderOpt([["box", "The big word"], ["label", "The line under it"], ["footer", "The order number"]]), wordsOpt([["title", "The big word", "DAMAGED", 16], ["sub", "Under it", "Flagged garments", 30], ORDER_WORD])] },
   packList: { name: "Packing list", group: "Inside the box", mark: "I", kind: "binlist", locked: ["grid"],
-    options: [...COMMON("I"), nm("columns", "Columns of rows", 2, 3, 3), pick("names", "A name too long for its column", ["cut", "shrink"], "cut"),
+    options: [copiesOpt(), markOpt("I"), nm("columns", "Columns of rows", 2, 3, 3), pick("names", "A name too long for its column", ["cut", "shrink"], "cut"),
       hideOpt([["team", "The team"], ["box", "The box"], ["order", "The order"], ["pcs", "The pieces"], ["page", "The page"]]),
       orderOpt([["pcs", "The pieces"], ["page", "The page"]]),
       wordsOpt([["teams", "Several teams", "TEAMS"], ["sizes", "Several sizes", "SIZES"], ORDER_WORD, ["box", "The word before the box", "BOX", 12], ["pcs", "Pieces", "pcs", 12], ["noTeam", "A row with no team", "No team"], ["noSize", "A row with no size", "No size"]])] },
   boxList: { name: "Box list (short roll rows)", group: "Inside the box", mark: "I", kind: "binlist", locked: ["items"], options: [onOpt(), copiesOpt(), markOpt("I")] },
   countLabel: { name: "Count label", group: "Inside the box", mark: "I", kind: "binlist", locked: ["head", "pcs", "orderNumber"],
-    options: [...COMMON("I"), pick("pcsStyle", "The pieces", ["runningTotal", "box"], "runningTotal"), hideOpt([["mix", "How many of each size"], ["boxNo", "The box number"]]),
+    options: [copiesOpt(), markOpt("I"), pick("pcsStyle", "The pieces", ["runningTotal", "box"], "runningTotal"), hideOpt([["mix", "How many of each size"], ["boxNo", "The box number"]]),
       wordsOpt([["pc", "One piece", "pc", 12], ["pcs", "Pieces", "pcs", 12], ORDER_WORD, ["box", "The word before the box number", "Box", 12]])] },
   boxFace: { name: "Outside labels", group: "Outside", mark: "O", kind: "binlist", locked: ["orderNumber", "boxNo"], options: [onOpt(), copiesOpt()], parts: TYPE_PARTS.boxFace },
   boxFaceId: { name: "Outside label, ID", group: "Outside", mark: "O", kind: "binlist", locked: ["orderNumber", "boxNo"], of: "boxFace",
@@ -121,10 +125,18 @@ export function intOpt(cfg, type, key, def, min, max) {
 }
 // A switch option: only a saved true or false counts.
 export const flag = (cfg, type, key, def) => { const v = opt(cfg, type, key, def); return typeof v === "boolean" ? v : def; };
-// A wording: the saved word when it is a text of 1 to 40 letters with no ^ or ~, else `def` (a wording can be changed, not blanked).
+// A wording: the saved word when it is a text of 1 to its catalogue limit (40 at most) letters with no ^, ~ or control
+// character, else `def` (a wording can be changed, not blanked). The limits are checked again here, at the print, so a
+// set that did not come through cleanLabels (a file edited by hand, a station's saved copy) cannot print what a save refuses.
 export function word(cfg, type, key, def) {
   const w = typeCfg(cfg, type)?.words, v = w && typeof w === "object" ? w[key] : undefined;
-  return typeof v === "string" && v.length > 0 && v.length <= 40 && !/[\^~]/.test(v) ? v : def;
+  if (typeof v !== "string" || v.length === 0 || /[\^~]/.test(v) || [...v].some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)) return def;
+  return v.length <= wordMax(type, key) ? v : def;
+}
+// The most letters a wording may have: the catalogue's own limit for it, never more than 40.
+function wordMax(type, key) {
+  const w = LABEL_OPTIONS[type]?.options.find(o => o.kind === "words")?.words.find(x => x.id === key);
+  return Math.min(w?.max ?? 40, 40);
 }
 // The ids in `defaults` (today's order) in the order the set saves for `type`: the saved ids that are among them, once
 // each, then any left over in today's order, so a saved order that is short, long or out of date never loses a field.
@@ -153,7 +165,7 @@ export function copiesOf(cfg, type, label, def = 1) {
   return intOpt(cfg, type, "copies", def, 1, COPIES_MAX);
 }
 // False only when the type is switched off.
-export const isOn = (cfg, type) => opt(cfg, type, "on", true) !== false;
+export const isOn = (cfg, type) => ALWAYS_ON.includes(type) || opt(cfg, type, "on", true) !== false;
 
 export const isLabelType = t => typeof t === "string" && LABEL_TYPES.includes(t);
 
@@ -217,6 +229,10 @@ export function cleanLabelType(type, raw) {
     if (v === null || v === undefined) continue;   // blank: the app's own
     if (NOT_A_KEY.includes(k) || !SAFE_ID.test(k)) { problems.push(`${at(k)}: not an option name`); continue; }
     const o = ownOf(known, k) ? known[k] : null;
+    if (k === "on" && ALWAYS_ON.includes(type)) {   // never kept as an unknown option either: a later build must not find it switched off
+      if (v !== true) problems.push(`${at(k)}: this label always prints and cannot be switched off`);
+      continue;
+    }
     if (!o) {   // an option this build does not know: kept (a newer build may), never read by the engine
       let text = ""; try { text = JSON.stringify(v); } catch { /* not JSON */ }
       if (text && text.length <= KEEP_MAX && !/__proto__/.test(text)) out[k] = JSON.parse(text); else problems.push(`${at(k)}: too large or not plain data`);
