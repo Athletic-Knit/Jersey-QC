@@ -8,7 +8,7 @@ import { printJob, labelSize, listLabels, binListLabels, binLabels, damagedListL
 import { packListLabel } from "../packlabels.js";
 import {
   packFromRecord, packBoxes, boxListLabels, boxLabelJobs, boxFaceJobs, teamLabelJobs, damagedBoxLabel, notInBoxJobs,
-  missingJobs, extrasJobs, damagedListJobs, summaryJobs, signoffJobs, flagJobs, stickerJobs,
+  missingJobs, extrasJobs, damagedListJobs, summaryJobs, signoffJobs, flagJobs, stickerJobs, labelSig, openItemsParts,
 } from "../printjobs.js";
 import { buildBinMap } from "../roster.js";
 import { LABEL_TYPES, LABEL_OPTIONS, TYPE_PARTS, isLabelType, labelTypeOf } from "../labeltypes.js";
@@ -131,5 +131,29 @@ describe("labelTypeOf on objects from older pages (no type)", () => {
     expect(labelTypeOf(null, "binlist")).toBe("");
     expect(labelTypeOf("x", "flag")).toBe("");
     expect(labelTypeOf({}, "binlist")).toBe("");
+  });
+});
+
+describe("signatures ignore the type", () => {
+  // The station saves labelSig of what printed (printed.paper, printed.open, printed.signoff). A signature recorded
+  // by an older page, before labels carried a type, must still match, or an open order would reprint everything.
+  const untyped = labels => labels.map(strip);
+  for (const [name, p] of [["656565", pack], ["the walk order", walk]]) {
+    it(`labelSig of ${name}'s box lists, open-items lists and sign-off ticket equals that of the same labels without a type`, () => {
+      const sets = [];
+      packBoxes(p).forEach(b => { sets.push(boxListLabels(p, b, { tall: true }), boxListLabels(p, b)); });
+      openItemsParts(p).forEach(x => { sets.push(x.labels); expect(x.sig).toBe(labelSig(untyped(x.labels))); });
+      sets.push(signoffJobs(p, { station: "Station 1" }));
+      expect(sets.length).toBeGreaterThan(3);
+      for (const labels of sets) {
+        expect(labels.every(l => l.type)).toBe(true);
+        expect(labelSig(labels)).toBe(labelSig(untyped(labels)));
+        expect(labelSig(labels)).toBe(JSON.stringify(untyped(labels)));
+      }
+    });
+  }
+  it("only the top-level type is dropped", () => {
+    expect(labelSig([{ type: "x", a: { type: "y" } }])).toBe(JSON.stringify([{ a: { type: "y" } }]));
+    expect(labelSig(null)).toBe("[]");
   });
 });

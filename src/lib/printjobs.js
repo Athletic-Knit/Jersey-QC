@@ -62,7 +62,7 @@ export function boxLabelJobs(pack, bin) {
   const by = binFieldOf(pack?.binMap), orderNumber = String(pack?.orderNumber || "");
   const have = packBoxes(pack).map(b => ({ type: "boxLabel", bin: b.bin, label: b.label, by, count: b.count, orderNumber }));
   if (bin !== undefined) return have.filter(l => l.bin === bin);
-  const extra = (pack?.planLabels || []).filter(l => !have.some(h => h.bin === l.bin));
+  const extra = (pack?.planLabels || []).filter(l => !have.some(h => h.bin === l.bin)).map(l => ({ type: "boxLabel", ...l }));
   return [...have, ...extra].sort((a, b) => binOrder(a.bin, b.bin));
 }
 
@@ -396,7 +396,13 @@ export const extrasJobs = pack => listLabels(extraItems(pack).map(x => ({ who: w
 // What a set of labels says, as one string: two prints with the same string are the same labels. The station keeps
 // it for every automatic print (the owner, 2 Dec 2026: "the app should not print twice because of a sequence of
 // buttons"), so a second Finish order, or Finish after Print open items, prints only what changed.
-export const labelSig = labels => JSON.stringify(labels || []);
+// The label's `type` id (labeltypes.js) is left out: a signature saved by an older page, before labels carried a type,
+// must still match, or an order open across an update would reprint every box's paperwork.
+export const labelSig = labels => JSON.stringify((labels || []).map(l => {
+  if (!l || typeof l !== "object") return l;
+  const { type, ...rest } = l; // eslint-disable-line no-unused-vars
+  return rest;
+}));
 // The company's lists of what an order still waits for (the owner, 2 Dec 2026: "it must print what's damaged,
 // missing, duplicate and extra so we know what to do"): MISSING (every roster garment in no box, and why; with the
 // ones left on the table), DAMAGED, EXTRAS & DUPLICATES. Never for a box: they go on the order form.
