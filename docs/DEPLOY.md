@@ -165,7 +165,7 @@ An unfinished order's file that does not parse is kept aside the same way (`<id>
 
 The labels go to a **Zebra ZD411** (203 dpi, ZPL). The server builds the label and sends it raw to a Windows print queue on the **server PC** (`tools\print-raw.ps1`), so the printer is always driven from the server, never from the station's browser.
 
-Two rolls: 1 x 0.5 in stickers (one per passed jersey, off by default per station) and the ticket roll (box labels, box lists, flag tickets): the tall 2 x 3 in roll, the only one the floor uses (see "Switching a station to the tall roll" below), or 2 x 1 in. The 2 x 4 in roll was taken out of the app on 2 Dec 2026: a station, the admin panel or `.env.local` still saying `2x4` is read as `2x3` (the server log says which setting to put right), because labels laid out for 4 in on a 3 in label printed over themselves.
+Two rolls: the 1 x 0.5 in sticker roll (the app no longer prints a sticker per passed jersey since 2 Dec 2026; the sticker printer still takes any label laid out for that roll) and the ticket roll (box labels, box lists, flag tickets): the tall 2 x 3 in roll, the only one the floor uses (see "Switching a station to the tall roll" below), or 2 x 1 in. The 2 x 4 in roll was taken out of the app on 2 Dec 2026: a station, the admin panel or `.env.local` still saying `2x4` is read as `2x3` (the server log says which setting to put right), because labels laid out for 4 in on a 3 in label printed over themselves.
 
 Which queue is used, in order:
 

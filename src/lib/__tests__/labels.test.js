@@ -1,6 +1,6 @@
 // Bin labels for the Zebra: what each label says, and the ZPL that says it.
 import { describe, it, expect } from "vitest";
-import { binLabels, labelSize, binLabelZPL, labelsZPL, jerseyLabel, jerseyLabelZPL, flagLabel, flagLabelZPL, FLAG_COPIES, binListItem, binListLabels, binListZPL, BIN_LIST_PER_LABEL, BIN_LIST_PER_LABEL_NUMBERS } from "../labels.js";
+import { binLabels, labelSize, binLabelZPL, labelsZPL, jerseyLabelZPL, flagLabel, flagLabelZPL, FLAG_COPIES, binListItem, binListLabels, binListZPL, BIN_LIST_PER_LABEL, BIN_LIST_PER_LABEL_NUMBERS } from "../labels.js";
 import { buildBinMap } from "../roster.js";
 
 const roster = [
@@ -152,23 +152,6 @@ describe("ZPL", () => {
     expect(z).toContain("^FDBOX 1^FS");
     expect(z).toContain("^FDBOX 2^FS");
     expect(z.endsWith("\n")).toBe(true);
-  });
-});
-
-// The sticker on every passed jersey: the box and what the order is sorted by.
-describe("jerseyLabel", () => {
-  const byTeam = buildBinMap(roster, {}, "team"), bySize = buildBinMap(roster, {}, "size");
-  it("by team: the box and the team", () => {
-    expect(jerseyLabel(roster[1], byTeam, { orderNumber: 264247 })).toEqual({ bin: "1", by: "team", value: "navy", orderNumber: "264247" });
-    expect(jerseyLabel(roster[2], byTeam)).toEqual({ bin: "2", by: "team", value: "Red", orderNumber: "" });
-  });
-  it("by size: the box and the size", () => {
-    expect(jerseyLabel(roster[0], bySize)).toEqual({ bin: "2", by: "size", value: "A-L", orderNumber: "" });
-  });
-  it("a garment with no team is in the No team box; an order with no boxes says the team, or the size when there is no team", () => {
-    expect(jerseyLabel(roster[3], byTeam)).toEqual({ bin: "3", by: "team", value: "", orderNumber: "" });
-    expect(jerseyLabel(roster[0], null)).toMatchObject({ bin: "", by: "team", value: "Navy" });
-    expect(jerseyLabel(roster[3], null)).toMatchObject({ bin: "", by: "size", value: "A-XL" });
   });
 });
 

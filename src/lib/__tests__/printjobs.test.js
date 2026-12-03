@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 import { buildBinMap, closeBin } from "../roster.js";
-import { packBoxes, keyOfBox, boxLabelJobs, boxListJobs, stickerRows, stickerJobs, flagJobs, packFromRecord } from "../printjobs.js";
+import { packBoxes, keyOfBox, boxLabelJobs, boxListJobs, flagJobs, packFromRecord } from "../printjobs.js";
 import { createHub } from "../../../hub-plugin.js";
 
 const row = (i, o = {}) => ({ _id: i, name: `P${i}`, number: String(i + 1), team: i < 4 ? "Navy" : "Red", size: "A-L", scanned: "pass", ...o });
@@ -72,15 +72,7 @@ describe("box labels and lists", () => {
   });
 });
 
-describe("stickers and flag tickets", () => {
-  it("a sticker for every passed garment, with the box it is IN", () => {
-    expect(stickerRows(pack).map(r => r._id)).toEqual([0, 1, 2, 3, 4]);
-    const all = stickerJobs(pack);
-    expect(all.map(l => l.bin)).toEqual(["1", "1", "1", "3", "2"]);               // the closed box, not the open one
-    expect(stickerJobs(pack, [3])).toEqual([{ bin: "3", by: "team", value: "Navy", orderNumber: "264247" }]);
-    expect(stickerJobs(oldPack).map(l => l.bin)).toEqual(["1.1", "1.1", "1.1", "1.2", "2.1"]);
-    expect(stickerJobs(pack, [5, 6])).toEqual([]);                                  // flagged, not scanned: no sticker
-  });
+describe("flag tickets", () => {
   it("a ticket for a flag, with the tag the caller works out", () => {
     const [t] = flagJobs(pack, [9], reason => reason === "Loose thread" ? "STITCHER" : "DECIDE");
     expect(t).toMatchObject({ number: "6", name: "P5", tag: "STITCHER", reason: "Loose thread", team: "Red", bin: "2", orderNumber: "264247", station: "St 1" });
@@ -128,7 +120,6 @@ describe("GET /orders: an order by its number", () => {
     expect(packBoxes(past).map(b => [b.bin, b.key, b.count])).toEqual([["1", "navy", 3], ["2", "red", 1], ["3", "navy", 1]]);
     expect(boxListJobs(past, "1")).toEqual(boxListJobs(pack, "1"));
     expect(flagJobs(past, null, () => "STITCHER")[0]).toMatchObject({ number: "6", name: "P5", tag: "STITCHER", bin: "2", station: "St 2" });
-    expect(stickerJobs(past, [0])[0]).toMatchObject({ bin: "1", value: "Navy", orderNumber: "264247" });
   });
   it("no number is a 400; a number nobody ran is an empty list; two letters do not match inside a number", async () => {
     const { call } = makeHub();

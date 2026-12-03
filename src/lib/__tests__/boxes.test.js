@@ -2,7 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { boxFor, boxLimits, DEFAULT_BOXES } from "../boxes.js";
 import { buildBinMap, binFor, binEntries, binCount, binFieldOf, closeBin, binContents, ALL_LABEL } from "../roster.js";
-import { binListLabels, binListZPL, jerseyLabel, binLabels, binLabelZPL, labelSize, textUnits } from "../labels.js";
+import { binListLabels, binListZPL, binLabels, binLabelZPL, labelSize, textUnits } from "../labels.js";
 import { buildBinsSheet } from "../export.js";
 
 describe("the box a bin is packed in", () => {
@@ -66,9 +66,8 @@ describe("every order has a box", () => {
     const again = buildBinMap([...roster, row(3)], r.binMap, undefined, r.closed.map(c => c.bin));
     expect(binFor(again, row(3))).toBe("2");
   });
-  it("its sticker still says the team or the size, and its box label has no 'by' line", () => {
+  it("its box label has no 'by' line", () => {
     const roster = [row(0)], map = buildBinMap(roster, {}, "none");
-    expect(jerseyLabel(roster[0], map, { orderNumber: "5" })).toEqual({ bin: "1", by: "team", value: "Navy", orderNumber: "5" });
     const l = binLabels(roster, map, { orderNumber: "5" })[0];
     expect(l).toMatchObject({ bin: "1", label: ALL_LABEL, count: 1 });
     const zpl = binLabelZPL(l, labelSize("2x1"));

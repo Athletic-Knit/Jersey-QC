@@ -1,10 +1,8 @@
 // ── Labels for the Zebra ─────────────────────────────────────────────────────
 // Two kinds, both ZPL (the Zebra's own language) sent raw to the printer by
 // the hub, so no browser print dialog and no driver rendering are involved:
-//   • a jersey sticker, printed on every pass when the station has stickers
-//     on (off by default, the owner, 17 Nov 2026): the box the jersey goes in and
-//     what the order is sorted by (the team or the size), for the packer who
-//     stacks the folded jerseys by bin;
+//   • a jersey sticker (1 x 0.5 in), no longer printed by the station (the
+//     owner, 2 Dec 2026); the hub still lays one out for an old station page;
 //   • a flag ticket, printed on every flag: the jersey (number, name, team,
 //     size) in white on a solid black column, so a flagged jersey is never
 //     packed, and what is wrong with it on the right. It goes on its own,
@@ -84,18 +82,10 @@ const line = (x, y, fh, width, align, text, { lines = 1, reverse = false } = {})
   return `^FO${x},${y}^A0N,${fh},${fw}^FB${width},${lines},0,${align}${reverse ? "^FR" : ""}^FD${safe(text)}^FS`;
 };
 
-// ── The jersey sticker ───────────────────────────────────────────────────────
-// What a passed jersey's sticker says, from its roster row and the order's
-// bin map: { bin, by, value, orderNumber }. An order with no bins still says
-// the team or the size, so the packer can stack by it.
-export function jerseyLabel(row, binMap, { orderNumber = "" } = {}) {
-  const bin = binFor(binMap, row);
-  let by = binFieldOf(binMap);
-  if (!binMap || by === "all") by = String(row?.team ?? "").trim() ? "team" : "size";   // one bin for the whole order: still say the team or the size
-  const value = String(row?.[by] ?? "").trim();
-  return { bin: bin === null ? "" : bin, by, value: by === "size" ? shortSize(value) : value, orderNumber: String(orderNumber || "") };
-}
-
+// ── The jersey sticker (no longer printed) ───────────────────────────────────
+// The station stopped printing a sticker on every pass (the owner, 2 Dec 2026). The hub
+// still lays out a kind "jersey" label (labelsZPL) for a station page that has not been
+// reloaded since and sends one: { bin, by, value, orderNumber }.
 // 1 x 0.5 in: a BIN column on the left with the number as big as the label
 // allows, the sort (TEAM or SIZE) and its value on the right, the order
 // number small under it.

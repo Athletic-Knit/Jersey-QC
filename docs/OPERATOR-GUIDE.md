@@ -93,7 +93,7 @@ After a **flag**, hands-free waits: the flagged garment is usually still under t
 
 **"No garment in view"** or **"No name or number in view"** is a short yellow notice, not an error. The camera saw an empty table or no lettering. Nothing is recorded. Lay the garment flat and scan again.
 
-**Retry.** The **R** key, or **↻ Retry scan** on a screen, takes the picture again. The garment is **not** passed. On the green screen, Retry is a mouse click only, so a stray key press can never pass a garment. After a retry, an amber strip says "#N is NOT checked — kept under Not confirmed" until the next scan. **No sticker, no box.**
+**Retry.** The **R** key, or **↻ Retry scan** on a screen, takes the picture again. The garment is **not** passed. On the green screen, Retry is a mouse click only, so a stray key press can never pass a garment. After a retry, an amber strip says "#N is NOT checked — kept under Not confirmed" until the next scan. **Not confirmed, not in the box.**
 
 ### Not confirmed: garments read but never passed or flagged
 
@@ -109,7 +109,7 @@ The header then shows an amber **Not confirmed · N** pill. If a garment went in
 
 Tap the pill. Each card shows the photo, what the camera read, the size, **the box it would go in**, the time, and how the screen ended. Find the garment, then:
 
-- **✓ Pass it**: it is fine. Tap again on "Yes, pass #N … → Box …". It is passed as if you had confirmed it: it gets its sticker and its box.
+- **✓ Pass it**: it is fine. Tap again on "Yes, pass #N … → Box …". It is passed as if you had confirmed it: it goes in its box.
 - **🚩 Flag**: it has a fault. The reasons menu opens as usual.
 - **Not this order**: it does not belong here. Tap again to be sure.
 - **Scanned again — clear it** (red reads only): you already scanned it again and passed it.
@@ -325,7 +325,7 @@ The counts (passed, missing, flagged, marked missing, not scanned), then every g
 
 #### What the station prints, what the supervisor prints
 
-The station prints the spot labels, the BOX labels, stickers and flag tickets; the box paperwork (packing list, count label, outside labels), only at Finish order on a complete order; the NOT IN BOX lists; the open-items lists (MISSING, DAMAGED, EXTRAS & DUPLICATES); and the **sign-off ticket** (Operator and Supervisor lines, for the order form) at Finish order. The supervisor can print the **order summary** with its sign-off lines and the same lists on A4 from the board (see "Print on A4" in Part 2).
+The station prints the spot labels, the BOX labels and flag tickets; the box paperwork (packing list, count label, outside labels), only at Finish order on a complete order; the NOT IN BOX lists; the open-items lists (MISSING, DAMAGED, EXTRAS & DUPLICATES); and the **sign-off ticket** (Operator and Supervisor lines, for the order form) at Finish order. No sticker prints on a passed garment (taken out on 2 Dec 2026). The supervisor can print the **order summary** with its sign-off lines and the same lists on A4 from the board (see "Print on A4" in Part 2).
 
 ### Mark a garment missing
 
@@ -391,7 +391,6 @@ On a picked-up order:
 - **Team labels** (**Size labels** on an order sorted by size, **Order label** when it is not sorted): the spot labels, **All** or one team at a time, a team that already has a box too.
 - **The whole order**: **Box labels**, **Box lists**, or **Both**.
 - **One box**: its **Label**, its **List**, **Both**, or its **Outside label** (both outside labels).
-- **Garment stickers**: search by number or name, or **All**.
 - **Damaged box**: **Its label**.
 - **Missing**: the **Missing list**.
 - **Order form**: the **Sign-off ticket** (the order, the passed garments per size, the totals, and the Operator and Supervisor lines to sign).
@@ -407,7 +406,7 @@ The DAMAGED list and the extras and duplicates are not in this menu: **🖨 Prin
 - **↶ Undo** on the "Last passed" bar: un-checks the last garment (scan it again).
 - **⚠ Mis · Dup · Flag** (in the header): the lists of missing, duplicate and flagged garments.
 - **Not confirmed · N** (in the header, only when there are any): see "Not confirmed".
-- **⚙ Settings**: keys, camera and its rotation, the wait after a confirm, the pick list's order, light or dark screen, the label printer switches (stickers, flag tickets, box lists, each with its roll), packing.
+- **⚙ Settings**: keys, camera and its rotation, the wait after a confirm, the pick list's order, light or dark screen, the label printer switches (flag tickets, box lists, each with its roll), packing.
 
 ### Put a screen aside, Retry, breaks, and coming back (2 Dec 2026)
 
@@ -424,7 +423,7 @@ The DAMAGED list and the extras and duplicates are not in this menu: **🖨 Prin
 | **"No label printer for this station"**, or a printer error | Check the Zebra is on, has labels and is not paused. Press **Reprint** when it is back. Tell the supervisor: IT checks the printer from the server PC. Scanning carries on without labels |
 | **"Board offline"** pill | The supervisor's board cannot be reached. Keep working. If garments stop being read too (SCAN FAILED each time), the server is down: stop and go and tell the supervisor (a call from Help cannot reach the board while the server is down) |
 | **The hub is not saving anything** (a message from the server) | The server cannot read its data file. Stop and go and tell the supervisor; IT must fix it (see `docs/DEPLOY.md`) |
-| **A green you should not have passed** | Press **↶ Undo** on the "Last passed" bar (scan it again) or **🚩 Flag it**. For an older garment: **🕘 History** → Flag it, or its roster row's Mark menu → Un-check. Take the sticker off and take it out of the box |
+| **A green you should not have passed** | Press **↶ Undo** on the "Last passed" bar (scan it again) or **🚩 Flag it**. For an older garment: **🕘 History** → Flag it, or its roster row's Mark menu → Un-check. Take it out of the box |
 | **⚠ NOT SAVING — tell the supervisor** pill | The station's browser storage is full: a reload or crash would lose the work since. Do **not** reload or close the page. Tell the supervisor. **⏸ Finish later** puts the whole order on the server |
 | **The page reloaded** | Press **▶ Resume** to carry on with the saved order. A garment that was on screen when it reloaded is under **Not confirmed** |
 | **A garment went in a box but you did not confirm it** | Tap **Not confirmed · N** in the header: its card says which box to look in. Find it and **Pass it** or **Flag** it |

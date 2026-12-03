@@ -1265,6 +1265,14 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Help:** boxlabels
 - **Not done:** not merged into development; not printed on the Zebra.
 
+## 2026-12-02 · The jersey sticker is taken out (feature/remove-sticker)
+- **Asked for:** the owner: "We don't need jersey tickets, remove that option completely." That is the 1 x 0.5 in sticker a pass printed (`kind: "jersey"`), off by default per station since 17 Nov 2026.
+- **Changed:** no sticker prints on a pass and nothing offers one: the Settings → Label printer switch and its roll (`stickers`, `stickerRoll` gone from `DEFAULT_SETTINGS`), the admin panel's station defaults for them, the Last passed strip's "Sticker printed" / Reprint, the count screen's sticker note, and the Print menu's Garment stickers search (`stickerRows` / `stickerJobs` in printjobs.js, `jerseyLabel` in labels.js, `printSticker` in App.jsx). A station's saved `stickers` / `stickerRoll` is dropped as its settings load (persist.js), and a floor default saved for them is left out without an error (`RETIRED_DEFAULTS` in adminstore.js), so an older admin file or panel still saves. `rollFor` sends no roll for a kind other than flag tickets and box labels and lists.
+- **Kept:** the hub still answers `kind: "jersey"` with `jerseyLabelZPL` (a station page not reloaded since could send one); the sticker printer slot (admin panel, `JERSEY_PRINTER…`) and `JERSEY_LABEL_SIZE` stay for any 1 x 0.5 in label. No other print changed.
+- **Tests:** the sticker tests are gone (labels, boxes, printjobs, short-size, labels-fit-2x3); admin.test.js uses another switch for its defaults tests and checks a retired default is dropped; label-rolls.test.js expects no sticker roll.
+- **Help:** print, settings, notconfirmed, wrong-green, retry
+- **Not done:** not on testing or the floor.
+
 ## 2026-12-03 · The label marks: one place, one look (feature/label-marks)
 
 - **Why:** the owner, after the label pictures: some marks were at the top, some at the bottom; they must be in one standard place, and I and O should look like AK, in a circle, not a square.

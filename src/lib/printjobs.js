@@ -9,7 +9,7 @@
 // labels the station expects the order to need (the open order only).
 // Nothing here prints: each function returns the labels for hub.printLabels.
 import { binContents, binEntries, binFieldOf, binOfRow, binOrder, inBin, shortSize, bySize, teamKey, keysOfBin, keyOfRow, groupEntries } from "./roster.js";
-import { binListLabels, jerseyLabel, flagLabel, damagedListLabels, listLabels } from "./labels.js";
+import { binListLabels, flagLabel, damagedListLabels, listLabels } from "./labels.js";
 import { packListLabel } from "./packlabels.js";
 import { garmentOf } from "./garments.js";
 
@@ -444,17 +444,6 @@ export function signoffLabel(pack, meta = {}) {
   };
 }
 export const signoffJobs = (pack, meta) => [signoffLabel(pack, meta)];
-
-// The jerseys that have a sticker: passed by the camera or by hand.
-export const stickerRows = pack => (pack?.roster || []).filter(inBin);
-// Their stickers (kind "jersey"); `ids` picks some. The box on a reprinted
-// sticker is the box the jersey is IN (a closed one too), not the open one.
-export function stickerJobs(pack, ids) {
-  return stickerRows(pack).filter(r => !ids || ids.includes(r._id)).map(r => {
-    const bin = binOfRow(pack.binMap, pack.closedBins || [], r);
-    return { ...jerseyLabel(r, pack.binMap, { orderNumber: pack.orderNumber }), bin: bin === null ? "" : bin };
-  });
-}
 
 // The flag tickets (kind "flag"); `ids` picks some. `tagOf(reason)` gives the
 // route tag (severityOf in config.js; the caller passes it, as labels do).

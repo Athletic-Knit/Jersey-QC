@@ -121,7 +121,7 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 | `src/lib/garments.js`, `garment-shapes.js` | The garment outlines (hockey by default) the damage is marked on, and the catalogue's style codes; the shapes are generated from `assets/garments/*.svg` |
 | `src/lib/help.js` | The in-app Help's topics (what each screen means, what to do next), its search and What's new; `helpcheck.js` checks every CHANGELOG entry names the Help topics it changed |
 | `src/lib/hub.js` | How a station and the board talk to the server |
-| `src/lib/labels.js` | The label layouts in ZPL (the Zebra printer's own language): sticker, flag ticket, box label, lists, count label; `printJob` turns a request into ZPL for a roll |
+| `src/lib/labels.js` | The label layouts in ZPL (the Zebra printer's own language): flag ticket, box label, lists, count label (and the old 1 x 0.5 in sticker, kept only for an old station page); `printJob` turns a request into ZPL for a roll |
 | `src/lib/rolls.js` | The label rolls the app lays labels out for (2 x 3, 2 x 1, 1 x 0.5 in); a retired roll (2 x 4 in, taken out 2 Dec 2026) asked for anywhere is the 2 x 3 in roll |
 | `src/lib/packlabels.js` | The packing list (upright), the outside labels (sideways) and the sign-off, laid out on the tall roll, every field measured as the printer prints it |
 | `src/lib/packing.js` | What the Packing screen tells the operator to do next, and whether a printed list has changed since |
@@ -197,7 +197,7 @@ Each stage folder has a file called `.env.local` with its settings. It is never 
 | `VITE_PIN_REQUIRED` | `false` turns the PIN off | `true` |
 | `JERSEY_PRINTER_STATION1`, `2`, `3` | The Windows print queue for that station's labels, as seen from the server PC | none |
 | `JERSEY_PRINTER` | The print queue for any station without its own. A Zebra plugged into the server PC wins over a printer shared from another PC | the first Zebra queue on the server PC |
-| `JERSEY_LABEL_SIZE` | The sticker roll, in inches, width x height | `1x0.5` |
+| `JERSEY_LABEL_SIZE` | The sticker roll, in inches, width x height (no sticker prints on a pass since 2 Dec 2026; any label on that roll) | `1x0.5` |
 | `JERSEY_FLAG_PRINTER_STATION1`, `2`, `3`, `JERSEY_FLAG_PRINTER` | The queue for the ticket roll (flag tickets, box labels and box lists), per station and for all | the station's label printer |
 | `JERSEY_FLAG_LABEL_SIZE` | The ticket roll, in inches, width x height: `2x1`, or the tall `2x3` (the flag ticket then shows the garment with the damage marked; see `docs/DEPLOY.md`). `2x4` was taken out on 2 Dec 2026: it is read as `2x3`, with a line in the server log (`src/lib/rolls.js`). A station picks its own roll in Settings → Label printer (2 x 3 in by default, the only roll the floor uses since 30 Nov 2026) and sends it with every print; this setting is only for a station page that sends none | `2x1` |
 | `JERSEY_FLAG_LABEL_SIZE_STATION1`, `2`, `3` | That station's ticket roll, so the stations can move to the tall roll one at a time | `JERSEY_FLAG_LABEL_SIZE` |
