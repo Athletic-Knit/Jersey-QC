@@ -1297,3 +1297,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tried:** on the feature server (5176): the demo buttons, 6666666 played (passes, STOP read), Pass it (demo) from the Mark menu.
 - **Help:** none — development only; the floor never sees it.
 - **Not done:** the code reaches testing and production with development, switched off there (`VITE_DEMO` is not set).
+
+## 2026-12-03 · The demo orders have flagged, missing, extra and duplicate garments, like real orders
+- **Asked for:** the co-op: most of the demo orders should have flagged garments, missing, extras, duplicates, so they look like real orders.
+- **Changed:** `src/lib/demoorders.js`: every order but the socks has some (counts at the top of the file and in each order's line in the finder); extras come mid-order. `src/lib/replay.js`: a flag on a garment is a step with its reason (`flag`); App.jsx's replay flags it with that reason (and "Skip to" lands it as a flag), where it used to pass it.
+- **Tests:** `demoorders.test.js` (most orders have problems, the big order's counts, every flag has a reason), `replay.test.js` (a flag step).
+- **Tried:** on the feature server (5176): 0000000 played to the end: 10 passed, #2 flagged Bad stitching, #5 missing, #88 not on the roster.
+- **Help:** none — development only; the floor never sees it.
+
