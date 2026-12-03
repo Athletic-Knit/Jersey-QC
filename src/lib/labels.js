@@ -589,9 +589,14 @@ export function binListLabels(rows, { bin, label = "", orderNumber = "", by = "t
   // What the customer checks the box against: how many of each size (or, in
   // an order sorted by size, of each team). "Y-M 4   A-L 12   A-XL 8".
   const other = by === "size" ? "team" : "size", tally = new Map();
+  const valueOf = r => String(r?.[other] ?? "").trim() || (other === "team" && blank(r) ? String(r.item).trim() : "");
+  const anyValue = (rows || []).some(r => valueOf(r));   // a roster with no sizes at all has no mix
   (rows || []).forEach(r => {   // "Navy" and "navy " are one team, as they are one box: counted together under the first spelling met
     const it = blank(r) ? String(r.item).trim() : "";   // socks counted apart from the jerseys of the same size: "Hockey socks A-L 12"
-    const raw = String(r?.[other] ?? "").trim() || (other === "team" ? it : ""), shown = other === "size" ? [it, shortSize(raw)].filter(Boolean).join(" ") : raw; if (!shown) return;   // sizes in the short form: "Ladies-S" and "L-S" are one count
+    // sizes in the short form: "Ladies-S" and "L-S" are one count. A blank team or size counts as "No team" / "No size",
+    // so the mix always adds up to the pieces (packing audit, 3 Dec 2026: "Red 2" printed on a box of 4).
+    const raw = valueOf(r), shown = (other === "size" ? [it, shortSize(raw)].filter(Boolean).join(" ") : raw) || (anyValue ? (other === "size" ? "No size" : "No team") : "");
+    if (!shown) return;
     const k = shown.toLowerCase(), t = tally.get(k) || { shown, n: 0 };
     t.n++; tally.set(k, t);
   });
@@ -641,10 +646,13 @@ function binCountZPL(l, size, band = bandOf(size), { open = false } = {}) {
   return out.join("\n");
 }
 
-// The pieces on a count label: the running total over the order, "10/20 pcs" (the owner, 2 Dec 2026: the
-// garments in this box and every box before it, of the order's; the last box reads 20/20), or this box's
-// count alone, "14 pcs", when the caller gave no total (a box holding a ship-with order's garments).
-const countText = l => (l.upTo > 0 && l.of > 0 ? `${l.upTo}/${l.of} pcs` : `${l.count} ${l.count === 1 ? "pc" : "pcs"}`);
+// The pieces on a count label: what is in THIS box, "7 pcs" (the co-op, 3 Dec 2026, after the packing audit: the
+// running total "15/15 pcs" under the team name read as "15 jerseys of U-20 in here" on a box of 7). The order's
+// running total (garments in this box and every box before it, of the order's; the owner, 2 Dec 2026) is a small
+// line under it, `orderLine`: "Order: 8 of 15 packed". No total when the caller gave none (a box holding a
+// ship-with order's garments, a box packed after the order shipped short).
+export const countText = l => `${l.count} ${l.count === 1 ? "pc" : "pcs"}`;
+export const orderLine = l => (l.upTo > 0 && l.of > 0 ? `Order: ${l.upTo} of ${l.of} packed` : "");
 
 // ── Sideways on the tall rolls ───────────────────────────────────────────────
 // On the 2 x 3 in roll (any tall roll) the count label, the line lists (NOT IN BOX, MISSING, DAMAGED, EXTRAS &
@@ -661,11 +669,13 @@ function binCountSideways(l, size) {
   const { w: S, h: LW } = size, full = LW - 40, RW = 150, P = landscapePage(LW, S);
   const order = l.orderNumber ? `Order ${l.orderNumber}` : "";
   const named = l.by !== "all" && !!l.label && !/^whole order$/i.test(l.label);
-  const pcs = countText(l);
+  const pcs = countText(l), total = orderLine(l);
   const mk = P.mark("I", LW - 20 - markSize("I").w, 8);
   P.fit(named ? l.label : order || "Order", 20, 18, mk.lx - 16 - 20, 150, { align: "C", minH: 40 });
-  P.fit(pcs, 20, 180, full, 90, { align: "C", minH: 30 });
-  if (l.mix) P.fit(l.mix, 20, 280, full, 40, { align: "C", minH: 18 });
+  // The box's own count big; the order's running total small under it; then the mix.
+  P.fit(pcs, 20, 176, full, total ? 80 : 90, { align: "C", minH: 30 });
+  if (total) P.fit(total, 20, 260, full, 30, { align: "C", minH: 18 });
+  if (l.mix) P.fit(l.mix, 20, total ? 296 : 280, full, total ? 34 : 40, { align: "C", minH: 18 });
   P.rule(20, 336, full, 2);
   if (named && order) P.fit(order, 20, 348, full - RW - 10, 44, { minH: 20 });
   if (l.bin) P.fit(`Box ${l.bin}`, LW - 20 - RW, 352, RW, 36, { align: "R", minH: 18 });

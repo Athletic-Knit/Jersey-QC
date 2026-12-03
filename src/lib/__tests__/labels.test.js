@@ -418,10 +418,10 @@ describe("box list", () => {
       { number: "5", name: "E", team: "",     size: "A-L" }, { number: "6", name: "F", team: "Red",  size: "" },
     ];
     const mixOf = by => { const labels = binListLabels(box, { bin: "1.1", label: "x", orderNumber: "5", by }); expect(labels.every(l => l.by === by)).toBe(true); expect(new Set(labels.map(l => l.mix)).size).toBe(1); return labels[0].mix; };
-    expect(mixOf("team")).toBe("Y-M 1   A-L 3   A-XL 1");         // sizes, youth before adult, small before large; a row with no size is not counted
-    expect(mixOf("all")).toBe("Y-M 1   A-L 3   A-XL 1");          // an order that is not sorted: sizes too
-    expect(mixOf("size")).toBe("Navy 3   Red 2");                 // sorted by size: how many of each team; a row with no team is not counted
-    expect(binListLabels(box, { bin: "1.1" })[0]).toMatchObject({ by: "team", mix: "Y-M 1   A-L 3   A-XL 1" });   // by team unless told otherwise
+    expect(mixOf("team")).toBe("Y-M 1   A-L 3   A-XL 1   No size 1");   // sizes, youth before adult, small before large; a row with no size counts as "No size" (3 Dec 2026: the mix adds up to the pieces)
+    expect(mixOf("all")).toBe("Y-M 1   A-L 3   A-XL 1   No size 1");   // an order that is not sorted: sizes too
+    expect(mixOf("size")).toBe("Navy 3   No team 1   Red 2");   // sorted by size: how many of each team; a row with no team counts as "No team"
+    expect(binListLabels(box, { bin: "1.1" })[0]).toMatchObject({ by: "team", mix: "Y-M 1   A-L 3   A-XL 1   No size 1" });   // by team unless told otherwise
     expect(binListLabels([{ number: "1", name: "A" }], { bin: "1.1", by: "team" }).every(l => l.mix === "")).toBe(true);   // no sizes on the roster: no mix
   });
   it("the count label is the customer's: the team big, the pieces, how many of each size, the order small — and no box number", () => {
@@ -503,7 +503,7 @@ describe("box list", () => {
 });
 
 describe("the box list's count: a running total over the order (the owner, 2 Dec 2026; out of the team until then)", () => {
-  it("36 then 14 of a 50-garment order read 36/50 pcs and 50/50 pcs; with no total, the box's count alone", async () => {
+  it("36 then 14 of a 50-garment order: the box's own count (36 pcs, 14 pcs), the total on the tall roll's small line", async () => {
     const { groupSize } = await import("../roster.js");
     const roster = Array.from({ length: 50 }, (_, i) => ({ _id: i, number: String(i), name: "", team: "Navy", size: "A-L" }))
       .concat([{ _id: 99, number: "1", name: "", team: "Red", size: "A-L" }]);
@@ -511,9 +511,11 @@ describe("the box list's count: a running total over the order (the owner, 2 Dec
     const first = roster.slice(0, 36), last = roster.slice(36, 50);
     expect(groupSize(roster, binMap, first)).toBe(50);
     const a = binListLabels(first, { bin: "1.1", label: "Navy", orderNumber: "264247", by: "team", upTo: 36, of: 50 });
-    expect(binListZPL(a.at(-1), labelSize("2x1"))).toContain("^FD36/50 pcs^FS");
+    expect(binListZPL(a.at(-1), labelSize("2x1"))).toContain("^FD36 pcs^FS");
+    expect(binListZPL(a.at(-1), labelSize("2x3"))).toContain("^FDOrder: 36 of 50 packed^FS");
     const b = binListLabels(last, { bin: "1.2", label: "Navy", orderNumber: "264247", by: "team", upTo: 50, of: 50 });
-    expect(binListZPL(b.at(-1), labelSize("2x1"))).toContain("^FD50/50 pcs^FS");
+    expect(binListZPL(b.at(-1), labelSize("2x1"))).toContain("^FD14 pcs^FS");
+    expect(binListZPL(b.at(-1), labelSize("2x3"))).toContain("^FDOrder: 50 of 50 packed^FS");
     const c = binListLabels(last, { bin: "1.2", label: "Navy", orderNumber: "264247", by: "team", of: 50 });
     expect(binListZPL(c.at(-1), labelSize("2x1"))).toContain("^FD14 pcs^FS");
     expect(groupSize(roster, { __by: "all", "*": "1.1" }, first)).toBe(51);   // not sorted: out of the whole order
