@@ -11,8 +11,8 @@ import { fileURLToPath } from "node:url";
 import { printJob, labelSize } from "../labels.js";
 import { buildBinMap } from "../roster.js";
 import {
-  packFromRecord, packBoxes, boxListLabels, boxLabelJobs, teamLabelJobs, damagedBoxLabel, notInBoxJobs,
-  missingJobs, extrasJobs, damagedListJobs, summaryJobs, flagJobs,
+  packFromRecord, teamLabelJobs, damagedBoxLabel, notInBoxJobs,
+  missingJobs, extrasJobs, damagedListJobs, flagJobs,
 } from "../printjobs.js";
 import { record } from "./order-656565.js";
 import { walkRoster } from "./walk-order.js";
@@ -35,32 +35,28 @@ const walkPack = () => {
   };
 };
 
-// The kinds this file pins, from a pack: { name: [printJob kind, labels] }. The count label is the box list's label that
-// has a `title` (listLabels' count label); the packing list and outside labels are pinned in packlabels.test.js.
-function kindsOf(pack, bin, meta) {
-  const b = packBoxes(pack).find(x => x.bin === bin), tall = boxListLabels(pack, b, { tall: true });
+// The kinds this file pins, from a pack: { name: [printJob kind, labels] }. The packing list and outside labels are
+// pinned in packlabels.test.js. (The box label, the count label and the order summary were retired on 3 Dec 2026.)
+function kindsOf(pack, bin) {
   return {
     "flag-ticket": ["flag", flagJobs(pack, (pack.flags || []).map(f => f.id))],
-    "box-label": ["binticket", boxLabelJobs(pack, bin)],
     "team-spot": ["binticket", teamLabelJobs(pack)],
     "damaged-box": ["binticket", [damagedBoxLabel(pack)]],
-    "count-label": ["binlist", tall.filter(l => l.title)],
     "not-in-box": ["binlist", notInBoxJobs(pack, bin)],
     "missing": ["binlist", missingJobs(pack)],
     "extras": ["binlist", extrasJobs(pack)],
     "damaged-list": ["binlist", damagedListJobs(pack)],
-    "summary": ["binlist", summaryJobs(pack, meta)],
   };
 }
 
 const ORDERS = {
-  "656565": { pack: () => packFromRecord(record()), bin: "1", meta: { station: "Station 1", date: "2026-12-02" } },
-  "walk": { pack: walkPack, bin: "1", meta: { station: "Station 1", date: "2026-11-25" }, none: ["extras"] },   // no extras or duplicates on the walk order
+  "656565": { pack: () => packFromRecord(record()), bin: "1" },
+  "walk": { pack: walkPack, bin: "1", none: ["extras"] },   // no extras or duplicates on the walk order
 };
 
 describe("golden ZPL of every 2 x 3 in label kind", () => {
-  for (const [order, { pack, bin, meta, none = [] }] of Object.entries(ORDERS)) {
-    const p = pack(), kinds = kindsOf(p, bin, meta);
+  for (const [order, { pack, bin, none = [] }] of Object.entries(ORDERS)) {
+    const p = pack(), kinds = kindsOf(p, bin);
     for (const [name, [kind, labels]] of Object.entries(kinds)) {
       if (none.includes(name)) continue;
       it(`${order} ${name}: byte for byte the ZPL the printer gets`, () => {

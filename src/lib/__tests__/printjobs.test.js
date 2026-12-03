@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 import { buildBinMap, closeBin } from "../roster.js";
-import { packBoxes, keyOfBox, boxLabelJobs, boxListJobs, flagJobs, packFromRecord } from "../printjobs.js";
+import { packBoxes, keyOfBox, boxListJobs, boxListLabels, flagJobs, packFromRecord, labelSig, sigWithoutCount } from "../printjobs.js";
 import { createHub } from "../../../hub-plugin.js";
 
 const row = (i, o = {}) => ({ _id: i, name: `P${i}`, number: String(i + 1), team: i < 4 ? "Navy" : "Red", size: "A-L", scanned: "pass", ...o });
@@ -38,37 +38,44 @@ describe("the boxes of an order", () => {
 });
 
 describe("a box's list on a tall roll (the owner, 25 Nov 2026)", () => {
-  it("is one packing list label, then the count label; the 2 x 1 in roll keeps its pages of rows", () => {
+  it("is one packing list label, then the outside label (no count label since 3 Dec 2026); the 2 x 1 in roll gets the packing list alone", () => {
     const tall = boxListJobs(pack, "1", { tall: true });
-    expect(tall.map(l => l.kind || (l.title ? "count" : "rows"))).toEqual(["packlist", "count", "boxface"]);   // the outside label goes last (it comes off the printer on top)
+    expect(tall.map(l => l.kind || (l.title ? "count" : "rows"))).toEqual(["packlist", "boxface"]);   // the outside label goes last (it comes off the printer on top)
     expect(tall[0]).toMatchObject({ kind: "packlist", bin: "1", team: "Navy", orderNumber: "264247", pcs: 3 });
     expect(tall[0].copies).toBeUndefined();
     expect(tall[0].groups[0].sizes).toEqual([{ size: "A-L", rows: [{ number: "1", name: "P0" }, { number: "2", name: "P1" }, { number: "3", name: "P2" }] }]);
-    expect(boxListJobs(pack, "1").some(l => l.kind === "packlist")).toBe(false);
+    expect(boxListJobs(pack, "1").map(l => l.kind)).toEqual(["packlist"]);   // the hub prints it as rows on a roll that is not tall
     expect(boxListJobs(pack, "1", { tall: false })).toEqual(boxListJobs(pack, "1"));
   });
 });
 
-describe("box labels and lists", () => {
-  it("every box label, or one; the labels the order still expects are added once", () => {
-    expect(boxLabelJobs(pack).map(l => [l.bin, l.label])).toEqual([["1", "Navy"], ["2", "Red"], ["3", "Navy"]]);
-    expect(boxLabelJobs(pack, "3")).toEqual([{ type: "boxLabel", bin: "3", label: "Navy", by: "team", count: 1, orderNumber: "264247" }]);
-    // whole numbers: the plan is one label per open box (binLabels), all of them boxes the order has already
-    const plan = [{ bin: "2", label: "Red", by: "team", orderNumber: "264247" }, { bin: "3", label: "Navy", by: "team", orderNumber: "264247" }];
-    expect(boxLabelJobs({ ...pack, planLabels: plan }).map(l => l.bin)).toEqual(["1", "2", "3"]);
+// An order open across the update of 3 Dec 2026: its record of a box's paperwork (printed.paper) was labelSig of the
+// packing list, the count label and the outside label. Read without the count label it matches what the box prints now,
+// so Finish does not print the box again only because the count label was retired.
+describe("a signature saved with the count label in it", () => {
+  const b = () => packBoxes({ ...pack, finished: true }).find(x => x.bin === "1");
+  it("reads as the labels printed now", () => {
+    const p = { ...pack, finished: true }, now = boxListLabels(p, b(), { tall: true });
+    const count = { type: "countLabel", bin: "1", label: "Navy", orderNumber: "264247", pages: 1, count: 3, by: "team", mix: "A-L 3", upTo: 3, of: 8, cols: 2, title: true, page: 0, items: [] };
+    const face = now[1], oldFace = { ...face, teams: face.teams.map(t => ({ team: t.team, inBox: t.inBox })) };   // before the X/Y tiles: no order total
+    const old = labelSig([now[0], count, oldFace]);
+    expect(old).not.toBe(labelSig(now));
+    expect(sigWithoutCount(old)).toBe(labelSig(now));
+    expect(labelSig([oldFace])).toBe(labelSig([face]));   // the order total is not in a signature
   });
-  it("an order with two-number names: the labels it still expects ahead (1.3) are added once", () => {
-    expect(boxLabelJobs(oldPack).map(l => l.bin)).toEqual(["1.1", "1.2", "2.1"]);
-    expect(boxLabelJobs(oldPack, "1.2")).toEqual([{ type: "boxLabel", bin: "1.2", label: "Navy", by: "team", count: 1, orderNumber: "264247" }]);
-    const plan = [{ bin: "1.2", label: "Navy", by: "team", orderNumber: "264247" }, { bin: "1.3", label: "Navy", by: "team", orderNumber: "264247" }];
-    expect(boxLabelJobs({ ...oldPack, planLabels: plan }).map(l => l.bin)).toEqual(["1.1", "1.2", "1.3", "2.1"]);
+  it("leaves anything else as it is", () => {
+    for (const s of [undefined, "*", "", "not json", "[1,2]", labelSig(boxListLabels({ ...pack, finished: true }, b(), { tall: true }))]) expect(sigWithoutCount(s)).toBe(s);
   });
-  it("the list of one box, or of every box with something in it: rows first, the count label last", () => {
+});
+
+describe("box lists", () => {
+  it("the list of one box, or of every box with something in it: its packing list (no count label since 3 Dec 2026)", () => {
     const one = boxListJobs(pack, "1");
-    expect(one.map(l => l.title ? "count" : l.items)).toEqual([["1-P0-AL", "2-P1-AL", "3-P2-AL"], "count"]);
-    expect(one[1]).toMatchObject({ bin: "1", label: "Navy", count: 3, orderNumber: "264247" });
-    expect(boxListJobs(pack).filter(l => l.title).map(l => [l.bin, l.label, l.count])).toEqual([["1", "Navy", 3], ["2", "Red", 1], ["3", "Navy", 1]]);
-    expect(boxListJobs(oldPack).filter(l => l.title).map(l => [l.bin, l.count])).toEqual([["1.1", 3], ["1.2", 1], ["2.1", 1]]);
+    expect(one).toHaveLength(1);
+    expect(one[0]).toMatchObject({ kind: "packlist", bin: "1", team: "Navy", pcs: 3, orderNumber: "264247" });
+    expect(one.some(l => l.title)).toBe(false);
+    expect(boxListJobs(pack).map(l => [l.bin, l.team, l.pcs])).toEqual([["1", "Navy", 3], ["2", "Red", 1], ["3", "Navy", 1]]);
+    expect(boxListJobs(oldPack).map(l => [l.bin, l.pcs])).toEqual([["1.1", 3], ["1.2", 1], ["2.1", 1]]);
     expect(boxListJobs({ ...pack, roster: roster.map(r => ({ ...r, scanned: false })) })).toEqual([]);
   });
 });
@@ -133,7 +140,7 @@ describe("GET /orders: an order by its number", () => {
 });
 
 // ── The order summary and what is NOT in a box (the owner, 24 Nov 2026) ─────
-import { orderSummary, summaryJobs, notInBox, notInBoxJobs, isLastBox, finishNotInBoxJobs, damagedItems, openParts, openWords } from "../printjobs.js";
+import { orderSummary, missingJobs, extrasJobs, notInBox, notInBoxJobs, isLastBox, finishNotInBoxJobs, damagedItems, openParts, openWords } from "../printjobs.js";
 import { binListZPL } from "../labels.js";
 
 describe("the order summary", () => {
@@ -168,24 +175,10 @@ describe("the order summary", () => {
     expect(openWords(openParts({ extra: 2, dup: 2 }))).toBe("2 duplicates");   // counts from before 2 Dec 2026: the split is worked out
   });
   // One MISSING list replaces the FAILED, UNSCANNED and MISSING lists (the owner, 30 Nov 2026).
-  it("its labels: the MISSING list then the count label; the PASSED list only on request", () => {
-    const jobs = summaryJobs(pack2, { station: "Station 1", date: "2026-11-24" });
-    expect(jobs.map(l => l.summary ? "count" : l.head)).toEqual(["MISSING", "count"]);
+  it("its MISSING list (the order summary's labels and the PASSED list were retired on 3 Dec 2026)", () => {
+    const jobs = missingJobs(pack2);
+    expect(jobs.map(l => l.head)).toEqual(["MISSING"]);
     expect(jobs[0].items.map(i => i.text)).toEqual(["#6 P5 Red A-L: flagged — Loose thread", "#7 P6 Red A-L: not scanned", "#8 P7 Red A-L: marked missing"]);
-    expect(jobs[1]).toMatchObject({ summary: true, orderNumber: "264247", station: "Station 1", date: "2026-11-24", counts: { total: 8, passed: 5, failed: 1, notScanned: 1, marked: 1 } });
-    const withPassed = summaryJobs(pack2, { withPassed: true });
-    expect(withPassed.map(l => l.summary ? "count" : l.head)).toEqual(["PASSED", "MISSING", "count"]);
-    expect(withPassed[0].items[0].text).toBe("#1 P0 Navy A-L  Box 1");
-    const z = binListZPL(jobs[1]);
-    expect(z).toContain("^FDOrder 264247^FS");
-    // "Missing", not "failed" (the owner, 30 Nov 2026): the garments in no box, in the MISSING list's words.
-    expect(z).toContain("^FDSUMMARY   8 garments   3 missing^FS");
-    expect(z).toContain("^FD5 passed   1 flagged   1 marked missing   1 not scanned^FS");
-    expect(z).not.toMatch(/failed|unscanned/);
-    const old = binListZPL({ summary: true, counts: { passed: 5, failed: 1, missing: 2 } });   // a label from a page loaded before 25 Nov 2026
-    expect(old).toContain("^FD5 passed   1 flagged   2 marked or not scanned^FS");
-    expect(old).toContain("3 missing^FS");
-    expect(z).toContain("^FDStation 1   2026-11-24^FS");
   });
 });
 
@@ -208,9 +201,9 @@ describe("what is NOT in a box", () => {
     const labels = notInBoxJobs(pack2, "2", "Red");
     expect(labels).toHaveLength(1);
     expect(labels[0]).toMatchObject({ head: "NOT IN BOX 2 Red", count: 3, box: "2", orderNumber: String(pack2.orderNumber ?? "") });   // the order number again (3 Dec 2026): the title is cut, never the order
-    expect(boxListJobs({ ...pack2, finished: true }, "2").map(l => l.title ? "count" : l.head || "rows")).toEqual(["NOT IN BOX 2 Red", "rows", "count"]);
-    expect(boxListJobs(pack2, "2").map(l => l.title ? "count" : l.head || "rows")).toEqual(["rows", "count"]);
-    expect(boxListJobs(pack2, "1").map(l => l.title ? "count" : l.head || "rows")).toEqual(["rows", "count"]);
+    expect(boxListJobs({ ...pack2, finished: true }, "2").map(l => l.head || "rows")).toEqual(["NOT IN BOX 2 Red", "rows"]);
+    expect(boxListJobs(pack2, "2").map(l => l.head || "rows")).toEqual(["rows"]);
+    expect(boxListJobs(pack2, "1").map(l => l.head || "rows")).toEqual(["rows"]);
   });
   // Whole numbers (the co-op, 27 Nov 2026): a team's later box can have a higher number than another
   // team's box (Hawks 1 and 31), so the last box of a team is found by its key, never by its first number.
@@ -228,7 +221,7 @@ describe("what is NOT in a box", () => {
     expect(isLastBox(q, "4")).toBe(true);
     expect(notInBox(q, "4").map(x => x.row.number)).toEqual(["8"]);
     expect(notInBox(q, "3")).toEqual([]);
-    expect(boxListJobs({ ...q, finished: true }).map(l => l.title ? `count ${l.bin}` : l.head || "rows")).toEqual(["rows", "count 1", "rows", "count 2", "rows", "count 3", "NOT IN BOX 4 Red", "rows", "count 4"]);
+    expect(boxListJobs({ ...q, finished: true }).map(l => l.head || "rows")).toEqual(["rows", "rows", "rows", "NOT IN BOX 4 Red", "rows"]);
   });
   it("an order with two-number names: the same rules, by its first number", () => {
     const old2 = { ...oldPack, roster: roster2 };
@@ -237,7 +230,7 @@ describe("what is NOT in a box", () => {
     expect(isLastBox(old2, "2.1")).toBe(false);
     expect(isLastBox({ ...old2, finished: true }, "2.1")).toBe(true);
     expect(notInBoxJobs(old2, "2.1", "Red")[0]).toMatchObject({ head: "NOT IN BOX 2.1 Red", count: 3, box: "2.1" });
-    expect(boxListJobs({ ...old2, finished: true }, "2.1").map(l => l.title ? "count" : l.head || "rows")).toEqual(["NOT IN BOX 2.1 Red", "rows", "count"]);
+    expect(boxListJobs({ ...old2, finished: true }, "2.1").map(l => l.head || "rows")).toEqual(["NOT IN BOX 2.1 Red", "rows"]);
   });
 });
 
@@ -247,7 +240,7 @@ describe("NOT IN BOX labels carry their box (review, 24 Nov 2026)", () => {
     const labels = notInBoxJobs({ ...pack, roster: roster2 }, "2", "Red");
     expect(labels.map(l => [l.box, l.bin])).toEqual([["2", "NOT IN BOX 2 Red"]]);
     const kept = new Set(["2"]);
-    expect([...labels, ...boxListJobs({ ...pack, roster: roster2 }, "1")].filter(l => !kept.has(String(l.box ?? l.bin))).map(l => l.bin)).toEqual(["1", "1"]);
+    expect([...labels, ...boxListJobs({ ...pack, roster: roster2 }, "1")].filter(l => !kept.has(String(l.box ?? l.bin))).map(l => l.bin)).toEqual(["1"]);
   });
 });
 
@@ -257,7 +250,7 @@ describe("review of 24 Nov 2026: the last box and the failed list", () => {
     const r = roster.map((x, i) => i === 3 ? { ...x, scanned: false } : x);
     const p = { ...pack, roster: r };
     expect(isLastBox(p, "1")).toBe(false);
-    expect(boxListJobs(p, "1").map(l => l.title ? "count" : l.head || "rows")).toEqual(["rows", "count"]);
+    expect(boxListJobs(p, "1").map(l => l.head || "rows")).toEqual(["rows"]);
     // #4 marked missing instead: nothing left to scan, so box 1 is the last box and lists it.
     const p2 = { ...pack, roster: roster.map((x, i) => i === 3 ? { ...x, scanned: "missing" } : x) };
     expect(isLastBox(p2, "1")).toBe(true);
@@ -274,12 +267,9 @@ describe("review of 24 Nov 2026: the last box and the failed list", () => {
     expect(s.failed.map(f => [f.number, f.reason])).toEqual([["2", "flagged"]]);
     expect(s.extra.map(f => f.number)).toEqual(["99"]);
     expect(s.counts).toMatchObject({ total: 2, passed: 1, failed: 1, extra: 1, missing: 0 });
-    const jobs = summaryJobs(p);   // the extras have their own list now, apart from the MISSING list (30 Nov 2026)
-    expect(jobs.map(l => l.summary ? "count" : l.head)).toEqual(["EXTRAS & DUPLICATES", "MISSING", "count"]);
-    expect(jobs[0].items.map(i => i.text)).toEqual(["#99 STRAY A-M: Not on the roster"]);
-    expect(jobs[1].items.map(i => i.text)).toEqual(["#2 P1 Navy A-L: flagged"]);
-    expect(binListZPL(jobs[2])).toContain("^FDSUMMARY   2 garments   1 missing   +1 extra^FS");   // the extra on the SUMMARY line, so the tally keeps its size
-    expect(binListZPL(jobs[2])).toContain("^FD1 passed   1 flagged   0 not scanned^FS");
+    // the extras have their own list, apart from the MISSING list (30 Nov 2026)
+    expect(extrasJobs(p)[0].items.map(i => i.text)).toEqual(["#99 STRAY A-M: Not on the roster"]);
+    expect(missingJobs(p)[0].items.map(i => i.text)).toEqual(["#2 P1 Navy A-L: flagged"]);
   });
 });
 
@@ -323,7 +313,7 @@ describe("third check, 24 Nov 2026", () => {
   // The same order saved with two-number names (Navy 1.1 closed, 1.2 open; Red 2.1).
   const old = (notIn) => ({ orderNumber: "5", roster: rows, binMap: { navy: "1.2", red: "2.1" }, flags,
     closedBins: [{ bin: "1.1", key: "navy", label: "Navy", ids: [0, 1], closedAt: 1000, ...(notIn === undefined ? {} : { notIn }) }] });
-  const heads = labels => labels.map(l => l.title ? "count" : l.head || "rows");
+  const heads = labels => labels.map(l => l.head || "rows");
   it("Finish order: an empty box after a closed one prints nothing when Box full printed the same list", () => {
     expect(c.newBin).toBe("3");
     expect(finishNotInBoxJobs(p([2]), "3", "Navy", 0)).toEqual([]);
@@ -344,10 +334,10 @@ describe("third check, 24 Nov 2026", () => {
     expect(heads(finishNotInBoxJobs(old([2]), "2.1", "Red", 0))).toEqual(["NOT IN BOX 2.1 Red"]);
   });
   it("the Print menu agrees: every box list names the closed last box and the lone empty box, never the empty next box", () => {
-    expect(heads(boxListJobs(p([2])))).toEqual(["NOT IN BOX 1 Navy", "rows", "count", "NOT IN BOX 2 Red"]);
+    expect(heads(boxListJobs(p([2])))).toEqual(["NOT IN BOX 1 Navy", "rows", "NOT IN BOX 2 Red"]);
     expect(heads(boxListJobs(p([2]), "3"))).toEqual([]);
     expect(heads(boxListJobs(p([2]), "2"))).toEqual(["NOT IN BOX 2 Red"]);
-    expect(heads(boxListJobs(old([2])))).toEqual(["NOT IN BOX 1.1 Navy", "rows", "count", "NOT IN BOX 2.1 Red"]);
+    expect(heads(boxListJobs(old([2])))).toEqual(["NOT IN BOX 1.1 Navy", "rows", "NOT IN BOX 2.1 Red"]);
     expect(heads(boxListJobs(old([2]), "1.2"))).toEqual([]);
   });
   it("a flag fixed at the station is in no list: not in the DAMAGED box, not failed in the summary", () => {

@@ -9,15 +9,14 @@ import { packFromRecord, boxListLabels, packBoxes } from "../printjobs.js";
 import { record } from "./order-656565.js";
 
 describe("the app's own rules", () => {
-  // The print moments of the packing audit (3 Dec 2026): the inside labels at Box done, the outside labels at Finish on a
-  // complete order, the EXTRAS list at Finish either way, the BOX label again on a one-tap add.
+  // The print moments of the packing audit (3 Dec 2026): the packing list at Box done, the outside labels at Finish on a
+  // complete order, the EXTRAS list at Finish either way. The BOX label and the count label were retired the same day.
   it("are what the code printed before: every label on its event", () => {
     const r = rulesFor(null);
     expect(r.flagTicket).toEqual(["flag"]);
     expect(r.teamSpot).toEqual(["setOut"]);
-    expect(r.boxLabel).toEqual(["startPacking", "addToBox"]);
     expect(r.packList).toEqual(["boxDone"]);
-    expect(r.countLabel).toEqual(["boxDone"]);
+    for (const gone of ["boxLabel", "countLabel", "passedList", "summary", "boxList"]) expect(r[gone], gone).toBeUndefined();
     expect(r.boxFace).toEqual(["finishComplete"]);
     expect(r.notInBox).toEqual(["boxDone"]);
     expect(r.missing.slice().sort()).toEqual(["finishComplete", "finishIncomplete"]);
@@ -34,10 +33,11 @@ describe("the app's own rules", () => {
       for (const e of PRINT_RULES[t].locked) expect(PRINT_RULES[t].on).toContain(e);
     }
     expect(PRINT_EVENTS.every(e => e.name && e.hint)).toBe(true);
+    expect(EVENT_IDS).not.toContain("startPacking");   // they printed only the retired BOX label
+    expect(EVENT_IDS).not.toContain("addToBox");
   });
   it("lock a trigger on the labels the floor and the customer depend on", () => {
     expect(PRINT_RULES.packList.locked).toEqual(["boxDone"]);
-    expect(PRINT_RULES.countLabel.locked).toEqual(["boxDone"]);
     expect(PRINT_RULES.flagTicket.locked).toEqual(["flag"]);
   });
 });
@@ -48,8 +48,9 @@ describe("rulesFor and printsOn", () => {
     expect(printsOn({ teamSpot: { on: [] } }, "teamSpot", "setOut")).toBe(false);
     expect(rulesFor({ packList: { on: [] } }).packList).toEqual(["boxDone"]);   // a file edited by hand cannot stop the packing list
     expect(rulesFor({ flagTicket: { on: [] } }).flagTicket).toEqual(["flag"]);
-    expect(printsOn({ countLabel: { on: [] } }, "countLabel", "boxDone")).toBe(true);
-    expect(printsOn({ boxLabel: { on: ["startPacking"] } }, "boxLabel", "addToBox")).toBe(false);   // the one-tap add's BOX label can be left to a request
+    // a saved rule of a retired label (a file from before 3 Dec 2026) is read without error and prints nothing
+    expect(printsOn({ countLabel: { on: ["boxDone"] } }, "countLabel", "boxDone")).toBe(false);
+    expect(rulesFor({ boxLabel: { on: ["startPacking"] } })).toEqual(rulesFor(null));
   });
   it("ignore an event a label cannot print on, an unknown label, and junk, without throwing", () => {
     expect(rulesFor({ teamSpot: { on: ["flag", "nonsense", 3] } }).teamSpot).toEqual([]);
@@ -68,32 +69,32 @@ describe("labelsFor", () => {
   const pack = packFromRecord(record());
   const labels = packBoxes(pack).filter(b => b.count > 0).flatMap(b => boxListLabels(pack, b, { tall: true }));   // what Finish order prints for each box (listOf)
   const types = ls => ls.map(l => labelTypeOf(l, "binlist"));
-  // The station splits a box's labels: the inside ones (packing list, count label) asked for Box done, the outside pair
+  // The station splits a box's labels: the inside one (the packing list) asked for Box done, the outside pair
   // for Finish order on a complete order (App.jsx's binFull and finishGroupsOf).
   const inside = labels.filter(l => labelTypeOf(l, "binlist") !== "boxFace"), outside = labels.filter(l => labelTypeOf(l, "binlist") === "boxFace");
   it("with the app's own rules a box's labels come out unchanged, in the same order", () => {
     expect(labelsFor(inside, "boxDone", null)).toEqual(inside);
     expect(labelsFor(outside, "finishComplete", {})).toEqual(outside);
-    expect(types(labels)).toEqual(expect.arrayContaining(["packList", "countLabel", "boxFace"]));
+    expect([...new Set(types(labels))]).toEqual(["packList", "boxFace"]);   // no count label since 3 Dec 2026
     expect(types(labelsFor(labels, "boxDone", null))).not.toContain("boxFace");
     expect(types(labelsFor(labels, "finishComplete", null))).not.toContain("packList");
   });
   it("drops the outside labels when the floor chose only on request, and never the locked ones", () => {
     expect(types(labelsFor(outside, "finishComplete", { boxFace: { on: [] } }))).not.toContain("boxFace");
-    const inBox = labelsFor(inside, "boxDone", { packList: { on: [] }, countLabel: { on: [] } });
-    expect(types(inBox)).toEqual(expect.arrayContaining(["packList", "countLabel"]));
+    const inBox = labelsFor(inside, "boxDone", { packList: { on: [] } });
+    expect(types(inBox)).toEqual(expect.arrayContaining(["packList"]));
   });
   it("drops a label on an event it does not print on, keeps a label that has no rule, and survives junk", () => {
-    const rule = ["packList", "countLabel", "boxFace"];
+    const rule = ["packList", "boxFace"];
     expect(labelsFor(labels, "finishIncomplete", null).filter(l => rule.includes(labelTypeOf(l, "binlist")))).toEqual([]);
-    expect(labelsFor([{ items: [], bin: "1" }, null, 4, {}], "finishComplete", null).length).toBe(4);
+    expect(labelsFor([{ bin: "1" }, null, 4, {}], "finishComplete", null).length).toBe(4);
     expect(labelsFor(undefined, "flag", null)).toEqual([]);
   });
 });
 
 describe("checkRuleChange", () => {
   it("accepts an allowed change and saves only what differs from the app's own", () => {
-    const r = checkRuleChange(null, { teamSpot: { on: [] }, boxLabel: { on: ["startPacking", "addToBox"] } }, ["teamSpot"]);
+    const r = checkRuleChange(null, { teamSpot: { on: [] }, missing: { on: ["finishIncomplete", "finishComplete"] } }, ["teamSpot"]);
     expect(r.problems).toEqual([]);
     expect(r.rules).toEqual({ teamSpot: { on: [] } });
   });
@@ -108,13 +109,15 @@ describe("checkRuleChange", () => {
     expect(checkRuleChange(null, { flagTicket: { on: [] } }).problems[0]).toMatch(/flagTicket/);
     expect(checkRuleChange(null, { teamSpot: { on: ["flag"] } }).problems[0]).toMatch(/cannot print on "flag"/);
     expect(checkRuleChange(null, { summary: { on: [] } }).problems[0]).toMatch(/no print rule/);
+    expect(checkRuleChange(null, { boxLabel: { on: ["startPacking"] } }).problems[0]).toMatch(/no print rule/);   // retired 3 Dec 2026
+    expect(checkRuleChange(null, { countLabel: { on: ["boxDone"] } }).problems[0]).toMatch(/no print rule/);
     expect(checkRuleChange(null, "x").problems.length).toBe(1);
     expect(checkRuleChange(null, { teamSpot: {} }).problems[0]).toMatch(/needs the list/);
   });
   it("changes the labels named and keeps the saved rest, and putting a rule back removes it", () => {
     const saved = { teamSpot: { on: [] } };
-    const r = checkRuleChange(saved, { boxLabel: { on: [] } }, ["boxLabel"]);
-    expect(r.rules).toEqual({ teamSpot: { on: [] }, boxLabel: { on: [] } });
+    const r = checkRuleChange(saved, { notInBox: { on: [] } }, ["notInBox"]);
+    expect(r.rules).toEqual({ teamSpot: { on: [] }, notInBox: { on: [] } });
     expect(checkRuleChange(saved, { teamSpot: { on: ["setOut"] } }).rules).toEqual({});
   });
 });

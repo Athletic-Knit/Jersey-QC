@@ -44,7 +44,7 @@ describe("the label routes", () => {
 
   it("needs a sign-in", async () => {
     expect((await call(s.handle, "GET", "/settings/labels")).status).toBe(401);
-    expect((await call(s.handle, "PUT", "/settings/labels/countLabel", { body: { value: null } })).status).toBe(401);
+    expect((await call(s.handle, "PUT", "/settings/labels/packList", { body: { value: null } })).status).toBe(401);
   });
   it("starts with nothing saved: the app's own labels", async () => {
     const v = (await view()).body;
@@ -54,22 +54,22 @@ describe("the label routes", () => {
   });
   it("a save is checked, kept as a set, shown in the change log in words, and reaches /config and the hub's reader", async () => {
     const before = (await view()).body.configVersion;
-    const r = await put("countLabel", { hide: ["boxNo"], words: { pcs: "PCS" } });
+    const r = await put("packList", { hide: ["box"], words: { pcs: "PCS" } });
     expect(r.status).toBe(200);
-    expect(r.body).toMatchObject({ version: 1, types: { countLabel: { hide: ["boxNo"], words: { pcs: "PCS" } } } });
+    expect(r.body).toMatchObject({ version: 1, types: { packList: { hide: ["box"], words: { pcs: "PCS" } } } });
     expect(r.body.configVersion).toBe(before + 1);
     expect(r.body.sets).toHaveLength(1);
     expect(r.body.sets[0]).toMatchObject({ id: r.body.id, current: true, by: "Coop" });
     const audit = (await call(s.handle, "GET", "/audit", { cookie: c })).body.entries;
-    expect(audit[0].what).toBe('labels: countLabel: hid boxNo; words.pcs "pcs" -> "PCS"');
+    expect(audit[0].what).toBe('labels: packList: hid box; words.pcs "pcs" -> "PCS"');
     const cfg = (await call(s.handle, "GET", "/config")).body;
-    expect(cfg.labels).toMatchObject({ id: r.body.id, version: 1, types: { countLabel: { hide: ["boxNo"], words: { pcs: "PCS" } } } });
-    expect(globalThis.__jqcAdminConfig.get(path.resolve(s.dataFile)).labels(r.body.id).types.countLabel.words.pcs).toBe("PCS");
-    expect(readAdmin(s.dataFile.replace(/\.json$/, "-admin.json")).data.settings.labels.types.countLabel.hide).toEqual(["boxNo"]);   // on disk, in the admin file
+    expect(cfg.labels).toMatchObject({ id: r.body.id, version: 1, types: { packList: { hide: ["box"], words: { pcs: "PCS" } } } });
+    expect(globalThis.__jqcAdminConfig.get(path.resolve(s.dataFile)).labels(r.body.id).types.packList.words.pcs).toBe("PCS");
+    expect(readAdmin(s.dataFile.replace(/\.json$/, "-admin.json")).data.settings.labels.types.packList.hide).toEqual(["box"]);   // on disk, in the admin file
   });
   it("409 on a stale configVersion, and on a stale labels version", async () => {
     const v0 = (await view()).body;
-    await put("countLabel", { pcsStyle: "box" });
+    await put("packList", { names: "shrink" });
     const stale = await put("missing", { rowsPerLabel: 8 }, { configVersion: v0.configVersion });
     expect(stale.status).toBe(409);
     const stale2 = await put("missing", { rowsPerLabel: 8 }, { version: 0 });
@@ -77,20 +77,20 @@ describe("the label routes", () => {
     expect((await put("missing", { rowsPerLabel: 8 }, { configVersion: (await view()).body.configVersion, version: 1 })).status).toBe(200);
   });
   it("a save that changes nothing says so and raises nothing", async () => {
-    await put("countLabel", { pcsStyle: "box" });
+    await put("packList", { names: "shrink" });
     const v = (await view()).body, n = (await call(s.handle, "GET", "/audit", { cookie: c })).body.entries.length;
-    const again = await put("countLabel", { pcsStyle: "box", copies: 1 });   // copies 1 is the app's own
+    const again = await put("packList", { names: "shrink", copies: 1 });   // copies 1 is the app's own
     expect(again.body.unchanged).toBe(true);
     expect((await view()).body.configVersion).toBe(v.configVersion);
     expect((await call(s.handle, "GET", "/audit", { cookie: c })).body.entries.length).toBe(n);
     expect((await put("missing", null)).body.unchanged).toBe(true);   // resetting a label that has nothing saved
   });
   it("null puts one label back to the app's own; { labels: null } puts every label back", async () => {
-    await put("countLabel", { pcsStyle: "box" });
+    await put("packList", { names: "shrink" });
     await put("missing", { rowsPerLabel: 8 });
-    const one = await put("countLabel", null);
+    const one = await put("packList", null);
     expect(one.body.types).toEqual({ missing: { rowsPerLabel: 8 } });
-    expect((await call(s.handle, "GET", "/audit", { cookie: c })).body.entries[0].what).toMatch(/countLabel: back to the app's own/);
+    expect((await call(s.handle, "GET", "/audit", { cookie: c })).body.entries[0].what).toMatch(/packList: back to the app's own/);
     const all = await call(s.handle, "PUT", "/settings/labels", { cookie: c, body: { labels: null } });
     expect(all.status).toBe(200);
     expect(all.body).toMatchObject({ id: "", types: {} });
@@ -104,7 +104,7 @@ describe("the label routes", () => {
     expect(bad.body.problems.length).toBe(3);
     expect(bad.body.error).toMatch(/copies: must be a whole number from 1 to 3/);
     expect((await put("nope", {})).status).toBe(400);
-    expect((await call(s.handle, "PUT", "/settings/labels/countLabel", { cookie: c, body: {} })).status).toBe(400);
+    expect((await call(s.handle, "PUT", "/settings/labels/packList", { cookie: c, body: {} })).status).toBe(400);
     expect((await view()).body.types).toEqual({});   // nothing was saved
   });
   it("400 naming the field when the label would not fit (checkLabels at save)", async () => {
@@ -117,11 +117,11 @@ describe("the label routes", () => {
   it("is read only on production unless JQC_ADMIN_WRITE=1, and still shows the labels", async () => {
     const p = setup({ stage: "production" }), pc = await signIn(p.handle);
     expect((await call(p.handle, "GET", "/settings/labels", { cookie: pc })).body.writable).toBe(false);
-    for (const [m, u, body] of [["PUT", "/settings/labels/countLabel", { value: { pcsStyle: "box" } }], ["PUT", "/settings/labels", { labels: null }], ["POST", "/labels/import", { set: {} }], ["POST", "/labels/sample", { type: "countLabel", queue: "Q" }]]) {
+    for (const [m, u, body] of [["PUT", "/settings/labels/packList", { value: { names: "shrink" } }], ["PUT", "/settings/labels", { labels: null }], ["POST", "/labels/import", { set: {} }], ["POST", "/labels/sample", { type: "packList", queue: "Q" }]]) {
       expect((await call(p.handle, m, u, { cookie: pc, body })).status, u).toBe(403);
     }
     const w = setup({ stage: "production", env: { JQC_ADMIN_WRITE: "1" } }), wc = await signIn(w.handle);
-    expect((await call(w.handle, "PUT", "/settings/labels/countLabel", { cookie: wc, body: { value: { pcsStyle: "box" } } })).status).toBe(200);
+    expect((await call(w.handle, "PUT", "/settings/labels/packList", { cookie: wc, body: { value: { names: "shrink" } } })).status).toBe(200);
   });
   it("a set an open or parked order still uses is kept, the newest ten are kept, the rest go", async () => {
     const first = (await put("missing", { rowsPerLabel: 7 })).body.id;
@@ -149,13 +149,13 @@ describe("the label routes", () => {
 describe("export and import of a label set", () => {
   it("round-trips between two servers, as a new version there, with the source in the change log", async () => {
     const a = setup(), ac = await signIn(a.handle);
-    await call(a.handle, "PUT", "/settings/labels/countLabel", { cookie: ac, body: { value: { hide: ["boxNo"], words: { pcs: "PCS" } } } });
+    await call(a.handle, "PUT", "/settings/labels/packList", { cookie: ac, body: { value: { hide: ["box"], words: { pcs: "PCS" } } } });
     await call(a.handle, "PUT", "/settings/labels/missing", { cookie: ac, body: { value: { rowsPerLabel: 8 } } });
     const out = (await call(a.handle, "GET", "/labels/export", { cookie: ac })).body;
-    expect(out).toMatchObject({ format: "jersey-qc-labels", formatVersion: 1, types: { countLabel: { hide: ["boxNo"] }, missing: { rowsPerLabel: 8 } } });
+    expect(out).toMatchObject({ format: "jersey-qc-labels", formatVersion: 1, types: { packList: { hide: ["box"] }, missing: { rowsPerLabel: 8 } } });
     expect(JSON.stringify(out).length).toBeLessThan(64 * 1024);
     const b = setup(), bc = await signIn(b.handle);
-    await call(b.handle, "PUT", "/settings/labels/summary", { cookie: bc, body: { value: { on: false } } });   // a set with the same counter as one of a's
+    await call(b.handle, "PUT", "/settings/labels/signoff", { cookie: bc, body: { value: { on: false } } });   // a set with the same counter as one of a's
     const r = await call(b.handle, "POST", "/labels/import", { cookie: bc, body: { set: out } });
     expect(r.status).toBe(200);
     expect(r.body.types).toEqual(out.types);
@@ -169,9 +169,9 @@ describe("export and import of a label set", () => {
     const imp = body => call(a.handle, "POST", "/labels/import", { cookie: ac, body });
     expect((await imp({ set: { types: {} } })).status).toBe(400);
     expect((await imp({})).status).toBe(400);
-    const bad = await imp({ set: { format: "jersey-qc-labels", types: { countLabel: { words: { pcs: "a^b" } } } } });
+    const bad = await imp({ set: { format: "jersey-qc-labels", types: { packList: { words: { pcs: "a^b" } } } } });
     expect(bad.status).toBe(400);
-    expect(bad.body.error).toMatch(/countLabel\.words\.pcs/);
+    expect(bad.body.error).toMatch(/packList\.words\.pcs/);
     const wide = await imp({ set: { format: "jersey-qc-labels", types: { boxFaceId: { words: { weight: "W".repeat(16) } } } } });
     expect(wide.status).toBe(400);
     expect(wide.body.problems[0].field).toBe("boxFaceId.words.weight");
@@ -185,7 +185,7 @@ describe("a sample label", () => {
   const post = (s, c, body) => call(s.handle, "POST", "/labels/sample", { cookie: c, body });
   it("prints the draft on a sample order to the queue named, or to a station's printer, and says what it checked", async () => {
     const s = setup(), c = await signIn(s.handle);
-    const r = await post(s, c, { type: "countLabel", queue: "\\\\PC\\Zebra", value: { words: { pcs: "PIECES" } } });
+    const r = await post(s, c, { type: "packList", queue: "\\\\PC\\Zebra", value: { words: { pcs: "PIECES" } } });
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ ok: true, queue: "\\\\PC\\Zebra", order: "656565", problems: [] });
     expect(s.sent).toHaveLength(1);
@@ -206,11 +206,11 @@ describe("a sample label", () => {
   });
   it("refuses a bad queue, a bad type, an invalid draft, a label the order has none of, and one switched off; a draft that would not fit still prints and says so", async () => {
     const s = setup(), c = await signIn(s.handle);
-    expect((await post(s, c, { type: "countLabel", queue: "bad|name" })).status).toBe(400);
+    expect((await post(s, c, { type: "packList", queue: "bad|name" })).status).toBe(400);
     expect((await post(s, c, { type: "nope", queue: "Q" })).status).toBe(400);
-    expect((await post(s, c, { type: "countLabel", queue: "Q", value: { copies: 9 } })).status).toBe(400);
+    expect((await post(s, c, { type: "packList", queue: "Q", value: { copies: 9 } })).status).toBe(400);
     expect((await post(s, c, { type: "extras", queue: "Q", order: "walk" })).status).toBe(404);
-    expect((await post(s, c, { type: "countLabel", queue: "Q", value: { on: false } })).status).toBe(400);
+    expect((await post(s, c, { type: "packList", queue: "Q", value: { on: false } })).status).toBe(400);
     expect(s.sent).toHaveLength(0);
     const wide = await post(s, c, { type: "boxFaceId", queue: "Q", value: { words: { weight: "W".repeat(16) } } });
     expect(wide.status).toBe(200);
@@ -218,7 +218,7 @@ describe("a sample label", () => {
   });
   it("needs a hub to print through", async () => {
     const s = setup({ hasPrinting: false }), c = await signIn(s.handle);
-    expect((await post(s, c, { type: "countLabel", queue: "Q" })).status).toBe(503);
+    expect((await post(s, c, { type: "packList", queue: "Q" })).status).toBe(503);
   });
 });
 
@@ -245,30 +245,30 @@ describe("saving several labels at once, restoring a set, and the rolls stations
     expect(back.body.version).toBe(2);
   });
   it("refuses a bad value, an unknown label, an empty or oversize map, and a stale version, and saves nothing", async () => {
-    expect((await putMany({ countLabel: { copies: 9 } })).status).toBe(400);
+    expect((await putMany({ packList: { copies: 9 } })).status).toBe(400);
     expect((await putMany({ nope: { copies: 2 } })).status).toBe(400);
     expect((await putMany({})).status).toBe(400);
     expect((await putMany(Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`t${i}`, null])))).status).toBe(400);
     const wide = await putMany({ boxFaceId: { words: { weight: "W".repeat(16) } } });
     expect(wide.status).toBe(400);
     expect(wide.body.problems[0].field).toBe("boxFaceId.words.weight");
-    expect((await putMany({ countLabel: { copies: 2 } }, { version: 5 })).status).toBe(409);
+    expect((await putMany({ packList: { copies: 2 } }, { version: 5 })).status).toBe(409);
     expect((await view()).body.types).toEqual({});
   });
   it("is refused on a read only server", async () => {
     const p = setup({ stage: "production" }), pc = await signIn(p.handle);
-    expect((await call(p.handle, "PUT", "/settings/labels", { cookie: pc, body: { values: { countLabel: { copies: 2 } } } })).status).toBe(403);
+    expect((await call(p.handle, "PUT", "/settings/labels", { cookie: pc, body: { values: { packList: { copies: 2 } } } })).status).toBe(403);
     expect((await call(p.handle, "POST", "/labels/restore", { cookie: pc, body: { id: "1-x" } })).status).toBe(403);
   });
   it("restore makes a kept set the floor's set again, as a new version, and says so in the change log", async () => {
-    await putMany({ countLabel: { copies: 2 } });
-    await putMany({ countLabel: { copies: 3 } });
+    await putMany({ packList: { copies: 2 } });
+    await putMany({ packList: { copies: 3 } });
     const v = (await view()).body, first = v.sets.find(x => x.version === 1);
-    expect(first.data).toEqual({ countLabel: { copies: 2 } });
-    expect(v.sets.find(x => x.current).data).toEqual({ countLabel: { copies: 3 } });
+    expect(first.data).toEqual({ packList: { copies: 2 } });
+    expect(v.sets.find(x => x.current).data).toEqual({ packList: { copies: 3 } });
     const r = await call(s.handle, "POST", "/labels/restore", { cookie: c, body: { id: first.id, configVersion: v.configVersion } });
     expect(r.status).toBe(200);
-    expect(r.body).toMatchObject({ version: 3, types: { countLabel: { copies: 2 } } });
+    expect(r.body).toMatchObject({ version: 3, types: { packList: { copies: 2 } } });
     expect(r.body.sets).toHaveLength(3);   // the history only grows
     expect((await call(s.handle, "GET", "/audit", { cookie: c })).body.entries[0].what).toMatch(/^labels restored to set 1: /);
     // restoring what is already the floor's set changes nothing
@@ -277,7 +277,7 @@ describe("saving several labels at once, restoring a set, and the rolls stations
     expect(again.body.version).toBe(3);
   });
   it("restore refuses a set that is not kept and a stale page", async () => {
-    await putMany({ countLabel: { copies: 2 } });
+    await putMany({ packList: { copies: 2 } });
     expect((await call(s.handle, "POST", "/labels/restore", { cookie: c, body: { id: "99-zzzzzz" } })).status).toBe(404);
     expect((await call(s.handle, "POST", "/labels/restore", { cookie: c, body: { id: "99-zzzzzz", configVersion: 0 } })).status).toBe(409);
     expect((await call(s.handle, "POST", "/labels/restore", { cookie: c, body: {} })).status).toBe(404);

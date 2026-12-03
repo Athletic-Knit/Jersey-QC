@@ -1,6 +1,6 @@
 // The Labels tab's "Print rules" sub-tab (configurable labels, plan §8 phase 9, 3 Dec 2026): a grid of labels by the events that
 // print them (src/lib/printrules.js). A tick is "prints by itself on this event"; a label with no tick is printed only on request
-// (the Print menu). The packing list, the count label and the flag ticket keep their trigger (a padlock): they cannot be taken
+// (the Print menu). The packing list and the flag ticket keep their trigger (a padlock): they cannot be taken
 // off. Another label left with no tick is asked to be confirmed. The station's own switches (Settings → Label printer) still turn
 // printing off, and an order already open keeps the rules it started with.
 import { useState } from "react";
@@ -51,7 +51,7 @@ export default function PrintRulesEditor(props) {
     <div data-testid="print-rules" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <p style={{ margin: 0, color: "var(--text-dim)" }}>
         Which label prints by itself, and when. A tick means it prints on that event; a label with no tick prints only when someone asks (the Print menu, Print again). A padlock is a trigger that cannot be taken off.
-        The station's own switches (Settings → Label printer: flag tickets, box lists, automatic box labels) still turn printing off. With nothing saved, every label prints when it always has.
+        The station's own switches (Settings → Label printer: flag tickets, box lists, automatic team labels) still turn printing off. With nothing saved, every label prints when it always has.
       </p>
       <p style={{ margin: 0, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <Pill tone={changed.length ? "info" : "pass"}>{changed.length ? `${changed.length} label${changed.length === 1 ? "" : "s"} print${changed.length === 1 ? "s" : ""} differently from the app's own` : "Nothing saved: every label prints when it always has"}</Pill>
@@ -95,7 +95,7 @@ export default function PrintRulesEditor(props) {
           </tbody>
         </table>
       </div>
-      <p style={{ margin: 0, fontSize: 13, color: "var(--text-dim)" }}>The jersey sticker, box lists, the PASSED list and the order summary have no automatic trigger: they always print on request only.</p>
+      <p style={{ margin: 0, fontSize: 13, color: "var(--text-dim)" }}>The jersey sticker has no automatic trigger: it prints on request only.</p>
       {writable && <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {check.problems.length > 0 && <ul role="alert" style={{ margin: 0, paddingLeft: 20, color: "var(--fail-text)" }}>{check.problems.map((p, i) => <li key={i}>{p}</li>)}</ul>}
         {dirty && !check.problems.length && lines.length > 0 && <p data-testid="rules-audit" style={{ margin: 0, fontSize: 14 }}><strong>The change log will say:</strong> {lines.join(" | ")}</p>}

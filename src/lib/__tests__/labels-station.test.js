@@ -23,7 +23,7 @@ const { createHub } = await import("../../../hub-plugin.js");
 const { record } = await import("./order-656565.js");
 const { sampleLabels } = await import("../labelsamples.js");
 
-const SET = { id: "3-abc123", version: 3, hash: "abc123", types: { countLabel: { copies: 2, words: { pcs: "PIECES" } } } };
+const SET = { id: "3-abc123", version: 3, hash: "abc123", types: { packList: { copies: 2, words: { pcs: "PIECES" } } } };
 const json = body => ({ ok: true, status: 200, json: async () => body });
 const lastPrint = () => fetched.filter(f => f.url === "/api/hub/print").at(-1);
 const tall = labelSize("2x3");
@@ -169,24 +169,24 @@ describe("the hub: the ledger record, the parked entry, and the count", () => {
     expect(again.body.entry.labelsVersion).toBe("3-abc123");
   });
   it("the station's count of a job is the hub's, under a non-default set and with copies", async () => {
-    const set = { id: "3-abc123", version: 3, hash: "abc123", types: { countLabel: { copies: 2, words: { pcs: "PIECES" }, hide: ["mix"] }, flagTicket: { copies: 3 } } };
+    const set = { id: "3-abc123", version: 3, hash: "abc123", types: { packList: { copies: 2, words: { pcs: "PIECES" }, hide: ["team"] }, flagTicket: { copies: 3 } } };
     const h = hubWith(v => (v === "3-abc123" ? set : null));
     H.setOrderLabels({ version: "3-abc123", set });
-    for (const type of ["countLabel", "flagTicket", "packList"]) {
+    for (const type of ["packList", "flagTicket", "missing"]) {
       const k = sampleLabels("656565").find(x => x.type === type);
       const station = printJob(k.labels, tall, k.kind, H.stationLabelSet()).count;
       const r = await h.call("POST", "/print", { kind: k.kind, station: "st-station1", roll: "2x3", labels: k.labels, labelsVersion: H.orderLabelsVersion() });
       expect(r.status).toBe(200);
       expect(r.body.count, type).toBe(station);
     }
-    const count = sampleLabels("656565").find(x => x.type === "countLabel");
+    const count = sampleLabels("656565").find(x => x.type === "packList");
     expect(printJob(count.labels, tall, "binlist", set).count).toBe(printJob(count.labels, tall, "binlist").count * 2);   // the copies are in the count
     globalThis.__jqcAdminConfig?.delete(path.resolve(h.file));
   });
   it("an order that began with none prints the app's own label even when a set is saved since", async () => {
-    const set = { id: "4-def456", version: 4, hash: "def456", types: { countLabel: { words: { pcs: "PIECES" } } } };
+    const set = { id: "4-def456", version: 4, hash: "def456", types: { packList: { words: { pcs: "PIECES" } } } };
     const h = hubWith(v => (v === "none" ? null : set));
-    const k = sampleLabels("656565").find(x => x.type === "countLabel");
+    const k = sampleLabels("656565").find(x => x.type === "packList");
     await h.call("POST", "/print", { kind: k.kind, station: "st-station1", roll: "2x3", labels: k.labels, labelsVersion: "none" });
     await h.call("POST", "/print", { kind: k.kind, station: "st-station1", roll: "2x3", labels: k.labels });
     expect(h.printed[0]).toBe(printJob(k.labels, tall, k.kind).zpl);

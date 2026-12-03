@@ -529,9 +529,9 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
       }
       // The print rules (src/lib/printrules.js, phase 9): which label prints by itself on which event. { rules: { <label>: { on: [events] } } }
       // changes the labels named (the others keep what they have), { rules: null } puts every rule back to the app's own. A label the
-      // floor or the customer depends on (flag ticket, packing list, count label) keeps its automatic trigger: refused if taken off.
+      // floor or the customer depends on (flag ticket, packing list) keeps its automatic trigger: refused if taken off.
       // Another label left with none ("only on request") needs { confirm: [label] }; without it the answer is 409 with needsConfirm.
-      // The station's own switches (flag tickets, box lists, box labels) still turn printing off. Nothing restarts: stations take the
+      // The station's own switches (flag tickets, box lists, team labels) still turn printing off. Nothing restarts: stations take the
       // rules when an order starts, and an open order keeps the ones it started with.
       if (route === "/settings/printRules" && req.method === "PUT") {
         const body = await readJson(req);

@@ -9,7 +9,7 @@
 //   { kind: "packlist", bin, team, orderNumber, pcs, copies,
 //     groups: [{ team, pcs, sizes: [{ size, rows: [{ number, name }] }] }] }
 //   { kind: "boxface", bin, boxNo, boxes, orderNumber, customer,
-//     teams: [{ team, inBox }], sizes: [{ size, inBox }] }   (two labels: detail, then ID; how many of each in this box)
+//     teams: [{ team, inBox, total }], sizes: [{ size, inBox }] }   (two labels: detail, then ID; how many of each in this box, a team also of the order)
 //   { kind: "signoff", orderNumber, customer, teams, date, time, station, operator,
 //     bySize: [{ size, passed }], passed, flagged, missing, total, boxes }
 // Each of them is laid out whole by its function below, which returns the ZPL of
@@ -92,10 +92,10 @@ const sizeOf = size => ({ w: Number(size?.w) || 406, h: Number(size?.h) || 609 }
 // ── Where a label goes: I, O, AK (the owner, 2 Dec 2026) ─────────────────────
 // Every label on the tall rolls carries one mark, so a new operator knows what to put where and the
 // factory can tell a taped box's labels apart:
-//   I   goes INSIDE the box (the packing list, the count label, the BOX label, a jersey's sticker);
+//   I   goes INSIDE the box (the packing list, a jersey's sticker);
 //   O   goes on the OUTSIDE of the box (the outside detail and ID labels);
 //   AK  stays in the company (team spot labels, the DAMAGED box label, flag tickets, every line list,
-//       the summary, the sign-off).
+//       the sign-off).
 // All three look the same (the owner, 3 Dec 2026, after the pictures): the letters in black inside a thin
 // circle, 44 dots (5.5 mm) across, no filled square; and always in the same place, the top-right corner of
 // the label as it is read. Each layout draws its mark itself and keeps that corner free.
@@ -128,7 +128,7 @@ export function markZPL(mark, lx, ly, { turned = false, S = ROLL_W } = {}) {
 // row, how many: "×12" in the number's place.
 const qtyRows = s => (s.rows.length > 0 && s.rows.every(x => !x.number && !x.name) ? { ...s, rows: [{ number: `×${s.rows.length}`, name: "", qty: s.rows.length }] } : s);
 // `rest`: { <team (or size) in lower case>: "4 more in Box 2" } for a team whose garments are in more than one box (the
-// co-op, 3 Dec 2026): its band says where the rest is, so the customer does not read the team as short.
+// co-op, 3 Dec 2026): its team line says where the rest is, so the customer does not read the team as short.
 export function packListLabel(rows, { bin, label = "", orderNumber = "", by = "team", copies, rest = {} } = {}) {   // copies: only when the caller asks for them (a reprint says 1); else the label's standing setting, else LIST_COPIES
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) return null;
@@ -158,9 +158,10 @@ export function packListLabel(rows, { bin, label = "", orderNumber = "", by = "t
 // fit, then the order and the pieces and the page), then the rows in a grid of three columns (`packListLayout`,
 // the owner's sketch of 2 Dec 2026): a size's heading with a rule under it, then its rows, the number big and the
 // name behind it at ONE size (a name too long for the room is cut with "…", never made smaller; the co-op, 30 Nov
-// 2026). A box of several teams (or, sorted by size, several sizes) puts a black band the full width with the team
-// and its pieces over each team's tiers. (Until 2 Dec 2026 the sizes flowed down the columns one after another,
-// so the rows of two columns did not line up.)
+// 2026). A box of several teams (or, sorted by size, several sizes) puts a team line the full width over each team's
+// tiers: the team and its pieces in black, with a thin rule under it across the label (the owner, 3 Dec 2026; it
+// was a black band with the words in white until then). (Until 2 Dec 2026 the sizes flowed down the columns one
+// after another, so the rows of two columns did not line up.)
 // Up to three columns; fewer when the rows fit on as few labels with them, so the names have room (the packing audit,
 // 3 Dec 2026: three fixed columns cut a fifth of all names, EVANOVICH to "EVANOVI…", on labels half empty).
 const PACK_COLS = 3, PACK_TOP = 92, PACK_STEP = 34;
@@ -169,7 +170,7 @@ const PACK_NAME_FW = 20;   // the name's letter width (22 dots high)
 const packNumFw = num => (num.length > 2 ? Math.floor(60 / num.length) : 28);
 // The rows of a packing list laid out as a GRID (the owner's sketch, 2 Dec 2026). The page is `perCol` slots high
 // (a slot is one line, PACK_STEP dots; 14 on 2 x 3 in). Down the page come blocks the full width: a team's band
-// (one slot, only on a box of several teams) and tiers. A tier is up to three size columns side by side, each its
+// (its team line: one slot, only on a box of several teams) and tiers. A tier is up to three size columns side by side, each its
 // heading and its rows, row k of every column on the same line; it is as tall as its longest column and a shorter
 // column leaves its cells empty. A size longer than a column (R rows: 13, 12 under bands) takes 2 or 3 columns of its
 // tier, each with the heading, the rows shared out evenly and read down then across. A tier never breaks across
@@ -328,10 +329,11 @@ function packListBuild(l, size, cfg) {
     for (const it of pages[p].items) {
       const x = 20 + (it.col || 0) * pitch, y = PACK_TOP + it.slot * PACK_STEP;
       if (it.band !== undefined) {
-        // The band runs the full width; its text takes all of it but 6 dots each side, down to 16 high with narrower
-        // letters, then the team's name is cut (never its pieces).
-        P.fill(20, y + 1, full, 30);
-        fitLine(P, upper(it.band), ` · ${it.pcs ?? ""} ${W_("pcs", "pcs")}${it.rest && shows(cfg, T, "rest") ? ` · ${it.rest}` : ""}`, 26, y + 5, full - 12, 22, 16, { reverse: true });
+        // The team line (the owner, 3 Dec 2026: no black band): the team and its pieces in black across the full width,
+        // down to 16 high with narrower letters, then the team's name is cut (never its pieces); a thin rule under it.
+        const tl = fitLine(P, upper(it.band), ` · ${it.pcs ?? ""} ${W_("pcs", "pcs")}${it.rest && shows(cfg, T, "rest") ? ` · ${it.rest}` : ""}`, 20, y + 4, full, 22, 16);
+        if (tl) tl.team = true;   // the recorded box says it is the team line (the tests tell it from a name)
+        P.rule(20, y + 29, full, 2);
       } else if (it.head !== undefined) {
         P.fit(noWord(it.head) || "-", x, y + 2, colW - 10, 28, { minH: 18 });
         P.rule(x, y + 30, colW - 10, 2);
@@ -353,9 +355,9 @@ export const packListRows = l => (l.groups || []).flatMap(g => (g.sizes || []).f
 // ── The outside label: a pair (ID and detail) ────────────────────────────────
 // The shipping face of a box is TWO landscape labels on the tall rolls (the owner, 25 Nov 2026, after
 // paper samples): the ID label, read from across the room (ORDER, the order number, a WEIGHT box for
-// the hand, the customer's name, "Box 1 of 2"), and the detail label (order and box, the customer, the
-// teams and the sizes in this box, how many of each: "U-20 6", "A-L 2". Until 2 Dec 2026 it was "6/7", in box of
-// order; the customer need not know what is missing, the owner said). They print together, the detail label first
+// the hand, the customer's name, "Box 1 of 2"), and the detail label (the box, the teams in it as tiles, "U-20" over
+// "6/14", in this box of the order (the owner, 3 Dec 2026), and the sizes in this box, how many of each, "A-L 2").
+// They print together, the detail label first
 // so that the ID label comes off the printer last and lies on top of the strip. No garment names, and
 // nothing about flagged or missing garments (the NOT IN BOX list says that).
 //
@@ -504,10 +506,14 @@ export const weightText = w => String(Math.round(Number(w) * 10) / 10);
 // the count on the right of a rule ("the size and the amount were confusing"), four to a row, in rack order. Nothing
 // is ever cut to "+3 more": what does not fit goes on another detail label, the same layout, its caption saying
 // "continued". The cells are never made smaller to squeeze more in, so every label reads the same.
-export const DETAIL = { M: 20, BOTTOM: 400, CAP: 22, CELL_H: 48, CELL_GAP: 8, COL_GAP: 12, COLS: 4, COUNT_W: 52 };
+// The teams (the owner, 3 Dec 2026: a row a team took the label's height) are boxed tiles in the same grid as the
+// sizes, side by side, four to a row and more rows when needed: the team on top (squeezed, then cut with "…"), a
+// rule, and under it X/Y, its garments in this box of its garments in the order (8/14 on Box 1 of a split team, 6/6
+// on a team wholly in the box; the count alone when the order has no total for it, a ship-with order's team).
+export const DETAIL = { M: 20, BOTTOM: 400, CAP: 22, CELL_H: 48, CELL_GAP: 8, COL_GAP: 12, COLS: 4, COUNT_W: 52, TEAM_H: 64, TEAM_SPLIT: 32 };
 function detailLabels(l, LW, cfg) {
   const T = "boxFaceDetail", W_ = (k, d) => word(cfg, T, k, d);
-  const { M, BOTTOM, CAP, CELL_H, CELL_GAP, COL_GAP, COLS, COUNT_W } = DETAIL, R = LW - M, full = R - M;
+  const { M, BOTTOM, CAP, CELL_H, CELL_GAP, COL_GAP, COLS, COUNT_W, TEAM_H, TEAM_SPLIT } = DETAIL, R = LW - M, full = R - M;
   const pages = [];
   let P = null, y = 0;
   const newPage = () => {
@@ -530,19 +536,22 @@ function detailLabels(l, LW, cfg) {
   const sizes = shows(cfg, T, "sizes") ? (l.sizes || []).filter(s => String(s.size ?? "").trim()) : [];
   // The two sections come in the order the set saves (teams then sizes, as it was); the rule under the teams stays, and
   // a rule goes under the sizes when the teams follow them.
+  const cw = Math.floor((full - (COLS - 1) * COL_GAP) / COLS);   // one tile's width, teams and sizes alike
   const drawTeams = (last = false) => {
-    const nc = teams.length <= 2 ? 1 : 2, fh = teams.length <= 2 ? 40 : 28, fw = Math.round(fh * 0.8);
-    const cw = Math.floor((full - (nc - 1) * 24) / nc), rows = [];
-    for (let i = 0; i < teams.length; i += nc) rows.push(teams.slice(i, i + nc));
-    section(W_("teams", "TEAMS"), rows, fh, fh === 40 ? 10 : 6, (row, ry) => row.forEach((t, c) => {
-      const x = M + c * (cw + 24);
-      const cb = P.place(String(t.inBox ?? ""), x + cw, ry, fh, fw, { right: true, maxW: cw, floor: 10 });
-      P.place(upper(t.team), x, ry, fh, fw, { maxW: cw - (cb ? cb.w + 16 : 0), floor: Math.round(fw * 0.8) });
+    const rows = [];
+    for (let i = 0; i < teams.length; i += COLS) rows.push(teams.slice(i, i + COLS));
+    section(W_("teams", "TEAMS"), rows, TEAM_H, CELL_GAP, (row, ry) => row.forEach((t, c) => {
+      const x = M + c * (cw + COL_GAP), n = Number(t.inBox), of = Number(t.total);
+      P.frame(x, ry, cw, TEAM_H, 2);
+      P.fill(x, ry + TEAM_SPLIT, cw, 2);
+      P.fit(upper(t.team), x + 6, ry + 4, cw - 12, 26, { minH: 14, align: "C" });
+      const qty = Number.isFinite(of) && of >= n && of > 0 ? `${t.inBox ?? ""}/${of}` : String(t.inBox ?? "");
+      P.fit(qty, x + 6, ry + TEAM_SPLIT + 4, cw - 12, 26, { minH: 16, align: "C" });
     }));
     if (!last || y <= BOTTOM) { P.rule(M, y, full); y += 9; }   // under the last section only where there is room for it
   };
   const drawSizes = () => {
-    const cw = Math.floor((full - (COLS - 1) * COL_GAP) / COLS), rows = [];
+    const rows = [];
     for (let i = 0; i < sizes.length; i += COLS) rows.push(sizes.slice(i, i + COLS));
     section(W_("sizes", "SIZES"), rows, CELL_H, CELL_GAP, (row, ry) => row.forEach((s, c) => {
       const x = M + c * (cw + COL_GAP), div = x + cw - COUNT_W;
@@ -556,7 +565,7 @@ function detailLabels(l, LW, cfg) {
   if (sizesFirst) {
     // the rule only where the teams' first row follows on this label: otherwise the teams start a new one, and a rule at
     // the bottom of this one would hang below the last row (found by the random option sets: 407 on a 406 page)
-    if (sizes.length) { drawSizes(); if (teams.length && y + 9 + CAP + 6 + (teams.length <= 2 ? 40 : 28) <= BOTTOM) { P.rule(M, y, full); y += 9; } }
+    if (sizes.length) { drawSizes(); if (teams.length && y + 9 + CAP + 6 + TEAM_H <= BOTTOM) { P.rule(M, y, full); y += 9; } }
     if (teams.length) drawTeams(true);
   } else {
     if (teams.length) drawTeams();

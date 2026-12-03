@@ -7,7 +7,7 @@
 // a flag, sizes from Y-L to AG-3XL.
 import { describe, it, expect } from "vitest";
 import { printJob, labelSize } from "../labels.js";
-import { packFromRecord, packBoxes, boxLabelJobs } from "../printjobs.js";
+import { packFromRecord, packBoxes, teamLabelJobs } from "../printjobs.js";
 import { fields } from "./zpl-fields.js";
 import { record, jobsOf } from "./order-656565.js";
 
@@ -43,18 +43,14 @@ describe("every label of order 656565 fits the 2 x 3 in roll", () => {
           }
         });
       }
-      it("the box label says the box and both teams on their own line, the team line in its block", () => {
-        const zpl = printJob(boxLabelJobs(pack, "1"), roll, "binticket").zpl;
+      it("the team spot labels (the BOX label was retired on 3 Dec 2026): each team on its own line, in its block", () => {
+        const zpl = printJob(teamLabelJobs(pack), roll, "binticket").zpl;
         expect(zpl).toContain("^LL609");
-        const team = fields(zpl).find(f => f.text?.includes(teams[0].slice(0, 6)));
-        expect(team, "the teams' line").toBeTruthy();
-        expect(team.full).toBeLessThanOrEqual(Math.floor((team.fb?.width ?? Infinity) * 0.9));
-      });
-      it("the box label of 2 Dec 2026: 'U-11 + U-20' no longer fills its 577 dots (it took 573 and printed over itself)", () => {
-        if (teams[0] !== "U-11") return;
-        const team = fields(printJob(boxLabelJobs(pack, "1"), roll, "binticket").zpl).find(f => f.text === "U-11 + U-20");
-        expect(team.fb.width).toBe(577);
-        expect(team.full).toBeLessThanOrEqual(508);   // 88% of 577
+        for (const t of teams) {
+          const team = fields(zpl).find(f => f.text?.includes(t.slice(0, 6)));
+          expect(team, `the ${t} line`).toBeTruthy();
+          expect(team.full).toBeLessThanOrEqual(Math.floor((team.fb?.width ?? Infinity) * 0.9));
+        }
       });
     });
   }

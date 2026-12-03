@@ -14,25 +14,20 @@ export const MARK_NAME = { I: "inside the box", O: "outside the box", AK: "stays
 
 // When each label prints today (the default print rules, phase 9: the plan §8). Words for the people who run the floor.
 const FINISH_COMPLETE = "At Finish order, on a complete order (every garment has passed).";
-// The inside labels since the packing audit (3 Dec 2026): at Box done, so they go in before the box is taped.
+// The packing list since the packing audit (3 Dec 2026): at Box done, so it goes in before the box is taped.
 const BOX_DONE = "At Box done, to put in the box before it is taped (again at Finish order when what is in the box changed since, or when a garment back from repair goes into it).";
 export const WHEN = {
   flagTicket: "When a garment is flagged: a pair of tickets, stuck on the garment and in the DAMAGED box.",
-  boxLabel: "When a box is started (Start the box), to stick inside it; again, naming every team, when a team is added to the box.",
   teamSpot: "At set-out: one for each team (or size), to mark its place on the table.",
   damagedBox: "With the first flag of an order (once an order).",
   packList: BOX_DONE,
-  boxList: "On a short roll only: the rows of a box's list.",
-  countLabel: BOX_DONE,
   boxFaceId: FINISH_COMPLETE,
   boxFaceDetail: FINISH_COMPLETE,
   signoff: "At Finish order, for the order form (last).",
   notInBox: "At Box done on a team's last box that still lacks garments, and from the Print menu.",
   missing: "At Finish order on an order that is not complete, and from Print open items.",
   extras: "At Finish order (on a complete order only when extras or duplicates are still open), and from Print open items.",
-  passedList: "With the order summary, when it is asked for.",
   damagedList: "At Finish order on an order that is not complete, and from Print open items: the roster garments in the DAMAGED box.",
-  summary: "With the order summary, when it is asked for.",
 };
 
 // The types the list shows, in catalogue order: a boxFace is listed as its two labels, the sticker (being removed) is not listed.
@@ -62,8 +57,16 @@ const onceOnly = cfg => {
   for (const [k, v] of Object.entries(cfg.types)) { if (v && typeof v === "object" && !Array.isArray(v)) { const { copies: _c, ...rest } = v; types[k] = k === "flagTicket" ? v : rest; } else types[k] = v; }
   return { ...cfg, types };
 };
-const isOff = (cfg, type) => [type, LABEL_OPTIONS[type]?.of].filter(Boolean).some(t => !isOn(cfg, t));   // isOn: the flag ticket, the packing list and the count label are never off
+const isOff = (cfg, type) => [type, LABEL_OPTIONS[type]?.of].filter(Boolean).some(t => !isOn(cfg, t));   // isOn: the flag ticket and the packing list are never off
 
+// Is one label of an outside pair (its ZPL, ^XA to ^XZ) the ID label? The ID label prints the order number as a field of
+// its own; the detail label has no order number at all (the owner, 3 Dec 2026). With no order number to look for, the
+// label printed last (`last`) is the ID, as layoutBoxFace prints it.
+export function boxFaceIsId(zpl, orderNumber, last = false) {
+  const o = String(orderNumber ?? "").replace(/[\^~]/g, " ").trim();
+  if (!o) return last;
+  return String(zpl || "").includes(`^FD${o}^FS`);
+}
 // The first sample order that has a label of this type (the order asked for first).
 export const sampleFor = (type, order) => [order, ...SAMPLE_IDS].find(id => id && sampleLabels(id).some(k => k.type === sampleKindOf(type)));
 
@@ -78,10 +81,14 @@ export function previewType(type, { order = "656565", roll = "2x3", cfg = null, 
   try {
     let pages = [];
     if (kind === "boxFace") {
-      // Each outside label is the ID label first, then its detail label (or two).
+      // Each outside label prints as its detail label (or two) and its ID label, in the print order of layoutBoxFace. That
+      // order changed with the packing fixes (3 Dec 2026) and the two previews swapped, so each page is told by what it
+      // says, not by where it comes: the ID label carries the order number, the detail label never does (boxFaceIsId).
       for (const obj of k.labels) {
-        const one = previewZpl(printJob([obj], size, k.kind, use).zpl, { guides, title: LABEL_OPTIONS[type].name });
-        pages.push(...(type === "boxFaceId" ? one.labels.slice(0, 1) : one.labels.slice(1)));
+        const zpl = printJob([obj], size, k.kind, use).zpl, blocks = zpl.match(/\^XA[\s\S]*?\^XZ/g) || [];
+        const one = previewZpl(zpl, { guides, title: LABEL_OPTIONS[type].name });
+        const isId = (p, i) => boxFaceIsId(blocks[p.index ?? i], obj.orderNumber, i === one.labels.length - 1);
+        pages.push(...one.labels.filter((p, i) => (type === "boxFaceId") === isId(p, i)));
       }
     } else {
       // A new flag prints its pair; the samples are built as a reprint from the Print menu (one), so the copies are left to the engine.

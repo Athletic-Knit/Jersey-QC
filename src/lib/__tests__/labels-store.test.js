@@ -32,13 +32,13 @@ describe("cleanLabelType: the order of fields", () => {
 
 describe("cleanLabelType", () => {
   it("keeps a valid value and drops one equal to the app's own (the set holds deltas only)", () => {
-    const r = cleanLabelType("countLabel", { pcsStyle: "box", copies: 1, on: true, hide: ["boxNo"], words: { pcs: "PCS", pc: "pc" } });
+    const r = cleanLabelType("packList", { names: "shrink", copies: 1, on: true, hide: ["box"], words: { pcs: "PCS", noTeam: "No team" } });
     expect(r.problems).toEqual([]);
-    expect(r.value).toEqual({ pcsStyle: "box", hide: ["boxNo"], words: { pcs: "PCS" } });
+    expect(r.value).toEqual({ names: "shrink", hide: ["box"], words: { pcs: "PCS" } });
   });
   it("null, or nothing left, is the app's own", () => {
-    expect(cleanLabelType("countLabel", null)).toEqual({ value: null, problems: [] });
-    expect(cleanLabelType("countLabel", { copies: 1 })).toEqual({ value: null, problems: [] });
+    expect(cleanLabelType("packList", null)).toEqual({ value: null, problems: [] });
+    expect(cleanLabelType("packList", { copies: 1 })).toEqual({ value: null, problems: [] });
   });
   it("drops an invalid value field by field, with the reason, and keeps the valid rest", () => {
     const r = cleanLabelType("flagTicket", { copies: 9, mark: "X", on: "yes", reasonLines: 2, hide: ["station", "number"], words: { orderPrefix: "Order ", noReason: "a^b" } });
@@ -46,7 +46,7 @@ describe("cleanLabelType", () => {
     expect(r.problems.join("\n")).toMatch(/flagTicket\.copies: must be a whole number from 1 to 3/);
     expect(r.problems.join("\n")).toMatch(/flagTicket\.mark: must be one of I, O, AK, none/);
     expect(r.problems.join("\n")).toMatch(/flagTicket\.on: this label always prints and cannot be switched off/);
-    expect(cleanLabelType("boxLabel", { on: "yes" }).problems.join("\n")).toMatch(/boxLabel\.on: must be on or off/);
+    expect(cleanLabelType("signoff", { on: "yes" }).problems.join("\n")).toMatch(/signoff\.on: must be on or off/);
     expect(r.problems.join("\n")).toMatch(/flagTicket\.hide: number is locked and always shows/);
     expect(r.problems.join("\n")).toMatch(/flagTicket\.words\.noReason: .*\^ and ~/);
   });
@@ -63,12 +63,12 @@ describe("cleanLabelType", () => {
     expect(cleanLabelType("damagedBox", { words: { title: "X".repeat(16) } }).value).toEqual({ words: { title: "XXXXXXXXXXXXXXXX" } });
   });
   it("keeps an option id this build does not know (a newer build's saved set, read by an older one)", () => {
-    const r = cleanLabelType("countLabel", { futureThing: { a: [1, 2] }, hide: ["boxNo"], words: { newWord: "hello" } });
+    const r = cleanLabelType("packList", { futureThing: { a: [1, 2] }, hide: ["box"], words: { newWord: "hello" } });
     expect(r.problems).toEqual([]);
-    expect(r.value).toEqual({ futureThing: { a: [1, 2] }, hide: ["boxNo"], words: { newWord: "hello" } });
+    expect(r.value).toEqual({ futureThing: { a: [1, 2] }, hide: ["box"], words: { newWord: "hello" } });
   });
   it("refuses names an object inherits, and an option too large to keep", () => {
-    const r = cleanLabelType("countLabel", JSON.parse('{"__proto__": {"x": 1}, "constructor": 1, "big": "' + "x".repeat(3000) + '"}'));
+    const r = cleanLabelType("packList", JSON.parse('{"__proto__": {"x": 1}, "constructor": 1, "big": "' + "x".repeat(3000) + '"}'));
     expect(r.value).toBeNull();
     expect(r.problems.length).toBe(3);
     expect(({}).x).toBeUndefined();
@@ -85,9 +85,9 @@ describe("cleanLabelType", () => {
 });
 
 describe("cleanLabels", () => {
-  it("cleans every type, keeps a type this build does not know, drops what is invalid with the reasons", () => {
-    const r = cleanLabels({ types: { countLabel: { pcsStyle: "box" }, missing: { rowsPerLabel: 99 }, brandNew: { x: 1 }, "bad name": { x: 1 }, __proto__: { x: 1 } } });
-    expect(r.types).toEqual({ countLabel: { pcsStyle: "box" }, brandNew: { x: 1 } });
+  it("cleans every type, keeps a type this build does not know (a newer one, or one retired since: the count label, 3 Dec 2026), drops what is invalid with the reasons", () => {
+    const r = cleanLabels({ types: { packList: { names: "shrink" }, countLabel: { pcsStyle: "box" }, boxLabel: { orientation: "upright" }, summary: { hide: ["foot"] }, missing: { rowsPerLabel: 99 }, brandNew: { x: 1 }, "bad name": { x: 1 }, __proto__: { x: 1 } } });
+    expect(r.types).toEqual({ packList: { names: "shrink" }, countLabel: { pcsStyle: "box" }, boxLabel: { orientation: "upright" }, summary: { hide: ["foot"] }, brandNew: { x: 1 } });
     expect(r.dropped.join("\n")).toMatch(/missing\.rowsPerLabel: must be a whole number from 7 to 10/);
     expect(r.dropped.join("\n")).toMatch(/bad name: not a label name/);
   });
@@ -98,30 +98,31 @@ describe("cleanLabels", () => {
 
 describe("labelChanges", () => {
   it("one readable line a label: fields hidden or shown, words with the old and the new, other options", () => {
-    const lines = labelChanges({ countLabel: { words: { pcs: "PCS" }, hide: ["mix"] } }, { countLabel: { hide: ["boxNo"], words: { pcs: "pieces" }, pcsStyle: "box" }, missing: { rowsPerLabel: 8 } });
+    const lines = labelChanges({ packList: { words: { pcs: "PCS" }, hide: ["team"] } }, { packList: { hide: ["box"], words: { pcs: "pieces" }, names: "shrink" }, missing: { rowsPerLabel: 8 } });
     expect(lines).toEqual([
-      'countLabel: words.pcs "PCS" -> "pieces"; hid boxNo; showed mix; pcsStyle "runningTotal" -> "box"',
+      'packList: words.pcs "PCS" -> "pieces"; hid box; showed team; names "cut" -> "shrink"',
       'missing: rowsPerLabel 10 -> 8',
     ]);
   });
   it("the first change of a word starts from the app's own word", () => {
-    expect(labelChanges({}, { countLabel: { words: { pcs: "PCS" } } })).toEqual(['countLabel: words.pcs "pcs" -> "PCS"']);
+    expect(labelChanges({}, { packList: { words: { pcs: "PCS" } } })).toEqual(['packList: words.pcs "pcs" -> "PCS"']);
   });
   it("a label gone is back to the app's own; nothing changed is nothing", () => {
-    expect(labelChanges({ countLabel: { pcsStyle: "box" } }, {})).toEqual(["countLabel: back to the app's own"]);
-    expect(labelChanges({ countLabel: { pcsStyle: "box" } }, { countLabel: { pcsStyle: "box" } })).toEqual([]);
+    expect(labelChanges({ packList: { names: "shrink" } }, {})).toEqual(["packList: back to the app's own"]);
+    expect(labelChanges({ packList: { names: "shrink" } }, { packList: { names: "shrink" } })).toEqual([]);
+    expect(labelChanges({ countLabel: { pcsStyle: "box" } }, {})).toEqual(["countLabel: back to the app's own"]);   // a retired label's saved options can still be cleared
     expect(labelChanges(null, undefined)).toEqual([]);
   });
 });
 
 describe("the labels sections of the admin file", () => {
-  const types = { countLabel: { pcsStyle: "box" } };
+  const types = { packList: { names: "shrink" } };
   it("withLabels counts versions, names a set by counter and hash, and keeps it", () => {
     const a = withLabels({}, types, { by: "Dev", at: 5 }), id = labelSetId(a.labels);
     expect(a.labels).toMatchObject({ version: 1, types });
     expect(id).toBe(`1-${labelHash(types)}`);
     expect(a.labelSets[id]).toEqual({ version: 1, hash: a.labels.hash, at: 5, by: "Dev", types });
-    const b = withLabels(a, { countLabel: { pcsStyle: "box" }, missing: { rowsPerLabel: 8 } }, { by: "Dev", at: 6 });
+    const b = withLabels(a, { packList: { names: "shrink" }, missing: { rowsPerLabel: 8 } }, { by: "Dev", at: 6 });
     expect(b.labels.version).toBe(2);
     expect(Object.keys(b.labelSets).length).toBe(2);
   });
@@ -159,14 +160,14 @@ describe("the labels sections of the admin file", () => {
     expect(labelSetFor(b, "constructor")?.id).toBe(id2);   // never an inherited name
   });
   it("cleanAdmin reads the sections back whole, and leaves out only what is invalid, field by field", () => {
-    const s = withLabels({}, { countLabel: { pcsStyle: "box", hide: ["boxNo"] }, missing: { rowsPerLabel: 8 } }, { by: "Dev", at: 9 });
+    const s = withLabels({}, { packList: { names: "shrink", hide: ["box"] }, missing: { rowsPerLabel: 8 } }, { by: "Dev", at: 9 });
     s.printRules = { packList: { on: ["finishComplete"] } };
     expect(cleanAdmin({ settings: s }).settings).toEqual(s);
     const dropped = [];
-    const hurt = JSON.parse(JSON.stringify(s)); hurt.labels.types.countLabel.pcsStyle = "sideways"; hurt.labels.types.missing.words = { title: "a^b" };
+    const hurt = JSON.parse(JSON.stringify(s)); hurt.labels.types.packList.names = "sideways"; hurt.labels.types.missing.words = { title: "a^b" };
     const back = cleanAdmin({ settings: hurt }, dropped).settings;
-    expect(back.labels.types).toEqual({ countLabel: { hide: ["boxNo"] }, missing: { rowsPerLabel: 8 } });
-    expect(dropped.join("\n")).toMatch(/labels countLabel\.pcsStyle/);
+    expect(back.labels.types).toEqual({ packList: { hide: ["box"] }, missing: { rowsPerLabel: 8 } });
+    expect(dropped.join("\n")).toMatch(/labels packList\.names/);
     expect(dropped.join("\n")).toMatch(/labels missing\.words\.title/);
     // The set keeps the id it was saved with (orders carry it as labelsVersion), also when a value is left out on the read.
     expect(back.labels.hash).toBe(s.labels.hash);
@@ -187,11 +188,12 @@ describe("the labels sections of the admin file", () => {
       expect(isOn({ types: { [t]: { on: false } } }, t)).toBe(true);   // a file edited by hand
     }
     expect(ALWAYS_ON.slice().sort()).toEqual(Object.keys(PRINT_RULES).filter(t => PRINT_RULES[t].locked.length).sort());   // the same labels whose trigger is locked
-    expect(isOn({ types: { boxLabel: { on: false } } }, "boxLabel")).toBe(false);
+    expect(isOn({ types: { signoff: { on: false } } }, "signoff")).toBe(false);
   });
   it("a type this build does not know survives a read and a write of the file", () => {
     const s = { labels: { version: 3, hash: "x", types: { countLabel: { pcsStyle: "box" }, tomorrow: { a: 1 } } } };
     expect(cleanAdmin({ settings: s }).settings.labels.types.tomorrow).toEqual({ a: 1 });
+    expect(cleanAdmin({ settings: s }).settings.labels.types.countLabel).toEqual({ pcsStyle: "box" });   // retired on 3 Dec 2026: kept, never an error
   });
   it("print rules: a map of labels to their events, tolerant", () => {
     const r = cleanPrintRules({ packList: { on: ["finishComplete", "finishComplete", "bad name"] }, flagTicket: "x", "bad type": { on: [] } });
@@ -208,7 +210,7 @@ describe("checkLabels", () => {
   });
   it("every label has a sample (so the check is not vacuous)", () => {
     const got = new Set(SAMPLE_IDS.flatMap(id => sampleLabels(id).map(k => k.type)));
-    for (const t of LABEL_TYPES.filter(t => t !== "jerseySticker" && t !== "boxList")) expect(got.has(t), t).toBe(true);
+    for (const t of LABEL_TYPES.filter(t => t !== "jerseySticker")) expect(got.has(t), t).toBe(true);
   });
   it("a wording that cannot fit is refused, naming the field", () => {
     const r = checkLabels({ types: { boxFaceId: { words: { weight: "W".repeat(16) } } } });
@@ -218,23 +220,23 @@ describe("checkLabels", () => {
   });
   it("only the labels asked for are checked, and a label switched off prints nothing so it passes", () => {
     const bad = { boxFaceId: { words: { weight: "W".repeat(16) } } };
-    expect(checkLabels({ types: bad }, { types: ["countLabel"] }).ok).toBe(true);
+    expect(checkLabels({ types: bad }, { types: ["packList"] }).ok).toBe(true);
     expect(checkLabels({ types: { ...bad, boxFace: { on: false }, boxFaceId: { ...bad.boxFaceId, on: false } } }).ok).toBe(true);
   });
   it("a set that makes the layout throw is reported, not thrown", () => {
     const hostile = new Proxy({}, { get(_, k) { if (k === "types") throw new Error("boom"); return undefined; } });
-    const r = checkLabels(hostile, { types: ["countLabel"] });
+    const r = checkLabels(hostile, { types: ["packList"] });
     expect(r.ok).toBe(false);
     expect(r.problems[0].message).toMatch(/could not be laid out.*boom/);
     expect(checkLabels(hostile).ok).toBe(true);   // no label named and none readable: nothing to check
-    const live = { types: { countLabel: { words: { pcs: "ok" } } } };
-    Object.defineProperty(live.types.countLabel, "copies", { get() { throw new Error("copies exploded"); }, enumerable: true });
-    const r2 = checkLabels(live, { types: ["countLabel"] });
+    const live = { types: { packList: { words: { pcs: "ok" } } } };
+    Object.defineProperty(live.types.packList, "copies", { get() { throw new Error("copies exploded"); }, enumerable: true });
+    const r2 = checkLabels(live, { types: ["packList"] });
     expect(r2.ok).toBe(false);
     expect(r2.problems[0].message).toMatch(/could not be laid out.*copies exploded/);
   });
   it("is the same output as the printer gets: the sample labels print on the 2 x 3 in roll", () => {
-    const k = sampleLabels("656565").find(x => x.type === "countLabel");
+    const k = sampleLabels("656565").find(x => x.type === "packList");
     expect(printJob(k.labels, labelSize("2x3"), k.kind).zpl).toContain("^PW406");
   });
   it("imports nothing the hub must not have: no config.js in the label store, check or samples", () => {

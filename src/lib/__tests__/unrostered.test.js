@@ -75,17 +75,16 @@ describe("the labels of a box with socks in it", () => {
   const jerseys = [{ _id: 10, number: "12", name: "SMITH", team: "Navy", size: "A-L" }, { _id: 11, number: "7", name: "JONES", team: "Navy", size: "A-M" }];
   const sock = (n, size = "A-L") => Array.from({ length: n }, (_, i) => ({ _id: 100 + i, number: "", name: "", team: "", size, item: "Hockey socks" }));
 
-  it("the box list: one line a kind and size with how many, after the jerseys; the count is every piece", () => {
-    const [page, count] = binListLabels([...jerseys, ...sock(12), ...sock(3, "Y-M")], { bin: "1", label: "Navy", orderNumber: "999100" });
-    expect(page.items).toEqual(["7-JONES-AM", "12-SMITH-AL", "3x Hockey socks-YM", "12x Hockey socks-AL"]);
-    expect(count.count).toBe(17);
-    expect(count.mix).toContain("Hockey socks A-L 12");
-    expect(count.mix).toContain("A-L 1");
+  it("the box list's rows (2 x 1 in roll): one line a kind and size with how many, after the jerseys; the count is every piece", () => {
+    const pages = binListLabels([...jerseys, ...sock(12), ...sock(3, "Y-M")], { bin: "1", label: "Navy", orderNumber: "999100" });
+    expect(pages).toHaveLength(1);
+    expect(pages[0].items).toEqual(["7-JONES-AM", "12-SMITH-AL", "3x Hockey socks-YM", "12x Hockey socks-AL"]);
+    expect(pages[0].count).toBe(17);
   });
   it("a box list with no socks is as before", () => {
-    const [page, count] = binListLabels(jerseys, { bin: "1", label: "Navy" });
+    const [page] = binListLabels(jerseys, { bin: "1", label: "Navy" });
     expect(page.items).toEqual(["7-JONES-AM", "12-SMITH-AL"]);
-    expect(count.count).toBe(2);
+    expect(page.count).toBe(2);
   });
   it("the packing list: socks under their own name, one row a size, ×N", () => {
     const l = packListLabel([...jerseys, ...sock(12), ...sock(1, "Y-M")], { bin: "1", label: "Navy", orderNumber: "999100" });
