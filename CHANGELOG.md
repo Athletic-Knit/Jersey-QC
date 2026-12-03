@@ -1386,3 +1386,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Help:** boxlabels
 - **Compatibility:** with nothing saved every label prints byte for byte as before (the golden fixtures are unchanged); saving restarts nothing; an order already open keeps the labels it started with.
 - **Not done:** the summary (the next commit of this phase); not merged into development; no label was printed.
+
+## 2026-12-03 · Configurable labels, phase 8: random option sets in the packing fuzz, and a rule off the outside detail label (`feature/configurable-labels`)
+- **What changed:** the packing labels' random-order test now also runs 60 of its orders with a seeded random option set (fields hidden and moved, columns, names, marks) for the packing list, both outside labels and the sign-off on the 2 x 3 in roll. It found a real fault in the new sizes-first order of the outside detail label: when the rows filled the label its closing rule was drawn below the label (line 407 of 406). The rule under the sizes is now drawn only where the teams' first row follows on the same label, and the rule under the last section only where it fits; the default order is unchanged.
+- **Why:** the plan's phase 8: an admin chooses which fields a label shows and, where the layout can take it, in what order, and cannot save a set that will not fit.
+- **Tests:** `packlabels-fuzz.test.js` (60 more orders with random option sets, `LABEL_FUZZ_ORDERS` for more; run at 800 orders with 150 random sets per label type: all pass), `labels-config.test.js` (every count of teams and sizes up to 12 and 30, both orders: nothing below the label; it fails without the fix)
+- **Help:** boxlabels
+- **Compatibility:** with nothing saved every label prints byte for byte as before (the golden fixtures are unchanged); saving restarts nothing; an order already open keeps the labels it started with.
+- **Not done:** the summary (the next commit of this phase); not merged into development; no label was printed.

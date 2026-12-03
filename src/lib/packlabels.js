@@ -497,7 +497,7 @@ function detailLabels(l, LW, cfg) {
   const sizes = shows(cfg, T, "sizes") ? (l.sizes || []).filter(s => String(s.size ?? "").trim()) : [];
   // The two sections come in the order the set saves (teams then sizes, as it was); the rule under the teams stays, and
   // a rule goes under the sizes when the teams follow them.
-  const drawTeams = () => {
+  const drawTeams = (last = false) => {
     const nc = teams.length <= 2 ? 1 : 2, fh = teams.length <= 2 ? 40 : 28, fw = Math.round(fh * 0.8);
     const cw = Math.floor((full - (nc - 1) * 24) / nc), rows = [];
     for (let i = 0; i < teams.length; i += nc) rows.push(teams.slice(i, i + nc));
@@ -506,7 +506,7 @@ function detailLabels(l, LW, cfg) {
       const cb = P.place(String(t.inBox ?? ""), x + cw, ry, fh, fw, { right: true, maxW: cw, floor: 10 });
       P.place(upper(t.team), x, ry, fh, fw, { maxW: cw - (cb ? cb.w + 16 : 0), floor: Math.round(fw * 0.8) });
     }));
-    P.rule(M, y, full); y += 9;
+    if (!last || y <= BOTTOM) { P.rule(M, y, full); y += 9; }   // under the last section only where there is room for it
   };
   const drawSizes = () => {
     const cw = Math.floor((full - (COLS - 1) * COL_GAP) / COLS), rows = [];
@@ -521,8 +521,10 @@ function detailLabels(l, LW, cfg) {
   };
   const sizesFirst = fieldOrder(cfg, T, ["teams", "sizes"])[0] === "sizes";
   if (sizesFirst) {
-    if (sizes.length) { drawSizes(); if (teams.length) { P.rule(M, y, full); y += 9; } }
-    if (teams.length) drawTeams();
+    // the rule only where the teams' first row follows on this label: otherwise the teams start a new one, and a rule at
+    // the bottom of this one would hang below the last row (found by the random option sets: 407 on a 406 page)
+    if (sizes.length) { drawSizes(); if (teams.length && y + 9 + CAP + 6 + (teams.length <= 2 ? 40 : 28) <= BOTTOM) { P.rule(M, y, full); y += 9; } }
+    if (teams.length) drawTeams(true);
   } else {
     if (teams.length) drawTeams();
     if (sizes.length) drawSizes();

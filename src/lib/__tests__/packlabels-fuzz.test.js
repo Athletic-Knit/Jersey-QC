@@ -16,6 +16,7 @@ import { labelSize, listChunks, printJob, isTallTicket } from "../labels.js";
 import { packListLabel, layoutPackList, layoutBoxFace, layoutSignoff } from "../packlabels.js";
 import { buildBinMap, closeBin, shortSize } from "../roster.js";
 import { packBoxes, boxFaceLabel, boxListJobs, signoffLabel } from "../printjobs.js";
+import { LABEL_OPTIONS, cleanLabelType } from "../labeltypes.js";
 
 const ORDERS = Number(process.env.FUZZ_ORDERS) || 300;
 const ROLLS = [["2x3", labelSize("2x3")], ["2x4", labelSize("2x4")], ["2x1", labelSize("2x1")]];
@@ -246,3 +247,49 @@ describe("packing labels: random orders", () => {
     for (const [name, n] of Object.entries(seen)) expect(n, name).toBeGreaterThan(0);
   });
 });
+
+// The same random orders with random option sets (configurable labels, phase 8): for the packing list, both outside labels and
+// the sign-off, a seeded set of the catalogue's structural options (fields shown or hidden, their order, columns, how a long
+// name is cut, the corner mark, wording of the app's own length) goes into the layouts, and the same geometry checks run on the
+// 2 x 3 in roll: nothing off the page, no two texts touching, no rule through a text, one mark, every garment once on the
+// list, every team's and size's count once on the outside label. LABEL_FUZZ_ORDERS sets how many orders (60 by default).
+describe("packing labels: random orders with random option sets", () => {
+  const meta = { date: "2026-11-25", time: "14:32", station: "Station 1", operator: "Person 1" }, size = labelSize("2x3");
+  const N = Number(process.env.LABEL_FUZZ_ORDERS) || 60;
+  const random = (type, r) => {
+    const out = {};
+    for (const o of LABEL_OPTIONS[type].options) {
+      if (o.id === "on" || o.id === "copies") continue;
+      if (o.kind === "number" && r() < 0.6) out[o.id] = o.min + Math.floor(r() * (o.max - o.min + 1));
+      else if (o.kind === "choice" && r() < 0.6) out[o.id] = o.choices[Math.floor(r() * o.choices.length)];
+      else if (o.kind === "fields") out[o.id] = o.fields.map(f => f.id).filter(f => !LABEL_OPTIONS[type].locked.includes(f) && r() < 0.4);
+      else if (o.kind === "order") out[o.id] = o.fields.map(f => f.id).sort(() => r() - 0.5);
+    }
+    return cleanLabelType(type, out).value || {};
+  };
+  for (let k = 0; k < N; k++) {
+    const seed = 5000 + k * 104729;
+    it(`order ${k} (seed ${seed}) with random option sets`, () => {
+      const o = make(seed), pk = pack(o);
+      if (!pk) return;
+      const r = prng(seed), cfg = { types: Object.fromEntries(["packList", "boxFaceId", "boxFaceDetail", "signoff"].map(t => [t, random(t, r)])) };
+      const packed = packBoxes(pk), boxes = packed.filter(b => b.count > 0), ctx = `seed ${seed} ${JSON.stringify(cfg.types)}`;
+      const so = signoffLabel(pk, meta);
+      check(layoutSignoff(so, size, cfg).pages, `${ctx} signoff`, { textGap: 0 });
+      boxes.slice(0, 6).forEach((b, bi) => {
+        const face = boxFaceLabel(pk, b, packed), fl = layoutBoxFace(face, size, cfg);
+        check(fl.pages, `${ctx} box ${b.bin} outside`, { textGap: 6 });
+        const detail = fl.pages.slice(0, -1).flatMap(pg => texts(pg).map(x => x.text));
+        const counts = [...(cfg.types.boxFaceDetail.hide?.includes("teams") ? [] : face.teams), ...(cfg.types.boxFaceDetail.hide?.includes("sizes") ? [] : face.sizes)].map(t => t.inBox).sort((x, y) => x - y);
+        expect(detail.filter(t => /^\d+$/.test(t)).map(Number).sort((x, y) => x - y), `${ctx} box ${b.bin} every shown count, once`).toEqual(counts);
+        if (bi < 2) {
+          const pl = layoutPackList(packListLabel(b.rows, { bin: b.bin, label: b.label, orderNumber: pk.orderNumber, by: o.by }), size, cfg);
+          check(pl.pages, `${ctx} box ${b.bin} list`, { textGap: 0 });
+          const numbers = pl.pages.flatMap(pg => texts(pg).filter(t => t.h === 32 && t.ly >= 92)).map(t => t.text).sort();
+          expect(numbers, `${ctx} box ${b.bin} every garment once`).toEqual(b.rows.map(x => String(x.number ?? "").trim() || "-").sort());
+        }
+      });
+    });
+  }
+});
+

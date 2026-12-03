@@ -83,7 +83,7 @@ Two models get better as the floor uses the app. Both start from estimates (`PRI
 |---|---|
 | src/__tests__/app-smoke.test.jsx | The real station screen: Start packing, the one-tap add and Undo, the "fits" tag, Box done → What went in → weight, Finish order's prints |
 | src/lib/__tests__/shared-boxes.test.js, split-boxes.test.js | Several groups in one box; one group over several boxes |
-| src/lib/__tests__/packlabels.test.js, packlabels-fuzz.test.js | The packing list and outside labels, and a few hundred random orders checked field by field |
+| src/lib/__tests__/packlabels.test.js, packlabels-fuzz.test.js | The packing list and outside labels, and a few hundred random orders checked field by field, then 60 more (`LABEL_FUZZ_ORDERS`) with a seeded random option set for the packing list, both outside labels and the sign-off (fields hidden and moved, columns, names, marks) on the 2 x 3 in roll |
 | src/lib/__tests__/labels-golden-2x3.test.js | The exact ZPL of the flag ticket, box, team spot, DAMAGED box, count label, line lists and summary (fixtures `golden-*.zpl`) |
 | src/lib/__tests__/labels-config.test.js | The label engine with a label set: no set (or an empty one) prints today's bytes for every kind on 2 x 3 and 2 x 1 in; each option (wording, corner mark, hiding fields, columns, lines a label, switched off); collated copies and the count with them; the hub's fallback to the built-in label |
 | src/lib/__tests__/labels-store.test.js | Cleaning a saved label set (invalid values dropped with the reason, unknown ids kept, `^` and `~` refused), the audit lines, the `labels` / `labelSets` / `printRules` sections of the admin file, sets kept while used, and `checkLabels` against the sample orders |
