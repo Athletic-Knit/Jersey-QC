@@ -35,15 +35,16 @@ describe("the idle screen", () => {
     expect(t.onSpell).toHaveBeenCalledWith(expect.objectContaining({ kind: "idle" }));
     t.done();
   });
-  it("Back from a break names the spell a break; No leaves the idle screen up", () => {
+  it("Back at work? is Yes or No (the owner, 3 Dec 2026); No leaves the idle screen up, Yes comes back as idle", () => {
     const t = draw();
     enter();
+    expect(screen.queryByText("☕ Back from a break")).toBeNull();
     act(() => { fireEvent.keyDown(window, { key: "Escape", code: "Escape" }); });
     expect(screen.queryByTestId("idle-ask")).toBeNull();
     expect(screen.getByTestId("idle-screen")).toBeTruthy();
     enter();
-    fireEvent.click(screen.getByText("☕ Back from a break"));
-    expect(t.onSpell).toHaveBeenCalledWith(expect.objectContaining({ kind: "break" }));
+    fireEvent.click(screen.getByText("✓ Yes"));
+    expect(t.onSpell).toHaveBeenCalledWith(expect.objectContaining({ kind: "idle" }));
     t.done();
   });
   it("a screen left up: asked after the answer; Yes brings it back", () => {
@@ -67,7 +68,7 @@ describe("the idle screen", () => {
     expect(screen.getByTestId("on-break").textContent).toMatch(/At lunch/);
     act(() => { vi.advanceTimersByTime(30 * 60000); });
     enter();
-    expect(screen.queryByText("☕ Back from a break")).toBeNull();   // it was said already
+    expect(screen.getByTestId("idle-ask").textContent).toMatch(/Back at work\?/);
     enter();
     expect(onSpell).toHaveBeenCalledWith(expect.objectContaining({ kind: "lunch", start: since }));
     expect(onAway).toHaveBeenLastCalledWith(null);

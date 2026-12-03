@@ -158,7 +158,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
           <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.tsv,.txt" style={{ display: "none" }} data-testid="assign-file" onChange={e => { choose(e.target.files?.[0]); e.target.value = ""; }} />
           <Field label="Order number"><input value={order} onChange={e => setOrder(e.target.value)} placeholder="e.g. 264247" style={input} data-testid="assign-order" /></Field>
           <Field label="Customer" hint="on the box's outside label"><input value={customer} onChange={e => setCustomer(e.target.value)} placeholder="e.g. Source for Sports" style={input} /></Field>
-          <Field label="Ships with" hint="other order numbers, boxed together"><ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" /></Field>
+          <Field label="Ships with" hint="other order numbers, boxed together"><ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" screenKeys={false} /></Field>
           <Field label="Notes for the station"><textarea value={notes} onChange={e => setNotes(e.target.value)} rows={1} placeholder="remarks from the order paper" style={{ ...input, resize: "vertical" }} /></Field>
         </Step>
         <Step n={2} title="The garment">

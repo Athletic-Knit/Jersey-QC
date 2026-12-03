@@ -42,7 +42,6 @@ function Tile({ id, s, stale, call, dim, queue = [], onOpen, onAssign }) {
           <Bar value={pct} tone={orderDone(s) ? "green" : "blue"} />
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", minHeight: 30 }}>
             {c.flag > 0 && <span style={{ ...chip, ...tone("red") }}>⚑ {c.flag} flagged</span>}
-            {c.notConfirmed > 0 && <span style={{ ...chip, ...tone("amber") }}>? {c.notConfirmed} not confirmed</span>}
             {(c.missing || 0) + (c.short || 0) > 0 && <span style={{ ...chip, ...tone("amber") }}>{(c.missing || 0) + (c.short || 0)} missing</span>}
             {queue.length > 0 && <span style={{ ...chip, ...tone("blue") }} title={`Next: order ${queue[0].orderNumber || "—"}`}>{queue[0].rushAt ? "RUSH next · " : ""}{queue.length} up next</span>}
           </div>

@@ -3,7 +3,6 @@
 // stay in the order (See them) and on the Repairs tab.
 import { hub } from "../lib/hub.js";
 import { orderDone } from "../lib/ledgerview.js";
-import { SHIFT_MIN } from "../lib/dayclock.js";
 import { stationLabel, FONT_DISPLAY } from "../shared.js";
 import { stationQueue } from "../lib/queue.js";
 import { Drawer, Btn, Status, Bar } from "./ui.jsx";
@@ -108,10 +107,8 @@ export default function StationPanel({ s, stale, call, todayStr, by, paused, ros
           <div style={{ fontSize: 14, fontWeight: 800, color: "var(--k-ink-3)", textTransform: "uppercase", letterSpacing: 0.6 }}>Today</div>
           <Row label="Garments passed">{s.day?.date === todayStr ? s.day.done : 0}</Row>
           {shift && (
-            <div data-testid="board-shift" title={`A shift is ${SHIFT_MIN} min with two paid 10-min breaks. The station times its day in the background; operators do not see it.`}>
+            <div data-testid="board-shift" title="The station times its day in the background; operators do not see it.">
               <Row label="Working">{fmtMin(shift.worked)}</Row>
-              <Row label="Breaks" tone={shift.breaks > (shift.allowedBreaks ?? 20) ? "var(--k-red-ink)" : undefined}>{fmtMin(shift.breaks)}</Row>
-              {shift.lunch ? <Row label="Lunch" tone={shift.lunch > (shift.allowedLunch ?? 30) ? "var(--k-red-ink)" : undefined}>{fmtMin(shift.lunch)}</Row> : null}
               <Row label="Idle">{fmtMin(shift.idle)}</Row>
             </div>
           )}

@@ -205,7 +205,8 @@ export function ScreenKeys({ layout = "digits", onKey, onEnter, enterLabel = "OK
 // `keysInline` false: the keypad is drawn elsewhere by the form (the station's order setup puts it in its right
 // column, so the page does not grow; the co-op, 30 Nov 2026); `onFocusChange` says when the cursor comes and goes,
 // and `inputRef` lets that keypad's Done leave the box.
-export function ShipWithField({ value, onChange, placeholder, keysInline = true, onFocusChange, inputRef }) {
+// `screenKeys` false: no keypad at all (the supervisor's board has a real keyboard; the owner, 3 Dec 2026).
+export function ShipWithField({ value, onChange, placeholder, keysInline = true, screenKeys = true, onFocusChange, inputRef }) {
   const [keys, setKeys] = useState(false);
   const ownRef = useRef(null), ref = inputRef || ownRef;
   const { done, cur } = shipParts(value);
@@ -228,7 +229,7 @@ export function ShipWithField({ value, onChange, placeholder, keysInline = true,
           onFocus={() => { setKeys(true); onFocusChange?.(true); }} onBlur={() => { setKeys(false); onFocusChange?.(false); }}
           style={{ flex: 1, minWidth: 130, border: "none", outline: "none", background: "transparent", color: "var(--k-ink-1)", fontSize: 17, padding: "5px 2px" }} />
       </div>
-      {keys && keysInline && <ScreenKeys layout="shipdigits" onKey={k => onChange(shipPress(value, k))} onEnter={() => ref.current?.blur()} enterLabel="Done" />}
+      {keys && keysInline && screenKeys && <ScreenKeys layout="shipdigits" onKey={k => onChange(shipPress(value, k))} onEnter={() => ref.current?.blur()} enterLabel="Done" />}
     </div>
   );
 }
@@ -255,8 +256,8 @@ const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 // Each spell is handed back when a scan ends it.
 const IDLE_AFTER_MIN = 3;
 // Two steps back (the owner, 2 Dec 2026): while the idle screen is up no key or tap reaches the station;
-// the first press asks "Back at work?" (✓ Back at work = Enter, ☕ Back from a break, No = Esc), and the
-// answer names the spell (`kind`: "break" or "idle"). `onIdle`: the idle screen just came up (the station
+// the first press asks "Back at work?" (✓ Yes = Enter, No = Esc; the owner, 3 Dec 2026: no "Back from a
+// break" any more, breaks are not counted for now), and the spell is "idle". `onIdle`: the idle screen just came up (the station
 // puts a result screen left up aside, so a pedal press after a break cannot pass it); `left`: what was
 // put aside, asked about after the answer (bring it back to pass it, or leave it under Not confirmed).
 export // `away` ({ kind: "break" | "lunch", since }): the operator said "☕ Going on break" (rolling breaks): the
@@ -338,8 +339,7 @@ function IdleWatch({ pulse, onSpell, onIdle = null, left = null, onLeft = null, 
       {step === "ask" && <div data-testid="idle-ask">
         <div style={{ fontSize: "clamp(40px, 7vw, 72px)", fontWeight: 900, marginBottom: 24 }}>Back at work?</div>
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", justifyContent: "center" }}>
-          <button type="button" style={big} onClick={() => back("idle")}>✓ Back at work</button>
-          {!away && <button type="button" style={soft} onClick={() => back("break")}>☕ Back from a break</button>}
+          <button type="button" style={big} onClick={() => back("idle")}>✓ Yes</button>
           <button type="button" style={soft} onClick={() => go(null)}>No</button>
         </div>
       </div>}
@@ -3477,7 +3477,7 @@ function HelpPicture({ kind }) {
 // The Help screen. `screen`: "main" (every station topic), "board" (every board topic), or one screen's id
 // (only its topics, with "Show all help" at the foot of the list).
 // `call` (a station's Help): { open: the station's open call or null, error, onCall({ screen, topic }), onCancel }.
-function HelpModal({ screen = "main", onClose, call = null }) {
+function HelpModal({ screen = "main", onClose, call = null, screenKeys = true }) {   // screenKeys false: the supervisor types on a real keyboard
   const board = screen === "board";
   const scoped = screen !== "main" && screen !== "board";
   const [all, setAll] = useState(false);
@@ -3546,7 +3546,7 @@ function HelpModal({ screen = "main", onClose, call = null }) {
         <button type="button" onClick={goBack} disabled={!back.length} style={{ ...btnGhost, fontSize: 16, opacity: back.length ? 1 : 0.4 }}>← Back</button>
         <button type="button" onClick={onClose} style={{ ...btnGhost, fontSize: 16, borderColor: "var(--k-ink-3)", color: "var(--k-ink-1)" }}>✕ Close</button>
       </div>
-      {keys && (
+      {keys && screenKeys && (
         <div style={{ padding: "0 18px 12px", borderBottom: "1px solid var(--k-rule)", background: "var(--k-card)", flexShrink: 0 }}>
           <ScreenKeys layout="search" onKey={typeKey} onEnter={() => { setKeys(false); searchRef.current?.blur(); }} enterLabel="Done" />
         </div>
@@ -8009,7 +8009,7 @@ export default function App() {
       {/* Help (the owner, 1 Dec 2026). Over a dialog or a screen of its own, a ? Help chip in the top right corner opens
           Help on that screen's topics only; the header's ❓ Help opens every topic; a result screen has its own chip. */}
       {dialogHelpScreen && !showHelp && <HelpChip onClick={() => setShowHelp(dialogHelpScreen)} style={{ position: "fixed", top: 12, right: 12, zIndex: 2600 }} />}
-      {showHelp && <HelpModal key={showHelp} screen={showHelp} onClose={() => closeDialog(() => setShowHelp(null))}
+      {showHelp && <HelpModal key={showHelp} screen={showHelp} screenKeys={!canSupervise} onClose={() => closeDialog(() => setShowHelp(null))}
         call={showHelp === "board" ? undefined : { open: helpCall, error: helpCallErr, onCall: callSupervisor, onCancel: cancelHelpCall }} />}
 
       {retried && !overlay && !noJersey && (
