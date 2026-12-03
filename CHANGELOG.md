@@ -1348,3 +1348,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** the day clock in `reporting.productivity_*` for 4D-MPC; not on testing.
 - **Help:** setup
 
+
+## 2026-12-03 · Database: the changes it must take (design note)
+- **Asked for:** Noam, 3 Dec 2026: the first database build moves to the week of 7 Dec; keep an eye on the repository and design what the database must take.
+- **Changed:** `docs/DATABASE-CHANGES.md` (new): what each change on `development` and its feature branches since `db73a85` asks of the database. Must: planned orders and station queues, closing repairs (both on `feature/supervisor-board`), a garment's `into`, size keys through `fieldKey`. Should: the order's label set, the construction on box weights, the box model's pick and `openedAt`, demo orders kept out. May: ship short, which needs the station to send `shipped`. Then the order of work and how the note is kept. README lists it.
+- **Tests:** none (a document).
+- **Not done:** nothing in it is built.
+- **Help:** none — a developer document, nothing on screen changed
