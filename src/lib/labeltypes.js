@@ -76,7 +76,7 @@ export const LABEL_OPTIONS = {
     options: [markOpt("O"), hideOpt([["weight", "The weight box"], ["customer", "The customer"]]),
       wordsOpt([["order", "The word above the order number", "ORDER", 16], ["box", "The word before the box", "Box", 12], ["of", "Between the box and how many", "of", 12], ["weight", "The weight box", "WEIGHT", 16], ["unit", "After the weight", "lb", 8]])] },
   boxFaceDetail: { name: "Outside label, detail", group: "Outside", mark: "O", kind: "binlist", locked: [], of: "boxFace",
-    options: [markOpt("O"), hideOpt([["teams", "The teams"], ["sizes", "The sizes"]]),
+    options: [markOpt("O"), hideOpt([["teams", "The teams"], ["sizes", "The sizes"]]), orderOpt([["teams", "The teams"], ["sizes", "The sizes"]]),
       wordsOpt([["box", "The word before the box", "BOX", 12], ["of", "Between the box and how many", "of", 12], ["teams", "Teams", "TEAMS"], ["sizes", "Sizes", "SIZES"], ["continued", "A second label", "continued", 16]])] },
   signoff: { name: "Sign-off ticket", group: "Flag and sign-off", mark: "AK", kind: "binlist", locked: [],
     options: [...COMMON("AK"), hideOpt([["passed", "Passed"], ["flagged", "Flagged"], ["missing", "Missing"], ["boxes", "Boxes"]]),

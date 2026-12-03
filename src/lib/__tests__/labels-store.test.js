@@ -12,6 +12,23 @@ import { sampleLabels, SAMPLE_IDS } from "../labelsamples.js";
 
 const ALL = [...LABEL_TYPES, "boxFaceId", "boxFaceDetail"];
 
+describe("cleanLabelType: the order of fields", () => {
+  it("keeps a changed order, completes a short one, and does not keep today's order", () => {
+    expect(cleanLabelType("boxFaceDetail", { order: ["sizes", "teams"] }).value).toEqual({ order: ["sizes", "teams"] });
+    expect(cleanLabelType("boxFaceDetail", { order: ["sizes"] }).value).toEqual({ order: ["sizes", "teams"] });
+    expect(cleanLabelType("boxFaceDetail", { order: ["teams", "sizes"] }).value).toBeNull();
+    expect(cleanLabelType("boxFaceDetail", { order: ["sizes", "sizes", "teams"] }).value).toEqual({ order: ["sizes", "teams"] });
+  });
+  it("refuses a field that cannot be moved on this label, and a list that is not a list", () => {
+    const r = cleanLabelType("boxFaceDetail", { order: ["sizes", "weight"] });
+    expect(r.problems.join()).toMatch(/boxFaceDetail\.order: "weight" is not a field that can be moved/);
+    expect(cleanLabelType("boxFaceDetail", { order: "sizes" }).problems.join()).toMatch(/must be a list of fields/);
+  });
+  it("the change line says the order", () => {
+    expect(labelChanges({}, { boxFaceDetail: { order: ["sizes", "teams"] } })).toEqual(['boxFaceDetail: order ["sizes","teams"] -> ["sizes","teams"]'].map(() => 'boxFaceDetail: order ["teams","sizes"] -> ["sizes","teams"]'));
+  });
+});
+
 describe("cleanLabelType", () => {
   it("keeps a valid value and drops one equal to the app's own (the set holds deltas only)", () => {
     const r = cleanLabelType("countLabel", { pcsStyle: "box", copies: 1, on: true, hide: ["boxNo"], words: { pcs: "PCS", pc: "pc" } });

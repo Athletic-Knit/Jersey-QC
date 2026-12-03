@@ -16,6 +16,8 @@ import { buildBinMap } from "../roster.js";
 import { LABEL_TYPES, LABEL_OPTIONS, opt, intOpt, flag, word, shows, markOf, copiesOf, isOn, typeCfg } from "../labeltypes.js";
 import { createHub } from "../../../hub-plugin.js";
 import { record } from "./order-656565.js";
+import { fields } from "./zpl-fields.js";
+import { checkLabels } from "../labelcheck.js";
 import { walkRoster } from "./walk-order.js";
 
 const tall = labelSize("2x3"), short = labelSize("2x1");
@@ -132,7 +134,7 @@ describe("the catalogue of options", () => {
       const ids = options.map(o => o.id);
       expect(new Set(ids).size, `${t} option ids`).toBe(ids.length);
       for (const o of options) {
-        expect(["switch", "number", "choice", "fields", "words"], `${t}.${o.id}`).toContain(o.kind);
+        expect(["switch", "number", "choice", "fields", "order", "words"], `${t}.${o.id}`).toContain(o.kind);
         if (o.kind === "number") { expect(o.min).toBeLessThanOrEqual(o.default); expect(o.default).toBeLessThanOrEqual(o.max); }
         if (o.kind === "choice") expect(o.choices).toContain(o.default);
         if (o.kind === "switch") expect(typeof o.default).toBe("boolean");
@@ -245,6 +247,22 @@ describe("options: wording, marks, hiding", () => {
     expect(d({ words: { sizes: "SIZE LIST" } })).toContain("SIZE LIST");
     // the order number and the box number are locked
     expect(z({ hide: ["orderNumber", "boxNo"] })).toBe(z({}));
+  });
+  it("the outside detail label: the sections can be taken in the other order, and nothing is lost", () => {
+    const labels = labelsOf("656565", "boxFace"), z = cfg => printJob(labels, tall, "binlist", set({ boxFaceDetail: cfg })).zpl;
+    const texts = zpl => fields(zpl).filter(f => f.kind === "text").map(f => f.text).sort();
+    const at = (zpl, caption) => fields(zpl).find(f => f.text === caption);
+    const base = z({}), turned = z({ order: ["sizes", "teams"] });
+    // the label is printed sideways: what is higher up as it is read is further along x
+    expect(at(base, "TEAMS").x).toBeGreaterThan(at(base, "SIZES").x);
+    expect(at(turned, "SIZES").x).toBeGreaterThan(at(turned, "TEAMS").x);
+    expect(texts(turned)).toEqual(texts(base));
+    expect(turned).not.toBe(base);
+    expect(z({ order: ["teams", "sizes"] })).toBe(base);   // today's order is today's label
+    expect(z({ order: ["sizes"] })).toBe(turned);   // a short order: the fields it names first, the rest in today's order
+    expect(z({ order: ["sizes", "teams"], hide: ["teams"] })).toBe(z({ hide: ["teams"] }));   // one section: the order is moot
+    expect(z({ order: ["sizes", "teams"], words: { sizes: "BY SIZE" } })).toContain("BY SIZE");
+    expect(checkLabels(set({ boxFaceDetail: { order: ["sizes", "teams"] } }), { types: ["boxFaceDetail"] }).problems).toEqual([]);
   });
   it("the sign-off ticket: totals and the captions of the signatures", () => {
     const labels = labelsOf("656565", "signoff"), base = printJob(labels, tall, "binlist").zpl;

@@ -1338,3 +1338,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Help:** boxlabels
 - **Compatibility:** with nothing saved every label prints byte for byte as before (the golden fixtures are unchanged); saving restarts nothing; an order already open keeps the labels it started with.
 - **Not done:** the order of fields for the outside labels, packing list, flag ticket, sign-off, line lists, box labels and summary (the next commits of this phase); not merged into development; no label was printed.
+
+## 2026-12-03 · Configurable labels, phase 8: outside labels (`feature/configurable-labels`)
+- **What changed:** the detail outside label's two sections, the teams and the sizes, can be put in the other order (up and down arrows on its chips; a rule goes between them either way). The ID label's weight box and customer can be hidden (they already could; they are chips now); its order number and box number of the total are locked.
+- **Why:** the plan's phase 8: an admin chooses which fields a label shows and, where the layout can take it, in what order, and cannot save a set that will not fit.
+- **Tests:** `labels-config.test.js` (the detail label with the sizes first, a short order, today's order unchanged, one section hidden, the check on the draft; the catalogue lists the `order` kind), `labels-store.test.js` (the order option: kept, completed, refused, and its change line), `labels-editor.test.jsx` (the arrows, their end stops, back to today's order, Save's body)
+- **Help:** boxlabels
+- **Compatibility:** with nothing saved every label prints byte for byte as before (the golden fixtures are unchanged); saving restarts nothing; an order already open keeps the labels it started with.
+- **Not done:** the order of fields for the packing list, flag ticket, sign-off, line lists, box labels and summary (the next commits of this phase); not merged into development; no label was printed.

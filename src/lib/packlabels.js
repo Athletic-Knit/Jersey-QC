@@ -17,7 +17,7 @@
 // The tall rolls are the flag ticket's (`isTallTicket` in labels.js: 2 in wide, 2.5 in or more high).
 import { textUnits, byNumber, isTallTicket } from "./labels.js";
 import { bySize, shortSize } from "./roster.js";
-import { intOpt, opt, word, shows, markOf } from "./labeltypes.js";
+import { intOpt, opt, word, shows, markOf, fieldOrder } from "./labeltypes.js";
 
 // Every page of a packing list comes out this many times: once. It was 4 from 25 Nov to 2 Dec 2026,
 // built from "print 4 of this", which asked for four TEST prints of the list at that moment, not four
@@ -493,7 +493,10 @@ function detailLabels(l, LW, cfg) {
   };
   newPage();
   const teams = shows(cfg, T, "teams") ? (l.teams || []).filter(t => String(t.team ?? "").trim()) : [];
-  if (teams.length) {
+  const sizes = shows(cfg, T, "sizes") ? (l.sizes || []).filter(s => String(s.size ?? "").trim()) : [];
+  // The two sections come in the order the set saves (teams then sizes, as it was); the rule under the teams stays, and
+  // a rule goes under the sizes when the teams follow them.
+  const drawTeams = () => {
     const nc = teams.length <= 2 ? 1 : 2, fh = teams.length <= 2 ? 40 : 28, fw = Math.round(fh * 0.8);
     const cw = Math.floor((full - (nc - 1) * 24) / nc), rows = [];
     for (let i = 0; i < teams.length; i += nc) rows.push(teams.slice(i, i + nc));
@@ -503,9 +506,8 @@ function detailLabels(l, LW, cfg) {
       P.place(upper(t.team), x, ry, fh, fw, { maxW: cw - (cb ? cb.w + 16 : 0), floor: Math.round(fw * 0.8) });
     }));
     P.rule(M, y, full); y += 9;
-  }
-  const sizes = shows(cfg, T, "sizes") ? (l.sizes || []).filter(s => String(s.size ?? "").trim()) : [];
-  if (sizes.length) {
+  };
+  const drawSizes = () => {
     const cw = Math.floor((full - (COLS - 1) * COL_GAP) / COLS), rows = [];
     for (let i = 0; i < sizes.length; i += COLS) rows.push(sizes.slice(i, i + COLS));
     section(W_("sizes", "SIZES"), rows, CELL_H, CELL_GAP, (row, ry) => row.forEach((s, c) => {
@@ -515,6 +517,14 @@ function detailLabels(l, LW, cfg) {
       P.fit(String(s.size).trim(), x + 6, ry + 9, div - x - 12, 30, { minH: 14 });
       P.fit(String(s.inBox ?? ""), div + 4, ry + 5, COUNT_W - 8, 38, { minH: 18, align: "C" });
     }));
+  };
+  const sizesFirst = fieldOrder(cfg, T, ["teams", "sizes"])[0] === "sizes";
+  if (sizesFirst) {
+    if (sizes.length) { drawSizes(); if (teams.length) { P.rule(M, y, full); y += 9; } }
+    if (teams.length) drawTeams();
+  } else {
+    if (teams.length) drawTeams();
+    if (sizes.length) drawSizes();
   }
   return pages;
 }

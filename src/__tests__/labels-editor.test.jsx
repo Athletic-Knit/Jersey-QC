@@ -310,4 +310,23 @@ describe("the Labels tab, editing", () => {
     await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Saved/));
     expect(calls.find(c => c.method === "PUT").body.values).toEqual({ countLabel: { hide: ["boxNo"] } });
   });
+  it("the outside detail label's sections have arrows: moving one drafts the new order, the first has no up and the last no down, and Save sends it", async () => {
+    const { calls } = drawEditable();
+    await waitFor(() => screen.getByText(/Nothing saved/));
+    fireEvent.click(entry("Outside label, detail"));
+    const list = screen.getByLabelText("Fields in order");
+    expect(within(list).getAllByTestId("field-chip").map(c => c.dataset.field)).toEqual(["teams", "sizes"]);
+    expect(screen.getByLabelText("Move The teams up").disabled).toBe(true);
+    expect(screen.getByLabelText("Move The sizes down").disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText("Move The sizes up"));
+    expect(within(screen.getByLabelText("Fields in order")).getAllByTestId("field-chip").map(c => c.dataset.field)).toEqual(["sizes", "teams"]);
+    expect(screen.getByTestId("label-audit").textContent).toMatch(/boxFaceDetail: order \["teams","sizes"\] -> \["sizes","teams"\]/);
+    expect(screen.getByTestId("label-draft")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Move The sizes down"));   // back to today's order: nothing to save
+    expect(screen.queryByTestId("label-draft")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Move The teams down"));
+    fireEvent.click(screen.getByRole("button", { name: "Save Outside label, detail" }));
+    await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Saved/));
+    expect(calls.find(c => c.method === "PUT").body.values).toMatchObject({ boxFaceDetail: { order: ["sizes", "teams"] } });
+  });
 });
