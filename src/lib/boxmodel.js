@@ -53,15 +53,19 @@ export function sizeClass(size) {
   }
   return adultClass(size);
 }
+// A goalie size (AG-M) is cut bigger: one class up from the adult size of its letter; a youth goalie size (YG-M) is
+// youth. Size words ("Adult X-Large", "2XLarge") read as their letters, and a garment word after the size ("A-L socks")
+// is left out (packing audit, 3 Dec 2026: AG sizes and spelled-out sizes all counted as adult L / XL).
+const WORDS = [[/^(xxx|3x)-?l(arge)?$/, "3xl"], [/^(xx|2x)-?l(arge)?$/, "2xl"], [/^x-?l(arge)?$|^extralarge$/, "xl"], [/^large$/, "l"], [/^medium$/, "m"], [/^small$/, "s"]];
 function adultClass(size) {
-  const k = String(size ?? "").toLowerCase().replace(/[\s_]+/g, "");
-  const m = k.match(/^(youth|adult|y|a)?[-/]?(.*)$/);
-  if (/^y/.test(m?.[1] || "")) return "youth";
-  const t = m?.[2] || k;
-  if (/^(xxs|xs|s|m|sm|small|medium)$/.test(t)) return "asm";
-  if (/^(2xl|xxl)$/.test(t)) return "a2x";
-  if (/^([3-9]xl|xxxl|xxxxl)$/.test(t)) return "a3x";
-  return "alx";
+  const k = String(size ?? "").toLowerCase().trim().replace(/\s+(socks?|jerseys?|pants?|shells?)$/, "").replace(/[\s_]+/g, "");
+  const m = k.match(/^(youth|adult|yg|ag|y|a)?[-/]?(.*)$/);
+  const p = m?.[1] || "";
+  if (/^y/.test(p)) return "youth";
+  let t = m?.[2] || k;
+  for (const [re, to] of WORDS) if (re.test(t)) { t = to; break; }
+  const cls = /^(xxs|xs|s|m|sm)$/.test(t) ? "asm" : /^(2xl|xxl)$/.test(t) ? "a2x" : /^([3-9]xl|xxxl|xxxxl)$/.test(t) ? "a3x" : "alx";
+  return p === "ag" ? CLASS_ORDER[Math.min(CLASS_ORDER.length - 1, CLASS_ORDER.indexOf(cls) + 1)] : cls;
 }
 // The kind of jersey the model counts by: size class and construction ("a2x|st").
 export const featureOf = (size, stitched = true) => `${sizeClass(size)}|${stitched ? "st" : "su"}`;
@@ -71,16 +75,22 @@ export const FEATURES = SIZE_CLASSES.flatMap(c => [`${c.id}|st`, `${c.id}|su`]);
 const table = (st, su) => Object.fromEntries(SIZE_CLASSES.flatMap((c, i) => [[`${c.id}|st`, st[i]], [`${c.id}|su`, su[i]]]));
 export const PRIOR = {
   units:   table([0.62, 0.83, 0.92, 1.00, 1.10], [0.50, 0.66, 0.74, 0.80, 0.88]),
-  weights: table([0.90, 1.15, 1.30, 1.40, 1.50], [0.55, 0.70, 0.80, 0.90, 1.00]),   // lb a jersey
+  // lb a jersey. Stitched lowered on 3 Dec 2026 (packing audit): the floor's own "34 adult 2XL in a large box" came to
+  // 47.6 lb, over the 45 lb cap, with 1.40 for an adult 2XL; 1.25 puts it at 42.5 lb before the box itself.
+  weights: table([0.85, 1.05, 1.18, 1.25, 1.35], [0.55, 0.70, 0.80, 0.90, 1.00]),
   caps: [8, 18, 36],        // units a small, a medium and a large box hold
   weightCap: 45,            // lb: no box heavier than this
   bagMax: 1,                // a one-piece bin goes in a bag
 };
 
-// The rows of a bin → { feature: how many }.
+// A garment that is not a jersey (a non-rostered order's socks or pant shells: no number, no name, an item that is not
+// a jersey). The model has no numbers for them (packing audit, 3 Dec 2026: 40 pairs of socks came out as "2 large
+// boxes"), so they are left out of its room and weight, and a weighed box holding them is not taught.
+export const otherItem = r => !String(r?.number ?? "").trim() && !String(r?.name ?? "").trim() && !!String(r?.item ?? "").trim() && !/jersey/i.test(String(r.item));
+// The rows of a bin → { feature: how many }. Garments that are not jerseys are left out (otherItem).
 export function binCounts(rows, stitched = true) {
   const c = {};
-  (rows || []).forEach(r => { const f = featureOf(r?.size, stitched); c[f] = (c[f] || 0) + 1; });
+  (rows || []).filter(r => !otherItem(r)).forEach(r => { const f = featureOf(r?.size, stitched); c[f] = (c[f] || 0) + 1; });
   return c;
 }
 // Counts times a per-kind table; a kind the table lacks counts as adult L / XL stitched.

@@ -124,3 +124,35 @@ describe("lists and the sign-off (audit)", () => {
     expect(t.some(x => /Extras 1/.test(x))).toBe(true);
   });
 });
+
+describe("packing logic (audit)", () => {
+  it("a garment taken out of an open box counts on the table: the guide never says 'finish' while it is out", async () => {
+    const { nowStep } = await import("../packing.js");
+    expect(nowStep({ toScan: 0, unboxed: 0, takenOut: [{ bin: "1", n: 1 }] })).toMatchObject({ step: "pack", text: "Now: 1 taken out of Box 1: put it back or start a box" });
+    expect(nowStep({ toScan: 0, unboxed: 2, takenOut: [{ bin: "1", n: 1 }] }).text).toBe("Now: put the 3 garments on the table in a box");
+    expect(nowStep({ toScan: 0, unboxed: 0, takenOut: [] }).step).toBe("finish");
+  });
+  it("one size spelled several ways is one group on an order sorted by size; a saved map is merged", async () => {
+    const { buildBinMap, groupEntries, keyOfRow, modernBins } = await import("../roster.js");
+    const r = ["A-L", "AL", "A L", "Adult L", "Y-M", "Youth M"].map((size, i) => ({ _id: i, size }));
+    const m = buildBinMap(r, {}, "size", [], { open: false });
+    expect(groupEntries(r, m).map(g => g.label)).toEqual(["Y-M", "A-L"]);
+    expect(new Set(r.map(x => keyOfRow(m, x))).size).toBe(2);
+    expect(modernBins({ __by: "size", al: "2", "a-l": null })).toEqual({ __by: "size", "a-l": "2" });
+  });
+  it("back from repair into a closed box; a sealed box's warning cleared", async () => {
+    const { putInClosed, clearLeft } = await import("../roster.js");
+    const closed = [{ bin: "1", ids: [0], left: [1] }, { bin: "2", ids: [5] }];
+    expect(putInClosed(closed, "1", 1)).toEqual([{ bin: "1", ids: [0, 1] }, { bin: "2", ids: [5] }]);
+    expect(clearLeft(closed, "1")).toEqual([{ bin: "1", ids: [0] }, { bin: "2", ids: [5] }]);
+    expect(clearLeft([{ bin: "1", ids: [], left: [1, 2] }], null, [2])).toEqual([{ bin: "1", ids: [], left: [1] }]);
+  });
+  it("the box model: goalie sizes a class up, size words read, socks left out, 34 adult 2XL under the 45 lb cap", async () => {
+    const { sizeClass, binCounts, weightOf, PRIOR, otherItem } = await import("../boxmodel.js");
+    expect(["AG-M", "AG-L", "YG-S", "Adult X-Large", "2XLarge", "A-L socks"].map(sizeClass)).toEqual(["alx", "a2x", "youth", "alx", "a2x", "alx"]);
+    expect(otherItem({ number: "", name: "", item: "Hockey socks" })).toBe(true);
+    expect(otherItem({ number: "", name: "", item: "Hockey jersey" })).toBe(false);
+    expect(binCounts([{ number: "", name: "", item: "Hockey socks", size: "A-L" }, { number: "4", size: "A-L" }])).toEqual({ "alx|st": 1 });
+    expect(weightOf({ "a2x|st": 34 }, PRIOR)).toBeLessThanOrEqual(PRIOR.weightCap);
+  });
+});
