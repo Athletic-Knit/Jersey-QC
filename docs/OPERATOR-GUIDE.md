@@ -252,80 +252,84 @@ The same step comes up when you flag a garment after it passed (Last passed, His
 
 Tap **📦 Packing / Summary** (bottom left, beside History; it is also the main button when the last garment passes, and **📦 Packing** on the "Order is done" screen). The screen has two tabs, **📦 Packing** and **📋 Summary**. The pedal (Enter) does nothing on this screen: touch the buttons. **Close** (or Esc) goes back to scanning.
 
-**The Now strip.** The green strip at the top of the Packing tab says what to do **now**, with the one button that does it:
+**Three lanes** (3 Dec 2026), left to right as a garment moves: **On the table** (passed, no box yet: a card a team or size), **Open** (a card for each box being filled) and **Closed** (the boxes closed, and the **DAMAGED** box under them). **🖨 Print ▾** at the top has **Team labels** (or **Size labels**: the spot labels again) and **Print open items** (the company's lists of what the order still waits for: **MISSING**, **DAMAGED**, **EXTRAS & DUPLICATES**, for the order form, never for a box).
 
-- **Now: keep scanning · N to go**: garments are still to scan. Close, and carry on. (You can start boxes and close full ones at any time.)
+**The Now strip.** The strip at the top says what to do **now**, with the one button that does it. What just happened ("Box 3 started…", "Red goes in Box 3 now." with **↶ Undo**) shows in the same strip.
+
+- **Now: keep scanning · N to go**: garments are still to scan. Close, and carry on. (You can start boxes and close full ones at any time: **▶ Start packing** is in the On the table lane.)
 - **Now: put the N garments on the table in a box**: everything is scanned, but some passed garments have no box yet. **▶ Start packing**.
-- **Waiting on N damaged or missing: the boxes' labels print when they are sorted out**: every passed garment is in a box, but some garments are flagged or marked missing. No box's labels print until they are sorted out (see "When the box labels print" below). Finish the order to print what it waits for, then **⏸ Finish later**.
-- **Now: finish the order · every box's labels print**: every garment of the roster has passed and is in a box. **🏁 Finish order** opens the confirm.
+- **Now: N taken out of Box 3: put it back or start a box**: a garment you took out of an open box is on the table.
+- **Now: close Box 3, it is full**: **Box 3 done**.
+- **Waiting on N damaged or missing: the outside labels print when they are sorted out**: every passed garment is in a box, but some are flagged or marked missing. Finish the order to print what it waits for, then **⏸ Finish later**.
+- **Now: finish the order · the outside labels print**: every garment of the roster has passed and is in a box. **🏁 Finish order** opens the confirm.
 - **The order is finished**: you opened Packing from the "Order is done" screen.
 
-Under the sentence: "39 of 41 passed · 2 flagged · 0 unscanned" (and "· 1 marked missing" when you marked one Missing).
+Under the sentence: "39 of 41 passed · 2 flagged · 0 unscanned" (and "· 1 marked missing", "· 1 extra" when there are any).
 
-Under the strip, **On the table, no box yet** lists each team or size that has no box: how many of it passed and how many are still to scan. **🖨 Team labels** (or **Size labels**) at the top opens the set-out screen again, to print a spot label again. **🖨 Print open items** at the top (on both tabs) prints the company's lists of what the order still waits for: **MISSING**, **DAMAGED** and **EXTRAS & DUPLICATES**. They are for the order form, never for a box. It is greyed when nothing is open.
-
-**When the box labels print** (the owner, 2 Dec 2026). A box's paperwork is its packing list and count label (both go **inside** the box) and its two outside labels. None of it prints until the order is **complete**: every garment of the roster passed (by the camera, by hand, or checked off by the supervisor) and in a box. Then **🏁 Finish order** prints every box's paperwork once. Until then Box done only closes and weighs a box. Nothing prints twice because of the order you press buttons in: what printed is kept with the order, also through a reload and Finish later.
+**When the box labels print** (3 Dec 2026). A box's **packing list** and **count label** (both go **inside** the box) print when you close the box with **Box done**, so they go in before it is taped. Its two **outside labels** print at **🏁 Finish order**, once the order is **complete**: every garment of the roster passed (by the camera, by hand, or checked off by the supervisor) and in a box. Nothing prints twice because of the order you press buttons in: what printed is kept with the order, also through a reload and Finish later.
 
 #### Start a box
 
-1. Take a box off the shelf and tap **▶ Start packing**.
-2. **What size box did you take?** Tap **Small box**, **Medium box** or **Large box**. Nothing is marked for you: tap the box you really took.
-3. **Which teams go in it?** (**sizes** on an order sorted by size). Tap one or more. Each shows how many are on the table and how many are still to scan. Only teams or sizes with no open box are offered.
+1. Take a box off the shelf and tap **▶ Start a box for Hawks** on the team's card in **On the table** (or **▶ Start packing**).
+2. **What size box did you take?** Tap **Bag**, **Small box**, **Medium box** or **Large box**: the one you really took. A bag is for one or two garments.
+3. **Which teams go in it?** (**sizes** on an order sorted by size). The team you started from is ticked; tap more if they go in the same box. Each shows how many are on the table and how many are still to scan, and a green **fits** tag once you chose the size: that team still fits in the box with the ones ticked.
 4. Tap **▶ Start the box**. The box gets the next number of the order (Box 1, Box 2 …) and its **BOX label** prints: stick it **inside** the box. The garments of those teams on the table go in it now; the ones still to scan go in it as they pass (the green screen then shows its BOX number).
 
 If the label did not print, write BOX and the number on the box, or print it from the 🖨 Print menu.
 
 #### An open box
 
-Each open box has a row: **Box 3**, the teams or sizes in it, its size (Small box, Medium box, Large box), "12 in it · 3 to scan", and a **fill bar**: how full the box is, worked out from the sizes of the garments. It is **green**, **amber** from 75% ("nearly full"), and **red** at 100% ("Full … Close it"; the **Box done** button turns red too). The fill bar never closes a box by itself.
+Each open box is a card in the **Open** lane: **Box 3**, its size (**Medium box ▾**), the teams or sizes in it, "12 in it · 3 to scan", and a **fill bar**: how full the box is, worked out from the sizes of the garments. It is **green**, **amber** from 75% ("nearly full"), and **red** at 100% ("Full by room: close it"; the **Box done** button turns red too). The fill bar never closes a box by itself.
 
-- **▼ What's in it (N)** lists every garment in the box, one group per team (or size). Tap **✕** on one to take it out: it waits on the table and shows under **Taken out, on the table** with **↩ Put back**. When the team's next box opens, it goes in that one. **Take all Red out** takes a whole team or size out of a box that holds another one (a box's only team stays in it).
+- **▼ What's in it (N)** lists every garment in the box, one group per team (or size), what was taken out, and what is still to scan for it. Tap **✕** on one to take it out: it waits on the table and shows under **Taken out, on the table** with **↩ Put back**. When the team's next box opens, it goes in that one. **Take all Red out** takes a whole team or size out of a box that holds another one (a box's only team stays in it).
 - **The box size** ("Medium box ▾") can be changed while the box is open: took a medium and it was too small? Pick **Large box**. The fill bar follows.
-- **▼ Show the N left** lists the garments still to scan for this box.
 - **⚠ Short N: …** means garments of its team or size are flagged or marked missing, so they will not arrive by scanning. Check before you seal.
-- **Also put in Box 3:** along the bottom of the row, a button for each team or size that has no box yet ("12 on the table · 4 to scan"). One tap puts it in this box; nothing prints. A green **fits** tag means all of it (on the table and still to scan) should fit in the room left; those come first. The line under the Now strip says "Red goes in Box 3 now." with **↶ Undo** if you tapped the wrong one (Undo works only for the last tap, until you do something else).
+- **Also put in Box 3:** along the bottom of the card, a button for each team or size that has no box yet ("+ Red · 12 on the table · 4 to scan"). One tap puts it in this box and prints a new BOX label naming every team in it (put it in the box over the old one). A green **fits** tag means all of it should fit in the room left; those come first. **↶ Undo** in the strip takes back the last tap.
+- A box with nothing in it (started for the wrong team) shows **✕ Remove this empty box** instead of Box done: it is taken away and its number is free again. Throw away its BOX label.
+- Un-check a garment that is in an open box (Mark → Un-check) and the question says to take it out of the box.
 
 #### Close a box: Box done
 
-Tap **Box done** on the box's row.
+Tap **Box done** on the box's card.
 
 1. **What went in Box 3?** One tile for each size in the box (with the team in front when the box holds several teams). Every garment is ticked to start with. Tap a tile to take that whole size out of the box, or to put it back. **Pick jerseys** opens the garments of one size as number tiles: tap each one you really put in the box. What you leave out **stays on the table** for the team's next box; the bar says "6 in Box 3 · 6 stay on the table". Press **Next** (**Next: count them →**).
 2. **What size is Box 3?** This is asked only when the station does not know the box's size (a box that came open from another order or another station).
 3. **Count Box 3.** Count the garments in the box and type how many on the keypad, then **Check the count**. If it matches the list, you go on to the weight. If it does not, the screen says "You counted 8: the list has 9" and shows the numbers on the list: **Count again**, **Change what went in** (back to step 1), or **Go on with the list's 9** (the count is kept with the box, and the closed box says "counted 8 when it was sealed"). A garment taken out on the screen (✕) is still in the cardboard until you take it out by hand: the count catches that.
 4. **Weight of Box 3.** Put the box on the scale and type its weight on the keypad (pounds, one decimal), then **Close the box**. **No scale right now** closes it too: the weight is left blank on the outside label, to write in by hand. The box size is shown as a button above (**Medium box ▾ not this size?**): if the box is really another size, tap it and pick the right one, so the weights the app learns are right.
-5. The box is closed. **None of its paperwork prints now**: the packing list, the count label and the outside labels print at **🏁 Finish order**, once every garment of the order has passed (the weight you typed goes on the outside label then). Set the box aside, closed but not sealed, until then.
-   - Only when this is the team's last box (nothing of the team left to scan or on the table) and the team still lacks garments, its **NOT IN BOX** list prints: every garment of its team or size that is in no box, and why. It is for the **order form**, not the box: the customer must not learn what was missing or damaged. Do not put it in the box.
-6. When the order's labels have printed at Finish order: put one packing list and the count label inside the box (the packing list has the names: it stays inside), tape the box and stick the two outside labels on the outside.
+5. The box is closed and its **packing list** and **count label** print: put them in the box and tape it. Its outside labels print at **🏁 Finish order** (with the weight you typed).
+   - When this is the team's last box (nothing of the team left to scan or on the table) and the team still lacks garments, its **NOT IN BOX** list prints too: every garment of its team or size that is in no box, and why. It is for the **order form**, not the box: the customer must not learn what was missing or damaged. Do not put it in the box.
 
-The closed box moves down to **Closed**, with its size and weight ("Box 3 · Hawks · 34 garments · Large box · 31.5 lb"). Once its paperwork has printed at Finish order, the row has **🖨 Print again** (the packing list, count label and outside labels again). Garments of the team that stayed on the table wait for the team's next box: **Start packing** again for them, or tap the team on an open box's **Also put in** (only its garments on the table go in).
+The closed box moves to **Closed**, with its size and weight ("Box 3 · Hawks · 34 garments · Large box · 31.5 lb") and "✓ Packing list printed". **🖨 Print again** prints its packing list and count label again (after Finish order, its outside labels too). Garments of the team that stayed on the table wait for the team's next box: **▶ Start a box for …** again, or tap the team on an open box's **Also put in** (only its garments on the table go in).
 
-**A garment that leaves a sealed box.** Un-check a garment that is in a closed box (Mark → Un-check: the question says the box is sealed), or flag it later, and the box still holds it and its printed list still names it. The closed box's row turns red: "⚠ Sealed with #12 ROSS in it, which left the box since. Open the box and take it out." Once the box's paperwork has printed, the line ends "then Print again", and **🖨 Print again** prints the corrected paperwork and the warning goes. Before that nothing has printed for the box, so there is nothing to correct: the paperwork that prints at Finish order is right.
+**A team in more than one box.** Each packing list says where the rest of the team is, on the team's band: "U-20 · 3 pcs · 4 more in Box 2" ("4 more in another box" while the rest has no box yet). Flagged and missing garments are never counted there.
 
-**Back from repair after its box was sealed.** A garment that passes after its team's last box was closed waits on the table. The "On the table" row says "🔧 #7 back from repair: Box 3 is sealed", so it goes in a new box (Start packing), in an open box with one tap, or in a bag.
+**A garment that leaves a sealed box.** Un-check a garment that is in a closed box (Mark → Un-check: the question says the box is sealed), or flag it later, and the box still holds it. The closed box turns red: "⚠ Sealed with #12 ROSS: open it and take it out." Take it out and tap **I took it out**; the warning also goes by itself once the garment is in a box again. Its packing list still names it: **🖨 Print again** prints a corrected one.
 
-The **DAMAGED** row shows what is in the DAMAGED box. Its list prints with **🖨 Print open items** (for the order form, never for a box).
+**Back from repair after its box was sealed.** A garment that passes after its team's box was closed waits on the table. The team's card says "🔧 #7 SMITH back:" with **Put it in Box 3**: open Box 3, put it in, and swap in its new packing list and count label, which print at once. It can also go in an open box with one tap, or in a new box or a bag.
+
+The **DAMAGED** box, under Closed, shows what is in it. Its list prints with **🖨 Print ▾ → Print open items** (for the order form, never for a box).
 
 #### The labels a box gets
 
-The floor uses the 2 x 3 in roll. The spot labels, the BOX label, the packing list, the count label, the outside labels and the lists all print **sideways** (turn them a quarter turn to read them); the flag ticket prints upright.
+The floor uses the 2 x 3 in roll. The spot labels, the BOX label, the count label, the outside labels and the lists all print **sideways** (turn them a quarter turn to read them); the packing list and the flag ticket print upright.
 
 Every label has a small mark in its **top-right corner** that says where it goes, always in the same place and always the same look, the letters in a circle: **I** goes **inside** the box, **O** goes on the **outside** of the box, and **AK** stays **in the company** (spot labels, the DAMAGED box label, flag tickets, the lists, the sign-off).
 
 - **BOX label** (at Start packing, for inside the box): BOX and the number as big as it fits, the teams under it, the order number at the bottom. On an order sorted by size the size is the big line and "BOX 3" is under it.
-- **Packing list** (inside the box): it prints upright, read the long way down the label (the other box labels print sideways). On top of every label the team and box ("HAWKS · BOX 3"; "2 TEAMS" or "2 SIZES" when the box holds several), under it the order number and the pieces, and the page when the list takes more than one label ("34 pcs · page 1/2"; one label: just "34 pcs"). Under that a grid: up to three sizes side by side, each with its heading, then a line a garment, the number and the name; the lines run straight across all three. The next sizes start under the longest of them. A size of more than 13 garments takes two or three columns, each with its heading; a size is never split over two labels unless it is too long for one. In a box with several teams, each team starts with a black band across the label ("HAWKS · 10 pcs"). A name too long for its column is cut short with "…". The list prints one copy.
-- **Count label** (inside the box, **I**): the team (or the size, on an order sorted by size) big, the pieces counted over the whole order up to this box ("10/20 pcs" on the first of two boxes of 10, "20/20 pcs" on the second, so the last box of a complete order says all of them), how many of each size in this box, the order number and the box number.
-- **Outside labels**, two of them (stick them on the outside of the taped box). The **ID label**, to read from across the room: ORDER and the order number big, the **WEIGHT** square (the weight you typed, or blank), the customer in capitals, and "Box 3". The **detail label**: "BOX 1 of 2" at the top, the teams in the box with how many, and every size in its own little box, the size on the left and how many on the right of a line (A-M | 3): only what is in this box, nothing about the rest of the order. The order number and the customer are on the ID label, not repeated here. A box with more sizes than fit gets a second detail label ("SIZES continued"); nothing is left off. Neither has names on it, and neither says anything about missing or flagged garments (the NOT IN BOX list does). The customer is the one typed on the order screen; when it is empty the label shows the team's name. The boxes printed at Finish order (or again afterwards) say "Box 3 of 5"; a box printed from the 🖨 Print menu before the order is finished says "Box 3". A box keeps its number when it is printed again.
-- **NOT IN BOX**, **MISSING**, **DAMAGED** and **EXTRAS & DUPLICATES** lists (the company's, for the order form, never for a box): a black header with white letters (the title, the order, the count and the page), then a line a garment with why, every line the same size. A line too long is cut short with "…" in the garment part, never in the reason.
+- **Packing list** (inside the box, printed at Box done): it prints upright, read the long way down the label. On top of every label the team and box ("HAWKS · BOX 3"; "2 TEAMS" or "2 SIZES" when the box holds several), under it the order number and the pieces, and the page when the list takes more than one label ("34 pcs · page 1/2"; one label: just "34 pcs"). Under that the sizes in rack order, each with its heading and a line a garment, the number and the name: in one, two or three columns, as few as fit on as few labels, so the names print in full (a name is cut short with "…" only when three columns are needed). In a box with several teams, each team starts with a black band across the label ("HAWKS · 10 pcs"); a team in more than one box says where the rest is on its band. On an order sorted by size, a box of several sizes heads its columns with the size and the team ("A-S LAKERS"). The list prints one copy.
+- **Count label** (inside the box, **I**, printed at Box done): the team (or the size, on an order sorted by size; "3 TEAMS" when the box holds more than two) big, **how many are in this box** big ("7 pcs"), the order so far small under it ("Order: 8 of 15 packed", counting the boxes in the order they were closed), how many of each size in this box (a garment with no size counts as "No size"), the order number and the box number.
+- **Outside labels**, two of them (stick them on the outside of the taped box), printed at Finish order. The **ID label**, to read from across the room: ORDER and the order number big, the **WEIGHT** square (the weight you typed, or blank), the customer in capitals, and "Box 3". The **detail label**: "BOX 3 of 5" at the top (the same number as the BOX label inside), the teams in the box with how many, and every size in its own little box, the size on the left and how many on the right of a line (A-M | 3): only what is in this box. A box with more sizes than fit gets a second detail label ("SIZES continued"); nothing is left off. Neither has names on it, and neither says anything about missing or flagged garments. The customer is the one typed on the order screen; when it is empty the label shows the team's name. A box printed from the 🖨 Print menu before the order is finished says "Box 3".
+- **NOT IN BOX**, **MISSING**, **DAMAGED** and **EXTRAS & DUPLICATES** lists (the company's, for the order form, never for a box): a black header with white letters (the title, the order number, the count and the page), then a line a garment with why, every line the same size. A line too long is cut short with "…" in the name, never in the size or the reason. **DAMAGED** lists the roster garments that are flagged; garments not on the roster, duplicates and no size tag are on **EXTRAS & DUPLICATES**.
 
 #### The Summary tab
 
-The counts (passed, missing, flagged, marked missing, not scanned), then every garment that **passed** (with its box) and every one that is **missing** (in no box), in three parts, each with its count: flagged (with the reason), marked missing, and not scanned; then the **extras and duplicates** (garments with no roster line), when there are any. **⬇ Excel** (supervisors only) and **🖨 Print open items · N labels** are at the top.
+The counts (passed, missing, flagged, marked missing, not scanned), then every garment that **passed** (with its box) and every one that is **missing** (in no box), in three parts, each with its count: flagged (with the reason), marked missing, and not scanned; then the **extras and duplicates** (garments with no roster line), when there are any. **⬇ Excel** (supervisors only) and **🖨 Print ▾** are at the top.
 
 **🖨 Print open items** prints the lists of what the order still waits for, those with anything on them: the **MISSING** list (every garment of the order that is in no box, a line each with why: "#7 SMITH Wolves A-L: flagged — Twill peeling", "#21 BAKER Wolves A-2XL: marked missing", "#29 COLLINS Tigers A-3XL: not scanned"), the **DAMAGED** list and the **EXTRAS & DUPLICATES** list (garments not on the roster, duplicates, no size tag). They are the company's, for the order form: never put them in a box.
 
 #### What the station prints, what the supervisor prints
 
-The station prints the spot labels, the BOX labels and flag tickets; the box paperwork (packing list, count label, outside labels), only at Finish order on a complete order; the NOT IN BOX lists; the open-items lists (MISSING, DAMAGED, EXTRAS & DUPLICATES); and the **sign-off ticket** (Operator and Supervisor lines, for the order form) at Finish order. No sticker prints on a passed garment (taken out on 2 Dec 2026). The supervisor can print the **order summary** with its sign-off lines and the same lists on A4 from the board (see "Print on A4" in Part 2).
+The station prints the spot labels, the BOX labels and flag tickets; a box's packing list and count label when it is closed; its outside labels, only at Finish order on a complete order; the NOT IN BOX lists; the open-items lists (MISSING, DAMAGED, EXTRAS & DUPLICATES); and the **sign-off ticket** (Operator and Supervisor lines, for the order form) at Finish order. No sticker prints on a passed garment (taken out on 2 Dec 2026). The supervisor can print the **order summary** with its sign-off lines and the same lists on A4 from the board (see "Print on A4" in Part 2).
 
 ### Mark a garment missing
 
@@ -337,7 +341,7 @@ To find a garment in a long roster, tap **Number or name** above the table and t
 
 After the last garment is scanned, a screen counts what is still open, each kind on its own: **Damaged**, **Duplicate**, **Not on roster**, **No size tag**, **Missing** and **By hand**, and says it in one line ("6 still open: 2 damaged, 1 duplicate, 1 not on the roster, 1 missing, 1 entered by hand"). A line under the counts says which of them are with the supervisor, in the DAMAGED box. Missing and by hand are not.
 
-**The boxes' labels print only on a complete order** (the owner, 2 Dec 2026): every garment of the roster passed (by the camera, by hand, or checked off by the supervisor) and in a box. An order with damaged or missing garments prints what it waits for instead, and is put aside with **⏸ Finish later** until they come back.
+**The boxes' outside labels print only on a complete order** (the owner, 2 Dec 2026; their packing lists and count labels print at Box done since 3 Dec 2026): every garment of the roster passed (by the camera, by hand, or checked off by the supervisor) and in a box. An order with damaged or missing garments prints what it waits for instead, and is put aside with **⏸ Finish later** until they come back.
 
 A box still open at Finish order prints its labels with the weight square blank. To have a box's weight printed, close it with **Box done** on the Packing screen first.
 
@@ -351,8 +355,8 @@ A box still open at Finish order prints its labels with the weight square blank.
    **📋 See the summary first** opens the Packing screen on its Summary tab.
 3. If the order **ships with** other orders, choose for each open box **Leave open** (it waits for the next order of the group; its paperwork does not print) or **Full — close it**.
 4. Press **✓ Finish order**. The confirm says what will print and how many labels. What prints:
-   - **On a complete order**: every box's paperwork, once: the packing list and count label (for inside the box) and the two outside labels ("Box 3 of 5", with the weight typed at Box done, or the square blank for a box closed with No scale right now or still open). Then the **sign-off ticket** last (it comes off the printer first): the order, the passed garments per size, the totals, and two lines to sign, **Operator** and **Supervisor**, for the order form.
-   - **On an order that is not complete** (damaged, missing, or not scanned): **no box's labels**. What the order waits for prints instead, each list that has anything on it: **EXTRAS & DUPLICATES**, **DAMAGED** and **MISSING**, for the order form, never for a box; then the sign-off ticket.
+   - **On a complete order**: every box's two outside labels, once ("Box 3 of 5", with the weight typed at Box done, or the square blank for a box closed with No scale right now or still open); a packing list and count label only for a box that changed since Box done or was never closed; the **EXTRAS & DUPLICATES** list when garments not on the roster or duplicates are still open. Then the **sign-off ticket** last (it comes off the printer first): the order, the passed garments per size, the totals, and two lines to sign, **Operator** and **Supervisor**, for the order form.
+   - **On an order that is not complete** (damaged, missing, or not scanned): **no outside labels**. What the order waits for prints instead, each list that has anything on it: **EXTRAS & DUPLICATES**, **DAMAGED** and **MISSING**, for the order form, never for a box; then the sign-off ticket.
 
    Nothing prints twice because of the order the buttons are pressed in: a second Finish after **← Back to this order**, Finish after **🖨 Print open items**, or a reload prints only what changed since it printed.
 5. The **"Order N is done"** screen stays up (it reads **"Order N is waiting"** on an order that is not complete). From here:
@@ -382,7 +386,7 @@ On a picked-up order:
 
 - Scan a garment that came back as usual. The green screen says **🔧 Back from repair — check it is fixed** or **✓ Found — it was marked missing**. Check it and confirm.
 - **🔧 Still out · N** lists what the order still waits for: back from repair, missing, extra garments flagged, unscanned. **Pass it** passes one without the camera (tap twice to be sure).
-- When every garment has passed and is in a box, **🏁 Finish order** prints every box's paperwork (packing list, count label, outside labels) and the sign-off ticket. What printed before the order was put aside is remembered: the open-items lists do not print again unless they changed.
+- When every garment has passed and is in a box, **🏁 Finish order** prints every box's outside labels (and any packing list that changed) and the sign-off ticket. What printed before the order was put aside is remembered: the open-items lists do not print again unless they changed.
 
 ### The Print menu
 
@@ -398,7 +402,7 @@ On a picked-up order:
 
 **Another order** finds an order done before by its number (the last 90 days) and prints from it. Labels always print on this station's printer. Before printing more than 30 labels it asks first. What you print from this menu always prints, also when it printed before.
 
-The DAMAGED list and the extras and duplicates are not in this menu: **🖨 Print open items** on the Packing screen prints them with the MISSING list. The order summary is the supervisor's, on A4.
+The DAMAGED list and the extras and duplicates are not in this menu: **🖨 Print ▾ → Print open items** on the Packing screen prints them with the MISSING list. The order summary is the supervisor's, on A4.
 
 ### Other buttons
 
