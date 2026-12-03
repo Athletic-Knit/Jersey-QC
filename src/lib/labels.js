@@ -838,6 +838,8 @@ export function layoutListSideways(l, size, cfg) {
 const missingOf = c => (c.failed ?? 0) + (c.missing ?? (c.marked ?? 0) + (c.notScanned ?? 0));
 // The order summary's count label: the order big, SUMMARY, how many garments and how many missing, then the counts
 // side by side (passed, flagged, marked missing, not scanned), the station and the day at the bottom.
+// The counts the summary shows side by side, in today's order (a set may hide each and put them in another order).
+const SUMMARY_COUNTS = ["passed", "flagged", "marked", "notScanned"];
 // The words of the order summary (a setting may change them; the defaults are today's).
 const summaryWords = cfg => { const W_ = (k, d) => word(cfg, "summary", k, d); return { order: W_("order", "Order"), summary: W_("summary", "SUMMARY"), garment: W_("garment", "garment"), garments: W_("garments", "garments"), missing: W_("missing", "missing"), extra: W_("extra", "extra"), passed: W_("passed", "passed"), flagged: W_("flagged", "flagged"), marked: W_("markedMissing", "marked missing"), notScanned: W_("notScanned", "not scanned") }; };
 function summaryCountSideways(l, size, cfg) {
@@ -849,8 +851,11 @@ function summaryCountSideways(l, size, cfg) {
   P.rule(20, 186, full, 2);
   // "Missing" is every garment in no box (30 Nov 2026), in the MISSING list's words: flagged, marked missing, not
   // scanned. A station page loaded before 25 Nov 2026 sends only `missing` (not scanned and marked together).
-  const cells = [...(shows(cfg, T, "passed") ? [[c.passed ?? 0, sw.passed]] : []), ...(shows(cfg, T, "flagged") ? [[c.failed ?? 0, sw.flagged]] : []),
-    ...(c.notScanned === undefined ? [[c.missing ?? 0, "marked or not scanned"]] : [...(shows(cfg, T, "marked") ? [[c.marked ?? 0, sw.marked]] : []), ...(shows(cfg, T, "notScanned") ? [[c.notScanned, sw.notScanned]] : [])])];
+  // The counts side by side in the order the set saves (passed, flagged, marked missing, not scanned, as they were).
+  const cellOf = { passed: shows(cfg, T, "passed") ? [c.passed ?? 0, sw.passed] : null, flagged: shows(cfg, T, "flagged") ? [c.failed ?? 0, sw.flagged] : null,
+    marked: c.notScanned === undefined ? [c.missing ?? 0, "marked or not scanned"] : shows(cfg, T, "marked") ? [c.marked ?? 0, sw.marked] : null,
+    notScanned: c.notScanned !== undefined && shows(cfg, T, "notScanned") ? [c.notScanned, sw.notScanned] : null };
+  const cells = fieldOrder(cfg, T, SUMMARY_COUNTS).map(k => cellOf[k]).filter(Boolean);
   const pitch = Math.floor((full + 8) / Math.max(1, cells.length)), cw = pitch - 8;
   cells.forEach(([n, word], i) => {
     const x = 20 + i * pitch;
@@ -926,8 +931,10 @@ function summaryCountZPL(l, size, cfg) {
   // Unscanned (not scanned yet) and Missing (the operator's mark) are two counts (the owner, 25 Nov 2026);
   // a station page loaded before that sends only `missing`, both together, and keeps its old word.
   // "Missing" is every garment in no box, in the MISSING list's words (30 Nov 2026: "instead of failed, say missing").
-  const left  = c.notScanned === undefined ? [`${c.missing ?? 0} marked or not scanned`] : [...(c.marked && shows(cfg, T, "marked") ? [`${c.marked} ${sw.marked}`] : []), ...(shows(cfg, T, "notScanned") ? [`${c.notScanned} ${sw.notScanned}`] : [])];
-  const tally = [...(shows(cfg, T, "passed") ? [`${c.passed ?? 0} ${sw.passed}`] : []), ...(shows(cfg, T, "flagged") ? [`${c.failed ?? 0} ${sw.flagged}`] : []), ...left].join("   ");
+  const tallyOf = { passed: shows(cfg, T, "passed") ? `${c.passed ?? 0} ${sw.passed}` : "", flagged: shows(cfg, T, "flagged") ? `${c.failed ?? 0} ${sw.flagged}` : "",
+    marked: c.notScanned === undefined ? `${c.missing ?? 0} marked or not scanned` : c.marked && shows(cfg, T, "marked") ? `${c.marked} ${sw.marked}` : "",
+    notScanned: c.notScanned !== undefined && shows(cfg, T, "notScanned") ? `${c.notScanned} ${sw.notScanned}` : "" };
+  const tally = fieldOrder(cfg, T, SUMMARY_COUNTS).map(k => tallyOf[k]).filter(Boolean).join("   ");
   const foot  = shows(cfg, T, "foot") ? [l.station, l.date].filter(Boolean).join("   ") : "";
   const out = ["^XA", "^CI28", `^PW${full}`, `^LL${h}`, "^LH0,0", "^LT0",
     line(side, top + pad, fit(head, w, big), w, "C", head),

@@ -96,6 +96,7 @@ export const LABEL_OPTIONS = {
   damagedList: { name: "DAMAGED list", group: "Stays with us", mark: "AK", kind: "binlist", locked: ["title", "items", "number", "reason"], options: LIST_OPTIONS("DAMAGED", false, GARMENT_PARTS.slice(0, 2)) },
   summary: { name: "Order summary", group: "Stays with us", mark: "AK", kind: "binlist", locked: ["orderNumber"],
     options: [...COMMON("AK"), hideOpt([["passed", "Passed"], ["flagged", "Flagged"], ["marked", "Marked missing"], ["notScanned", "Not scanned"], ["foot", "The station and the day"]]),
+      orderOpt([["passed", "Passed"], ["flagged", "Flagged"], ["marked", "Marked missing"], ["notScanned", "Not scanned"]]),
       wordsOpt([["summary", "SUMMARY", "SUMMARY", 16], ["garment", "One garment", "garment", 12], ["garments", "Garments", "garments", 12], ["missing", "Missing", "missing", 12], ["extra", "Extra", "extra", 12], ORDER_WORD,
         ["passed", "Passed", "passed", 16], ["flagged", "Flagged", "flagged", 16], ["markedMissing", "Marked missing", "marked missing"], ["notScanned", "Not scanned", "not scanned"]])] },
   jerseySticker: { name: "Jersey sticker", group: "Stays with us", mark: "", kind: "jersey", locked: [], options: [] },

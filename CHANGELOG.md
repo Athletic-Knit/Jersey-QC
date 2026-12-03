@@ -1394,3 +1394,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Help:** boxlabels
 - **Compatibility:** with nothing saved every label prints byte for byte as before (the golden fixtures are unchanged); saving restarts nothing; an order already open keeps the labels it started with.
 - **Not done:** the summary (the next commit of this phase); not merged into development; no label was printed.
+
+## 2026-12-03 · Configurable labels, phase 8: summary (`feature/configurable-labels`)
+- **What changed:** the order summary's four counts (passed, flagged, marked missing, not scanned) can be put in any order with arrows, on the 2 x 3 in label and the 2 x 1 in one; each can still be hidden, as can the station and the day. The order number is locked. This finishes the fields of every label type.
+- **Why:** the plan's phase 8: an admin chooses which fields a label shows and, where the layout can take it, in what order, and cannot save a set that will not fit.
+- **Tests:** `labels-config.test.js` (the counts across the label in the saved order and reversed, a hidden one dropped, today's order unchanged, the 2 x 1 in tally, the older page's single count, the check; the sizes-first detail label with every count of teams and sizes), `labels-editor.test.jsx` (the chips, the padlock, Save's body), the summary golden fixtures unchanged
+- **Help:** boxlabels
+- **Compatibility:** with nothing saved every label prints byte for byte as before (the golden fixtures are unchanged); saving restarts nothing; an order already open keeps the labels it started with.
+- **Not done:** print rules (phase 9); the owner's paper sample of the customer-facing labels (count label, outside labels, packing list) before an edited set goes on production; not merged into development; no label was printed.

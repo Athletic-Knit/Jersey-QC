@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 import { printJob, labelSize, listLabels, damagedListLabels, binListLabels, binLabels, repageLists } from "../labels.js";
-import { packListLabel } from "../packlabels.js";
+import { packListLabel, layoutBoxFace } from "../packlabels.js";
 import {
   packFromRecord, packBoxes, boxListLabels, boxLabelJobs, boxFaceJobs, teamLabelJobs, damagedBoxLabel, notInBoxJobs,
   missingJobs, extrasJobs, damagedListJobs, summaryJobs, signoffJobs, flagJobs,
@@ -382,6 +382,15 @@ describe("options: wording, marks, hiding", () => {
         for (const t of ["notInBox", "missing", "extras", "passedList", "damagedList"]) expect(checkLabels(set({ [t]: cfg }), { types: [t] }).problems, `${t} ${JSON.stringify(cfg)}`).toEqual([]);
     });
   });
+  it("the outside detail label with the sizes first never draws a rule off the label, whatever fills it (found by the random option sets)", () => {
+    for (let nTeams = 1; nTeams <= 12; nTeams++) for (let nSizes = 1; nSizes <= 30; nSizes += 1) {
+      const face = { kind: "boxface", bin: "1", boxNo: 1, boxes: 1, orderNumber: "656565", customer: "Customer", teams: Array.from({ length: nTeams }, (_, i) => ({ team: `Team ${i + 1}`, inBox: i + 1 })), sizes: Array.from({ length: nSizes }, (_, i) => ({ size: `S-${i + 1}`, inBox: i + 1 })) };
+      for (const order of [["sizes", "teams"], ["teams", "sizes"]]) {
+        const { pages } = layoutBoxFace(face, tall, set({ boxFaceDetail: { order } }));
+        for (const pg of pages) for (const b of pg.boxes) expect(b.ly + b.h, `${nTeams} teams, ${nSizes} sizes, ${order[0]} first: ${JSON.stringify(b)}`).toBeLessThanOrEqual(pg.PAGE_H);
+      }
+    }
+  });
   it("the sign-off ticket: totals and the captions of the signatures", () => {
     const labels = labelsOf("656565", "signoff"), base = printJob(labels, tall, "binlist").zpl;
     const z = (cfg, roll = tall) => printJob(labels, roll, "binlist", set({ signoff: cfg })).zpl;
@@ -466,6 +475,26 @@ describe("options: wording, marks, hiding", () => {
     expect(z({ hide: ["foot"] }).length).toBeLessThan(base.length);
     expect(z({ words: { passed: "ok" }, hide: ["foot"] }, short)).toContain("ok");
     expect(z({ mark: "none" })).not.toContain("^FXMARK");
+  });
+  it("the order summary: the counts side by side in the saved order, on both rolls, hidden ones left out", () => {
+    const labels = labelsOf("656565", "summary"), z = (cfg, roll = tall) => printJob(labels, roll, "binlist", set({ summary: cfg })).zpl;
+    const words = ["passed", "flagged", "marked missing", "not scanned"];
+    // the caption under each count: where it stands across the label as it is read (the label is turned: along y)
+    const across = zpl => words.map(w => fields(zpl).find(f => f.text === w)).filter(Boolean).sort((a, b) => a.y - b.y).map(f => f.text);
+    const own = across(z({}));
+    expect(own.slice().sort()).toEqual(words.slice().sort());
+    expect(across(z({ order: ["notScanned", "marked", "flagged", "passed"] }))).toEqual(own.slice().reverse());
+    expect(z({ order: ["passed", "flagged", "marked", "notScanned"] })).toBe(z({}));
+    expect(across(z({ order: ["notScanned", "marked", "flagged", "passed"], hide: ["flagged"] }))).toEqual(own.filter(w => w !== "flagged").reverse());
+    // the 2 x 1 in roll: one line of counts, in the order
+    const tally = (cfg) => fields(z(cfg, short)).map(f => f.text).find(t => /passed/.test(t) && /flagged/.test(t));
+    expect(tally({})).toMatch(/^\d+ passed {3}\d+ flagged/);
+    expect(tally({ order: ["flagged", "passed", "marked", "notScanned"] })).toMatch(/^\d+ flagged {3}\d+ passed/);
+    // a count that an older station page sends as one ("marked or not scanned") takes the marked place
+    const old = [{ ...labels[0], counts: { total: 10, passed: 6, failed: 1, missing: 3 } }];
+    const o = cfg => fields(printJob(old, tall, "binlist", set({ summary: cfg })).zpl).filter(f => ["passed", "flagged", "marked or not scanned"].includes(f.text)).sort((a, b) => a.y - b.y).map(f => f.text);
+    expect(o({ order: ["marked", "flagged", "passed", "notScanned"] })).toEqual(o({}).slice().reverse());
+    expect(checkLabels(set({ summary: { order: ["notScanned", "marked", "flagged", "passed"] } }), { types: ["summary"] }).problems).toEqual([]);
   });
 });
 

@@ -387,4 +387,17 @@ describe("the Labels tab, editing", () => {
     await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Saved/));
     expect(calls.find(c => c.method === "PUT").body.values).toEqual({ boxLabel: { hide: ["label"], order: ["box", "footer", "label"] } });
   });
+  it("the summary's counts have arrows and ticks, the order number a padlock", async () => {
+    const { calls } = drawEditable();
+    await waitFor(() => screen.getByText(/Nothing saved/));
+    fireEvent.click(entry("Order summary"));
+    expect(within(screen.getByLabelText("Fields in order")).getAllByTestId("field-chip").map(c => c.dataset.field)).toEqual(["passed", "flagged", "marked", "notScanned"]);
+    expect(within(screen.getByLabelText("Fields in a fixed place")).getAllByTestId("field-chip").map(c => c.dataset.field)).toEqual(["foot", "orderNumber"]);
+    expect(screen.getByLabelText("The order number is locked and always shows")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Move Not scanned up"));
+    fireEvent.click(screen.getByLabelText("Show The station and the day"));
+    fireEvent.click(screen.getByRole("button", { name: "Save Order summary" }));
+    await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Saved/));
+    expect(calls.find(c => c.method === "PUT").body.values).toEqual({ summary: { hide: ["foot"], order: ["passed", "flagged", "notScanned", "marked"] } });
+  });
 });
