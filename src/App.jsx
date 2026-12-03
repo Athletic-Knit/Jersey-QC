@@ -3757,6 +3757,21 @@ function SettingsPanel({ settings, cameras, onSave, onClose }) {
         </div>
 
         <div style={{ marginBottom: 18 }}>
+          <div style={labelSt}>Roster table</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+            <div style={{ fontSize: 16, color: "var(--k-ink-2)", width: 150, flexShrink: 0 }}>Opens sorted by</div>
+            <select value={temp.rosterSort || "status"} onChange={e => setTemp(t => ({ ...t, rosterSort: e.target.value }))} style={selSt}>
+              {ROSTER_SORTS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+            </select>
+            <select value={temp.rosterDoneFirst ? "done" : "todo"} onChange={e => setTemp(t => ({ ...t, rosterDoneFirst: e.target.value === "done" }))} style={selSt} aria-label="Status and Box: which end first">
+              <option value="todo">To do first</option>
+              <option value="done">Done first</option>
+            </select>
+          </div>
+          <div style={{ fontSize: 14, color: "var(--k-ink-3b)" }}>Status, to do first: still to scan, then missing, then flagged, then passed. The menu over the table changes it for the moment.</div>
+        </div>
+
+        <div style={{ marginBottom: 18 }}>
           <div style={labelSt}>Screen</div>
           <div role="radiogroup" aria-label="Light or dark" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {THEMES.map(t => (
@@ -5759,8 +5774,11 @@ export default function App() {
   const [log,                setLog]                = useState([]);
   const [view,               setView]               = useState("roster");
   const [rosterFilter,       setRosterFilter]       = useState(null);
-  const [rosterSort,         setRosterSort]         = useState("size");   // the roster table's order; size (the rack order) by default
-  const [doneFirst,          setDoneFirst]          = useState(true);     // the status sort: done on top, or still-to-do on top
+  // The roster table's order: what Settings says (Status, to do first, by default; the co-op, 3 Dec 2026: a floor
+  // default in the admin panel), changed for the moment from the table's own menu.
+  const [rosterSort,         setRosterSort]         = useState(() => settings.rosterSort || "status");
+  const [doneFirst,          setDoneFirst]          = useState(() => settings.rosterDoneFirst === true);   // the status and box sorts: done on top, or still-to-do on top
+  useEffect(() => { setRosterSort(settings.rosterSort || "status"); setDoneFirst(settings.rosterDoneFirst === true); }, [settings.rosterSort, settings.rosterDoneFirst]);
   const [sizeFilter,         setSizeFilter]         = useState("");       // the table shows one size only ("" = all)
   const [teamFilter,         setTeamFilter]         = useState("");       // … or one team only
   const [boxFilter,          setBoxFilter]          = useState("");       // … or one box only: what is in it, and what is still to go in it
@@ -8513,7 +8531,7 @@ export default function App() {
                       station's keys as its own (a letter key jumps to a choice: B to "Box"). */}
                   <label style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--k-ink-3)", fontWeight: 700 }}>
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3" /></svg>
-                    <select value={rosterSort} onChange={e => { setRosterSort(e.target.value); e.currentTarget.blur(); }} aria-label="Sort the table by" title="Sort the table: Size is the rack order (youth before adult, XS before 3XL); Status puts the done ones first"
+                    <select value={rosterSort} onChange={e => { setRosterSort(e.target.value); e.currentTarget.blur(); }} aria-label="Sort the table by" title="Sort the table: Status puts what is still to do first (then missing, flagged, passed); Size is the rack order (youth before adult, XS before 3XL). Settings sets the order it opens on"
                       style={{ background: "var(--k-field)", color: "var(--k-ink-1)", border: "1px solid var(--k-rule-3)", borderRadius: 6, fontSize: 14, padding: "5px 8px", fontWeight: 700 }}>
                       {ROSTER_SORTS.filter(x => x.id !== "bin" || binMap).map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
                     </select>

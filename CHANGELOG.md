@@ -1236,3 +1236,9 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tried:** on the feature server (5176): 0000000 played to the end: 10 passed, #2 flagged Bad stitching, #5 missing, #88 not on the roster.
 - **Help:** none — development only; the floor never sees it.
 
+## 2026-12-03 · The roster table opens on Status, to do first: to scan, missing, flagged, passed
+- **Asked for:** the co-op: the roster table's default sort Status with To do first, in the order unscanned, missing, flagged, passed; configurable in the admin panel's Station defaults.
+- **Changed:** `src/lib/roster.js`: `TODO_FIRST` to scan, missing, short, flagged, by hand, passed (it was to scan, flagged, by hand, missing, short, passed); `DONE_FIRST` the same turned round. `src/config.js`: `rosterSort: "status"`, `rosterDoneFirst: false` in `DEFAULT_SETTINGS`. App.jsx: the table opens on them and follows a change; Settings → Roster table. `adminstore.js` (`DEFAULT_RULES`) and the admin panel's Station defaults: Roster table order, and finished garments first.
+- **Tests:** `roster-sort.test.js` (the new order, both ways).
+- **Help:** settings
+

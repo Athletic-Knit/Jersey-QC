@@ -516,9 +516,9 @@ export function sortCandidates(rows, by = "size", { lastSize = "", after = null 
 }
 
 // ── The roster table's sort ──────────────────────────────────────────────────
-// Size is the default: the rack order (youth before adult, XS before 3XL), the
-// numbers within a size. Status puts what is still to do first. Ties keep the
-// file's order (the sort is stable).
+// Size is the rack order (youth before adult, XS before 3XL), the numbers within a size.
+// The table opens on Status, to do first (the co-op, 3 Dec 2026; `rosterSort` and `rosterDoneFirst`
+// in the station's settings, a floor default in the admin panel). Ties keep the file's order (the sort is stable).
 export const ROSTER_SORTS = [
   { id: "size",   label: "Size" },
   { id: "status", label: "Status" },
@@ -527,11 +527,10 @@ export const ROSTER_SORTS = [
   { id: "team",   label: "Team" },
   { id: "bin",    label: "Box" },
 ];
-// Status, done first (the default): passed, by hand, flagged, missing, short,
-// then what is still to scan. To-do first turns it round: to scan, flagged,
-// by hand, missing, short, passed.
-const DONE_FIRST = { pass: 0, manual: 1, flag: 2, missing: 3, short: 4, false: 5, undefined: 5, "": 5 };
-const TODO_FIRST = { false: 0, undefined: 0, "": 0, flag: 1, manual: 2, missing: 3, short: 4, pass: 5 };
+// Status, to-do first (the co-op, 3 Dec 2026): still to scan, then missing (and short-shipped), then flagged,
+// then passed (by hand, then by the camera). Done first is the same turned round.
+const TODO_FIRST = { false: 0, undefined: 0, "": 0, missing: 1, short: 2, flag: 3, manual: 4, pass: 5 };
+const DONE_FIRST = { pass: 0, manual: 1, flag: 2, short: 3, missing: 4, false: 5, undefined: 5, "": 5 };
 const numOf = r => { const n = parseInt(String(r.number ?? "").replace(/\D/g, ""), 10); return Number.isFinite(n) ? n : 1e9; };
 const byNumber = (a, b) => numOf(a) - numOf(b) || String(a.number ?? "").localeCompare(String(b.number ?? ""));
 const byText = k => (a, b) => String(a[k] ?? "").localeCompare(String(b[k] ?? ""), undefined, { sensitivity: "base" });

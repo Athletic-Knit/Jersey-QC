@@ -24,6 +24,11 @@ describe("the roster table's sort", () => {
   it("by status, to-do on top: still to scan, flagged, by hand, passed", () => {
     expect(ids(sortRoster(roster, "status", null, { doneFirst: false }))).toEqual([2, 4, 3, 5, 1]);
   });
+  it("to do first (the co-op, 3 Dec 2026): still to scan, then missing, then flagged, then passed; done first is that turned round", () => {
+    const r = [{ _id: 1, scanned: "pass" }, { _id: 2, scanned: "flag" }, { _id: 3, scanned: "missing" }, { _id: 4, scanned: false }, { _id: 5, scanned: "short" }, { _id: 6, scanned: "manual" }];
+    expect(ids(sortRoster(r, "status", null, { doneFirst: false }))).toEqual([4, 3, 5, 2, 6, 1]);
+    expect(ids(sortRoster(r, "status", null, { doneFirst: true }))).toEqual([1, 6, 2, 5, 3, 4]);
+  });
   it("offers the order's sizes in rack order and its teams by name, for the filter", () => {
     expect(rosterChoices(roster)).toEqual({ sizes: ["Y-M", "A-XS", "A-L", "A-3XL"], teams: ["Blue", "Red"] });
   });

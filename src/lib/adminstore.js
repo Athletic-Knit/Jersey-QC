@@ -173,6 +173,8 @@ export const DEFAULT_RULES = {
   flagRoll: v => ROLL_IDS.includes(v),
   boxRoll: v => ROLL_IDS.includes(v),
   listSort: v => ["size", "team", "number"].includes(v),
+  rosterSort: v => ["size", "status", "name", "number", "team", "bin"].includes(v),   // ROSTER_SORTS in roster.js
+  rosterDoneFirst: v => typeof v === "boolean",
   theme: v => ["dark", "light", "system"].includes(v),
 };
 export function cleanDefaults(obj) {

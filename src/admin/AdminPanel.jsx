@@ -405,6 +405,8 @@ const DEFAULT_ROWS = [
   { k: "boxWeights", label: "Weight estimate", type: "bool" },
   { k: "boxWeightCap", label: "Weight cap (lb)", type: "num", min: 10, max: 100 },
   { group: "Screens" },
+  { k: "rosterSort", label: "Roster table order", type: "pick", opts: [["status", "Status"], ["size", "Size"], ["name", "Name"], ["number", "Number"], ["team", "Team"], ["bin", "Box"]] },
+  { k: "rosterDoneFirst", label: "Roster table, Status and Box: finished garments first (off: still to do first)", type: "bool" },
   { k: "listSort", label: "Pick list order", type: "pick", opts: [["size", "Size"], ["team", "Team"], ["number", "Number"]] },
   { k: "theme", label: "Light or dark", type: "pick", opts: [["dark", "Dark"], ["light", "Light"], ["system", "Follow the PC"]] },
 ];
