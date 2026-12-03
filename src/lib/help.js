@@ -516,16 +516,15 @@ export const HELP_TOPICS = [
     title: "Close a box: Box done",
     when: "A box is full, or its teams are all in it.",
     steps: [
-      "Tap **Box done** on the box's card.",
+      "Tap **Box done** on the box's card. There is nothing to count: the app knows what is in the box from the scans.",
       "\"What went in Box N?\": every size is ticked. Tap a size to take it out; **Pick jerseys** to tick single garments. What you leave out stays on the table for the team's next box. Press **Next**.",
-      "Count the garments in the box and type how many, then **Check the count**. A different count shows the list: **Count again**, **Change what went in**, or go on with the list.",
       "Put the box on the scale and type its weight, then **Close the box**. No scale? **No scale right now** (the weight is left blank on the outside label, to write in).",
       "Its **packing list** and **count label** print now: put them in the box, then tape it. Its outside labels print at **🏁 Finish order**.",
       "• On a team's last box that still lacks garments, a **NOT IN BOX** list prints too: it goes with the order form, never in the box.",
     ],
     watch: "A garment back from repair whose team's box is closed: **Put it in Box N** on the team's card; open the box, put it in, and swap in the new packing list and count label that print. A closed box turns red when a garment in it was un-checked or flagged after it was sealed: open the box, take it out, and tap **I took it out**.",
     next: ["boxlabels", "packing"],
-    words: ["close", "seal", "weight", "scale", "full", "count", "miscount", "sealed", "un-check", "repair", "put it in", "took it out"],
+    words: ["close", "seal", "weight", "scale", "full", "count", "sealed", "un-check", "repair", "put it in", "took it out"],
   }),
   T({
     id: "boxlabels", group: "howto", screens: ["packing", "print", "setout"], picture: "boxlabel", updated: "2026-12-03",
