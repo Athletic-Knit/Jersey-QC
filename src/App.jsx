@@ -7192,7 +7192,7 @@ export default function App() {
   // untouched, or was left, not who was signed in (owner's decision, 9 Nov 2026).
   const overlayNow = useRef(null);
   useEffect(() => { overlayNow.current = overlay; }, [overlay]);
-  const [onBreak, setOnBreak] = useState(null);   // "☕ Going on break" (rolling breaks): { kind, since } until the operator is back
+  const [onBreak, setOnBreak] = useState(null);   // { kind, since } while on a break; the "☕ Going on break" button that set it is off the header (the owner, 3 Dec 2026: breaks are not counted for now), so it stays null
   const leaveIdle = useCallback(() => {
     const o = overlayNow.current;
     if (!o || !["confirm", "pick", "close", "flag", "duplicate"].includes(o.mode)) return;   // a flag being made (reasons, where) stays as it is
@@ -8207,10 +8207,6 @@ export default function App() {
             {!sorting && checksLeft > 0 && <span title="After a mistake the next garments are read twice and must agree before a green"><Pill color="var(--k-blue-ink)">Checking · {checksLeft}</Pill></span>}
             {!sorting && sessionStarted && <span title={`After a defect, inspect the next ${inspect.full} fully; after ${inspect.every} clean, one spot check`}><Pill color={inspect.phase === "quick" ? "var(--k-ink-3)" : "var(--k-amber)"}>{inspectLabel(inspect, inspect.checks || CHECKS)}</Pill></span>}
             {/* Full inspection by hand (the owner, 2 Dec 2026): 5 more garments a press (5, 10, 15 …), then the quick look; it only adds. */}
-            {sessionStarted && <button type="button" data-testid="going-on-break" onMouseDown={e => e.preventDefault()}
-            onClick={e => { e.currentTarget.blur(); leaveIdle(); setOnBreak({ kind: "break", since: Date.now() }); }}
-            title="Going on a break: puts any screen aside and nothing is scanned until you are back"
-            style={{ ...btnGhost, padding: "2px 12px", fontSize: 14, fontWeight: 800, borderRadius: 999, background: "var(--k-card)", whiteSpace: "nowrap" }}>☕ Going on break</button>}
             {!sorting && sessionStarted && <button type="button" data-testid="more-full" onMouseDown={e => e.preventDefault()}
             onClick={e => { e.currentTarget.blur(); inspectRef.current.moreFull(5); syncInspect(); }}
             title="Inspect the next garments fully: 5 more for each press"
