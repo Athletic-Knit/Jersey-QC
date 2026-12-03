@@ -9,6 +9,7 @@
 // replay needs. Only vite.config.stage.js loads this; the floor never does.
 //   GET /api/replay?q=264247   → { runs: [{ source, date, station, operator, run, order, jerseyType, binBy, total, done, rows, events }], sources }
 import fs from "node:fs";
+import { demoRun, DEMO_ORDERS } from "./src/lib/demoorders.js";
 
 const cache = new Map();   // file → { mtimeMs, state } (the floor's file is a few MB; read again only when it changed)
 // A hub data file's state, read only; null when it is missing or does not parse.
@@ -74,14 +75,17 @@ export function replayRuns(sources, q) {
 
 // The Vite plugin: GET /api/replay?q= over `files` (the floor's data file
 // first, then this server's own). Loaded by vite.config.stage.js only.
-export default function replayPlugin({ files = [] } = {}) {
+// `demo`: the ten demo orders (src/lib/demoorders.js) are always found too, and listed (`demos`) for the
+// finder's buttons. The development and feature servers only (the co-op, 3 Dec 2026), never testing.
+export default function replayPlugin({ files = [], demo = false } = {}) {
   return {
     name: "jerseyqc-replay",
     configureServer(server) {
       server.middlewares.use("/api/replay", (req, res) => {
         const q = new URL(req.url, "http://replay").searchParams.get("q") || "";
         const sources = files.map(f => ({ ...f, state: readHubFile(f.file) }));
-        const body = { runs: replayRuns(sources.filter(s => s.state), q), sources: sources.map(s => ({ label: s.label, file: s.file, found: !!s.state })) };
+        const d = demo ? demoRun(q) : null;
+        const body = { runs: [...(d ? [d] : []), ...replayRuns(sources.filter(s => s.state), q)], sources: sources.map(s => ({ label: s.label, file: s.file, found: !!s.state })), demos: demo ? DEMO_ORDERS : [] };
         res.setHeader("Content-Type", "application/json");
         res.end(JSON.stringify(body));
       });

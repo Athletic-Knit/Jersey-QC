@@ -134,6 +134,7 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 | `src/lib/photoset.js` | The pictures of one flag, for the supervisor's lightbox |
 | `src/lib/printjobs.js` | Everything an order can print, for the Print menu |
 | `src/lib/replay.js` | Plays a past order back through today's screens (development and testing only) |
+| `src/lib/demoorders.js` | The ten demo orders (0000000 … 9999999) in Replay an order, for trying packing (development only) |
 | `src/lib/roster.js` | Reading roster files (CSV, Excel), boxes, sorting, shortages |
 | `src/lib/scanjournal.js` | The scan journal: one entry per read, kept until the garment is passed or flagged (the Not confirmed list). See [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md) |
 | `src/lib/scanpolicy.js` | Which screen a read leads to |
@@ -143,7 +144,7 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 | `src/lib/vision.js` | The request to the Claude model: one photo in, name and number out |
 | `src/lib/__tests__/`, `src/__tests__/` | The tests |
 | `hub-plugin.js` | **The hub**: the server side. Stations report to it, the board reads from it, rosters, unfinished orders and labels go through it. Its header lists every route |
-| `replay-plugin.js` | Finds a past order for the replay (development and testing only) |
+| `replay-plugin.js` | Finds a past order for the replay (development and testing only), and the demo orders on development |
 | `admin-plugin.js` | The admin panel's server side (`/api/admin/*`) |
 | `ai-proxy.js` | The stations' reads go through here to the model; the API key stays on the server |
 | `guard-plugin.js` | What the server may hand out: blocks the data file, logs and `.env.local` |

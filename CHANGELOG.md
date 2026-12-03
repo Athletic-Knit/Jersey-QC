@@ -1289,3 +1289,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** packlabels (the cells, the rule between size and count, a 30-size box on two detail labels, the hub count 3), packlabels-fuzz (random orders up to every size; no order, customer or "+N more" on a detail label; every count once; a second detail label reached), app-smoke (ship short completes and prints once with 19; missing-only keeps waiting; the late garment's box prints alone), packing, label-marks (10/19 then 19/19; the late box counts alone), printjobs.
 - **Help:** boxlabels, done, finish, board-pile
 - **Not done:** not merged into development; not printed on the Zebra.
+
+## 2026-12-03 · Demo orders in Replay an order, and "Pass it (demo)" in the Mark menu (development only)
+- **Asked for:** the co-op: a way to check a garment off from the roster's Mark menu, and ten orders always in Replay an order (0000000 … 9999999: big, small, medium, unrostered, by team, by size, STOP sign …) to try packing on any kind of order. On the development and feature servers only, never testing or production.
+- **Changed:** `src/lib/demoorders.js` (new): the ten orders. `replay-plugin.js`: `demo` option (the demo run for its number, and the list). `vite.config.stage.js`: `VITE_DEMO` and `demo` on development only. `src/lib/replay.js`: `parseRead` reads "[STOP]" / "[no STOP]". App.jsx: `DEMO_ON`; the replay finder's demo buttons; a replay start carries customer, STOP sign, ship-with and the boxes left open; `actions.demoPass` and its Mark menu line.
+- **Tests:** `demoorders.test.js` (the ten orders, every step finds its row, the kinds, the STOP read).
+- **Tried:** on the feature server (5176): the demo buttons, 6666666 played (passes, STOP read), Pass it (demo) from the Mark menu.
+- **Help:** none — development only; the floor never sees it.
+- **Not done:** the code reaches testing and production with development, switched off there (`VITE_DEMO` is not set).
