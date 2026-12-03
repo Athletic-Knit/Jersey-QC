@@ -293,4 +293,21 @@ describe("the Labels tab, editing", () => {
     await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Someone saved the labels/));
     expect(screen.getByLabelText("Wording: Pieces").value).toBe("PIECES");
   });
+  it("the count label's fields are chips: the locked ones carry a padlock and cannot be hidden, the others are shown or hidden and saved", async () => {
+    const { calls } = drawEditable();
+    await waitFor(() => screen.getByText(/Nothing saved/));
+    fireEvent.click(entry("Count label"));
+    const chips = screen.getAllByTestId("field-chip");
+    const byField = f => chips.find(c => c.dataset.field === f);
+    for (const f of ["head", "pcs", "orderNumber"]) { expect(byField(f).textContent).toMatch(/🔒/); expect(byField(f).querySelector("input")).toBeNull(); }
+    expect(byField("mix").querySelector("input").checked).toBe(true);
+    expect(byField("boxNo").querySelector("input").checked).toBe(true);
+    expect(within(byField("mix")).queryByLabelText(/Move/)).toBeNull();   // the count label's fields have a fixed place: no arrows
+    fireEvent.click(screen.getByLabelText("Show The box number"));
+    expect(screen.getByTestId("label-audit").textContent).toMatch(/countLabel: hid boxNo/);
+    expect(screen.getByTestId("label-draft").innerHTML).not.toMatch(/Box 1/);
+    fireEvent.click(screen.getByRole("button", { name: "Save Count label" }));
+    await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Saved/));
+    expect(calls.find(c => c.method === "PUT").body.values).toEqual({ countLabel: { hide: ["boxNo"] } });
+  });
 });

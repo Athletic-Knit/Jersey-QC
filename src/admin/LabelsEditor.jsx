@@ -8,7 +8,7 @@
 // JQC_ADMIN_WRITE) keeps the read-only view. The styles are the panel's own (AdminPanel passes them in), every colour a token.
 import { useEffect, useMemo, useState } from "react";
 import { SAMPLE_ORDERS, SAMPLE_IDS } from "../lib/labelsamples.js";
-import { LABEL_OPTIONS, COPIES_MAX, cleanLabelType, labelChanges } from "../lib/labeltypes.js";
+import { LABEL_OPTIONS, COPIES_MAX, cleanLabelType, labelChanges, fieldOrder } from "../lib/labeltypes.js";
 import { checkLabels } from "../lib/labelcheck.js";
 import { APPROX_NOTE } from "../lib/zplpreview.js";
 import { ENTRIES, entriesByGroup, ROLLS, MARK_NAME, previewType, sampleFor, isChanged, savedValue } from "../lib/labelpreview.js";
@@ -71,7 +71,7 @@ function Options({ entry, types, st, skip = [] }) {
   return (
     <div>
       <h3 style={{ margin: "0 0 6px", fontSize: 17, fontFamily: "inherit" }}>{skip.length ? "Other options" : "Options"}</h3>
-      {entry.locked.length > 0 && <p style={{ margin: "0 0 8px", fontSize: 14, color: "var(--text-dim)" }}>Always shown: {entry.locked.map(f => <span key={f} style={{ display: "inline-block", border: "1px solid var(--line-strong)", borderRadius: 999, padding: "0 8px", margin: "0 4px 4px 0", color: "var(--text)" }}>🔒 {f}</span>)}</p>}
+      {entry.locked.length > 0 && !st.writable && <p style={{ margin: "0 0 8px", fontSize: 14, color: "var(--text-dim)" }}>Always shown: {entry.locked.map(f => <span key={f} style={{ display: "inline-block", border: "1px solid var(--line-strong)", borderRadius: 999, padding: "0 8px", margin: "0 4px 4px 0", color: "var(--text)" }}>🔒 {f}</span>)}</p>}
       {rows.length === 0 ? <p style={{ color: "var(--text-dim)", margin: 0 }}>{skip.length ? "No other options." : "This label has no options."}</p> : (
         <div style={{ overflowX: "auto" }}>
           <table style={{ borderCollapse: "collapse", width: "100%" }}>
@@ -86,7 +86,7 @@ function Options({ entry, types, st, skip = [] }) {
           </table>
         </div>
       )}
-      <p style={{ margin: "8px 0 0", fontSize: 13, color: "var(--text-dim)" }}>{st.writable === false ? "This server's admin panel is read only: it does not allow changes." : "These options are changed in the next step (which fields show, and in what order)."}</p>
+      <p style={{ margin: "8px 0 0", fontSize: 13, color: "var(--text-dim)" }}>{st.writable === false ? "This server's admin panel is read only: it does not allow changes." : "The fields, the wording, the corner mark and the copies are changed above."}</p>
     </div>
   );
 }
@@ -145,6 +145,46 @@ function Basics({ entry, vals, set, st }) {
         <span style={{ fontSize: 13, color: "var(--text-dim)" }}>A wording is changed, not blanked: leave a box empty to keep the app's own. ^ and ~ cannot be printed.</span>
       </fieldset>}
     </div>
+  );
+}
+
+// The fields of one label as chips (phase 8): each with a switch to show or hide it, up and down buttons where the layout
+// can take the field in another place, and a padlock on the ones that always show. A field of the order list that the
+// type may not hide is locked too; the locked fields that have no place to move are listed after, with their padlock.
+function FieldChips({ entry, vals, set }) {
+  const own = entry.type, hideSpec = specOf(own, "hide"), orderSpec = specOf(own, "order");
+  const labels = Object.fromEntries([...(hideSpec?.fields || []), ...(orderSpec?.fields || [])].map(f => [f.id, f.label]));
+  const moving = orderSpec ? fieldOrder({ types: { [own]: vals[own] || {} } }, own, orderSpec.default) : [];
+  const hidden = Array.isArray(vals[own]?.hide) ? vals[own].hide : [];
+  const fixed = [...(hideSpec?.fields || []).map(f => f.id).filter(id => !moving.includes(id)), ...entry.locked.filter(id => !moving.includes(id) && !(hideSpec?.fields || []).some(f => f.id === id))];
+  if (!moving.length && !fixed.length) return null;
+  const chip = { display: "flex", alignItems: "center", gap: 6, border: "1px solid var(--line-strong)", borderRadius: 8, padding: "4px 8px", fontSize: 15 };
+  const btn = { border: "1px solid var(--line-strong)", borderRadius: 6, background: "transparent", color: "var(--text)", cursor: "pointer", padding: "0 8px", fontSize: 14, lineHeight: "22px" };
+  const toggle = (id, on) => { const next = on ? hidden.filter(x => x !== id) : [...hidden, id]; set(own, "hide", next.length ? next : undefined); };
+  const move = (id, by) => {
+    const list = [...moving], i = list.indexOf(id), j = i + by;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    set(own, "order", same(list, orderSpec.default) ? undefined : list);
+  };
+  const locked = id => entry.locked.includes(id), name = id => labels[id] || id;
+  const Row = ({ id, i, n, movable }) => (
+    <li data-testid="field-chip" data-field={id} style={chip}>
+      {locked(id)
+        ? <span title="Always shown" aria-label={`${name(id)} is locked and always shows`} style={{ width: 18, textAlign: "center" }}>🔒</span>
+        : <input type="checkbox" aria-label={`Show ${name(id)}`} checked={!hidden.includes(id)} onChange={e => toggle(id, e.target.checked)} />}
+      <span style={{ flex: 1, color: !locked(id) && hidden.includes(id) ? "var(--text-faint)" : "var(--text)", textDecoration: !locked(id) && hidden.includes(id) ? "line-through" : "none" }}>{name(id)}</span>
+      {movable && <button type="button" style={btn} aria-label={`Move ${name(id)} up`} disabled={i === 0} onClick={() => move(id, -1)}>▲</button>}
+      {movable && <button type="button" style={btn} aria-label={`Move ${name(id)} down`} disabled={i === n - 1} onClick={() => move(id, 1)}>▼</button>}
+    </li>
+  );
+  return (
+    <fieldset style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "8px 10px", margin: 0 }}>
+      <legend style={{ fontWeight: 700, fontSize: 15, padding: "0 6px" }}>Fields</legend>
+      {moving.length > 0 && <ul aria-label="Fields in order" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 }}>{moving.map((id, i) => <Row key={id} id={id} i={i} n={moving.length} movable />)}</ul>}
+      {fixed.length > 0 && <ul aria-label="Fields in a fixed place" style={{ listStyle: "none", margin: moving.length ? "8px 0 0" : 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 }}>{fixed.map(id => <Row key={id} id={id} i={0} n={1} />)}</ul>}
+      <span style={{ display: "block", marginTop: 6, fontSize: 13, color: "var(--text-dim)" }}>{moving.length ? "Tick a field to show it; the arrows move it. " : "Tick a field to show it. "}A padlock is a field the label always has.</span>
+    </fieldset>
   );
 }
 
@@ -399,10 +439,12 @@ export default function LabelsEditor(props) {
         <div style={{ flex: "0 1 320px", minWidth: 0, maxWidth: "100%", display: "flex", flexDirection: "column", gap: 14 }}>
           {writable && <div>
             <h3 style={{ margin: "0 0 8px", fontSize: 17, fontFamily: "inherit" }}>Change this label</h3>
-            {entry.locked.length > 0 && <p style={{ margin: "0 0 8px", fontSize: 14, color: "var(--text-dim)" }}>Always shown: {entry.locked.map(f => <span key={f} style={{ display: "inline-block", border: "1px solid var(--line-strong)", borderRadius: 999, padding: "0 8px", margin: "0 4px 4px 0", color: "var(--text)" }}>🔒 {f}</span>)}</p>}
-            <Basics entry={entry} vals={vals} set={set} st={st} />
+            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <Basics entry={entry} vals={vals} set={set} st={st} />
+              <FieldChips entry={entry} vals={vals} set={set} />
+            </div>
           </div>}
-          <Options entry={entry} types={types} st={{ ...st, writable }} skip={writable ? ["on", "copies", "mark", "words"] : []} />
+          <Options entry={entry} types={types} st={{ ...st, writable }} skip={writable ? ["on", "copies", "mark", "words", "hide", "order"] : []} />
         </div>
       </div>
     </section>

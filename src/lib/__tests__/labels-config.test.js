@@ -282,6 +282,14 @@ describe("options: wording, marks, hiding", () => {
     const two = printJob([l], tall, "binlist", set({ packList: { columns: 2 } })).zpl, three = printJob([l], tall, "binlist").zpl;
     expect((two.match(/\^XA/g) || []).length).toBeGreaterThanOrEqual((three.match(/\^XA/g) || []).length);
   });
+  it("the packing list: the page number shows on a list of two pages or more, and can be hidden", () => {
+    const rows = Array.from({ length: 120 }, (_, i) => ({ number: String(i + 1), name: `PLAYER ${i + 1}`, size: "A-M", team: "Navy" }));
+    const l = packListLabel(rows, { bin: "1", label: "Navy", orderNumber: "1" });
+    const z = cfg => printJob([l], tall, "binlist", set({ packList: cfg })).zpl;
+    expect(z({})).toMatch(/page 1\/\d/);
+    expect(z({ hide: ["page"] })).not.toMatch(/page \d/);
+    expect(z({ hide: ["page"] })).toMatch(/\d+ pcs/);
+  });
   it("a long name shrinks (narrower letters) instead of being cut when the packing list says so", () => {
     const rows = [{ number: "12", name: "VANDERMEULENBURGSTEIN", size: "A-M", team: "Navy" }];
     const l = packListLabel(rows, { bin: "1", label: "Navy", orderNumber: "1" });

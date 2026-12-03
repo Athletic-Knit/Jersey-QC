@@ -37,6 +37,9 @@ const onOpt = () => sw("on", "Prints at all", true);
 const copiesOpt = () => nm("copies", "Standing copies, every time this label prints", 1, COPIES_MAX, 1);
 const markOpt = def => pick("mark", "Corner mark", ["I", "O", "AK", "none"], def);
 const hideOpt = fields => ({ id: "hide", kind: "fields", label: "Fields that can be hidden", fields: fields.map(([id, label]) => ({ id, label })) });
+// The order the fields of a label come in, where the layout is a row or a stack that can be taken in any order
+// (plan §3, phase 8). `default` is today's order; a saved order is a full list of the same ids.
+export const orderOpt = fields => ({ id: "order", kind: "order", label: "The order of the fields", fields: fields.map(([id, label]) => ({ id, label })), default: fields.map(([id]) => id) });
 const wordsOpt = list => ({ id: "words", kind: "words", label: "Wording", words: list.map(([id, label, def, max = 24]) => ({ id, label, default: def, max })) });
 const ORDER_WORD = ["order", "The word before the order number", "Order"];
 const COMMON = def => [onOpt(), copiesOpt(), markOpt(def)];
@@ -113,6 +116,14 @@ export const flag = (cfg, type, key, def) => { const v = opt(cfg, type, key, def
 export function word(cfg, type, key, def) {
   const w = typeCfg(cfg, type)?.words, v = w && typeof w === "object" ? w[key] : undefined;
   return typeof v === "string" && v.length > 0 && v.length <= 40 && !/[\^~]/.test(v) ? v : def;
+}
+// The ids in `defaults` (today's order) in the order the set saves for `type`: the saved ids that are among them, once
+// each, then any left over in today's order, so a saved order that is short, long or out of date never loses a field.
+export function fieldOrder(cfg, type, defaults, key = "order") {
+  const saved = opt(cfg, type, key, null), out = [];
+  if (Array.isArray(saved)) for (const id of saved) if (typeof id === "string" && defaults.includes(id) && !out.includes(id)) out.push(id);
+  for (const id of defaults) if (!out.includes(id)) out.push(id);
+  return out;
 }
 // Whether a field shows: a locked field of the type always does, whatever is saved.
 export function shows(cfg, type, field) {
@@ -220,6 +231,15 @@ export function cleanLabelType(type, raw) {
         else if (!list.includes(f)) list.push(f);
       }
       if (list.length) out[k] = list;
+    } else if (o.kind === "order") {
+      if (!Array.isArray(v)) { problems.push(`${at(k)}: must be a list of fields`); continue; }
+      const ids = o.fields.map(f => f.id), list = [];
+      for (const f of v) {
+        if (typeof f !== "string" || !ids.includes(f)) problems.push(`${at(k)}: ${JSON.stringify(f)} is not a field that can be moved on this label`);
+        else if (!list.includes(f)) list.push(f);
+      }
+      for (const id of ids) if (!list.includes(id)) list.push(id);   // a short list is completed in today's order
+      if (!same(list, ids)) out[k] = list;
     } else if (o.kind === "words") {
       if (!plain(v)) { problems.push(`${at(k)}: must be a map of words`); continue; }
       const words = {};
