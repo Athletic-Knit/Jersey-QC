@@ -621,11 +621,11 @@ export const HELP_TOPICS = [
     words: ["resume", "unfinished", "continue", "repair", "came back"],
   }),
   T({
-    id: "stillout", group: "howto", screens: ["stillout"], updated: "2026-12-02",
+    id: "stillout", group: "howto", screens: ["stillout"], updated: "2026-12-03",
     title: "Still out · N",
     when: "**🔧 Still out** at the bottom (and on the count screen): what the order still waits for.",
     steps: [
-      "The list: back from repair, missing, extra garments with the supervisor, not scanned.",
+      "The list: back from repair, missing, extra garments flagged, not scanned.",
       "A garment that is back: scan it, or **Pass it** here without the camera (tap twice to be sure).",
       "The list stays open: what you passed moves to **Passed now**, with its box. Put each in its box.",
       "**Close** when you are done. Opened from the count screen, it takes you back there.",
