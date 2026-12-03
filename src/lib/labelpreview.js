@@ -37,7 +37,7 @@ export const WHEN = {
 export const ENTRY_TYPES = LABEL_TYPES.flatMap(t => (TYPE_PARTS[t] || [t])).filter(t => t !== "jerseySticker" && LABEL_OPTIONS[t]);
 export const entryOf = type => {
   const o = LABEL_OPTIONS[type];
-  return { type, name: o.name, group: o.group, mark: o.mark, when: WHEN[type] || "", locked: o.locked, options: o.options };
+  return { type, name: o.name, group: o.group, mark: o.mark, when: WHEN[type] || "", locked: o.locked, options: o.options, ...(o.of ? { of: o.of } : {}) };
 };
 export const ENTRIES = ENTRY_TYPES.map(entryOf);
 export const entriesByGroup = () => GROUPS.map(g => ({ group: g, entries: ENTRIES.filter(e => e.group === g) })).filter(g => g.entries.length);

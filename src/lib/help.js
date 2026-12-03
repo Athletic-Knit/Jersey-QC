@@ -538,7 +538,7 @@ export const HELP_TOPICS = [
       "The packing list, count label and outside labels print at **🏁 Finish order**, only when the order is complete (every garment passed and in a box), once.",
       "**NOT IN BOX** list (with a team's last box) and the **MISSING**, **DAMAGED** and **EXTRAS** lists: the company's, for the order form. Never put them in a box.",
       "An order keeps the labels it started with. If an admin changes a label's words or fields while your order is open, your order's labels stay as they were; the next order starts with the new ones.",
-      "Admins can see every label, drawn from sample orders, under **Admin panel → Labels**: each one's mark, when it prints, and the options it has. The picture is approximate (the printer's letters are not in a browser); for now it only shows, it changes nothing.",
+      "Admins can see and change the labels under **Admin panel → Labels**: each one's mark, when it prints, its words, corner mark, copies and on or off. The draft is drawn beside today's label and checked before it can be saved; the picture is approximate (the printer's letters are not in a browser), so a paper sample proves a label. A change applies to the next order; an order that is open keeps the labels it started with.",
     ],
     next: ["print", "printer"],
     words: ["label", "list", "packing list", "outside", "count", "sideways", "upright", "portrait", "mark", "inside", "AK"],

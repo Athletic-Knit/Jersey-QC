@@ -431,7 +431,7 @@ describe("the hub's print route", () => {
       const res = { statusCode: 200, setHeader() {}, end(s) { resolve({ status: res.statusCode, body: JSON.parse(s) }); } };
       hub.handle(req, res); req.emit("data", JSON.stringify(body)); req.emit("end");
     });
-    return { call, printed };
+    return { call, printed, hub };
   }
   const labels = labelsOf("656565", "countLabel");
   const body = (extra = {}) => ({ kind: "binlist", station: "st-station1", roll: "2x3", labels, ...extra });
@@ -468,6 +468,26 @@ describe("the hub's print route", () => {
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ ok: true, count: 0 });
     expect(h.printed.length).toBe(0);
+  });
+  it("the hub remembers the roll each station last printed on, and says so once for a 2 x 1 in station when a changed set is saved", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const h = hubWith(() => set({ countLabel: { copies: 2 } }));
+    await h.call(body({ roll: "2x1" })); await h.call(body({ roll: "2x1" }));
+    await h.call(body({ station: "st-station2" }));
+    const seen = globalThis.__jqcAdminConfig;   // the plugin's `printing` object is read by the admin panel through the hubs map; here it is the print route's own effect that is checked
+    expect(seen).toBeTruthy();
+    expect(err.mock.calls.filter(c => /\[labels\] st-station1 prints on the 2 x 1 in roll/.test(String(c[0])))).toHaveLength(1);
+    expect(err.mock.calls.some(c => /st-station2 prints on the 2 x 1/.test(String(c[0])))).toBe(false);
+    expect(globalThis.__jerseyQcHubs.get(path.resolve(file)).printing.rolls().map(r => `${r.station}:${r.roll}`).sort()).toEqual(["st-station1:2x1", "st-station2:2x3"]);
+  });
+  it("no warning without a saved set: the 2 x 1 in roll is only noted", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const h = hubWith(null);
+    await h.call(body({ roll: "2x1" }));
+    expect(err.mock.calls.some(c => /prints on the 2 x 1/.test(String(c[0])))).toBe(false);
+    expect(globalThis.__jerseyQcHubs.get(path.resolve(file)).printing.rolls()).toEqual([expect.objectContaining({ station: "st-station1", roll: "2x1" })]);
   });
   it("the count of a print is the count with the copies", async () => {
     const h = hubWith(() => set({ countLabel: { copies: 2 } })), r = await h.call(body());

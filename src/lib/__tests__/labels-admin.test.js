@@ -221,3 +221,81 @@ describe("a sample label", () => {
     expect((await post(s, c, { type: "countLabel", queue: "Q" })).status).toBe(503);
   });
 });
+
+// Phase 7: the editor's own calls.
+describe("saving several labels at once, restoring a set, and the rolls stations print on", () => {
+  let s, c;
+  beforeEach(async () => { s = setup(); c = await signIn(s.handle); });
+  const putMany = (values, extra = {}) => call(s.handle, "PUT", "/settings/labels", { cookie: c, body: { values, ...extra } });
+  const view = () => call(s.handle, "GET", "/settings/labels", { cookie: c });
+
+  it("{ values } saves the label and its pair as one version and one change-log entry; null puts one back", async () => {
+    const before = (await view()).body.configVersion;
+    const r = await putMany({ boxFaceId: { words: { order: "PO" } }, boxFace: { copies: 2 } });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ version: 1, types: { boxFaceId: { words: { order: "PO" } }, boxFace: { copies: 2 } } });
+    expect(r.body.configVersion).toBe(before + 1);
+    const entries = (await call(s.handle, "GET", "/audit", { cookie: c })).body.entries;
+    expect(entries[0].what).toMatch(/^labels: /);
+    const said = [].concat(entries[0].after).join(" | ");
+    expect(said).toMatch(/boxFaceId: words\.order "ORDER" -> "PO"/);
+    expect(said).toMatch(/boxFace: copies 1 -> 2/);
+    const back = await putMany({ boxFace: null }, { version: 1 });
+    expect(back.body.types).toEqual({ boxFaceId: { words: { order: "PO" } } });
+    expect(back.body.version).toBe(2);
+  });
+  it("refuses a bad value, an unknown label, an empty or oversize map, and a stale version, and saves nothing", async () => {
+    expect((await putMany({ countLabel: { copies: 9 } })).status).toBe(400);
+    expect((await putMany({ nope: { copies: 2 } })).status).toBe(400);
+    expect((await putMany({})).status).toBe(400);
+    expect((await putMany(Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`t${i}`, null])))).status).toBe(400);
+    const wide = await putMany({ boxFaceId: { words: { weight: "W".repeat(16) } } });
+    expect(wide.status).toBe(400);
+    expect(wide.body.problems[0].field).toBe("boxFaceId.words.weight");
+    expect((await putMany({ countLabel: { copies: 2 } }, { version: 5 })).status).toBe(409);
+    expect((await view()).body.types).toEqual({});
+  });
+  it("is refused on a read only server", async () => {
+    const p = setup({ stage: "production" }), pc = await signIn(p.handle);
+    expect((await call(p.handle, "PUT", "/settings/labels", { cookie: pc, body: { values: { countLabel: { copies: 2 } } } })).status).toBe(403);
+    expect((await call(p.handle, "POST", "/labels/restore", { cookie: pc, body: { id: "1-x" } })).status).toBe(403);
+  });
+  it("restore makes a kept set the floor's set again, as a new version, and says so in the change log", async () => {
+    await putMany({ countLabel: { copies: 2 } });
+    await putMany({ countLabel: { copies: 3 } });
+    const v = (await view()).body, first = v.sets.find(x => x.version === 1);
+    expect(first.data).toEqual({ countLabel: { copies: 2 } });
+    expect(v.sets.find(x => x.current).data).toEqual({ countLabel: { copies: 3 } });
+    const r = await call(s.handle, "POST", "/labels/restore", { cookie: c, body: { id: first.id, configVersion: v.configVersion } });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ version: 3, types: { countLabel: { copies: 2 } } });
+    expect(r.body.sets).toHaveLength(3);   // the history only grows
+    expect((await call(s.handle, "GET", "/audit", { cookie: c })).body.entries[0].what).toMatch(/^labels restored to set 1: /);
+    // restoring what is already the floor's set changes nothing
+    const again = await call(s.handle, "POST", "/labels/restore", { cookie: c, body: { id: first.id } });
+    expect(again.body.unchanged).toBe(true);
+    expect(again.body.version).toBe(3);
+  });
+  it("restore refuses a set that is not kept and a stale page", async () => {
+    await putMany({ countLabel: { copies: 2 } });
+    expect((await call(s.handle, "POST", "/labels/restore", { cookie: c, body: { id: "99-zzzzzz" } })).status).toBe(404);
+    expect((await call(s.handle, "POST", "/labels/restore", { cookie: c, body: { id: "99-zzzzzz", configVersion: 0 } })).status).toBe(409);
+    expect((await call(s.handle, "POST", "/labels/restore", { cookie: c, body: {} })).status).toBe(404);
+  });
+  it("the view carries the roll each station last printed on (a station on 2 x 1 in is warned about in the panel)", async () => {
+    expect((await view()).body.stationRolls).toEqual([]);
+    const t = setup(), tc = await signIn(t.handle);
+    t.hubsMap.get(require_path(t.dataFile)).printing.rolls = () => [{ station: "st-station2", roll: "2x1", at: 5 }];
+    expect((await call(t.handle, "GET", "/settings/labels", { cookie: tc })).body.stationRolls).toEqual([{ station: "st-station2", roll: "2x1", at: 5 }]);
+  });
+  it("a sample takes the draft of the label and its pair as { values }", async () => {
+    await call(s.handle, "POST", "/labels/sample", { cookie: c, body: { type: "boxFaceId", queue: "Q1", values: { boxFaceId: { words: { order: "PO" } }, boxFace: { copies: 2 } } } });
+    expect(s.sent).toHaveLength(1);
+    expect(s.sent[0].zpl).toContain("PO");
+    expect((s.sent[0].zpl.match(/\^XA/g) || []).length).toBeGreaterThanOrEqual(2);
+    const bad = await call(s.handle, "POST", "/labels/sample", { cookie: c, body: { type: "boxFaceId", queue: "Q1", values: { boxFace: { copies: 9 } } } });
+    expect(bad.status).toBe(400);
+    expect(s.sent).toHaveLength(1);
+  });
+});
+const require_path = f => path.resolve(f);

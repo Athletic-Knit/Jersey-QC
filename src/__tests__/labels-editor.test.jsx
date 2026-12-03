@@ -1,18 +1,20 @@
 // @vitest-environment jsdom
-// The admin panel's Labels tab, read only (configurable labels, plan §6, 3 Dec 2026, phase 6): the grouped list with
+// The admin panel's Labels tab (configurable labels, plan §6, 3 Dec 2026, phases 6 and 7; phase 7 is the editing at the end): the grouped list with
 // each label's mark, status and a thumbnail; the preview from the sample orders with every page of a list; "the app's
 // own" beside "what the floor prints now" when a set is saved; the options; the approximate note.
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup, within, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, within, waitFor, act } from "@testing-library/react";
 import { createElement } from "react";
 import LabelsEditor from "../admin/LabelsEditor.jsx";
 import { ENTRIES } from "../lib/labelpreview.js";
 
-afterEach(() => { cleanup(); });
+const restores = [];
+const afterEachRestore = f => restores.push(f);
+afterEach(() => { cleanup(); while (restores.length) restores.pop()(); });
 
 const st = { input: {}, h2: {}, card: {} };
 const Pill = ({ children }) => createElement("span", null, children);
-const view = (over = {}) => ({ writable: true, stage: "development", id: "none", version: 0, hash: "", types: {}, sets: [], samples: [], printRules: null, error: "", ...over });
+const view = (over = {}) => ({ writable: false, configVersion: 4, stage: "development", id: "none", version: 0, hash: "", types: {}, sets: [], samples: [], printRules: null, error: "", ...over });
 function draw(v = view()) {
   const api = vi.fn(async path => { if (path === "/settings/labels") return v; throw new Error(`unexpected ${path}`); });
   render(createElement(LabelsEditor, { api, st, Pill }));
@@ -74,7 +76,7 @@ describe("the Labels tab", () => {
     fireEvent.click(entry("Packing list"));
     expect(screen.queryByText("What the floor prints now")).toBeNull();
   });
-  it("is read only: no save, no field to type in, and says so", async () => {
+  it("is read only on a server that does not allow changes: no save, no field to type in, and says so", async () => {
     draw();
     await waitFor(() => screen.getByText(/Nothing saved/));
     expect(screen.getAllByText(/Read only/).length).toBeGreaterThan(0);
@@ -86,5 +88,209 @@ describe("the Labels tab", () => {
     render(createElement(LabelsEditor, { api, st, Pill }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/500/));
     expect(screen.getAllByTestId("label-entry").length).toBe(ENTRIES.length);   // the app's own labels still show
+  });
+});
+
+// ── Phase 7: editing ────────────────────────────────────────────────────────────
+// A fake of the admin routes the editor uses: it keeps a set, answers a save the way the real route does (a new version) and records every call.
+const ZEBRA = "\\\\PC\\Zebra";
+function drawEditable(start = {}) {
+  const calls = [];
+  let v = view({ writable: true, id: "none", ...start });
+  const api = vi.fn(async (path, opts = {}) => {
+    const body = opts.body ? JSON.parse(opts.body) : null;
+    calls.push({ path, method: opts.method || "GET", body });
+    if (path === "/settings/labels" && !opts.method) return v;
+    if (path === "/printers") return { stations: [{ id: "st-station1", label: "Station 1", ticket: { name: ZEBRA } }, { id: "st-station2", label: "Station 2", ticket: { name: "" } }] };
+    if (path === "/settings/labels" && opts.method === "PUT") {
+      const types = body.labels === null ? {} : { ...v.types };
+      for (const [t, val] of Object.entries(body.values || {})) { if (val) types[t] = val; else delete types[t]; }
+      v = { ...v, types, version: v.version + 1, configVersion: v.configVersion + 1, sets: [{ id: `${v.version + 1}-x`, version: v.version + 1, hash: "x", at: 1, by: "Coop", current: true, inUse: 0, types: Object.keys(types), data: types }, ...v.sets.map(s => ({ ...s, current: false }))] };
+      return v;
+    }
+    if (path === "/labels/restore") { const s = v.sets.find(x => x.id === body.id); v = { ...v, types: s.data, version: v.version + 1, configVersion: v.configVersion + 1 }; return v; }
+    if (path === "/labels/sample") return { ok: true, count: 1, queue: ZEBRA, problems: [] };
+    if (path === "/labels/export") return { format: "jersey-qc-labels", formatVersion: 1, id: "7-ab", types: v.types };
+    if (path === "/labels/import") { v = { ...v, types: body.set.types, version: v.version + 1 }; return v; }
+    throw new Error(`unexpected ${path}`);
+  });
+  render(createElement(LabelsEditor, { api, st, Pill }));
+  return { api, calls };
+}
+const setWord = (label, value) => fireEvent.change(screen.getByLabelText(`Wording: ${label}`), { target: { value } });
+
+describe("the Labels tab, editing", () => {
+  it("a changed wording shows the draft beside today's label, says what the change log will say, and Save sends it", async () => {
+    const { calls } = drawEditable();
+    await waitFor(() => screen.getByText(/Nothing saved/));
+    fireEvent.click(entry("Count label"));
+    expect(screen.queryByTestId("label-draft")).toBeNull();
+    setWord("Pieces", "PIECES");
+    const draft = screen.getByTestId("label-draft");
+    expect(draft.textContent).toMatch(/Draft \(not saved\)/);
+    expect(draft.innerHTML).toMatch(/PIECES/);
+    expect(screen.getByText("The app's own")).toBeTruthy();
+    expect(screen.getByTestId("label-audit").textContent).toMatch(/countLabel: words\.pcs "pcs" -> "PIECES"/);
+    expect(screen.getByTestId("label-check").textContent).toMatch(/fits on the 2 × 3 in label/);
+    fireEvent.click(screen.getByRole("button", { name: "Save Count label" }));
+    await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Saved/));
+    const put = calls.find(c => c.method === "PUT");
+    expect(put.path).toBe("/settings/labels");
+    expect(put.body).toEqual({ values: { countLabel: { words: { pcs: "PIECES" } } }, configVersion: 4, version: 0 });
+    // the draft is gone, today's label is now what was saved, and the entry says it is changed
+    expect(screen.queryByTestId("label-draft")).toBeNull();
+    expect(screen.getByText("What the floor prints now")).toBeTruthy();
+    expect(entry("Count label").textContent).toMatch(/Changed by Coop/);
+  });
+  it("on or off, standing copies and the corner mark are drafted and saved; the copies say they are every time and a one-off belongs in the Print menu", async () => {
+    const { calls } = drawEditable();
+    await waitFor(() => screen.getByText(/Nothing saved/));
+    fireEvent.click(entry("Packing list"));
+    expect(screen.getByText(/Every time this label prints\. A count for one print only/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Copies"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Corner mark"), { target: { value: "none" } });
+    expect(screen.getByTestId("label-audit").textContent).toMatch(/copies 1 -> 2; mark "I" -> "none"/);
+    expect(screen.getByTestId("label-draft").textContent).toMatch(/it comes out 2 times/);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Prints at all/ }));
+    expect(screen.getByText(/switched off: this label is left out of every job/)).toBeTruthy();
+    expect(screen.getByTestId("label-draft").textContent).toMatch(/Switched off/);
+    fireEvent.click(screen.getByRole("button", { name: "Save Packing list" }));
+    await waitFor(() => expect(calls.some(c => c.method === "PUT")).toBe(true));
+    expect(calls.find(c => c.method === "PUT").body.values).toEqual({ packList: { on: false, copies: 2, mark: "none" } });
+  });
+  it("the outside labels keep on and copies on the pair, and their wording on the part", async () => {
+    const { calls } = drawEditable();
+    await waitFor(() => screen.getByText(/Nothing saved/));
+    fireEvent.click(entry("Outside label, ID"));
+    expect(screen.getByRole("checkbox", { name: /both outside labels/ })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Copies"), { target: { value: "2" } });
+    setWord("The word above the order number", "PO");
+    fireEvent.click(screen.getByRole("button", { name: "Save Outside label, ID" }));
+    await waitFor(() => expect(calls.some(c => c.method === "PUT")).toBe(true));
+    expect(calls.find(c => c.method === "PUT").body.values).toEqual({ boxFaceId: { words: { order: "PO" } }, boxFace: { copies: 2 } });
+  });
+  it("an error in the draft blocks Save and names the reason: a wording with ^, one too long, and a label that would not fit", async () => {
+    drawEditable();
+    await waitFor(() => screen.getByText(/Nothing saved/));
+    fireEvent.click(entry("Count label"));
+    setWord("Pieces", "P^S");
+    expect(screen.getByTestId("label-check").textContent).toMatch(/cannot be printed/);
+    expect(screen.getByRole("button", { name: "Save Count label" }).disabled).toBe(true);
+    expect(screen.queryByTestId("label-audit")).toBeNull();
+    setWord("Pieces", "P".repeat(13));
+    expect(screen.getByTestId("label-check").textContent).toMatch(/at most 12/);
+    expect(screen.getByRole("button", { name: "Save Count label" }).disabled).toBe(true);
+    setWord("Pieces", "ok");
+    expect(screen.getByRole("button", { name: "Save Count label" }).disabled).toBe(false);
+    fireEvent.click(entry("Outside label, ID"));
+    setWord("The weight box", "W".repeat(16));
+    expect(screen.getByTestId("label-check").textContent).toMatch(/\[boxFaceId\.words\.weight\]/);
+    expect(screen.getByRole("button", { name: "Save Outside label, ID" }).disabled).toBe(true);
+  });
+  it("a draft is kept while another label is looked at, and Discard throws it away", async () => {
+    drawEditable();
+    await waitFor(() => screen.getByText(/Nothing saved/));
+    fireEvent.click(entry("Count label"));
+    setWord("Pieces", "PIECES");
+    fireEvent.click(entry("Packing list"));
+    expect(entry("Count label").textContent).toMatch(/draft/);
+    fireEvent.click(entry("Count label"));
+    expect(screen.getByLabelText("Wording: Pieces").value).toBe("PIECES");
+    fireEvent.click(screen.getByRole("button", { name: "Discard the draft" }));
+    expect(screen.getByLabelText("Wording: Pieces").value).toBe("");
+    expect(screen.queryByTestId("label-draft")).toBeNull();
+  });
+  it("Back to the app's own, for one label and for all, asks first", async () => {
+    const { calls } = drawEditable({ id: "2-a", version: 2, types: { countLabel: { copies: 2 }, packList: { mark: "O" } } });
+    await waitFor(() => screen.getByText(/The floor prints 2 changed labels/));
+    fireEvent.click(entry("Count label"));
+    fireEvent.click(screen.getByRole("button", { name: "Back to the app's own" }));
+    expect(calls.some(c => c.method === "PUT")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Yes, this label" }));
+    await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Count label is back to the app's own/));
+    expect(calls.find(c => c.method === "PUT").body.values).toEqual({ countLabel: null });
+    expect(entry("Count label").textContent).toMatch(/App's own/);
+    expect(entry("Packing list").textContent).toMatch(/Changed/);
+    fireEvent.click(screen.getByRole("button", { name: "Back to the app's own: all labels" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, all labels" }));
+    await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Every label is back/));
+    expect(calls.filter(c => c.method === "PUT")[1].body.labels).toBe(null);
+    expect(screen.getByText(/Nothing saved: every label is the app's own/)).toBeTruthy();
+  });
+  it("History lists the kept sets with the orders using them, and Restore puts one back", async () => {
+    const { calls } = drawEditable({ id: "3-c", version: 3, types: { countLabel: { copies: 3 } }, sets: [
+      { id: "3-c", version: 3, hash: "c", at: 3, by: "Coop", current: true, inUse: 0, types: ["countLabel"], data: { countLabel: { copies: 3 } } },
+      { id: "2-b", version: 2, hash: "b", at: 2, by: "Shiv", current: false, inUse: 2, types: ["countLabel"], data: { countLabel: { copies: 2 } } }] });
+    await waitFor(() => screen.getByText(/The floor prints 1 changed label/));
+    fireEvent.click(screen.getByRole("button", { name: /^History/ }));
+    const sets = screen.getAllByTestId("label-set");
+    expect(sets.length).toBe(2);
+    expect(sets[0].textContent).toMatch(/the floor's set/);
+    expect(sets[1].textContent).toMatch(/2 open or parked orders use it/);
+    expect(sets[1].textContent).toMatch(/Restoring would: countLabel: copies 3 -> 2/);
+    fireEvent.click(within(sets[1]).getByRole("button", { name: "Restore" }));
+    await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Set 2 is the floor's set again/));
+    expect(calls.find(c => c.path === "/labels/restore").body).toEqual({ id: "2-b", configVersion: 4 });
+  });
+  it("Import shows what the file would change before it is imported", async () => {
+    const { calls } = drawEditable({ id: "1-a", version: 1, types: { packList: { copies: 2 } } });
+    await waitFor(() => screen.getByText(/The floor prints 1 changed label/));
+    const file = new File([JSON.stringify({ format: "jersey-qc-labels", formatVersion: 1, from: "TESTBOX", types: { countLabel: { copies: 2 } } })], "labels.json", { type: "application/json" });
+    await act(async () => { fireEvent.change(screen.getByLabelText("Import a label set"), { target: { files: [file] } }); });
+    const box = await screen.findByTestId("label-import");
+    expect(box.textContent).toMatch(/Import labels\.json\?/);
+    expect(box.textContent).toMatch(/TESTBOX/);
+    expect(box.textContent).toMatch(/packList: back to the app's own/);
+    expect(box.textContent).toMatch(/countLabel: copies 1 -> 2/);
+    expect(calls.some(c => c.path === "/labels/import")).toBe(false);
+    fireEvent.click(within(box).getByRole("button", { name: "Import" }));
+    await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Imported/));
+    expect(calls.find(c => c.path === "/labels/import").body.set.types).toEqual({ countLabel: { copies: 2 } });
+    // a file that is not a label set is refused with a reason
+    const bad = new File(["{\"hello\":1}"], "other.json");
+    await act(async () => { fireEvent.change(screen.getByLabelText("Import a label set"), { target: { files: [bad] } }); });
+    await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/not a Jersey QC label set/));
+  });
+  it("Export asks for the set and hands it over as a file", async () => {
+    const { calls } = drawEditable({ id: "1-a", version: 1, types: { packList: { copies: 2 } } });
+    await waitFor(() => screen.getByText(/The floor prints 1 changed label/));
+    const created = [];
+    URL.createObjectURL = blob => { created.push(blob); return "blob:x"; }; URL.revokeObjectURL = () => {};
+    const clicked = [], click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () { clicked.push(this.download); };
+    afterEachRestore(() => { HTMLAnchorElement.prototype.click = click; });
+    fireEvent.click(screen.getByRole("button", { name: "Export the labels" }));
+    await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Exported 1 changed label/));
+    expect(calls.some(c => c.path === "/labels/export")).toBe(true);
+    const text = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.readAsText(created[0]); });
+    expect(JSON.parse(text).format).toBe("jersey-qc-labels");
+    expect(clicked).toHaveLength(1);
+  });
+  it("prints a sample of the draft on a station's printer; only a station with a printer is offered", async () => {
+    const { calls } = drawEditable();
+    await waitFor(() => screen.getByText(/Nothing saved/));
+    fireEvent.click(entry("Count label"));
+    await waitFor(() => expect(screen.getByLabelText("Station for the sample").textContent).toMatch(/Station 1/));
+    expect(screen.getByLabelText("Station for the sample").textContent).not.toMatch(/Station 2/);
+    setWord("Pieces", "PIECES");
+    fireEvent.click(screen.getByRole("button", { name: "Print a sample" }));
+    await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Sent 1 label to/));
+    expect(calls.find(c => c.path === "/labels/sample").body).toEqual({ type: "countLabel", order: "656565", roll: "2x3", station: "st-station1", values: { countLabel: { words: { pcs: "PIECES" } } } });
+  });
+  it("warns about a station that still prints on the 2 x 1 in roll", async () => {
+    drawEditable({ stationRolls: [{ station: "st-station2", roll: "2x1", at: 1 }, { station: "st-station1", roll: "2x3", at: 1 }] });
+    const w = await screen.findByTestId("short-roll-warning");
+    expect(w.textContent).toMatch(/Station 2 still prints on the 2 × 1 in roll/);
+    expect(w.textContent).not.toMatch(/Station 1/);
+  });
+  it("shows a save the server refuses and keeps the draft", async () => {
+    const api = vi.fn(async (path, opts = {}) => { if (path === "/settings/labels" && !opts.method) return view({ writable: true }); if (path === "/printers") return { stations: [] }; throw Object.assign(new Error("Someone saved the labels since this page loaded them. Reload the page and make your change again."), { status: 409 }); });
+    render(createElement(LabelsEditor, { api, st, Pill }));
+    await waitFor(() => screen.getByText(/Nothing saved/));
+    fireEvent.click(entry("Count label"));
+    setWord("Pieces", "PIECES");
+    fireEvent.click(screen.getByRole("button", { name: "Save Count label" }));
+    await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Someone saved the labels/));
+    expect(screen.getByLabelText("Wording: Pieces").value).toBe("PIECES");
   });
 });

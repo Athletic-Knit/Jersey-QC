@@ -135,8 +135,9 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
   };
   const labelsView = () => {
     const cur = store.data.settings.labels || null, id = labelSetId(cur), used = labelSetsInUse();
-    const sets = Object.entries(store.data.settings.labelSets || {}).sort((a, b) => (b[1].version || 0) - (a[1].version || 0)).map(([k, v]) => ({ id: k, version: v.version, hash: v.hash, at: v.at || 0, by: v.by || "", current: k === id, inUse: used.get(k) || 0, types: Object.keys(v.types || {}) }));
+    const sets = Object.entries(store.data.settings.labelSets || {}).sort((a, b) => (b[1].version || 0) - (a[1].version || 0)).map(([k, v]) => ({ id: k, version: v.version, hash: v.hash, at: v.at || 0, by: v.by || "", current: k === id, inUse: used.get(k) || 0, types: Object.keys(v.types || {}), data: v.types || {} }));
     return { configVersion: store.data.configVersion || 0, stage, writable, id, version: cur?.version || 0, hash: cur?.hash || "", types: cur?.types || {}, sets, printRules: store.data.settings.printRules || null,
+      stationRolls: hubPrinting()?.rolls?.() || [],   // the roll each station last printed on: a 2 x 1 in one prints the old layouts (the panel warns)
       samples: SAMPLE_IDS.map(k => ({ id: k, title: SAMPLE_ORDERS[k].title })), error: store.error || "" };
   };
   const problemText = ps => ps.map(p => `${p.message}${p.field ? ` [${p.field}]` : ""}`).join("; ");
@@ -489,8 +490,20 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
         if (Number.isFinite(body.version) && body.version !== (store.data.settings.labels?.version || 0)) return send(res, 409, { error: "Someone saved the labels since this page loaded them. Reload the page and make your change again." });
         if (!writable) return send(res, 403, { error: "This server's admin panel is read only (production: JQC_ADMIN_WRITE=1 in .env.local allows changes)." });
         const before = store.data.settings.labels?.types || {};
-        let types, what;
-        if (!type) {
+        let types, what, touched = null;
+        if (!type && body.values !== undefined) {
+          // Several labels at once (the editor's Save: a label and the pair it belongs to): { values: { <label>: options | null } }, one version, one audit line.
+          const given = body.values && typeof body.values === "object" && !Array.isArray(body.values) ? Object.entries(body.values) : [];
+          if (!given.length || given.length > 8) return send(res, 400, { error: "values: a map of one to eight labels, each with its options or null." });
+          types = { ...before };
+          for (const [t, v] of given) {
+            if (!Object.prototype.hasOwnProperty.call(LABEL_OPTIONS, t)) return send(res, 400, { error: `"${t}" is not a label.` });
+            const r = cleanLabelType(t, v);
+            if (r.problems.length) return send(res, 400, { error: r.problems.join("; "), problems: r.problems });
+            if (r.value) types[t] = r.value; else delete types[t];
+          }
+          touched = given.map(([t]) => t);
+        } else if (!type) {
           if (body.labels !== null) return send(res, 400, { error: "Send { labels: null } to put every label back to the app's own, or PUT /settings/labels/<label> for one." });
           types = {}; what = "every label back to the app's own";
         } else {
@@ -500,14 +513,32 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
           if (r.problems.length) return send(res, 400, { error: r.problems.join("; "), problems: r.problems });
           types = { ...before }; if (r.value) types[type] = r.value; else delete types[type];
         }
+        touched = type ? [type] : null;
         if (JSON.stringify(types) === JSON.stringify(before)) return send(res, 200, { ...labelsView(), unchanged: true });
         if (Object.keys(types).length) {
-          const c = checkLabels({ types }, { types: type ? [type] : Object.keys(types) });
+          const c = checkLabels({ types }, { types: touched || Object.keys(types) });
           if (!c.ok) return send(res, 400, { error: problemText(c.problems), problems: c.problems });
         }
         const lines = labelChanges(before, types);
         const settings = withLabels(store.data.settings, types, { by: me.name, at: now(), inUse: [...labelSetsInUse().keys()] });
         const bad = change(req, me, `labels: ${what || lines.join(" | ")}`.slice(0, 600), settings, lines.length ? lines.map(l => l.split(":")[0] + ": (before)") : [], lines);
+        if (bad) return send(res, bad.code, { error: bad.error });
+        return send(res, 200, labelsView());
+      }
+      // A set kept in the history put back as the floor's set (a new version: the history only grows, an order keeps its own). Checked as a save is.
+      if (route === "/labels/restore" && req.method === "POST") {
+        if (!writable) return send(res, 403, { error: "This server's admin panel is read only (production: JQC_ADMIN_WRITE=1 in .env.local allows changes)." });
+        const body = await readJson(req);
+        if (Number.isFinite(body.configVersion) && body.configVersion !== (store.data.configVersion || 0)) return send(res, 409, { error: "Someone saved the admin settings since this page loaded them. Reload the page and try again." });
+        const id = String(body.id || "").slice(0, 40), held = Object.prototype.hasOwnProperty.call(store.data.settings.labelSets || {}, id) ? store.data.settings.labelSets[id] : null;
+        if (!held) return send(res, 404, { error: "That set is no longer kept." });
+        const before = store.data.settings.labels?.types || {}, r = cleanLabels({ types: held.types });
+        if (r.dropped.length) return send(res, 400, { error: r.dropped.join("; "), problems: r.dropped });
+        if (JSON.stringify(r.types) === JSON.stringify(before)) return send(res, 200, { ...labelsView(), unchanged: true });
+        if (Object.keys(r.types).length) { const c = checkLabels({ types: r.types }); if (!c.ok) return send(res, 400, { error: problemText(c.problems), problems: c.problems }); }
+        const lines = labelChanges(before, r.types);
+        const settings = withLabels(store.data.settings, r.types, { by: me.name, at: now(), inUse: [...labelSetsInUse().keys()] });
+        const bad = change(req, me, `labels restored to set ${held.version}: ${lines.join(" | ")}`.slice(0, 600), settings, lines.map(l => l.split(":")[0] + ": (before)"), lines);
         if (bad) return send(res, bad.code, { error: bad.error });
         return send(res, 200, labelsView());
       }
@@ -550,6 +581,15 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
         const held = store.data.settings.labels?.types || {};
         let types = held;
         if ("value" in body) { const r = cleanLabelType(type, body.value); if (r.problems.length) return send(res, 400, { error: r.problems.join("; "), problems: r.problems }); types = { ...held }; if (r.value) types[type] = r.value; else delete types[type]; }
+        // `values`: the draft of the label and of the pair it belongs to (the outside labels' on and copies are the pair's), { <label>: options | null }.
+        if (body.values && typeof body.values === "object" && !Array.isArray(body.values)) {
+          types = { ...types };
+          for (const [t, v] of Object.entries(body.values).slice(0, 8)) {
+            if (!Object.prototype.hasOwnProperty.call(LABEL_OPTIONS, t)) return send(res, 400, { error: `"${t}" is not a label.` });
+            const r = cleanLabelType(t, v); if (r.problems.length) return send(res, 400, { error: r.problems.join("; "), problems: r.problems });
+            if (r.value) types[t] = r.value; else delete types[t];
+          }
+        }
         const cfg = { types }, k = sampleLabels(order).find(x => x.type === sampleKindOf(type));
         if (!k) return send(res, 404, { error: `The sample order ${order} has no ${LABEL_OPTIONS[type].name} to print.` });
         let job;
