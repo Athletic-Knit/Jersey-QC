@@ -22,7 +22,7 @@ describe("what a read becomes", () => {
   });
   it("a passed or flagged row read again is ALREADY DONE, and says which", () => {
     expect(screen(read("23", "BROWN"))).toMatchObject({ mode: "duplicate", match: { _id: 2 }, reason: "#23 · Brown · A-L already passed this session.", tone: "flag" });
-    expect(screen(read("40", "GREEN")).reason).toMatch(/is flagged — with the supervisor\.$/);
+    expect(screen(read("40", "GREEN")).reason).toMatch(/is flagged\.$/);
   });
   it("a doubtful read is a yellow list, never green (N1)", () => {
     const sc = screen(read("12", "SMITH", { number_complete: false }));
