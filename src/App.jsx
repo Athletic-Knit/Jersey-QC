@@ -6546,6 +6546,12 @@ export default function App() {
         if (!again && printed.open?.[part.key] === part.sig) continue;
         groups.push({ key: part.key, labels: part.labels, done: () => setPrinted(x => ({ ...x, open: { ...x.open, [part.key]: part.sig } })) });
       }
+      // Extras and duplicates still open on a complete order (packing audit, 3 Dec 2026: an open "not on the roster" was
+      // on the Finish screen and on no paper): their list, for the order form.
+      for (const part of openItems.filter(x => x.key === "extras")) {
+        if (!again && printed.open?.[part.key] === part.sig) continue;
+        groups.push({ key: part.key, labels: part.labels, done: () => setPrinted(x => ({ ...x, open: { ...x.open, [part.key]: part.sig } })) });
+      }
     } else {
       for (const part of openItems) {
         if (!again && printed.open?.[part.key] === part.sig) continue;
@@ -6610,8 +6616,15 @@ export default function App() {
     const next = addToBox(binMap, bin, keys);
     const label = groupEntries(roster, next).filter(g => keys.includes(g.key)).map(g => g.label).join(" + ");
     setBinMap(next);
-    setBinPrint({ status: "done", text: `${label} ${keys.length === 1 ? "goes" : "go"} in Box ${bin} now.`, undo: { bin, keys, label } });
-  }, [binMap, roster]);
+    const said = `${label} ${keys.length === 1 ? "goes" : "go"} in Box ${bin} now.`;
+    // The BOX label again, naming every team in it now (packing audit, 3 Dec 2026: the label inside still named the
+    // first team alone).
+    const boxLabel = binEntries(roster, next).find(e => e.bin === bin)?.label || label;
+    if (!settings.binLists) { setBinPrint({ status: "done", text: said, undo: { bin, keys, label } }); return; }
+    hub.printLabels([{ bin, label: boxLabel, by: binFieldOf(next), count: 0, orderNumber: String(orderNumber || "") }], { kind: "binticket", station: stationId() })
+      .then(res => setBinPrint({ status: "done", text: `${said} A new BOX ${bin} label (${boxLabel}) printed on ${res.printer}: put it in the box over the old one.`, undo: { bin, keys, label } }))
+      .catch(e => setBinPrint({ status: "done", text: `${said} Its new BOX label did not print: ${printProblem(e)}`, undo: { bin, keys, label } }));
+  }, [binMap, roster, settings.binLists, orderNumber]);
   // Undo the last one-tap add: the team or size goes back to no box (its garments back on the table). Safe while the
   // box is open: nothing was printed or closed. A box closed since, or a key moved since, is left alone.
   // Out of an open box and back (the owner, 2 Dec 2026). A garment taken out keeps the box it came out of

@@ -342,7 +342,7 @@ describe("the sign-off ticket (kind signoff)", () => {
     const l = signoffLabel(pack, meta);
     expect(l).toEqual({ kind: "signoff", orderNumber: "123456", customer: "Source for Sports", teams: ["U11 Tigers", "U12 Bombers"], ...meta,
       bySize: [{ size: "A-S", passed: 6 }, { size: "A-M", passed: 6 }, { size: "A-L", passed: 5 }, { size: "A-XL", passed: 1 }],
-      passed: 18, flagged: 1, missing: 1, total: 20, boxes: 2 });
+      passed: 18, flagged: 1, missing: 1, total: 20, boxes: 2, extras: 0 });
     const z = signoffZPL(l, roll);
     same("signoff-walk.zpl", z);
     expect(pages(z)).toHaveLength(1);

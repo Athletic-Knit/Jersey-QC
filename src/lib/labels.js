@@ -718,6 +718,13 @@ export function listLineFit(it, fw, room) {
   if (it?.who == null || why == null) return cutTo(text, fw, room);
   const who = String(it.who).trim(), tail = `: ${String(why).trim()}`;
   const num = /^#\S+/.test(who) ? who.split(/\s+/)[0] : "";
+  // The garment's last word is its size (who() in printjobs.js ends with it): kept whole after the cut name, since it is
+  // what the packer looks for (packing audit, 3 Dec 2026: "#31 RINE U-11 AG-3X…").
+  const words = who.split(/\s+/), size = words.length >= 3 && /^[A-Z]{1,3}-[A-Z0-9]+$|^\d?X{0,3}[SML]$/.test(words.at(-1)) ? words.at(-1) : "";
+  if (size) {
+    const front = words.slice(0, -1).join(" "), room2 = room - dotsOf(tail, fw) - dotsOf(` ${size}`, fw);
+    if (dotsOf((num ? num + " …" : "…"), fw) <= room2) return `${cutTo(front, fw, room2)} ${size}${tail}`;
+  }
   if (dotsOf((num ? num + " …" : "…") + tail, fw) <= room) return cutTo(who, fw, room - dotsOf(tail, fw)) + tail;
   const head = num ? `${num}: ` : "";
   return head + cutTo(String(why).trim(), fw, room - dotsOf(head, fw));

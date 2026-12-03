@@ -76,3 +76,51 @@ describe("a team in more than one box says where the rest is (the co-op, 3 Dec 2
     expect(restOf(p, box(p, "1"))).toEqual({});
   });
 });
+
+describe("lists and the sign-off (audit)", () => {
+  it("sizes in rack order: AG after adult, socks by their size, leg lengths by inches", async () => {
+    const { bySize } = await import("../roster.js");
+    expect(["AG-3XL", "AG-M", "A-L socks", "AG-L", "A-M", "YG-S", "Y-M", "L-30\"", "S-18\""].sort(bySize))
+      .toEqual(["Y-M", "YG-S", "A-M", "A-L socks", "AG-M", "AG-L", "AG-3XL", "S-18\"", "L-30\""]);
+  });
+  it("a box of 13 sizes on an order sorted by size takes 4 labels, not 12", async () => {
+    const { packListLabel, packListLayout } = await import("../packlabels.js");
+    const S = ["Y-S", "Y-M", "Y-L", "Y-XL", "A-XS", "A-S", "A-M", "A-L", "A-XL", "A-2XL", "A-3XL", "AG-M", "AG-L"];
+    const rows = Array.from({ length: 90 }, (_, i) => ({ number: String(i + 1), name: `N${i}`, size: S[i % 13], team: ["Lakers", "Kings"][i % 2] }));
+    expect(packListLayout(packListLabel(rows, { bin: "1", label: "x", by: "size" }), roll).pages.length).toBeLessThanOrEqual(4);
+  });
+  it("DAMAGED lists roster garments only; extras are on EXTRAS & DUPLICATES", async () => {
+    const { damagedListJobs, extrasJobs } = await import("../printjobs.js");
+    const roster = demoRoster().map(r => (r.number === "5" ? { ...r, scanned: "flag" } : r));
+    const flags = [{ id: 1, timestamp: "1", match: { _id: 0 }, reason: "Holes in garment" }, { id: 2, timestamp: "2", reason: "Not on the roster — #15 AG-M", detected: { number: "15" }, match: { number: "15", size: "AG-M" } }];
+    const pack = { orderNumber: "700001", roster, binMap: buildBinMap(roster, {}, "team"), closedBins: [], flags };
+    expect(damagedListJobs(pack).flatMap(l => l.items).map(i => i.text || i.who)).toEqual([expect.stringMatching(/^#5 /)]);
+    expect(extrasJobs(pack).length).toBeGreaterThan(0);
+  });
+  it("a list line too long keeps the size: the name is cut before it", async () => {
+    const { listLineFit } = await import("../labels.js");
+    const fit = listLineFit({ who: "#31 RINEHARTSONWORTH Greater Toronto Hockey U-11 AG-3XL", why: "marked missing" }, 25, 500);
+    expect(fit).toMatch(/^#31 .*… AG-3XL: marked missing$/);
+  });
+  it("MISSING at Finish leaves out what a closed box's NOT IN BOX printed already", async () => {
+    const { openItemsParts } = await import("../printjobs.js");
+    const roster = demoRoster().map(r => (r.name === "RINE" ? { ...r, scanned: "missing" } : r));
+    const base = { orderNumber: "1", roster, binMap: buildBinMap(roster, {}, "team"), flags: [] };
+    expect(openItemsParts({ ...base, closedBins: [] }).some(p => p.key === "missing")).toBe(true);
+    expect(openItemsParts({ ...base, closedBins: [{ bin: "1", key: "u-11", keys: ["u-11"], ids: [], notIn: [12] }] }).some(p => p.key === "missing")).toBe(false);
+  });
+  it("NOT IN BOX carries the order number", async () => {
+    const { notInBoxJobs } = await import("../printjobs.js");
+    const roster = demoRoster().map(r => (r.name === "RINE" ? { ...r, scanned: "missing" } : r));
+    const p = packOf(roster, [{ start: ["u-11"] }, { close: "u-11" }]);
+    expect(notInBoxJobs(p, "1", "U-11")[0].orderNumber).toBe("700001");
+  });
+  it("the sign-off: a long customer is cut, the teams counted, never '4 more' alone; open extras counted", async () => {
+    const { layoutSignoff } = await import("../packlabels.js");
+    const { signoffLabel } = await import("../printjobs.js");
+    const l = { ...signoffLabel({ ...packOf(demoRoster(), []), customer: "Mississauga Minor Hockey Association Hockey Club Incorporated" }), extras: 1 };
+    const t = layoutSignoff(l, roll).pages[0].boxes.filter(b => b.kind === "text").map(b => b.text);
+    expect(t.find(x => /\+2 more$/.test(x))).toMatch(/^Mississauga.*… \+2 more$/);
+    expect(t.some(x => /Extras 1/.test(x))).toBe(true);
+  });
+});

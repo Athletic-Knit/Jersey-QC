@@ -98,7 +98,7 @@ describe("the packing list as a grid", () => {
     const pg = lay.pages[0], a = pg.tiers[colsOf(pg).find(c => c.items[0].head === "A-XL").tier];
     expect(a).toMatchObject({ h: 5, ncols: 3 });
     expect(heads(pg).filter(h => h.startsWith("A-"))).toEqual(["A-S@1", "A-M@1", "A-XL@1"]);
-    expect(heads(pg).filter(h => h.startsWith("Y"))).toEqual(["Y-L@0", "YG-M@0", "YG-S@0"]);
+    expect(heads(pg).filter(h => h.startsWith("Y"))).toEqual(["Y-L@0", "YG-S@0", "YG-M@0"]);   // youth goalie after youth, S before M (3 Dec 2026)
     expect(pg.tiers[1].top).toBe(pg.tiers[0].top + pg.tiers[0].h);   // the next tier under the longest column
   });
   it("one size: 13 rows one column, 14 two columns of 7, 39 three of 13 on one label, 40 two labels", () => {

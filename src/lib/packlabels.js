@@ -71,7 +71,11 @@ function fitList(items, fw, room, sep = ", ") {
     const s = items.slice(0, k).join(sep) + (k < items.length ? ` +${items.length - k} more` : "");
     if (dotsOf(s, fw) <= room) return s;
   }
-  return items.length ? `${items.length} more` : "";
+  // Not even the first fits (a long customer name): the first cut with "…" and the rest counted, never "4 more" alone
+  // (packing audit, 3 Dec 2026: the sign-off lost the customer and every team).
+  if (!items.length) return "";
+  const tail = items.length > 1 ? ` +${items.length - 1} more` : "";
+  return cutTo(String(items[0]), fw, Math.max(0, room - dotsOf(tail, fw))) + tail;
 }
 // One line of text, never wider than `width`: the letters get narrower (down from `fw`) until it fits.
 const txt = (x, y, fh, fw, width, text, { reverse = false } = {}) => {
@@ -195,7 +199,13 @@ function packListLayoutWith(l, size, COLS) {
   const { w: W, h: H } = sizeOf(size);
   const pitch = Math.floor((W - 24) / COLS), colW = pitch - 4;
   const perCol = Math.max(3, Math.floor((H - 10 - PACK_TOP) / PACK_STEP));
-  const groups = (l.groups || []).map(g => ({ ...g, sizes: (g.sizes || []).filter(s => s.rows?.length) })).filter(g => g.sizes.length);
+  let groups = (l.groups || []).map(g => ({ ...g, sizes: (g.sizes || []).filter(s => s.rows?.length) })).filter(g => g.sizes.length);
+  // A box of several sizes on an order sorted by size: no band a size (a band takes a line and every size started a new
+  // label: 90 garments of 13 sizes were 12 labels; packing audit, 3 Dec 2026). The columns are headed "A-S LAKERS",
+  // the size and the team, so small sizes share a label. Not when a size is split over boxes (its band says where).
+  if (l.by === "size" && groups.length > 1 && !groups.some(g => g.rest)) {
+    groups = [{ team: l.team, pcs: groups.reduce((t, g) => t + g.pcs, 0), sizes: groups.flatMap(g => g.sizes.map(s => ({ ...s, size: `${g.team} ${s.size}` }))) }];
+  }
   const band = groups.length > 1 || groups.some(g => g.rest);   // a team split over boxes keeps its band, for where the rest is
   const R = Math.max(1, perCol - 1 - (band ? 1 : 0));   // the rows a column holds under its heading
   const LABEL = COLS * R;   // the rows a whole label holds of one size
@@ -537,8 +547,10 @@ export function layoutBoxFace(l, size) {
       return z.join("\n");
     });
   }
-  const pair = [...detailLabels(l, h), idLabel(l, h)];
-  return { zpl: pair.map(P => P.zpl()).join("\n"), pages: pair.map(P => P.rec) };
+  // The strip reads in the reverse of the print order: a second detail label ("continued") prints before the first, so
+  // the strip reads ID, detail 1, detail 2 (packing audit, 3 Dec 2026).
+  const pair = [...detailLabels(l, h), idLabel(l, h)], printOrder = [...pair.slice(0, -1).reverse(), pair.at(-1)];
+  return { zpl: printOrder.map(P => P.zpl()).join("\n"), pages: pair.map(P => P.rec) };
 }
 export const boxFaceZPL = (l, size) => layoutBoxFace(l, size).zpl;
 
@@ -564,7 +576,7 @@ function signoffBuild(l, size) {
   const sizes = l.bySize || [];
   const who = fitList([l.customer, ...(Array.isArray(l.teams) ? l.teams : [])].filter(Boolean), MIN_FW, W, " - ");   // a line: the teams that do not fit are "+3 more"
   const when = [l.date, l.time, l.station, l.operator].filter(Boolean).join(" - ");
-  const totals = `Flagged ${l.flagged ?? 0} - Missing ${l.missing ?? 0} - of ${l.total ?? 0} - Boxes ${l.boxes ?? 0}`;
+  const totals = `Flagged ${l.flagged ?? 0} - Missing ${l.missing ?? 0}${l.extras ? ` - Extras ${l.extras}` : ""} - of ${l.total ?? 0} - Boxes ${l.boxes ?? 0}`;
   if (!isTallTicket(size)) {
     const c = head(w, h), b = head(w, h), a = head(w, h);   // made in the order they print
     on(a).push(txt(20, 6, 20, 18, W, "ORDER"), txt(100, 4, 40, 36, W - 80, String(l.orderNumber ?? "")), txt(20, 48, 22, 18, W, who), txt(20, 72, 22, 18, W, when),
@@ -588,6 +600,8 @@ function signoffBuild(l, size) {
     const x = 20 + Math.floor(i / perCol) * colW, y = first + (i % perCol) * pitch, nx = cols === 1 ? 300 : x + colW - 60;
     z.push(txt(x, y, fh, Math.min(26, fh), nx - x - 10, s.size), tx(nx, y, fh, Math.min(26, fh), s.passed), box(x, y + fh + 2, colW - (cols > 1 ? 10 : 0), 1, 1));
   });
+  const left = sizes.slice(cols * perCol);   // past two full columns: said, never dropped (packing audit, 3 Dec 2026)
+  if (left.length) z.push(txt(20 + colW, first + (perCol - 1) * pitch, fh, Math.min(26, fh), colW - 10, `+${left.length} more: ${left.reduce((t, s) => t + (Number(s.passed) || 0), 0)}`));
   const y = first + perCol * pitch;
   z.push(txt(20, y + 6, 34, 30, 260, "PASSED"), tx(290, y + 6, 34, 30, l.passed ?? 0), txt(20, y + 46, 22, 18, W, totals));
   z.push(box(20, h - 89, W, 2, 2), txt(20, h - 83, 18, 16, W, "Operator"), box(20, h - 43, W, 2, 2), txt(20, h - 37, 18, 16, W, "Supervisor"), "^PQ1", "^XZ");

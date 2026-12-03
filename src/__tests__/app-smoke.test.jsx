@@ -346,7 +346,8 @@ describe("the station screen", () => {
     expect(screen.queryByText(/On the table, no box yet/)).toBeNull();                      // every team has a box
     expect(screen.queryByText(/Also put in Box 1:/)).toBeNull();                            // nothing left to add
     expect(screen.getByText("Navy + Red")).toBeTruthy();                                    // the box's row
-    expect(prints()).toHaveLength(0);                                                       // nothing prints
+    await waitFor(() => expect(prints("binticket")).toHaveLength(1));                       // the BOX label again, naming both teams (3 Dec 2026)
+    expect(prints("binticket")[0].body.labels[0]).toMatchObject({ bin: "1", label: "Navy + Red" });
     fireEvent.click(screen.getByRole("button", { name: /Undo/ }));
     await screen.findByText(/Undone: Red back on the table, not in Box 1/);
     await screen.findByText(/On the table, no box yet/);

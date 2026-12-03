@@ -418,12 +418,23 @@ export const binCount = binMap => Object.keys(binMap || {}).filter(k => k !== "_
 // Ladies is "L-" with the dash ("L-M" is ladies medium; a bare "L" is large).
 const SIZE_ORDER = ["xs", "s", "m", "l", "xl", "2xl", "xxl", "3xl", "xxxl", "4xl", "5xl"];
 // A size → [group (0 youth, 1 adult, 2 ladies, 3 other), place in SIZE_ORDER, its key].
+// Goalie sizes (YG-, AG-) come right after their family: youth, youth goalie, adult, adult goalie, ladies (packing
+// audit, 3 Dec 2026: "AG-M" was read as adult "g-m" and sorted by name, AG-3XL before AG-M). A garment word after the
+// size ("A-L socks") is left out of the rank.
 export function sizeRank(size) {
-  const k = teamKey(size).replace(/\s+/g, "");
-  const m = k.match(/^(youth|adult|ladies|women|y|a|l(?=[-/])|w(?=[-/]))?[-/]?(.*)$/);
-  const p = m?.[1] || "";
-  const group = /^y/.test(p) ? 0 : /^a/.test(p) ? 1 : /^[lw]/.test(p) ? 2 : 3;
-  const i = SIZE_ORDER.indexOf(m?.[2] || k);
+  const raw = teamKey(size), k = raw.replace(/\s+/g, "");
+  // A sock's leg length, as Paragon writes it (S-18", M-23", L-30"): no family (an L- here is not ladies), in inches
+  // (the order lookup's test round 6, 2 Dec 2026: a sock order was listed L, M, S as three ladies sizes).
+  const inch = k.match(/(\d+(?:\.\d+)?)\s*(?:"|''|in(?:ch(?:es)?)?)$/);
+  if (inch) return [3, 50 + Number(inch[1]), k];
+  const read = s => {
+    const m = s.match(/^(youth|adult|ladies|women|yg|ag|y|a|l(?=[-/])|w(?=[-/]))?[-/]?(.*)$/);
+    const p = m?.[1] || "";
+    const group = p === "yg" ? 0.5 : p === "ag" ? 1.5 : /^y/.test(p) ? 0 : /^a/.test(p) ? 1 : /^[lw]/.test(p) ? 2 : 3;
+    return [group, SIZE_ORDER.indexOf(m?.[2] || s)];
+  };
+  let [group, i] = read(k);
+  if (i < 0 && /\s/.test(raw)) [group, i] = read(raw.split(/\s+/)[0]);   // "a-l socks": the size before the word
   return [group, i < 0 ? 99 : i, k];
 }
 // A size as it is shown and printed, in the short form whatever the roster file says (the

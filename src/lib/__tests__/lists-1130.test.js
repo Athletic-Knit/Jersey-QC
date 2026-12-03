@@ -71,7 +71,7 @@ describe("the EXTRAS & DUPLICATES list", () => {
   it("the summary carries it apart from the MISSING list; the data functions the board uses still work", () => {
     expect(summaryJobs(pack).map(l => l.summary ? "count" : l.head)).toEqual(["EXTRAS & DUPLICATES", "MISSING", "count"]);
     expect(damagedItems(pack)).toHaveLength(4);
-    expect(damagedListJobs(pack)[0]).toMatchObject({ damaged: true, bin: "DAMAGED", count: 4 });
+    expect(damagedListJobs(pack)[0]).toMatchObject({ damaged: true, bin: "DAMAGED", count: damagedItems(pack).filter(x => x.kind === "row").length });   // roster garments only (3 Dec 2026)
     expect(signoffJobs(pack)[0]).toMatchObject({ kind: "signoff", orderNumber: "264247", passed: 2, flagged: 1, missing: 2, total: 5 });
   });
 });
@@ -200,7 +200,7 @@ describe("a line too long for its label keeps its reason (review, 30 Nov 2026)",
       if (roll === "2x3") {
         const cut = missing.filter(t => t.includes("…"));
         expect(cut.length).toBeGreaterThan(0);
-        cut.forEach(t => expect(t).toMatch(/^#\d+ .*…: /));                      // the number kept, the garment cut
+        cut.forEach(t => expect(t).toMatch(/^#\d+ .*…( \S+)?: /));                // the number kept, the garment cut, its size kept (3 Dec 2026)
       }
       const notIn = linesOf(notInBoxJobs(p, p.binMap["thunder bay lakehead"], "Thunder Bay Lakehead"), size);
       expect(notIn.map(t => ends.find(e => t.endsWith(`: ${e}`)))).toEqual(["marked missing", "flagged — Stitching or seam"]);

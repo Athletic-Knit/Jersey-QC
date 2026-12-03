@@ -60,7 +60,8 @@ export function teamLabelJobs(pack, { noBoxOnly = false } = {}) {
 // the ones it is expected to need.
 export function boxLabelJobs(pack, bin) {
   const by = binFieldOf(pack?.binMap), orderNumber = String(pack?.orderNumber || "");
-  const have = packBoxes(pack).map(b => ({ bin: b.bin, label: b.label, by, count: b.count, orderNumber }));
+  // An empty closed box (closed by mistake, nothing in it) gets no label (packing audit, 3 Dec 2026).
+  const have = packBoxes(pack).filter(b => b.count > 0 || b.open).map(b => ({ bin: b.bin, label: b.label, by, count: b.count, orderNumber }));
   if (bin !== undefined) return have.filter(l => l.bin === bin);
   const extra = (pack?.planLabels || []).filter(l => !have.some(h => h.bin === l.bin));
   return [...have, ...extra].sort((a, b) => binOrder(a.bin, b.bin));
@@ -277,7 +278,8 @@ export function notInBoxJobs(pack, bin, label = "", keys) {
   // No order number in the header: with a long team name it squeezed the header to 1.4 mm type
   // (review, 24 Nov 2026); the box's count label and its rows carry the order.
   const title = bin === null ? `NOT IN BOX ${label} (no box)` : `NOT IN BOX ${bin}${label ? " " + label : ""}`;
-  return listLabels(linesOf(notInBox(pack, bin, keys)), { title })
+  // The order number again (packing audit, 3 Dec 2026): listTitle cuts a long title, never the order after it.
+  return listLabels(linesOf(notInBox(pack, bin, keys)), { title, orderNumber: pack?.orderNumber })
     .map(l => ({ ...l, box: bin === null ? "" : String(bin) }));
 }
 // The teams or sizes with NO open box that still lack garments (Start packing, review of 30 Nov 2026: before, every team
@@ -419,7 +421,8 @@ export function missingItems(pack) {
 }
 // Its labels (kind "binlist"): "MISSING  Order 264247" and a line a garment. Finish order prints it,
 // and the station prints it on request (the Print menu, the Packing screen's Summary tab).
-export const missingJobs = pack => listLabels(linesOf(missingItems(pack)), { title: "MISSING", orderNumber: pack?.orderNumber });
+// `skip`: garments to leave out (Finish leaves out what a closed box's NOT IN BOX printed already: packing audit, 3 Dec 2026).
+export const missingJobs = (pack, skip = null) => listLabels(linesOf(missingItems(pack).filter(x => !skip || !skip.has(String(x.row?._id)))), { title: "MISSING", orderNumber: pack?.orderNumber });
 // ── The EXTRAS & DUPLICATES list (the owner, 30 Nov 2026) ───────────────────
 // The flags with no roster row of their own (orderSummary's `extra`): not on the roster, a duplicate, no
 // size tag; a line each with what it is: "#29 A-M: Not on the roster", "#7 SMITH A-L: Duplicate". The
@@ -440,7 +443,8 @@ export const labelSig = labels => JSON.stringify(labels || []);
 // off the printer first).
 export function openItemsParts(pack) {
   const p = { ...pack, finished: true };
-  return [["extras", extrasJobs(p)], ["damaged", damagedListJobs(p)], ["missing", missingJobs(p)]]
+  const printed = new Set((pack?.closedBins || []).flatMap(c => (Array.isArray(c.notIn) ? c.notIn : [])).map(String));
+  return [["extras", extrasJobs(p)], ["damaged", damagedListJobs(p)], ["missing", missingJobs(p, printed)]]
     .filter(([, labels]) => labels.length)
     .map(([key, labels]) => ({ key, labels, sig: labelSig(labels) }));
 }
@@ -477,6 +481,7 @@ export function signoffLabel(pack, meta = {}) {
     bySize: [...n.values()].sort((a, b) => bySize(a.size, b.size)),
     passed: sum.counts.passed, flagged: sum.counts.failed, missing: sum.counts.missing, total: sum.counts.total,
     boxes: packBoxes(pack).filter(b => b.count > 0).length,
+    extras: sum.extra.length,   // open extras and duplicates (packing audit, 3 Dec 2026: an open "not on the roster" was on no paper)
   };
 }
 export const signoffJobs = (pack, meta) => [signoffLabel(pack, meta)];
@@ -528,7 +533,8 @@ export function damagedItems(pack) {
 }
 // Its list (kind "binlist"; the supervisor prints it since 30 Nov 2026, the station does not) and its own
 // label (kind "binticket", printed at the station with the order's first flag and from the Print menu).
-export function damagedListJobs(pack) { return damagedListLabels(damagedItems(pack), { orderNumber: pack?.orderNumber }); }
+// Roster garments flagged only (the co-op, 3 Dec 2026): extras and duplicates are on the EXTRAS & DUPLICATES list.
+export function damagedListJobs(pack) { return damagedListLabels(damagedItems(pack).filter(x => x.kind === "row"), { orderNumber: pack?.orderNumber }); }
 // The DAMAGED box's label: printed with the order's first flag, once an order.
 export const damagedBoxLabel = pack => ({ bin: "DAMAGED", title: "DAMAGED", label: "Flagged garments", by: "", count: 0, orderNumber: String(pack?.orderNumber || "") });
 
