@@ -40,7 +40,7 @@ import { checksOfReason } from "./lib/checks.js";
 import { defaultQc, cleanQc, checksForOrder, uncovered, typesOf, typeLabel, menuKinds, constructionFromForm, cleanOrderConstruction, cleanOrderCounts, styleInfo } from "./lib/construction.js";
 import { readOrderPdf } from "./lib/orderpdf.js";
 import { touchDay, addDaySpell, dayTotals, dayOf, allowed, APP_BREAKS, SHIFT_MIN } from "./lib/dayclock.js";
-import { hub, stationId, snapshotOf, stationUse, holdPrints, setPrintRolls, rollFor, cachedFloorConfig, loadFloorConfig, operatorsFrom, checkPin } from "./lib/hub.js";
+import { hub, stationId, snapshotOf, stationUse, holdPrints, setPrintRolls, rollFor, cachedFloorConfig, loadFloorConfig, operatorsFrom, checkPin, stationLabelSet } from "./lib/hub.js";
 import { baseSettings, effectiveSettings, recordOwn, loadOwn, saveOwn, loadFloorInUse, saveFloorInUse } from "./lib/floorsettings.js";
 import { applyTheme, THEMES } from "./lib/theme.js";
 import { orderDone, doneAt, eventsAsLog, orderOfLedger, isRead, notRead } from "./lib/ledgerview.js";
@@ -54,9 +54,7 @@ import { HELP_GROUPS, HELP_SCREENS, helpFor, helpTopic, searchHelp, whatsNew, he
 import { matchRead, screenFor, tapOnly, holdBack } from "./lib/scanpolicy.js";
 import { journalEntry, openJournal, endJournal, endOpen, reopenJournal, resumeJournal, unsettled, settleEntry, unsettleEntry, settleByRow, unsettleByRow, settleRescanned, isRowless, trimJournal, missedFor, readsForRow, likelyHere, SETTLED, SCREEN_WORDS, ENDED_WORDS } from "./lib/scanjournal.js";
 import { jerseyLabel, flagLabel, listChunks, cleanSpots, printJob, isTallTicket, labelSize as labelDots, DEFAULT_FLAG_LABEL_SIZE } from "./lib/labels.js";
-import { LIST_COPIES } from "./lib/packlabels.js";
-// The status line of a print with a packing list in it: says the copies only when there is more than one (one since 2 Dec 2026).
-const copiesNote = labels => (LIST_COPIES > 1 && labels.some(l => l?.kind === "packlist") ? `, the packing list ${LIST_COPIES} copies` : "");
+// The hub's count of a print includes the copies (printJob), so the status line needs no note about them.
 import { nowStep, orderComplete } from "./lib/packing.js";
 import { openItemsParts, labelSig, signoffJobs, lateRows } from "./lib/printjobs.js";
 // What the end-of-order printing has printed (2 Dec 2026), as saved with the order; an order saved before has none.
@@ -5393,7 +5391,7 @@ function PrintModal({ current = null, tagOf, onClose }) {
       : Array.from({ length: Math.ceil(labels.length / 50) }, (_, i) => [labels.slice(i * 50, i * 50 + 50), kind]));
     // The count is the hub's: the labels that came out (a tall roll's lists are re-paged).
     chunks.reduce((pr, [labels, kind]) => pr.then(t => hub.printLabels(labels, { kind, station: stationId() }).then(r => ({ printer: r?.printer, count: t.count + (Number.isFinite(r?.count) ? r.count : labels.length) }))), Promise.resolve({ count: 0 }))
-      .then(r => setStatus({ kind: "done", text: `Printed ${what}: ${r.count} ${r.count === 1 ? "label" : "labels"}${copiesNote(parts.flatMap(([labels]) => labels))} on ${r.printer}` }))
+      .then(r => setStatus({ kind: "done", text: `Printed ${what}: ${r.count} ${r.count === 1 ? "label" : "labels"} on ${r.printer}` }))
       .catch(e => setStatus({ kind: "error", text: `${what} NOT printed: ${e.status === 503 ? "no label printer for this station" : e.status ? e.message : "could not reach the server"}` }));
   };
   const search = () => {
@@ -5418,12 +5416,12 @@ function PrintModal({ current = null, tagOf, onClose }) {
   const sum = pack ? orderSummary(pack) : null;
   // The list labels that come out on this station's roll, counted as the hub counts them (printJob): a tall roll
   // re-pages the lists, a packing list is all its pages and an outside label is two (the ID and the detail label).
-  const listCount = useMemo(() => (roll ? printJob(allLists, roll, "binlist").count : null), [allLists, roll]);
+  const listCount = useMemo(() => (roll ? printJob(allLists, roll, "binlist", stationLabelSet()).count : null), [allLists, roll]);
   const listN = listCount ?? allLists.length, countOf = n => (listCount === null ? "" : ` · ${n}`);
   // The MISSING list (30 Nov 2026): every garment in no box, counted on this roll as the box lists are.
   const missJobs = useMemo(() => (pack ? missingJobs(pack) : []), [pack]);
   const missN = sum ? sum.counts.failed + sum.counts.missing : 0;
-  const missCount = useMemo(() => (roll ? printJob(missJobs, roll, "binlist").count : null), [missJobs, roll]);
+  const missCount = useMemo(() => (roll ? printJob(missJobs, roll, "binlist", stationLabelSet()).count : null), [missJobs, roll]);
   const many = (n, what) => n <= 30 || window.confirm(`Print ${n} ${what}?`);
   const secSt  = { fontSize: 14, fontWeight: 800, color: "var(--k-ink-3)", letterSpacing: 1, textTransform: "uppercase", margin: "20px 0 8px" };
   const rowSt  = { display: "flex", alignItems: "center", gap: 12, padding: "8px 14px", borderRadius: 10, background: "var(--k-field)", border: "1px solid var(--k-rule-3)" };
@@ -6493,7 +6491,7 @@ export default function App() {
   const complete = useMemo(() => orderComplete(summaryNow.counts), [summaryNow]);
   const openItems = useMemo(() => (settings.binLists ? openItemsParts(packNow) : []), [packNow, settings.binLists]);
   // How many labels come out, as the hub counts them on the roll chosen in Settings (a tall roll holds ten lines a label).
-  const countOnRoll = useCallback(labels => (settings.boxRoll ? printJob(labels, labelDots(settings.boxRoll), "binlist").count : labels.length), [settings.boxRoll]);
+  const countOnRoll = useCallback(labels => (settings.boxRoll ? printJob(labels, labelDots(settings.boxRoll), "binlist", stationLabelSet()).count : labels.length), [settings.boxRoll]);
   const openLabelCount = useMemo(() => countOnRoll(openItems.flatMap(p => p.labels)), [openItems, countOnRoll]);
   // The sign-off ticket as it reads now; `sig` leaves out the date and time, which are stamped when it prints.
   const signoffNow = useMemo(() => {
@@ -6692,7 +6690,7 @@ export default function App() {
     if (!lists.length) return;
     setBinPrint({ status: "printing", text: `Box ${bin} labels` });
     printOnTicketRoll(lists, "binlist")
-      .then(res => { setClosedBins(prev => listReprinted(prev, bin)); setBinPrint({ status: "done", text: `Box ${bin} labels printed again: ${res.count} ${res.count === 1 ? "label" : "labels"}${copiesNote(lists)} on ${res.printer}` }); })
+      .then(res => { setClosedBins(prev => listReprinted(prev, bin)); setBinPrint({ status: "done", text: `Box ${bin} labels printed again: ${res.count} ${res.count === 1 ? "label" : "labels"} on ${res.printer}` }); })
       .catch(e => setBinPrint({ status: "error", text: `Box ${bin} labels. ${printProblem(e)}` }));
   }, [binSummary, listOf, printOnTicketRoll]);
 

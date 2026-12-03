@@ -75,6 +75,9 @@ const FLOOR_KEY = "jerseyqc.floorconfig";
 export function cachedFloorConfig() {
   try { const c = JSON.parse(localStorage.getItem(FLOOR_KEY) || "null"); return c && typeof c === "object" ? c : null; } catch { return null; }
 }
+// The label set the station counts its labels with (the hub lays them out with the same one): the floor settings' `labels`, null
+// until the admin panel saves one (then the labels are the app's own). The station keeps the whole set in the order's session (phase 5).
+export const stationLabelSet = () => cachedFloorConfig()?.labels ?? null;
 export async function loadFloorConfig() {
   const c = await call("/api/admin/config");
   // Only a real answer replaces what is kept: a server without the admin panel answers the

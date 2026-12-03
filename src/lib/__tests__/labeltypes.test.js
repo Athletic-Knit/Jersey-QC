@@ -148,7 +148,9 @@ describe("signatures ignore the type", () => {
       for (const labels of sets) {
         expect(labels.every(l => l.type)).toBe(true);
         expect(labelSig(labels)).toBe(labelSig(untyped(labels)));
-        expect(labelSig(labels)).toBe(JSON.stringify(untyped(labels)));
+        // A packing list carries no `copies` since 3 Dec 2026, but its signature still reads copies: 1 after pcs, as the signatures saved before do.
+        const legacy = untyped(labels).map(l => { if (l.kind !== "packlist" || l.copies !== undefined) return l; const o = {}; for (const [k, v] of Object.entries(l)) { o[k] = v; if (k === "pcs") o.copies = 1; } return o; });
+        expect(labelSig(labels)).toBe(JSON.stringify(legacy));
       }
     });
   }

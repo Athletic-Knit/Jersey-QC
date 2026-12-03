@@ -401,6 +401,9 @@ export const extrasJobs = pack => listLabels(extraItems(pack).map(x => ({ who: w
 export const labelSig = labels => JSON.stringify((labels || []).map(l => {
   if (!l || typeof l !== "object") return l;
   const { type, ...rest } = l; // eslint-disable-line no-unused-vars
+  // A packing list now carries `copies` only when asked to (the label's standing setting says the rest, 3 Dec 2026); the
+  // signatures saved before carry copies: 1 after pcs, and an order open across the update must match them.
+  if (rest.kind === "packlist" && rest.copies === undefined) { const o = {}; for (const [k, v] of Object.entries(rest)) { o[k] = v; if (k === "pcs") o.copies = 1; } return o; }
   return rest;
 }));
 // The company's lists of what an order still waits for (the owner, 2 Dec 2026: "it must print what's damaged,

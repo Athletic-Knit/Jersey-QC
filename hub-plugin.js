@@ -48,6 +48,7 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { Buffer } from "node:buffer";
 import { printJob, labelSize as labelDots, cleanSpots, DEFAULT_LABEL_SIZE, DEFAULT_FLAG_LABEL_SIZE } from "./src/lib/labels.js";
+import { labelTypeOf } from "./src/lib/labeltypes.js";
 import { GARMENT_IDS } from "./src/lib/garments.js";
 import { ROLL_IDS, currentRoll, isRetiredRoll } from "./src/lib/rolls.js";
 import { cleanOrderConstruction, cleanOrderCounts } from "./src/lib/construction.js";
@@ -349,6 +350,10 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
   // every station's ("*"); without one, .env.local as before (JERSEY_PRINTER_STATIONn,
   // then JERSEY_PRINTER with the local-Zebra rule above). `whyPrinter` says which one won.
   const adminPrinters = () => globalThis.__jqcAdminConfig?.get(key)?.printers?.() || {};
+  // The label set the admin panel holds (configurable labels, 3 Dec 2026): the one the order started with (`labelsVersion`
+  // on the print), else the current one; null when the panel has none, and the labels print as the app builds them. A set
+  // that cannot be read is no reason to stop a label: it is logged and the built-in label prints.
+  const labelSetFor = version => { try { return globalThis.__jqcAdminConfig?.get(key)?.labels?.(version) ?? null; } catch (e) { console.error(`[labels] the label set could not be read: ${e.message}, printed with the app's own`); return null; } };
   const fromPanel = (station, which) => { const a = adminPrinters(), st = String(station || "").trim().toLowerCase(); return a[st]?.[which] ? { name: a[st][which], why: "set in the admin panel for this station" } : a["*"]?.[which] ? { name: a["*"][which], why: "set in the admin panel for every station" } : null; };
   const whyPrinter = async (station, which) => {
     const st = String(station || "").trim().toLowerCase();
@@ -1022,7 +1027,14 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           // re-paged (repageLists) onto fewer labels than were sent; the station
           // says this number, not its own.
           const spec = roll || (onTicketRoll ? flagSpecOf(body.station) : labelSpec);
-          const job = printJob(labels, labelDots(spec), kind), n = job.count;
+          let job;
+          try { job = printJob(labels, labelDots(spec), kind, labelSetFor(body.labelsVersion)); }
+          catch (e) {
+            console.error(`[labels] ${[...new Set(labels.map(l => labelTypeOf(l, kind)))].filter(Boolean).join(", ") || kind}: ${e.message}, printed with the app's own`);
+            job = printJob(labels, labelDots(spec), kind);
+          }
+          const n = job.count;
+          if (!n) return json(res, 200, { ok: true, printer: name, count: 0, skipped: "every label of this job is switched off" });   // a type switched off in the admin panel: nothing to send
           try { await print(name, job.zpl); }
           catch (e) { lastPrint = { at: now_(), ok: false, printer: name, station: body.station || "", what: kind, error: e.message }; console.error(`[hub] print on ${name} failed: ${e.message}`); return json(res, 502, { error: `print failed: ${e.message}` }); }
           lastPrint = { at: now_(), ok: true, printer: name, station: body.station || "", what: kind };

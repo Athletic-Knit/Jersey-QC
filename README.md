@@ -93,7 +93,7 @@ Run these in the development folder before every commit:
 
 Label layouts are pinned byte for byte by fixtures in `src/lib/__tests__/fixtures` (`labels-golden-2x3.test.js` and `packlabels.test.js`): a failure means a label the floor prints today has changed, and `WRITE_FIXTURES=1 npx vitest run <file>` rewrites them for a deliberate change.
 
-Every label object the app builds carries a stable `type` (`src/lib/labeltypes.js`: `flagTicket`, `boxLabel`, `packList`, `countLabel` and so on), the id the configurable labels will use. It changes nothing a label prints.
+Every label object the app builds carries a stable `type` (`src/lib/labeltypes.js`: `flagTicket`, `boxLabel`, `packList`, `countLabel` and so on), the id the configurable labels will use. It changes nothing a label prints. The label engine (`labels.js`, `packlabels.js`) takes an optional label set (`printJob(labels, size, kind, cfg)`, phase 4): every layout reads its options through `opt` / `word` / `shows` / `markOf` / `copiesOf` with today's value as the default, so with no set, or an empty one, every label prints byte for byte as before. The hub prints the built-in label, and logs a `[labels]` line, when a set fails. Copies repeat the whole job and the count includes them. The panel that saves a set comes in the later phases.
 
 None of these call the Anthropic API or spend tokens: the camera is simulated.
 

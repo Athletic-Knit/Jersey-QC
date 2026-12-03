@@ -31,7 +31,8 @@ describe("the packing list as a table (kind packlist), upright", () => {
   const numbersOf = pg => texts(pg).filter(t => t.h === 32).map(t => t.text);
   it("builds one label object a box: a group a team, a section a size in rack order, rows by number, short sizes", () => {
     const l = packListLabel(WALK.u12.rows, { bin: "2", label: "U12 Bombers", orderNumber: "123456" });
-    expect(l).toMatchObject({ kind: "packlist", bin: "2", team: "U12 Bombers", orderNumber: "123456", pcs: 9, copies: 1 });
+    expect(l).toMatchObject({ kind: "packlist", bin: "2", team: "U12 Bombers", orderNumber: "123456", pcs: 9 });
+    expect(l.copies).toBeUndefined();   // copies only when asked for: the label's standing setting (labeltypes.js) says the rest, else LIST_COPIES
     expect(l.groups).toHaveLength(1);
     expect(l.groups[0].sizes.map(s => s.size)).toEqual(["A-S", "A-M", "A-L", "A-XL"]);
     expect(l.groups[0].sizes[2].rows.map(r => r.number)).toEqual(["11", "14", "23", "44"]);

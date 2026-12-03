@@ -178,7 +178,7 @@ describe("bin labels on the hub's printer", () => {
     const { call } = makeHub(f.opts);
     const { status, body } = await call("POST", "/print", { kind: "flag", station: "st-station1", labels: ticket });
     expect(status).toBe(200);
-    expect(body).toEqual({ ok: true, printer: "ZDesigner ZD411-203dpi ZPL", count: 1 });
+    expect(body).toEqual({ ok: true, printer: "ZDesigner ZD411-203dpi ZPL", count: 2 });   // the count includes the copies: two tickets a flag
     const { zpl } = f.printed[0];
     expect(zpl).toContain("^PW406");
     expect(zpl).toContain("^LL207");
@@ -191,7 +191,7 @@ describe("bin labels on the hub's printer", () => {
     expect(zpl).not.toMatch(/Box|BOX/);        // not the sticker layout, and no box on a ticket
     expect((zpl.match(/\^PQ2/g) || []).length).toBe(1);   // two tickets a flag
     expect(zpl).not.toContain("^PQ1");
-    expect(body.count).toBe(1);                // one label sent; the printer makes the second copy
+    expect(body.count).toBe(2);                // one label sent, two tickets: the count includes the copies
   });
   it("the flag printer (JERSEY_FLAG_PRINTER_STATION1, else JERSEY_FLAG_PRINTER) takes the tickets; the stickers stay on the label printer", async () => {
     const f = fakes();

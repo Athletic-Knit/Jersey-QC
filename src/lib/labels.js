@@ -28,7 +28,7 @@
 // on one label (repageLists). On the 2 x 1 in and sticker rolls every label
 // is exactly as before.
 import { binEntries, binFieldOf, binFor, boxParts, bySize, shortSize, twoPartBox } from "./roster.js";
-import { labelTypeOf } from "./labeltypes.js";
+import { labelTypeOf, opt, intOpt, flag, word, shows, markOf, copiesOf, isOn } from "./labeltypes.js";
 import { GARMENTS, MAX_SPOTS, SIDES, garment as garmentShape, sideLabel } from "./garments.js";
 import { packListZPL, packListRows, boxFaceZPL, signoffZPL, landscapePage, cutTo, dotsOf, markZPL, markSize } from "./packlabels.js";
 
@@ -194,7 +194,8 @@ export const TALL_TICKET_IN = 2.5;
 // In dots, like pagesPerLabel, so the two never disagree about a roll.
 const dpiOf = size => Number(size?.dpi) || 203;
 export const isTallTicket = size => (Number(size?.h) || 0) >= Math.round(TALL_TICKET_IN * dpiOf(size)) && (Number(size?.w) || 0) >= Math.round(2 * dpiOf(size));
-export function flagLabelZPL(l, size = labelSize(DEFAULT_FLAG_LABEL_SIZE)) {
+export function flagLabelZPL(l, size = labelSize(DEFAULT_FLAG_LABEL_SIZE), cfg = null) {
+  const T = "flagTicket", maxLines = intOpt(cfg, T, "reasonLines", 3, 1, 3), showStation = shows(cfg, T, "station");
   const { w, h } = size;
   const tall  = isTallTicket(size);
   const band  = tall ? Math.min(h, size.dpi || 203) : h;         // what today's ticket fills: the whole label, or the top inch of a tall one
@@ -241,17 +242,17 @@ export function flagLabelZPL(l, size = labelSize(DEFAULT_FLAG_LABEL_SIZE)) {
     // The AK mark (the ticket stays in the company; 2 Dec 2026) in the top-right corner, where every label has
     // its mark (3 Dec 2026), with the station beside it; the reason starts under them.
     const ak = markSize("AK"), sw = rw - ak.w - 8;
-    out.push(...markZPL("AK", w - pad - ak.w, y));
-    if (l.station) out.push(line(rx, y + Math.floor((ak.h - small) / 2), fit(l.station, sw, small), sw, "C", l.station));
+    out.push(...markZPL(markOf(cfg, T, "AK"), w - pad - ak.w, y));
+    if (l.station && showStation) out.push(line(rx, y + Math.floor((ak.h - small) / 2), fit(l.station, sw, small), sw, "C", l.station));
     y += ak.h + 4;
   }
   if (l.orderNumber) {   // Ord 264247: squeezed to the column at 85% of its height or more before it is made smaller
-    const t = `Ord ${l.orderNumber}`;
+    const t = `${word(cfg, T, "orderPrefix", "Ord ")}${l.orderNumber}`;
     fy -= ordH; out.push(line(rx, fy, Math.max(fit(t, rw, ordH), Math.round(ordH * 0.85)), rw, "C", t));
   }
-  if (!tall && l.station) { fy -= small + 1; out.push(line(rx, fy, fit(l.station, rw, small), rw, "C", l.station)); }
+  if (!tall && l.station && showStation) { fy -= small + 1; out.push(line(rx, fy, fit(l.station, rw, small), rw, "C", l.station)); }
   const room   = fy - 4 - y;
-  const reason = l.reason || "Flagged";
+  const reason = l.reason || word(cfg, T, "noReason", "Flagged");
   // The biggest letters at which the words fit in at most three lines. The
   // printer wraps at spaces, so the lines are counted the way it wraps: word
   // by word, a line holding about rw / (0.6 fh) letters. Counting letters
@@ -268,13 +269,13 @@ export function flagLabelZPL(l, size = labelSize(DEFAULT_FLAG_LABEL_SIZE)) {
     return n;
   };
   let text = reason, fh = Math.max(12, Math.min(Math.round(a * 0.34), room));
-  const fits = h => linesFor(text, h) <= Math.max(1, Math.min(3, Math.floor(room / h)));
+  const fits = h => linesFor(text, h) <= Math.max(1, Math.min(maxLines, Math.floor(room / h)));
   while (fh > 12 && !fits(fh)) fh--;
   while (!fits(fh) && text.length > 8) text = text.slice(0, -2).trimEnd().replace(/…$/, "") + "…";
-  const used = Math.min(linesFor(text, fh), 3);
-  out.push(line(rx, y + Math.max(0, Math.floor((room - used * fh) / 2)), fh, rw, "C", text, { lines: Math.max(1, Math.min(3, Math.floor(room / fh))) }));
-  if (tall) out.push(...garmentZPL(l, size));
-  out.push(`^PQ${Math.max(1, Number(l.copies) || FLAG_COPIES)}`, "^XZ");
+  const used = Math.min(linesFor(text, fh), maxLines);
+  out.push(line(rx, y + Math.max(0, Math.floor((room - used * fh) / 2)), fh, rw, "C", text, { lines: Math.max(1, Math.min(maxLines, Math.floor(room / fh))) }));
+  if (tall && flag(cfg, T, "garment", true)) out.push(...garmentZPL(l, size));
+  out.push(`^PQ${copiesOf(cfg, T, l, FLAG_COPIES)}`, "^XZ");
   return out.join("\n");
 }
 
@@ -473,8 +474,17 @@ const BAND_OF_WIDTH = 0.625;
 // every other roll, an odd one too, is laid out on its whole height as before.
 const tallRoll = size => isTallTicket(size) || pagesPerLabel(size) > 1;
 const bandOf = size => (tallRoll(size) ? Math.min(size.h, Math.round(size.w * BAND_OF_WIDTH)) : size.h);
-export function binLabelZPL(l, size = labelSize()) {
-  if (tallRoll(size)) return binLabelTurnedZPL(l, size);
+// The words a box, team spot or DAMAGED box label is made of, from its type's wording (the defaults are today's).
+function ticketWords(l, cfg) {
+  const T = labelTypeOf(l, "binticket"), W_ = (k, d) => word(cfg, T, k, d);
+  const damaged = T === "damagedBox";
+  return { T, order: W_("order", "Order"), byTeam: W_("byTeam", "by team"), bySize: W_("bySize", "by size"),
+    box: l.title ? (damaged ? W_("title", String(l.title)) : String(l.title)) : `${W_("box", "BOX")} ${l.bin}`,
+    sub: damaged ? W_("sub", String(l.label ?? "")) : l.label };
+}
+export function binLabelZPL(l, size = labelSize(), cfg = null) {
+  const wd = ticketWords(l, cfg);
+  if (tallRoll(size) && !(wd.T === "boxLabel" && opt(cfg, wd.T, "orientation", "turned") === "upright")) return binLabelTurnedZPL(l, size, cfg, wd);
   const { w: full, h: label, top = 0, dpi = 203 } = size;
   const h = bandOf(size);
   const wide  = full >= 300;
@@ -485,17 +495,21 @@ export function binLabelZPL(l, size = labelSize()) {
   const small = Math.max(12, Math.round(a * 0.12));              // the footer
   const big   = Math.round(a * 0.5);                              // "BOX 5.1" (by size: the size)
   const mid   = Math.round(a * 0.27);                             // the team (by size: "BOX 5.1")
-  const footer = (wide
-    ? [l.orderNumber ? `Order ${l.orderNumber}` : "", l.by === "size" ? "by size" : l.by === "team" ? "by team" : ""]
-    : [l.orderNumber ? `Order ${l.orderNumber}` : ""]).filter(Boolean).join("   ");
+  const footer = !shows(cfg, wd.T, "footer") ? "" : (wide
+    ? [l.orderNumber ? `${wd.order} ${l.orderNumber}` : "", l.by === "size" ? wd.bySize : l.by === "team" ? wd.byTeam : ""]
+    : [l.orderNumber ? `${wd.order} ${l.orderNumber}` : ""]).filter(Boolean).join("   ");
   // A by-size box is found by its size: the size takes the big line and
   // "BOX 6.1" the one under it (the owner, 25 Nov 2026). By team, and the
   // DAMAGED box, the box first.
-  const box = l.title || `BOX ${l.bin}`;
-  const [head, sub] = l.by === "size" && !l.title ? [l.label, box] : [box, l.label];
+  const box = wd.box;
+  const [head, sub] = l.by === "size" && !l.title ? [l.label, box] : [box, wd.sub];
+  // Upright on a tall roll (a setting): the mark in the top-right corner, the head clear of it. On the other rolls no mark, as ever.
+  const mk = tallRoll(size) ? markSize("I") : null, hw = mk ? w - mk.w - 12 : w;
+  const mark = mk ? markOf(cfg, wd.T, wd.T === "boxLabel" ? "I" : "AK") : "";
   return [
     "^XA", "^CI28", `^PW${full}`, `^LL${label}`, "^LH0,0", "^LT0",
-    line(side, top + pad, fit(head, w, big), w, "C", head),
+    ...(mk ? markZPL(mark, full - side - mk.w, top + pad) : []),
+    line(side, top + pad, fit(head, hw, big), hw, "C", head),
     line(side, top + pad + big + Math.round(a * 0.01), fit(sub, w, mid), w, "C", sub),
     ...(footer ? [line(side, h - small - pad, fit(footer, w, small), w, "C", footer)] : []),
     "^PQ1", "^XZ",
@@ -516,14 +530,14 @@ const turnedLine = (S, X, Y, fh, length, align, text) => {
   const fw = Math.max(5, Math.min(fh, Math.floor(length * FB_ROOM / textUnits(text))));   // spare room: FB_ROOM (the "U-11 + U-20" of 2 Dec 2026)
   return `^FO${Math.max(0, S - Y - fh)},${X}^A0R,${fh},${fw}^FB${length},1,0,${align}^FD${safe(text)}^FS`;
 };
-function binLabelTurnedZPL(l, size) {
+function binLabelTurnedZPL(l, size, cfg, wd) {
   const { w: S, h: L, dpi = 203 } = size;
   const m = Math.round(dpi * 2 / 25.4);                           // 2 mm clear of each edge
   const len = L - 2 * m, across = S - 2 * m;
-  const box = l.title || `BOX ${l.bin}`;
+  const box = wd.box;
   // By size the size takes the big line and "BOX 6.1" the one under it, as on the 2 x 1 in label.
-  const [head, sub] = l.by === "size" && !l.title && l.label ? [l.label, box] : [box, l.label || ""];
-  const footer = [l.orderNumber ? `Order ${l.orderNumber}` : "", l.by === "size" ? "by size" : l.by === "team" ? "by team" : ""].filter(Boolean).join("   ");
+  const [head, sub] = l.by === "size" && !l.title && l.label ? [l.label, box] : [box, wd.sub || ""];
+  const footer = !shows(cfg, wd.T, "footer") ? "" : [l.orderNumber ? `${wd.order} ${l.orderNumber}` : "", l.by === "size" ? wd.bySize : l.by === "team" ? wd.byTeam : ""].filter(Boolean).join("   ");
   // The heights, each as big as its share of the width across and its text's length allow.
   const lines = [
     { text: head, h: fit(head, len, Math.round(across * 0.48)) },
@@ -538,7 +552,7 @@ function binLabelTurnedZPL(l, size) {
   // team's spot label and the DAMAGED box's (they stay in the company). A line beside it ends short of it
   // and keeps its height: its letters are squeezed (turnedLine), so BOX 5.1 stays as big as it was.
   const mark = l.title && (!l.bin || l.bin === "DAMAGED") ? "AK" : "I", mk = markSize(mark);
-  out.push(...markZPL(mark, L - m - mk.w, m, { turned: true, S }));
+  out.push(...markZPL(markOf(cfg, wd.T, mark), L - m - mk.w, m, { turned: true, S }));
   for (const x of lines) {
     const beside = y < m + mk.h + 6, room = beside ? len - mk.w - 12 : len;
     out.push(turnedLine(S, m, y, x.h, room, "C", x.text)); y += x.h + gap;   // as tall as before, its letters a little narrower
@@ -621,8 +635,9 @@ export function binListLabels(rows, { bin, label = "", orderNumber = "", by = "t
 // sorted leads with the order number. The box number is only small, in the
 // bottom-left corner, for the packer (see below); the box also has its
 // BOX 5.1 label inside.
-function binCountZPL(l, size, band = bandOf(size), { open = false } = {}) {
-  if (!open && isTallTicket(size)) return binCountSideways(l, size);
+function binCountZPL(l, size, band = bandOf(size), { open = false, cfg = null } = {}) {
+  if (!open && isTallTicket(size)) return binCountSideways(l, size, cfg);
+  const T = "countLabel", orderWord = word(cfg, T, "order", "Order");
   const { w: full, h: label, top = 0, dpi = 203 } = size;
   const h = band;                                          // a band at the top of a tall roll
   const side  = full >= 300 ? Math.round(dpi * 2 / 25.4) : 0;
@@ -630,22 +645,22 @@ function binCountZPL(l, size, band = bandOf(size), { open = false } = {}) {
   const a     = h - top;
   const pad   = Math.round(a * 0.03);
   const big   = Math.round(a * 0.38), mid = Math.round(a * 0.24), mixH = Math.round(a * 0.15), small = Math.max(12, Math.round(a * 0.12));
-  const order = l.orderNumber ? `Order ${l.orderNumber}` : "";
+  const order = l.orderNumber ? `${orderWord} ${l.orderNumber}` : "";
   const named = l.by !== "all" && !!l.label && !/^whole order$/i.test(l.label);
-  const head  = named ? l.label : order || "Order";
-  const pcs   = countText(l);
+  const head  = named ? l.label : order || orderWord;
+  const pcs   = countText(l, cfg);
   // The box number, small in the bottom-left corner (the owner, 19 Nov 2026):
   // the customer does not need it, the packer finds the box by it. The order
   // line at the bottom keeps clear of it on both sides, so it stays centred.
-  const boxTxt = l.bin ? String(l.bin) : "", boxH = Math.max(12, Math.round(a * 0.1)), boxW = boxTxt ? Math.ceil(textUnits(boxTxt) * boxH) + 6 : 0;
+  const boxTxt = l.bin && shows(cfg, T, "boxNo") ? String(l.bin) : "", boxH = Math.max(12, Math.round(a * 0.1)), boxW = boxTxt ? Math.ceil(textUnits(boxTxt) * boxH) + 6 : 0;
   const fw = w - 2 * boxW;
   // With the list's rows under it on a tall roll: the I mark top-right (it goes inside the box), the head beside it.
   const mk = open && tallRoll(size) ? markSize("I") : null, hw = mk ? w - mk.w - 12 : w;
   const out = ["^XA", "^CI28", `^PW${full}`, `^LL${label}`, "^LH0,0", "^LT0",
-    ...(mk ? markZPL("I", full - side - mk.w, top + pad) : []),
+    ...(mk ? markZPL(markOf(cfg, T, "I"), full - side - mk.w, top + pad) : []),
     line(side, top + pad, fit(head, hw, big), hw, "C", head),
     line(side, top + pad + big + 2, fit(pcs, w, mid), w, "C", pcs)];
-  if (l.mix) out.push(line(side, top + pad + big + mid + 5, mixH, w, "C", l.mix));
+  if (l.mix && shows(cfg, T, "mix")) out.push(line(side, top + pad + big + mid + 5, mixH, w, "C", l.mix));
   if (named && order) out.push(line(side + boxW, h - small - pad, fit(order, fw, small), fw, "C", order));
   if (boxTxt) out.push(line(side, h - boxH - pad, boxH, boxW, "L", boxTxt));
   if (open) return out;   // the list's first rows go under it (binListZPL)
@@ -656,7 +671,10 @@ function binCountZPL(l, size, band = bandOf(size), { open = false } = {}) {
 // The pieces on a count label: the running total over the order, "10/20 pcs" (the owner, 2 Dec 2026: the
 // garments in this box and every box before it, of the order's; the last box reads 20/20), or this box's
 // count alone, "14 pcs", when the caller gave no total (a box holding a ship-with order's garments).
-const countText = l => (l.upTo > 0 && l.of > 0 ? `${l.upTo}/${l.of} pcs` : `${l.count} ${l.count === 1 ? "pc" : "pcs"}`);
+const countText = (l, cfg = null) => {
+  const T = "countLabel", pcs = word(cfg, T, "pcs", "pcs");
+  return l.upTo > 0 && l.of > 0 && opt(cfg, T, "pcsStyle", "runningTotal") !== "box" ? `${l.upTo}/${l.of} ${pcs}` : `${l.count} ${l.count === 1 ? word(cfg, T, "pc", "pc") : pcs}`;
+};
 
 // ── Sideways on the tall rolls ───────────────────────────────────────────────
 // On the 2 x 3 in roll (any tall roll) the count label, the line lists (NOT IN BOX, MISSING, DAMAGED, EXTRAS &
@@ -669,18 +687,19 @@ const countText = l => (l.upTo > 0 && l.of > 0 ? `${l.upTo}/${l.of} pcs` : `${l.
 // The count label, the customer's: the team (the order, when it is not sorted) as big as it fits, the pieces,
 // how many of each size, then under a rule the order number and the box.
 // The I mark in the top-right corner (the count label goes inside the box; 2 Dec 2026), the head clear of it.
-function binCountSideways(l, size) {
+function binCountSideways(l, size, cfg) {
+  const T = "countLabel", orderWord = word(cfg, T, "order", "Order");
   const { w: S, h: LW } = size, full = LW - 40, RW = 150, P = landscapePage(LW, S);
-  const order = l.orderNumber ? `Order ${l.orderNumber}` : "";
+  const order = l.orderNumber ? `${orderWord} ${l.orderNumber}` : "";
   const named = l.by !== "all" && !!l.label && !/^whole order$/i.test(l.label);
-  const pcs = countText(l);
-  const mk = P.mark("I", LW - 20 - markSize("I").w, 8);
-  P.fit(named ? l.label : order || "Order", 20, 18, mk.lx - 16 - 20, 150, { align: "C", minH: 40 });
+  const pcs = countText(l, cfg);
+  const mk = P.mark(markOf(cfg, T, "I"), LW - 20 - markSize("I").w, 8);
+  P.fit(named ? l.label : order || orderWord, 20, 18, mk.lx - 16 - 20, 150, { align: "C", minH: 40 });
   P.fit(pcs, 20, 180, full, 90, { align: "C", minH: 30 });
-  if (l.mix) P.fit(l.mix, 20, 280, full, 40, { align: "C", minH: 18 });
+  if (l.mix && shows(cfg, T, "mix")) P.fit(l.mix, 20, 280, full, 40, { align: "C", minH: 18 });
   P.rule(20, 336, full, 2);
   if (named && order) P.fit(order, 20, 348, full - RW - 10, 44, { minH: 20 });
-  if (l.bin) P.fit(`Box ${l.bin}`, LW - 20 - RW, 352, RW, 36, { align: "R", minH: 18 });
+  if (l.bin && shows(cfg, T, "boxNo")) P.fit(`${word(cfg, T, "box", "Box")} ${l.bin}`, LW - 20 - RW, 352, RW, 36, { align: "R", minH: 18 });
   return P.zpl(1);
 }
 // ── The line lists: NOT IN BOX, MISSING, DAMAGED, EXTRAS & DUPLICATES (the owner, 30 Nov 2026) ──────────────
@@ -724,50 +743,85 @@ export function listLineFit(it, fw, room) {
   const head = num ? `${num}: ` : "";
   return head + cutTo(String(why).trim(), fw, room - dotsOf(head, fw));
 }
+// The lists as the label set words them (the defaults are today's words): the title, and the reason a garment is on
+// the NOT IN BOX and MISSING lists. The station builds the lines in the default words; the hub swaps the words here, so
+// a station that has not been reloaded since a setting was saved still prints the new words. A list with nothing
+// changed is returned as it is.
+const LIST_TITLES = { missing: "MISSING", extras: "EXTRAS & DUPLICATES", passedList: "PASSED", damagedList: "DAMAGED" };
+const WHY_WORDS = [["notScanned", "not scanned"], ["markedMissing", "marked missing"], ["onTable", "passed, in no box"]];
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// `s` ("not scanned", "2 not scanned", "#7 SMITH: not scanned") with the reason `from` at its end spelt `to`.
+const swapWhy = (s, from, to) => { const m = String(s).match(new RegExp(`^((?:.*: )?(?:\\d+ )?)${escRe(from)}$`)); return m ? m[1] + to : s; };
+export function listView(l, cfg) {
+  const T = labelTypeOf(l, "binlist");
+  if (!cfg || !(T in LIST_TITLES || T === "notInBox")) return l;
+  let head = l.head, items = l.items;
+  const title = word(cfg, T, "title", T === "notInBox" ? "NOT IN BOX" : LIST_TITLES[T]);
+  if (T === "notInBox") { if (title !== "NOT IN BOX" && /^NOT IN BOX/.test(String(head ?? ""))) head = title + String(head).slice("NOT IN BOX".length); }
+  else if (title !== LIST_TITLES[T] && (!head || head === LIST_TITLES[T])) head = title;
+  if ((T === "notInBox" || T === "missing") && Array.isArray(items)) {
+    const pairs = WHY_WORDS.map(([k, d]) => [d, word(cfg, T, k, d)]).filter(([d, w]) => d !== w);
+    if (pairs.length) items = items.map(it => {
+      if (!it || typeof it !== "object") return it;
+      let text = it.text, why = it.why;
+      const own = typeof why === "string" && text === `${it.who}: ${why}`;
+      for (const [d, w] of pairs) { if (typeof why === "string") why = swapWhy(why, d, w); if (typeof text === "string") text = swapWhy(text, d, w); }
+      return { ...it, ...(text === undefined ? {} : { text: own ? `${it.who}: ${why}` : text }), ...(why === undefined ? {} : { why }) };
+    });
+  }
+  return head === l.head && items === l.items ? l : { ...l, head, items };
+}
+// How many lines a sideways list label holds: 10 at most (the label's height), fewer when the setting says.
+const sideRows = (cfg, l) => intOpt(cfg, labelTypeOf(l, "binlist"), "rowsPerLabel", SIDE_LIST_ROWS, 1, SIDE_LIST_ROWS);
 // Sideways: the black band across the top of the label as read, then a line a garment across the label, ten to
 // a label (SIDE_LIST_ROWS; repageLists gathers the station's pages of seven into them).
-function listSidewaysPage(l, size) {
+function listSidewaysPage(l0, size, cfg) {
+  const l = listView(l0, cfg), rows = sideRows(cfg, l);
   const { w: S, h: LW } = size, full = LW - 40, P = landscapePage(LW, S), { head: H, line: L, band } = LIST_TYPE.side;
   // The AK mark (a list stays in the company; 2 Dec 2026) in the top-right corner like every label's (3 Dec 2026):
   // the black band, off the top and left edges of the label, ends short of it.
-  const ak = P.mark("AK", LW - 20 - markSize("AK").w, Math.floor((band - markSize("AK").h) / 2)), bandW = ak.lx - 12;
+  const ak = P.mark(markOf(cfg, labelTypeOf(l, "binlist"), "AK"), LW - 20 - markSize("AK").w, Math.floor((band - markSize("AK").h) / 2)), bandW = ak.lx - 12;
   P.fill(0, 0, bandW, band);
   const right = listRight(l), ty = Math.floor((band - H.h) / 2);
   const rb = P.place(right, bandW - 12, ty, H.h, H.fw, { right: true, reverse: true });
   const room = bandW - 12 - 20 - (rb ? rb.w : 0) - 16;
   P.place(listTitle(l, H.fw, room), 20, ty, H.h, H.fw, { maxW: room, floor: H.fw, reverse: true });
-  (l.items || []).slice(0, SIDE_LIST_ROWS).forEach((it, i) => {
+  (l.items || []).slice(0, rows).forEach((it, i) => {
     const y = band + 10 + i * 33;
     P.place(listLineFit(it, L.fw, full), 20, y, L.h, L.fw, { maxW: full, floor: L.fw });
   });
   return P;
 }
-const listSideways = (l, size) => listSidewaysPage(l, size).zpl(1);
+const listSideways = (l, size, cfg) => listSidewaysPage(l, size, cfg).zpl(1);
 // The same label as `{ zpl, page }`, the page with the box of every field as read (for the tests).
-export function layoutListSideways(l, size) {
-  const P = listSidewaysPage(l, size);
+export function layoutListSideways(l, size, cfg) {
+  const P = listSidewaysPage(l, size, cfg);
   return { zpl: P.zpl(1), page: P.rec };
 }
 // How many garments of the order are in no box: flagged, marked missing and not scanned (the MISSING list's count).
 const missingOf = c => (c.failed ?? 0) + (c.missing ?? (c.marked ?? 0) + (c.notScanned ?? 0));
 // The order summary's count label: the order big, SUMMARY, how many garments and how many missing, then the counts
 // side by side (passed, flagged, marked missing, not scanned), the station and the day at the bottom.
-function summaryCountSideways(l, size) {
+// The words of the order summary (a setting may change them; the defaults are today's).
+const summaryWords = cfg => { const W_ = (k, d) => word(cfg, "summary", k, d); return { order: W_("order", "Order"), summary: W_("summary", "SUMMARY"), garment: W_("garment", "garment"), garments: W_("garments", "garments"), missing: W_("missing", "missing"), extra: W_("extra", "extra"), passed: W_("passed", "passed"), flagged: W_("flagged", "flagged"), marked: W_("markedMissing", "marked missing"), notScanned: W_("notScanned", "not scanned") }; };
+function summaryCountSideways(l, size, cfg) {
+  const T = "summary", sw = summaryWords(cfg);
   const { w: S, h: LW } = size, full = LW - 40, c = l.counts || {}, P = landscapePage(LW, S);
-  const ak = P.mark("AK", LW - 20 - markSize("AK").w, 8);   // the summary stays in the company (2 Dec 2026)
-  P.fit(l.orderNumber ? `Order ${l.orderNumber}` : "Order", 20, 20, ak.lx - 16 - 20, 80, { align: "C", minH: 30 });
-  P.fit(`SUMMARY  ${c.total ?? 0} ${c.total === 1 ? "garment" : "garments"}  ${missingOf(c)} missing${c.extra ? `  +${c.extra} extra` : ""}`, 20, 120, full, 46, { align: "C", minH: 20 });
+  const ak = P.mark(markOf(cfg, T, "AK"), LW - 20 - markSize("AK").w, 8);   // the summary stays in the company (2 Dec 2026)
+  P.fit(l.orderNumber ? `${sw.order} ${l.orderNumber}` : sw.order, 20, 20, ak.lx - 16 - 20, 80, { align: "C", minH: 30 });
+  P.fit(`${sw.summary}  ${c.total ?? 0} ${c.total === 1 ? sw.garment : sw.garments}  ${missingOf(c)} ${sw.missing}${c.extra ? `  +${c.extra} ${sw.extra}` : ""}`, 20, 120, full, 46, { align: "C", minH: 20 });
   P.rule(20, 186, full, 2);
   // "Missing" is every garment in no box (30 Nov 2026), in the MISSING list's words: flagged, marked missing, not
   // scanned. A station page loaded before 25 Nov 2026 sends only `missing` (not scanned and marked together).
-  const cells = [[c.passed ?? 0, "passed"], [c.failed ?? 0, "flagged"], ...(c.notScanned === undefined ? [[c.missing ?? 0, "marked or not scanned"]] : [[c.marked ?? 0, "marked missing"], [c.notScanned, "not scanned"]])];
-  const pitch = Math.floor((full + 8) / cells.length), cw = pitch - 8;
+  const cells = [...(shows(cfg, T, "passed") ? [[c.passed ?? 0, sw.passed]] : []), ...(shows(cfg, T, "flagged") ? [[c.failed ?? 0, sw.flagged]] : []),
+    ...(c.notScanned === undefined ? [[c.missing ?? 0, "marked or not scanned"]] : [...(shows(cfg, T, "marked") ? [[c.marked ?? 0, sw.marked]] : []), ...(shows(cfg, T, "notScanned") ? [[c.notScanned, sw.notScanned]] : [])])];
+  const pitch = Math.floor((full + 8) / Math.max(1, cells.length)), cw = pitch - 8;
   cells.forEach(([n, word], i) => {
     const x = 20 + i * pitch;
     P.fit(String(n), x, 200, cw, 90, { align: "C", minH: 30 });
     P.fit(word, x, 296, cw, 30, { align: "C", minH: 16 });
   });
-  const foot = [l.station, l.date].filter(Boolean).join("   ");
+  const foot = shows(cfg, T, "foot") ? [l.station, l.date].filter(Boolean).join("   ") : "";
   if (foot) P.fit(foot, 20, 352, full, 34, { align: "C", minH: 16 });
   return P.zpl(1);
 }
@@ -817,8 +871,9 @@ export function listLabels(lines, { title = "LIST", orderNumber = "", type = lab
 // and the day small at the bottom. It prints last, so the strip off the printer
 // reads it first, then MISSING, EXTRAS & DUPLICATES and (on request) PASSED.
 // `l`: { summary: true, orderNumber, station, date, counts: { total, passed, failed, notScanned, marked } }.
-function summaryCountZPL(l, size) {
-  if (isTallTicket(size)) return summaryCountSideways(l, size);
+function summaryCountZPL(l, size, cfg) {
+  if (isTallTicket(size)) return summaryCountSideways(l, size, cfg);
+  const T = "summary", sw = summaryWords(cfg);
   const { w: full, h, top = 0, dpi = 203 } = size;
   const side  = full >= 300 ? Math.round(dpi * 2 / 25.4) : 0;
   const w     = full - 2 * side;
@@ -826,25 +881,26 @@ function summaryCountZPL(l, size) {
   const pad   = Math.round(a * 0.03);
   const big   = Math.round(a * 0.3), mid = Math.round(a * 0.17), small = Math.max(12, Math.round(a * 0.12));
   const c     = l.counts || {};
-  const head  = l.orderNumber ? `Order ${l.orderNumber}` : "Order";
-  const what  = `SUMMARY   ${c.total ?? 0} ${c.total === 1 ? "garment" : "garments"}   ${missingOf(c)} missing${c.extra ? `   +${c.extra} extra` : ""}`;   // extra: flags with no roster row (not on the roster, a duplicate), apart from the order's count; on this line so the tally keeps its size (review, 24 Nov 2026)
+  const head  = l.orderNumber ? `${sw.order} ${l.orderNumber}` : sw.order;
+  const what  = `${sw.summary}   ${c.total ?? 0} ${c.total === 1 ? sw.garment : sw.garments}   ${missingOf(c)} ${sw.missing}${c.extra ? `   +${c.extra} ${sw.extra}` : ""}`;   // extra: flags with no roster row (not on the roster, a duplicate), apart from the order's count; on this line so the tally keeps its size (review, 24 Nov 2026)
   // Unscanned (not scanned yet) and Missing (the operator's mark) are two counts (the owner, 25 Nov 2026);
   // a station page loaded before that sends only `missing`, both together, and keeps its old word.
   // "Missing" is every garment in no box, in the MISSING list's words (30 Nov 2026: "instead of failed, say missing").
-  const left  = c.notScanned === undefined ? [`${c.missing ?? 0} marked or not scanned`] : [...(c.marked ? [`${c.marked} marked missing`] : []), `${c.notScanned} not scanned`];
-  const tally = [`${c.passed ?? 0} passed`, `${c.failed ?? 0} flagged`, ...left].join("   ");
-  const foot  = [l.station, l.date].filter(Boolean).join("   ");
+  const left  = c.notScanned === undefined ? [`${c.missing ?? 0} marked or not scanned`] : [...(c.marked && shows(cfg, T, "marked") ? [`${c.marked} ${sw.marked}`] : []), ...(shows(cfg, T, "notScanned") ? [`${c.notScanned} ${sw.notScanned}`] : [])];
+  const tally = [...(shows(cfg, T, "passed") ? [`${c.passed ?? 0} ${sw.passed}`] : []), ...(shows(cfg, T, "flagged") ? [`${c.failed ?? 0} ${sw.flagged}`] : []), ...left].join("   ");
+  const foot  = shows(cfg, T, "foot") ? [l.station, l.date].filter(Boolean).join("   ") : "";
   const out = ["^XA", "^CI28", `^PW${full}`, `^LL${h}`, "^LH0,0", "^LT0",
     line(side, top + pad, fit(head, w, big), w, "C", head),
     line(side, top + pad + big + 4, fit(what, w, mid), w, "C", what),
-    line(side, top + pad + big + mid + 8, fit(tally, w, mid), w, "C", tally)];
+    ...(tally ? [line(side, top + pad + big + mid + 8, fit(tally, w, mid), w, "C", tally)] : [])];
   if (foot) out.push(line(side, h - small - pad, fit(foot, w, small), w, "C", foot));
   out.push("^PQ1", "^XZ");
   return out.join("\n");
 }
 
-function damagedListZPL(l, size) {
-  if (isTallTicket(size)) return listSideways(l, size);
+function damagedListZPL(l0, size, cfg) {
+  if (isTallTicket(size)) return listSideways(l0, size, cfg);
+  const l = listView(l0, cfg);
   const { w, h, top = 0 } = size;
   const k    = pagesPerLabel(size), hb = k === 1 ? h : (size.dpi || 203);   // on a tall roll the lines keep their 2 x 1 in height
   const a    = hb - top;
@@ -874,28 +930,28 @@ function damagedListZPL(l, size) {
 
 // One label of a list, as ZPL: a DAMAGED or boxes list page, the count label
 // (`title`), or a page of a box list's rows in two columns.
-export function binListZPL(l, size = labelSize(DEFAULT_FLAG_LABEL_SIZE)) {
+export function binListZPL(l, size = labelSize(DEFAULT_FLAG_LABEL_SIZE), cfg = null) {
   // The packing paperwork lays itself out whole (packlabels.js): a packing list is
   // all its pages (printJob has turned it into rows for a roll that is not tall).
-  if (l.kind === "packlist") return packListZPL(l, size);
-  if (l.kind === "boxface") return boxFaceZPL(l, size);
-  if (l.kind === "signoff") return signoffZPL(l, size);
-  if (l.damaged) return damagedListZPL(l, size);
-  if (l.summary) return summaryCountZPL(l, size);
+  if (l.kind === "packlist") return packListZPL(l, size, cfg);
+  if (l.kind === "boxface") return boxFaceZPL(l, size, cfg);
+  if (l.kind === "signoff") return signoffZPL(l, size, cfg);
+  if (l.damaged) return damagedListZPL(l, size, cfg);
+  if (l.summary) return summaryCountZPL(l, size, cfg);
   const dpi = size.dpi || 203;
   // The count label with the list's first rows under it (a tall roll, see
   // repageLists): the count label in the top inch, as on the 2 x 1 in roll.
   if (l.title && l.items?.length) {
-    const out = binCountZPL(l, size, dpi, { open: true });
+    const out = binCountZPL(l, size, dpi, { open: true, cfg });
     out.push(...listRows(l.items, size, dpi, pagesPerLabel(size) - 1, l.cols));
     out.push("^PQ1", "^XZ");
     return out.join("\n");
   }
-  if (l.title) return binCountZPL(l, size);
+  if (l.title) return binCountZPL(l, size, undefined, { cfg });
   const out = ["^XA", "^CI28", `^PW${size.w}`, `^LL${size.h}`, "^LH0,0", "^LT0"];
   // On a tall roll the rows of a box's list carry the I mark top-right (they go inside the box); the rows beside it are shorter.
   const mk = tallRoll(size) ? markSize("I") : null, my = (size.top || 0) + 3;
-  if (mk) out.push(...markZPL("I", size.w - 8 - mk.w, my));
+  if (mk) out.push(...markZPL(markOf(cfg, "boxList", "I"), size.w - 8 - mk.w, my));
   out.push(...listRows(l.items, size, 0, pagesPerLabel(size), l.cols, mk ? { x: size.w - 8 - mk.w - 8, y: my + mk.h + 4 } : null), "^PQ1", "^XZ");
   return out.join("\n");
 }
@@ -938,8 +994,8 @@ export const pagesPerLabel = size => Math.max(1, Math.floor((Number(size?.h) || 
 // 21 of a box list in three columns (`cols: 3`, no row has a name).
 export const SIDE_LIST_ROWS = 10;
 const rowsPerInch = (damaged = false, cols = 2) => (damaged ? DAMAGED_PER_LABEL : listCols(cols) === 3 ? BIN_LIST_PER_LABEL_NUMBERS : BIN_LIST_PER_LABEL);
-export const rowsPerLabel = (size, damaged = false, cols = 2) => (damaged && isTallTicket(size) ? SIDE_LIST_ROWS : rowsPerInch(damaged, cols) * pagesPerLabel(size));
-export function repageLists(labels, size) {
+export const rowsPerLabel = (size, damaged = false, cols = 2, side = SIDE_LIST_ROWS) => (damaged && isTallTicket(size) ? side : rowsPerInch(damaged, cols) * pagesPerLabel(size));
+export function repageLists(labels, size, cfg = null) {
   const list = Array.isArray(labels) ? labels : [];
   if (pagesPerLabel(size) === 1) return list;
   const out = [];
@@ -954,7 +1010,7 @@ export function repageLists(labels, size) {
     let j = i;
     while (j < list.length && same(list[j]) && !seen.has(list[j].page)) seen.add(list[j++].page);
     const items = list.slice(i, j).sort((a, b) => (a.page || 0) - (b.page || 0)).flatMap(p => p.items);
-    const per = rowsPerLabel(size, !!l.damaged, l.cols);
+    const per = rowsPerLabel(size, !!l.damaged, l.cols, sideRows(cfg, l));
     const { items: _items, page: _page, ...base } = l;
     const next = list[j];
     if (!l.damaged && next?.title && next.bin === l.bin && next.label === l.label && next.orderNumber === l.orderNumber) {
@@ -1017,21 +1073,40 @@ export function listChunks(labels, max = 100) {
 // Every label of one kind, back to back. `kind`: "bin" (default), "jersey",
 // "flag", "binlist" (what is in a box, the DAMAGED list, a list of boxes; on a
 // tall roll re-paged first) or "binticket" (a box label on the ticket roll).
-export function labelsZPL(labels, size = labelSize(), kind = "bin") { return printJob(labels, size, kind).zpl; }
+export function labelsZPL(labels, size = labelSize(), kind = "bin", cfg = null) { return printJob(labels, size, kind, cfg).zpl; }
 // The same, with how many labels come out: on a tall roll a list prints on
 // fewer labels than the station sent (repageLists), so the hub answers the
-// station with this count (POST /print). A flag ticket counts once: the
-// printer makes its second copy (FLAG_COPIES).
-export function printJob(labels, size = labelSize(), kind = "bin") {
+// station with this count (POST /print). The count includes the copies: a flag ticket is
+// printed FLAG_COPIES times (the printer makes them, ^PQ), and a label with standing copies
+// comes out that many times.
+// `cfg`: the label set (labeltypes.js); null or {} prints every label exactly as it was built before there was one.
+//   • a type switched off (`on: false`) is left out of the job;
+//   • copies: a label's own `copies`, else its type's standing setting, else 1 (a flag ticket: FLAG_COPIES). A
+//     label of several copies makes the WHOLE job repeat (collated: labels 1, 2, 3, then 1, 2, 3 again, in the same
+//     order each time), never ^PQ on each page, which would print page 3 twice before page 2. A flag ticket keeps
+//     its ^PQ (the two tickets of one flag are a pair).
+export function printJob(labels, size = labelSize(), kind = "bin", cfg = null) {
   const one = kind === "jersey" ? jerseyLabelZPL : kind === "flag" ? flagLabelZPL : kind === "binlist" ? binListZPL : binLabelZPL;
-  let list = kind === "binlist" ? repageLists(labels, size) : (Array.isArray(labels) ? labels : []);
+  const input = (Array.isArray(labels) ? labels : []).filter(l => !(l && typeof l === "object") || isOn(cfg, labelTypeOf(l, kind)));
+  let list = kind === "binlist" ? repageLists(input, size, cfg) : input;
   // A packing list on a roll that is not tall (the station sends it only for a tall one) falls back to
   // the rows list of the 2 x 1 in roll; a list pages itself on a tall roll, and repageLists leaves it alone.
   if (kind === "binlist" && !isTallTicket(size) && list.some(l => l?.kind === "packlist")) {
-    list = repageLists(list.flatMap(l => l?.kind === "packlist" ? binListLabels(packListRows(l), { bin: l.bin, label: l.team, orderNumber: l.orderNumber }).filter(x => !x.title) : [l]), size);
+    list = repageLists(list.flatMap(l => l?.kind === "packlist" ? binListLabels(packListRows(l), { bin: l.bin, label: l.team, orderNumber: l.orderNumber }).filter(x => !x.title) : [l]), size, cfg);
   }
-  const zpls = list.map(l => one(l, size));
-  // The labels that come out: a packing list is one object and several pages (the printer makes its copies, ^PQ).
+  // A packing list is laid out for one copy; the copies repeat the job (below).
+  const zpls = list.map(l => one(kind === "binlist" && l?.kind === "packlist" ? { ...l, copies: 1 } : l, size, cfg));
+  // The labels that come out: a packing list is one object and several pages.
   const pages = (l, z) => (kind === "binlist" && (l?.kind === "packlist" || l?.kind === "boxface" || l?.kind === "signoff") ? (z.match(/\^XA/g) || []).length : 1);
-  return { zpl: zpls.join("\n") + "\n", count: list.reduce((n, l, i) => n + pages(l, zpls[i]), 0) };
+  const times = list.map(l => (kind === "flag" ? 1 : copiesOf(cfg, labelTypeOf(l, kind), l, 1)));
+  const out = [];
+  let count = 0;
+  for (let k = 1; k <= Math.max(1, ...times); k++) {
+    list.forEach((l, i) => {
+      if (times[i] < k) return;
+      out.push(zpls[i]);
+      count += kind === "flag" ? copiesOf(cfg, "flagTicket", l, FLAG_COPIES) : pages(l, zpls[i]);   // a flag ticket: its ^PQ
+    });
+  }
+  return { zpl: out.join("\n") + "\n", count };
 }
