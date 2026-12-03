@@ -51,14 +51,14 @@ describe("a box's list on a tall roll (the owner, 25 Nov 2026)", () => {
 describe("box labels and lists", () => {
   it("every box label, or one; the labels the order still expects are added once", () => {
     expect(boxLabelJobs(pack).map(l => [l.bin, l.label])).toEqual([["1", "Navy"], ["2", "Red"], ["3", "Navy"]]);
-    expect(boxLabelJobs(pack, "3")).toEqual([{ bin: "3", label: "Navy", by: "team", count: 1, orderNumber: "264247" }]);
+    expect(boxLabelJobs(pack, "3")).toEqual([{ type: "boxLabel", bin: "3", label: "Navy", by: "team", count: 1, orderNumber: "264247" }]);
     // whole numbers: the plan is one label per open box (binLabels), all of them boxes the order has already
     const plan = [{ bin: "2", label: "Red", by: "team", orderNumber: "264247" }, { bin: "3", label: "Navy", by: "team", orderNumber: "264247" }];
     expect(boxLabelJobs({ ...pack, planLabels: plan }).map(l => l.bin)).toEqual(["1", "2", "3"]);
   });
   it("an order with two-number names: the labels it still expects ahead (1.3) are added once", () => {
     expect(boxLabelJobs(oldPack).map(l => l.bin)).toEqual(["1.1", "1.2", "2.1"]);
-    expect(boxLabelJobs(oldPack, "1.2")).toEqual([{ bin: "1.2", label: "Navy", by: "team", count: 1, orderNumber: "264247" }]);
+    expect(boxLabelJobs(oldPack, "1.2")).toEqual([{ type: "boxLabel", bin: "1.2", label: "Navy", by: "team", count: 1, orderNumber: "264247" }]);
     const plan = [{ bin: "1.2", label: "Navy", by: "team", orderNumber: "264247" }, { bin: "1.3", label: "Navy", by: "team", orderNumber: "264247" }];
     expect(boxLabelJobs({ ...oldPack, planLabels: plan }).map(l => l.bin)).toEqual(["1.1", "1.2", "1.3", "2.1"]);
   });
@@ -77,7 +77,7 @@ describe("stickers and flag tickets", () => {
     expect(stickerRows(pack).map(r => r._id)).toEqual([0, 1, 2, 3, 4]);
     const all = stickerJobs(pack);
     expect(all.map(l => l.bin)).toEqual(["1", "1", "1", "3", "2"]);               // the closed box, not the open one
-    expect(stickerJobs(pack, [3])).toEqual([{ bin: "3", by: "team", value: "Navy", orderNumber: "264247" }]);
+    expect(stickerJobs(pack, [3])).toEqual([{ type: "jerseySticker", bin: "3", by: "team", value: "Navy", orderNumber: "264247" }]);
     expect(stickerJobs(oldPack).map(l => l.bin)).toEqual(["1.1", "1.1", "1.1", "1.2", "2.1"]);
     expect(stickerJobs(pack, [5, 6])).toEqual([]);                                  // flagged, not scanned: no sticker
   });

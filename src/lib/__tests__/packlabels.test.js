@@ -181,7 +181,7 @@ const box = bin => packBoxes(pack).find(b => b.bin === bin);
 describe("the outside label (kind boxface)", () => {
   it("box 1 of the walk-through: the teams and sizes in the box (no 'of order' since 2 Dec 2026), Box 1 of 2, landscape", () => {
     const l = boxFaceLabel(pack, box("1"));
-    expect(l).toEqual({ kind: "boxface", bin: "1", boxNo: 1, boxes: 2, orderNumber: "123456", customer: "Source for Sports",
+    expect(l).toEqual({ type: "boxFace", kind: "boxface", bin: "1", boxNo: 1, boxes: 2, orderNumber: "123456", customer: "Source for Sports",
       teams: [{ team: "U11 Tigers", inBox: 10 }],
       sizes: [{ size: "A-S", inBox: 5 }, { size: "A-M", inBox: 3 }, { size: "A-L", inBox: 2 }] });
     const z = boxFaceZPL(l, roll);
@@ -339,7 +339,7 @@ describe("the sign-off ticket (kind signoff)", () => {
   const meta = { date: "2026-11-25", time: "14:32", station: "Station 1", operator: "Person 1" };
   it("the walk-through order at Finish: passed per size in rack order, the totals, who and when", () => {
     const l = signoffLabel(pack, meta);
-    expect(l).toEqual({ kind: "signoff", orderNumber: "123456", customer: "Source for Sports", teams: ["U11 Tigers", "U12 Bombers"], ...meta,
+    expect(l).toEqual({ type: "signoff", kind: "signoff", orderNumber: "123456", customer: "Source for Sports", teams: ["U11 Tigers", "U12 Bombers"], ...meta,
       bySize: [{ size: "A-S", passed: 6 }, { size: "A-M", passed: 6 }, { size: "A-L", passed: 5 }, { size: "A-XL", passed: 1 }],
       passed: 18, flagged: 1, missing: 1, total: 20, boxes: 2 });
     const z = signoffZPL(l, roll);

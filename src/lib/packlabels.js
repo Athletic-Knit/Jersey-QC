@@ -141,7 +141,7 @@ export function packListLabel(rows, { bin, label = "", orderNumber = "", by = "t
   const order = sizeBox ? (a, b) => a.size.localeCompare(b.size, undefined, { sensitivity: "base" }) : (a, b) => bySize(a.size, b.size);
   const gs = [...groups.values()].sort((a, b) => (sizeBox ? bySize(a.team, b.team) : a.team.localeCompare(b.team, undefined, { sensitivity: "base" })))
     .map(g => { const sizes = [...g.sections.values()].sort(order); return { team: g.team, pcs: sizes.reduce((n, s) => n + s.rows.length, 0), sizes: sizes.map(qtyRows) }; });
-  return { kind: "packlist", bin, team: String(label || gs[0].team), orderNumber: String(orderNumber ?? ""), pcs: list.length, copies, groups: gs, ...(sizeBox ? { by: "size" } : {}) };
+  return { type: "packList", kind: "packlist", bin, team: String(label || gs[0].team), orderNumber: String(orderNumber ?? ""), pcs: list.length, copies, groups: gs, ...(sizeBox ? { by: "size" } : {}) };
 }
 
 // The packing list prints UPRIGHT on the tall rolls (the co-op, 1 Dec 2026: "change the packing list to

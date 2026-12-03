@@ -6591,7 +6591,7 @@ export default function App() {
     const what = `Box ${r.bin} started: ${label} in a ${sizeLabel.toLowerCase()}`;
     if (!settings.binLists) { setBinPrint({ status: "off", text: `${what}. Box labels are switched off in Settings: write BOX ${r.bin} on it.` }); return; }
     setBinPrint({ status: "printing", text: what });
-    hub.printLabels([{ bin: r.bin, label, by: binFieldOf(r.binMap), count: 0, orderNumber: String(orderNumber || "") }], { kind: "binticket", station: stationId() })
+    hub.printLabels([{ type: "boxLabel", bin: r.bin, label, by: binFieldOf(r.binMap), count: 0, orderNumber: String(orderNumber || "") }], { kind: "binticket", station: stationId() })
       .then(res => { setBoxLabelled(prev => [...new Set([...prev, r.bin])]); setBinPrint({ status: "done", text: `${what}. Its label printed on ${res.printer}: stick it inside the box.` }); })
       .catch(e => setBinPrint({ status: "error", text: `${what}. Its label did not print: write BOX ${r.bin} on it, or print it from the Print menu. ${printProblem(e)}` }));
   }, [binMap, closedBins, roster, orderNumber, settings.binLists]);

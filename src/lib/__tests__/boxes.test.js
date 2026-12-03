@@ -68,7 +68,7 @@ describe("every order has a box", () => {
   });
   it("its sticker still says the team or the size, and its box label has no 'by' line", () => {
     const roster = [row(0)], map = buildBinMap(roster, {}, "none");
-    expect(jerseyLabel(roster[0], map, { orderNumber: "5" })).toEqual({ bin: "1", by: "team", value: "Navy", orderNumber: "5" });
+    expect(jerseyLabel(roster[0], map, { orderNumber: "5" })).toEqual({ type: "jerseySticker", bin: "1", by: "team", value: "Navy", orderNumber: "5" });
     const l = binLabels(roster, map, { orderNumber: "5" })[0];
     expect(l).toMatchObject({ bin: "1", label: ALL_LABEL, count: 1 });
     const zpl = binLabelZPL(l, labelSize("2x1"));

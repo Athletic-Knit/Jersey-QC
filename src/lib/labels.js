@@ -28,6 +28,7 @@
 // on one label (repageLists). On the 2 x 1 in and sticker rolls every label
 // is exactly as before.
 import { binEntries, binFieldOf, binFor, boxParts, bySize, shortSize, twoPartBox } from "./roster.js";
+import { labelTypeOf } from "./labeltypes.js";
 import { GARMENTS, MAX_SPOTS, SIDES, garment as garmentShape, sideLabel } from "./garments.js";
 import { packListZPL, packListRows, boxFaceZPL, signoffZPL, landscapePage, cutTo, dotsOf, markZPL, markSize } from "./packlabels.js";
 
@@ -93,7 +94,7 @@ export function jerseyLabel(row, binMap, { orderNumber = "" } = {}) {
   let by = binFieldOf(binMap);
   if (!binMap || by === "all") by = String(row?.team ?? "").trim() ? "team" : "size";   // one bin for the whole order: still say the team or the size
   const value = String(row?.[by] ?? "").trim();
-  return { bin: bin === null ? "" : bin, by, value: by === "size" ? shortSize(value) : value, orderNumber: String(orderNumber || "") };
+  return { type: "jerseySticker", bin: bin === null ? "" : bin, by, value: by === "size" ? shortSize(value) : value, orderNumber: String(orderNumber || "") };
 }
 
 // 1 x 0.5 in: a BIN column on the left with the number as big as the label
@@ -149,6 +150,7 @@ export function flagLabel(entry, binMap, { orderNumber = "", station = "", tag =
   const bin = row ? binFor(binMap, row) : null;
   const kind = entry?.garment;
   return {
+    type:   "flagTicket",
     number: String(row?.number ?? read?.number ?? "").trim() || "?",
     name:   String(row?.name ?? read?.name ?? "").trim(),
     tag:    String(tag || "DECIDE"),
@@ -447,7 +449,7 @@ export function binLabels(roster, binMap, { orderNumber = "", boxes = null } = {
   roster.forEach(r => { const b = binFor(binMap, r); if (b !== null) counts[b] = (counts[b] || 0) + 1; });
   return binEntries(roster, binMap).flatMap(({ label, bin }) => {
     const [g, s] = boxParts(bin), n = s && twoPartBox(bin) ? Math.max(1, Math.min(60, Math.round(Number(boxes?.[bin]) || 1))) : 1;
-    return Array.from({ length: n }, (_, i) => ({ bin: s ? `${g}.${s + i}` : bin, label, by, count: counts[bin] || 0, orderNumber: String(orderNumber || "") }));
+    return Array.from({ length: n }, (_, i) => ({ type: "boxLabel", bin: s ? `${g}.${s + i}` : bin, label, by, count: counts[bin] || 0, orderNumber: String(orderNumber || "") }));
   });
 }
 
@@ -607,8 +609,8 @@ export function binListLabels(rows, { bin, label = "", orderNumber = "", by = "t
   });
   const mix = [...tally.values()].sort((a, b) => (other === "size" ? bySize(a.shown, b.shown) : a.shown.localeCompare(b.shown, undefined, { sensitivity: "base" }))).map(t => `${t.shown} ${t.n}`).join("   ");
   const base  = { bin, label: String(label || ""), orderNumber: String(orderNumber || ""), pages, count: (rows || []).length, by, mix, upTo: Number(upTo) || 0, of: Number(of) || 0, cols };
-  const lists = Array.from({ length: pages }, (_, i) => ({ ...base, page: i + 1, items: items.slice(i * per, (i + 1) * per) }));
-  return [...lists.reverse(), { ...base, title: true, page: 0, items: [] }];
+  const lists = Array.from({ length: pages }, (_, i) => ({ ...base, type: "boxList", page: i + 1, items: items.slice(i * per, (i + 1) * per) }));
+  return [...lists.reverse(), { ...base, type: "countLabel", title: true, page: 0, items: [] }];
 }
 
 // The count label is the CUSTOMER'S label: it goes on the outside of the taped
@@ -787,7 +789,7 @@ export function damagedListLabels(entries, { orderNumber = "" } = {}) {
   if (!items.length) return [];
   const pages = Math.ceil(items.length / DAMAGED_PER_LABEL);
   return Array.from({ length: pages }, (_, i) => ({
-    damaged: true, bin: "DAMAGED", orderNumber: String(orderNumber || ""), page: i + 1, pages, count: items.length,
+    type: "damagedList", damaged: true, bin: "DAMAGED", orderNumber: String(orderNumber || ""), page: i + 1, pages, count: items.length,
     items: items.slice(i * DAMAGED_PER_LABEL, (i + 1) * DAMAGED_PER_LABEL),
   })).reverse();
 }
@@ -797,14 +799,14 @@ export function damagedListLabels(entries, { orderNumber = "" } = {}) {
 // list the summary carries on request. → the labels in print order, the last page first.
 // A line is a text, or `{ who, why }` (the garment and why it is on the list), which a label too narrow for the
 // whole line cuts in the garment, never in the reason (listLineFit).
-export function listLabels(lines, { title = "LIST", orderNumber = "" } = {}) {
+export function listLabels(lines, { title = "LIST", orderNumber = "", type = labelTypeOf({ damaged: true, head: String(title) }, "binlist") } = {}) {
   const items = (lines || []).map(t => t && typeof t === "object"
     ? { text: `${String(t.who ?? "").trim()}: ${String(t.why ?? "").trim()}`, who: String(t.who ?? "").trim(), why: String(t.why ?? "").trim() }
     : { text: String(t) });
   if (!items.length) return [];
   const pages = Math.ceil(items.length / DAMAGED_PER_LABEL);
   return Array.from({ length: pages }, (_, i) => ({
-    damaged: true, head: String(title), bin: String(title), orderNumber: String(orderNumber || ""), page: i + 1, pages, count: items.length,
+    type, damaged: true, head: String(title), bin: String(title), orderNumber: String(orderNumber || ""), page: i + 1, pages, count: items.length,
     items: items.slice(i * DAMAGED_PER_LABEL, (i + 1) * DAMAGED_PER_LABEL),
   })).reverse();
 }
