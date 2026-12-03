@@ -50,8 +50,11 @@ export function replaySteps(events) {
       if (e.status === "missing") return { kind: "missing", ...row, label: `missing #${row.number} ${row.size} ${row.team}` };
       if (!detected) return { kind: "skip", ...row, label: `${e.status}: ${String(e.reason || "").slice(0, 40)} (no read)` };
       const off = e.status === "flagged" && !!e.offRoster;
-      const dup = e.status === "flagged" && /^duplicate/i.test(String(e.reason || ""));
-      return { kind: "scan", ...row, detected, off, dup, read: e.read, label: `${e.read} → ${off ? "not on the roster" : dup ? "duplicate" : e.status === "pass" ? `#${row.number} ${row.size} ${row.team}` : e.status}` };
+      const dup = e.status === "flagged" && (!!e.dup || /^duplicate/i.test(String(e.reason || "")));
+      // A flag on the garment itself (the co-op, 3 Dec 2026: the demo orders have damaged garments): the replay
+      // flags it with the same reason (`reasonId`, else found by its words), where before it passed it.
+      const flag = e.status === "flagged" && !off && !dup ? { id: String(e.reasonId || ""), label: String(e.reason || "").replace(/ — found after it passed$/, "") } : null;
+      return { kind: "scan", ...row, detected, off, dup, flag, read: e.read, label: `${e.read} → ${off ? "not on the roster" : dup ? "duplicate" : flag ? `flagged: ${flag.label}` : e.status === "pass" ? `#${row.number} ${row.size} ${row.team}` : e.status}` };
     });
 }
 

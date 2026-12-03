@@ -40,7 +40,15 @@ describe("demo orders", () => {
     expect(steps.filter(s => s.kind === "missing")).toHaveLength(2);
     expect(steps.filter(s => s.off)).toHaveLength(1);
     expect(steps.filter(s => s.dup)).toHaveLength(1);
-    expect(steps.filter(s => s.kind === "scan" && !s.off && !s.dup)).toHaveLength(22);   // 26 less 2 missing, 2 not scanned
+    expect(steps.filter(s => s.flag)).toHaveLength(2);
+    expect(steps.filter(s => s.kind === "scan" && !s.off && !s.dup && !s.flag)).toHaveLength(20);   // 26 less 2 missing, 2 not scanned, 2 flagged
+  });
+  it("like real orders, most of them have flags, missing, extras or duplicates, and every flag has a reason", () => {
+    const busy = DEMO_ORDERS.filter(({ order }) => replaySteps(demoRun(order).events).some(s => s.flag || s.off || s.dup || s.kind === "missing"));
+    expect(busy.length).toBeGreaterThanOrEqual(8);
+    const big = replaySteps(demoRun("2222222").events);
+    expect([big.filter(s => s.flag).length, big.filter(s => s.kind === "missing").length, big.filter(s => s.off).length, big.filter(s => s.dup).length]).toEqual([8, 3, 2, 2]);
+    for (const { order } of DEMO_ORDERS) for (const s of replaySteps(demoRun(order).events)) if (s.flag) { expect(s.flag.id).toBeTruthy(); expect(s.flag.label).toBeTruthy(); }
   });
   it("the read text says whether the STOP sign was seen; without it, as before", () => {
     expect(parseRead("#12 SMITH [STOP]")).toMatchObject({ number: "12", name: "SMITH", stop_sign: "yes" });

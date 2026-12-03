@@ -25,6 +25,8 @@ describe("replay: the ledger's read text as a camera read", () => {
     expect(steps[0]).toMatchObject({ off: true, number: "29" });
     expect(steps[1]).toMatchObject({ off: false, dup: false, size: "A-M" });
     expect(steps[2]).toMatchObject({ dup: true });
+    const flagged = replaySteps([{ t: "1", status: "flagged", number: "7", size: "A-L", team: "Hawks", read: "#7 SMITH", reason: "Twill peeling", reasonId: "twill" }]);
+    expect(flagged[0]).toMatchObject({ kind: "scan", flag: { id: "twill", label: "Twill peeling" }, off: false, dup: false });   // a flag on the garment itself is replayed as that flag
   });
   it("finds the row of a step: open first, done on request", () => {
     const roster = [{ _id: 0, number: "7", size: "Y-M", team: "10U A", scanned: "pass" }, { _id: 1, number: "7", size: "Y-M", team: "10u a" }];

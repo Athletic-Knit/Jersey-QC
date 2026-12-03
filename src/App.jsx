@@ -63,7 +63,7 @@ import { nowStep, listUnchanged, partUnchanged, listIds } from "./lib/packing.js
 import { photoSet, photoCaption } from "./lib/photoset.js";
 import { A4_SECTIONS, a4Sections, a4Html } from "./lib/a4.js";
 import { packBoxes, boxLabelJobs, teamLabelJobs, boxListJobs, boxListLabels, boxFaceJobs, stickerRows, stickerJobs, flagJobs, packFromRecord, damagedItems, damagedBoxLabel, orderSummary, missingJobs, notInBox, notInBoxJobs, finishNotInBoxJobs, isLastBox, teamsNotInBoxJobs } from "./lib/printjobs.js";
-import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, JERSEY_TYPES, jerseyTypeOf, jerseyTypeLabel, reasonGroupsFor, setFlagCatalogue, flagOf, ROLES, STATIONS, stationOf, PIN_REQUIRED, DEFAULT_SETTINGS, severityOf, reasonCategory, FIXED_AT_STATION, GARMENT_MENU, DEFAULT_ORDER_GARMENT, LABEL_ROLLS } from "./config.js";
+import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, JERSEY_TYPES, jerseyTypeOf, jerseyTypeLabel, reasonGroupsFor, reasonsFor, setFlagCatalogue, flagOf, ROLES, STATIONS, stationOf, PIN_REQUIRED, DEFAULT_SETTINGS, severityOf, reasonCategory, FIXED_AT_STATION, GARMENT_MENU, DEFAULT_ORDER_GARMENT, LABEL_ROLLS } from "./config.js";
 import { garment as garmentShape, garmentOf, garmentView, toView, fromView, spotAt, spotWords, rosterGarment, orderGarmentOf, SIDES, sideLabel, MAX_SPOTS, GARMENT_GROUPS, stopSpot, styleKind } from "./lib/garments.js";
 
 
@@ -7905,6 +7905,7 @@ export default function App() {
       if (s.off) { entries.push({ ...at, match: { number: s.number, name: s.name || "", team: "", size: s.size || "", offRoster: true }, status: S_FLAGGED, reason: `Not on the roster — #${s.number || "?"}${s.size ? " " + s.size : ""}` }); continue; }
       if (s.dup) { entries.push({ ...at, match: { number: s.number, name: s.name || "", team: "", size: s.size || "", noRow: true }, status: S_FLAGGED, reason: `Duplicate — #${s.number || "?"}${s.size ? " " + s.size : ""}` }); continue; }
       const r = findReplayRow(rows, s); if (!r || r.scanned) continue;
+      if (s.flag) { r.scanned = "flag"; entries.push({ ...at, match: { ...r }, status: S_FLAGGED, reason: s.flag.label }); continue; }
       r.scanned = "pass"; entries.push({ ...at, match: { ...r }, status: S_PASS, reason: "" });
     }
     if (to === replay.i) return;
@@ -7948,7 +7949,13 @@ export default function App() {
     const t = setTimeout(() => {
       const o = overlay, s = replayStep, a = actions;
       switch (o.mode) {
-        case "confirm":    if (s.off) a.manual(); else a.confirm(); break;
+        case "confirm": {
+          if (s.off) { a.manual(); break; }
+          // A garment the operator flagged: the same reason (by id, else by its words; one cleaned at the station passes).
+          const r = s.flag && ((s.flag.id && flagOf(s.flag.id)) || [...reasonsFor("sublimated"), ...reasonsFor("echl")].find(x => x.label === s.flag.label));
+          if (r && !r.inPlace) a.chooseReason(r); else a.confirm();
+          break;
+        }
         case "pick": case "close": {
           if (s.off) { a.offRosterStart(); break; }
           const c = (o.candidates || []).find(x => !isDone(x) && sameReplayRow(x, s));
