@@ -262,7 +262,7 @@ export function cleanInspection(obj) {
 // settings.labels     { version, hash, types }: the set the floor prints with (deltas only: a type or option not here is the app's own)
 // settings.labelSets  { "<version>-<hash>": { version, hash, at, by, types } }: every set an open or parked order may still use, and
 //                     the newest LABEL_SETS_KEEP; an order keeps the set it started with (its id travels as `labelsVersion`)
-// settings.printRules { [type]: { on: [event] } }: which label prints when (phase 9; stored and handed out now, read by nothing yet)
+// settings.printRules { [type]: { on: [event] } }: which label prints by itself on which event (phase 9, src/lib/printrules.js: deltas from the app's own rules; the stations read it)
 // The version id is a counter plus a short hash of the content, so a set exported from testing and imported on production
 // cannot collide with another set that has the same counter.
 export const LABEL_SETS_KEEP = 10, LABEL_SETS_MAX = 200;
@@ -296,7 +296,8 @@ export function cleanLabelSection(rawLabels, rawSets) {
   return { labels, labelSets, dropped };
 }
 
-// The print rules: { [type]: { on: [event ids] } }, tolerant like the rest; what they mean is phase 9's.
+// The print rules: { [type]: { on: [event ids] } }, tolerant like the rest; what they mean is printrules.js's (rulesFor puts a
+// locked event back and ignores one a label cannot print on, so a file edited by hand never leaves a label without its trigger).
 export function cleanPrintRules(raw) {
   const dropped = [], rules = {};
   if (!isMap(raw)) return { rules, dropped: ["printRules: must be a map"] };

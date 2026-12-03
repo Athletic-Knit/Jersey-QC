@@ -40,7 +40,10 @@ import { checksOfReason } from "./lib/checks.js";
 import { defaultQc, cleanQc, checksForOrder, uncovered, typesOf, typeLabel, menuKinds, constructionFromForm, cleanOrderConstruction, cleanOrderCounts, styleInfo } from "./lib/construction.js";
 import { readOrderPdf } from "./lib/orderpdf.js";
 import { touchDay, addDaySpell, dayTotals, dayOf, allowed, APP_BREAKS, SHIFT_MIN } from "./lib/dayclock.js";
-import { hub, stationId, snapshotOf, stationUse, holdPrints, setPrintRolls, rollFor, cachedFloorConfig, loadFloorConfig, operatorsFrom, checkPin, stationLabelSet, setOrderLabels, orderLabelState, labelStateOf, refreshFloorConfig, labelSetOf, LABELS_NONE } from "./lib/hub.js";
+import { hub, stationId, snapshotOf, stationUse, holdPrints, setPrintRolls, rollFor, cachedFloorConfig, loadFloorConfig, operatorsFrom, checkPin, stationLabelSet, stationPrintRules, setOrderLabels, orderLabelState, labelStateOf, refreshFloorConfig, labelSetOf, LABELS_NONE } from "./lib/hub.js";
+import { printsOn, labelsFor } from "./lib/printrules.js";
+// The open-items lists (openItemsParts keys) as the print rules name their labels.
+const OPEN_PART_TYPE = { missing: "missing", damaged: "damagedList", extras: "extras" };
 import { baseSettings, effectiveSettings, recordOwn, loadOwn, saveOwn, loadFloorInUse, saveFloorInUse } from "./lib/floorsettings.js";
 import { applyTheme, THEMES } from "./lib/theme.js";
 import { orderDone, doneAt, eventsAsLog, orderOfLedger, isRead, notRead } from "./lib/ledgerview.js";
@@ -6141,6 +6144,17 @@ export default function App() {
       .then(r => setTicket({ id: entry.id, status: "done", printer: r.printer }))
       .catch(e => setTicket({ id: entry.id, status: e.status === 503 ? "none" : "error", message: e.status ? e.message : "could not reach the server" }));
   }, [binMap, orderNumber, orderGarment]);
+  // A flag prints what the print rules say for the event "a garment is flagged" (printrules.js): the ticket (locked on) and, when
+  // the floor chose it, the DAMAGED box's label with the order's first flag, once. Reprints always go to printTicket.
+  const damagedLabelled = useRef(false);
+  const printOnFlag = useCallback(entry => {
+    const rules = stationPrintRules();
+    if (printsOn(rules, "flagTicket", "flag")) printTicket(entry);
+    if (!damagedLabelled.current && printsOn(rules, "damagedBox", "flag")) {
+      damagedLabelled.current = true;
+      hub.printLabels([damagedBoxLabel({ orderNumber })], { kind: "binticket", station: stationId() }).catch(() => { damagedLabelled.current = false; });
+    }
+  }, [printTicket, orderNumber]);
   const newestEntry = log[0];
   const locatingUp = overlay?.mode === "locate";   // "where is the damage" is up: the left panel's ways out are greyed
   // Each new flag in the log prints its tickets once, when flag tickets are on.
@@ -6150,10 +6164,10 @@ export default function App() {
     // A flag still being located (where is the damage) waits: it prints when its spots are on it.
     if (!settings.flagTickets || !newestEntry || newestEntry.status !== S_FLAGGED || newestEntry.resolution || newestEntry.locating || ticketPrinted.current.has(newestEntry.id)) return;
     ticketPrinted.current.add(newestEntry.id);
-    printTicket(newestEntry);
+    printOnFlag(newestEntry);
     // No DAMAGED box label on the first flag any more (the owner, 19 Nov 2026): the
     // DAMAGED box is the same box all day. It still prints from the Boxes dialog.
-  }, [newestEntry, settings.flagTickets, printTicket]);
+  }, [newestEntry, settings.flagTickets, printOnFlag]);
   // A flag held back while "where is the damage" is up prints when it is let go, wherever it
   // is in the log by then (review round 3, 24 Nov 2026: a Missing or Un-check from the roster
   // put a new log line on top of it and its ticket never printed). The ticket follows the
@@ -6167,9 +6181,9 @@ export default function App() {
       held.delete(l.id);
       if (!settings.flagTickets || l.status !== S_FLAGGED || ticketPrinted.current.has(l.id)) continue;
       ticketPrinted.current.add(l.id);
-      printTicket(l);
+      printOnFlag(l);
     }
-  }, [log, settings.flagTickets, printTicket]);
+  }, [log, settings.flagTickets, printOnFlag]);
   // A flag whose "where is the damage" screen was left any way but Done or Skip (another
   // button replaced it, a new scan came over it) is let go unmarked, so its ticket prints
   // through the effect above (review, 24 Nov 2026: "exactly one ticket per flag").
@@ -6388,6 +6402,7 @@ export default function App() {
     setJournal(resumeJournal(s.journal, s.savedAt || Date.now()));   // a result that was up when the page went: ended "reload", kept under Not confirmed
     setLog(loaded); setOrderGarment(orderGarmentOf(s.garment)); setOrderCustomer(s.customer || ""); setBinMap(modernBins(s.binMap || null)); setClosedBins(s.closedBins || []); setShipWith(s.shipWith || []); setCarried(s.carried || []); setBoxLabelled(s.boxLabelled || []); setBoxInfo(s.boxInfo || {}); setPrinted(printedOf(s.printed, s)); setFirstScanTime(s.firstScanTime || null); setIdleSpells(s.idleSpells || []); setAwaySpells(s.awaySpells || []);
     ticketPrinted.current = new Set((s.log || []).filter(l => l && !l.locating).map(l => l.id));   // printed when they happened
+    damagedLabelled.current = (s.log || []).some(l => l?.status === S_FLAGGED);   // the DAMAGED box's label went with the first flag, if the floor's rules print it
     vigilRef.current.load(s.vigil); setChecksLeft(vigilRef.current.remaining);
     inspectRef.current.load(s.inspect); syncInspect();
     setOrderLabels(labelsOfSession(s));   // the labels the order began with, also after a reload (none saved: the app's own)
@@ -6445,7 +6460,7 @@ export default function App() {
   // Clears the order; the operator stays signed in and goes straight to order setup.
   // The camera pane unmounts with the roster, so the stream must be released too.
   const resetOrder = useCallback(() => {
-    clearSession(); setOrderLabels(null);
+    clearSession(); setOrderLabels(null); damagedLabelled.current = false;
     streamRef.current?.getTracks().forEach(t => t.stop()); streamRef.current = null;   // stopCamera is declared below
     gateRef.current.disarm(); setArmed(false); setCameraOn(false);
     rosterVersion.current++;
@@ -6518,7 +6533,7 @@ export default function App() {
   // for a ship-with order (their paperwork prints with the order that closes them).
   const finishGroupsOf = useCallback((again = false, kept = new Set()) => {
     if (!settings.binLists) return [];
-    const groups = [];
+    const groups = [], rules = stationPrintRules();   // the print rules (printrules.js): which labels Finish order prints by itself; the rest wait for a request
     if (complete) {
       const shipped = printed.shipped || null;
       const p = { orderNumber, roster, binMap, closedBins, carried, customer: orderCustomer, plan: null, final: true, ...(shipped ? { shipped } : {}) };
@@ -6538,7 +6553,7 @@ export default function App() {
           // A late garment in a box that went (it was still open): only the late garments' paperwork, on its own record.
           if (late.length && late.length < b.rows.filter(r => !r.carried).length) { key = `${id}:late`; labels = listOf(b.bin, b.label, true, late); }
         }
-        labels = labels || listOf(b.bin, b.label, true);
+        labels = labelsFor(labels || listOf(b.bin, b.label, true), "finishComplete", rules);
         // A box prints again only when what its labels say changed since they printed (a garment out or in, the weight
         // typed later, another box after it): the review of 2 Dec 2026 found a box remembered by its number alone.
         const sig = labelSig(labels), was = printed.paper[key];
@@ -6547,18 +6562,19 @@ export default function App() {
         groups.push({ key: `box:${key}`, labels, done: () => setPrinted(x => ({ ...x, paper: { ...x.paper, [key]: sig }, ...(shipNow && !x.shipped ? { shipped: shipNow } : went(x, lateIds)) })) });
       }
       // The MISSING list names the short-shipped garments, for the order form: what must follow (the owner, 3 Dec 2026).
-      if (summaryNow.counts.short > 0) for (const part of openItems.filter(x => x.key === "missing")) {
+      if (summaryNow.counts.short > 0 && printsOn(rules, "missing", "finishComplete")) for (const part of openItems.filter(x => x.key === "missing")) {
         if (!again && printed.open?.[part.key] === part.sig) continue;
         groups.push({ key: part.key, labels: part.labels, done: () => setPrinted(x => ({ ...x, open: { ...x.open, [part.key]: part.sig } })) });
       }
     } else {
       for (const part of openItems) {
+        if (!printsOn(rules, OPEN_PART_TYPE[part.key], "finishIncomplete")) continue;
         if (!again && printed.open?.[part.key] === part.sig) continue;
         groups.push({ key: part.key, labels: part.labels, done: () => setPrinted(x => ({ ...x, open: { ...x.open, [part.key]: part.sig } })) });
       }
     }
     // The sign-off ticket goes LAST, so it comes off the printer first (the owner, 25 Nov 2026).
-    if (again || printed.signoff !== signoffNow.sig) groups.push({ key: "signoff", labels: signoffNow.labels, done: () => setPrinted(x => ({ ...x, signoff: signoffNow.sig })) });
+    if (printsOn(rules, "signoff", complete ? "finishComplete" : "finishIncomplete") && (again || printed.signoff !== signoffNow.sig)) groups.push({ key: "signoff", labels: signoffNow.labels, done: () => setPrinted(x => ({ ...x, signoff: signoffNow.sig })) });
     return groups.filter(g => g.labels.length);
   }, [settings.binLists, complete, orderNumber, roster, binMap, closedBins, carried, orderCustomer, printed, listOf, openItems, signoffNow, summaryNow]);
   const finishCount = useMemo(() => countOnRoll(finishGroupsOf(false).flatMap(g => g.labels)), [finishGroupsOf, countOnRoll]);
@@ -6602,6 +6618,7 @@ export default function App() {
     const sizeLabel = BOX_CHOICES.find(c => c.id === size)?.label || "";
     const what = `Box ${r.bin} started: ${label} in a ${sizeLabel.toLowerCase()}`;
     if (!settings.binLists) { setBinPrint({ status: "off", text: `${what}. Box labels are switched off in Settings: write BOX ${r.bin} on it.` }); return; }
+    if (!printsOn(stationPrintRules(), "boxLabel", "startPacking")) { setBinPrint({ status: "off", text: `${what}. The box label prints only on request (Admin → Labels → Print rules): print it from the Print menu, or write BOX ${r.bin} on it.` }); return; }
     setBinPrint({ status: "printing", text: what });
     hub.printLabels([{ type: "boxLabel", bin: r.bin, label, by: binFieldOf(r.binMap), count: 0, orderNumber: String(orderNumber || "") }], { kind: "binticket", station: stationId() })
       .then(res => { setBoxLabelled(prev => [...new Set([...prev, r.bin])]); setBinPrint({ status: "done", text: `${what}. Its label printed on ${res.printer}: stick it inside the box.` }); })
@@ -6685,7 +6702,7 @@ export default function App() {
     // into a new one): not again (the review of 2 Dec 2026).
     const same = (a, b) => Array.isArray(a) && a.length === b.length && b.every(id => a.map(String).includes(String(id)));
     const before = notInIds && closedBins.some(c => (c.keys || [c.key]).some(k => (r.entry.keys || [r.entry.key]).includes(k)) && same(c.notIn, notInIds));
-    const notIn = last && !before ? notInBoxJobs(packAfter, bin, r.entry.label) : [];
+    const notIn = last && !before && printsOn(stationPrintRules(), "notInBox", "boxDone") ? notInBoxJobs(packAfter, bin, r.entry.label) : [];
     const what  = `Box ${bin} closed with ${rows.length} ${rows.length === 1 ? "garment" : "garments"}${kg !== null ? `, ${kg} lb` : ""}${carriedIn(bin).length ? ` (${carriedIn(bin).length} from order ${[...new Set(carriedIn(bin).map(x => x.order))].join(", ")})` : ""}${leftOut > 0 ? `; ${leftOut} stay on the table for the next box` : ""}${Number.isInteger(counted) && counted !== rows.length ? ` (counted ${counted}: look into it)` : ""}`;
     const later = "Its labels print at Finish order, once every garment of the order has passed.";
     if (!settings.binLists || !notIn.length) { if (notInIds) setClosedBins(prev => prev.map(c => c.bin === bin ? { ...c, notIn: notInIds } : c)); setBinPrint({ status: "done", text: `${what}. ${later}` }); return; }
@@ -8129,7 +8146,7 @@ export default function App() {
       )}
 
       {showBinSetup && binMap && (
-        <BinSetupModal entries={teamPlan} by={binFieldOf(binMap)} labels={teamLabels} autoPrint={boxAuto && teamLabelsDone !== teamSig} onPrinted={boxesLabelled} onConfirm={() => { setShowBinSetup(false); setBoxAuto(false); if (typedOrder && blanks.some(g => g.next)) setShowBlanks(true); }}
+        <BinSetupModal entries={teamPlan} by={binFieldOf(binMap)} labels={teamLabels} autoPrint={boxAuto && teamLabelsDone !== teamSig && printsOn(stationPrintRules(), "teamSpot", "setOut")} onPrinted={boxesLabelled} onConfirm={() => { setShowBinSetup(false); setBoxAuto(false); if (typedOrder && blanks.some(g => g.next)) setShowBlanks(true); }}
           onBack={showBinSetup === "packing" ? () => { setShowBinSetup(false); setShowPacking(true); } : null}
           onBackToSetup={showBinSetup !== "packing" && canBackToSetup ? backToSetup : null} />
       )}

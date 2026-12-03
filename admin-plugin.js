@@ -24,6 +24,7 @@ import { Buffer } from "node:buffer";
 import { execFile } from "node:child_process";
 import { adminFileFor, readAdmin, writeAdmin, auditEntry, withAudit, cleanOperators, cleanPrinters, cleanDefaults, printerNameOk, cleanAi, cleanPrices, AI_MODELS, cleanInspection, INSPECTION_RULES, cleanChecks, cleanCatalogue, checksOf, catalogueChanges, cleanQc, checksForOrder, cleanBreaks, labelSetFor, labelSetId, withLabels, labelChanges, NO_LABELS } from "./src/lib/adminstore.js";
 import { LABEL_OPTIONS, cleanLabelType, cleanLabels } from "./src/lib/labeltypes.js";
+import { checkRuleChange, printRuleChanges } from "./src/lib/printrules.js";
 import { checkLabels } from "./src/lib/labelcheck.js";
 import { SAMPLE_ORDERS, SAMPLE_IDS, sampleLabels, sampleKindOf } from "./src/lib/labelsamples.js";
 import { printJob, labelSize } from "./src/lib/labels.js";
@@ -522,6 +523,33 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
         const lines = labelChanges(before, types);
         const settings = withLabels(store.data.settings, types, { by: me.name, at: now(), inUse: [...labelSetsInUse().keys()] });
         const bad = change(req, me, `labels: ${what || lines.join(" | ")}`.slice(0, 600), settings, lines.length ? lines.map(l => l.split(":")[0] + ": (before)") : [], lines);
+        if (bad) return send(res, bad.code, { error: bad.error });
+        return send(res, 200, labelsView());
+      }
+      // The print rules (src/lib/printrules.js, phase 9): which label prints by itself on which event. { rules: { <label>: { on: [events] } } }
+      // changes the labels named (the others keep what they have), { rules: null } puts every rule back to the app's own. A label the
+      // floor or the customer depends on (flag ticket, packing list, count label) keeps its automatic trigger: refused if taken off.
+      // Another label left with none ("only on request") needs { confirm: [label] }; without it the answer is 409 with needsConfirm.
+      // The station's own switches (flag tickets, box lists, box labels) still turn printing off. Nothing restarts: stations take the
+      // rules when an order starts, and an open order keeps the ones it started with.
+      if (route === "/settings/printRules" && req.method === "PUT") {
+        const body = await readJson(req);
+        if (Number.isFinite(body.configVersion) && body.configVersion !== (store.data.configVersion || 0)) return send(res, 409, { error: "Someone saved the admin settings since this page loaded them. Reload the page and make your change again." });
+        if (!writable) return send(res, 403, { error: "This server's admin panel is read only (production: JQC_ADMIN_WRITE=1 in .env.local allows changes)." });
+        const before = store.data.settings.printRules || null;
+        let rules;
+        if (body.rules === null) rules = {};
+        else {
+          const r = checkRuleChange(before, body.rules, body.confirm);
+          if (r.problems.length) return send(res, 400, { error: r.problems.join(" "), problems: r.problems });
+          if (r.needsConfirm.length) return send(res, 409, { error: `${r.needsConfirm.join(", ")} would print only on request, with no automatic trigger. Confirm it to save.`, needsConfirm: r.needsConfirm });
+          rules = r.rules;
+        }
+        const lines = printRuleChanges(before, rules);
+        if (!lines.length && JSON.stringify(before || {}) === JSON.stringify(rules)) return send(res, 200, { ...labelsView(), unchanged: true });
+        const settings = { ...store.data.settings };
+        if (Object.keys(rules).length) settings.printRules = rules; else delete settings.printRules;
+        const bad = change(req, me, `print rules: ${body.rules === null ? "every rule back to the app's own" : lines.join(" | ")}`.slice(0, 600), settings, lines.map(l => l.split(":")[0] + ": (before)"), lines.length ? lines : ["(back to the app's own)"]);
         if (bad) return send(res, bad.code, { error: bad.error });
         return send(res, 200, labelsView());
       }

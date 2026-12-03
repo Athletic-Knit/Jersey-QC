@@ -11,6 +11,7 @@ import { SAMPLE_ORDERS, SAMPLE_IDS } from "../lib/labelsamples.js";
 import { LABEL_OPTIONS, COPIES_MAX, cleanLabelType, labelChanges, fieldOrder } from "../lib/labeltypes.js";
 import { checkLabels } from "../lib/labelcheck.js";
 import { APPROX_NOTE } from "../lib/zplpreview.js";
+import PrintRulesEditor from "./PrintRulesEditor.jsx";
 import { ENTRIES, entriesByGroup, ROLLS, MARK_NAME, previewType, sampleFor, isChanged, savedValue } from "../lib/labelpreview.js";
 
 const NONE = {};
@@ -220,6 +221,7 @@ export default function LabelsEditor(props) {
   const [pending, setPending] = useState(null);  // a label set read from a file, to import
   const [stations, setStations] = useState(null);
   const [station, setStation] = useState("");
+  const [sub, setSub] = useState("labels");      // "labels" | "rules": the Print rules sub-tab (phase 9)
   useEffect(() => { let live = true; api("/settings/labels").then(v => { if (live) { setView(v); setErr(""); } }).catch(e => { if (live) setErr(e.message); }); return () => { live = false; }; }, [api]);
 
   const writable = !!view?.writable;
@@ -339,7 +341,12 @@ export default function LabelsEditor(props) {
         </p>}
         {msg && <div role={msg.tone === "fail" ? "alert" : "status"} data-testid="label-message" style={{ marginTop: 8, color: `var(--${tone[msg.tone] || "text"})` }}>{msg.text}</div>}
       </div>
-      <div style={{ display: "flex", gap: 18, flexWrap: "wrap", alignItems: "flex-start" }}>
+      {view && <div role="tablist" aria-label="Labels sections" style={{ display: "flex", gap: 6 }}>
+        {[["labels", "Labels"], ["rules", "Print rules"]].map(([id, name]) => (
+          <button key={id} role="tab" aria-selected={sub === id} onClick={() => setSub(id)} style={{ ...st.btn, padding: "6px 14px", fontSize: 15, ...(sub === id ? { borderColor: "var(--accent)", background: "var(--info-bg)", fontWeight: 700 } : {}) }}>{name}</button>
+        ))}
+      </div>}
+      {sub === "rules" && view ? <PrintRulesEditor api={api} st={st} Pill={Pill} view={view} setView={setView} writable={writable} /> : <div style={{ display: "flex", gap: 18, flexWrap: "wrap", alignItems: "flex-start" }}>
         <nav aria-label="Labels" style={{ flex: "0 0 250px", maxWidth: "100%", display: "flex", flexDirection: "column", gap: 12 }}>
           {entriesByGroup().map(g => (
             <div key={g.group}>
@@ -448,7 +455,7 @@ export default function LabelsEditor(props) {
           </div>}
           <Options entry={entry} types={types} st={{ ...st, writable }} skip={writable ? ["on", "copies", "mark", "words", "hide", "order"] : []} />
         </div>
-      </div>
+      </div>}
     </section>
   );
 }

@@ -97,6 +97,9 @@ export const orderLabelState = () => orderLabels;
 export const orderLabelsVersion = () => orderLabels?.version || "";
 // The set the station counts labels with: the open order's own, else the floor's current one; null: the app's own labels.
 export const stationLabelSet = () => (orderLabels ? orderLabels.set : cachedFloorConfig()?.labels ?? null);
+// The print rules the station follows (phase 9; which label prints by itself on which event, src/lib/printrules.js): the open order's own, kept
+// with its label set, else the floor's current ones; null: the app's own (rulesFor reads null as the rules that were in the code).
+export const stationPrintRules = () => (orderLabels ? orderLabels.rules : cachedFloorConfig()?.printRules ?? null);
 // The set a past order (the Print menu's "Another order") was laid out with, for its counts: fetched once per id.
 const pastSets = new Map();
 export function labelSetOf(version) {
