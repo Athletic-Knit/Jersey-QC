@@ -129,13 +129,14 @@ describe("the count label's running total", () => {
     const counts = jobs.filter(l => l.title);
     expect(counts.map(l => [l.bin, l.count, l.upTo, l.of])).toEqual([[boxes[0].bin, 10, 10, 20], [boxes[1].bin, 10, 20, 20]]);
     const zpl = printJob(counts, roll, "binlist").zpl;
-    expect(zpl.indexOf("^FD10/20 pcs^FS")).toBeGreaterThan(-1);
-    expect(zpl.indexOf("^FD20/20 pcs^FS")).toBeGreaterThan(zpl.indexOf("^FD10/20 pcs^FS"));
+    expect(zpl.indexOf("^FDOrder: 10 of 20 packed^FS")).toBeGreaterThan(-1);   // the box's own count big, the total small under it (3 Dec 2026)
+    expect(zpl.split("^FD10 pcs^FS").length - 1).toBe(2);
+    expect(zpl.indexOf("^FDOrder: 20 of 20 packed^FS")).toBeGreaterThan(zpl.indexOf("^FDOrder: 10 of 20 packed^FS"));
     // each packing list has its own ten
     expect(jobs.filter(l => l.kind === "packlist").map(l => l.pcs)).toEqual([10, 10]);
   });
-  it("closed boxes count first, in the order they closed, then the open ones (as the outside label's Box n of N)", () => {
-    // the same as the outside label's "Box 1 of 2": the closed box is Box 1 and 10/20
+  it("the running total counts the boxes in the order they were packed: closed ones first, in the order they closed", () => {
+    // the closed box was packed first: 10 of 20
     const b = packBoxes(pack).find(x => !x.open);
     expect(runningCount(pack, b).upTo).toBe(10);
   });

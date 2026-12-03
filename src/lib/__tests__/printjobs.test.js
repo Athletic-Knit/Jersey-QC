@@ -207,7 +207,7 @@ describe("what is NOT in a box", () => {
     expect(isLastBox({ ...pack2, finished: true }, "1")).toBe(false); // Red's box 2 sits between Navy's 1 and 3: it is not Navy's
     const labels = notInBoxJobs(pack2, "2", "Red");
     expect(labels).toHaveLength(1);
-    expect(labels[0]).toMatchObject({ head: "NOT IN BOX 2 Red", count: 3, box: "2", orderNumber: "" });   // no order number in the header (review, 24 Nov 2026)
+    expect(labels[0]).toMatchObject({ head: "NOT IN BOX 2 Red", count: 3, box: "2", orderNumber: String(pack2.orderNumber ?? "") });   // the order number again (3 Dec 2026): the title is cut, never the order
     expect(boxListJobs({ ...pack2, finished: true }, "2").map(l => l.title ? "count" : l.head || "rows")).toEqual(["NOT IN BOX 2 Red", "rows", "count"]);
     expect(boxListJobs(pack2, "2").map(l => l.title ? "count" : l.head || "rows")).toEqual(["rows", "count"]);
     expect(boxListJobs(pack2, "1").map(l => l.title ? "count" : l.head || "rows")).toEqual(["rows", "count"]);
@@ -263,7 +263,7 @@ describe("review of 24 Nov 2026: the last box and the failed list", () => {
     expect(isLastBox(p2, "1")).toBe(true);
     expect(notInBox(p2, "1").map(x => [x.row.number, x.why])).toEqual([["4", "marked missing"]]);
     expect(notInBoxJobs(p2, "1", "Navy")[0]).toMatchObject({ head: "NOT IN BOX 1 Navy", box: "1" });
-    expect(binListZPL(notInBoxJobs(p2, "1", "Navy")[0])).not.toContain("Order 264247");   // the header keeps its size
+    expect(binListZPL(notInBoxJobs(p2, "1", "Navy")[0])).toContain("Order 264247");       // the order number on it (3 Dec 2026)
     expect(isLastBox({ ...oldPack, roster: r }, "1.1")).toBe(false);                     // two-number names: the same
     expect(isLastBox({ ...oldPack, roster: p2.roster }, "1.1")).toBe(true);
   });
@@ -299,13 +299,13 @@ describe("second review, 24 Nov 2026", () => {
     const head = z => z.split("\n").find(l => l.includes("NOT IN BOX"));
     const sizeOf = l => l.match(/\^A0N,(\d+,\d+)/)[1];
     const short = head(binListZPL(notInBoxJobs(p, "2", "Red")[0]));
-    expect(short).toContain("^FR^FDNOT IN BOX 2 Red^FS");
+    expect(short).toMatch(/\^FR\^FDNOT IN BOX 2 .*Order 264247\^FS/);   // the title cut, never the order number after it (3 Dec 2026)
     expect(sizeOf(short)).toBe("22,16");
     const old = { ...oldPack, roster: p.roster };
     for (const team of ["Wolverine Ladies Wolverine Ladies", "Mississauga North Stars Peewee AA", "Thunder Bay Lakehead Lightning U13 AA Girls", "ABCDEFGHIJKLMNOPQRSTUVWXYZ ABCDEFGHIJ"]) {
       for (const hl of [head(binListZPL(notInBoxJobs(old, "2.1", team)[0])), head(binListZPL(notInBoxJobs(p, "2", team)[0]))]) {
         expect(sizeOf(hl), team).toBe("22,16");
-        expect(hl, team).toMatch(/…\^FS$/);
+        expect(hl, team).toMatch(/…(\s+Order \d+)?\^FS$/);   // the title cut, the order number after it whole (3 Dec 2026)
       }
     }
   });

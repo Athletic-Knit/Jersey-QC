@@ -8,7 +8,7 @@
 // hub's flag events turned into the same shape); `planLabels` are the box
 // labels the station expects the order to need (the open order only).
 // Nothing here prints: each function returns the labels for hub.printLabels.
-import { binContents, binEntries, binFieldOf, binOfRow, binOrder, inBin, shortSize, bySize, teamKey, keysOfBin, keyOfRow, groupEntries } from "./roster.js";
+import { binContents, binEntries, binFieldOf, binOfRow, binOrder, inBin, shortSize, bySize, teamKey, keysOfBin, keyOfRow, groupEntries, twoPartBox } from "./roster.js";
 import { binListLabels, flagLabel, damagedListLabels, listLabels } from "./labels.js";
 import { packListLabel } from "./packlabels.js";
 import { garmentOf } from "./garments.js";
@@ -60,7 +60,8 @@ export function teamLabelJobs(pack, { noBoxOnly = false } = {}) {
 // the ones it is expected to need.
 export function boxLabelJobs(pack, bin) {
   const by = binFieldOf(pack?.binMap), orderNumber = String(pack?.orderNumber || "");
-  const have = packBoxes(pack).map(b => ({ type: "boxLabel", bin: b.bin, label: b.label, by, count: b.count, orderNumber }));
+  // An empty closed box (closed by mistake, nothing in it) gets no label (packing audit, 3 Dec 2026).
+  const have = packBoxes(pack).filter(b => b.count > 0 || b.open).map(b => ({ type: "boxLabel", bin: b.bin, label: b.label, by, count: b.count, orderNumber }));
   if (bin !== undefined) return have.filter(l => l.bin === bin);
   const extra = (pack?.planLabels || []).filter(l => !have.some(h => h.bin === l.bin)).map(l => ({ type: "boxLabel", ...l }));
   return [...have, ...extra].sort((a, b) => binOrder(a.bin, b.bin));
@@ -78,28 +79,65 @@ export function boxListLabels(pack, b, { tall = false, boxes } = {}) {
   // A box packed after the order shipped short (a late garment, the owner, 3 Dec 2026) keeps its own count alone too
   // ("1 pc"): the order's total went out with the first shipment.
   const run = b.rows.some(r => r.carried) || lateRows(pack, b).length ? null : runningCount(pack, b, boxes);
-  const pages = binListLabels(b.rows, { bin: b.bin, label: b.label, orderNumber, by, ...(run ? { upTo: run.upTo, of: run.of } : {}) });
+  // A box of more than two teams (sizes) is headed as its packing list is, "3 TEAMS", not the names joined and cut.
+  const keys = (b.keys || []).length, head = keys > 2 ? `${keys} ${by === "size" ? "SIZES" : "TEAMS"}` : b.label;
+  const pages = binListLabels(b.rows, { bin: b.bin, label: head, orderNumber, by, ...(run ? { upTo: run.upTo, of: run.of } : {}) })
+    .map(l => (keys > 2 && l.title ? { ...l, several: keys } : l));   // the hub words "3 TEAMS" by the label set (countLabel words teams / sizes)
   if (!tall) return pages;
-  return [packListLabel(b.rows, { bin: b.bin, label: b.label, orderNumber, by }), ...pages.filter(l => l.title), boxFaceLabel(pack, b, boxes)];
+  return [packListLabel(b.rows, { bin: b.bin, label: b.label, orderNumber, by, rest: restOf(pack, b, boxes) }), ...pages.filter(l => l.title), boxFaceLabel(pack, b, boxes)];
 }
 
-// The boxes of the order that have garments (and `bin`, even empty), in the order they are counted: the closed boxes
-// first, in the order they were closed, then the open ones in box order. A sealed box keeps its place on a reprint
-// whatever opens after it (by box order alone, 2.1 closed as "Box 2" became "Box 3" once 1.2 had garments; the co-op,
-// 25 Nov 2026). The outside label's "Box 1 of 3" and the count label's running total both count in this order.
+// Where the rest of a team is when its garments are in more than one box (the co-op, 3 Dec 2026): { team (lower
+// case): "4 more in Box 2" }. Counts the team's garments in the other boxes and the ones still coming (passed and in
+// no box, or still to scan); a flagged or missing garment is never counted, so the customer's list never says what is
+// missing. A team on an order sorted by size is its size. Only on orders sorted by team or by size.
+export function restOf(pack, b, boxes = packBoxes(pack)) {
+  const by = binFieldOf(pack?.binMap);
+  if (by !== "team" && by !== "size") return {};
+  const grp = r => (by === "size" ? shortSize(String(r?.size ?? "").trim()) : String(r?.team ?? "").trim()).toLowerCase();
+  const boxed = new Set(boxes.flatMap(x => (x.rows || []).filter(r => !r.carried).map(r => String(r._id))));
+  const out = {};
+  for (const g of new Set((b.rows || []).filter(r => !r.carried).map(grp))) {
+    if (!g) continue;
+    const others = boxes.filter(x => x.bin !== b.bin).map(x => ({ bin: x.bin, n: (x.rows || []).filter(r => !r.carried && grp(r) === g).length })).filter(x => x.n > 0);
+    const coming = (pack?.roster || []).filter(r => grp(r) === g && !boxed.has(String(r._id)) && (!r.scanned || inBin(r))).length;
+    const n = others.reduce((t, x) => t + x.n, 0) + coming;
+    if (!n) continue;
+    const named = others.length ? `${others.length === 1 ? "Box" : "Boxes"} ${others.map(x => x.bin).join(", ")}` : "";
+    out[g] = `${n} more in ${[named, coming ? "another box" : ""].filter(Boolean).join(" and ")}`;
+  }
+  return out;
+}
+
+// The boxes of the order that have garments (and `bin`, even empty), in the order the outside label counts them
+// ("Box 1 of 3"): by box number, so the number on the outside of a box is the number on its BOX label inside
+// (packing audit, 3 Dec 2026: counted in the order the boxes were closed, Box 1 read "Box 2 of 2" outside whenever
+// Box 2 was closed first, on 65 of 200 simulated orders).
+// Box numbers only go up (nextBinNumber), so a box opened later never moves a sealed box's place. An order saved
+// while boxes had two numbers ("2.1", before 25 Nov 2026) keeps the close order it was printed with: there 2.1,
+// closed as "Box 2", became "Box 3" once 1.2 had garments (the co-op, 25 Nov 2026).
 export function boxSequence(pack, boxes = packBoxes(pack), bin) {
+  const have = boxes.filter(x => x.count > 0 || x.bin === bin);
+  if (!have.some(x => twoPartBox(x.bin))) return have.sort((x, y) => binOrder(x.bin, y.bin));
+  const closedAt = new Map((pack?.closedBins || []).map((c, i) => [c.bin, i]));
+  return have.sort((x, y) => (closedAt.get(x.bin) ?? Infinity) - (closedAt.get(y.bin) ?? Infinity) || binOrder(x.bin, y.bin));
+}
+// The order the boxes were PACKED in: the closed boxes in the order they were closed, then the open ones by number.
+// The count label's running total counts in this order (3 Dec 2026): it prints at Box done, so it can only count the
+// boxes already closed and this one ("Order: 8 of 15 packed"); an open box with a lower number may still change.
+export function packSequence(pack, boxes = packBoxes(pack), bin) {
   const closedAt = new Map((pack?.closedBins || []).map((c, i) => [c.bin, i]));
   return boxes.filter(x => x.count > 0 || x.bin === bin)
     .sort((x, y) => (closedAt.get(x.bin) ?? Infinity) - (closedAt.get(y.bin) ?? Infinity) || binOrder(x.bin, y.bin));
 }
 // The count label's running total (the owner, 2 Dec 2026): { upTo, of }, the order's garments in box `b` and every box
-// before it (boxSequence), of the order's garments (its roster rows). A ship-with order's garments carried into a box
+// packed before it (packSequence), of the order's garments (its roster rows). A ship-with order's garments carried into a box
 // are not this order's and are not counted. An order of 20 packed 10 + 10: 10/20 on the first box, 20/20 on the second.
 export function runningCount(pack, b, boxes = packBoxes(pack)) {
   // After a ship-short shipment only what went with it counts (a late garment is in no running total).
   const late = new Set(boxes.flatMap(x => lateRows(pack, x)).map(r => String(r._id)));
   const own = x => (x?.rows || []).filter(r => !r.carried && !late.has(String(r._id))).length;
-  const seq = boxSequence(pack, boxes, b?.bin), i = seq.findIndex(x => x.bin === b?.bin);
+  const seq = packSequence(pack, boxes, b?.bin), i = seq.findIndex(x => x.bin === b?.bin);
   const upTo = i < 0 ? own(b) : seq.slice(0, i).reduce((n, x) => n + own(x), 0) + own(b);
   return { upTo, of: shipTotal(pack) };
 }
@@ -241,7 +279,8 @@ export function notInBoxJobs(pack, bin, label = "", keys) {
   // No order number in the header: with a long team name it squeezed the header to 1.4 mm type
   // (review, 24 Nov 2026); the box's count label and its rows carry the order.
   const title = bin === null ? `NOT IN BOX ${label} (no box)` : `NOT IN BOX ${bin}${label ? " " + label : ""}`;
-  return listLabels(linesOf(notInBox(pack, bin, keys)), { title, type: "notInBox" })
+  // The order number again (packing audit, 3 Dec 2026): listTitle cuts a long title, never the order after it.
+  return listLabels(linesOf(notInBox(pack, bin, keys)), { title, orderNumber: pack?.orderNumber, type: "notInBox" })
     .map(l => ({ ...l, box: bin === null ? "" : String(bin) }));
 }
 // The teams or sizes with NO open box that still lack garments (Start packing, review of 30 Nov 2026: before, every team
@@ -390,7 +429,8 @@ export function missingItems(pack) {
 }
 // Its labels (kind "binlist"): "MISSING  Order 264247" and a line a garment. Finish order prints it,
 // and the station prints it on request (the Print menu, the Packing screen's Summary tab).
-export const missingJobs = pack => listLabels(linesOf(missingItems(pack)), { title: "MISSING", orderNumber: pack?.orderNumber, type: "missing" });
+// `skip`: garments to leave out (Finish leaves out what a closed box's NOT IN BOX printed already: packing audit, 3 Dec 2026).
+export const missingJobs = (pack, skip = null) => listLabels(linesOf(missingItems(pack).filter(x => !skip || !skip.has(String(x.row?._id)))), { title: "MISSING", orderNumber: pack?.orderNumber, type: "missing" });
 // ── The EXTRAS & DUPLICATES list (the owner, 30 Nov 2026) ───────────────────
 // The flags with no roster row of their own (orderSummary's `extra`): not on the roster, a duplicate, no
 // size tag; a line each with what it is: "#29 A-M: Not on the roster", "#7 SMITH A-L: Duplicate". The
@@ -423,7 +463,8 @@ export const labelSig = labels => JSON.stringify((labels || []).map(l => {
 // off the printer first).
 export function openItemsParts(pack) {
   const p = { ...pack, finished: true };
-  return [["extras", extrasJobs(p)], ["damaged", damagedListJobs(p)], ["missing", missingJobs(p)]]
+  const printed = new Set((pack?.closedBins || []).flatMap(c => (Array.isArray(c.notIn) ? c.notIn : [])).map(String));
+  return [["extras", extrasJobs(p)], ["damaged", damagedListJobs(p)], ["missing", missingJobs(p, printed)]]
     .filter(([, labels]) => labels.length)
     .map(([key, labels]) => ({ key, labels, sig: labelSig(labels) }));
 }
@@ -460,6 +501,7 @@ export function signoffLabel(pack, meta = {}) {
     bySize: [...n.values()].sort((a, b) => bySize(a.size, b.size)),
     passed: sum.counts.passed, flagged: sum.counts.failed, missing: sum.counts.missing, total: sum.counts.total,
     boxes: packBoxes(pack).filter(b => b.count > 0).length,
+    extras: sum.extra.length,   // open extras and duplicates (packing audit, 3 Dec 2026: an open "not on the roster" was on no paper)
   };
 }
 export const signoffJobs = (pack, meta) => [signoffLabel(pack, meta)];
@@ -511,7 +553,8 @@ export function damagedItems(pack) {
 }
 // Its list (kind "binlist"; the supervisor prints it since 30 Nov 2026, the station does not) and its own
 // label (kind "binticket", printed at the station with the order's first flag and from the Print menu).
-export function damagedListJobs(pack) { return damagedListLabels(damagedItems(pack), { orderNumber: pack?.orderNumber }); }
+// Roster garments flagged only (the co-op, 3 Dec 2026): extras and duplicates are on the EXTRAS & DUPLICATES list.
+export function damagedListJobs(pack) { return damagedListLabels(damagedItems(pack).filter(x => x.kind === "row"), { orderNumber: pack?.orderNumber }); }
 // The DAMAGED box's label: printed with the order's first flag, once an order.
 export const damagedBoxLabel = pack => ({ type: "damagedBox", bin: "DAMAGED", title: "DAMAGED", label: "Flagged garments", by: "", count: 0, orderNumber: String(pack?.orderNumber || "") });
 

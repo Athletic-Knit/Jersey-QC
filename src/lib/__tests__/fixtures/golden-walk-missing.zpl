@@ -10,7 +10,7 @@
 ^FO348,0^GB58,533,58^FS
 ^FO361,463^A0R,32,24^FR^FD2 pcs^FS
 ^FO361,20^A0R,32,24^FR^FDMISSING  Order 123456^FS
-^FO310,20^A0R,28,25^FD#19 TAYLOR U11 Tig…: flagged — Sublimation error^FS
+^FO310,20^A0R,28,25^FD#19 TAYLOR U1… A-M: flagged — Sublimation error^FS
 ^FO277,20^A0R,28,25^FD#44 HALL U12 Bombers A-L: marked missing^FS
 ^PQ1
 ^XZ

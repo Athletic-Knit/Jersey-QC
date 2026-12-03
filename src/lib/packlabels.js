@@ -15,7 +15,7 @@
 // Each of them is laid out whole by its function below, which returns the ZPL of
 // every label it needs (the list: every page, last page first).
 // The tall rolls are the flag ticket's (`isTallTicket` in labels.js: 2 in wide, 2.5 in or more high).
-import { textUnits, byNumber, isTallTicket } from "./labels.js";
+import { textUnits, byNumber, isTallTicket, FB_ROOM } from "./labels.js";
 import { bySize, shortSize } from "./roster.js";
 import { intOpt, opt, word, shows, markOf, fieldOrder } from "./labeltypes.js";
 
@@ -45,10 +45,6 @@ function recorded(build) {
 // the 24-dot name behind a two-digit number fitted the 108-dot column). Every width on these
 // labels is measured with it.
 const PRINTED = 0.85;
-// The share of its room the count label's big team or size line may take by dotsOf (P.fit's `share`): the same
-// spare room as a one-line ^FB block (FB_ROOM in labels.js). On 3 Dec 2026 "U-11 + U-20", sized to 508 of its
-// 509 dots by the estimate, came out wider on the printer and ran into the I mark on the 2 x 3 in roll.
-export const FIT_ROOM = 0.88;
 export const dotsOf = (text, fw) => Math.ceil(textUnits(text) * fw * PRINTED);
 // The widest letters (at most `fw`) at which `text` takes no more than `room` dots by `dotsOf`; 0 when not even 1 fits.
 // The one place a letter width is worked out from a room: `txt` and `place` both squeeze through it.
@@ -76,7 +72,11 @@ function fitList(items, fw, room, sep = ", ") {
     const s = items.slice(0, k).join(sep) + (k < items.length ? ` +${items.length - k} more` : "");
     if (dotsOf(s, fw) <= room) return s;
   }
-  return items.length ? `${items.length} more` : "";
+  // Not even the first fits (a long customer name): the first cut with "…" and the rest counted, never "4 more" alone
+  // (packing audit, 3 Dec 2026: the sign-off lost the customer and every team).
+  if (!items.length) return "";
+  const tail = items.length > 1 ? ` +${items.length - 1} more` : "";
+  return cutTo(String(items[0]), fw, Math.max(0, room - dotsOf(tail, fw))) + tail;
 }
 // One line of text, never wider than `width`: the letters get narrower (down from `fw`) until it fits.
 const txt = (x, y, fh, fw, width, text, { reverse = false } = {}) => {
@@ -127,7 +127,9 @@ export function markZPL(mark, lx, ly, { turned = false, S = ROLL_W } = {}) {
 // A size section whose garments have no number and no name (a non-rostered order's socks) is one
 // row, how many: "×12" in the number's place.
 const qtyRows = s => (s.rows.length > 0 && s.rows.every(x => !x.number && !x.name) ? { ...s, rows: [{ number: `×${s.rows.length}`, name: "", qty: s.rows.length }] } : s);
-export function packListLabel(rows, { bin, label = "", orderNumber = "", by = "team", copies } = {}) {   // copies: only when the caller asks for them (a reprint says 1); else the label's standing setting, else LIST_COPIES
+// `rest`: { <team (or size) in lower case>: "4 more in Box 2" } for a team whose garments are in more than one box (the
+// co-op, 3 Dec 2026): its band says where the rest is, so the customer does not read the team as short.
+export function packListLabel(rows, { bin, label = "", orderNumber = "", by = "team", copies, rest = {} } = {}) {   // copies: only when the caller asks for them (a reprint says 1); else the label's standing setting, else LIST_COPIES
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) return null;
   const sizeBox = by === "size", groups = new Map();
@@ -146,7 +148,7 @@ export function packListLabel(rows, { bin, label = "", orderNumber = "", by = "t
   }
   const order = sizeBox ? (a, b) => a.size.localeCompare(b.size, undefined, { sensitivity: "base" }) : (a, b) => bySize(a.size, b.size);
   const gs = [...groups.values()].sort((a, b) => (sizeBox ? bySize(a.team, b.team) : a.team.localeCompare(b.team, undefined, { sensitivity: "base" })))
-    .map(g => { const sizes = [...g.sections.values()].sort(order); return { team: g.team, pcs: sizes.reduce((n, s) => n + s.rows.length, 0), sizes: sizes.map(qtyRows) }; });
+    .map(g => { const sizes = [...g.sections.values()].sort(order), more = rest?.[g.team.toLowerCase()]; return { team: g.team, pcs: sizes.reduce((n, s) => n + s.rows.length, 0), sizes: sizes.map(qtyRows), ...(more ? { rest: String(more) } : {}) }; });
   return { type: "packList", kind: "packlist", bin, team: String(label || gs[0].team), orderNumber: String(orderNumber ?? ""), pcs: list.length, ...(copies === undefined ? {} : { copies }), groups: gs, ...(sizeBox ? { by: "size" } : {}) };
 }
 
@@ -159,6 +161,8 @@ export function packListLabel(rows, { bin, label = "", orderNumber = "", by = "t
 // 2026). A box of several teams (or, sorted by size, several sizes) puts a black band the full width with the team
 // and its pieces over each team's tiers. (Until 2 Dec 2026 the sizes flowed down the columns one after another,
 // so the rows of two columns did not line up.)
+// Up to three columns; fewer when the rows fit on as few labels with them, so the names have room (the packing audit,
+// 3 Dec 2026: three fixed columns cut a fifth of all names, EVANOVICH to "EVANOVI…", on labels half empty).
 const PACK_COLS = 3, PACK_TOP = 92, PACK_STEP = 34;
 const PACK_NAME_FW = 20;   // the name's letter width (22 dots high)
 // The number is 32 dots high, its letters 28 wide; past two digits they get narrower, so "100" takes about the room of "12".
@@ -180,13 +184,33 @@ const packNumFw = num => (num.length > 2 ? Math.floor(60 / num.length) : 28);
 // Returns { pages: [{ items, tiers }], perCol, rowsMax, pitch, colW }: an item is { band, pcs, slot } (a team's
 // band), { head, col, slot, tier } (a size's heading) or { r: { number, name }, col, slot, tier } (a row); a tier is
 // { top, h, ncols } in slots.
-export function packListLayout(l, size, cfg) {
+// The column count: the fewest columns (1, 2 ... up to the most) that print the list on no more labels than the most
+// columns do (the packing audit, 3 Dec 2026). The most is 3, or the label set's `columns` (Admin -> Labels: 2 or 3). A
+// list with no names at all keeps the most (numbers only need no room). `cols` (or `l.cols`) forces a count.
+export function packListLayout(l, size, cfg = null, cols) {
+  if (cols || l?.cols) return packListLayoutWith(l, size, cols || l.cols);   // `l.cols`: a list (or a test) that wants a set number
+  const most = intOpt(cfg, "packList", "columns", PACK_COLS, 2, PACK_COLS);
+  const full = packListLayoutWith(l, size, most);
+  const named = (l.groups || []).some(g => (g.sizes || []).some(s => (s.rows || []).some(r => String(r.name ?? "").trim())));
+  if (!named) return full;
+  for (let c = 1; c < most; c++) {
+    const lay = packListLayoutWith(l, size, c);
+    if (lay.pages.length <= full.pages.length) return lay;
+  }
+  return full;
+}
+function packListLayoutWith(l, size, COLS) {
   const { w: W, h: H } = sizeOf(size);
-  const COLS = intOpt(cfg, "packList", "columns", PACK_COLS, 2, PACK_COLS);   // columns of rows: 2 or 3
   const pitch = Math.floor((W - 24) / COLS), colW = pitch - 4;
   const perCol = Math.max(3, Math.floor((H - 10 - PACK_TOP) / PACK_STEP));
-  const groups = (l.groups || []).map(g => ({ ...g, sizes: (g.sizes || []).filter(s => s.rows?.length) })).filter(g => g.sizes.length);
-  const band = groups.length > 1;
+  let groups = (l.groups || []).map(g => ({ ...g, sizes: (g.sizes || []).filter(s => s.rows?.length) })).filter(g => g.sizes.length);
+  // A box of several sizes on an order sorted by size: no band a size (a band takes a line and every size started a new
+  // label: 90 garments of 13 sizes were 12 labels; packing audit, 3 Dec 2026). The columns are headed "A-S LAKERS",
+  // the size and the team, so small sizes share a label. Not when a size is split over boxes (its band says where).
+  if (l.by === "size" && groups.length > 1 && !groups.some(g => g.rest)) {
+    groups = [{ team: l.team, pcs: groups.reduce((t, g) => t + g.pcs, 0), sizes: groups.flatMap(g => g.sizes.map(s => ({ ...s, size: `${g.team} ${s.size}` }))) }];
+  }
+  const band = groups.length > 1 || groups.some(g => g.rest);   // a team split over boxes keeps its band, for where the rest is
   const R = Math.max(1, perCol - 1 - (band ? 1 : 0));   // the rows a column holds under its heading
   const LABEL = COLS * R;   // the rows a whole label holds of one size
   // A size as pieces: a size longer than a whole label is whole labels of it (`full`), then the rest as a size of its own.
@@ -225,7 +249,7 @@ export function packListLayout(l, size, cfg) {
     let pg = null, used = 0;
     const newPage = (g, more) => {
       pg = { items: [], tiers: [] }; pages.push(pg); used = 0;
-      if (band) { pg.items.push({ band: g.team, pcs: g.pcs, slot: 0, ...(more ? { more: true } : {}) }); used = 1; }
+      if (band) { pg.items.push({ band: g.team, pcs: g.pcs, ...(g.rest ? { rest: g.rest } : {}), slot: 0, ...(more ? { more: true } : {}) }); used = 1; }
     };
     // `parts` side by side from slot `top`: each part's rows in its columns, a heading over each column.
     const putTier = (parts, h) => {
@@ -248,7 +272,7 @@ export function packListLayout(l, size, cfg) {
       const room = need => {
         const want = need + (band && first ? 1 : 0);
         if (!pg || used + want > perCol) newPage(g, !first);
-        else if (band && first) { pg.items.push({ band: g.team, pcs: g.pcs, slot: used }); used++; }
+        else if (band && first) { pg.items.push({ band: g.team, pcs: g.pcs, ...(g.rest ? { rest: g.rest } : {}), slot: used }); used++; }
         first = false;
       };
       for (const t of plan[gi]) { room(t.h); putTier(t.parts, t.h); }
@@ -257,17 +281,17 @@ export function packListLayout(l, size, cfg) {
   };
   const rack = groups.map(g => tiersOf(g.sizes.flatMap(piecesOf)));
   let plan = rack, pages = place(rack);
-  if (l.by !== "size") {
+  if (l.by !== "size" && COLS > 1) {   // one column: rack order always (nothing to save)
     const save = groups.map(g => saving(g.sizes));
     // Per team: the space-saving order where it is a row shorter; then the whole list, kept only if no longer.
     const mixed = groups.map((g, i) => (heightOf(save[i]) < heightOf(rack[i]) ? save[i] : rack[i]));
     for (const p of [mixed, save]) {
       if (p.every((t, i) => t === plan[i])) continue;
       const pp = place(p);
-      if (pp.length < pages.length || (pp.length === pages.length && p === mixed)) { plan = p; pages = pp; }
+      if (pp.length < pages.length) { plan = p; pages = pp; }   // only when it saves a whole label: otherwise rack order (packing audit, 3 Dec 2026)
     }
   }
-  return { pages, perCol, rowsMax: R, pitch, colW };
+  return { pages, perCol, rowsMax: R, pitch, colW, cols: COLS };
 }
 
 // Every page of the list as ZPL, the last page first; each page is printed `copies` times.
@@ -307,7 +331,7 @@ function packListBuild(l, size, cfg) {
         // The band runs the full width; its text takes all of it but 6 dots each side, down to 16 high with narrower
         // letters, then the team's name is cut (never its pieces).
         P.fill(20, y + 1, full, 30);
-        fitLine(P, upper(it.band), ` · ${it.pcs ?? ""} ${W_("pcs", "pcs")}`, 26, y + 5, full - 12, 22, 16, { reverse: true });
+        fitLine(P, upper(it.band), ` · ${it.pcs ?? ""} ${W_("pcs", "pcs")}${it.rest && shows(cfg, T, "rest") ? ` · ${it.rest}` : ""}`, 26, y + 5, full - 12, 22, 16, { reverse: true });
       } else if (it.head !== undefined) {
         P.fit(noWord(it.head) || "-", x, y + 2, colW - 10, 28, { minH: 18 });
         P.rule(x, y + 30, colW - 10, 2);
@@ -373,17 +397,19 @@ function makePage(PW, PH, turned) {
       return b;
     },
     // `text` as tall as it fits `width` (at most maxH high, letters 0.9 of the height), down to minH; under that the
-    // letters get narrower (to 70%), then the text is cut with "…". `share` < 1 sizes the text to that share of
-    // `width` and keeps it placed (centred, right) in the whole width.
-    fit(text, lx, ly, width, maxH, { minH = 14, align = "L", reverse = false, share = 1 } = {}) {
+    // letters get narrower (to 70%), then the text is cut with "…".
+    fit(text, lx, ly, width, maxH, { minH = 14, align = "L", reverse = false } = {}) {
       const t = String(text ?? "").trim();
       if (!t) return null;
-      const room = Math.floor(width * share), spare = width - room;
       let h = maxH;
-      while (h > minH && dotsOf(t, Math.round(h * 0.9)) > room) h--;
+      // Sized to fill only FB_ROOM of the width (12% spare), and big text (40 dots and up) measured at its full letter
+      // width: dotsOf's 0.85 comes from 22-dot names, and at heading size the Zebra prints about 15% wider than that.
+      // The co-op's photos of 3 Dec 2026: "U-11 + U-20" at 108 dots (estimated 508 dots wide, printed about 580) and
+      // again at 94 dots ran into the I mark in the top-right corner (there since the label marks of that morning).
+      const wide = hh => (hh >= 40 ? Math.ceil(textUnits(t) * Math.round(hh * 0.9)) : dotsOf(t, Math.round(hh * 0.9)));
+      while (h > minH && wide(h) > width * FB_ROOM) h--;
       const fw = Math.round(h * 0.9);
-      const at0 = align === "C" ? lx + Math.floor(spare / 2) : align === "R" ? lx + spare : lx;
-      return P.place(t, at0, ly, h, fw, { maxW: room, floor: Math.max(6, Math.round(fw * 0.7)), align, reverse });
+      return P.place(t, lx, ly, h, fw, { maxW: width, floor: Math.max(6, Math.round(fw * 0.7)), align, reverse });
     },
     rule(lx, ly, len, th = 3) {
       rec.boxes.push({ kind: "rule", lx, ly, w: len, h: th }); out.push(`${at(lx, ly, th)}${gb(len, th, th)}^FS`);
@@ -553,8 +579,10 @@ export function layoutBoxFace(l, size, cfg) {
       return z.join("\n");
     });
   }
-  const pair = [...detailLabels(l, h, cfg), idLabel(l, h, cfg)];
-  return { zpl: pair.map(P => P.zpl()).join("\n"), pages: pair.map(P => P.rec) };
+  // The strip reads in the reverse of the print order: a second detail label ("continued") prints before the first, so
+  // the strip reads ID, detail 1, detail 2 (packing audit, 3 Dec 2026).
+  const pair = [...detailLabels(l, h, cfg), idLabel(l, h, cfg)], printOrder = [...pair.slice(0, -1).reverse(), pair.at(-1)];
+  return { zpl: printOrder.map(P => P.zpl()).join("\n"), pages: pair.map(P => P.rec) };
 }
 export const boxFaceZPL = (l, size, cfg) => layoutBoxFace(l, size, cfg).zpl;
 
@@ -582,8 +610,9 @@ function signoffBuild(l, size, cfg) {
   const sizes = l.bySize || [];
   const who = fitList([l.customer, ...(Array.isArray(l.teams) ? l.teams : [])].filter(Boolean), MIN_FW, W, " - ");   // a line: the teams that do not fit are "+3 more"
   const when = [l.date, l.time, l.station, l.operator].filter(Boolean).join(" - ");
-  const totalOf = { flagged: shows(cfg, T, "flagged") ? `Flagged ${l.flagged ?? 0}` : "", missing: shows(cfg, T, "missing") ? `Missing ${l.missing ?? 0}` : "", total: `of ${l.total ?? 0}`, boxes: shows(cfg, T, "boxes") ? `Boxes ${l.boxes ?? 0}` : "" };
-  const totals = fieldOrder(cfg, T, ["flagged", "missing", "total", "boxes"]).map(k => totalOf[k]).filter(Boolean).join(" - ");   // in the saved order
+  // Open extras and duplicates (packing audit, 3 Dec 2026) only when there are some; hideable and movable like the others.
+  const totalOf = { flagged: shows(cfg, T, "flagged") ? `Flagged ${l.flagged ?? 0}` : "", missing: shows(cfg, T, "missing") ? `Missing ${l.missing ?? 0}` : "", extras: l.extras && shows(cfg, T, "extras") ? `Extras ${l.extras}` : "", total: `of ${l.total ?? 0}`, boxes: shows(cfg, T, "boxes") ? `Boxes ${l.boxes ?? 0}` : "" };
+  const totals = fieldOrder(cfg, T, ["flagged", "missing", "extras", "total", "boxes"]).map(k => totalOf[k]).filter(Boolean).join(" - ");   // in the saved order
   if (!isTallTicket(size)) {
     const c = head(w, h), b = head(w, h), a = head(w, h);   // made in the order they print
     on(a).push(txt(20, 6, 20, 18, W, "ORDER"), txt(100, 4, 40, 36, W - 80, String(l.orderNumber ?? "")), txt(20, 48, 22, 18, W, who), txt(20, 72, 22, 18, W, when),
@@ -608,6 +637,8 @@ function signoffBuild(l, size, cfg) {
     const x = 20 + Math.floor(i / perCol) * colW, y = first + (i % perCol) * pitch, nx = cols === 1 ? 300 : x + colW - 60;
     z.push(txt(x, y, fh, Math.min(26, fh), nx - x - 10, s.size), tx(nx, y, fh, Math.min(26, fh), s.passed), box(x, y + fh + 2, colW - (cols > 1 ? 10 : 0), 1, 1));
   });
+  const left = sizes.slice(cols * perCol);   // past two full columns: said, never dropped (packing audit, 3 Dec 2026)
+  if (left.length) z.push(txt(20 + colW, first + (perCol - 1) * pitch, fh, Math.min(26, fh), colW - 10, `+${left.length} more: ${left.reduce((t, s) => t + (Number(s.passed) || 0), 0)}`));
   const y = first + perCol * pitch;
   if (showPassed) z.push(txt(20, y + 6, 34, 30, 260, "PASSED"), tx(290, y + 6, 34, 30, l.passed ?? 0));
   z.push(txt(20, y + 46, 22, 18, W, totals));

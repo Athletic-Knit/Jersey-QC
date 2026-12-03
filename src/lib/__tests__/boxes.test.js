@@ -99,12 +99,12 @@ describe("the box size is not on the box list; the Bins sheet", () => {
   });
   it("the Boxes sheet has a line per box and a total", () => {
     const sheet = buildBinsSheet([
-      { bin: "1.1", label: "Navy", count: 12, box: "Medium box", open: false, closedAt: 5 },
+      { bin: "1.1", label: "Navy", count: 12, box: "Medium box", modelBox: "Small box", open: false, openedAt: 2, closedAt: 5 },
       { bin: "1.2", label: "Navy", count: 1, box: "Bag", open: true },
     ], t => `t${t}`);
-    expect(sheet[0]).toEqual(["Box", "Holds", "Garments", "Box size", "State", "Closed at"]);
-    expect(sheet[1]).toEqual(["1.1", "Navy", 12, "Medium box", "Closed (full)", "t5"]);
-    expect(sheet[2]).toEqual(["1.2", "Navy", 1, "Bag", "Open", ""]);
+    expect(sheet[0]).toEqual(["Box", "Holds", "Garments", "Box used", "Model would pick", "State", "Opened at", "Closed at"]);   // the box taken and the model's pick apart (3 Dec 2026)
+    expect(sheet[1]).toEqual(["1.1", "Navy", 12, "Medium box", "Small box", "Closed", "t2", "t5"]);
+    expect(sheet[2]).toEqual(["1.2", "Navy", 1, "Bag", "", "Open", "", ""]);
     expect(sheet[4]).toEqual(["Total", "", 13]);
   });
 });

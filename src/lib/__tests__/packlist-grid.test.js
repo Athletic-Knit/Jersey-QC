@@ -31,7 +31,8 @@ const SCENARIOS = {
 // What a scenario lays out as: the label, the layout, the recorded pages.
 function build(name) {
   const sc = SCENARIOS[name], rows = sc.rows();
-  const l = packListLabel(rows, { bin: "1", label: "Box", orderNumber: "264247", by: sc.by || "team" });
+  // The grid itself is tested at three columns (the most it uses); the choice of fewer is tested at the end.
+  const l = { ...packListLabel(rows, { bin: "1", label: "Box", orderNumber: "264247", by: sc.by || "team" }), cols: 3 };
   return { rows, l, lay: packListLayout(l, roll), rec: layoutPackList(l, roll).pages };
 }
 // The columns of a page, each { tier, col, items } read top down.
@@ -97,7 +98,7 @@ describe("the packing list as a grid", () => {
     const pg = lay.pages[0], a = pg.tiers[colsOf(pg).find(c => c.items[0].head === "A-XL").tier];
     expect(a).toMatchObject({ h: 5, ncols: 3 });
     expect(heads(pg).filter(h => h.startsWith("A-"))).toEqual(["A-S@1", "A-M@1", "A-XL@1"]);
-    expect(heads(pg).filter(h => h.startsWith("Y"))).toEqual(["Y-L@0", "YG-M@0", "YG-S@0"]);
+    expect(heads(pg).filter(h => h.startsWith("Y"))).toEqual(["Y-L@0", "YG-S@0", "YG-M@0"]);   // youth goalie after youth, S before M (3 Dec 2026)
     expect(pg.tiers[1].top).toBe(pg.tiers[0].top + pg.tiers[0].h);   // the next tier under the longest column
   });
   it("one size: 13 rows one column, 14 two columns of 7, 39 three of 13 on one label, 40 two labels", () => {
@@ -108,9 +109,12 @@ describe("the packing list as a grid", () => {
     expect(counts(39)).toEqual([[13, 13, 13]]);
     expect(counts(40)).toEqual([[13, 13, 13], [1]]);
   });
-  it("13/13/1/1/1/1: the two long sizes and a short one fill a tier; the other short ones a tier under it", () => {
+  // Two labels in rack order or in the space-saving order: rack order stays (3 Dec 2026: the space-saving order is used
+  // only when it saves a whole label, so the packer reads the sizes as they hang on the rack).
+  it("13/13/1/1/1/1: two labels either way, so the sizes stay in rack order (Y-S, Y-M, A-S | A-M, A-L, A-XL)", () => {
     const { lay } = build("13/13/1/1/1/1");
-    expect(lay.pages.map(pg => pg.tiers.map(t => t.h))).toEqual([[14], [2]]);
+    expect(lay.pages.map(pg => pg.tiers.map(t => t.h))).toEqual([[14], [14]]);
+    expect(lay.pages.map(pg => heads(pg).map(h => h.split("@")[0]))).toEqual([["Y-S", "Y-M", "A-S"], ["A-M", "A-L", "A-XL"]]);
   });
   it("9 sizes of 1: three tiers of three on one label, in rack order", () => {
     const { lay } = build("9 sizes of 1");
@@ -147,5 +151,29 @@ describe("the packing list as a grid", () => {
   });
   it("500 rows: as few labels as the flowing columns took", () => {
     expect(build("500 rows").lay.pages).toHaveLength(14);
+  });
+});
+
+// Fewer columns when the names fit (the packing audit, 3 Dec 2026: three fixed columns cut a fifth of all names).
+describe("the packing list picks its columns", () => {
+  const list = rows => packListLabel(rows, { bin: "1", label: "U-11", orderNumber: "700001" });
+  const demo = [["Y-XL", "4", "EVANOVICH"], ["Y-XL", "22", "HUNTER"], ["Y-XL", "34", "SEMPLE"], ["A-M", "60", ""], ["A-L", "19", ""], ["A-L", "22", "STEPHEENSON"], ["A-XL", "31", ""], ["AG-3XL", "31", "RINE"]]
+    .map(([size, number, name]) => ({ size, number, name, team: "U-11" }));
+  it("the demo's 8 garments: one column, every name whole, in rack order", () => {
+    const l = list(demo), lay = packListLayout(l, roll);
+    expect(lay.cols).toBe(1);
+    expect(lay.pages).toHaveLength(1);
+    const names = layoutPackList(l, roll).pages[0].boxes.filter(b => b.kind === "text" && b.h === 22).map(b => b.text);
+    expect(names).toEqual(["EVANOVICH", "HUNTER", "SEMPLE", "STEPHEENSON", "RINE"]);
+  });
+  it("never more labels than three columns would take", () => {
+    for (const n of [13, 14, 30, 39, 40, 80]) {
+      const l = list(sz("A-L", n)), three = packListLayout({ ...l, cols: 3 }, roll);
+      expect(packListLayout(l, roll).pages.length, `${n} rows`).toBeLessThanOrEqual(three.pages.length);
+    }
+  });
+  it("numbers only (no names): three columns", () => {
+    const rows = Array.from({ length: 10 }, (_, i) => ({ number: String(i + 1), name: "", size: "A-L", team: "T" }));
+    expect(packListLayout(list(rows), roll).cols).toBe(3);
   });
 });

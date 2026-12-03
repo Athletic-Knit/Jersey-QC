@@ -336,7 +336,7 @@ describe("the Labels tab, editing", () => {
     await waitFor(() => screen.getByText(/Nothing saved/));
     fireEvent.click(entry("Packing list"));
     expect(within(screen.getByLabelText("Fields in order")).getAllByTestId("field-chip").map(c => c.dataset.field)).toEqual(["pcs", "page"]);
-    expect(within(screen.getByLabelText("Fields in a fixed place")).getAllByTestId("field-chip").map(c => c.dataset.field)).toEqual(["team", "box", "order", "grid"]);
+    expect(within(screen.getByLabelText("Fields in a fixed place")).getAllByTestId("field-chip").map(c => c.dataset.field)).toEqual(["team", "box", "order", "rest", "grid"]);
     expect(screen.getByLabelText("The grid of names is locked and always shows")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Move The page up"));
     fireEvent.click(screen.getByLabelText("Show The order"));
@@ -364,14 +364,14 @@ describe("the Labels tab, editing", () => {
     await waitFor(() => screen.getByText(/Nothing saved/));
     fireEvent.click(entry("Sign-off ticket"));
     const chips = within(screen.getByLabelText("Fields in order")).getAllByTestId("field-chip");
-    expect(chips.map(c => c.dataset.field)).toEqual(["flagged", "missing", "total", "boxes"]);
-    expect(chips[2].textContent).toMatch(/🔒/);
-    expect(within(chips[2]).getByLabelText("Move Of how many garments up").disabled).toBe(false);
+    expect(chips.map(c => c.dataset.field)).toEqual(["flagged", "missing", "extras", "total", "boxes"]);   // extras: the packing audit, 3 Dec 2026
+    expect(chips[3].textContent).toMatch(/🔒/);
+    expect(within(chips[3]).getByLabelText("Move Of how many garments up").disabled).toBe(false);
     fireEvent.click(screen.getByLabelText("Move Boxes up"));
     fireEvent.click(screen.getByLabelText("Move Boxes up"));
     fireEvent.click(screen.getByRole("button", { name: "Save Sign-off ticket" }));
     await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Saved/));
-    expect(calls.find(c => c.method === "PUT").body.values).toEqual({ signoff: { order: ["flagged", "boxes", "missing", "total"] } });
+    expect(calls.find(c => c.method === "PUT").body.values).toEqual({ signoff: { order: ["flagged", "missing", "boxes", "extras", "total"] } });
   });
   it("the box label's lines are chips: the box number is locked and moves, the team or size and the footer can be hidden", async () => {
     const { calls } = drawEditable();

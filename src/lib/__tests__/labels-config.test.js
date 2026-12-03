@@ -298,10 +298,14 @@ describe("options: wording, marks, hiding", () => {
   it("the count label: pieces as the box's own, no mix, no box number, words, mark", () => {
     const labels = labelsOf("656565", "countLabel"), base = printJob(labels, tall, "binlist").zpl;
     const z = cfg => printJob(labels, tall, "binlist", set({ countLabel: cfg })).zpl;
-    const running = base.match(/\^FD(\d+\/\d+ pcs)\^FS/);
+    // Since the packing audit (3 Dec 2026) the box's own count prints big and the order's running total is a small line under
+    // it; pcsStyle "box" leaves that line off.
+    const running = base.match(/\^FD(Order: \d+ of \d+ packed)\^FS/);
     expect(running).toBeTruthy();
-    expect(z({ pcsStyle: "box" })).not.toMatch(/\d+\/\d+ pcs/);
+    expect(base).toMatch(/\^FD\d+ pcs\^FS/);
+    expect(z({ pcsStyle: "box" })).not.toContain("packed");
     expect(z({ pcsStyle: "box" })).toMatch(/\^FD\d+ pcs\^FS/);
+    expect(z({ words: { order: "PO", of: "/", packed: "in boxes" } })).toMatch(/\^FDPO: \d+ \/ \d+ in boxes\^FS/);
     expect(z({ words: { pcs: "PIECES" } })).toContain("PIECES");
     expect(z({ hide: ["boxNo"] })).not.toContain("^FDBox 1^FS");
     expect(base).toContain("^FDBox 1^FS");
@@ -404,14 +408,29 @@ describe("options: wording, marks, hiding", () => {
     expect(z({ words: { operator: "Packer" } }, short)).toContain("^FDPacker^FS");
     expect(z({ mark: "none" })).not.toContain("^FXMARK");
   });
+  it("the count label of a box of more than two teams: the head says how many, in the set's word", () => {
+    const [l] = labelsOf("656565", "countLabel");
+    const three = { ...l, label: "3 TEAMS", several: 3, by: "team" };
+    expect(printJob([three], tall, "binlist").zpl).toContain("^FD3 TEAMS^FS");
+    expect(printJob([three], tall, "binlist", set({ countLabel: { words: { teams: "SQUADS" } } })).zpl).toContain("^FD3 SQUADS^FS");
+    expect(printJob([{ ...three, by: "size", label: "3 SIZES" }], tall, "binlist", set({ countLabel: { words: { sizes: "FITS" } } })).zpl).toContain("^FD3 FITS^FS");
+  });
+  it("the packing list of a team split over boxes says where the rest is, and that can be hidden", () => {
+    const rows = Array.from({ length: 6 }, (_, i) => ({ number: String(i + 1), name: `P${i + 1}`, size: "A-M", team: "Navy" }));
+    const l = packListLabel(rows, { bin: "1", label: "Navy", orderNumber: "1", rest: { navy: "4 more in Box 2" } });
+    expect(printJob([l], tall, "binlist").zpl).toContain("4 more in Box 2");
+    expect(printJob([l], tall, "binlist", set({ packList: { hide: ["rest"] } })).zpl).not.toContain("4 more in Box 2");
+  });
   it("the sign-off ticket: the totals can be put in another order, with 'of N' always there", () => {
     const labels = labelsOf("656565", "signoff"), z = (cfg, roll = tall) => printJob(labels, roll, "binlist", set({ signoff: cfg })).zpl;
     const line = zpl => fields(zpl).find(f => /^Flagged \d+ - /.test(f.text))?.text, base = z({});
-    expect(line(base)).toMatch(/^Flagged \d+ - Missing \d+ - of \d+ - Boxes \d+$/);
+    // The sample order has an open extra: "Extras 1" (packing audit, 3 Dec 2026), after Missing; a saved order from before
+    // that has no place for it puts it last.
+    expect(line(base)).toMatch(/^Flagged \d+ - Missing \d+ - Extras \d+ - of \d+ - Boxes \d+$/);
     const turned = z({ order: ["boxes", "total", "missing", "flagged"] });
-    expect(fields(turned).find(f => /^Boxes \d+ - of \d+ - Missing \d+ - Flagged \d+$/.test(f.text))).toBeTruthy();
-    expect(z({ order: ["flagged", "missing", "total", "boxes"] })).toBe(base);
-    const hid = z({ order: ["boxes", "total", "missing", "flagged"], hide: ["missing", "boxes"] });
+    expect(fields(turned).find(f => /^Boxes \d+ - of \d+ - Missing \d+ - Flagged \d+ - Extras \d+$/.test(f.text))).toBeTruthy();
+    expect(z({ order: ["flagged", "missing", "extras", "total", "boxes"] })).toBe(base);
+    const hid = z({ order: ["boxes", "total", "missing", "flagged"], hide: ["missing", "boxes", "extras"] });
     expect(fields(hid).find(f => /^of \d+ - Flagged \d+$/.test(f.text))).toBeTruthy();
     expect(z({ hide: ["total"] })).toBe(base);   // 'of N' is locked
     expect(fields(z({ order: ["boxes", "total", "missing", "flagged"] }, short)).some(f => /^Boxes \d+ - of \d+/.test(f.text))).toBe(true);
@@ -419,7 +438,9 @@ describe("options: wording, marks, hiding", () => {
       expect(checkLabels(set({ signoff: cfg }), { types: ["signoff"] }).problems, JSON.stringify(cfg)).toEqual([]);
   });
   it("the packing list: columns, names, header fields, words, mark", () => {
-    const labels = labelsOf("walk", "packList"), base = printJob(labels, tall, "binlist").zpl;
+    // Three columns pinned (`cols`): since the packing audit a list picks 1 to 3 columns by itself, and the walk order's names
+    // would print whole in fewer.
+    const labels = labelsOf("walk", "packList").map(l => ({ ...l, cols: 3 })), base = printJob(labels, tall, "binlist").zpl;
     const z = cfg => printJob(labels, tall, "binlist", set({ packList: cfg })).zpl;
     expect(base).toContain("Order 123456");
     expect(z({ hide: ["order"] })).not.toContain("Order 123456");
@@ -428,8 +449,11 @@ describe("options: wording, marks, hiding", () => {
     expect(z({ words: { pcs: "garments" } })).toContain("garments");
     expect(z({ hide: ["team"] })).toContain("^FDBOX 1^FS");
     expect(z({ hide: ["team", "box"] })).toContain("BOX");   // never both: the box stays
-    expect(z({ columns: 2 })).not.toBe(base);
-    expect(z({ columns: 9 })).toBe(base);   // out of range: today's three
+    // `columns` is the most a list may take: a list of numbers only keeps the most.
+    const nums = [packListLabel(Array.from({ length: 60 }, (_, i) => ({ number: String(i + 1), name: "", size: "A-M", team: "Navy" })), { bin: "1", label: "Navy", orderNumber: "1" })];
+    const zn = cfg => printJob(nums, tall, "binlist", cfg ? set({ packList: cfg }) : null).zpl;
+    expect(zn({ columns: 2 })).not.toBe(zn());
+    expect(zn({ columns: 9 })).toBe(zn());   // out of range: today's three
     expect(z({ names: "shrink" })).not.toBe(base);   // the walk order has names too long for a column: shrunk, not cut
     expect(z({ names: "shrink" })).not.toContain("…KOVALE");
     expect(z({ mark: "none" })).not.toContain("^FXMARK");
@@ -464,7 +488,7 @@ describe("options: wording, marks, hiding", () => {
   });
   it("a long name shrinks (narrower letters) instead of being cut when the packing list says so", () => {
     const rows = [{ number: "12", name: "VANDERMEULENBURGSTEIN", size: "A-M", team: "Navy" }];
-    const l = packListLabel(rows, { bin: "1", label: "Navy", orderNumber: "1" });
+    const l = { ...packListLabel(rows, { bin: "1", label: "Navy", orderNumber: "1" }), cols: 3 };   // in a third of the label
     const cut = printJob([l], tall, "binlist").zpl, shr = printJob([l], tall, "binlist", set({ packList: { names: "shrink" } })).zpl;
     expect(cut).toContain("…");
     expect(shr).not.toBe(cut);

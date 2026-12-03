@@ -13,7 +13,7 @@
 import { describe, it, expect } from "vitest";
 import process from "node:process";
 import { labelSize, listChunks, printJob, isTallTicket } from "../labels.js";
-import { packListLabel, layoutPackList, layoutBoxFace, layoutSignoff } from "../packlabels.js";
+import { packListLabel, packListLayout, layoutPackList, layoutBoxFace, layoutSignoff } from "../packlabels.js";
 import { buildBinMap, closeBin, shortSize } from "../roster.js";
 import { packBoxes, boxFaceLabel, boxListJobs, signoffLabel } from "../printjobs.js";
 import { LABEL_OPTIONS, cleanLabelType } from "../labeltypes.js";
@@ -123,10 +123,12 @@ function saw(face, pages) {
 // The packing list of `rows` (upright on the tall rolls, 1 Dec 2026): every garment once, a name inside its column,
 // pages 1..N printed last first.
 function listChecks(rows, bin, label, orderNumber, by, size, ctx) {
-  // The packing list prints upright (1 Dec 2026): three columns across the roll's width, numbers 32 high, names 22.
-  const pl = layoutPackList(packListLabel(rows, { bin, label, orderNumber, by }), size);
+  // The packing list prints upright (1 Dec 2026): up to three columns across the roll's width (fewer when the names
+  // fit on as few labels, 3 Dec 2026), numbers 32 high, names 22.
+  const lab = packListLabel(rows, { bin, label, orderNumber, by }), cols = packListLayout(lab, size).cols;
+  const pl = layoutPackList(lab, size);
   for (const pg of pl.pages) expect([pg.PAGE_W, pg.PAGE_H], `${ctx} box ${bin} an upright page`).toEqual([size.w, size.h]);
-  const pitch = Math.floor((size.w - 24) / 3), colW = pitch - 4;
+  const pitch = Math.floor((size.w - 24) / cols), colW = pitch - 4;
   check(pl.pages, `${ctx} box ${bin} list`, { textGap: 0 });
   const numbers = pl.pages.flatMap(pg => texts(pg).filter(t => t.h === 32 && t.ly >= 92)).map(t => t.text).sort();
   expect(numbers, `${ctx} box ${bin} every garment once`).toEqual(rows.map(x => String(x.number ?? "").trim() || "-").sort());

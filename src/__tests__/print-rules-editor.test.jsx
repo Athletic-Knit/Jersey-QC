@@ -48,8 +48,9 @@ describe("the Print rules sub-tab", () => {
       if (found.length) expect(found[0].checked, `${t} ${e.id}`).toBe(own[t].includes(e.id));
     }
     expect(box("Flag ticket", "flag").disabled).toBe(true);
-    expect(box("Packing list", "finishComplete").disabled).toBe(true);
-    expect(box("Count label", "finishComplete").disabled).toBe(true);
+    expect(box("Packing list", "boxDone").disabled).toBe(true);   // the inside labels at Box done since the packing audit (3 Dec 2026)
+    expect(box("Count label", "boxDone").disabled).toBe(true);
+    expect(box("Box label", "addToBox").checked).toBe(true);
     expect(box("Team spot label", "setOut").disabled).toBe(false);
     expect(screen.getByText(/Nothing saved: every label prints when it always has/)).toBeTruthy();
   });

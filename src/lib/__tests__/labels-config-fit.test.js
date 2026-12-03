@@ -21,7 +21,7 @@ const REFUSABLE = { "boxLabel.orientation": ["upright"] };
 // Parts no sample line carries: a garment kind (a non-rostered order's lines), and a name or team on an extra (which has only a number and a size).
 // labels-config.test.js tries them on lines that have every part.
 const NO_SAMPLE_PART = ["notInBox.hide.item", "missing.hide.item", "extras.hide.name", "extras.hide.team", "extras.hide.item", "extras.order", "passedList.hide.item"];
-const ALLOWED_PAGES_ONLY = { "packList.order": "the order of the pieces and the page shows only on a list of two pages or more; tried in labels-config.test.js", "packList.page": "the page shows only on a list of two pages or more, which no sample order has; tried in labels-config.test.js (the packing list with 120 rows)" };
+const ALLOWED_PAGES_ONLY = { "packList.order": "the order of the pieces and the page shows only on a list of two pages or more; tried in labels-config.test.js", "packList.page": "the page shows only on a list of two pages or more, which no sample order has; tried in labels-config.test.js (the packing list with 120 rows)", "packList.rest": "where the rest of a team is shows only on a team split over boxes, which no sample order has; tried in labels-config.test.js (a team in two boxes)" };
 const FUZZ = Number(process.env.LABEL_FUZZ) || 40;
 
 function prng(seed) {

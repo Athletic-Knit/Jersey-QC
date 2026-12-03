@@ -399,7 +399,10 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
   // The weight regression (the owner, 30 Nov 2026): every box weighed at Box done (`state.boxWeights`, the
   // newest 3000), fitted to the newest 600. Its jersey weights go into the model the stations get only once
   // the admin panel has switched them on (`state.weightsOn`): the owner reads the fit first.
-  const weightFit = () => (weightModel ||= fitWeightModel((state.boxWeights || []).slice(-600)));
+  // A box whose construction the station did not know (no jersey type and no construction on the order) or that holds
+  // garments that are not jerseys (socks) is kept but not fitted: its jerseys would be counted with the wrong weights
+  // (packing audit, 3 Dec 2026). Rows saved before then carry neither field and are fitted as they were.
+  const weightFit = () => (weightModel ||= fitWeightModel((state.boxWeights || []).filter(r => r.construction !== "unknown" && !r.otherItems).slice(-600)));
   const boxFit = () => (boxModel ||= (() => { const m = fitBoxModel((state.boxAnswers || []).slice(-600), BOX_PRIOR); return state.weightsOn ? withLearntWeights(m, weightFit()) : m; })());
   // Unfinished orders (the owner, 19 Nov 2026). An operator parks an order
   // that cannot be finished yet: jerseys out for repair, missing, or not
@@ -989,7 +992,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
       }
       // The weight of a closed box (Box done → Close it → the keypad), and the regression fitted to them.
       //   GET  /boxweights          { n, fit, on } (and every weighed box with ?all=1, for the admin panel's Excel)
-      //   POST /boxweights          { counts, size, weight, station, order, bin } from a station
+      //   POST /boxweights          { counts, size, weight, station, order, bin, construction, otherItems } from a station
       //   POST /boxweights/use      { on } from the admin panel only (its own calls come from "admin")
       if (kind === "boxweights") {
         if (req.method === "GET" && !id) {
@@ -1001,7 +1004,8 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           const counts = Object.fromEntries(BOX_FEATURES.map(f => [f, Math.floor(Number(body.counts?.[f])) || 0]).filter(([, n]) => n > 0 && n < 1000));
           const weight = Math.round(Number(body.weight) * 10) / 10;
           if (!BOXES.some(b => b.id === body.size) || !Object.keys(counts).length || !(weight > 0 && weight < 200)) return json(res, 400, { error: "counts, a box size and a weight between 0 and 200 lb required" });
-          (state.boxWeights ||= []).push({ counts, size: body.size, weight, station: String(body.station ?? "").slice(0, 40), order: String(body.order ?? "").slice(0, 40), bin: String(body.bin ?? "").slice(0, 20), at: now_() });
+          const construction = ["stitched", "sublimated", "unknown"].includes(body.construction) ? body.construction : undefined;
+          (state.boxWeights ||= []).push({ counts, size: body.size, weight, station: String(body.station ?? "").slice(0, 40), order: String(body.order ?? "").slice(0, 40), bin: String(body.bin ?? "").slice(0, 20), at: now_(), ...(construction ? { construction } : {}), ...(body.otherItems ? { otherItems: true } : {}) });
           if (state.boxWeights.length > 3000) state.boxWeights = state.boxWeights.slice(-3000);
           weightModel = null; if (state.weightsOn) boxModel = null; save();
           console.log(`[hub] ${new Date().toLocaleTimeString()} ${body.station ? body.station + ": " : ""}box ${body.bin ?? "?"} of order ${body.order || "—"} weighed ${weight} lb (${body.size})`);

@@ -43,16 +43,20 @@ export function orderComplete(counts) {
 // What to do now.
 //   toScan      jerseys still to scan (every row with no status)
 //   unboxed     jerseys passed with no box yet ("on the table": Start packing, the owner, 30 Nov 2026)
-//   waiting     jerseys flagged or marked missing: the order waits for them before its boxes' labels print
+//   takenOut    [{ bin, n }]: jerseys taken out of a box that is still open, passed and in no box (packing audit, 3 Dec
+//               2026: the guide said "finish the order" while they were out, and Finish then printed only open items)
+//   waiting     jerseys flagged or marked missing: the order waits for them before its outside labels print
 // → { step: "scan" | "pack" | "wait" | "finish", text }
 //   scan    jerseys are still to scan;
-//   pack    every jersey is accounted for, and some that passed are in no box: start a box for them;
-//   wait    every passed jersey is in a box, but some are damaged or missing: the boxes' labels wait for them
+//   pack    every jersey is accounted for, and some that passed are in no box: start a box for them (or put back);
+//   wait    every passed jersey is in a box, but some are damaged or missing: the outside labels wait for them
 //           (Finish order prints what the order waits for; Finish later keeps it until they come back);
-//   finish  the order is complete: Finish order prints every box's labels.
-export function nowStep({ toScan = 0, unboxed = 0, waiting = 0 } = {}) {
+//   finish  the order is complete: Finish order prints the boxes' outside labels and the sign-off.
+export function nowStep({ toScan = 0, unboxed = 0, waiting = 0, takenOut = [] } = {}) {
   if (toScan > 0) return { step: "scan", text: `Now: keep scanning · ${toScan} to go` };
-  if (unboxed > 0) return { step: "pack", text: `Now: put the ${unboxed} ${unboxed === 1 ? "garment" : "garments"} on the table in a box` };
-  if (waiting > 0) return { step: "wait", text: `Waiting on ${waiting} damaged or missing: the boxes' labels print when they are sorted out` };
-  return { step: "finish", text: "Now: finish the order · every box's labels print" };
+  const out = (takenOut || []).reduce((t, x) => t + (x.n || 0), 0);
+  if (out > 0 && unboxed <= 0) return { step: "pack", text: `Now: ${out} taken out of Box ${takenOut.filter(x => x.n).map(x => x.bin).join(", ")}: put ${out === 1 ? "it" : "them"} back or start a box` };
+  if (unboxed + out > 0) return { step: "pack", text: `Now: put the ${unboxed + out} ${unboxed + out === 1 ? "garment" : "garments"} on the table in a box` };
+  if (waiting > 0) return { step: "wait", text: `Waiting on ${waiting} damaged or missing: the outside labels print when they are sorted out` };
+  return { step: "finish", text: "Now: finish the order · the outside labels print" };
 }

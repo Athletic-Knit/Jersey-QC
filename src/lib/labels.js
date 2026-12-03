@@ -28,7 +28,7 @@
 import { binEntries, binFieldOf, binFor, boxParts, bySize, shortSize, twoPartBox } from "./roster.js";
 import { labelTypeOf, opt, intOpt, flag, word, shows, markOf, copiesOf, isOn, fieldOrder, typeCfg } from "./labeltypes.js";
 import { GARMENTS, MAX_SPOTS, SIDES, garment as garmentShape, sideLabel } from "./garments.js";
-import { packListZPL, packListRows, boxFaceZPL, signoffZPL, landscapePage, cutTo, dotsOf, markZPL, markSize, LIST_COPIES, FIT_ROOM } from "./packlabels.js";
+import { packListZPL, packListRows, boxFaceZPL, signoffZPL, landscapePage, cutTo, dotsOf, markZPL, markSize, LIST_COPIES } from "./packlabels.js";
 
 // "1x0.5" (inches, width x height) → dots at the printer's resolution.
 // `top` is where printing starts: the ZD411 begins its label about 2 mm
@@ -621,9 +621,14 @@ export function binListLabels(rows, { bin, label = "", orderNumber = "", by = "t
   // What the customer checks the box against: how many of each size (or, in
   // an order sorted by size, of each team). "Y-M 4   A-L 12   A-XL 8".
   const other = by === "size" ? "team" : "size", tally = new Map();
+  const valueOf = r => String(r?.[other] ?? "").trim() || (other === "team" && blank(r) ? String(r.item).trim() : "");
+  const anyValue = (rows || []).some(r => valueOf(r));   // a roster with no sizes at all has no mix
   (rows || []).forEach(r => {   // "Navy" and "navy " are one team, as they are one box: counted together under the first spelling met
     const it = blank(r) ? String(r.item).trim() : "";   // socks counted apart from the jerseys of the same size: "Hockey socks A-L 12"
-    const raw = String(r?.[other] ?? "").trim() || (other === "team" ? it : ""), shown = other === "size" ? [it, shortSize(raw)].filter(Boolean).join(" ") : raw; if (!shown) return;   // sizes in the short form: "Ladies-S" and "L-S" are one count
+    // sizes in the short form: "Ladies-S" and "L-S" are one count. A blank team or size counts as "No team" / "No size",
+    // so the mix always adds up to the pieces (packing audit, 3 Dec 2026: "Red 2" printed on a box of 4).
+    const raw = valueOf(r), shown = (other === "size" ? [it, shortSize(raw)].filter(Boolean).join(" ") : raw) || (anyValue ? (other === "size" ? "No size" : "No team") : "");
+    if (!shown) return;
     const k = shown.toLowerCase(), t = tally.get(k) || { shown, n: 0 };
     t.n++; tally.set(k, t);
   });
@@ -653,7 +658,7 @@ function binCountZPL(l, size, band = bandOf(size), { open = false, cfg = null } 
   const big   = Math.round(a * 0.38), mid = Math.round(a * 0.24), mixH = Math.round(a * 0.15), small = Math.max(12, Math.round(a * 0.12));
   const order = l.orderNumber ? `${orderWord} ${l.orderNumber}` : "";
   const named = l.by !== "all" && !!l.label && !/^whole order$/i.test(l.label);
-  const head  = named ? l.label : order || orderWord;
+  const head  = named ? countHead(l, cfg) : order || orderWord;
   const pcs   = countText(l, cfg);
   // The box number, small in the bottom-left corner (the owner, 19 Nov 2026):
   // the customer does not need it, the packer finds the box by it. The order
@@ -674,12 +679,23 @@ function binCountZPL(l, size, band = bandOf(size), { open = false, cfg = null } 
   return out.join("\n");
 }
 
-// The pieces on a count label: the running total over the order, "10/20 pcs" (the owner, 2 Dec 2026: the
-// garments in this box and every box before it, of the order's; the last box reads 20/20), or this box's
-// count alone, "14 pcs", when the caller gave no total (a box holding a ship-with order's garments).
-const countText = (l, cfg = null) => {
-  const T = "countLabel", pcs = word(cfg, T, "pcs", "pcs");
-  return l.upTo > 0 && l.of > 0 && opt(cfg, T, "pcsStyle", "runningTotal") !== "box" ? `${l.upTo}/${l.of} ${pcs}` : `${l.count} ${l.count === 1 ? word(cfg, T, "pc", "pc") : pcs}`;
+// The pieces on a count label: what is in THIS box, "7 pcs" (the co-op, 3 Dec 2026, after the packing audit: the
+// running total "15/15 pcs" under the team name read as "15 jerseys of U-20 in here" on a box of 7). The order's
+// running total (garments in this box and every box before it, of the order's; the owner, 2 Dec 2026) is a small
+// line under it, `orderLine`: "Order: 8 of 15 packed". No total when the caller gave none (a box holding a
+// ship-with order's garments, a box packed after the order shipped short).
+// A label set (Admin -> Labels): the words pc / pcs / Order / of / packed, and `pcsStyle` "box" leaves the order's
+// running total off (the box's count alone; "runningTotal", the app's own, prints it as the small line).
+export const countText = (l, cfg = null) => {
+  const T = "countLabel";
+  return `${l.count} ${l.count === 1 ? word(cfg, T, "pc", "pc") : word(cfg, T, "pcs", "pcs")}`;
+};
+// The head of a box of more than two teams (sizes): "3 TEAMS" (packing audit, 3 Dec 2026), worded by the set; else the label.
+const countHead = (l, cfg = null) => (Number(l.several) > 2 ? `${Number(l.several)} ${l.by === "size" ? word(cfg, "countLabel", "sizes", "SIZES") : word(cfg, "countLabel", "teams", "TEAMS")}` : l.label);
+export const orderLine = (l, cfg = null) => {
+  const T = "countLabel";
+  if (!(l.upTo > 0 && l.of > 0) || opt(cfg, T, "pcsStyle", "runningTotal") === "box") return "";
+  return `${word(cfg, T, "order", "Order")}: ${l.upTo} ${word(cfg, T, "of", "of")} ${l.of} ${word(cfg, T, "packed", "packed")}`;
 };
 
 // ── Sideways on the tall rolls ───────────────────────────────────────────────
@@ -698,11 +714,17 @@ function binCountSideways(l, size, cfg) {
   const { w: S, h: LW } = size, full = LW - 40, RW = 150, P = landscapePage(LW, S);
   const order = l.orderNumber ? `${orderWord} ${l.orderNumber}` : "";
   const named = l.by !== "all" && !!l.label && !/^whole order$/i.test(l.label);
-  const pcs = countText(l, cfg);
+  const pcs = countText(l, cfg), total = orderLine(l, cfg);
   const mk = P.mark(markOf(cfg, T, "I"), LW - 20 - markSize("I").w, 8);
-  P.fit(named ? l.label : order || orderWord, 20, 18, mk.lx - 16 - 20, 150, { align: "C", minH: 40, share: FIT_ROOM });
-  P.fit(pcs, 20, 180, full, 90, { align: "C", minH: 30 });
-  if (l.mix && shows(cfg, T, "mix")) P.fit(l.mix, 20, 280, full, 40, { align: "C", minH: 18 });
+  // The head starts at the left edge, UNDER the I mark (the co-op, 3 Dec 2026, on the printed label: "move the U-11 + U-20 to
+  // the left and down"): beside the mark, centred, "U-11 + U-20" ran into it twice. Under the mark it has the whole width.
+  // P.fit keeps FB_ROOM spare and measures big text at its full letter width (packlabels.js), which replaces the FIT_ROOM
+  // share the head had beside the mark. With the mark switched off (markOf "none") mk.h is 0 and the head starts at the top.
+  P.fit(named ? countHead(l, cfg) : order || orderWord, 20, mk.ly + mk.h + 6, full, 110, { align: "L", minH: 40 });
+  // The box's own count big; the order's running total small under it; then the mix.
+  P.fit(pcs, 20, 176, full, total ? 80 : 90, { align: "C", minH: 30 });
+  if (total) P.fit(total, 20, 260, full, 30, { align: "C", minH: 18 });
+  if (l.mix && shows(cfg, T, "mix")) P.fit(l.mix, 20, total ? 296 : 280, full, total ? 34 : 40, { align: "C", minH: 18 });
   P.rule(20, 336, full, 2);
   if (named && order) P.fit(order, 20, 348, full - RW - 10, 44, { minH: 20 });
   if (l.bin && shows(cfg, T, "boxNo")) P.fit(`${word(cfg, T, "box", "Box")} ${l.bin}`, LW - 20 - RW, 352, RW, 36, { align: "R", minH: 18 });
@@ -745,6 +767,13 @@ export function listLineFit(it, fw, room) {
   if (it?.who == null || why == null) return cutTo(text, fw, room);
   const who = String(it.who).trim(), tail = `: ${String(why).trim()}`;
   const num = /^#\S+/.test(who) ? who.split(/\s+/)[0] : "";
+  // The garment's last word is its size (who() in printjobs.js ends with it): kept whole after the cut name, since it is
+  // what the packer looks for (packing audit, 3 Dec 2026: "#31 RINE U-11 AG-3X…").
+  const words = who.split(/\s+/), size = words.length >= 3 && /^[A-Z]{1,3}-[A-Z0-9]+$|^\d?X{0,3}[SML]$/.test(words.at(-1)) ? words.at(-1) : "";
+  if (size) {
+    const front = words.slice(0, -1).join(" "), room2 = room - dotsOf(tail, fw) - dotsOf(` ${size}`, fw);
+    if (dotsOf((num ? num + " …" : "…"), fw) <= room2) return `${cutTo(front, fw, room2)} ${size}${tail}`;
+  }
   if (dotsOf((num ? num + " …" : "…") + tail, fw) <= room) return cutTo(who, fw, room - dotsOf(tail, fw)) + tail;
   const head = num ? `${num}: ` : "";
   return head + cutTo(String(why).trim(), fw, room - dotsOf(head, fw));

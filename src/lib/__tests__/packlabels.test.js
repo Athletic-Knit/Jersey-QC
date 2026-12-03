@@ -20,6 +20,8 @@ const same = (name, zpl) => {
 };
 const roll = labelSize("2x3"), tall4 = labelSize("2x4");
 const pages = zpl => zpl.split("^XA").slice(1).map(p => "^XA" + p);
+// The three-column grid as such (3 Dec 2026: the list takes fewer columns when the names fit; these tests pin the grid).
+const pl3 = (rows, o) => ({ ...packListLabel(rows, o), cols: 3 });
 
 // The packing list prints UPRIGHT on the tall rolls (the co-op, 1 Dec 2026; sideways from 30 Nov): 406 x 609 on
 // 2 x 3 in, as the roll runs. The fields are checked in the page as it is READ (layoutPackList records each one's box).
@@ -28,7 +30,7 @@ describe("the packing list as a table (kind packlist), upright", () => {
   const texts = pg => pg.boxes.filter(b => b.kind === "text");
   const PITCH = Math.floor((406 - 24) / 3), COLW = PITCH - 4;   // three columns on 2 x 3 in
   const colOf = x => 20 + Math.floor((x - 20) / PITCH) * PITCH;
-  const numbersOf = pg => texts(pg).filter(t => t.h === 32).map(t => t.text);
+  const numbersOf = pg => texts(pg).filter(t => t.h === 32 && t.ly >= 92).map(t => t.text);   // the rows (a heading may be 32 high too)
   it("builds one label object a box: a group a team, a section a size in rack order, rows by number, short sizes", () => {
     const l = packListLabel(WALK.u12.rows, { bin: "2", label: "U12 Bombers", orderNumber: "123456" });
     expect(l).toMatchObject({ kind: "packlist", bin: "2", team: "U12 Bombers", orderNumber: "123456", pcs: 9 });
@@ -38,7 +40,7 @@ describe("the packing list as a table (kind packlist), upright", () => {
     expect(l.groups[0].sizes[2].rows.map(r => r.number)).toEqual(["11", "14", "23", "44"]);
   });
   it("U11 Tigers (#19 flagged out): one upright page, the header on top, no field turned (^A0N) and every one inside the label", () => {
-    const l = packListLabel(walkBox("u11"), { bin: "1", label: "U11 Tigers", orderNumber: "123456" });
+    const l = pl3(walkBox("u11"), { bin: "1", label: "U11 Tigers", orderNumber: "123456" });
     const { zpl: z, pages: pg } = lay(l);
     same("packlist-walk-u11.zpl", z);
     expect(pages(z)).toHaveLength(1);
@@ -55,14 +57,14 @@ describe("the packing list as a table (kind packlist), upright", () => {
     expect(z).not.toContain("VANDERHOOGENBAND");
   });
   it("U12 Bombers (#44 missing out): ONE page", () => {
-    const { zpl: z, pages: pg } = lay(packListLabel(walkBox("u12"), { bin: "2", label: "U12 Bombers", orderNumber: "123456" }));
+    const { zpl: z, pages: pg } = lay(pl3(walkBox("u12"), { bin: "2", label: "U12 Bombers", orderNumber: "123456" }));
     same("packlist-walk-u12.zpl", z);
     expect(pages(z)).toHaveLength(1);
     expect(texts(pg[0]).map(b => b.text)).toEqual(expect.arrayContaining(["U12 BOMBERS · BOX 2", "8 pcs"]));
     expect(numbersOf(pg[0])).not.toContain("44");
   });
   it("names keep ONE size and never reach the next column: cut with an ellipsis to the room the number leaves", () => {
-    const { pages: pg } = lay(packListLabel(walkBox("u11"), { bin: "1", label: "U11 Tigers", orderNumber: "1" }));
+    const { pages: pg } = lay(pl3(walkBox("u11"), { bin: "1", label: "U11 Tigers", orderNumber: "1" }));
     const names = texts(pg[0]).filter(b => b.h === 22 && !b.rev);
     expect(names.length).toBe(10);
     expect(new Set(names.map(b => b.fw))).toEqual(new Set([20]));   // never squeezed or made smaller
@@ -70,10 +72,10 @@ describe("the packing list as a table (kind packlist), upright", () => {
     expect(names.some(b => b.text.endsWith("…"))).toBe(true);
   });
   it("a three-digit number has narrower letters, so the name behind it keeps some letters", () => {
-    const z = packListZPL(packListLabel([{ number: "100", name: "VANDERHOOGENBAND-SMITH", size: "A-L", team: "T" }, { number: "12", name: "VANDERHOOGENBAND", size: "A-L", team: "T" }], { bin: "1", label: "T" }), roll);
+    const z = packListZPL(pl3([{ number: "100", name: "VANDERHOOGENBAND-SMITH", size: "A-L", team: "T" }, { number: "12", name: "VANDERHOOGENBAND", size: "A-L", team: "T" }], { bin: "1", label: "T" }), roll);
     expect(z).toContain("^A0N,32,20^FD100^FS"); expect(z).toContain("^A0N,32,28^FD12^FS");
     expect(z).toMatch(/\^FDVAND[A-Z]+…\^FS/);
-    expect(packListZPL(packListLabel([{ number: "1000", name: "X", size: "A-L", team: "T" }], { bin: "1", label: "T" }), roll)).toContain("^A0N,32,15^FD1000^FS");
+    expect(packListZPL(pl3([{ number: "1000", name: "X", size: "A-L", team: "T" }], { bin: "1", label: "T" }), roll)).toContain("^A0N,32,15^FD1000^FS");
   });
   it("a long team name keeps the header on one line across the top: the name cut, never the box; the order left and the pieces and page right under it", () => {
     const team = "U11 Greater Toronto Hockey League Select Tigers";
@@ -97,7 +99,7 @@ describe("the packing list as a table (kind packlist), upright", () => {
   };
   it("overflow: 40 rows of one size are a label of three columns of 13 and a label of 1, the heading over every column, the last printed first", () => {
     const rows = Array.from({ length: 40 }, (_, i) => ({ number: String(i + 1), name: `NAME${i}`, size: "A-S", team: "U11 Tigers" }));
-    const l = packListLabel(rows, { bin: "1", label: "U11 Tigers", orderNumber: "123456" });
+    const l = pl3(rows, { bin: "1", label: "U11 Tigers", orderNumber: "123456" });
     const z = packListZPL(l, roll), p = pages(z);
     same("packlist-overflow.zpl", z);
     expect(p).toHaveLength(2);
@@ -114,17 +116,17 @@ describe("the packing list as a table (kind packlist), upright", () => {
   });
   it("14 slots a column on 2 x 3 in (a heading and 13 garments), 20 on 2 x 4 in; 14 rows of a size are two columns of 7; the columns are as wide on both", () => {
     const rows = n => Array.from({ length: n }, (_, i) => ({ number: String(i + 1), name: "X", size: "A-M", team: "T" }));
-    const a = packListLayout(packListLabel(rows(13), { bin: "1", label: "T" }), roll), b = packListLayout(packListLabel(rows(14), { bin: "1", label: "T" }), roll);
+    const a = packListLayout(pl3(rows(13), { bin: "1", label: "T" }), roll), b = packListLayout(pl3(rows(14), { bin: "1", label: "T" }), roll);
     expect(a.perCol).toBe(14); expect(a.rowsMax).toBe(13);
     expect(a.pages[0].tiers).toEqual([{ top: 0, h: 14, ncols: 1 }]);
     expect(b.pages[0].tiers).toEqual([{ top: 0, h: 8, ncols: 2 }]);
     expect(colsOf(b.pages[0]).map(c => c.items.filter(x => x.r).length)).toEqual([7, 7]);
-    const c = packListLayout(packListLabel(rows(14), { bin: "1", label: "T" }), tall4);
+    const c = packListLayout(pl3(rows(14), { bin: "1", label: "T" }), tall4);
     expect(c.perCol).toBe(20); expect(c.pitch).toBe(a.pitch);
   });
   it("two teams: a black band the full width a team ('U11 TIGERS · 8 pcs' in white), '2 TEAMS' in the header; a team longer than a page has its band on each page", () => {
     const rows = [...walkBox("u11").filter(x => x.size !== "A-L"), ...walkBox("u12").filter(x => x.size === "A-M" || x.size === "A-L")];   // the multi-team sample of the paper trial: 7 + 9 garments
-    const l = packListLabel(rows, { bin: "1", label: "Shared", orderNumber: "123456" });
+    const l = pl3(rows, { bin: "1", label: "Shared", orderNumber: "123456" });
     expect(l.groups.map(g => g.team)).toEqual(["U11 Tigers", "U12 Bombers"]);
     const { zpl: z, pages: pg } = lay(l);
     same("packlist-two-teams.zpl", z);
@@ -133,7 +135,7 @@ describe("the packing list as a table (kind packlist), upright", () => {
     expect(z.match(/\^FR/g).length).toBe(2);   // the two bands (the I mark is black letters in a circle since 3 Dec 2026)
     for (const b of texts(pg[0]).filter(b => b.rev)) expect(pg[0].boxes.some(f => f.kind === "fill" && f.w === 406 - 40 && f.lx <= b.lx && f.ly <= b.ly && f.lx + f.w >= b.lx + b.w && f.ly + f.h >= b.ly + b.h)).toBe(true);
     const huge = Array.from({ length: 80 }, (_, i) => ({ number: String(i + 1), name: "X", size: i % 2 ? "A-M" : "A-L", team: "Zebras" }));
-    const big = packListLayout(packListLabel([...walkBox("u11"), ...huge], { bin: "1", label: "Shared", orderNumber: "1" }), roll);
+    const big = packListLayout(pl3([...walkBox("u11"), ...huge], { bin: "1", label: "Shared", orderNumber: "1" }), roll);
     let team = null;
     const n = {};
     for (const p of big.pages) for (const x of [...p.items].sort((a, b) => a.slot - b.slot)) { if (x.band !== undefined) team = x.band; else if (x.r) n[team] = (n[team] || 0) + 1; }
@@ -204,18 +206,18 @@ describe("the outside label (kind boxface)", () => {
     expect(l.boxes).toBe(3);   // box 1 may need a second box; box 2 one
     expect(boxFaceLabel({ ...open, plan: [] }, packBoxes(open).find(b => b.bin === "1")).boxes).toBe(2);
   });
-  it("a sealed box keeps its number: closed boxes in the order they were closed, then the open ones", () => {
+  it("the outside label counts by box number, whatever order the boxes closed in (3 Dec 2026: Box 1 is Box 1 of N)", () => {
     // #2 LEACH not scanned yet; U12's box 2 is closed first (U12 goes on in box 3, the next free number),
     // then U11's box 1 (U11 goes on in box 4); LEACH then passes into box 4. Box 3 stays empty and has no number.
     const r0 = roster.map(x => x.number === "2" && x.team === "U11 Tigers" ? { ...x, scanned: undefined } : x), bins = buildBinMap(r0, {}, "team");
     const no = (p, bin) => boxFaceLabel(p, packBoxes(p).find(b => b.bin === bin)).boxNo;
     const c1 = closeBin(r0, bins, [], "2");
     expect(c1.newBin).toBe("3");
-    expect(no({ ...pack, roster: r0, binMap: c1.binMap, closedBins: c1.closed }, "2")).toBe(1);
+    expect(no({ ...pack, roster: r0, binMap: c1.binMap, closedBins: c1.closed }, "2")).toBe(2);   // box 1 (open, with garments) comes first
     const c2 = closeBin(r0, c1.binMap, c1.closed, "1");
     expect(c2.newBin).toBe("4");
     const later = { ...pack, roster: r0.map(x => x.scanned ? x : { ...x, scanned: "pass" }), binMap: c2.binMap, closedBins: c2.closed };
-    expect(["2", "1", "4"].map(b => no(later, b))).toEqual([1, 2, 3]);
+    expect(["1", "2", "4"].map(b => no(later, b))).toEqual([1, 2, 3]);
   });
   // The pair as laid out: boxes in the page as it is read (lx along the roll, ly down from its top edge).
   const face = (over = {}, r = roll) => layoutBoxFace({ ...boxFaceLabel(pack, box("1")), ...over }, r);
@@ -342,7 +344,7 @@ describe("the sign-off ticket (kind signoff)", () => {
     const l = signoffLabel(pack, meta);
     expect(l).toEqual({ type: "signoff", kind: "signoff", orderNumber: "123456", customer: "Source for Sports", teams: ["U11 Tigers", "U12 Bombers"], ...meta,
       bySize: [{ size: "A-S", passed: 6 }, { size: "A-M", passed: 6 }, { size: "A-L", passed: 5 }, { size: "A-XL", passed: 1 }],
-      passed: 18, flagged: 1, missing: 1, total: 20, boxes: 2 });
+      passed: 18, flagged: 1, missing: 1, total: 20, boxes: 2, extras: 0 });
     const z = signoffZPL(l, roll);
     same("signoff-walk.zpl", z);
     expect(pages(z)).toHaveLength(1);

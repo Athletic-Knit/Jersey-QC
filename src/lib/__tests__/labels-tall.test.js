@@ -261,7 +261,7 @@ describe("lists on a tall roll", () => {
     const blocks = z.split("^XZ").filter(s => s.includes("^XA"));
     expect(blocks).toHaveLength(1);
     expect(blocks[0]).toContain("^FDNavy^FS");
-    expect(blocks[0]).toContain("^FD30/50 pcs^FS");
+    expect(blocks[0]).toContain("^FD30 pcs^FS");   // the box's own count (3 Dec 2026)
     const all = boxes(blocks[0]), items = all.filter(b => /^\d+-P\d+-AL$/.test((b.line.match(/\^FD(.*)\^FS$/) || [])[1] ?? ""));   // the I mark's square has no text
     expect(items).toHaveLength(30);
     for (const b of all.filter(b => !items.includes(b))) expect(b.y + b.h).toBeLessThanOrEqual(dpi);   // the count label in the top inch

@@ -14,22 +14,24 @@ export const MARK_NAME = { I: "inside the box", O: "outside the box", AK: "stays
 
 // When each label prints today (the default print rules, phase 9: the plan §8). Words for the people who run the floor.
 const FINISH_COMPLETE = "At Finish order, on a complete order (every garment has passed).";
+// The inside labels since the packing audit (3 Dec 2026): at Box done, so they go in before the box is taped.
+const BOX_DONE = "At Box done, to put in the box before it is taped (again at Finish order when what is in the box changed since, or when a garment back from repair goes into it).";
 export const WHEN = {
   flagTicket: "When a garment is flagged: a pair of tickets, stuck on the garment and in the DAMAGED box.",
-  boxLabel: "When a box is started (Start the box), to stick inside it.",
+  boxLabel: "When a box is started (Start the box), to stick inside it; again, naming every team, when a team is added to the box.",
   teamSpot: "At set-out: one for each team (or size), to mark its place on the table.",
   damagedBox: "With the first flag of an order (once an order).",
-  packList: FINISH_COMPLETE,
+  packList: BOX_DONE,
   boxList: "On a short roll only: the rows of a box's list.",
-  countLabel: FINISH_COMPLETE,
+  countLabel: BOX_DONE,
   boxFaceId: FINISH_COMPLETE,
   boxFaceDetail: FINISH_COMPLETE,
   signoff: "At Finish order, for the order form (last).",
-  notInBox: "When the order is finished with garments in no box, and from the Print menu.",
+  notInBox: "At Box done on a team's last box that still lacks garments, and from the Print menu.",
   missing: "At Finish order on an order that is not complete, and from Print open items.",
-  extras: "At Finish order on an order that is not complete, and from Print open items.",
+  extras: "At Finish order (on a complete order only when extras or duplicates are still open), and from Print open items.",
   passedList: "With the order summary, when it is asked for.",
-  damagedList: "At Finish order and from Print open items: what is in the DAMAGED box.",
+  damagedList: "At Finish order on an order that is not complete, and from Print open items: the roster garments in the DAMAGED box.",
   summary: "With the order summary, when it is asked for.",
 };
 
