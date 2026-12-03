@@ -169,3 +169,122 @@ export function labelTypeOf(l, kind) {
   if (Array.isArray(l.items)) return "boxList";
   return "";
 }
+
+// ── Checking and describing a saved set (configurable labels, phase 5) ──────────
+// The admin panel's side. `cleanLabelType` checks one type's saved options against the catalogue, field by field: a value
+// that is not valid is dropped and the reason recorded (a PUT refuses a type with any problem, the file read keeps the
+// valid rest), a value equal to the app's own is not kept (the set holds deltas only), and an option id this code build
+// does not know is KEPT, so a newer build's saved set is read by an older one and the reverse. ^ and ~ (and control
+// characters) are refused in a wording, never stripped. A locked field is never hidden.
+const WORD_ABSOLUTE_MAX = 40;
+const unsafe = t => /[\^~]/.test(t) || [...t].some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127);   // what a wording may not hold: ^ and ~ (ZPL commands) and control characters
+const NOT_A_KEY = ["__proto__", "constructor", "prototype"];
+const SAFE_ID = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
+const KEEP_MAX = 2000;   // an unknown option kept as it is, at most this many characters of JSON
+const plain = v => !!v && typeof v === "object" && !Array.isArray(v);
+const ownOf = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// → { value, problems }: `value` is the type's cleaned options, or null when nothing is left (the app's own).
+export function cleanLabelType(type, raw) {
+  const problems = [], spec = LABEL_OPTIONS[type], at = k => `${type}.${k}`;
+  if (raw === null || raw === undefined) return { value: null, problems };
+  if (!plain(raw)) return { value: null, problems: [`${type}: the options must be a map`] };
+  const known = {};
+  for (const o of spec?.options || []) known[o.id] = o;
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (v === null || v === undefined) continue;   // blank: the app's own
+    if (NOT_A_KEY.includes(k) || !SAFE_ID.test(k)) { problems.push(`${at(k)}: not an option name`); continue; }
+    const o = ownOf(known, k) ? known[k] : null;
+    if (!o) {   // an option this build does not know: kept (a newer build may), never read by the engine
+      let text = ""; try { text = JSON.stringify(v); } catch { /* not JSON */ }
+      if (text && text.length <= KEEP_MAX && !/__proto__/.test(text)) out[k] = JSON.parse(text); else problems.push(`${at(k)}: too large or not plain data`);
+      continue;
+    }
+    if (o.kind === "switch") {
+      if (typeof v !== "boolean") problems.push(`${at(k)}: must be on or off`);
+      else if (v !== o.default) out[k] = v;
+    } else if (o.kind === "number") {
+      if (!Number.isInteger(v) || v < o.min || v > o.max) problems.push(`${at(k)}: must be a whole number from ${o.min} to ${o.max}`);
+      else if (v !== o.default) out[k] = v;
+    } else if (o.kind === "choice") {
+      if (!o.choices.includes(v)) problems.push(`${at(k)}: must be one of ${o.choices.join(", ")}`);
+      else if (v !== o.default) out[k] = v;
+    } else if (o.kind === "fields") {
+      if (!Array.isArray(v)) { problems.push(`${at(k)}: must be a list of fields`); continue; }
+      const list = [];
+      for (const f of v) {
+        if (typeof f !== "string" || !SAFE_ID.test(f)) problems.push(`${at(k)}: ${JSON.stringify(f)} is not a field name`);
+        else if (spec.locked.includes(f)) problems.push(`${at(k)}: ${f} is locked and always shows`);
+        else if (!list.includes(f)) list.push(f);
+      }
+      if (list.length) out[k] = list;
+    } else if (o.kind === "words") {
+      if (!plain(v)) { problems.push(`${at(k)}: must be a map of words`); continue; }
+      const words = {};
+      for (const [w, text] of Object.entries(v)) {
+        const spot = `${at(k)}.${w}`, def = o.words.find(x => x.id === w);
+        if (NOT_A_KEY.includes(w) || !SAFE_ID.test(w)) { problems.push(`${spot}: not a wording name`); continue; }
+        if (text === null || text === undefined) continue;
+        if (typeof text !== "string" || text.length === 0) { problems.push(`${spot}: a wording cannot be blank (reset it to go back to the app's own)`); continue; }
+        if (unsafe(text)) { problems.push(`${spot}: ^ and ~ and control characters cannot be printed`); continue; }
+        const max = Math.min(def?.max ?? WORD_ABSOLUTE_MAX, WORD_ABSOLUTE_MAX);
+        if (text.length > max) { problems.push(`${spot}: at most ${max} letters`); continue; }
+        if (!def || text !== def.default) words[w] = text;
+      }
+      if (Object.keys(words).length) out[k] = words;
+    } else out[k] = v;
+  }
+  return { value: Object.keys(out).length ? out : null, problems };
+}
+
+// A whole set `{ types }` → { types, dropped }: every type cleaned, unknown types kept as plain data, nothing empty kept.
+export function cleanLabels(raw) {
+  const dropped = [], types = {};
+  const given = plain(raw) ? (plain(raw.types) ? raw.types : {}) : {};
+  for (const [type, v] of Object.entries(given)) {
+    if (NOT_A_KEY.includes(type) || !SAFE_ID.test(type)) { dropped.push(`${type}: not a label name`); continue; }
+    if (!LABEL_OPTIONS[type]) {   // a label this build does not know: kept as it is
+      let text = ""; try { text = JSON.stringify(v); } catch { /* not JSON */ }
+      if (plain(v) && text.length <= KEEP_MAX * 4 && !/__proto__/.test(text)) types[type] = JSON.parse(text); else dropped.push(`${type}: not a label of this version`);
+      continue;
+    }
+    const r = cleanLabelType(type, v);
+    dropped.push(...r.problems);
+    if (r.value) types[type] = r.value;
+  }
+  return { types, dropped };
+}
+
+// The readable lines of a change, one a label: `countLabel: hid boxNo; words.pcs "pcs" -> "PCS"` (the audit log, like
+// catalogueChanges in flags.js). `before` and `after` are type maps (null: none saved).
+export function labelChanges(before, after) {
+  const b = plain(before) ? before : {}, a = plain(after) ? after : {}, out = [];
+  const order = [...LABEL_TYPES, "boxFaceId", "boxFaceDetail", ...[...new Set([...Object.keys(b), ...Object.keys(a)])].filter(t => !LABEL_OPTIONS[t]).sort()];
+  const show = v => String(JSON.stringify(v));
+  for (const type of order) {
+    const x = plain(b[type]) ? b[type] : {}, y = plain(a[type]) ? a[type] : {};
+    if (same(x, y)) continue;
+    if (!Object.keys(y).length) { out.push(`${type}: back to the app's own`); continue; }
+    const parts = [], spec = LABEL_OPTIONS[type], optOf = id => spec?.options.find(o => o.id === id);
+    for (const k of [...new Set([...Object.keys(x), ...Object.keys(y)])]) {
+      if (same(x[k], y[k])) continue;
+      const o = optOf(k);
+      if (o?.kind === "fields") {
+        const was = Array.isArray(x[k]) ? x[k] : [], now = Array.isArray(y[k]) ? y[k] : [];
+        for (const f of now.filter(f => !was.includes(f))) parts.push(`hid ${f}`);
+        for (const f of was.filter(f => !now.includes(f))) parts.push(`showed ${f}`);
+      } else if (o?.kind === "words") {
+        const was = plain(x[k]) ? x[k] : {}, now = plain(y[k]) ? y[k] : {};
+        for (const w of [...new Set([...Object.keys(was), ...Object.keys(now)])]) {
+          if (was[w] === now[w]) continue;
+          const def = o.words.find(d => d.id === w)?.default;
+          parts.push(`words.${w} ${show(was[w] ?? def)} -> ${show(now[w] ?? def)}`);
+        }
+      } else parts.push(`${k} ${show(x[k] ?? o?.default)} -> ${show(y[k] ?? o?.default)}`);
+    }
+    out.push(`${type}: ${parts.join("; ") || "changed"}`);
+  }
+  return out;
+}

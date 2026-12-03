@@ -14,7 +14,9 @@ import { ROLL_IDS, ROLL_KEYS, currentRoll } from "./rolls.js";
 import { cleanCatalogue, checksOf, catalogueChanges } from "./flags.js";
 import { cleanQc, checksForOrder } from "./construction.js";
 import { cleanBreaks } from "./dayclock.js";
-export { cleanChecks, cleanCatalogue, checksOf, catalogueChanges, cleanQc, checksForOrder, cleanBreaks };
+import { cleanLabels, labelChanges } from "./labeltypes.js";
+export { cleanChecks, cleanCatalogue, checksOf, catalogueChanges, cleanQc, checksForOrder, cleanBreaks, cleanLabels, labelChanges };
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { KEY_DEFAULTS, ON_SCREEN_KEYS } from "./keydefaults.js";
@@ -39,13 +41,16 @@ export function cleanAdmin(raw, dropped = []) {
   const audit = Array.isArray(o.audit) ? o.audit.filter(e => e && typeof e === "object" && Number.isFinite(e.at) && typeof e.what === "string") : [];
   const given = o.settings && typeof o.settings === "object" && !Array.isArray(o.settings) ? o.settings : {};
   const settings = {};
-  for (const [k, v] of Object.entries(given)) if (!["operators", "printers", "defaults", "ai", "prices", "inspection", "checks", "flags", "qc", "breaks"].includes(k)) settings[k] = v;   // a later version's section: kept
+  for (const [k, v] of Object.entries(given)) if (!["operators", "printers", "defaults", "ai", "prices", "inspection", "checks", "flags", "qc", "breaks", "labels", "labelSets", "printRules"].includes(k)) settings[k] = v;   // a later version's section: kept
   if (given.ai && typeof given.ai === "object") { const r = cleanAi(given.ai); if (r.error) dropped.push(`ai: ${r.error}`); else if (Object.keys(r.map).length) settings.ai = r.map; }
   if (given.inspection && typeof given.inspection === "object") { const r = cleanInspection(given.inspection); if (r.error) dropped.push(`inspection: ${r.error}`); else if (Object.keys(r.map).length) settings.inspection = r.map; }
   if (Array.isArray(given.checks)) { const r = cleanChecks(given.checks); if (r.error) dropped.push(`checks: ${r.error}`); else settings.checks = r.list; }   // the whole list or none: a check alone means nothing
   if (Array.isArray(given.breaks)) { const r = cleanBreaks(given.breaks); if (r.error) dropped.push(`breaks: ${r.error}`); else settings.breaks = r.list; }   // the floor's break times (2 Dec 2026)
   if (given.qc && typeof given.qc === "object") { const r = cleanQc(given.qc); if (r.error) dropped.push(`qc: ${r.error}`); else settings.qc = r.qc; }   // construction types, styles, checks (2 Dec 2026), whole or none
   if (given.flags && typeof given.flags === "object") { const r = cleanCatalogue(given.flags); if (r.error) dropped.push(`flags: ${r.error}`); else settings.flags = r.catalogue; }   // the flag catalogue (2 Dec 2026), whole or none
+  // The labels (3 Dec 2026): the current set, the kept older ones, the print rules. Field by field, never the whole section.
+  if (given.labels || given.labelSets) { const r = cleanLabelSection(given.labels, given.labelSets); dropped.push(...r.dropped); if (r.labels) settings.labels = r.labels; if (r.labelSets) settings.labelSets = r.labelSets; }
+  if (given.printRules && typeof given.printRules === "object") { const r = cleanPrintRules(given.printRules); dropped.push(...r.dropped); if (Object.keys(r.rules).length) settings.printRules = r.rules; }
   if (given.prices && typeof given.prices === "object") { const r = cleanPrices(given.prices); if (r.error) dropped.push(`prices: ${r.error}`); else if (Object.keys(r.map).length) settings.prices = r.map; }
   if (Array.isArray(given.operators)) {
     const ok = given.operators.filter(n => { const r = cleanOperators([n]); if (r.error) dropped.push(`operator ${JSON.stringify(n)}: ${r.error}`); return !r.error; });
@@ -251,4 +256,89 @@ export function cleanInspection(obj) {
     out[k] = v;
   }
   return { map: out, error: "" };
+}
+
+// ── Labels (configurable labels, plan §5, 3 Dec 2026) ─────────────────────────
+// settings.labels     { version, hash, types }: the set the floor prints with (deltas only: a type or option not here is the app's own)
+// settings.labelSets  { "<version>-<hash>": { version, hash, at, by, types } }: every set an open or parked order may still use, and
+//                     the newest LABEL_SETS_KEEP; an order keeps the set it started with (its id travels as `labelsVersion`)
+// settings.printRules { [type]: { on: [event] } }: which label prints when (phase 9; stored and handed out now, read by nothing yet)
+// The version id is a counter plus a short hash of the content, so a set exported from testing and imported on production
+// cannot collide with another set that has the same counter.
+export const LABEL_SETS_KEEP = 10, LABEL_SETS_MAX = 200;
+export const NO_LABELS = "none";   // `labelsVersion` of an order started with no set saved: the app's own labels, whatever is saved since
+const stable = v => (Array.isArray(v) ? `[${v.map(stable).join(",")}]` : v && typeof v === "object" ? `{${Object.keys(v).sort().map(k => `${JSON.stringify(k)}:${stable(v[k])}`).join(",")}}` : JSON.stringify(v));
+export const labelHash = types => crypto.createHash("sha1").update(stable(types || {})).digest("hex").slice(0, 6);
+export const labelSetId = l => (l && Number.isInteger(l.version) && l.version >= 1 && l.hash ? `${l.version}-${l.hash}` : "");
+const isMap = v => !!v && typeof v === "object" && !Array.isArray(v);
+
+// The saved sections, read tolerantly. `dropped`: why anything was left out.
+export function cleanLabelSection(rawLabels, rawSets) {
+  const dropped = [];
+  let labels = null, labelSets = null;
+  if (isMap(rawLabels)) {
+    const r = cleanLabels(rawLabels);
+    dropped.push(...r.dropped.map(d => `labels ${d}`));
+    if (Object.keys(r.types).length) labels = { version: Number.isInteger(rawLabels.version) && rawLabels.version >= 1 ? rawLabels.version : 1, hash: labelHash(r.types), types: r.types };
+  }
+  if (isMap(rawSets)) {
+    const sets = {};
+    for (const [id, s] of Object.entries(rawSets).slice(0, LABEL_SETS_MAX)) {
+      if (!isMap(s) || !Number.isInteger(s.version) || s.version < 1) { dropped.push(`labelSets ${String(id).slice(0, 20)}: not a label set`); continue; }
+      const r = cleanLabels(s);
+      dropped.push(...r.dropped.map(d => `labelSets ${String(id).slice(0, 20)} ${d}`));
+      if (!Object.keys(r.types).length) continue;
+      const hash = labelHash(r.types);
+      sets[`${s.version}-${hash}`] = { version: s.version, hash, at: Number.isFinite(s.at) ? s.at : 0, by: String(s.by || "").slice(0, 60), types: r.types };
+    }
+    if (Object.keys(sets).length) labelSets = sets;
+  }
+  return { labels, labelSets, dropped };
+}
+
+// The print rules: { [type]: { on: [event ids] } }, tolerant like the rest; what they mean is phase 9's.
+export function cleanPrintRules(raw) {
+  const dropped = [], rules = {};
+  if (!isMap(raw)) return { rules, dropped: ["printRules: must be a map"] };
+  for (const [type, r] of Object.entries(raw)) {
+    if (!/^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(type) || ["__proto__", "constructor", "prototype"].includes(type)) { dropped.push(`printRules ${type}: not a label name`); continue; }
+    if (!isMap(r) || !Array.isArray(r.on)) { dropped.push(`printRules ${type}: needs a list "on"`); continue; }
+    const on = [...new Set(r.on.filter(e => typeof e === "string" && /^[A-Za-z][A-Za-z0-9]{0,23}$/.test(e)))].slice(0, 12);
+    if (on.length !== new Set(r.on).size) dropped.push(`printRules ${type}: left out an event that is not a name`);
+    rules[type] = { on };
+  }
+  return { rules, dropped };
+}
+
+// The set `version` (an id) names: the kept set, else the current one, null when none is saved or the order started with none.
+// `NO_LABELS` is the app's own labels. An id this server does not know is the current set (a set from another server, an old page).
+export function labelSetFor(settings, version) {
+  if (version === NO_LABELS) return null;
+  const cur = settings?.labels, curId = labelSetId(cur);
+  const shape = (id, s) => ({ id, version: s.version, hash: s.hash, types: s.types });
+  if (typeof version === "string" && version) {
+    if (cur && curId === version) return shape(curId, cur);
+    const s = settings?.labelSets && Object.prototype.hasOwnProperty.call(settings.labelSets, version) ? settings.labelSets[version] : null;
+    if (s) return shape(version, s);
+  }
+  return cur ? shape(curId, cur) : null;
+}
+
+// The settings after the label types become `types` (a type map; none left: the section is the app's own): a new counter, the set
+// kept, older sets pruned (every set in `inUse`, the current one and the newest LABEL_SETS_KEEP stay). Pure.
+export function withLabels(settings, types, { by = "", at = Date.now(), inUse = [] } = {}) {
+  const next = { ...settings }, sets = { ...(settings.labelSets || {}) };
+  const top = Math.max(settings.labels?.version || 0, ...Object.values(sets).map(s => s.version || 0));
+  const keep = new Set(inUse);
+  if (!Object.keys(types || {}).length) delete next.labels;
+  else {
+    const version = top + 1, hash = labelHash(types), id = `${version}-${hash}`;
+    next.labels = { version, hash, types };
+    sets[id] = { version, hash, at, by: String(by || "").slice(0, 60), types };
+    keep.add(id);
+  }
+  Object.entries(sets).sort((a, b) => (b[1].version || 0) - (a[1].version || 0)).slice(0, LABEL_SETS_KEEP).forEach(([id]) => keep.add(id));
+  for (const id of Object.keys(sets)) if (!keep.has(id)) delete sets[id];
+  if (Object.keys(sets).length) next.labelSets = sets; else delete next.labelSets;
+  return next;
 }

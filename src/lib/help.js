@@ -537,6 +537,7 @@ export const HELP_TOPICS = [
       "**Outside labels**, two: the ID label (ORDER, the weight, the customer) and the detail label (the box, the teams, each size in its own little box with how many). Stick both on the **outside**. No names on them. A box with many sizes gets a second detail label.",
       "The packing list, count label and outside labels print at **🏁 Finish order**, only when the order is complete (every garment passed and in a box), once.",
       "**NOT IN BOX** list (with a team's last box) and the **MISSING**, **DAMAGED** and **EXTRAS** lists: the company's, for the order form. Never put them in a box.",
+      "An order keeps the labels it started with. If an admin changes a label's words or fields while your order is open, your order's labels stay as they were; the next order starts with the new ones.",
     ],
     next: ["print", "printer"],
     words: ["label", "list", "packing list", "outside", "count", "sideways", "upright", "portrait", "mark", "inside", "AK"],

@@ -307,6 +307,8 @@ The **DAMAGED** row shows what is in the DAMAGED box. Its list prints with **ðŸ–
 
 #### The labels a box gets
 
+An order keeps the labels it started with. If an admin changes how a label looks while your order is open, your order's labels do not change: the change reaches the next order you start (the station takes the newest settings as an order starts). A reprint of an old order from the Print menu comes out the way that order's labels were laid out.
+
 The floor uses the 2 x 3 in roll. The spot labels, the BOX label, the packing list, the count label, the outside labels and the lists all print **sideways** (turn them a quarter turn to read them); the flag ticket prints upright.
 
 Every label has a small mark in its **top-right corner** that says where it goes, always in the same place and always the same look, the letters in a circle: **I** goes **inside** the box, **O** goes on the **outside** of the box, and **AK** stays **in the company** (spot labels, the DAMAGED box label, flag tickets, the lists, the sign-off).

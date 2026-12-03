@@ -353,6 +353,8 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
   // The label set the admin panel holds (configurable labels, 3 Dec 2026): the one the order started with (`labelsVersion`
   // on the print), else the current one; null when the panel has none, and the labels print as the app builds them. A set
   // that cannot be read is no reason to stop a label: it is logged and the built-in label prints.
+  // The label set's id as a station sends it: letters, digits, - and _ (the admin panel's "<counter>-<hash>", or "none"); anything else is none given.
+  const labelsVersionOf = v => (typeof v === "string" && /^[\w-]{1,40}$/.test(v) ? v : "");
   const labelSetFor = version => { try { return globalThis.__jqcAdminConfig?.get(key)?.labels?.(version) ?? null; } catch (e) { console.error(`[labels] the label set could not be read: ${e.message}, printed with the app's own`); return null; } };
   const fromPanel = (station, which) => { const a = adminPrinters(), st = String(station || "").trim().toLowerCase(); return a[st]?.[which] ? { name: a[st][which], why: "set in the admin panel for this station" } : a["*"]?.[which] ? { name: a["*"][which], why: "set in the admin panel for every station" } : null; };
   const whyPrinter = async (station, which) => {
@@ -381,6 +383,11 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
     const zpl = `^XA^CI28^PW${d.w}^LL${d.h}^LT0^FO${x},${y}^A0N,${big},${big}^FDJersey QC test^FS^FO${x},${y + big + 6}^A0N,${small},${small}^FD${safeText(queue)}^FS^FO${x},${y + big + small + 12}^A0N,${small},${small}^FD${roll} in  ${new Date(now_()).toLocaleTimeString("en-CA", { hour12: false })}${who ? "  " + safeText(who) : ""}^FS^XZ`;
     try { await print(queue, zpl); lastPrint = { at: now_(), ok: true, printer: queue, what: `test label (${roll} in)` }; console.log(`[hub] test label on ${queue} (${roll} in)${who ? " by " + who : ""}`); return { ok: true }; }
     catch (e) { lastPrint = { at: now_(), ok: false, printer: queue, what: `test label (${roll} in)`, error: e.message }; console.error(`[hub] test label on ${queue} failed: ${e.message}`); return { ok: false, error: e.message }; }
+  };
+  // One sample label for the admin panel's "Print a sample" (the job is built there, from a draft and a sample order): sent raw to the queue named.
+  const samplePrint = async (queue, zpl, what, who = "") => {
+    try { await print(queue, zpl); lastPrint = { at: now_(), ok: true, printer: queue, what }; console.log(`[hub] ${what} on ${queue}${who ? " by " + who : ""}`); return { ok: true }; }
+    catch (e) { lastPrint = { at: now_(), ok: false, printer: queue, what, error: e.message }; console.error(`[hub] ${what} on ${queue} failed: ${e.message}`); return { ok: false, error: e.message }; }
   };
   // The box model: every "this bin went in that box" answer from every
   // station is kept (the newest 3000) and the model is fitted to the newest
@@ -601,7 +608,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
             // The order record keeps the latest roster with each jersey's status, so the
             // supervisor can download the order's QC Results sheet at any time.
             const ok = okey(body.orderNumber, body.orderRun); const o = dayLed.orders[ok] || (renamedFrom ? { ...renamedFrom, order: body.orderNumber, run: body.orderRun || 0 } : null) || { station: id, order: body.orderNumber, run: body.orderRun || 0, operator: body.operatorName, firstSeen: now };
-            dayLed.orders[ok] = { ...o, operator: body.operatorName || o.operator, lastSeen: now, counts: body.counts || o.counts, rosterFile: body.rosterFile || o.rosterFile, notes: body.notes ?? o.notes ?? "", jerseyType: body.jerseyType || o.jerseyType || "", garment: knownGarment(body.garment) || o.garment || "", customer: String(body.customer || o.customer || "").slice(0, 80), rows: rows.length ? rows : (o.rows || []), bins: bins || o.bins || null, closedBins: body.closedBins || o.closedBins || null, binSummary: body.binSummary || o.binSummary || null, idle: body.idle || o.idle || null, away: body.away || o.away || null,
+            dayLed.orders[ok] = { ...o, operator: body.operatorName || o.operator, lastSeen: now, counts: body.counts || o.counts, rosterFile: body.rosterFile || o.rosterFile, notes: body.notes ?? o.notes ?? "", labelsVersion: o.labelsVersion || labelsVersionOf(body.labelsVersion), jerseyType: body.jerseyType || o.jerseyType || "", garment: knownGarment(body.garment) || o.garment || "", customer: String(body.customer || o.customer || "").slice(0, 80), rows: rows.length ? rows : (o.rows || []), bins: bins || o.bins || null, closedBins: body.closedBins || o.closedBins || null, binSummary: body.binSummary || o.binSummary || null, idle: body.idle || o.idle || null, away: body.away || o.away || null,
               // When the station pressed Finish order (code review M7: an order finished with jerseys
               // still unscanned showed "in progress" for ever). The station is the judge: "Back to
               // this order" sends null again. A station from before this change sends nothing: kept.
@@ -659,7 +666,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
               if ((o.run && ev.run ? ev.run !== o.run : (ev.station !== o.station || (ev.run || 0) !== (o.run || 0))) || String(ev.order) !== String(o.order) || ev.status !== "flagged") return;
               const slim = { ...ev }; delete slim.photo; delete slim.damagePhotos; flags[ev.id] = slim;
             });
-            found[k] = { date, exact: n === q, station: o.station, order: o.order, run: o.run || 0, operator: o.operator || "", firstSeen: before?.firstSeen ?? o.firstSeen, lastSeen: o.lastSeen, counts: o.counts || null, jerseyType: o.jerseyType || "", garment: o.garment || before?.garment || "", customer: o.customer || before?.customer || "", finishedAt: o.finishedAt || before?.finishedAt || null, rows: o.rows || [], bins: o.bins || null, closedBins: o.closedBins || [], flagsById: flags };
+            found[k] = { date, exact: n === q, station: o.station, order: o.order, run: o.run || 0, operator: o.operator || "", firstSeen: before?.firstSeen ?? o.firstSeen, lastSeen: o.lastSeen, counts: o.counts || null, jerseyType: o.jerseyType || "", labelsVersion: o.labelsVersion || before?.labelsVersion || "", garment: o.garment || before?.garment || "", customer: o.customer || before?.customer || "", finishedAt: o.finishedAt || before?.finishedAt || null, rows: o.rows || [], bins: o.bins || null, closedBins: o.closedBins || [], flagsById: flags };
           }
         }
         const orders = Object.values(found).sort((a, b) => (b.exact - a.exact) || ((b.lastSeen || 0) - (a.lastSeen || 0))).slice(0, 10)
@@ -788,6 +795,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           const entry = {
             id: newId, key, order, run, station, stored, openOn: null,
             operator: String(body.operator ?? prev?.operator ?? ""), jerseyType: String(body.jerseyType ?? prev?.jerseyType ?? ""),
+            ...((labelsVersionOf(body.labelsVersion) || prev?.labelsVersion) ? { labelsVersion: labelsVersionOf(body.labelsVersion) || prev.labelsVersion } : {}),   // the label set the order started with: its sheets print as they did
             kind: String(body.kind ?? prev?.kind ?? ""),   // "sorter" for an order started by a sorter, "" for an inspection: only that role picks it up
             parkedAt: prev?.parkedAt ?? at, updatedAt: at, ...counts, out,
             assignedTo: prev?.assignedTo || "", assignedBy: prev?.assignedBy || "", assignedAt: prev?.assignedAt || 0,
@@ -1090,7 +1098,7 @@ Connection: close
   };
   hubs.set(key, { close, handle, flush, blocked: () => blocked, state: () => state, orderDir, clearTestData,
     // the admin panel's printer page (phase 3): the queues, which one each station uses and why, the last print, a test label
-    printing: { queues: () => printerList(), why: whyPrinter, last: () => lastPrint, test: testPrint, env: { printer: printerName, flagPrinter: flagName, stations: { ...perStation }, flagStations: { ...perStationFlag }, labelSize: labelSpec, flagLabelSize: flagSpec } } });   // the admin panel reads these (admin-plugin.js), read only
+    printing: { queues: () => printerList(), why: whyPrinter, last: () => lastPrint, test: testPrint, sample: samplePrint, env: { printer: printerName, flagPrinter: flagName, stations: { ...perStation }, flagStations: { ...perStationFlag }, labelSize: labelSpec, flagLabelSize: flagSpec } } });   // the admin panel reads these (admin-plugin.js), read only
   return { handle, redirectPlainHttp, state: () => state, flush: writeNow, close, blocked: () => blocked };
 }
 

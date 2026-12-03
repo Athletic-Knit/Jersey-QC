@@ -29,7 +29,7 @@ import { parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntr
 import { findMatches, differingFields, isDone } from "./lib/match.js";
 import { normNum, norm, nameMatches, letterDiff, diffWords } from "./lib/text.js";
 import { summarise, summariseLog, exportRosterXLSX, exportLogCSV, exportDaySheetXLSX, exportCompareXLSX, localTimeStamp, localDateStamp, readRows } from "./lib/export.js";
-import { saveSession, loadSession, clearSession, saveSettings, loadSettings, saveSignIn, loadSignIn, clearSignIn, rememberName, shrinkDataUrl, downscaleImage, frameForUpload, cropDataUrl, rotateDataUrl } from "./lib/persist.js";
+import { labelsOfSession, saveSession, loadSession, clearSession, saveSettings, loadSettings, saveSignIn, loadSignIn, clearSignIn, rememberName, shrinkDataUrl, downscaleImage, frameForUpload, cropDataUrl, rotateDataUrl } from "./lib/persist.js";
 import { buildDamageRows, exportDamageReportXLSX, buildNotConfirmedRows, exportNotConfirmedXLSX } from "./lib/damage.js";
 import { createAwayWatch } from "./lib/attention.js";
 import { playTone } from "./lib/audio.js";
@@ -40,7 +40,7 @@ import { checksOfReason } from "./lib/checks.js";
 import { defaultQc, cleanQc, checksForOrder, uncovered, typesOf, typeLabel, menuKinds, constructionFromForm, cleanOrderConstruction, cleanOrderCounts, styleInfo } from "./lib/construction.js";
 import { readOrderPdf } from "./lib/orderpdf.js";
 import { touchDay, addDaySpell, dayTotals, dayOf, allowed, APP_BREAKS, SHIFT_MIN } from "./lib/dayclock.js";
-import { hub, stationId, snapshotOf, stationUse, holdPrints, setPrintRolls, rollFor, cachedFloorConfig, loadFloorConfig, operatorsFrom, checkPin, stationLabelSet } from "./lib/hub.js";
+import { hub, stationId, snapshotOf, stationUse, holdPrints, setPrintRolls, rollFor, cachedFloorConfig, loadFloorConfig, operatorsFrom, checkPin, stationLabelSet, setOrderLabels, orderLabelState, labelStateOf, refreshFloorConfig, labelSetOf, LABELS_NONE } from "./lib/hub.js";
 import { baseSettings, effectiveSettings, recordOwn, loadOwn, saveOwn, loadFloorInUse, saveFloorInUse } from "./lib/floorsettings.js";
 import { applyTheme, THEMES } from "./lib/theme.js";
 import { orderDone, doneAt, eventsAsLog, orderOfLedger, isRead, notRead } from "./lib/ledgerview.js";
@@ -5365,6 +5365,17 @@ function PrintModal({ current = null, tagOf, onClose }) {
   const [keys,   setKeys]   = useState(null);   // which box the on-screen keys are under: "order" | "pick" | null (no keyboard at a station)
   const leave = () => document.activeElement?.blur?.();
   const pack = past || current;
+  // "Another order" is laid out with the labels it was printed with (its ledger record's labelsVersion; an order from before
+  // labels were configurable has none: the app's own). Its counts need the same set: fetched once.
+  const pastVersion = past ? (past.labelsVersion || LABELS_NONE) : "";
+  const [pastSet, setPastSet] = useState({ version: "", set: null });
+  useEffect(() => {
+    let on = true;
+    if (pastVersion) labelSetOf(pastVersion).then(set => { if (on) setPastSet({ version: pastVersion, set }); });
+    return () => { on = false; };
+  }, [pastVersion]);
+  const labelCfg = pastVersion ? (pastSet.version === pastVersion ? pastSet.set : null) : stationLabelSet();
+  const versionOpt = pastVersion ? { labelsVersion: pastVersion } : {};
   // The roll the box lists print on: a tall roll prints a list on fewer labels,
   // so the counts on the list buttons come from it. The roll chosen in Settings
   // (boxRoll), else the hub's ticket roll (GET /print; none until it answers).
@@ -5390,7 +5401,7 @@ function PrintModal({ current = null, tagOf, onClose }) {
       ? listChunks(labels, 50).map(c => [c, kind])
       : Array.from({ length: Math.ceil(labels.length / 50) }, (_, i) => [labels.slice(i * 50, i * 50 + 50), kind]));
     // The count is the hub's: the labels that came out (a tall roll's lists are re-paged).
-    chunks.reduce((pr, [labels, kind]) => pr.then(t => hub.printLabels(labels, { kind, station: stationId() }).then(r => ({ printer: r?.printer, count: t.count + (Number.isFinite(r?.count) ? r.count : labels.length) }))), Promise.resolve({ count: 0 }))
+    chunks.reduce((pr, [labels, kind]) => pr.then(t => hub.printLabels(labels, { kind, station: stationId(), ...versionOpt }).then(r => ({ printer: r?.printer, count: t.count + (Number.isFinite(r?.count) ? r.count : labels.length) }))), Promise.resolve({ count: 0 }))
       .then(r => setStatus({ kind: "done", text: `Printed ${what}: ${r.count} ${r.count === 1 ? "label" : "labels"} on ${r.printer}` }))
       .catch(e => setStatus({ kind: "error", text: `${what} NOT printed: ${e.status === 503 ? "no label printer for this station" : e.status ? e.message : "could not reach the server"}` }));
   };
@@ -5416,12 +5427,12 @@ function PrintModal({ current = null, tagOf, onClose }) {
   const sum = pack ? orderSummary(pack) : null;
   // The list labels that come out on this station's roll, counted as the hub counts them (printJob): a tall roll
   // re-pages the lists, a packing list is all its pages and an outside label is two (the ID and the detail label).
-  const listCount = useMemo(() => (roll ? printJob(allLists, roll, "binlist", stationLabelSet()).count : null), [allLists, roll]);
+  const listCount = useMemo(() => (roll ? printJob(allLists, roll, "binlist", labelCfg).count : null), [allLists, roll, labelCfg]);
   const listN = listCount ?? allLists.length, countOf = n => (listCount === null ? "" : ` · ${n}`);
   // The MISSING list (30 Nov 2026): every garment in no box, counted on this roll as the box lists are.
   const missJobs = useMemo(() => (pack ? missingJobs(pack) : []), [pack]);
   const missN = sum ? sum.counts.failed + sum.counts.missing : 0;
-  const missCount = useMemo(() => (roll ? printJob(missJobs, roll, "binlist", stationLabelSet()).count : null), [missJobs, roll]);
+  const missCount = useMemo(() => (roll ? printJob(missJobs, roll, "binlist", labelCfg).count : null), [missJobs, roll, labelCfg]);
   const many = (n, what) => n <= 30 || window.confirm(`Print ${n} ${what}?`);
   const secSt  = { fontSize: 14, fontWeight: 800, color: "var(--k-ink-3)", letterSpacing: 1, textTransform: "uppercase", margin: "20px 0 8px" };
   const rowSt  = { display: "flex", alignItems: "center", gap: 12, padding: "8px 14px", borderRadius: 10, background: "var(--k-field)", border: "1px solid var(--k-rule-3)" };
@@ -6270,7 +6281,7 @@ export default function App() {
   // Persist the session after every change; warn before leaving mid-order.
   useEffect(() => {
     if (!sessionStarted) return;
-    const s = { sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, garment: orderGarment, customer: orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole: orderRole || kindOfRole(role), vigil: vigilRef.current.state(), inspect: inspectRef.current.state(), flags: flagsRef.current, construction };
+    const s = { sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, garment: orderGarment, customer: orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole: orderRole || kindOfRole(role), vigil: vigilRef.current.state(), inspect: inspectRef.current.state(), flags: flagsRef.current, construction, labels: orderLabelState() };
     savedRef.current = s;   // Sign out saves it once more, with the read on screen ended "signout"
     const saved = saveSession(s);
     const t = setTimeout(() => setSaveOk(prev => (prev === saved ? prev : saved)), 0);   // said in the header when it fails
@@ -6336,6 +6347,7 @@ export default function App() {
       // order keeps them to its end, a resume too.
       const counts = { ...(cachedFloorConfig()?.inspection || {}), ...(orderInspection || {}) };   // the supervisor's counts for this order over the floor's
       flagsRef.current = cachedFloorConfig()?.flags || null; setFlagCatalogue(flagsRef.current);
+      setOrderLabels(labelStateOf());   // the label set the order starts with (the floor settings were fetched again as it started): kept whole in its session
       // The checks follow how the order is made (construction.js, 2 Dec 2026): with construction
       // settings saved, or a construction set on the order, the order's own; else the floor's list as before.
       const types = typesOf(made);
@@ -6378,6 +6390,7 @@ export default function App() {
     ticketPrinted.current = new Set((s.log || []).filter(l => l && !l.locating).map(l => l.id));   // printed when they happened
     vigilRef.current.load(s.vigil); setChecksLeft(vigilRef.current.remaining);
     inspectRef.current.load(s.inspect); syncInspect();
+    setOrderLabels(labelsOfSession(s));   // the labels the order began with, also after a reload (none saved: the app's own)
     flagsRef.current = s.flags || null; setFlagCatalogue(flagsRef.current);   // the order's own flags (none saved: the app's own, as before 2 Dec 2026)
     // An order that was finished (Finish order) and not yet cleared by New order comes back
     // on its done screen, so New order or "Back to this order" decides it: without it the
@@ -6432,7 +6445,7 @@ export default function App() {
   // Clears the order; the operator stays signed in and goes straight to order setup.
   // The camera pane unmounts with the roster, so the stream must be released too.
   const resetOrder = useCallback(() => {
-    clearSession();
+    clearSession(); setOrderLabels(null);
     streamRef.current?.getTracks().forEach(t => t.stop()); streamRef.current = null;   // stopCamera is declared below
     gateRef.current.disarm(); setArmed(false); setCameraOn(false);
     rosterVersion.current++;
@@ -6448,6 +6461,7 @@ export default function App() {
   // borrowed from an order this one ships with is given back to the server as it was. Only while nothing has been
   // scanned, marked or packed (`canBackToSetup`).
   const lastSetup = useRef(null);
+  const startingOrder = useRef(false);   // an order is being started (the floor settings are fetched again first): a second tap waits
   const [setupInitial, setSetupInitial] = useState(null);
   const canBackToSetup = log.length === 0 && journal.length === 0 && roster.every(r => !r.scanned) && closedBins.length === 0;
   const backToSetup = useCallback(() => {
@@ -6815,7 +6829,7 @@ export default function App() {
     // open, so no Not confirmed count or report had it); the parked copy keeps only the not-confirmed reads' pictures
     // (trimJournal level 1: the passed and flagged ones are the log's, and the body has a 20 MB cap).
     const parkedJournal = endOpen(journal, "parked");   // not set here: the order is cleared once the server has it, and kept as it is if not
-    const session = { sessionStarted: true, role, orderRole: kind, roster, rosterFile, orderNumber, orderRun, hubRosterId: null, operatorName, notes, jerseyType, stopSign, garment: orderGarment, customer: orderCustomer, log, journal: trimJournal(parkedJournal, 1), binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, vigil: vigilRef.current.state(), inspect: inspectRef.current.state(), flags: flagsRef.current, construction };
+    const session = { sessionStarted: true, role, orderRole: kind, roster, rosterFile, orderNumber, orderRun, hubRosterId: null, operatorName, notes, jerseyType, stopSign, garment: orderGarment, customer: orderCustomer, log, journal: trimJournal(parkedJournal, 1), binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, vigil: vigilRef.current.state(), inspect: inspectRef.current.state(), flags: flagsRef.current, construction, labels: orderLabelState() };
     setParking(true); setParkErr("");
     await Promise.race([reportNow({ journal: parkedJournal }), new Promise((_, no) => setTimeout(() => no(new Error("no answer in 10 s")), 10000))]).catch(() => {});   // the park below says whether the server is there
     try { await hub.parkOrder({ id: pickedUp?.hubId || undefined, station: st, order: orderNumber, run: orderRun, operator: operatorName, jerseyType, kind: kind === "sorter" ? "sorter" : "", ...summary, out: outList(roster, log), session }); }
@@ -6850,7 +6864,7 @@ export default function App() {
           const o = (r.orders || []).find(x => `${x.station}|${x.order}|${x.run || 0}` === entry.key) || (r.orders || [])[0];
           if (!o) throw new Error("the server has no record of it any more");
           const p = packFromRecord(o);
-          session = { sessionStarted: true, roster: p.roster, rosterFile: o.rosterFile || null, orderNumber: String(o.order), orderRun: o.run || Date.now(), notes: o.notes || "", jerseyType: o.jerseyType || "", garment: o.garment || rosterGarment(p.roster) || "", customer: o.customer || "",
+          session = { sessionStarted: true, roster: p.roster, rosterFile: o.rosterFile || null, orderNumber: String(o.order), orderRun: o.run || Date.now(), notes: o.notes || "", jerseyType: o.jerseyType || "", garment: o.garment || rosterGarment(p.roster) || "", customer: o.customer || "", labels: { version: o.labelsVersion || LABELS_NONE },
             log: p.flags.map(f => ({ ...f, status: S_FLAGGED })), binMap: p.binMap, closedBins: p.closedBins, boxLabelled: [], boxInfo: {}, printed: { paper: {}, open: {}, signoff: "" }, firstScanTime: o.firstSeen || null, idleSpells: [], awaySpells: [] };
         }
       }
@@ -8100,7 +8114,10 @@ export default function App() {
         <OrderSetupModal operatorName={operatorName} role={role} xlsxReady={xlsxReady} onSignOut={signOut} onPrint={() => setShowPrint(true)} stationLabel={stationLabel} onPickUp={pickUpOrder}
           onReplay={REPLAY_ON ? startReplay : null}
           initial={setupInitial}
-          onStart={({ roster, orderNumber, notes, jerseyType, construction: made = null, inspection: orderInspection = null, stopSign: stop = false, garment, customer = "", binBy, rosterFile, hubRosterId = null, shipWith: sw = [], carried: boxesIn = [], form = null }) => {
+          onStart={async ({ roster, orderNumber, notes, jerseyType, construction: made = null, inspection: orderInspection = null, stopSign: stop = false, garment, customer = "", binBy, rosterFile, hubRosterId = null, shipWith: sw = [], carried: boxesIn = [], form = null }) => {
+            if (startingOrder.current) return;
+            startingOrder.current = true;
+            try { await refreshFloorConfig(); } finally { startingOrder.current = false; }   // an order started right after a save must not take the old label set
             lastSetup.current = form; setSetupInitial(null);
             setBinMap(null);
             applyRoster(roster, rosterFile, { binBy: binBy || "team", carried: boxesIn, construction: cleanOrderConstruction(made), inspection: orderCounts(orderInspection) });

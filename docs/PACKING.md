@@ -86,6 +86,9 @@ Two models get better as the floor uses the app. Both start from estimates (`PRI
 | src/lib/__tests__/packlabels.test.js, packlabels-fuzz.test.js | The packing list and outside labels, and a few hundred random orders checked field by field |
 | src/lib/__tests__/labels-golden-2x3.test.js | The exact ZPL of the flag ticket, box, team spot, DAMAGED box, count label, line lists and summary (fixtures `golden-*.zpl`) |
 | src/lib/__tests__/labels-config.test.js | The label engine with a label set: no set (or an empty one) prints today's bytes for every kind on 2 x 3 and 2 x 1 in; each option (wording, corner mark, hiding fields, columns, lines a label, switched off); collated copies and the count with them; the hub's fallback to the built-in label |
+| src/lib/__tests__/labels-store.test.js | Cleaning a saved label set (invalid values dropped with the reason, unknown ids kept, `^` and `~` refused), the audit lines, the `labels` / `labelSets` / `printRules` sections of the admin file, sets kept while used, and `checkLabels` against the sample orders |
+| src/lib/__tests__/labels-admin.test.js | The admin panel's label routes: save, 409, reset, 400 with the field named, the production gate, export and import, the sample print (a fake printer) |
+| src/lib/__tests__/labels-station.test.js | The station's side: the set an order started with, `labelsVersion` on prints, reports and parked entries, the saved session, the ledger record, and the station's count equal to the hub's |
 | src/lib/__tests__/labeltypes.test.js | The stable label type ids: every builder's labels carry their type, `labelTypeOf` finds it also on an older page's label, and the type changes no printed text |
 | src/lib/__tests__/labels-tall.test.js, lists-1130.test.js | The tall roll, the list labels' header and one size |
 | src/lib/__tests__/a4.test.js, src/__tests__/a4-print.test.jsx | The supervisor's A4 page |

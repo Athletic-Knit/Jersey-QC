@@ -522,7 +522,7 @@ export const damagedBoxLabel = pack => ({ type: "damagedBox", bin: "DAMAGED", ti
 export function packFromRecord(rec) {
   const roster = rec?.rows || [];
   return {
-    orderNumber: String(rec?.order ?? ""), garment: rec?.garment || "", customer: rec?.customer || "", roster, binMap: rec?.bins || null, closedBins: rec?.closedBins || [], station: rec?.station || "",
+    orderNumber: String(rec?.order ?? ""), labelsVersion: rec?.labelsVersion || "", garment: rec?.garment || "", customer: rec?.customer || "", roster, binMap: rec?.bins || null, closedBins: rec?.closedBins || [], station: rec?.station || "",
     flags: (rec?.flags || []).map(ev => ({
       // `resolution` comes along: without it a past order's DAMAGED list kept the
       // off-roster jerseys the supervisor had already dealt with (code review of

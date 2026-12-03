@@ -6,22 +6,7 @@ import {
   extrasJobs, damagedListJobs, summaryJobs, signoffJobs, flagJobs,
 } from "../printjobs.js";
 
-export const ROWS = [
-  ["5", "", "U-20", "A-M"], ["19", "", "U-11", "A-L"], ["60", "", "U-11", "A-M"], ["81", "MARLOWE", "U-20", "A-L", "flag"],
-  ["31", "", "U-11", "A-XL"], ["6", "", "U-20", "AG-M"], ["22", "STEVENSON-WHITTAKER", "U-11", "A-L"], ["88", "", "U-20", "Y-L"],
-  ["22", "HOLLOWAY", "U-11", "Y-XL"], ["34", "SEMPLE", "U-11", "Y-XL"], ["7", "", "U-20", "Y-XL"], ["4", "EVANOVICH", "U-11", "Y-XL"],
-  ["31", "RINEHART", "U-11", "AG-3XL"], ["35", "", "U-20", "A-S"], ["71", "BROWNING", "U-20", "A-M"],
-].map(([number, name, team, size, s = "pass"], _id) => ({ _id, number, name, team, size, scanned: s }));
-export const record = (teams = ["U-11", "U-20"]) => {
-  const rename = t => (t === "U-11" ? teams[0] : teams[1]);
-  const rows = ROWS.map(r => ({ ...r, team: rename(r.team) }));
-  return {
-    order: "656565", station: "st-station1", date: "2026-12-02", operator: "Person 1", garment: "hockey", customer: "",
-    rows, bins: { [teams[0].toLowerCase()]: "1", [teams[1].toLowerCase()]: "1" }, closedBins: [],
-    flags: [{ id: 1, t: "2026-12-02 11:40:00", rowId: 3, number: "81", name: "MARLOWE", size: "A-L", team: teams[1], reason: "Sublimation error" },
-      { id: 2, t: "2026-12-02 11:41:00", number: "29", name: "", size: "A-M", team: "", reason: "Not on the roster — #29 A-M" }],
-  };
-};
+export { ROWS, record } from "../labelsamples.js";
 
 // Every label kind of a pack: { name: [printJob kind, labels] }.
 export function jobsOf(pack) {
