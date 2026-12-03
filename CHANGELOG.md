@@ -1378,3 +1378,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Help:** boxlabels
 - **Compatibility:** with nothing saved every label prints byte for byte as before (the golden fixtures are unchanged); saving restarts nothing; an order already open keeps the labels it started with.
 - **Not done:** the order of fields for the box labels and the summary (the next commits of this phase); not merged into development; no label was printed.
+
+## 2026-12-03 · Configurable labels, phase 8: box label, team spot and DAMAGED box label (`feature/configurable-labels`)
+- **What changed:** the BOX label, the team spot label and the DAMAGED box label can put their lines (the box number or big word, the team or size under it, the footer) in any order with arrows, and can hide the team or size line (on the DAMAGED label the "Flagged garments" line) and the footer. The box number, the team name on a spot and the word DAMAGED are locked. With nothing saved they print as before, including the size over the box number on a by-size BOX label.
+- **Why:** the plan's phase 8: an admin chooses which fields a label shows and, where the layout can take it, in what order, and cannot save a set that will not fit.
+- **Tests:** `labels-config.test.js` (the three labels' lines in another order and hidden, by team and by size, the turned and upright layouts, the check on the combinations), `labels-editor.test.jsx` (the box label's chips, the audit line, Save's body), the golden fixtures of the box, spot and DAMAGED labels unchanged
+- **Help:** boxlabels
+- **Compatibility:** with nothing saved every label prints byte for byte as before (the golden fixtures are unchanged); saving restarts nothing; an order already open keeps the labels it started with.
+- **Not done:** the summary (the next commit of this phase); not merged into development; no label was printed.

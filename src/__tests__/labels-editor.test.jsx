@@ -371,4 +371,20 @@ describe("the Labels tab, editing", () => {
     await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Saved/));
     expect(calls.find(c => c.method === "PUT").body.values).toEqual({ signoff: { order: ["flagged", "boxes", "missing", "total"] } });
   });
+  it("the box label's lines are chips: the box number is locked and moves, the team or size and the footer can be hidden", async () => {
+    const { calls } = drawEditable();
+    await waitFor(() => screen.getByText(/Nothing saved/));
+    fireEvent.click(entry("Box label"));
+    const chips = within(screen.getByLabelText("Fields in order")).getAllByTestId("field-chip");
+    expect(chips.map(c => c.dataset.field)).toEqual(["box", "label", "footer"]);
+    expect(chips[0].textContent).toMatch(/🔒/);
+    expect(chips[0].querySelector("input")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Move The footer (order, by team) up"));
+    fireEvent.click(screen.getByLabelText("Show The team or size"));
+    expect(screen.getByTestId("label-check").textContent).toMatch(/fits/);
+    expect(screen.getByTestId("label-audit").textContent).toMatch(/boxLabel: order \["box","label","footer"\] -> \["box","footer","label"\]; hid label/);
+    fireEvent.click(screen.getByRole("button", { name: "Save Box label" }));
+    await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Saved/));
+    expect(calls.find(c => c.method === "PUT").body.values).toEqual({ boxLabel: { hide: ["label"], order: ["box", "footer", "label"] } });
+  });
 });

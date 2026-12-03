@@ -235,6 +235,63 @@ describe("options: wording, marks, hiding", () => {
     expect(z).toContain("^FDBROKEN^FS"); expect(z).toContain("^FDDo not pack^FS"); expect(z).not.toContain("DAMAGED");
     expect(printJob(dam, short, "binticket", set({ damagedBox: { words: { title: "BROKEN" } } })).zpl).toContain("^FDBROKEN^FS");
   });
+  describe("the box label, the team spot and the DAMAGED label: the lines, hidden and in another order", () => {
+    const byTeam = labelsOf("656565", "boxLabel")[0];
+    const z = (type, labels, cfg, roll = tall) => printJob(labels, roll, "binticket", set({ [type]: cfg })).zpl;
+    const textAt = (zpl, text) => fields(zpl).find(f => f.text === text);
+    const topToBottom = (zpl, texts) => texts.map(t => textAt(zpl, t)).sort((a, b) => b.x - a.x).map(f => f.text);   // the label is turned: higher up as it is read is further along x
+    const [box, team, foot] = [`BOX ${byTeam.bin}`, byTeam.label, `Order 656565   by team`];
+    it("by team the box, the team, then the footer, as it was; an order puts them as asked", () => {
+      expect(topToBottom(z("boxLabel", [byTeam], {}), [box, team, foot])).toEqual([box, team, foot]);
+      expect(topToBottom(z("boxLabel", [byTeam], { order: ["footer", "label", "box"] }), [box, team, foot])).toEqual([foot, team, box]);
+      expect(topToBottom(z("boxLabel", [byTeam], { order: ["label", "box", "footer"] }), [box, team, foot])).toEqual([team, box, foot]);
+      expect(z("boxLabel", [byTeam], { order: ["box", "label", "footer"] })).toBe(z("boxLabel", [byTeam], {}));
+    });
+    it("the team or size can be hidden, the box never, and the lines that are left spread over the label", () => {
+      const hid = z("boxLabel", [byTeam], { hide: ["label"] });
+      expect(textAt(hid, team)).toBeUndefined();
+      expect(textAt(hid, box)).toBeTruthy();
+      expect(textAt(hid, foot)).toBeTruthy();
+      expect(z("boxLabel", [byTeam], { hide: ["box"] })).toBe(z("boxLabel", [byTeam], {}));
+      expect(textAt(z("boxLabel", [byTeam], { hide: ["label", "footer"] }), box)).toBeTruthy();
+    });
+    it("by size the size is the big line over the box, and a saved order replaces that", () => {
+      const bySize = { ...byTeam, by: "size", label: "A-L" };
+      const base = z("boxLabel", [bySize], {}), f = t => textAt(base, t);
+      expect(f("A-L").x).toBeGreaterThan(f(`BOX ${bySize.bin}`).x);
+      // turned text: the glyph height is the field's width
+      expect(f("A-L").w).toBeGreaterThan(f(`BOX ${bySize.bin}`).w);
+      expect(textAt(z("boxLabel", [bySize], { hide: ["label"] }), "A-L")).toBeUndefined();
+      expect(textAt(z("boxLabel", [bySize], { hide: ["label"] }), `BOX ${bySize.bin}`).w).toBeGreaterThan(f(`BOX ${bySize.bin}`).w);   // the box takes the big line
+      const turned = z("boxLabel", [bySize], { order: ["footer", "box", "label"] });
+      expect(textAt(turned, `BOX ${bySize.bin}`).x).toBeGreaterThan(textAt(turned, "A-L").x);
+    });
+    it("upright (and the 2 x 1 in roll's own layout): the two lines swap, the label line hides, the footer keeps the bottom", () => {
+      const up = cfg => z("boxLabel", [byTeam], { orientation: "upright", ...cfg });
+      const y = (zpl, t) => textAt(zpl, t).y;
+      expect(y(up({}), box)).toBeLessThan(y(up({}), team));
+      expect(y(up({ order: ["label", "box", "footer"] }), team)).toBeLessThan(y(up({ order: ["label", "box", "footer"] }), box));
+      expect(textAt(up({ hide: ["label"] }), team)).toBeUndefined();
+      expect(textAt(up({ hide: ["label"] }), box)).toBeTruthy();
+      expect(textAt(up({ hide: ["label"] }), foot.replace(/ {3}by team/, ""))).toBeFalsy();   // the 2 x 3 footer carries the sort too
+    });
+    it("the team spot's two lines and the DAMAGED label's three", () => {
+      const spot = labelsOf("656565", "teamSpot")[0], dam = labelsOf("656565", "damagedBox");
+      const title = spot.title, sfoot = `Order 656565   ${spot.by === "size" ? "by size" : "by team"}`;
+      expect(topToBottom(z("teamSpot", [spot], {}), [title, sfoot])).toEqual([title, sfoot]);
+      expect(topToBottom(z("teamSpot", [spot], { order: ["footer", "box"] }), [title, sfoot])).toEqual([sfoot, title]);
+      const d = cfg => z("damagedBox", dam, cfg);
+      expect(topToBottom(d({}), ["DAMAGED", "Flagged garments"])).toEqual(["DAMAGED", "Flagged garments"]);
+      expect(topToBottom(d({ order: ["label", "box", "footer"] }), ["DAMAGED", "Flagged garments"])).toEqual(["Flagged garments", "DAMAGED"]);
+      expect(d({ hide: ["label"] })).not.toContain("Flagged garments");
+      expect(d({ hide: ["label", "footer"] })).toContain("^FDDAMAGED^FS");
+      expect(d({ hide: ["box"] })).toBe(d({}));
+    });
+    it("the check passes every combination of order and hidden lines on the sample orders", () => {
+      for (const t of ["boxLabel", "teamSpot", "damagedBox"]) for (const cfg of [{ order: ["footer", "label", "box"] }, { order: ["label", "footer", "box"], hide: ["footer"] }, { hide: ["label"] }, { orientation: "upright", order: ["label", "box", "footer"] }].filter(c => t === "boxLabel" || !c.orientation))
+        expect(checkLabels(set({ [t]: cfg }), { types: [t], orders: ["656565", "walk"] }).problems, `${t} ${JSON.stringify(cfg)}`).toEqual([]);
+    });
+  });
   it("the count label: pieces as the box's own, no mix, no box number, words, mark", () => {
     const labels = labelsOf("656565", "countLabel"), base = printJob(labels, tall, "binlist").zpl;
     const z = cfg => printJob(labels, tall, "binlist", set({ countLabel: cfg })).zpl;

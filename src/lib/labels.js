@@ -489,6 +489,9 @@ function ticketWords(l, cfg) {
     box: l.title ? (damaged ? W_("title", String(l.title)) : String(l.title)) : `${W_("box", "BOX")} ${l.bin}`,
     sub: damaged ? W_("sub", String(l.label ?? "")) : l.label };
 }
+// The lines of a box label, spot label or DAMAGED label, top to bottom as they were: the box (or the title), the team or size
+// (the line under it), the footer (a set may hide the second and the footer, and put the three in another order).
+const TICKET_LINES = ["box", "label", "footer"];
 export function binLabelZPL(l, size = labelSize(), cfg = null) {
   const wd = ticketWords(l, cfg);
   if (tallRoll(size) && !(wd.T === "boxLabel" && opt(cfg, wd.T, "orientation", "turned") === "upright")) return binLabelTurnedZPL(l, size, cfg, wd);
@@ -508,8 +511,12 @@ export function binLabelZPL(l, size = labelSize(), cfg = null) {
   // A by-size box is found by its size: the size takes the big line and
   // "BOX 6.1" the one under it (the owner, 25 Nov 2026). By team, and the
   // DAMAGED box, the box first.
-  const box = wd.box;
-  const [head, sub] = l.by === "size" && !l.title ? [l.label, box] : [box, wd.sub];
+  // The lines as a set says: the box (or the title), the team or size under it, which it may hide; with an order saved
+  // the first two of them run in that order (the footer has its place at the bottom).
+  const bySize = l.by === "size" && !l.title, saved = Array.isArray(typeCfg(cfg, wd.T)?.order);
+  const texts = { box: wd.box, label: bySize ? l.label : wd.sub };
+  const pair = (saved ? fieldOrder(cfg, wd.T, TICKET_LINES).filter(k => k !== "footer") : bySize ? ["label", "box"] : ["box", "label"]).filter(k => k !== "label" || shows(cfg, wd.T, "label"));
+  const head = texts[pair[0]], sub = pair.length > 1 ? texts[pair[1]] : undefined;
   // Upright on a tall roll (a setting): the mark in the top-right corner, the head clear of it. On the other rolls no mark, as ever.
   const mk = tallRoll(size) ? markSize("I") : null, hw = mk ? w - mk.w - 12 : w;
   const mark = mk ? markOf(cfg, wd.T, wd.T === "boxLabel" ? "I" : "AK") : "";
@@ -517,7 +524,7 @@ export function binLabelZPL(l, size = labelSize(), cfg = null) {
     "^XA", "^CI28", `^PW${full}`, `^LL${label}`, "^LH0,0", "^LT0",
     ...(mk ? markZPL(mark, full - side - mk.w, top + pad) : []),
     line(side, top + pad, fit(head, hw, big), hw, "C", head),
-    line(side, top + pad + big + Math.round(a * 0.01), fit(sub, w, mid), w, "C", sub),
+    ...(sub === undefined ? [] : [line(side, top + pad + big + Math.round(a * 0.01), fit(sub, w, mid), w, "C", sub)]),
     ...(footer ? [line(side, h - small - pad, fit(footer, w, small), w, "C", footer)] : []),
     "^PQ1", "^XZ",
   ].join("\n");
@@ -541,16 +548,18 @@ function binLabelTurnedZPL(l, size, cfg, wd) {
   const { w: S, h: L, dpi = 203 } = size;
   const m = Math.round(dpi * 2 / 25.4);                           // 2 mm clear of each edge
   const len = L - 2 * m, across = S - 2 * m;
-  const box = wd.box;
-  // By size the size takes the big line and "BOX 6.1" the one under it, as on the 2 x 1 in label.
-  const [head, sub] = l.by === "size" && !l.title && l.label ? [l.label, box] : [box, wd.sub || ""];
+  // By size the size takes the big line and "BOX 6.1" the one under it, as on the 2 x 1 in label. A set may hide the team
+  // or size line and put the three lines (the box or title, the team or size, the footer) in another order: the first
+  // of the two big lines is as big as it was, the second as the line under it was, the footer small, wherever they are.
   const footer = !shows(cfg, wd.T, "footer") ? "" : [l.orderNumber ? `${wd.order} ${l.orderNumber}` : "", l.by === "size" ? wd.bySize : l.by === "team" ? wd.byTeam : ""].filter(Boolean).join("   ");
+  const texts = { box: wd.box, label: l.by === "size" && !l.title && l.label ? l.label : wd.sub || "", footer };
+  const seq = Array.isArray(typeCfg(cfg, wd.T)?.order) ? fieldOrder(cfg, wd.T, TICKET_LINES) : l.by === "size" && !l.title && l.label ? ["label", "box", "footer"] : TICKET_LINES;
   // The heights, each as big as its share of the width across and its text's length allow.
-  const lines = [
-    { text: head, h: fit(head, len, Math.round(across * 0.48)) },
-    { text: sub, h: sub ? fit(sub, len, Math.round(across * 0.3)) : 0 },
-    { text: footer, h: footer ? fit(footer, len, Math.round(across * 0.13)) : 0 },
-  ].filter(x => x.h > 0);
+  let rank = 0;
+  const lines = seq.filter(k => k !== "label" || shows(cfg, wd.T, "label")).map(k => {
+    const text = texts[k], share = k === "footer" ? 0.13 : [0.48, 0.3][rank++] ?? 0.3;
+    return { text, h: text ? fit(text, len, Math.round(across * share)) : 0 };
+  }).filter(x => x.h > 0);
   // Spread them evenly over the width across: the room left over goes in equal gaps.
   const gap = Math.max(0, Math.floor((across - lines.reduce((t, x) => t + x.h, 0)) / (lines.length + 1)));
   let y = m + gap;

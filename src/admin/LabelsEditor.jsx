@@ -149,7 +149,7 @@ function Basics({ entry, vals, set, st }) {
 }
 
 // What the locked fields are called (they have no label of their own in the catalogue: nothing may be done to them).
-const LOCKED_NAMES = { head: "The headline", pcs: "The pieces", orderNumber: "The order number", boxNo: "The box number", grid: "The grid of names", number: "The jersey number", reason: "The reason", items: "The lines", title: "The title", total: "The total" };
+const LOCKED_NAMES = { head: "The headline", pcs: "The pieces", orderNumber: "The order number", boxNo: "The box number", box: "The box number", grid: "The grid of names", number: "The jersey number", reason: "The reason", items: "The lines", title: "The title", total: "The total" };
 // The fields of one label as chips (phase 8): each with a switch to show or hide it, up and down buttons where the layout
 // can take the field in another place, and a padlock on the ones that always show. A field of the order list that the
 // type may not hide is locked too; the locked fields that have no place to move are listed after, with their padlock.
