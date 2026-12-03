@@ -383,6 +383,7 @@ const RosterRow = memo(function RosterRow({ r, cols, hasBins, bin, canSupervise,
           onChange={e => onMark(r, e.target.value)}
           style={{ background: "var(--k-field)", color: "var(--k-ink-2)", border: "1px solid var(--k-rule-3)", borderRadius: 6, fontSize: 14, padding: "5px 8px" }}>
           <option value="">—</option>
+          {DEMO_ON && !r.scanned && <option value="demopass">✓ Pass it (demo)</option>}
           {(!r.scanned || ["missing", "short"].includes(r.scanned)) && <option value="missing">Missing</option>}
           {["missing", "short"].includes(r.scanned) && <option value="back">✓ Found — pass it</option>}
           {r.scanned === "flag" && <option value="back">🔧 Back from repair — pass it</option>}
@@ -490,6 +491,9 @@ const urlStation = () => { try { return new URLSearchParams(window.location.sear
 // server without a special link) and the floor's vite.config.js never does. The floor runs Vite in dev mode
 // too, so DEV is not enough.
 const REPLAY_ON = import.meta.env.VITE_REPLAY === "1";
+// The demo tools (the co-op, 3 Dec 2026): "✓ Pass it (demo)" in the roster's Mark menu and the demo orders in
+// Replay an order. VITE_DEMO is set by vite.config.stage.js on development only (and the feature server): never testing or production.
+const DEMO_ON = import.meta.env.VITE_DEMO === "1";
 // A replay started from the order screen ("Replay an order") is kept for the tab, so a reload carries on.
 const REPLAY_KEY = "jerseyqc.replayRun";
 const storedReplay = () => { try { return JSON.parse(sessionStorage.getItem(REPLAY_KEY) || "null"); } catch { return null; } };
@@ -1263,10 +1267,14 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
         )}
         {showReplay && (
           <ReplayFinder stationLabel={stationLabel} onClose={() => setShowReplay(false)}
-            onPick={run => {
+            onPick={async run => {
               const when = new Date(run.lastSeen || run.firstSeen || Date.now()).toLocaleDateString();
-              onReplay({ name: run.order, events: run.events });
-              onStart({ roster: normaliseRosterRows(run.rows), orderNumber: run.order, notes: "", jerseyType: run.jerseyType || "", garment: run.garment || rosterGarment(run.rows), binBy: run.binBy || "team", rosterFile: `replay of ${run.order} (${stationLabel(run.station)}, ${when})` });
+              const rows = normaliseRosterRows(run.rows), binBy = run.binBy || "team", shipWith = run.shipWith || [];
+              // A demo order carries its customer, STOP sign and ship-with orders, and takes the boxes those left open, as a start does.
+              const carried = shipWith.length ? await takeOpenBoxes({ order: run.order, shipWith, rows, binBy, station: stationId(), anyBy: allBlank(rows) }).catch(() => []) : [];
+              if (run.events?.length) onReplay({ name: run.order, events: run.events });   // a demo with no scans (the unrostered one) is counted by hand
+              onStart({ roster: rows, orderNumber: run.order, notes: "", customer: run.customer || "", jerseyType: run.jerseyType || "", stopSign: !!run.stopSign, garment: run.garment || rosterGarment(run.rows), binBy, shipWith, carried,
+                rosterFile: run.demo ? `demo order ${run.order}: ${run.what}` : `replay of ${run.order} (${stationLabel(run.station)}, ${when})` });
             }} />
         )}
         {showUnfinished && (
@@ -3917,6 +3925,13 @@ function ReplayFinder({ onPick, onClose, stationLabel }) {
   const [q, setQ] = useState("");
   const [state, setState] = useState({ busy: false, runs: null, error: "", sources: [] });
   const ref = useRef(null);
+  const [demos, setDemos] = useState([]);   // the demo orders (development and feature servers only): one button each
+  useEffect(() => { if (DEMO_ON) hub.replayRuns("").then(r => setDemos(r.demos || [])).catch(() => {}); }, []);
+  const findDemo = order => {
+    setQ(order); setState(s => ({ ...s, busy: true, error: "" }));
+    hub.replayRuns(order).then(r => { const d = (r.runs || []).find(x => x.demo); if (d) onPick(d); else setState({ busy: false, runs: r.runs || [], sources: r.sources || [], error: "" }); })
+      .catch(e => setState({ busy: false, runs: null, sources: [], error: "Could not ask the server: " + e.message }));
+  };
   useEffect(() => {
     const h = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } };
     window.addEventListener("keydown", h, true);
@@ -3944,6 +3959,19 @@ function ReplayFinder({ onPick, onClose, stationLabel }) {
           <button onClick={find} disabled={!q.trim() || state.busy} style={{ ...btnPri, padding: "10px 22px", fontSize: 18 }}>{state.busy ? "Looking…" : "Find"}</button>
         </div>
         <ScreenKeys layout="digits" onKey={k => setQ(v => typeKey(v, k))} onEnter={find} enterLabel="Find" />
+        {demos.length > 0 && (
+          <div data-testid="demo-orders" style={{ marginTop: 14 }}>
+            <div style={{ fontSize: 14, fontWeight: 800, letterSpacing: 0.5, textTransform: "uppercase", color: "var(--k-ink-3)", marginBottom: 6 }}>Demo orders · for trying packing</div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(380px, 1fr))", gap: 6 }}>
+              {demos.map(d => (
+                <button key={d.order} type="button" onClick={() => findDemo(d.order)} disabled={state.busy}
+                  style={{ ...btnGhost, textAlign: "left", padding: "8px 12px", fontSize: 15, borderColor: "var(--k-purple-deep)" }}>
+                  <strong style={{ fontSize: 17, color: "var(--k-strong)" }}>{d.order}</strong> <span style={{ color: "var(--k-ink-3)" }}>· {d.what}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {state.error && <div style={{ ...errSt, marginTop: 12 }}>{state.error}</div>}
         {missing.length > 0 && <div style={{ marginTop: 10, color: "var(--k-amber-ink)", fontSize: 15 }}>The floor's data file was not found ({missing.map(m => m.file).join(", ")}): only this server's own orders are searched.</div>}
         {state.runs && state.runs.length === 0 && <div style={{ marginTop: 14, color: "var(--k-ink-2)", fontSize: 18 }}>No order {q.trim()} in the data. The floor keeps 90 days.</div>}
@@ -3952,7 +3980,7 @@ function ReplayFinder({ onPick, onClose, stationLabel }) {
             <button key={`${r.source}|${r.station}|${r.run}`} onClick={() => onPick(r)} disabled={!r.rows.length}
               style={{ ...btnGhost, textAlign: "left", padding: "10px 14px", borderColor: "var(--k-purple-deep)", opacity: r.rows.length ? 1 : 0.5 }}>
               <div style={{ fontSize: 18, fontWeight: 800, color: "var(--k-strong)" }}>Order {r.order} <span style={{ fontWeight: 400, color: "var(--k-ink-3)" }}>· {r.total} garments · {r.done} done then · {r.events.length} scans</span></div>
-              <div style={{ fontSize: 15, color: "var(--k-ink-3)" }}>{stationLabel(r.station)}{r.operator ? ` · ${r.operator}` : ""} · {new Date(r.firstSeen || r.lastSeen || 0).toLocaleString()} · from {r.source}</div>
+              {r.demo ? <div style={{ fontSize: 15, color: "var(--k-ink-3)" }}>Demo order · {r.what}</div> : <div style={{ fontSize: 15, color: "var(--k-ink-3)" }}>{stationLabel(r.station)}{r.operator ? ` · ${r.operator}` : ""} · {new Date(r.firstSeen || r.lastSeen || 0).toLocaleString()} · from {r.source}</div>}
             </button>
           ))}
         </div>
@@ -7304,6 +7332,20 @@ export default function App() {
       if (!quiet) setOverlay({ mode: "done", scan: {}, match: passed });
       playTone("pass");
     },
+    // "✓ Pass it (demo)" from the roster's Mark menu (the co-op, 3 Dec 2026; DEMO_ON, development and the feature
+    // server only): a garment not scanned yet passes as a confirmed green would, into its box, with no camera.
+    demoPass(id) {
+      if (!DEMO_ON) return;
+      const row = roster.find(r => r._id === id); if (!row || row.scanned) return;
+      const passed = { ...row, scanned: "pass" };
+      const entry = { id: Date.now(), detected: null, thumb: null, match: passed, status: S_PASS, reason: "Passed from the roster (demo)", ...stamp() };
+      setRoster(prev => prev.map(r => r._id === id ? { ...r, scanned: "pass" } : r));
+      setLog(prev => [entry, ...prev]);
+      setLastResult(entry); setLastConfirmed(entry); settleRow(id, "passed");
+      setFirstScanTime(t => t || Date.now());
+      inspectRef.current.jerseyDone(); syncInspect();
+      playTone("pass");
+    },
     // Put the result aside to look at the lists (the owner, 2 Dec 2026): like Retry, but hands-free
     // waits for the pedal, so nothing is scanned while the operator is in the roster or Not confirmed;
     // the amber strip brings the screen back.
@@ -7772,6 +7814,7 @@ export default function App() {
   // What a row's Mark menu does, kept current for the one stable handler the rows share.
   useEffect(() => { markHandler.current = (r, v) => {
     if (v === "unscan") unscan(r._id);
+    else if (v === "demopass") { if (unanswered) return; actions.demoPass(r._id); }   // development and feature servers only (DEMO_ON)
     else if (v === "flag") flagRow(r);
     else if (v === "back") { if (unanswered) return; /* not over a result waiting for its answer: it would be replaced (the scan journal, review 30 Nov 2026) */ if (window.confirm(`Pass #${r.number}${r.name ? " · " + r.name : ""}${r.size ? " · " + shortSize(r.size) : ""}? ${r.scanned === "flag" ? "It is back from repair and fixed." : "It was missing and is here now."}${binMap && binOf(r) !== null ? " It goes in Box " + binOf(r) + "." : ""}`)) actions.passBack(r._id); }
     else if (v === "missing") {

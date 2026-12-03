@@ -10,9 +10,12 @@
 // stays out of git: it is a customer's order).
 import { teamKey } from "./roster.js";
 
-// "#93? BOZZ [not flat]" → what the camera would have returned.
+// "#93? BOZZ [not flat]" → what the camera would have returned. "[STOP]" / "[no STOP]" (the demo
+// orders, src/lib/demoorders.js) say whether the STOP patch was seen; without either, as before.
 export function parseRead(read) {
-  const m = String(read || "").trim().match(/^#(\S*?)(\?)?(?:\s+([^[]+?))?(\s+\[not flat\])?$/);
+  const raw = String(read || "").trim();
+  const stop = /\[STOP\]/.test(raw) ? "yes" : /\[no STOP\]/.test(raw) ? "no" : null;
+  const m = raw.replace(/\s*\[(?:no )?STOP\]/g, "").match(/^#(\S*?)(\?)?(?:\s+([^[]+?))?(\s+\[not flat\])?$/);
   if (!m) return null;
   let number = m[1] === "?" ? "" : m[1];
   let name = String(m[3] || "").trim();
@@ -25,6 +28,7 @@ export function parseRead(read) {
     obstruction: numberComplete ? "" : "part of the number is covered",
     laid_flat: !m[4], number_position: "centre",
     name_complete: nameComplete, number_complete: numberComplete,
+    ...(stop ? { stop_sign: stop } : {}),
   };
 }
 
