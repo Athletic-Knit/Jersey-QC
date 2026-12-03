@@ -84,6 +84,7 @@ Two models get better as the floor uses the app. Both start from estimates (`PRI
 | src/__tests__/app-smoke.test.jsx | The real station screen: Start packing, the one-tap add and Undo, the "fits" tag, Box done → What went in → weight, Finish order's prints |
 | src/lib/__tests__/shared-boxes.test.js, split-boxes.test.js | Several groups in one box; one group over several boxes |
 | src/lib/__tests__/packlabels.test.js, packlabels-fuzz.test.js | The packing list and outside labels, and a few hundred random orders checked field by field |
+| src/lib/__tests__/labels-golden-2x3.test.js | The exact ZPL of the flag ticket, box, team spot, DAMAGED box, count label, line lists and summary (fixtures `golden-*.zpl`) |
 | src/lib/__tests__/labels-tall.test.js, lists-1130.test.js | The tall roll, the list labels' header and one size |
 | src/lib/__tests__/a4.test.js, src/__tests__/a4-print.test.jsx | The supervisor's A4 page |
 | src/lib/__tests__/box-weights.test.js, box-sim.test.js | The weight model, and the box model against simulated factories |

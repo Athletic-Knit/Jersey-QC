@@ -91,6 +91,8 @@ Run these in the development folder before every commit:
 | `npx vitest run` | Every unit test (over 1,500 of them). The screen tests may wait up to 10 s for something to appear and run up to 30 s each (`src/test-setup.js`), so a busy PC does not make them fail |
 | `$env:SIM_ORDERS=3000; npx vitest run operator-sim` | The operator simulation: thousands of whole orders through the real matching code, with a camera that misreads and an operator who makes mistakes, and is sometimes distracted (`SIM_DISTRACT`). It must report **WRONG GREEN 0** and **LOST 0** |
 
+Label layouts are pinned byte for byte by fixtures in `src/lib/__tests__/fixtures` (`labels-golden-2x3.test.js` and `packlabels.test.js`): a failure means a label the floor prints today has changed, and `WRITE_FIXTURES=1 npx vitest run <file>` rewrites them for a deliberate change.
+
 None of these call the Anthropic API or spend tokens: the camera is simulated.
 
 Other simulations (packing, recognition stress, replay of a real order) are described in `CLAUDE.md` under "Simulations".
