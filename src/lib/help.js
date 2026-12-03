@@ -667,7 +667,7 @@ export const HELP_TOPICS = [
     words: ["missing", "duplicate", "flagged", "lists"],
   }),
   T({
-    id: "settings", group: "howto", screens: ["settings"], updated: "2026-12-02",
+    id: "settings", group: "howto", screens: ["settings"], updated: "2026-12-03",
     title: "Settings",
     when: "**⚙** in the header.",
     steps: [
@@ -675,6 +675,7 @@ export const HELP_TOPICS = [
       "Camera: which camera, and its rotation.",
       "\"Wait after a confirm\": how long hands-free waits.",
       "The pick list's order, light or dark screen.",
+      "Roster table: the order it opens on. Status, to do first: still to scan, then missing, then flagged, then passed. The menu over the table changes it for the moment.",
       "Label printer: flag tickets, box lists, each with its roll.",
     ],
     watch: "Change a setting only when the supervisor asks: the station's setup is shared by everyone on it.",

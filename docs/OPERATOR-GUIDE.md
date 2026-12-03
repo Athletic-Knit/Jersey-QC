@@ -105,6 +105,8 @@ Every garment the camera reads is remembered until it is **passed** or **flagged
 
 The header then shows an amber **Not confirmed · N** pill. If a garment went into a box without a confirm, this is how you find it.
 
+**The roster table** opens sorted by **Status, to do first**: garments still to scan on top, then missing, then flagged, then passed. The menu over the table sorts it another way for the moment (Size, Name, Number, Team, Box), and **⇅ To do first / Done first** turns it round. ⚙ Settings → Roster table sets the order it opens on (the admin panel sets it for every station).
+
 **Before you mark a garment Missing.** If the garment was read (for example it showed green, went in a box, and you pressed Retry instead of Confirm), the Mark menu's **Missing** first asks "Wait — is #51 really missing?" and says when it was read and which box it may be in. **Look at the card** opens Not confirmed; **Mark missing anyway** marks it; **Back** marks nothing. Use taps: the pedal does nothing there. At Finish order, a card whose garment is still not scanned says "#51 SMITH Y-M is not missing: it was read at 10:42 and is most likely in Box 3.1. Find it and tap Pass it."
 
 Tap the pill. Each card shows the photo, what the camera read, the size, **the box it would go in**, the time, and how the screen ended. Find the garment, then:

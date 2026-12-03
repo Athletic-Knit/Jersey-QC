@@ -286,6 +286,8 @@ export const DEFAULT_SETTINGS = {
   boxAutoPrint: false,    // the set-out screen prints the box labels by itself when an order starts. Off: only its button prints them (the owner, 25 Nov 2026)
   boxWeights: false,      // estimate a bin's weight and warn near the cap. Off: the operator judges the weight until a scale is connected to the station
   boxWeightCap: 45,       // lb: no box heavier than this, when boxWeights is on (src/lib/boxmodel.js)
+  rosterSort: "status",   // the roster table's order when the station opens: an id of ROSTER_SORTS in roster.js (the co-op, 3 Dec 2026: status, to do first)
+  rosterDoneFirst: false, // status and box sorts: finished garments on top (true) or still to do on top (false)
   listSort: "size",       // the pick list's order: "size" | "team" | "number" (LIST_SORTS in roster.js; the owner, 19 Nov 2026: by size, the tag is all the operator checks)
   theme: "light",         // "dark" | "light" | "system" (follow the PC). Light is the default (brand-ui, 27 Nov 2026); a station that chose Dark in Settings keeps it
 };
