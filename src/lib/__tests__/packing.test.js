@@ -32,6 +32,12 @@ describe("orderComplete", () => {
     expect(orderComplete({ total: 0, passed: 0 })).toBe(false);               // an empty order is never complete
     expect(orderComplete(undefined)).toBe(false);
   });
+  it("a garment shipped short does not hold the order; one only marked missing does (the owner, 3 Dec 2026)", () => {
+    expect(orderComplete({ total: 20, passed: 19, short: 1, onTable: 0 })).toBe(true);
+    expect(orderComplete({ total: 20, passed: 19, short: 0, onTable: 0 })).toBe(false);   // marked missing, not short
+    expect(orderComplete({ total: 2, passed: 0, short: 2, onTable: 0 })).toBe(false);     // nothing ships
+    expect(orderComplete({ total: 20, passed: 19, short: 1, onTable: 1 })).toBe(false);
+  });
 });
 
 describe("listUnchanged", () => {

@@ -257,9 +257,9 @@ export const HELP_TOPICS = [
     words: ["spot", "table", "labels", "start", "team labels", "size labels", "back", "wrong order", "change"],
   }),
   T({
-    id: "done", group: "screen", screens: ["done"], updated: "2026-12-02",
-    title: "\"Order N is done\" or \"is waiting\"",
-    when: "You pressed ✓ Finish order. It printed, and the order is still open on this station. **Done**: every garment passed and is in a box, so every box's labels printed. **Waiting**: garments are damaged or missing, so the boxes' labels did NOT print; the lists of what it waits for did.",
+    id: "done", group: "screen", screens: ["done"], updated: "2026-12-03",
+    title: "\"Order N is done\", \"ships short\" or \"is waiting\"",
+    when: "You pressed ✓ Finish order. It printed, and the order is still open on this station. **Done**: every garment passed and is in a box, so every box's labels printed. **Ships short**: the supervisor let the order go without some garments (📦 Ship short), so the boxes' labels printed, the count label counting only what ships (10/19), with the MISSING list of what follows for the order form. **Waiting**: garments are damaged or missing, so the boxes' labels did NOT print; the lists of what it waits for did.",
     steps: [
       "Done: put the packing list and count label inside each box, tape it, stick the two outside labels on.",
       "Waiting: put the MISSING, DAMAGED and EXTRAS lists and the sign-off ticket with the order form (never in a box). Then **⏸ Finish later**: the order waits until the garments come back.",
@@ -534,7 +534,7 @@ export const HELP_TOPICS = [
       "**BOX label** (at Start packing): goes **inside** the box.",
       "**Packing list** (one copy, upright): it goes inside the box; it has the names in a grid: up to three sizes side by side, each with its heading and its garments on lines that run straight across; the next sizes start under the longest. A size of more than 13 takes two or three columns. Need another? **🖨 Print** → the box → List, or **🖨 Print again** on the closed box.",
       "**Count label**: the team (or size) big, the pieces over the whole order so far (10/20 on the first of two boxes, 20/20 on the last), the sizes. It goes inside the box too.",
-      "**Outside labels**, two: the ID label (ORDER, the weight, the customer) and the detail label. Stick both on the **outside**. No names on them.",
+      "**Outside labels**, two: the ID label (ORDER, the weight, the customer) and the detail label (the box, the teams, each size in its own little box with how many). Stick both on the **outside**. No names on them. A box with many sizes gets a second detail label.",
       "The packing list, count label and outside labels print at **🏁 Finish order**, only when the order is complete (every garment passed and in a box), once.",
       "**NOT IN BOX** list (with a team's last box) and the **MISSING**, **DAMAGED** and **EXTRAS** lists: the company's, for the order form. Never put them in a box.",
     ],
@@ -572,7 +572,7 @@ export const HELP_TOPICS = [
     words: ["reprint", "label", "sticker", "ticket", "again", "sign-off", "signoff", "order form"],
   }),
   T({
-    id: "finish", group: "howto", screens: ["finish"], updated: "2026-12-02",
+    id: "finish", group: "howto", screens: ["finish"], updated: "2026-12-03",
     title: "Finish the order",
     when: "Every garment is scanned, flagged or marked missing, and the boxes are packed.",
     steps: [
@@ -582,6 +582,7 @@ export const HELP_TOPICS = [
       "Ships with other orders? For each open box: **Leave open** or **Full — close it**.",
       "Press **✓ Finish order**. The confirm says what prints:",
       "• Complete order (every garment passed and in a box): every box's packing list, count label and outside labels, then the sign-off ticket.",
+      "• Shipping short (the supervisor marked garments 📦 Ship short): complete without them. The boxes' labels print, the count label counting only what ships (10/19, 19/19), and the MISSING list names what follows. When it comes back: pick the order up, pass it, pack it in a new box, Box done, Finish: only that box prints, its own count (\"1 pc\"); the boxes that shipped do not print again.",
       "• Not complete (damaged or missing garments): NO box labels. The EXTRAS & DUPLICATES, DAMAGED and MISSING lists and the sign-off ticket print for the order form. Then **⏸ Finish later** until the garments come back.",
     ],
     watch: "Nothing prints twice: a second Finish (after **← Back to this order**), Finish after Print open items, or a reload prints only what changed. After the last scan a screen counts what is still open, each kind apart: Damaged, Duplicate, Not on roster, No size tag (all with the supervisor, in the DAMAGED box), Missing and By hand. The Finish order confirm says the same under Open. A box still open at Finish prints with the weight square blank: close it with Box done first to have its weight printed.",
@@ -955,13 +956,13 @@ export const HELP_TOPICS = [
     words: ["a4", "print", "sign off", "summary", "damaged list"],
   }),
   T({
-    id: "board-pile", board: true, group: "howto", screens: ["board"],
+    id: "board-pile", board: true, group: "howto", screens: ["board"], updated: "2026-12-03",
     title: "The Unfinished pile",
     when: "**⏸ Unfinished · N**: every order put aside with Finish later (amber from 2 days, red from 5).",
     steps: [
       "Search by order number.",
       "**→ Station N** gives an order to that station; tap again to take it back. **Free it** frees one a station left open.",
-      "**✓ Settle…**: tick the garments still out, then **✓ Back and good** (they count as passed) or **📦 Ship short**.",
+      "**✓ Settle…**: tick the garments still out, then **✓ Back and good** (they count as passed) or **📦 Ship short** (the order ships without them: at the station's Finish its boxes' labels print, counting only what ships, and the MISSING list names what follows).",
     ],
     watch: "Settling is refused while a station has the order open.",
     next: ["board-orders"],

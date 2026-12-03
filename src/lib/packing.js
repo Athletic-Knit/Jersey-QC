@@ -32,9 +32,12 @@ export function partUnchanged(printedIds, currentIds, part) {
 // missing sorted out")? Every garment of the roster has passed (by the camera, by hand, or checked off by the
 // supervisor) and is in a box: nothing flagged, marked missing, still to scan or left on the table. `counts` is
 // orderSummary(pack).counts (printjobs.js). An order with no garments is never complete.
+// A garment the supervisor marked "Ship short" (`counts.short`, the owner, 3 Dec 2026: urgent orders ship what they
+// have) does not hold the order: it ships without it, so the order is complete once everything else has passed and at
+// least one garment ships. A garment merely marked missing still holds it.
 export function orderComplete(counts) {
   const c = counts || {};
-  return (c.total || 0) > 0 && c.passed === c.total && !(c.onTable > 0);
+  return (c.total || 0) > 0 && (c.passed || 0) > 0 && (c.passed || 0) + (c.short || 0) === c.total && !(c.onTable > 0);
 }
 
 // What to do now.

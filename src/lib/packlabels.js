@@ -453,50 +453,57 @@ function idLabel(l, LW) {
 // 38.4 → "38.4", 38 → "38": one decimal at most, as typed on the keypad.
 export const weightText = w => String(Math.round(Number(w) * 10) / 10);
 
-// Label 2, the detail label.
-const SIZE_HEIGHTS = [60, 54, 48, 40, 34, 28];
-function detailLabel(l, LW) {
-  const P = landscapePage(LW), M = 20, R = LW - M, full = R - M, GAP = 24, BOTTOM = 400;
-  // The O mark in the top-right corner (2 Dec 2026): "BOX 1 of 3" ends left of it, the customer keeps clear of it.
-  const mk = P.mark("O", R - markSize("O").w, 8), roomR = mk.lx - 16;
-  const rb = P.place(boxText(l, "BOX"), roomR, 8, 24, 22, { right: true, maxW: roomR - M, floor: 12 });
-  P.place(`ORDER ${l.orderNumber ?? ""}`, M, 8, 24, 22, { maxW: roomR - M - (rb ? rb.w + 24 : 0), floor: 12 });
-  P.place(upper(l.customer), M, 38, 44, 36, { maxW: roomR - M, floor: 28 });
-  P.rule(M, 88, full);
-  const colsAt = (n, cw) => Array.from({ length: n }, (_, c) => M + c * (cw + GAP));
-  let y = 96;
+// Label 2, the detail label: what is in the box. The owner, 3 Dec 2026: no order number and no customer on it (both
+// are on the ID label beside it), "BOX 1 of 2" big at the top; every size in a boxed cell, the size on the left and
+// the count on the right of a rule ("the size and the amount were confusing"), four to a row, in rack order. Nothing
+// is ever cut to "+3 more": what does not fit goes on another detail label, the same layout, its caption saying
+// "continued". The cells are never made smaller to squeeze more in, so every label reads the same.
+export const DETAIL = { M: 20, BOTTOM: 400, CAP: 22, CELL_H: 48, CELL_GAP: 8, COL_GAP: 12, COLS: 4, COUNT_W: 52 };
+function detailLabels(l, LW) {
+  const { M, BOTTOM, CAP, CELL_H, CELL_GAP, COL_GAP, COLS, COUNT_W } = DETAIL, R = LW - M, full = R - M;
+  const pages = [];
+  let P = null, y = 0;
+  const newPage = () => {
+    P = landscapePage(LW); pages.push(P);
+    const mk = P.mark("O", R - markSize("O").w, 8), roomR = mk.lx - 16;
+    P.fit(boxText(l, "BOX"), M, 8, roomR - M, 44, { minH: 24 });
+    P.rule(M, 60, full); y = 68;
+  };
+  // A section's caption and then its rows; a row that does not fit goes to a new label, under the caption again.
+  const section = (word, rows, rowH, gap, draw) => {
+    let cap = false, started = false;
+    rows.forEach(row => {
+      if (y + (cap ? 0 : CAP + 6) + rowH > BOTTOM) { newPage(); cap = false; }
+      if (!cap) { P.place(started ? `${word}  continued` : word, M, y, CAP, 20); y += CAP + 6; cap = true; }
+      started = true; draw(row, y); y += rowH + gap;
+    });
+  };
+  newPage();
   const teams = (l.teams || []).filter(t => String(t.team ?? "").trim());
   if (teams.length) {
-    P.place("TEAMS", M, y, 22, 20); y += 28;
-    const n = teams.length, nc = n <= 2 ? 1 : 2, fh = n <= 2 ? 40 : n <= 4 ? 36 : n <= 8 ? 28 : 24, fw = Math.round(fh * 0.8);
-    const cells = n > 8 ? [...teams.slice(0, 7), { more: n - 7 }] : teams, cw = Math.floor((full - (nc - 1) * GAP) / nc), xs = colsAt(nc, cw), pitch = fh + 6;
-    cells.forEach((t, i) => {
-      const x = xs[i % nc], cy = y + Math.floor(i / nc) * pitch;
-      if (t.more) { P.place(`+${t.more} more`, x, cy, fh, fw, { maxW: cw, floor: Math.round(fw * 0.8) }); return; }
-      const cb = P.place(String(t.inBox ?? ""), x + cw, cy, fh, fw, { right: true, maxW: cw, floor: 10 });
-      P.place(upper(t.team), x, cy, fh, fw, { maxW: cw - (cb ? cb.w + 16 : 0), floor: Math.round(fw * 0.8) });
-    });
-    y += (Math.ceil(cells.length / nc) - 1) * pitch + fh + 8;
+    const nc = teams.length <= 2 ? 1 : 2, fh = teams.length <= 2 ? 40 : 28, fw = Math.round(fh * 0.8);
+    const cw = Math.floor((full - (nc - 1) * 24) / nc), rows = [];
+    for (let i = 0; i < teams.length; i += nc) rows.push(teams.slice(i, i + nc));
+    section("TEAMS", rows, fh, fh === 40 ? 10 : 6, (row, ry) => row.forEach((t, c) => {
+      const x = M + c * (cw + 24);
+      const cb = P.place(String(t.inBox ?? ""), x + cw, ry, fh, fw, { right: true, maxW: cw, floor: 10 });
+      P.place(upper(t.team), x, ry, fh, fw, { maxW: cw - (cb ? cb.w + 16 : 0), floor: Math.round(fw * 0.8) });
+    }));
     P.rule(M, y, full); y += 9;
   }
   const sizes = (l.sizes || []).filter(s => String(s.size ?? "").trim());
   if (sizes.length) {
-    P.place("SIZES", M, y, 22, 20); y += 28;
-    const cells = sizes.length > 12 ? [...sizes.slice(0, 11), { more: sizes.length - 11 }] : sizes;
-    const nc = sizes.length > 9 ? 4 : 3, cw = Math.floor((full - (nc - 1) * GAP) / nc), xs = colsAt(nc, cw), rows = Math.ceil(cells.length / nc);
-    const plain = s => (s.more ? `+${s.more} more` : `${s.size} ${s.inBox}`);
-    // The largest height at which every cell's text fits its width and the rows fit the room left on the page.
-    let pick = null;
-    for (const fh of SIZE_HEIGHTS) for (const gv of [10, 6]) {
-      const fw = Math.round(fh * 0.74);
-      if (!pick && cells.every(s => dotsOf(plain(s), fw) <= cw) && y + rows * (fh + gv) - gv <= BOTTOM) pick = { fh, fw, gv };
-    }
-    pick = pick || { fh: 28, fw: 21, gv: 6 };
-    // Past the narrowest letters a size name is cut, never the count behind it.
-    const cell = s => { const t = plain(s), count = ` ${s.inBox}`; return s.more || dotsOf(t, 12) <= cw ? t : cutTo(String(s.size).trim(), 12, cw - dotsOf(count, 12)) + count; };
-    cells.forEach((s, i) => P.place(cell(s), xs[i % nc], y + Math.floor(i / nc) * (pick.fh + pick.gv), pick.fh, pick.fw, { maxW: cw, floor: 12 }));
+    const cw = Math.floor((full - (COLS - 1) * COL_GAP) / COLS), rows = [];
+    for (let i = 0; i < sizes.length; i += COLS) rows.push(sizes.slice(i, i + COLS));
+    section("SIZES", rows, CELL_H, CELL_GAP, (row, ry) => row.forEach((s, c) => {
+      const x = M + c * (cw + COL_GAP), div = x + cw - COUNT_W;
+      P.frame(x, ry, cw, CELL_H, 2);
+      P.fill(div, ry, 2, CELL_H);
+      P.fit(String(s.size).trim(), x + 6, ry + 9, div - x - 12, 30, { minH: 14 });
+      P.fit(String(s.inBox ?? ""), div + 4, ry + 5, COUNT_W - 8, 38, { minH: 18, align: "C" });
+    }));
   }
-  return P;
+  return pages;
 }
 
 // The outside label of a box: { zpl, pages } as laid out, the pages in print order (detail, then ID). The 2 x 1 in
@@ -513,7 +520,7 @@ export function layoutBoxFace(l, size) {
       return z.join("\n");
     });
   }
-  const pair = [detailLabel(l, h), idLabel(l, h)];
+  const pair = [...detailLabels(l, h), idLabel(l, h)];
   return { zpl: pair.map(P => P.zpl()).join("\n"), pages: pair.map(P => P.rec) };
 }
 export const boxFaceZPL = (l, size) => layoutBoxFace(l, size).zpl;

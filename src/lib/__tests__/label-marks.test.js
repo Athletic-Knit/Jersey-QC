@@ -147,4 +147,21 @@ describe("the count label's running total", () => {
     expect(count).toMatchObject({ count: 11, upTo: 0 });
     expect(printJob([count], roll, "binlist").zpl).toContain("^FD11 pcs^FS");
   });
+  // Shipping short (the owner, 3 Dec 2026): the total counts only what ships; after the shipment it stays as it was,
+  // and a box with a late garment counts alone.
+  it("a garment shipped short is out of the total: 10/19, then 19/19", () => {
+    const rows = roster.map(r => (r._id === 19 ? { ...r, scanned: "short" } : r));
+    const p = { ...pack, roster: rows };
+    const boxes = packBoxes(p).filter(b => b.count > 0);
+    expect(boxes.map(b => runningCount(p, b, boxes))).toEqual([{ upTo: 10, of: 19 }, { upTo: 19, of: 19 }]);
+  });
+  it("after the shipment the boxes that went keep their total, and a box with the late garment counts alone", () => {
+    const shipped = { ids: roster.slice(0, 19).map(r => String(r._id)), of: 19, at: 1 };
+    const p = { ...pack, shipped };   // #20 is back and passed: in the open box with the nine that shipped in it
+    const boxes = packBoxes(p).filter(b => b.count > 0);
+    expect(runningCount(p, boxes[0], boxes)).toEqual({ upTo: 10, of: 19 });
+    const open = boxes.find(b => b.open);
+    expect(boxListLabels(p, open, { tall: true }).find(l => l.title)).toMatchObject({ upTo: 0, of: 0 });
+    expect(boxListLabels(p, { ...open, rows: open.rows.filter(r => r._id === 19), count: 1 }, { tall: true }).find(l => l.title)).toMatchObject({ count: 1, upTo: 0 });
+  });
 });

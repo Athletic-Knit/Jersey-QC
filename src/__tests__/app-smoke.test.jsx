@@ -128,7 +128,7 @@ describe("the station screen", () => {
   const finishNow = async () => {
     fireEvent.click(screen.getAllByRole("button", { name: /🏁 Finish order/ })[0]);
     fireEvent.click(await screen.findByRole("button", { name: /✓ Finish order/ }));
-    await screen.findByText(/Order 999100 is (done|waiting)/);
+    await screen.findByText(/Order 999100 (is done|is waiting|ships short)/);
     await act(async () => { await new Promise(r => setTimeout(r, 30)); });
   };
   const backToOrder = async () => { fireEvent.click(screen.getByRole("button", { name: /Back to this order/ })); await act(async () => { await new Promise(r => setTimeout(r, 30)); }); };
@@ -410,6 +410,52 @@ describe("the station screen", () => {
     await backToOrder();
     await finishNow();
     expect(allPrints()).toHaveLength(n);
+  });
+  // Shipping short (the owner, 3 Dec 2026: urgent orders ship what they have; "ship only what is getting shipped"): the
+  // supervisor's Ship short lets the order complete without the garment; the count labels count what ships; the MISSING
+  // list names what follows. The late garment comes back in a box of its own: only that box prints, its own count alone.
+  const twenty = Array.from({ length: 20 }, (_, i) => ({ _id: i, name: i === 0 ? "Smith" : `P${i}`, number: String(i + 1), team: "Navy", size: "A-L", scanned: i === 19 ? "short" : "pass" }));
+  const shortOrder = { roster: twenty, binMap: { navy: null }, boxLabelled: ["1", "2"], printed: { paper: {}, open: {}, signoff: "" },
+    closedBins: [{ bin: "1", key: "navy", keys: ["navy"], label: "Navy", ids: twenty.slice(0, 10).map(r => r._id), closedAt: 1 }, { bin: "2", key: "navy", keys: ["navy"], label: "Navy", ids: twenty.slice(10, 19).map(r => r._id), closedAt: 2 }] };
+  const countLabels = () => printedLabels().filter(l => l.title);
+  it("ship short: the order completes without the short garment, its boxes print once counting 19, the MISSING list names it", async () => {
+    await resumeOrder(shortOrder);
+    fireEvent.click(screen.getAllByRole("button", { name: /🏁 Finish order/ })[0]);
+    await screen.findByText(/Shipping short: 1 garment follows later/);
+    fireEvent.click(await screen.findByRole("button", { name: /✓ Finish order/ }));
+    await screen.findByText(/Order 999100 ships short/);
+    await act(async () => { await new Promise(r => setTimeout(r, 30)); });
+    expect(printedLabels().filter(l => l.kind === "boxface").map(l => l.bin)).toEqual(["1", "2"]);
+    expect(countLabels().map(l => [l.upTo, l.of])).toEqual([[10, 19], [19, 19]]);
+    const missing = printedLabels().find(l => l.head === "MISSING");
+    expect(missing.items.map(i => i.text)).toEqual([expect.stringMatching(/^#20 .*: shipped short, follows later$/)]);
+    expect(loadSession().printed.shipped).toMatchObject({ of: 19, ids: twenty.slice(0, 19).map(r => String(r._id)) });
+    const n = allPrints().length;
+    await backToOrder();
+    await finishNow();
+    expect(allPrints()).toHaveLength(n);                                                    // once
+  });
+  it("a garment only marked missing (not shipped short) keeps the order waiting: no box paperwork", async () => {
+    await resumeOrder({ ...shortOrder, roster: twenty.map(r => (r.scanned === "short" ? { ...r, scanned: "missing" } : r)) });
+    await finishNow();
+    await screen.findByText(/Order 999100 is waiting/);
+    expect(printedLabels().some(boxPaper)).toBe(false);
+  });
+  it("the late garment after a ship-short shipment: only its new box prints, its own count with no total; the boxes that shipped do not print again", async () => {
+    await resumeOrder(shortOrder);
+    await finishNow();
+    const saved = loadSession();
+    cleanup(); hubCalls.length = 0;
+    // Picked up again: #20 is back and passed, packed in Box 3.
+    const back = twenty.map(r => ({ ...r, scanned: "pass" }));
+    await resumeOrder({ ...shortOrder, roster: back, boxLabelled: ["1", "2", "3"], printed: saved.printed,
+      closedBins: [...shortOrder.closedBins, { bin: "3", key: "navy", keys: ["navy"], label: "Navy", ids: [19], closedAt: 3 }] });
+    await finishNow();
+    await screen.findByText(/Order 999100 is done/);
+    expect(printedLabels().filter(l => l.kind === "boxface").map(l => l.bin)).toEqual(["3"]);
+    expect(countLabels()).toEqual([expect.objectContaining({ bin: "3", count: 1, upTo: 0, of: 0 })]);   // "1 pc", no total
+    expect(printedLabels().some(l => l.head === "MISSING")).toBe(false);
+    expect(loadSession().printed.shipped.ids).toContain("19");
   });
   // Finish later on the Packing screen too (the owner, 1 Dec 2026: it was only in the header, behind this screen)
   it("the Packing screen has Finish later beside Finish order: it closes Packing and opens the Finish later dialog", async () => {

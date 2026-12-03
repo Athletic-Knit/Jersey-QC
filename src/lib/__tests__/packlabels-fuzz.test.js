@@ -32,7 +32,7 @@ function make(seed) {
   const r = prng(seed), int = (a, b) => a + Math.floor(r() * (b - a + 1)), pick = list => list[Math.floor(r() * list.length)];
   const word = n => Array.from({ length: n }, () => LETTERS[Math.floor(r() * LETTERS.length)]).join("");
   const phrase = n => { let s = ""; while (s.length < n) s += (s ? " " : "") + word(int(1, 9)); return s.slice(0, n).trim(); };
-  const nSizes = r() < 0.08 ? int(13, 16) : int(1, 12), pool = [...RACK, ...ODD, "5XL", "6XL", "XXS", "LT"].sort(() => r() - 0.5), sizes = pool.slice(0, nSizes);
+  const big = r() < 0.08, pool = [...RACK, ...ODD, "5XL", "6XL", "XXS", "LT"].sort(() => r() - 0.5), nSizes = big ? int(13, pool.length) : int(1, 12), sizes = pool.slice(0, nSizes);   // up to every size: a second detail label (3 Dec 2026)
   const nTeams = int(1, 9), teams = new Set();
   while (teams.size < nTeams) teams.add(r() < 0.35 ? pick(SPECIAL_TEAMS) : phrase(int(2, 30)));
   const by = r() < 0.25 ? "size" : "team";
@@ -94,7 +94,7 @@ function check(pages, ctx, { textGap = 6 } = {}) {
       else for (const f of fills) if (!apart(f, t, 0)) throw new Error(`a band and a text: ${JSON.stringify(f)} and ${where(ctx, p, t)}`);
     }
     for (const f of frames) {
-      for (const o of boxes) { if (o === f || o.kind === "mark") continue; if (o.kind === "text" && inside(o, f)) continue; if (!apart(o, f, 6)) throw new Error(`the frame ${JSON.stringify(f)} touches ${where(ctx, p, o)}`); }
+      for (const o of boxes) { if (o === f || o.kind === "mark") continue; if ((o.kind === "text" || o.kind === "rule") && inside(o, f)) continue; if (!apart(o, f, 6)) throw new Error(`the frame ${JSON.stringify(f)} touches ${where(ctx, p, o)}`); }
     }
     // The label's mark (I, O, AK; 2 Dec 2026): a tall page has exactly one, and nothing else touches it.
     const marks = boxes.filter(b => b.kind === "mark");
@@ -103,16 +103,17 @@ function check(pages, ctx, { textGap = 6 } = {}) {
   });
 }
 const texts = pg => pg.boxes.filter(b => b.kind === "text");
+const upperOf = x => String(x ?? "").trim().toUpperCase();
 // What the random orders reached, so that the test proves it tried every branch of the layouts.
 const seen = { oneLineName: 0, twoLineName: 0, cutName: 0, weightBeside: 0, weightBelow: 0, teamsMore: 0, sizesMore: 0, fourColSizes: 0, cutTeam: 0, squeezedOrderNo: 0, bands: 0, listPages2: 0, hubChunks: 0, hubShortRoll: 0 };
 function saw(face, pages) {
-  const id = pages[1].boxes, big = id.filter(b => b.kind === "text" && (b.h === 100 || b.h === 80));
+  const id = pages.at(-1).boxes, big = id.filter(b => b.kind === "text" && (b.h === 100 || b.h === 80));
   if (big.length === 1) seen.oneLineName++;
   if (big.length === 2) seen.twoLineName++;
   if (big.some(b => b.text.endsWith("…"))) seen.cutName++;
   if (id.find(b => b.kind === "frame").ly < 150) seen.weightBeside++; else seen.weightBelow++;
   if (face.teams.length > 8) seen.teamsMore++;
-  if (face.sizes.length > 12) seen.sizesMore++;
+  if (pages.length > 2) seen.sizesMore++;   // a second detail label, "continued" (3 Dec 2026)
   if (face.sizes.length > 9) seen.fourColSizes++;
   if (texts(pages[0]).some(b => b.text.endsWith("…") && b.h < 40)) seen.cutTeam++;
   if (id.some(b => b.kind === "text" && b.h === 110 && b.fw < 92)) seen.squeezedOrderNo++;
@@ -190,7 +191,7 @@ describe("packing labels: random orders", () => {
         boxes.forEach((b, bi) => {
           // ── the outside label
           const face = faces[bi], fl = layoutBoxFace(face, size);
-          expect(fl.pages.length, `${ctx} pages of the outside label`).toBe(tall ? 2 : 1);
+          if (tall) expect(fl.pages.length, `${ctx} pages of the outside label`).toBeGreaterThanOrEqual(2); else expect(fl.pages.length, `${ctx} pages of the outside label`).toBe(1);
           expect((fl.zpl.match(/\^XA/g) || []).length).toBe(fl.pages.length);
           check(fl.pages, `${ctx} box ${b.bin} outside`, { textGap: tall ? 6 : 0 });
           // what the label is built from equals what is in the box
@@ -202,24 +203,28 @@ describe("packing labels: random orders", () => {
           for (const t of face.teams) expect(t.inBox, `${ctx} team ${t.team}`).toBe(tm.get(t.team.toLowerCase()));
           for (const t of face.sizes) expect(t.inBox, `${ctx} size ${t.size}`).toBe(sm.get(t.size.toLowerCase()));
           if (tall) {
-            // ... and what is printed is that: every count whole, "+N more" when cells are left out
-            const detail = texts(fl.pages[0]).map(x => x.text), id = texts(fl.pages[1]).map(x => x.text);
+            // ... and what is printed is that, every team and size whole (3 Dec 2026: no "+N more"; what does not fit goes on
+            // another detail label, "continued"); the ID label last.
+            const dpages = fl.pages.slice(0, -1), idPage = fl.pages.at(-1);
+            const detail = dpages.flatMap(pg => texts(pg).map(x => x.text)), id = texts(idPage).map(x => x.text);
             expect(id, `${ctx} ID label says the box`).toContain(`Box ${face.boxNo} of ${face.boxes}`);
             expect(id).toContain("WEIGHT");
-            expect(detail.some(t => t.startsWith("BOX ")), `${ctx} detail says the box`).toBe(true);
-            expect(detail.some(t => t.startsWith("ORDER ")), `${ctx} detail says the order`).toBe(true);
+            for (const pg of dpages) expect(texts(pg).some(x => x.text.startsWith("BOX ")), `${ctx} every detail label says the box`).toBe(true);
+            // The order and the customer are on the ID label only (3 Dec 2026).
+            expect(detail.some(t => /^ORDER\b/.test(t)), `${ctx} no order on the detail label`).toBe(false);
+            if (face.customer && !face.teams.some(t => upperOf(t.team) === upperOf(face.customer))) expect(detail.includes(String(face.customer).toUpperCase().trim()), `${ctx} no customer on the detail label`).toBe(false);
             // How many of each are in the box, nothing of the order (2 Dec 2026: no "6/7" on the outside)
             expect(detail.filter(t => /\b\d+\/\d+\b/.test(t)), `${ctx} box ${b.bin} no n/m on the outside`).toEqual([]);
+            expect(detail.filter(t => /^\+\d+ more$/.test(t)), `${ctx} nothing left out`).toEqual([]);
             for (const pg of fl.pages) expect(pg.boxes.filter(x => x.kind === "mark").map(x => x.mark), `${ctx} one O mark`).toEqual(["O"]);
             const cnt = detail.filter(t => /^\d+$/.test(t)).map(Number).sort((x, y) => x - y);
-            const shownTeams = (face.teams.length > 8 ? face.teams.slice(0, 7) : face.teams).map(t => t.inBox).sort((x, y) => x - y);
-            expect(cnt, `${ctx} box ${b.bin} detail team counts`).toEqual(shownTeams);
-            for (const z of face.sizes.length > 12 ? face.sizes.slice(0, 11) : face.sizes) expect(detail.some(t => t.endsWith(` ${z.inBox}`)), `${ctx} box ${b.bin} size ${z.size} ${z.inBox}`).toBe(true);
-            if (face.teams.length > 8) expect(detail, `${ctx} +N more teams`).toContain(`+${face.teams.length - 7} more`);
-            if (face.sizes.length > 12) expect(detail, `${ctx} +N more sizes`).toContain(`+${face.sizes.length - 11} more`);
+            const counts = [...face.teams, ...face.sizes].map(t => t.inBox).sort((x, y) => x - y);
+            expect(cnt, `${ctx} box ${b.bin} every team's and size's count, once`).toEqual(counts);
+            // each size in its own cell: the size and, apart from it, the count
+            for (const z of face.sizes) expect(detail.includes(String(z.size).trim()) || detail.some(t => t.endsWith("…")), `${ctx} box ${b.bin} size ${z.size}`).toBe(true);
             // the ID label: the order number (squeezed, cut only when absurd), the customer in capitals (a cut keeps its start), on one or two lines
             expect(id.some(t => t === String(face.orderNumber) || (t.endsWith("…") && String(face.orderNumber).startsWith(t.slice(0, -1)))), `${ctx} order number`).toBe(true);
-            const nm = fl.pages[1].boxes.filter(t => t.kind === "text" && (t.h === 100 || t.h === 80)).map(t => t.text), want = String(face.customer).toUpperCase().replace(/\s+/g, "");
+            const nm = idPage.boxes.filter(t => t.kind === "text" && (t.h === 100 || t.h === 80)).map(t => t.text), want = String(face.customer).toUpperCase().replace(/\s+/g, "");
             if (want) { const got = nm.join("").replace(/\s+/g, ""); expect(got === want || (got.endsWith("…") && want.startsWith(got.slice(0, -1))), `${ctx} customer ${got}`).toBe(true); }
             saw(face, fl.pages);
           }

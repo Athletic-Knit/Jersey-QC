@@ -58,10 +58,13 @@ import { LIST_COPIES } from "./lib/packlabels.js";
 // The status line of a print with a packing list in it: says the copies only when there is more than one (one since 2 Dec 2026).
 const copiesNote = labels => (LIST_COPIES > 1 && labels.some(l => l?.kind === "packlist") ? `, the packing list ${LIST_COPIES} copies` : "");
 import { nowStep, orderComplete } from "./lib/packing.js";
-import { openItemsParts, labelSig, signoffJobs } from "./lib/printjobs.js";
+import { openItemsParts, labelSig, signoffJobs, lateRows } from "./lib/printjobs.js";
 // What the end-of-order printing has printed (2 Dec 2026), as saved with the order; an order saved before has none.
 // `paper`: { [box]: what its labels said when they printed (labelSig) }; "*" = printed, what it said unknown (an order
 // saved before this record existed). `open`: each open-items list as it printed. `signoff`: the sign-off ticket.
+// `shipped` (only once an order has shipped short, the owner, 3 Dec 2026): { ids, of, at }, the garments whose box
+// paperwork printed at that Finish, and the count label's total then. Those boxes are final: they never print again
+// by themselves, and a garment that comes later goes in a box of its own count ("1 pc", no total).
 const NO_PRINTED = Object.freeze({ paper: Object.freeze({}), open: Object.freeze({}), signoff: "" });
 // A box's own labels only, for the Print menu's box lists: NOT IN BOX is the company's, for the order form, never for
 // the box (the owner, 2 Dec 2026: the customer must not learn what was missing); the Missing list prints it apart.
@@ -75,7 +78,8 @@ const printedOf = (p, s = null) => {
     return { paper: Object.fromEntries(was.map(b => [String(b), "*"])), open: {}, signoff: "" };
   }
   const paper = Array.isArray(p.paper) ? Object.fromEntries(p.paper.map(b => [String(b), "*"])) : p.paper && typeof p.paper === "object" ? { ...p.paper } : {};
-  return { paper, open: p.open && typeof p.open === "object" ? { ...p.open } : {}, signoff: typeof p.signoff === "string" ? p.signoff : "" };
+  const shipped = p.shipped && typeof p.shipped === "object" && Array.isArray(p.shipped.ids) ? { ...p.shipped, ids: p.shipped.ids.map(String) } : null;
+  return { paper, open: p.open && typeof p.open === "object" ? { ...p.open } : {}, signoff: typeof p.signoff === "string" ? p.signoff : "", ...(shipped ? { shipped } : {}) };
 };
 import { photoSet, photoCaption } from "./lib/photoset.js";
 import { A4_SECTIONS, a4Sections, a4Html } from "./lib/a4.js";
@@ -4814,7 +4818,7 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
   const waiting = groups.filter(g => g.bin === null && (g.onTable > 0 || g.total > 0));
   const unboxed = waiting.reduce((t, g) => t + g.onTable, 0);
   const now = finished ? { step: "done", text: "The order is finished" }
-    : nowStep({ toScan, unboxed, waiting: (summary?.counts?.failed || 0) + (summary?.counts?.marked || 0) });
+    : nowStep({ toScan, unboxed, waiting: (summary?.counts?.failed || 0) + (summary?.counts?.marked || 0) - (summary?.counts?.short || 0) });   // shipped short: it does not hold the order (3 Dec 2026)
   const c = summary.counts, printing = status?.status === "printing";
   const tone = { scan: "var(--k-amber)", pack: "var(--k-sky)", wait: "var(--k-red)", finish: "var(--k-green)", done: "var(--k-green)" }[now.step];
   const rowSt = { display: "flex", alignItems: "center", gap: 16, padding: "12px 18px", borderRadius: 12, background: "var(--k-field)", border: "1px solid var(--k-rule-3)" };
@@ -5317,7 +5321,7 @@ function FinishedModal({ orderNumber, status, onReprint, onRetry, onPrint, onPac
       <div style={{ position: "relative", background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-green)", padding: 44, maxWidth: 680, width: "90vw", textAlign: "center", boxSizing: "border-box" }}>
         <CardBrand />
         <div style={{ fontSize: 56, marginBottom: 10 }}>🏁</div>
-        <div style={{ ...titleBig, fontSize: 40, marginBottom: 12 }}>{status?.waiting ? `Order ${orderNumber || "—"} is waiting` : `Order ${orderNumber || "—"} is done`}</div>
+        <div style={{ ...titleBig, fontSize: 40, marginBottom: 12 }}>{status?.waiting ? `Order ${orderNumber || "—"} is waiting` : status?.shortShip ? `Order ${orderNumber || "—"} ships short` : `Order ${orderNumber || "—"} is done`}</div>
         <div style={{ fontSize: 19, fontWeight: 700, color: colour, marginBottom: 26, minHeight: 26 }}>{status?.status === "printing" ? "🖨 " : ""}{status?.text || ""}</div>
         <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap", marginBottom: 14 }}>
           {/* After a printer error: the rest only (what came out is recorded). Otherwise: everything again, the operator's own reprint. */}
@@ -5593,6 +5597,8 @@ function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, counts = nu
           {scans === 0 ? " Nothing was scanned on it." : ""}
           {shipWith.length ? ` Ships with order ${shipWith.join(", ")}: a box that is not full stays open for it.` : ""}
           {/* The boxes' labels wait for a complete order (the owner, 2 Dec 2026). */}
+          {/* Shipping short (the owner, 3 Dec 2026): the supervisor let the order go without some garments. */}
+          {complete && counts?.short > 0 ? ` Shipping short: ${counts.short} ${counts.short === 1 ? "garment follows" : "garments follow"} later; the boxes' count labels count only what ships (${counts.total - counts.short}), and the MISSING list names what follows.` : ""}
           {binLists > 0 ? (complete
             ? ` Every box's labels print now (packing list and count label for inside, the two outside labels), with the sign-off ticket for the order form: ${binLists} ${binLists === 1 ? "label" : "labels"}.`
             : ` The order is not complete, so the boxes' labels do NOT print yet. What it waits for prints instead (missing, damaged, extras) with the sign-off ticket, for the order form: ${binLists} ${binLists === 1 ? "label" : "labels"}. Finish later keeps the order until they are sorted out.`) : ""}
@@ -6062,11 +6068,12 @@ export default function App() {
   // (printjobs.js boxListLabels).
   const tallBoxRoll = useMemo(() => isTallTicket(labelDots(settings.boxRoll)), [settings.boxRoll]);
   // `final`: Finish order is printing, so the outside label's "of N" is the boxes that have garments (before that it says "Box 3" alone: nobody knows N).
-  const listOf     = useCallback((bin, label, final = false) => {
-    const p = { orderNumber, roster, binMap, closedBins, carried, customer: orderCustomer, plan: null, final };   // plan null: "Box 3" alone until Finish
+  // `rows`: only these garments of the box (a late garment put in a box that went with a ship-short shipment).
+  const listOf     = useCallback((bin, label, final = false, rows = null) => {
+    const p = { orderNumber, roster, binMap, closedBins, carried, customer: orderCustomer, plan: null, final, ...(printed.shipped ? { shipped: printed.shipped } : {}) };   // plan null: "Box 3" alone until Finish
     const b = packBoxes(p).find(x => x.bin === bin) || { bin, label, rows: inBox(bin) };
-    return boxListLabels(p, { ...b, label: label ?? b.label }, { tall: tallBoxRoll });
-  }, [orderNumber, roster, binMap, closedBins, carried, orderCustomer, inBox, tallBoxRoll]);
+    return boxListLabels(p, { ...b, label: label ?? b.label, ...(rows ? { rows, count: rows.length } : {}) }, { tall: tallBoxRoll });
+  }, [orderNumber, roster, binMap, closedBins, carried, orderCustomer, inBox, tallBoxRoll, printed.shipped]);
   const [boxAuto,     setBoxAuto]     = useState(false);   // the box screen is open for a new order on a station with boxAutoPrint on: its labels print by themselves
   const [showPrint,   setShowPrint]   = useState(false);   // the Print menu
   const [showBlanks,  setShowBlanks]  = useState(false);   // the blank-jersey counting screen
@@ -6501,15 +6508,36 @@ export default function App() {
     if (!settings.binLists) return [];
     const groups = [];
     if (complete) {
-      const p = { orderNumber, roster, binMap, closedBins, carried, customer: orderCustomer, plan: null, final: true };
-      for (const b of packBoxes(p)) {
+      const shipped = printed.shipped || null;
+      const p = { orderNumber, roster, binMap, closedBins, carried, customer: orderCustomer, plan: null, final: true, ...(shipped ? { shipped } : {}) };
+      const boxes = packBoxes(p).filter(b => b.count > 0 && !kept.has(String(b.bin)));
+      // Shipping short (the owner, 3 Dec 2026): the first box that prints records what ships now (every garment of the
+      // boxes printing at this Finish) and the count label's total, so the boxes that went never change or print again.
+      const shipNow = !shipped && summaryNow.counts.short > 0
+        ? { ids: boxes.flatMap(b => b.rows.filter(r => !r.carried).map(r => String(r._id))), of: summaryNow.counts.total - summaryNow.counts.short, at: Date.now() } : null;
+      // After it shipped, a late garment's box adds it to what has gone, once its paperwork is out.
+      const went = (x, ids) => (x.shipped ? { shipped: { ...x.shipped, ids: [...new Set([...x.shipped.ids, ...ids.map(String)])] } } : {});
+      for (const b of boxes) {
         const id = String(b.bin);
-        if (b.count === 0 || kept.has(id)) continue;
+        let labels, key = id, late = [];
+        if (shipped) {
+          late = lateRows(p, b);
+          if (!late.length && !again) continue;   // went with the shipment: final
+          // A late garment in a box that went (it was still open): only the late garments' paperwork, on its own record.
+          if (late.length && late.length < b.rows.filter(r => !r.carried).length) { key = `${id}:late`; labels = listOf(b.bin, b.label, true, late); }
+        }
+        labels = labels || listOf(b.bin, b.label, true);
         // A box prints again only when what its labels say changed since they printed (a garment out or in, the weight
         // typed later, another box after it): the review of 2 Dec 2026 found a box remembered by its number alone.
-        const labels = listOf(b.bin, b.label, true), sig = labelSig(labels), was = printed.paper[id];
+        const sig = labelSig(labels), was = printed.paper[key];
         if (!again && (was === sig || was === "*")) continue;
-        groups.push({ key: `box:${id}`, labels, done: () => setPrinted(x => ({ ...x, paper: { ...x.paper, [id]: sig } })) });
+        const lateIds = late.map(r => r._id);
+        groups.push({ key: `box:${key}`, labels, done: () => setPrinted(x => ({ ...x, paper: { ...x.paper, [key]: sig }, ...(shipNow && !x.shipped ? { shipped: shipNow } : went(x, lateIds)) })) });
+      }
+      // The MISSING list names the short-shipped garments, for the order form: what must follow (the owner, 3 Dec 2026).
+      if (summaryNow.counts.short > 0) for (const part of openItems.filter(x => x.key === "missing")) {
+        if (!again && printed.open?.[part.key] === part.sig) continue;
+        groups.push({ key: part.key, labels: part.labels, done: () => setPrinted(x => ({ ...x, open: { ...x.open, [part.key]: part.sig } })) });
       }
     } else {
       for (const part of openItems) {
@@ -6520,7 +6548,7 @@ export default function App() {
     // The sign-off ticket goes LAST, so it comes off the printer first (the owner, 25 Nov 2026).
     if (again || printed.signoff !== signoffNow.sig) groups.push({ key: "signoff", labels: signoffNow.labels, done: () => setPrinted(x => ({ ...x, signoff: signoffNow.sig })) });
     return groups.filter(g => g.labels.length);
-  }, [settings.binLists, complete, orderNumber, roster, binMap, closedBins, carried, orderCustomer, printed, listOf, openItems, signoffNow]);
+  }, [settings.binLists, complete, orderNumber, roster, binMap, closedBins, carried, orderCustomer, printed, listOf, openItems, signoffNow, summaryNow]);
   const finishCount = useMemo(() => countOnRoll(finishGroupsOf(false).flatMap(g => g.labels)), [finishGroupsOf, countOnRoll]);
   // Print groups in turn; each one's `done` runs once it is out. → { printer, count }; throws at the first that fails.
   const printGroups = useCallback(async groups => {
@@ -6709,14 +6737,21 @@ export default function App() {
   const printFinishLists = useCallback((note = "", again = false) => {
     const groups = finishGroupsOf(again, keptOpen.current);   // a box kept open for the ship-with order prints with the order that closes it (review, 24 Nov 2026)
     const pre = note ? note + " " : "", waiting = !complete;
-    const waitWords = waiting ? ` Not complete yet (${openWords(openParts(summaryNow.counts)) || "garments in no box"}): the boxes' labels print when every garment has passed. Finish later keeps the order until then.` : "";
-    if (!groups.length) { setFinished({ status: "none", waiting, text: pre + (settings.binLists ? (waiting ? "Nothing new to print: the open-items lists and the sign-off ticket are as they printed." : "Every box's labels and the sign-off ticket have printed already: nothing new to print.") : "Box lists are switched off in Settings.") + waitWords }); return; }
-    const words = waiting ? "what the order waits for (missing, damaged, extras) and the sign-off ticket" : "every box's labels and the sign-off ticket";
-    setFinished({ status: "printing", waiting, text: `${pre}Printing ${words}…` });
+    const shortN = complete ? summaryNow.counts.short || 0 : 0, lateShip = complete && !shortN && !!printed.shipped;
+    // Shipping short (the owner, 3 Dec 2026): said plainly, on the done screen too (`shortShip`).
+    const shipWords = shortN ? ` Shipping short: ${shortN} ${shortN === 1 ? "garment follows" : "garments follow"} later (${jerseyList(summaryNow.missing.marked.filter(r => r.scanned === "short"), 5)}). The MISSING list names ${shortN === 1 ? "it" : "them"} for the order form; Finish later keeps the order until ${shortN === 1 ? "it comes" : "they come"} back.` : "";
+    const waitWords = (waiting ? ` Not complete yet (${openWords(openParts(summaryNow.counts)) || "garments in no box"}): the boxes' labels print when every garment has passed. Finish later keeps the order until then.` : "") + shipWords;
+    const st = { waiting, ...(shortN ? { shortShip: shortN } : {}) };
+    if (!groups.length) { setFinished({ status: "none", ...st, text: pre + (settings.binLists ? (waiting ? "Nothing new to print: the open-items lists and the sign-off ticket are as they printed." : lateShip ? "The boxes that shipped short do not print again, and nothing new is packed: nothing new to print." : "Every box's labels and the sign-off ticket have printed already: nothing new to print.") : "Box lists are switched off in Settings.") + waitWords }); return; }
+    const words = waiting ? "what the order waits for (missing, damaged, extras) and the sign-off ticket"
+      : shortN ? "the labels of every box that ships, the MISSING list and the sign-off ticket"
+      : lateShip ? "the late garments' box labels (their own count, no order total; the boxes that shipped before do not print again) and the sign-off ticket"
+      : "every box's labels and the sign-off ticket";
+    setFinished({ status: "printing", ...st, text: `${pre}Printing ${words}…` });
     printGroups(groups)
-      .then(r => setFinished({ status: "done", waiting, text: `${pre}Printed ${words}: ${r.count} ${r.count === 1 ? "label" : "labels"} on ${r.printer}.${waitWords}` }))
-      .catch(e => setFinished({ status: "error", waiting, text: `${pre}Not everything printed. ${printProblem(e)}. Fix the printer and press Print again: what already came out is not printed twice.${waitWords}` }));
-  }, [finishGroupsOf, complete, summaryNow, settings.binLists, printGroups]);
+      .then(r => setFinished({ status: "done", ...st, text: `${pre}Printed ${words}: ${r.count} ${r.count === 1 ? "label" : "labels"} on ${r.printer}.${waitWords}` }))
+      .catch(e => setFinished({ status: "error", ...st, text: `${pre}Not everything printed. ${printProblem(e)}. Fix the printer and press Print again: what already came out is not printed twice.${waitWords}` }));
+  }, [finishGroupsOf, complete, summaryNow, settings.binLists, printGroups, printed.shipped]);
   // `keep`: the boxes the operator left open for the ship-with order. They go to the hub
   // with everything in them (this order's and what they carried) and the orders they serve.
   const finishOrder  = useCallback(async (keep = []) => {
@@ -6829,8 +6864,8 @@ export default function App() {
   }, [resumeSession, role, operatorName]);
   // The order on this station, as the Print menu takes it (printjobs.js).
   const printPack = useMemo(() => !sessionStarted || !roster.length ? null
-    : { orderNumber, roster, binMap, closedBins, carried, flags: log.filter(l => l.status === S_FLAGGED), station: stationId(), plan: null, finished: !!finishedAt, garment: orderGarment, customer: orderCustomer, operator: operatorName },   // finished: on the done screen a jersey never scanned is short (isLastBox)
-  [sessionStarted, roster, orderNumber, binMap, closedBins, carried, log, finishedAt, orderGarment, orderCustomer, operatorName]);
+    : { orderNumber, roster, binMap, closedBins, carried, flags: log.filter(l => l.status === S_FLAGGED), station: stationId(), plan: null, finished: !!finishedAt, garment: orderGarment, customer: orderCustomer, operator: operatorName, ...(printed.shipped ? { shipped: printed.shipped } : {}) },   // finished: on the done screen a jersey never scanned is short (isLastBox)
+  [sessionStarted, roster, orderNumber, binMap, closedBins, carried, log, finishedAt, orderGarment, orderCustomer, operatorName, printed.shipped]);
   const flagTag = useCallback(reason => severityOf(reason).tag, []);
 
   // Sign out leaves the station, not the order: an unfinished order stays saved

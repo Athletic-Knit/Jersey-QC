@@ -154,7 +154,7 @@ describe("the order summary", () => {
     expect(s.failed.map(f => [f.number, f.size, f.reason])).toEqual([["6", "A-L", "Loose thread"]]);
     expect(s.missing.marked.map(r => r.number)).toEqual(["8"]);
     expect(s.missing.notScanned.map(r => r.number)).toEqual(["7"]);
-    expect(s.counts).toEqual({ total: 8, passed: 5, failed: 1, extra: 0, dup: 0, offRoster: 0, notag: 0, missing: 2, marked: 1, notScanned: 1, onTable: 0 });
+    expect(s.counts).toEqual({ total: 8, passed: 5, failed: 1, extra: 0, dup: 0, offRoster: 0, notag: 0, missing: 2, marked: 1, notScanned: 1, onTable: 0, short: 0 });
   });
   // The end of an order says what is open by kind, not only "with the supervisor" (the co-op, 2 Dec 2026).
   it("the flags with no row are told apart: duplicate, not on the roster, no size tag", () => {

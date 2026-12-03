@@ -75,7 +75,9 @@ export function boxListLabels(pack, b, { tall = false, boxes } = {}) {
   const by = binFieldOf(pack?.binMap), orderNumber = ordersInBox(pack, b.bin, b.rows);
   // The count label's running total over the order, "10/20 pcs" (the owner, 2 Dec 2026). A box holding a ship-with
   // order's garments too keeps its own count alone ("24 pcs"): two orders' totals on one label would not add up.
-  const run = b.rows.some(r => r.carried) ? null : runningCount(pack, b, boxes);
+  // A box packed after the order shipped short (a late garment, the owner, 3 Dec 2026) keeps its own count alone too
+  // ("1 pc"): the order's total went out with the first shipment.
+  const run = b.rows.some(r => r.carried) || lateRows(pack, b).length ? null : runningCount(pack, b, boxes);
   const pages = binListLabels(b.rows, { bin: b.bin, label: b.label, orderNumber, by, ...(run ? { upTo: run.upTo, of: run.of } : {}) });
   if (!tall) return pages;
   return [packListLabel(b.rows, { bin: b.bin, label: b.label, orderNumber, by }), ...pages.filter(l => l.title), boxFaceLabel(pack, b, boxes)];
@@ -94,10 +96,29 @@ export function boxSequence(pack, boxes = packBoxes(pack), bin) {
 // before it (boxSequence), of the order's garments (its roster rows). A ship-with order's garments carried into a box
 // are not this order's and are not counted. An order of 20 packed 10 + 10: 10/20 on the first box, 20/20 on the second.
 export function runningCount(pack, b, boxes = packBoxes(pack)) {
-  const own = x => (x?.rows || []).filter(r => !r.carried).length;
+  // After a ship-short shipment only what went with it counts (a late garment is in no running total).
+  const late = new Set(boxes.flatMap(x => lateRows(pack, x)).map(r => String(r._id)));
+  const own = x => (x?.rows || []).filter(r => !r.carried && !late.has(String(r._id))).length;
   const seq = boxSequence(pack, boxes, b?.bin), i = seq.findIndex(x => x.bin === b?.bin);
   const upTo = i < 0 ? own(b) : seq.slice(0, i).reduce((n, x) => n + own(x), 0) + own(b);
-  return { upTo, of: (pack?.roster || []).length };
+  return { upTo, of: shipTotal(pack) };
+}
+// ── Shipping short (the owner, 3 Dec 2026: "ship only what is getting shipped") ──────────────────────
+// The supervisor marks garments "Ship short" (scanned "short"); the order ships without them and they follow later.
+// What ships counts: the count label's total leaves the short-shipped garments out (19 of 20 shipped: 10/19, 19/19).
+// Once the order has shipped, the station keeps what went (`pack.shipped`: { ids, of, at }, saved in the session's
+// `printed` record): the total stays what it was then, so the boxes that went keep their labels word for word, and a
+// box with a garment that came later counts alone ("1 pc", no total).
+export function shipTotal(pack) {
+  if (Number.isFinite(pack?.shipped?.of)) return pack.shipped.of;
+  return (pack?.roster || []).filter(r => r?.scanned !== "short").length;
+}
+// The garments of box `b` (this order's own) that did not go with the earlier shipment: none before the order shipped.
+export function lateRows(pack, b) {
+  const ids = pack?.shipped?.ids;
+  if (!Array.isArray(ids)) return [];
+  const went = new Set(ids.map(String));
+  return (b?.rows || []).filter(r => !r.carried && !went.has(String(r._id)));
 }
 
 // ── The outside label of a box (the owner, 25 Nov 2026) ─────────────────────
@@ -207,7 +228,8 @@ export function notInBox(pack, bin, keys = defaultKeys(pack, bin)) {
 // "flagged — Twill peeling" (the reason of its newest flag), "marked missing", "not scanned".
 function whyOut(r, reason) {
   if (r.scanned === "flag") { const t = String(reason || "").replace(/ — found after it passed$/, "").trim(); return t && t !== "flagged" ? `flagged — ${t}` : "flagged"; }
-  return r.scanned === "missing" || r.scanned === "short" ? "marked missing" : "not scanned";
+  if (r.scanned === "short") return "shipped short, follows later";   // the supervisor's Ship short (3 Dec 2026)
+  return r.scanned === "missing" ? "marked missing" : "not scanned";
 }
 // Its labels (kind "binlist"): "NOT IN BOX 5.1 Navy" and one line a jersey.
 // `box` names the box they belong to (`bin` on a list label is its title), so
@@ -317,7 +339,8 @@ export function orderSummary(pack) {
   const extraOf = k => extra.filter(x => x.kind === k).length;
   return { passed, failed, extra, onTable, missing: { marked, notScanned },
     counts: { total: roster.length, passed: passed.length, failed: failed.length, extra: extra.length, dup: extraOf("dup"), offRoster: extra.length - extraOf("dup") - extraOf("notag"), notag: extraOf("notag"),
-      missing: marked.length + notScanned.length, marked: marked.length, notScanned: notScanned.length, onTable: onTable.length } };
+      missing: marked.length + notScanned.length, marked: marked.length, notScanned: notScanned.length, onTable: onTable.length,
+      short: marked.filter(r => r.scanned === "short").length } };   // shipped short by the supervisor (part of `marked`)
 }
 
 // What is still open at the end of an order, by kind, in the order the screens say it (the co-op,
