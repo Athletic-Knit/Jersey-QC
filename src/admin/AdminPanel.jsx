@@ -14,6 +14,7 @@ import { defaultQc, cleanQc, uncovered } from "../lib/construction.js";
 import { APP_BREAKS, cleanBreaks, allowed, SHIFT_MIN } from "../lib/dayclock.js";
 import { checkIdFor, MAX_CHECKS } from "../lib/checks.js";
 import { SIZE_CLASSES, FEATURES, PRIOR, BOXES, WEIGHT_READY } from "../lib/boxmodel.js";
+import LabelsEditor from "./LabelsEditor.jsx";
 
 const api = async (path, opts = {}) => {
   const r = await fetch(`/api/admin${path}`, { credentials: "same-origin", headers: { "Content-Type": "application/json" }, ...opts });
@@ -1213,7 +1214,7 @@ function BoxWeights() {
   );
 }
 
-const TABS = [{ id: "health", label: "Health" }, { id: "operators", label: "Operators" }, { id: "printers", label: "Printers" }, { id: "defaults", label: "Station defaults" }, { id: "data", label: "Data" }, { id: "rules", label: "Floor rules" }, { id: "ai", label: "AI reads" }, { id: "weights", label: "Box weights" }, { id: "log", label: "Server log" }, { id: "changes", label: "Change log" }, { id: "look", label: "Light / dark" }];
+const TABS = [{ id: "health", label: "Health" }, { id: "operators", label: "Operators" }, { id: "printers", label: "Printers" }, { id: "defaults", label: "Station defaults" }, { id: "data", label: "Data" }, { id: "rules", label: "Floor rules" }, { id: "ai", label: "AI reads" }, { id: "weights", label: "Box weights" }, { id: "labels", label: "Labels" }, { id: "log", label: "Server log" }, { id: "changes", label: "Change log" }, { id: "look", label: "Light / dark" }];
 
 export default function AdminPanel() {
   const [s, setS] = useState(null);         // the session answer: stage, setup, signedIn …
@@ -1259,6 +1260,7 @@ export default function AdminPanel() {
               {tab === "rules" && <FloorRules />}
               {tab === "ai" && <AiReads />}
               {tab === "weights" && <BoxWeights />}
+              {tab === "labels" && <LabelsEditor api={api} st={st} Pill={Pill} />}
               {tab === "log" && <ServerLog />}
               {tab === "changes" && <ChangeLog />}
               {tab === "look" && <Appearance />}

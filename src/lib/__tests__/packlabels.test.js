@@ -14,7 +14,8 @@ import { WALK, walkBox, walkRoster } from "./walk-order.js";
 
 const fx = name => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 const same = (name, zpl) => {
-  if (process.env.WRITE_FIXTURES || !existsSync(fx(name))) writeFileSync(fx(name), zpl);
+  if (process.env.WRITE_FIXTURES) writeFileSync(fx(name), zpl);
+  else if (!existsSync(fx(name))) throw new Error(`fixture ${name} is missing: restore it, or WRITE_FIXTURES=1 to create it deliberately`);
   expect(zpl).toBe(readFileSync(fx(name), "utf8").split(String.fromCharCode(13)).join(""));   // git may check the fixture out with CRLF
 };
 const roll = labelSize("2x3"), tall4 = labelSize("2x4");
@@ -30,7 +31,8 @@ describe("the packing list as a table (kind packlist), upright", () => {
   const numbersOf = pg => texts(pg).filter(t => t.h === 32).map(t => t.text);
   it("builds one label object a box: a group a team, a section a size in rack order, rows by number, short sizes", () => {
     const l = packListLabel(WALK.u12.rows, { bin: "2", label: "U12 Bombers", orderNumber: "123456" });
-    expect(l).toMatchObject({ kind: "packlist", bin: "2", team: "U12 Bombers", orderNumber: "123456", pcs: 9, copies: 1 });
+    expect(l).toMatchObject({ kind: "packlist", bin: "2", team: "U12 Bombers", orderNumber: "123456", pcs: 9 });
+    expect(l.copies).toBeUndefined();   // copies only when asked for: the label's standing setting (labeltypes.js) says the rest, else LIST_COPIES
     expect(l.groups).toHaveLength(1);
     expect(l.groups[0].sizes.map(s => s.size)).toEqual(["A-S", "A-M", "A-L", "A-XL"]);
     expect(l.groups[0].sizes[2].rows.map(r => r.number)).toEqual(["11", "14", "23", "44"]);
@@ -180,7 +182,7 @@ const box = bin => packBoxes(pack).find(b => b.bin === bin);
 describe("the outside label (kind boxface)", () => {
   it("box 1 of the walk-through: the teams and sizes in the box (no 'of order' since 2 Dec 2026), Box 1 of 2, landscape", () => {
     const l = boxFaceLabel(pack, box("1"));
-    expect(l).toEqual({ kind: "boxface", bin: "1", boxNo: 1, boxes: 2, orderNumber: "123456", customer: "Source for Sports",
+    expect(l).toEqual({ type: "boxFace", kind: "boxface", bin: "1", boxNo: 1, boxes: 2, orderNumber: "123456", customer: "Source for Sports",
       teams: [{ team: "U11 Tigers", inBox: 10 }],
       sizes: [{ size: "A-S", inBox: 5 }, { size: "A-M", inBox: 3 }, { size: "A-L", inBox: 2 }] });
     const z = boxFaceZPL(l, roll);
@@ -338,7 +340,7 @@ describe("the sign-off ticket (kind signoff)", () => {
   const meta = { date: "2026-11-25", time: "14:32", station: "Station 1", operator: "Person 1" };
   it("the walk-through order at Finish: passed per size in rack order, the totals, who and when", () => {
     const l = signoffLabel(pack, meta);
-    expect(l).toEqual({ kind: "signoff", orderNumber: "123456", customer: "Source for Sports", teams: ["U11 Tigers", "U12 Bombers"], ...meta,
+    expect(l).toEqual({ type: "signoff", kind: "signoff", orderNumber: "123456", customer: "Source for Sports", teams: ["U11 Tigers", "U12 Bombers"], ...meta,
       bySize: [{ size: "A-S", passed: 6 }, { size: "A-M", passed: 6 }, { size: "A-L", passed: 5 }, { size: "A-XL", passed: 1 }],
       passed: 18, flagged: 1, missing: 1, total: 20, boxes: 2 });
     const z = signoffZPL(l, roll);

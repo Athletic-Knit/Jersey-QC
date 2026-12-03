@@ -14,9 +14,9 @@ describe("binLabels", () => {
   it("one entry per box, by team, with the garment count and the order number", () => {
     const labels = binLabels(roster, buildBinMap(roster, {}, "team"), { orderNumber: 264247 });
     expect(labels).toEqual([
-      { bin: "1", label: "Navy", by: "team", count: 2, orderNumber: "264247" },
-      { bin: "2", label: "Red",  by: "team", count: 1, orderNumber: "264247" },
-      { bin: "3", label: "No team", by: "team", count: 1, orderNumber: "264247" },   // every jersey is in a box
+      { type: "boxLabel", bin: "1", label: "Navy", by: "team", count: 2, orderNumber: "264247" },
+      { type: "boxLabel", bin: "2", label: "Red",  by: "team", count: 1, orderNumber: "264247" },
+      { type: "boxLabel", bin: "3", label: "No team", by: "team", count: 1, orderNumber: "264247" },   // every jersey is in a box
     ]);
   });
   // Boxes have whole numbers (the co-op, 27 Nov 2026): a team's next box gets the next free number only
@@ -25,7 +25,7 @@ describe("binLabels", () => {
     const map = buildBinMap(roster, {}, "team");
     const labels = binLabels(roster, map, { orderNumber: 264247, boxes: { "1": 3 } });
     expect(labels.map(l => [l.bin, l.label])).toEqual([["1", "Navy"], ["2", "Red"], ["3", "No team"]]);
-    expect(labels[0]).toEqual({ bin: "1", label: "Navy", by: "team", count: 2, orderNumber: "264247" });
+    expect(labels[0]).toEqual({ type: "boxLabel", bin: "1", label: "Navy", by: "team", count: 2, orderNumber: "264247" });
     // a team already on a later box (Navy 4, after box 1 was closed) gets that box's label, in box order
     expect(binLabels(roster, { ...map, navy: "4" }, { boxes: { "4": 2 } }).map(l => [l.bin, l.label])).toEqual([["2", "Red"], ["3", "No team"], ["4", "Navy"]]);
   });
@@ -214,7 +214,7 @@ describe("flagLabel", () => {
   const entry = { id: 5, match: roster[2], status: "flagged", reason: "Loose, missing or broken stitching", timestamp: "2026-11-06 14:05:12", operator: "Priya" };
   it("from a log entry with a roster row: number, name, team, size, box, the tag the caller gives, the reason, order, station and time", () => {
     expect(flagLabel(entry, byTeam, { orderNumber: 264247, station: "st-station1", tag: "STITCHER" })).toEqual({
-      number: "3", name: "LEE", tag: "STITCHER", reason: "Loose, missing or broken stitching", team: "Red", size: "A-L", bin: "2",
+      type: "flagTicket", number: "3", name: "LEE", tag: "STITCHER", reason: "Loose, missing or broken stitching", team: "Red", size: "A-L", bin: "2",
       orderNumber: "264247", station: "St 1", garment: "", spots: [],
     });
   });

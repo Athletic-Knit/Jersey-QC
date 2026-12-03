@@ -77,7 +77,7 @@ The testing folder then takes it with `pull-testing.bat` (or `Testing server.bat
 - Refuses unless the folder is on the `production` branch with no uncommitted changes (changes made by hand are listed; sort them out first).
 - Lists the commits and the files. It says whether the floor's server will reload (stations show Resume for a few seconds) or only the screens change. A server reload is caused by `hub-plugin.js`, `replay-plugin.js`, the two Vite configs, `src/lib/labels.js`, `roster.js`, `boxmodel.js` and the package files.
 - Asks "Is the floor on a break?" and wants `YES` (unless `-Yes`).
-- **Backs up** `data\hub*.json` and `data\hub*-orders\` into `data\backups\<date_time>\`. The newest 20 backups are kept.
+- **Backs up** `data\hub*.json` and `data\hub*-orders\` into `data\backups\<date_time>\`. The newest 20 backups are kept. `data\hub-admin.json` matches, so the saved label sets (`labels`, `labelSets`, `printRules` in it) are in every backup: restoring it restores the labels, and the sets an order started with are among them.
 - **If the packages changed** (`package.json` or `package-lock.json`): stops the "Jersey QC server" task and whatever listens on 5173, and refuses if it will not stop. After the move it runs `npm ci` and starts the task again. If the install fails, the server stays stopped and the script prints how to recover or go back.
 - Fast-forwards `production` to `origin/testing` and pushes it. If the push fails, production has moved on this PC only; it says so and how to push later.
 - Prints the line that undoes it: `git reset --hard <old>`, then `git push --force-with-lease origin production` (and `npm ci` with the server stopped, if packages changed).

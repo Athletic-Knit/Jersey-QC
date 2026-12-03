@@ -41,7 +41,8 @@ describe("a box's list on a tall roll (the owner, 25 Nov 2026)", () => {
   it("is one packing list label, then the count label; the 2 x 1 in roll keeps its pages of rows", () => {
     const tall = boxListJobs(pack, "1", { tall: true });
     expect(tall.map(l => l.kind || (l.title ? "count" : "rows"))).toEqual(["packlist", "count", "boxface"]);   // the outside label goes last (it comes off the printer on top)
-    expect(tall[0]).toMatchObject({ kind: "packlist", bin: "1", team: "Navy", orderNumber: "264247", pcs: 3, copies: 1 });
+    expect(tall[0]).toMatchObject({ kind: "packlist", bin: "1", team: "Navy", orderNumber: "264247", pcs: 3 });
+    expect(tall[0].copies).toBeUndefined();
     expect(tall[0].groups[0].sizes).toEqual([{ size: "A-L", rows: [{ number: "1", name: "P0" }, { number: "2", name: "P1" }, { number: "3", name: "P2" }] }]);
     expect(boxListJobs(pack, "1").some(l => l.kind === "packlist")).toBe(false);
     expect(boxListJobs(pack, "1", { tall: false })).toEqual(boxListJobs(pack, "1"));
@@ -51,14 +52,14 @@ describe("a box's list on a tall roll (the owner, 25 Nov 2026)", () => {
 describe("box labels and lists", () => {
   it("every box label, or one; the labels the order still expects are added once", () => {
     expect(boxLabelJobs(pack).map(l => [l.bin, l.label])).toEqual([["1", "Navy"], ["2", "Red"], ["3", "Navy"]]);
-    expect(boxLabelJobs(pack, "3")).toEqual([{ bin: "3", label: "Navy", by: "team", count: 1, orderNumber: "264247" }]);
+    expect(boxLabelJobs(pack, "3")).toEqual([{ type: "boxLabel", bin: "3", label: "Navy", by: "team", count: 1, orderNumber: "264247" }]);
     // whole numbers: the plan is one label per open box (binLabels), all of them boxes the order has already
     const plan = [{ bin: "2", label: "Red", by: "team", orderNumber: "264247" }, { bin: "3", label: "Navy", by: "team", orderNumber: "264247" }];
     expect(boxLabelJobs({ ...pack, planLabels: plan }).map(l => l.bin)).toEqual(["1", "2", "3"]);
   });
   it("an order with two-number names: the labels it still expects ahead (1.3) are added once", () => {
     expect(boxLabelJobs(oldPack).map(l => l.bin)).toEqual(["1.1", "1.2", "2.1"]);
-    expect(boxLabelJobs(oldPack, "1.2")).toEqual([{ bin: "1.2", label: "Navy", by: "team", count: 1, orderNumber: "264247" }]);
+    expect(boxLabelJobs(oldPack, "1.2")).toEqual([{ type: "boxLabel", bin: "1.2", label: "Navy", by: "team", count: 1, orderNumber: "264247" }]);
     const plan = [{ bin: "1.2", label: "Navy", by: "team", orderNumber: "264247" }, { bin: "1.3", label: "Navy", by: "team", orderNumber: "264247" }];
     expect(boxLabelJobs({ ...oldPack, planLabels: plan }).map(l => l.bin)).toEqual(["1.1", "1.2", "1.3", "2.1"]);
   });

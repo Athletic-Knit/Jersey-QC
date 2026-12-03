@@ -70,6 +70,16 @@ export function sessionBody(s, budget = PHOTO_BUDGET) {
   return body;
 }
 let tier = { run: undefined, at: 0 };
+// The label set an order started with, from its saved session (configurable labels, 3 Dec 2026): { version, set, rules }. The
+// session keeps the whole set, so an order resumed after a reload, or weeks later from the parked pile, prints and counts with
+// the labels it began with. A session saved before labels were configurable (no `labels`) began with none: the app's own.
+export function labelsOfSession(s) {
+  const l = s && typeof s === "object" ? s.labels : null;
+  if (l && typeof l === "object" && typeof l.version === "string" && l.version) {
+    return { version: l.version, set: l.set && typeof l.set === "object" && l.set.types && typeof l.set.types === "object" ? l.set : null, rules: l.rules && typeof l.rules === "object" ? l.rules : null };
+  }
+  return { version: "none", set: null, rules: null };
+}
 // → true when the session is on disk. false: storage is full or blocked, and
 // a reload would lose what was done since the last good save.
 export function saveSession(s)  {
