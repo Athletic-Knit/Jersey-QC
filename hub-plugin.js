@@ -13,12 +13,14 @@
 //                                            (events include the scan journal's reads, status "read": every read, how it ended, whether it was confirmed)
 //   GET    /api/hub/ledger?date=YYYY-MM-DD   every scan event and order of that day (default today) — the day sheet;
 //                                            `days` lists every day still kept (90; photos only on the newest 14)
-//   GET    /api/hub/rosters             rosters waiting for stations (summaries)
+//   GET    /api/hub/rosters             rosters waiting for stations (summaries); planned ones only with ?all=1 (the board)
 //   GET    /api/hub/rosters/:id         one roster, with rows
 //   POST   /api/hub/rosters             { orderNumber, notes, jerseyType, garment, customer, fileName, rows, by } (customer: printed on the box's outside label and the sign-off ticket; the Paragon site will fill it later)
 //   POST   /api/hub/rosters/:id/take    { station, operator } — a station starts it; 409 if another station already has it
 //   POST   /api/hub/rosters/:id/release the supervisor frees it for another station
-//   POST   /api/hub/rosters/:id/rush    { on, by } — put a waiting order at the top of its queue (on: false = back in line); 409 once started
+//   POST   /api/hub/rosters/queue       { station, ids, by } — the supervisor puts a station's queue in this order ("" = the orders for any station)
+//   POST   /api/hub/rosters/:id/assign  { station, first, by } — a planned (or waiting) order goes to a station's queue, last or first ("" = any station); 409 once started
+//   POST   /api/hub/rosters/:id/plan    { planFor, by } — back to the planned orders, or a new day for one; 409 once started
 //   DELETE /api/hub/rosters/:id         the station finished it, or the supervisor removes it
 //   GET    /api/hub/unfinished?q=&station=&all=1   { orders } — orders parked unfinished, newest change first; q = the order number (exact first, a part from 3 characters),
 //                                            station = parked at or given to that station, all=1 = the closed ones too (a station learns its order was checked off)
@@ -56,6 +58,7 @@ import { ROLL_IDS, currentRoll, isRetiredRoll } from "./src/lib/rolls.js";
 import { cleanOrderConstruction, cleanOrderCounts } from "./src/lib/construction.js";
 import { ofRun, pickRun, isDupFlag } from "./src/lib/ledgerview.js";
 import { openRepairs, eventsOfRepair, closeWords, CLOSE_HOW } from "./src/lib/repairs.js";
+import { stationQueue, placeIn } from "./src/lib/queue.js";
 import { PRIOR as BOX_PRIOR, FEATURES as BOX_FEATURES, BOXES, MORE, fitBoxModel, boxAccuracy, fitWeightModel, withLearntWeights } from "./src/lib/boxmodel.js";
 
 // The rolls a station may choose for its labels (rolls.js; LABEL_ROLLS in src/config.js, which the hub does not import).
@@ -503,7 +506,9 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         number: j.number, name: j.name, size: j.size, team: j.team, reason: word, resolution: word + (by ? ` (${by})` : ""), operator: by }, u.station, localStamp(at).slice(0, 10));
     });
   };
-  const summary = r => ({ id: r.id, shipWith: r.shipWith || [], orderNumber: r.orderNumber, notes: r.notes, jerseyType: r.jerseyType || "", garment: r.garment || "", customer: r.customer || "", binBy: r.binBy || "", fileName: r.fileName, rowCount: r.rows.length, by: r.by, forStation: r.forStation || "", createdAt: r.createdAt, rushAt: r.rushAt || 0, rushBy: r.rushBy || "", takenBy: r.takenBy || null });
+  // A planned day: "YYYY-MM-DD", else none.
+  const planDate = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d ?? "")) ? String(d) : "";
+  const summary = r => ({ id: r.id, shipWith: r.shipWith || [], orderNumber: r.orderNumber, notes: r.notes, jerseyType: r.jerseyType || "", garment: r.garment || "", customer: r.customer || "", binBy: r.binBy || "", fileName: r.fileName, rowCount: r.rows.length, by: r.by, forStation: r.forStation || "", createdAt: r.createdAt, rushAt: r.rushAt || 0, ...(Number.isFinite(r.queuePos) ? { queuePos: r.queuePos } : {}), planned: !!r.planned, planFor: r.planFor || "", assignedAt: r.assignedAt || 0, assignedBy: r.assignedBy || "", takenBy: r.takenBy || null });
 
   async function handle(req, res) {
     // The whole body first, then the request goes to the NEWEST hub for this file: a request
@@ -708,14 +713,31 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         return json(res, 200, { date, events: Object.values(d.events).sort((a, b) => String(a.t).localeCompare(String(b.t))), orders: Object.values(d.orders), days: Object.keys(state.ledger || {}).sort() });
       }
       if (kind === "rosters") {
-        if (req.method === "GET" && !id)  return json(res, 200, { rosters: Object.values(state.rosters).map(summary).sort((a, b) => b.createdAt - a.createdAt) });
+        // A planned order is not on the floor yet: the stations never see it (an old page included); the board asks ?all=1.
+        if (req.method === "GET" && !id)  { const all = new URL(req.url, "http://hub").searchParams.get("all") === "1"; return json(res, 200, { rosters: Object.values(state.rosters).filter(r => all || !r.planned).map(summary).sort((a, b) => b.createdAt - a.createdAt) }); }
+        // The supervisor puts a queue in order (drag or the arrows): { station, ids } ("" = for any station).
+        // Only the orders of that queue move; the ones not named keep their places after them.
+        if (req.method === "POST" && id === "queue" && !parts[2]) {
+          const body = await readBody(req);
+          const station = String(body.station ?? "");
+          const queue = stationQueue(Object.values(state.rosters), station);
+          const named = (Array.isArray(body.ids) ? body.ids : []).map(String).filter(x => queue.some(r => r.id === x));
+          const order = [...new Set(named), ...queue.map(r => r.id).filter(x => !named.includes(x))];
+          order.forEach((x, i) => { state.rosters[x].queuePos = i; });
+          save();
+          console.log(`[hub] ${new Date().toLocaleTimeString()} queue of ${station || "any station"} put in order by ${String(body.by ?? "the supervisor").slice(0, 40)}: ${order.map(x => state.rosters[x].orderNumber || x).join(", ")}`);
+          return json(res, 200, { ok: true, ids: order });
+        }
         if (req.method === "GET" && id)   { const r = state.rosters[id]; return r ? json(res, 200, r) : json(res, 404, { error: "no such roster" }); }
         if (req.method === "POST" && !id) {
           const body = await readBody(req);
           if (!Array.isArray(body.rows) || body.rows.length === 0) return json(res, 400, { error: "rows required" });
           const newId = now_().toString(36) + Math.random().toString(36).slice(2, 6);
           // forStation: a station id ("st-line1") when the supervisor sends it to one station; "" = any station may take it.
-          state.rosters[newId] = { id: newId, shipWith: (Array.isArray(body.shipWith) ? body.shipWith : []).map(String).filter(Boolean).slice(0, 20), orderNumber: String(body.orderNumber ?? ""), notes: String(body.notes ?? ""), jerseyType: String(body.jerseyType ?? ""), construction: cleanOrderConstruction(body.construction), inspection: cleanOrderCounts(body.inspection), garment: knownGarment(body.garment), customer: String(body.customer ?? "").trim().slice(0, 80), binBy: String(body.binBy ?? ""), fileName: String(body.fileName ?? ""), rows: body.rows, by: String(body.by ?? ""), forStation: String(body.forStation ?? ""), createdAt: now_(), ...(body.rush && body.forStation ? { rushAt: now_(), rushBy: String(body.by ?? "").slice(0, 40) } : {}) };
+          // plan: true keeps it off the floor (planned, for the day planFor); first: true puts it first in its queue.
+          const plan = body.plan === true, station = plan ? "" : String(body.forStation ?? "");
+          const pos = plan ? null : placeIn(stationQueue(Object.values(state.rosters), station), body.first === true || body.rush === true);
+          state.rosters[newId] = { id: newId, shipWith: (Array.isArray(body.shipWith) ? body.shipWith : []).map(String).filter(Boolean).slice(0, 20), orderNumber: String(body.orderNumber ?? ""), notes: String(body.notes ?? ""), jerseyType: String(body.jerseyType ?? ""), construction: cleanOrderConstruction(body.construction), inspection: cleanOrderCounts(body.inspection), garment: knownGarment(body.garment), customer: String(body.customer ?? "").trim().slice(0, 80), binBy: String(body.binBy ?? ""), fileName: String(body.fileName ?? ""), rows: body.rows, by: String(body.by ?? ""), forStation: station, createdAt: now_(), ...(plan ? { planned: true, planFor: planDate(body.planFor) } : { queuePos: pos }) };
           save();
           return json(res, 200, { id: newId });
         }
@@ -727,21 +749,35 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           const r = state.rosters[id]; if (!r) return json(res, 404, { error: "no such roster" });
           const station = String(body.station ?? "").trim(); if (!station) return json(res, 400, { error: "station required" });
           if (r.takenBy && r.takenBy.station !== station) return json(res, 409, { error: "already taken", takenBy: r.takenBy });
+          if (r.planned) return json(res, 409, { error: "planned: the supervisor has not assigned it yet" });
           r.takenBy = { station, operator: String(body.operator ?? ""), at: now_() }; save();
           console.log(`[hub] ${new Date().toLocaleTimeString()} ${station}: took order ${r.orderNumber || r.id}`);
           return json(res, 200, { ok: true, takenBy: r.takenBy });
         }
-        // Rush (the owner, 3 Dec 2026): { on, by } puts a waiting order at the top of its queue
-        // (rushAt: when; the newest rush is first), or back in line (on: false).
-        if (req.method === "POST" && id && parts[2] === "rush") {
+        // Assign (the owner, 3 Dec 2026): a planned order, or one waiting, goes to a station's queue
+        // { station, first, by }: last in line, or first; "" = any station. It is on the floor from now.
+        if (req.method === "POST" && id && parts[2] === "assign") {
           const body = await readBody(req);
           const r = state.rosters[id]; if (!r) return json(res, 404, { error: "no such roster" });
           if (r.takenBy) return json(res, 409, { error: "already started", takenBy: r.takenBy });
-          if (body.on === false) { delete r.rushAt; delete r.rushBy; }
-          else { r.rushAt = now_(); r.rushBy = String(body.by ?? "").slice(0, 40); }
+          const station = String(body.station ?? "");
+          const queue = stationQueue(Object.values(state.rosters), station).filter(x => x.id !== id);
+          r.queuePos = placeIn(queue, body.first === true);
+          r.forStation = station; delete r.planned; delete r.rushAt; delete r.rushBy;
+          r.assignedAt = now_(); r.assignedBy = String(body.by ?? "").slice(0, 40);
           save();
-          console.log(`[hub] ${new Date().toLocaleTimeString()} order ${r.orderNumber || r.id}: ${r.rushAt ? `rush (${r.rushBy || "supervisor"})` : "back in line"}`);
-          return json(res, 200, { ok: true, rushAt: r.rushAt || 0 });
+          const place = stationQueue(Object.values(state.rosters), station).findIndex(x => x.id === id) + 1;
+          console.log(`[hub] ${new Date().toLocaleTimeString()} order ${r.orderNumber || r.id} assigned to ${station || "any station"} (${place} in line) by ${r.assignedBy || "the supervisor"}`);
+          return json(res, 200, { ok: true, place });
+        }
+        // Back to the planned orders, or another day for a planned one: { planFor, by }.
+        if (req.method === "POST" && id && parts[2] === "plan") {
+          const body = await readBody(req);
+          const r = state.rosters[id]; if (!r) return json(res, 404, { error: "no such roster" });
+          if (r.takenBy) return json(res, 409, { error: "already started", takenBy: r.takenBy });
+          r.planned = true; r.forStation = ""; r.planFor = planDate(body.planFor); delete r.queuePos; delete r.rushAt; delete r.rushBy;
+          save();
+          return json(res, 200, { ok: true });
         }
         if (req.method === "POST" && id && parts[2] === "release") {
           const r = state.rosters[id]; if (!r) return json(res, 404, { error: "no such roster" });

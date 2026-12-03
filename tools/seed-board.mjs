@@ -88,12 +88,17 @@ await post("/stations/st-station3", { operatorName: "Lee", role: "inspector", or
 
 const roster = (orderNumber, customer, forStation, n, team) => ({ orderNumber, customer, forStation, fileName: `${orderNumber}.xlsx`, by: "Seed", garment: "hockey", binBy: "team", jerseyType: "", notes: "",
   rows: Array.from({ length: n }, (_, i) => ({ number: String(i + 1), name: NAMES[i % NAMES.length], team, size: SIZES[i % SIZES.length] })) });
-const have = new Set(((await fetch(H + "/rosters").then(r => r.json())).rosters || []).map(r => r.orderNumber));
+const have = new Set(((await fetch(H + "/rosters?all=1").then(r => r.json())).rosters || []).map(r => r.orderNumber));
 if (!have.has("900301")) await post("/rosters", roster("900301", "Hillcrest Hawks", "", 48, "Hawks"));
 if (!have.has("900302")) await post("/rosters", roster("900302", "Bay City Blades", "st-station3", 36, "Blades"));
 // Station 2's queue: three orders waiting behind the one it is on.
 for (const [o, c, n, t] of [["900311", "Ridge Rockets", 24, "Rockets"], ["900312", "Lakeside Lynx", 60, "Lynx"], ["900313", "North Stars HC", 30, "Stars"]])
   if (!have.has(o)) await post("/rosters", roster(o, c, "st-station2", n, t));
+// Planned orders (set up ahead, not on the floor yet): today, the next days, one with no day.
+const dayOf = k => new Date(Date.now() + k * 86400000).toLocaleDateString("en-CA");
+for (const [o, c, n, t, k] of [["900401", "Pine Ridge Pumas", 40, "Pumas", 0], ["900402", "Harbour Hornets", 28, "Hornets", 0], ["900403", "Summit Storm", 52, "Storm", 1],
+  ["900404", "Lakeside Lynx", 18, "Lynx", 1], ["900405", "Cedar Falcons", 64, "Falcons", 2], ["900406", "Westview Wolves", 36, "Wolves", 6], ["900407", "Riverside Rams", 22, "Rams", null]])
+  if (!have.has(o)) await post("/rosters", { ...roster(o, c, "", n, t), plan: true, planFor: k === null ? "" : dayOf(k) });
 
 await post("/unfinished", { station: "st-station2", order: "900155", run: day0 - 4 * 86400000 + 8 * hr, operator: "Sam", total: 50, done: 44, flagged: 4, missing: 1, toScan: 1,
   out: [{ rowId: 3, number: "12", name: "ROSS", size: "A-L", team: "Kings", status: "flag", reason: "Twill peeling" }, { rowId: 9, number: "7", name: "WARD", size: "A-M", team: "Kings", status: "missing" }] });
@@ -108,4 +113,4 @@ if (process.argv.includes("--live")) {
     post("/stations/st-station3", { operatorName: "Lee", role: "inspector", orderNumber: "", orderRun: 0, rows: [], counts: { total: 0, remaining: 0 }, events: [], attention: [] }).catch(e => console.log(e.message));
   }, 5000);
 }
-console.log(`Seeded ${BASE}: 3 stations, 5 orders (16 garments out for repair), 5 rosters waiting (3 in station 2's queue), 1 put-aside order, 1 help call.`);
+console.log(`Seeded ${BASE}: 3 stations, 5 orders (16 garments out for repair), 5 rosters waiting (3 in station 2's queue), 7 planned orders, 1 put-aside order, 1 help call.`);

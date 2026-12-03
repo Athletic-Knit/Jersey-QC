@@ -1,10 +1,11 @@
 // The station panel: what a tile does not show, for the supervisor who asks (a click on the tile).
 // Short: the order's numbers, the pace, the day, and the few things to do. The flags themselves
 // stay in the order (See them) and on the Repairs tab.
+import { useState } from "react";
 import { hub } from "../lib/hub.js";
 import { orderDone } from "../lib/ledgerview.js";
 import { stationLabel, FONT_DISPLAY } from "../shared.js";
-import { stationQueue } from "../lib/queue.js";
+import { stationQueue, plannedOrders, moved } from "../lib/queue.js";
 import { Drawer, Btn, Status, Bar } from "./ui.jsx";
 import { fmtMin, hm, stationStatus, useNow } from "./util.js";
 
@@ -17,7 +18,7 @@ function Row({ label, children, tone }) {
   );
 }
 
-export default function StationPanel({ s, stale, call, todayStr, by, paused, rosters = [], onClose, onOpenOrder, onAssign, onChanged, onMsg }) {
+export default function StationPanel({ s, stale, call, todayStr, by, paused, rosters = [], onClose, onOpenOrder, onAssign, onPickPlanned, onChanged, onMsg }) {
   const c = s.counts || {};
   const total = c.total || 0, done = total - (c.remaining ?? 0);
   const st = stationStatus(s, { stale, call });
@@ -32,12 +33,24 @@ export default function StationPanel({ s, stale, call, todayStr, by, paused, ros
   };
   const now = useNow(15000);
   // The queue (the owner, 3 Dec 2026): what the supervisor sent to this station, in the order the
-  // station gets it (lib/queue.js). Rush puts one at the top; the station's list shows it first.
-  const queue = stationQueue(rosters, s.id);
-  const forAny = rosters.filter(r => !r.takenBy && !r.forStation).length;
-  const rush = (r, on) => hub.rushRoster(r.id, on, by)
-    .then(() => { onMsg(on ? `Order ${r.orderNumber || "—"} is next at ${stationLabel(s.id)}.` : `Order ${r.orderNumber || "—"} is back in line.`); onChanged(); })
+  // station gets it (lib/queue.js). The supervisor puts it in order: drag a row, or its arrows.
+  // The new order shows at once (`local`) and goes to the hub; the next refresh brings the hub's.
+  const hubQueue = stationQueue(rosters, s.id);
+  const hubKey = hubQueue.map(r => r.id).join(",");
+  const [local, setLocal] = useState(null);        // { ids, base }: the order just set here, while the hub still says `base`
+  const queue = local && local.base === hubKey ? local.ids.map(id => hubQueue.find(r => r.id === id)).filter(Boolean) : hubQueue;
+  const forAny = stationQueue(rosters, "").length;
+  const planned = plannedOrders(rosters).length;
+  const move = (from, to) => {
+    if (from === to || to < 0 || to >= queue.length) return;
+    const ids = moved(queue.map(r => r.id), from, to);
+    setLocal({ ids, base: hubKey });
+    hub.orderQueue(s.id, ids, by).then(onChanged).catch(() => { setLocal(null); onMsg("Could not update the hub."); });
+  };
+  const toPlan = r => hub.planRoster(r.id, r.planFor || "", by)
+    .then(() => { onMsg(`Order ${r.orderNumber || "—"} is back in the planned orders.`); onChanged(); })
     .catch(e => onMsg(e?.status === 409 ? `Order ${r.orderNumber || "—"} has started already.` : "Could not update the hub."));
+  const [drag, setDrag] = useState(null);          // { from, over } while a row is dragged
   const shift = s.shift?.date === todayStr ? s.shift : null;
   return (
     <Drawer onClose={onClose} testId="station-panel" paused={paused}>
@@ -75,7 +88,7 @@ export default function StationPanel({ s, stale, call, todayStr, by, paused, ros
         ) : (
           <div style={{ fontSize: 16, color: "var(--k-ink-3)", display: "flex", flexDirection: "column", gap: 12, alignItems: "flex-start" }}>
             Nothing running at this station.
-            {!queue.length && <Btn kind="primary" onClick={onAssign}>Assign an order</Btn>}
+
           </div>
         )}
         <div data-testid="station-queue" style={{ marginTop: 26 }}>
@@ -83,23 +96,36 @@ export default function StationPanel({ s, stale, call, todayStr, by, paused, ros
             <div style={{ fontSize: 14, fontWeight: 800, color: "var(--k-ink-3)", textTransform: "uppercase", letterSpacing: 0.6, flex: 1 }}>Up next{queue.length ? ` · ${queue.length}` : ""}</div>
           </div>
           {queue.length === 0 && <div style={{ fontSize: 16, color: "var(--k-ink-3)", padding: "10px 0" }}>No order waiting for this station.</div>}
-          {queue.map((r, i) => (
-            <div key={r.id} data-testid={`queue-${r.orderNumber}`} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: "1px solid var(--k-rule)" }}>
-              <span style={{ fontFamily: FONT_DISPLAY, fontSize: 24, fontWeight: 800, color: "var(--k-ink-4)", width: 22, textAlign: "right" }}>{i + 1}</span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 17, fontWeight: 700 }}>
-                  Order {r.orderNumber || "—"}
-                  {r.rushAt > 0 && <span style={{ marginLeft: 8, fontSize: 13, fontWeight: 800, color: "var(--k-on-red)", background: "var(--k-red)", borderRadius: 6, padding: "2px 7px", verticalAlign: 2 }}>RUSH</span>}
+          {queue.length > 1 && <div style={{ fontSize: 14, color: "var(--k-ink-4)", padding: "4px 0 2px" }}>Drag a row, or use its arrows, to change the order. The station takes them from the top.</div>}
+          {queue.map((r, i) => {
+            const over = drag && drag.over === i && drag.from !== i;
+            const arrow = { padding: "2px 8px", fontSize: 16, lineHeight: 1.1, minWidth: 34 };
+            return (
+              <div key={r.id} data-testid={`queue-${r.orderNumber}`} draggable={queue.length > 1}
+                onDragStart={e => { setDrag({ from: i, over: i }); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", r.id); } catch { /* old browsers */ } }}
+                onDragOver={e => { if (!drag) return; e.preventDefault(); if (drag.over !== i) setDrag(d => ({ ...d, over: i })); }}
+                onDrop={e => { e.preventDefault(); if (drag) move(drag.from, i); setDrag(null); }}
+                onDragEnd={() => setDrag(null)}
+                style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 0", borderBottom: "1px solid var(--k-rule)",
+                  borderTop: over && drag.from > i ? "3px solid var(--k-blue)" : undefined, boxShadow: over && drag.from < i ? "inset 0 -3px 0 var(--k-blue)" : undefined,
+                  opacity: drag && drag.from === i ? 0.45 : 1, cursor: queue.length > 1 ? "grab" : "default", background: "var(--k-page)" }}>
+                {queue.length > 1 && <span aria-hidden="true" title="Drag to move" style={{ fontSize: 20, color: "var(--k-ink-4)", width: 14, userSelect: "none" }}>⠿</span>}
+                <span style={{ fontFamily: FONT_DISPLAY, fontSize: 24, fontWeight: 800, color: i === 0 ? "var(--k-blue-ink)" : "var(--k-ink-4)", width: 22, textAlign: "right" }}>{i + 1}</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 17, fontWeight: 700 }}>Order {r.orderNumber || "—"}{i === 0 && <span style={{ marginLeft: 8, fontSize: 13, fontWeight: 800, color: "var(--k-blue-ink)" }}>NEXT</span>}</div>
+                  <div style={{ fontSize: 14, color: "var(--k-ink-3)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{[r.customer, `${r.rowCount} garments`, `sent ${hm(r.assignedAt || r.createdAt)}`].filter(Boolean).join(" · ")}</div>
                 </div>
-                <div style={{ fontSize: 14, color: "var(--k-ink-3)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{[r.customer, `${r.rowCount} garments`, `sent ${hm(r.createdAt)}`].filter(Boolean).join(" · ")}</div>
+                {queue.length > 1 && <span style={{ display: "inline-flex", gap: 4 }}>
+                  <Btn size="sm" onClick={() => move(i, i - 1)} disabled={i === 0} title="Earlier in the queue" aria-label={`Move order ${r.orderNumber} up`} style={{ ...arrow, opacity: i === 0 ? 0.35 : 1 }}>▲</Btn>
+                  <Btn size="sm" onClick={() => move(i, i + 1)} disabled={i === queue.length - 1} title="Later in the queue" aria-label={`Move order ${r.orderNumber} down`} style={{ ...arrow, opacity: i === queue.length - 1 ? 0.35 : 1 }}>▼</Btn>
+                </span>}
+                <Btn size="sm" kind="quiet" onClick={() => toPlan(r)} title="Take it off this station: back to the planned orders" aria-label={`Order ${r.orderNumber} back to the planned orders`} style={{ padding: "2px 8px" }}>↩</Btn>
               </div>
-              {r.rushAt > 0
-                ? <Btn size="sm" onClick={() => rush(r, false)} title="Back to its place by the time it was sent">Not rush</Btn>
-                : <Btn size="sm" onClick={() => rush(r, true)} title="Put this order at the top of the queue: the station gets it next">⚡ Rush</Btn>}
-            </div>
-          ))}
+            );
+          })}
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 12 }}>
-            <Btn kind={hasOrder || queue.length ? "ghost" : "primary"} onClick={onAssign} data-testid="assign-next">＋ {hasOrder || queue.length ? "Assign next order" : "Assign an order"}</Btn>
+            {planned > 0 && <Btn kind={hasOrder || queue.length ? "ghost" : "primary"} onClick={onPickPlanned} data-testid="assign-planned">＋ From planned orders · {planned}</Btn>}
+            <Btn kind={planned > 0 ? "quiet" : hasOrder || queue.length ? "ghost" : "primary"} onClick={onAssign} data-testid="assign-next">＋ {planned > 0 ? "A new order" : hasOrder || queue.length ? "Assign next order" : "Assign an order"}</Btn>
             {forAny > 0 && <span style={{ fontSize: 14, color: "var(--k-ink-3)" }}>+ {forAny} for any station</span>}
           </div>
         </div>
