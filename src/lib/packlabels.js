@@ -45,6 +45,10 @@ function recorded(build) {
 // the 24-dot name behind a two-digit number fitted the 108-dot column). Every width on these
 // labels is measured with it.
 const PRINTED = 0.85;
+// The share of its room the count label's big team or size line may take by dotsOf (P.fit's `share`): the same
+// spare room as a one-line ^FB block (FB_ROOM in labels.js). On 3 Dec 2026 "U-11 + U-20", sized to 508 of its
+// 509 dots by the estimate, came out wider on the printer and ran into the I mark on the 2 x 3 in roll.
+export const FIT_ROOM = 0.88;
 export const dotsOf = (text, fw) => Math.ceil(textUnits(text) * fw * PRINTED);
 // The widest letters (at most `fw`) at which `text` takes no more than `room` dots by `dotsOf`; 0 when not even 1 fits.
 // The one place a letter width is worked out from a room: `txt` and `place` both squeeze through it.
@@ -369,14 +373,17 @@ function makePage(PW, PH, turned) {
       return b;
     },
     // `text` as tall as it fits `width` (at most maxH high, letters 0.9 of the height), down to minH; under that the
-    // letters get narrower (to 70%), then the text is cut with "…".
-    fit(text, lx, ly, width, maxH, { minH = 14, align = "L", reverse = false } = {}) {
+    // letters get narrower (to 70%), then the text is cut with "…". `share` < 1 sizes the text to that share of
+    // `width` and keeps it placed (centred, right) in the whole width.
+    fit(text, lx, ly, width, maxH, { minH = 14, align = "L", reverse = false, share = 1 } = {}) {
       const t = String(text ?? "").trim();
       if (!t) return null;
+      const room = Math.floor(width * share), spare = width - room;
       let h = maxH;
-      while (h > minH && dotsOf(t, Math.round(h * 0.9)) > width) h--;
+      while (h > minH && dotsOf(t, Math.round(h * 0.9)) > room) h--;
       const fw = Math.round(h * 0.9);
-      return P.place(t, lx, ly, h, fw, { maxW: width, floor: Math.max(6, Math.round(fw * 0.7)), align, reverse });
+      const at0 = align === "C" ? lx + Math.floor(spare / 2) : align === "R" ? lx + spare : lx;
+      return P.place(t, at0, ly, h, fw, { maxW: room, floor: Math.max(6, Math.round(fw * 0.7)), align, reverse });
     },
     rule(lx, ly, len, th = 3) {
       rec.boxes.push({ kind: "rule", lx, ly, w: len, h: th }); out.push(`${at(lx, ly, th)}${gb(len, th, th)}^FS`);

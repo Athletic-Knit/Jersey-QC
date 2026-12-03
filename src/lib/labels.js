@@ -30,7 +30,7 @@
 import { binEntries, binFieldOf, binFor, boxParts, bySize, shortSize, twoPartBox } from "./roster.js";
 import { labelTypeOf, opt, intOpt, flag, word, shows, markOf, copiesOf, isOn, fieldOrder, typeCfg } from "./labeltypes.js";
 import { GARMENTS, MAX_SPOTS, SIDES, garment as garmentShape, sideLabel } from "./garments.js";
-import { packListZPL, packListRows, boxFaceZPL, signoffZPL, landscapePage, cutTo, dotsOf, markZPL, markSize, LIST_COPIES } from "./packlabels.js";
+import { packListZPL, packListRows, boxFaceZPL, signoffZPL, landscapePage, cutTo, dotsOf, markZPL, markSize, LIST_COPIES, FIT_ROOM } from "./packlabels.js";
 
 // "1x0.5" (inches, width x height) → dots at the printer's resolution.
 // `top` is where printing starts: the ZD411 begins its label about 2 mm
@@ -710,7 +710,7 @@ function binCountSideways(l, size, cfg) {
   const named = l.by !== "all" && !!l.label && !/^whole order$/i.test(l.label);
   const pcs = countText(l, cfg);
   const mk = P.mark(markOf(cfg, T, "I"), LW - 20 - markSize("I").w, 8);
-  P.fit(named ? l.label : order || orderWord, 20, 18, mk.lx - 16 - 20, 150, { align: "C", minH: 40 });
+  P.fit(named ? l.label : order || orderWord, 20, 18, mk.lx - 16 - 20, 150, { align: "C", minH: 40, share: FIT_ROOM });
   P.fit(pcs, 20, 180, full, 90, { align: "C", minH: 30 });
   if (l.mix && shows(cfg, T, "mix")) P.fit(l.mix, 20, 280, full, 40, { align: "C", minH: 18 });
   P.rule(20, 336, full, 2);
