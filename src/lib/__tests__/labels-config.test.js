@@ -190,6 +190,23 @@ describe("options: wording, marks, hiding", () => {
     const hid = z({ hide: ["number", "reason", "orderNumber"] });
     expect(hid).toBe(z({}));
   });
+  it("the flag ticket's jersey column: the name and the team and size can be hidden or change places, the number stays", () => {
+    const labels = labelsOf("656565", "flag").map(freshFlag).filter(l => l.name && l.team && l.size).slice(0, 1);
+    expect(labels).toHaveLength(1);
+    const z = cfg => printJob(labels, tall, "flag", set({ flagTicket: cfg })).zpl;
+    const y = (zpl, text) => fields(zpl).find(f => f.text === text)?.y;
+    const both = `${labels[0].team} · ${labels[0].size}`, base = z({});
+    expect(y(base, labels[0].name)).toBeLessThan(y(base, both));   // the name above the team and size, as it was
+    const turned = z({ order: ["teamSize", "name"] });
+    expect(y(turned, both)).toBeLessThan(y(turned, labels[0].name));
+    expect(z({ order: ["name", "teamSize"] })).toBe(base);
+    expect(z({ hide: ["name"] })).not.toContain(`^FD${labels[0].name}^FS`);
+    expect(z({ hide: ["teamSize"] })).not.toContain(both);
+    expect(z({ hide: ["name", "teamSize"] })).toContain(`^FD${labels[0].number}^FS`);   // the number is locked, and now has the whole column
+    expect(z({ hide: ["name", "teamSize"], order: ["teamSize", "name"] })).toBe(z({ hide: ["name", "teamSize"] }));
+    for (const cfg of [{ order: ["teamSize", "name"] }, { hide: ["name"] }, { hide: ["teamSize"] }, { hide: ["name", "teamSize", "station"] }])
+      expect(checkLabels(set({ flagTicket: cfg }), { types: ["flagTicket"] }).problems, JSON.stringify(cfg)).toEqual([]);
+  });
   it("a flag with no reason says the saved word", () => {
     const l = [{ number: "7", name: "SMITH", reason: "", orderNumber: "1" }];
     expect(printJob(l, short, "flag").zpl).toContain("^FDFlagged^FS");

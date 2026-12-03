@@ -342,4 +342,19 @@ describe("the Labels tab, editing", () => {
     await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Saved/));
     expect(calls.find(c => c.method === "PUT").body.values).toEqual({ packList: { hide: ["order"], order: ["page", "pcs"] } });
   });
+  it("the flag ticket's chips: the name and the team and size have ticks and arrows, the station a tick, and the number, reason and order number a padlock", async () => {
+    const { calls } = drawEditable();
+    await waitFor(() => screen.getByText(/Nothing saved/));
+    fireEvent.click(entry("Flag ticket"));
+    expect(within(screen.getByLabelText("Fields in order")).getAllByTestId("field-chip").map(c => c.dataset.field)).toEqual(["name", "teamSize"]);
+    const fixed = within(screen.getByLabelText("Fields in a fixed place")).getAllByTestId("field-chip");
+    expect(fixed.map(c => c.dataset.field)).toEqual(["station", "number", "reason", "orderNumber"]);
+    expect(fixed.slice(1).every(c => /🔒/.test(c.textContent))).toBe(true);
+    fireEvent.click(screen.getByLabelText("Move The team and size up"));
+    fireEvent.click(screen.getByLabelText("Show The station"));
+    expect(screen.getByTestId("label-check").textContent).toMatch(/fits/);
+    fireEvent.click(screen.getByRole("button", { name: "Save Flag ticket" }));
+    await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Saved/));
+    expect(calls.find(c => c.method === "PUT").body.values).toEqual({ flagTicket: { hide: ["station"], order: ["teamSize", "name"] } });
+  });
 });

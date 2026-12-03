@@ -54,7 +54,7 @@ const LIST_OPTIONS = (title, why) => [...COMMON("AK"), nm("rowsPerLabel", "Lines
 export const LABEL_OPTIONS = {
   flagTicket: { name: "Flag ticket", group: "Flag and sign-off", mark: "AK", kind: "flag", locked: ["number", "reason", "orderNumber"],
     options: [onOpt(), nm("copies", "Tickets a flag prints (the ticket is printed in pairs)", 1, COPIES_MAX, 2), markOpt("AK"),
-      hideOpt([["station", "The station"]]), nm("reasonLines", "Lines the reason may take", 1, 3, 3), sw("garment", "The garment drawing (2 x 3 in)", true),
+      hideOpt([["station", "The station"], ["name", "The name"], ["teamSize", "The team and size"]]), orderOpt([["name", "The name"], ["teamSize", "The team and size"]]), nm("reasonLines", "Lines the reason may take", 1, 3, 3), sw("garment", "The garment drawing (2 x 3 in)", true),
       wordsOpt([["orderPrefix", "Before the order number", "Ord ", 12], ["noReason", "When there is no reason", "Flagged"]])] },
   boxLabel: { name: "Box label", group: "Inside the box", mark: "I", kind: "binticket", locked: ["boxNo"],
     options: [...COMMON("I"), pick("orientation", "How it is turned on the 2 x 3 in roll", ["turned", "upright"], "turned"), hideOpt([["footer", "The footer (order, by team)"]]),

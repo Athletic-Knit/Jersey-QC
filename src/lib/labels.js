@@ -28,7 +28,7 @@
 // on one label (repageLists). On the 2 x 1 in and sticker rolls every label
 // is exactly as before.
 import { binEntries, binFieldOf, binFor, boxParts, bySize, shortSize, twoPartBox } from "./roster.js";
-import { labelTypeOf, opt, intOpt, flag, word, shows, markOf, copiesOf, isOn } from "./labeltypes.js";
+import { labelTypeOf, opt, intOpt, flag, word, shows, markOf, copiesOf, isOn, fieldOrder } from "./labeltypes.js";
 import { GARMENTS, MAX_SPOTS, SIDES, garment as garmentShape, sideLabel } from "./garments.js";
 import { packListZPL, packListRows, boxFaceZPL, signoffZPL, landscapePage, cutTo, dotsOf, markZPL, markSize } from "./packlabels.js";
 
@@ -226,9 +226,16 @@ export function flagLabelZPL(l, size = labelSize(DEFAULT_FLAG_LABEL_SIZE), cfg =
   // condensed VANDERMEULEN reads, a tiny one does not.
   const white = (y, fh, text) => out.push(line(side, y, Math.max(fit(text, lw - 4, fh), Math.round(fh * 0.85)), lw, "C", text, { reverse: true }));
   const both = [l.team, l.size].filter(Boolean).join(" · ");
-  if (both && (!l.team || !l.size || textUnits(both) * mid <= lw - 4)) { ly -= mid; white(ly, mid, both); }
-  else if (both) { ly -= mid2; white(ly, mid2, l.size); ly -= mid2 + 1; white(ly, mid2, l.team); }
-  if (l.name) { ly -= nameH + 1; white(ly, nameH, l.name); }
+  // The name and team · size, each of which a set may hide, stack up from the bottom in the reverse of the saved order
+  // (the order read top to bottom: the name, then team · size, as it was).
+  const stack = {
+    teamSize: () => {
+      if (both && (!l.team || !l.size || textUnits(both) * mid <= lw - 4)) { ly -= mid; white(ly, mid, both); }
+      else if (both) { ly -= mid2; white(ly, mid2, l.size); ly -= mid2 + 1; white(ly, mid2, l.team); }
+    },
+    name: () => { if (l.name) { ly -= nameH + 1; white(ly, nameH, l.name); } },
+  };
+  for (const k of fieldOrder(cfg, T, ["name", "teamSize"]).filter(k => shows(cfg, T, k)).reverse()) stack[k]();
   const numRoom = ly - 2 - (top + pad);
   const big     = fit(l.number, lw - 4, Math.min(Math.round(a * 0.5), numRoom));
   white(top + pad + Math.max(0, Math.floor((numRoom - big) / 2)), big, l.number);
