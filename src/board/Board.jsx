@@ -161,17 +161,17 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
 
       <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
         <div style={{ maxWidth: 1600, margin: "0 auto", padding: "22px 24px 40px" }}>
-          {tab === "floor" && <FloorTab stations={data.stations} active={active} parked={parked} age={age} calls={calls} todayTotal={todayTotal} liveCount={liveCount} repairCount={repairs ? repairCount : null}
+          {tab === "floor" && <FloorTab stations={data.stations} rosters={rosters} active={active} parked={parked} age={age} calls={calls} todayTotal={todayTotal} liveCount={liveCount} repairCount={repairs ? repairCount : null}
             onOpen={id => setPanel(id)} onAssign={station => setAssign({ station })} onRepairs={() => setTab("repairs")} />}
-          {tab === "orders" && <OrdersTab rosters={rosters} pile={pile} stations={data.stations} todayStr={todayStr} onOpenOrder={setOpenOrder} onPile={e => setShowPile(e?.order ? String(e.order) : true)} onChanged={() => { refresh(); loadPile(); }} onMsg={setMsg} onSheet={sheet} />}
+          {tab === "orders" && <OrdersTab rosters={rosters} pile={pile} stations={data.stations} todayStr={todayStr} by={operatorName} onOpenOrder={setOpenOrder} onPile={e => setShowPile(e?.order ? String(e.order) : true)} onChanged={() => { refresh(); loadPile(); }} onMsg={setMsg} onSheet={sheet} />}
           {tab === "repairs" && <RepairsTab repairs={repairs} by={operatorName} onReload={loadRepairs} onOpenOrder={setOpenOrder} onPhoto={setBigPhoto} onMsg={setMsg} />}
           {tab === "reports" && <ReportsTab todayStr={todayStr} onMsg={setMsg} />}
         </div>
       </div>
 
-      {panelStation && <StationPanel s={panelStation} stale={age(panelStation) > 30} call={calls.find(c => c.station === panelStation.id)} todayStr={todayStr} by={operatorName} paused={!!openOrder || !!bigPhoto}
-        onClose={() => setPanel(null)} onOpenOrder={o => setOpenOrder(o)} onAssign={() => { setPanel(null); setAssign({ station: panelStation.id }); }} onChanged={refresh} onMsg={setMsg} />}
-      {assign && <AssignOrderDialog stations={data.stations} age={age} initialStation={assign.station} by={operatorName} onClose={() => setAssign(null)} onSent={() => { refresh(); }} />}
+      {panelStation && <StationPanel s={panelStation} stale={age(panelStation) > 30} call={calls.find(c => c.station === panelStation.id)} todayStr={todayStr} by={operatorName} paused={!!openOrder || !!bigPhoto || !!assign} rosters={rosters}
+        onClose={() => setPanel(null)} onOpenOrder={o => setOpenOrder(o)} onAssign={() => setAssign({ station: panelStation.id })} onChanged={refresh} onMsg={setMsg} />}
+      {assign && <AssignOrderDialog stations={data.stations} rosters={rosters} age={age} initialStation={assign.station} by={operatorName} onClose={() => setAssign(null)} onSent={() => { refresh(); }} />}
       {openOrder && <OrderView station={openOrder.station} order={openOrder.order} run={openOrder.run || 0} date={openOrder.date || ""} initialTab={openOrder.tab} zIndex={2080} stationLabel={stationLabel} onClose={() => setOpenOrder(null)} onDownload={sheet} onPhoto={setBigPhoto} />}
       {bigPhoto && <PhotoLightbox photo={bigPhoto} onClose={() => setBigPhoto(null)} />}
       {showPile && <UnfinishedPile by={operatorName} initialQ={typeof showPile === "string" ? showPile : ""} onClose={() => { setShowPile(false); loadPile(); }} />}

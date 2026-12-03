@@ -121,7 +121,8 @@ export const hub = {
   roster:        id             => call(`/api/hub/rosters/${id}`),
   sendRoster:    body           => call("/api/hub/rosters", { method: "POST", body: JSON.stringify(body) }),
   takeRoster:    (id, body)     => call(`/api/hub/rosters/${id}/take`, { method: "POST", body: JSON.stringify(body) }),     // a station starts it; throws "already taken" with .takenBy
-  releaseRoster: id             => call(`/api/hub/rosters/${id}/release`, { method: "POST" }),                            // supervisor frees it for another station
+  releaseRoster: id             => call(`/api/hub/rosters/${id}/release`, { method: "POST" }),
+  rushRoster:    (id, on, by)   => call(`/api/hub/rosters/${id}/rush`, { method: "POST", body: JSON.stringify({ on, by }) }),   // top of its queue, or back in line                            // supervisor frees it for another station
   printStatus:   station       => call(`/api/hub/print${station ? "?station=" + encodeURIComponent(station) : ""}`),        // { printer, printers } — the label printer for this station
   printLabels:   (labels, o = {}) => (printsHeld ? Promise.reject(Object.assign(new Error(printsHeld), { status: 423 })) : call("/api/hub/print", { method: "POST", body: JSON.stringify({ labels, ...(rollFor(o.kind) ? { roll: rollFor(o.kind) } : {}), ...o }) })),    // o: { kind: "jersey" | "flag" | "binlist" | "binticket" | "bin", station, roll }; throws 503 "no label printer"
   replayRuns:    q              => call(`/api/replay?q=${encodeURIComponent(q)}`),                                        // development and testing only: the runs of a floor order, to replay (replay-plugin.js)

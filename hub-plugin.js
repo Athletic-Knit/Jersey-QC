@@ -18,6 +18,7 @@
 //   POST   /api/hub/rosters             { orderNumber, notes, jerseyType, garment, customer, fileName, rows, by } (customer: printed on the box's outside label and the sign-off ticket; the Paragon site will fill it later)
 //   POST   /api/hub/rosters/:id/take    { station, operator } — a station starts it; 409 if another station already has it
 //   POST   /api/hub/rosters/:id/release the supervisor frees it for another station
+//   POST   /api/hub/rosters/:id/rush    { on, by } — put a waiting order at the top of its queue (on: false = back in line); 409 once started
 //   DELETE /api/hub/rosters/:id         the station finished it, or the supervisor removes it
 //   GET    /api/hub/unfinished?q=&station=&all=1   { orders } — orders parked unfinished, newest change first; q = the order number (exact first, a part from 3 characters),
 //                                            station = parked at or given to that station, all=1 = the closed ones too (a station learns its order was checked off)
@@ -502,7 +503,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         number: j.number, name: j.name, size: j.size, team: j.team, reason: word, resolution: word + (by ? ` (${by})` : ""), operator: by }, u.station, localStamp(at).slice(0, 10));
     });
   };
-  const summary = r => ({ id: r.id, shipWith: r.shipWith || [], orderNumber: r.orderNumber, notes: r.notes, jerseyType: r.jerseyType || "", garment: r.garment || "", customer: r.customer || "", binBy: r.binBy || "", fileName: r.fileName, rowCount: r.rows.length, by: r.by, forStation: r.forStation || "", createdAt: r.createdAt, takenBy: r.takenBy || null });
+  const summary = r => ({ id: r.id, shipWith: r.shipWith || [], orderNumber: r.orderNumber, notes: r.notes, jerseyType: r.jerseyType || "", garment: r.garment || "", customer: r.customer || "", binBy: r.binBy || "", fileName: r.fileName, rowCount: r.rows.length, by: r.by, forStation: r.forStation || "", createdAt: r.createdAt, rushAt: r.rushAt || 0, rushBy: r.rushBy || "", takenBy: r.takenBy || null });
 
   async function handle(req, res) {
     // The whole body first, then the request goes to the NEWEST hub for this file: a request
@@ -714,7 +715,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           if (!Array.isArray(body.rows) || body.rows.length === 0) return json(res, 400, { error: "rows required" });
           const newId = now_().toString(36) + Math.random().toString(36).slice(2, 6);
           // forStation: a station id ("st-line1") when the supervisor sends it to one station; "" = any station may take it.
-          state.rosters[newId] = { id: newId, shipWith: (Array.isArray(body.shipWith) ? body.shipWith : []).map(String).filter(Boolean).slice(0, 20), orderNumber: String(body.orderNumber ?? ""), notes: String(body.notes ?? ""), jerseyType: String(body.jerseyType ?? ""), construction: cleanOrderConstruction(body.construction), inspection: cleanOrderCounts(body.inspection), garment: knownGarment(body.garment), customer: String(body.customer ?? "").trim().slice(0, 80), binBy: String(body.binBy ?? ""), fileName: String(body.fileName ?? ""), rows: body.rows, by: String(body.by ?? ""), forStation: String(body.forStation ?? ""), createdAt: now_() };
+          state.rosters[newId] = { id: newId, shipWith: (Array.isArray(body.shipWith) ? body.shipWith : []).map(String).filter(Boolean).slice(0, 20), orderNumber: String(body.orderNumber ?? ""), notes: String(body.notes ?? ""), jerseyType: String(body.jerseyType ?? ""), construction: cleanOrderConstruction(body.construction), inspection: cleanOrderCounts(body.inspection), garment: knownGarment(body.garment), customer: String(body.customer ?? "").trim().slice(0, 80), binBy: String(body.binBy ?? ""), fileName: String(body.fileName ?? ""), rows: body.rows, by: String(body.by ?? ""), forStation: String(body.forStation ?? ""), createdAt: now_(), ...(body.rush && body.forStation ? { rushAt: now_(), rushBy: String(body.by ?? "").slice(0, 40) } : {}) };
           save();
           return json(res, 200, { id: newId });
         }
@@ -729,6 +730,18 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           r.takenBy = { station, operator: String(body.operator ?? ""), at: now_() }; save();
           console.log(`[hub] ${new Date().toLocaleTimeString()} ${station}: took order ${r.orderNumber || r.id}`);
           return json(res, 200, { ok: true, takenBy: r.takenBy });
+        }
+        // Rush (the owner, 3 Dec 2026): { on, by } puts a waiting order at the top of its queue
+        // (rushAt: when; the newest rush is first), or back in line (on: false).
+        if (req.method === "POST" && id && parts[2] === "rush") {
+          const body = await readBody(req);
+          const r = state.rosters[id]; if (!r) return json(res, 404, { error: "no such roster" });
+          if (r.takenBy) return json(res, 409, { error: "already started", takenBy: r.takenBy });
+          if (body.on === false) { delete r.rushAt; delete r.rushBy; }
+          else { r.rushAt = now_(); r.rushBy = String(body.by ?? "").slice(0, 40); }
+          save();
+          console.log(`[hub] ${new Date().toLocaleTimeString()} order ${r.orderNumber || r.id}: ${r.rushAt ? `rush (${r.rushBy || "supervisor"})` : "back in line"}`);
+          return json(res, 200, { ok: true, rushAt: r.rushAt || 0 });
         }
         if (req.method === "POST" && id && parts[2] === "release") {
           const r = state.rosters[id]; if (!r) return json(res, 404, { error: "no such roster" });

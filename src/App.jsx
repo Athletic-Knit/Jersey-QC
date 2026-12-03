@@ -27,6 +27,7 @@ import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, mem
 import { flushSync } from "react-dom";
 import { parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, startBox, addToBox, binCount, binFieldOf, binOfRow, binContents, closeBin, bySize, dropFromClosed, listReprinted, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS } from "./lib/roster.js";
 import { findMatches, differingFields, isDone } from "./lib/match.js";
+import { stationList } from "./lib/queue.js";
 import { normNum, norm, nameMatches } from "./lib/text.js";
 import { summarise, summariseLog, exportRosterXLSX, exportLogCSV, exportDaySheetXLSX, exportCompareXLSX, localTimeStamp, readRows } from "./lib/export.js";
 import { saveSession, loadSession, clearSession, saveSettings, loadSettings, saveSignIn, loadSignIn, clearSignIn, rememberName, shrinkDataUrl, downscaleImage, frameForUpload, cropDataUrl, rotateDataUrl } from "./lib/persist.js";
@@ -1115,7 +1116,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
     // Only rosters sent to this station, or to any station — checked every few
     // seconds, so an order the supervisor sends while this screen is open appears by itself.
     const mine = stationId();
-    const load = () => hub.rosters().then(r => { if (on) setHubRosters((r.rosters || []).filter(x => !x.forStation || x.forStation === mine)); }).catch(() => {});
+    const load = () => hub.rosters().then(r => { if (on) setHubRosters(stationList(r.rosters, mine)); }).catch(() => {});   // in queue order: a rush first (lib/queue.js)
     load();
     const t = setInterval(load, 5000);
     loadRef.current = load;
@@ -1247,11 +1248,11 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
                 </div>
               )}
               <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 12 }}>
-              {hubRosters.map(r => (
+              {hubRosters.map((r, i) => (
                 <button key={r.id} onClick={() => { if (takenElsewhere(r)) return; pickRoster(r); setShowAssigned(false); }} disabled={takenElsewhere(r)}
                   title={takenElsewhere(r) ? `${stationLabel(r.takenBy.station)} is working on this order — one station per order` : undefined}
                   style={{ ...btnGhost, textAlign: "left", padding: "8px 12px", borderColor: picked?.id === r.id ? "var(--k-green)" : "var(--k-rule-2)", color: picked?.id === r.id ? "var(--k-strong)" : "var(--k-ink-3)", background: picked?.id === r.id ? "var(--k-tint-green)" : "transparent", opacity: takenElsewhere(r) ? 0.5 : 1, cursor: takenElsewhere(r) ? "not-allowed" : "pointer" }}>
-                  <div style={{ fontSize: 17, fontWeight: 700 }}>Order {r.orderNumber || "—"} <span style={{ fontWeight: 400, color: "var(--k-ink-3)" }}>· {r.rowCount} garments · {r.fileName}{r.jerseyType ? ` · ${jerseyTypeLabel(r.jerseyType)}` : ""}{r.binBy && r.binBy !== "team" ? ` · ${BIN_BY.find(b => b.id === r.binBy)?.label.toLowerCase() || r.binBy}` : ""}</span>{r.forStation && !r.takenBy && <span style={{ fontWeight: 700, color: "var(--k-blue-ink)", marginLeft: 8 }}>for this station</span>}</div>
+                  <div style={{ fontSize: 17, fontWeight: 700 }}>Order {r.orderNumber || "—"} <span style={{ fontWeight: 400, color: "var(--k-ink-3)" }}>· {r.rowCount} garments · {r.fileName}{r.jerseyType ? ` · ${jerseyTypeLabel(r.jerseyType)}` : ""}{r.binBy && r.binBy !== "team" ? ` · ${BIN_BY.find(b => b.id === r.binBy)?.label.toLowerCase() || r.binBy}` : ""}</span>{r.rushAt > 0 && !r.takenBy && <span style={{ fontWeight: 800, color: "var(--k-on-red)", background: "var(--k-red)", borderRadius: 6, padding: "1px 8px", marginLeft: 8 }}>RUSH</span>}{i === 0 && !r.takenBy && <span style={{ fontWeight: 800, color: "var(--k-green-ink)", marginLeft: 8 }}>▶ Next</span>}{r.forStation && !r.takenBy && <span style={{ fontWeight: 700, color: "var(--k-blue-ink)", marginLeft: 8 }}>for this station</span>}</div>
                   <div style={{ fontSize: 14, color: "var(--k-ink-3)" }}>{r.by ? `sent by ${r.by} · ` : ""}{new Date(r.createdAt).toLocaleString()}</div>
                   {r.takenBy && <div style={{ fontSize: 14, fontWeight: 700, color: takenElsewhere(r) ? "var(--k-amber-ink)" : "var(--k-green-ink)" }}>{takenElsewhere(r) ? `⛔ In progress on ${stationLabel(r.takenBy.station)} · ${r.takenBy.operator || "—"} · since ${new Date(r.takenBy.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "↻ Started on this station — pick it to continue"}</div>}
                 </button>
@@ -7067,11 +7068,12 @@ export default function App() {
     const mine = stationId();
     const check = () => hub.rosters().then(r => {
       const list = (r.rosters || []).filter(x => !x.forStation || x.forStation === mine);   // sent to this station, or to any
-      if (knownRosterIds.current === null) { knownRosterIds.current = new Set(list.map(x => x.id)); return; }
-      const fresh = list.filter(x => !knownRosterIds.current.has(x.id));
+      const seen = x => `${x.id}|${x.rushAt || 0}`;   // an order made a rush is news again
+      if (knownRosterIds.current === null) { knownRosterIds.current = new Set(list.map(seen)); return; }
+      const fresh = list.filter(x => !x.takenBy && !knownRosterIds.current.has(seen(x)));
       if (!fresh.length) return;
-      fresh.forEach(f => knownRosterIds.current.add(f.id));
-      setNewRosters(prev => { const have = new Set(prev.map(p => p.id)); return [...prev, ...fresh.filter(f => !have.has(f.id))]; });
+      fresh.forEach(f => knownRosterIds.current.add(seen(f)));
+      setNewRosters(prev => { const now = new Set(fresh.map(f => f.id)); return [...prev.filter(p => !now.has(p.id)), ...fresh]; });   // a rush replaces its older line
     }).catch(() => {});
     check();
     const t = setInterval(check, 10000);
@@ -8230,7 +8232,7 @@ export default function App() {
       )}
       {sessionStarted && newRosters.length > 0 && (
         <div style={{ background: "var(--k-tint-blue)", borderBottom: "1px solid var(--k-tint-blue-line)", padding: "9px 16px", fontSize: 16, color: "var(--k-blue-ink-3)", flexShrink: 0, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-          <span>📋 <strong>{newRosters.map(r => `Order ${r.orderNumber || "—"} from ${r.by || "the supervisor"} (${r.rowCount} ${r.rowCount === 1 ? "garment" : "garments"}${r.forStation ? ", for this station" : ""})`).join(" · ")}</strong> is waiting for you — it is offered when this order ends, or on Finish order.</span>
+          <span>📋 <strong>{newRosters.map(r => `${r.rushAt ? "RUSH: " : ""}Order ${r.orderNumber || "—"} from ${r.by || "the supervisor"} (${r.rowCount} ${r.rowCount === 1 ? "garment" : "garments"}${r.forStation ? ", for this station" : ""})`).join(" · ")}</strong> is waiting for you — it is offered when this order ends, or on Finish order.</span>
           <button onClick={() => setNewRosters([])} title="Hide" style={{ background: "transparent", border: 0, color: "var(--k-blue-ink-3)", cursor: "pointer", fontSize: 18, lineHeight: 1, padding: "4px 8px" }}>✕</button>
         </div>
       )}

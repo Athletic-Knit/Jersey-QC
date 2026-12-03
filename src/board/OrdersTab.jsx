@@ -3,6 +3,7 @@
 //   the ledger's orders of the day picked  → Running / Done;
 //   the unfinished pile                    → Put aside (how long), whatever day it was put aside.
 // One line an order; a click opens it (the order view), or for a put-aside order the pile.
+import { stationQueue, ordinal } from "../lib/queue.js";
 import { useEffect, useMemo, useState } from "react";
 import { hub } from "../lib/hub.js";
 import { orderDone, doneAt } from "../lib/ledgerview.js";
@@ -53,7 +54,7 @@ export function DayPicker({ day, range, days, todayStr, onDay, onRange }) {
   );
 }
 
-export default function OrdersTab({ rosters, pile, stations, todayStr, onOpenOrder, onPile, onChanged, onMsg, onSheet }) {
+export default function OrdersTab({ rosters, pile, stations, todayStr, by, onOpenOrder, onPile, onChanged, onMsg, onSheet }) {
   const [filter, setFilter] = useState("all");
   const [q, setQ] = useState("");
   const [day, setDay] = useState("");
@@ -72,7 +73,7 @@ export default function OrdersTab({ rosters, pile, stations, todayStr, onOpenOrd
       for (const r of rosters) {
         if (r.takenBy && seen.has(String(r.orderNumber))) continue;
         out.push({ kind: "waiting", key: `r-${r.id}`, order: r.orderNumber || "—", customer: r.customer || "", who: r.takenBy ? `${stationLabel(r.takenBy.station)} · ${r.takenBy.operator || "—"}` : r.forStation ? stationLabel(r.forStation) : "Any station",
-          total: r.rowCount || 0, done: 0, flags: 0, status: r.takenBy ? { tone: "blue", text: "Starting" } : { tone: "blue", text: r.forStation ? `Sent to ${stationLabel(r.forStation)}` : "Waiting for a station" }, at: r.createdAt || 0, roster: r });
+          total: r.rowCount || 0, done: 0, flags: 0, status: r.takenBy ? { tone: "blue", text: "Starting" } : { tone: r.rushAt ? "red" : "blue", text: `${r.rushAt ? "RUSH · " : ""}${r.forStation ? `${stationLabel(r.forStation)} · ${ordinal(stationQueue(rosters, r.forStation).findIndex(q => q.id === r.id) + 1)} in line` : "Waiting for a station"}` }, at: r.createdAt || 0, roster: r });
       }
     }
     for (const o of orders) {
@@ -99,6 +100,7 @@ export default function OrdersTab({ rosters, pile, stations, todayStr, onOpenOrd
     else if (l.entry) onPile(l.entry);
   };
   const release = r => hub.releaseRoster(r.id).then(() => { onMsg(`Order ${r.orderNumber} can be taken by another station.`); onChanged(); }).catch(() => onMsg("Could not update the hub."));
+  const rush = (r, on) => hub.rushRoster(r.id, on, by).then(() => { onMsg(on ? `Order ${r.orderNumber} is next at ${stationLabel(r.forStation)}.` : `Order ${r.orderNumber} is back in line.`); onChanged(); }).catch(() => onMsg("Could not update the hub."));
   const remove = r => { if (window.confirm(`Take order ${r.orderNumber} off the list? The stations will not be offered it any more.`)) hub.removeRoster(r.id).then(onChanged).catch(() => onMsg("Could not update the hub.")); };
 
   const th = { textAlign: "left", fontSize: 14, fontWeight: 700, color: "var(--k-ink-3)", padding: "12px 14px", borderBottom: "1px solid var(--k-rule)", whiteSpace: "nowrap" };
@@ -128,7 +130,7 @@ export default function OrdersTab({ rosters, pile, stations, todayStr, onOpenOrd
                 <td style={{ ...td, fontWeight: 700, color: l.flags ? "var(--k-red-ink)" : "var(--k-ink-4)" }}>{l.flags || "—"}</td>
                 <td style={td}><Status tone={l.status.tone}>{l.status.text}</Status></td>
                 <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }} onClick={e => e.stopPropagation()}>
-                  {l.roster && <span style={{ display: "inline-flex", gap: 8 }}>{l.roster.takenBy && <Btn size="sm" onClick={() => release(l.roster)}>Release</Btn>}<Btn size="sm" kind="quiet" onClick={() => remove(l.roster)}>Remove</Btn></span>}
+                  {l.roster && <span style={{ display: "inline-flex", gap: 8 }}>{l.roster.takenBy && <Btn size="sm" onClick={() => release(l.roster)}>Release</Btn>}{!l.roster.takenBy && l.roster.forStation && (l.roster.rushAt ? <Btn size="sm" onClick={() => rush(l.roster, false)}>Not rush</Btn> : <Btn size="sm" onClick={() => rush(l.roster, true)}>⚡ Rush</Btn>)}<Btn size="sm" kind="quiet" onClick={() => remove(l.roster)}>Remove</Btn></span>}
                   {l.rec && <span style={{ display: "inline-flex", gap: 8 }}><Btn size="sm" kind="quiet" onClick={() => onSheet({ station: l.rec.station, order: l.rec.order, run: l.rec.run || 0, date: l.rec.date || "" })} title="The QC Results workbook for this order">⬇ Sheet</Btn><Btn size="sm" onClick={() => open(l)}>Open</Btn></span>}
                   {l.entry && <Btn size="sm" onClick={() => open(l)}>Manage</Btn>}
                 </td>

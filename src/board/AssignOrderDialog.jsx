@@ -16,6 +16,7 @@ import { JerseyTypePicker, GarmentPicker, ConstructionPicker, OrderCountsPicker,
 import { constructionStop, qcInUse, stationLabel, FONT_DISPLAY } from "../shared.js";
 import { Dialog, Btn, Field, Status } from "./ui.jsx";
 import { input, rosterPreview } from "./util.js";
+import { stationQueue, ordinal } from "../lib/queue.js";
 
 const readRoster = async f => (/\.(xlsx|xls)$/i.test(f.name) ? parseExcel(f) : parseCSV(await f.text()));
 
@@ -32,7 +33,7 @@ function Step({ n, title, children }) {
   );
 }
 
-export default function AssignOrderDialog({ stations, age, initialStation = "", by, onClose, onSent }) {
+export default function AssignOrderDialog({ stations, age, rosters = [], initialStation = "", by, onClose, onSent }) {
   const [file, setFile] = useState(null);
   const [rows, setRows] = useState(null);        // the file's rows, read when it is chosen (the preview)
   const [fileErr, setFileErr] = useState("");
@@ -47,6 +48,7 @@ export default function AssignOrderDialog({ stations, age, initialStation = "", 
   const [binBy, setBinBy] = useState("team");
   const [counts, setCounts] = useState({});
   const [more, setMore] = useState(false);
+  const [rushIt, setRushIt] = useState(false);       // top of the station's queue (the owner, 3 Dec 2026)
   const [showMade, setShowMade] = useState(false);   // the construction chips, folded until asked for
   const [target, setTarget] = useState(initialStation || "");
   const [err, setErr] = useState("");
@@ -95,15 +97,17 @@ export default function AssignOrderDialog({ stations, age, initialStation = "", 
     if (stop) { setErr(stop); return; }
     sending.current = true; setBusy(true); setErr("");
     try {
-      await hub.sendRoster({ orderNumber: order.trim(), notes: notes.trim(), customer: customer.trim(), jerseyType, construction, inspection: cleanOrderCounts(counts), garment, binBy, fileName: file.name, rows, by, forStation: target, shipWith: orderList(shipText || shipWithOf(rows).join(" ")).filter(n => n !== order.trim()) });
-      setSent({ order: order.trim(), to: target ? stationLabel(target) : "every station", n: rows.length });
+      await hub.sendRoster({ orderNumber: order.trim(), notes: notes.trim(), customer: customer.trim(), jerseyType, construction, inspection: cleanOrderCounts(counts), garment, binBy, fileName: file.name, rows, by, forStation: target, rush: !!(target && rushIt), shipWith: orderList(shipText || shipWithOf(rows).join(" ")).filter(n => n !== order.trim()) });
+      // Its place in the station's queue: first when rushed, else after the ones waiting already.
+      const ahead = target ? stationQueue(rosters, target).length : 0;
+      setSent({ order: order.trim(), to: target ? stationLabel(target) : "every station", n: rows.length, place: !target ? 0 : rushIt ? 1 : ahead + 1, busy: !!target && !targets.find(t => t.id === target)?.free });
       onSent?.();
     } catch (e) { setErr("Could not send: " + e.message); }
     finally { sending.current = false; setBusy(false); }
   };
   const again = () => {
     setFile(null); setRows(null); setOrder(""); setCustomer(""); setShipText(""); setNotes(""); setJerseyType(""); setGarment(DEFAULT_ORDER_GARMENT);
-    garmentByHand.current = false; setConstruction(null); setShowMade(false); setBinBy("team"); setCounts({}); setMore(false); setTarget(""); setSent(null); setErr("");
+    garmentByHand.current = false; setConstruction(null); setShowMade(false); setBinBy("team"); setCounts({}); setMore(false); setTarget(initialStation || ""); setRushIt(false); setSent(null); setErr("");
   };
   // Enter in a text box does not send by accident; Ctrl+Enter does.
   useEffect(() => {
@@ -116,7 +120,10 @@ export default function AssignOrderDialog({ stations, age, initialStation = "", 
       foot={<><Btn onClick={again}>Assign another</Btn><Btn kind="primary" onClick={onClose}>Close</Btn></>}>
       <div style={{ fontSize: 18, lineHeight: 1.5 }}>
         <div style={{ fontFamily: FONT_DISPLAY, fontSize: 34, fontWeight: 800, color: "var(--k-green-ink)" }}>✓ Order {sent.order}</div>
-        {sent.n} garments sent to <strong>{sent.to}</strong>. It shows on the station's order screen under Assigned orders.
+        {sent.n} garments sent to <strong>{sent.to}</strong>.{" "}
+        {sent.place === 1 && sent.busy ? <>It is <strong>next</strong>: the station gets it when its order ends.</>
+          : sent.place > 1 ? <>It is <strong>{ordinal(sent.place)} in line</strong> at the station.</>
+          : <>It shows on the station's order screen under Assigned orders.</>}
       </div>
     </Dialog>
   );
@@ -178,13 +185,19 @@ export default function AssignOrderDialog({ stations, age, initialStation = "", 
                     border: `2px solid ${on ? "var(--k-blue)" : "var(--k-rule-2)"}`, background: on ? "var(--k-tint-blue)" : "var(--k-card)" }}>
                   <span style={{ width: 20, height: 20, borderRadius: 10, border: `2px solid ${on ? "var(--k-blue)" : "var(--k-rule-3)"}`, background: on ? "var(--k-blue)" : "transparent", boxShadow: on ? "inset 0 0 0 3px var(--k-card)" : "none", flexShrink: 0 }} />
                   <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: "block", fontSize: 18, fontWeight: 800 }}>{t.label}{t.s?.operatorName ? <span style={{ fontWeight: 500, color: "var(--k-ink-3)" }}> · {t.s.operatorName}</span> : null}</span>
+                    <span style={{ display: "block", fontSize: 18, fontWeight: 800 }}>{t.label}{t.s?.operatorName ? <span style={{ fontWeight: 500, color: "var(--k-ink-3)" }}> · {t.s.operatorName}</span> : null}{t.id && stationQueue(rosters, t.id).length ? <span style={{ fontWeight: 600, fontSize: 14, color: "var(--k-blue-ink)" }}> · {stationQueue(rosters, t.id).length} up next</span> : null}</span>
                     {t.id ? <Status tone={t.free ? "green" : t.what === "not signed in" || t.what === "not reporting" ? "grey" : "amber"} strong={false}>{t.what}</Status> : <span style={{ fontSize: 14, color: "var(--k-ink-3)" }}>{t.what}</span>}
                   </span>
                 </button>
               );
             })}
           </div>
+          {target && (
+            <label data-testid="assign-rush" style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 16, cursor: "pointer", padding: "8px 12px", borderRadius: 10, border: `2px solid ${rushIt ? "var(--k-red)" : "var(--k-rule-2)"}`, background: rushIt ? "var(--k-tint-red)" : "transparent" }}>
+              <input type="checkbox" checked={rushIt} onChange={e => setRushIt(e.target.checked)} style={{ width: 20, height: 20 }} />
+              <span><strong>⚡ Rush</strong> · top of {stationLabel(target)}'s queue{stationQueue(rosters, target).length ? ` (${stationQueue(rosters, target).length} waiting)` : ""}</span>
+            </label>
+          )}
           <Field label="Boxes" hint="how the station sorts it"><BinByPicker value={binBy} onChange={setBinBy} /></Field>
           <div>
             <Btn kind="quiet" size="sm" onClick={() => setMore(m => !m)} style={{ paddingLeft: 0 }}>{more ? "▾" : "▸"} More options</Btn>

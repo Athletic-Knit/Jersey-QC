@@ -2,6 +2,7 @@
 // that reports). A tile says who, which order, how far, and ONE status; the counts of flags and
 // reads not confirmed show only when there are some. A click opens the station panel for more.
 // No flag lists here (the owner, 2 Dec 2026): they are on the Repairs tab.
+import { stationQueue } from "../lib/queue.js";
 import { STATIONS } from "../config.js";
 import { orderDone } from "../lib/ledgerview.js";
 import { stationLabel, FONT_DISPLAY } from "../shared.js";
@@ -9,7 +10,7 @@ import { Btn, Status, Bar, Panel } from "./ui.jsx";
 import { TONE, fmtMin, stationStatus } from "./util.js";
 
 
-function Tile({ id, s, stale, call, dim, onOpen, onAssign }) {
+function Tile({ id, s, stale, call, dim, queue = [], onOpen, onAssign }) {
   const st = stationStatus(s, { stale, call });
   const c = s?.counts || {};
   const total = c.total || 0, done = total - (c.remaining ?? 0);
@@ -43,11 +44,12 @@ function Tile({ id, s, stale, call, dim, onOpen, onAssign }) {
             {c.flag > 0 && <span style={{ ...chip, ...tone("red") }}>⚑ {c.flag} flagged</span>}
             {c.notConfirmed > 0 && <span style={{ ...chip, ...tone("amber") }}>? {c.notConfirmed} not confirmed</span>}
             {(c.missing || 0) + (c.short || 0) > 0 && <span style={{ ...chip, ...tone("amber") }}>{(c.missing || 0) + (c.short || 0)} missing</span>}
+            {queue.length > 0 && <span style={{ ...chip, ...tone("blue") }} title={`Next: order ${queue[0].orderNumber || "—"}`}>{queue[0].rushAt ? "RUSH next · " : ""}{queue.length} up next</span>}
           </div>
         </>
       ) : (
         <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-          <span style={{ fontSize: 16, color: "var(--k-ink-3)" }}>{s ? (stale ? "No report for a while." : "Nothing running here.") : "Not signed in today."}</span>
+          <span style={{ fontSize: 16, color: "var(--k-ink-3)" }}>{s ? (stale ? "No report for a while." : "Nothing running here.") : "Not signed in today."}{queue.length > 0 && <><br /><strong style={{ color: "var(--k-blue-ink)" }}>{queue.length} up next</strong> · order {queue[0].orderNumber || "—"}</>}</span>
           {waiting && <Btn onClick={e => { e.stopPropagation(); onAssign(id); }}>Assign an order</Btn>}
         </div>
       )}
@@ -67,7 +69,7 @@ function Stat({ label, value, sub, onClick, tone: t = "grey" }) {
   );
 }
 
-export default function FloorTab({ stations, active, parked, age, calls, todayTotal, liveCount, repairCount, onOpen, onAssign, onRepairs }) {
+export default function FloorTab({ stations, active, parked, age, calls, rosters = [], todayTotal, liveCount, repairCount, onOpen, onAssign, onRepairs }) {
   // Every station of the floor in its place, then any other id that reports, then the silent ones.
   const byId = new Map(stations.map(s => [s.id, s]));
   const known = STATIONS.map(st => `st-${st.id}`);
@@ -85,7 +87,7 @@ export default function FloorTab({ stations, active, parked, age, calls, todayTo
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: 16 }}>
         {ids.map(id => {
           const s = byId.get(id);
-          return <Tile key={id} id={id} s={s} stale={s ? age(s) > 30 : false} dim={gone.has(id)} call={calls.find(c => c.station === id)} onOpen={onOpen} onAssign={onAssign} />;
+          return <Tile key={id} id={id} s={s} stale={s ? age(s) > 30 : false} dim={gone.has(id)} call={calls.find(c => c.station === id)} queue={stationQueue(rosters, id)} onOpen={onOpen} onAssign={onAssign} />;
         })}
       </div>
     </div>
