@@ -89,6 +89,9 @@ Two models get better as the floor uses the app. Both start from estimates (`PRI
 | src/lib/__tests__/labels-store.test.js | Cleaning a saved label set (invalid values dropped with the reason, unknown ids kept, `^` and `~` refused), the audit lines, the `labels` / `labelSets` / `printRules` sections of the admin file, sets kept while used, and `checkLabels` against the sample orders |
 | src/lib/__tests__/labels-admin.test.js | The admin panel's label routes: save, 409, reset, 400 with the field named, the production gate, export and import, the sample print (a fake printer) |
 | src/lib/__tests__/labels-station.test.js | The station's side: the set an order started with, `labelsVersion` on prints, reports and parked entries, the saved session, the ledger record, and the station's count equal to the hub's |
+| src/lib/__tests__/zplpreview.test.js | The ZPL reader and the offline preview: every command the engine emits is drawn or applied (none in neither list), every field becomes an element and is drawn, pictures decode back to their dots, reverse print, turned text, the ^LT lift, an unknown command shown on the label |
+| src/lib/__tests__/labelpreview.test.js | The Labels tab's list and previews: an entry for every label in four groups, every page of every label on every sample order, the outside pair split, the app's own beside the saved set |
+| src/__tests__/labels-editor.test.jsx | The Labels tab as rendered: the groups, marks, status, the pages of a list, today beside the saved set, read only |
 | src/lib/__tests__/labeltypes.test.js | The stable label type ids: every builder's labels carry their type, `labelTypeOf` finds it also on an older page's label, and the type changes no printed text |
 | src/lib/__tests__/labels-tall.test.js, lists-1130.test.js | The tall roll, the list labels' header and one size |
 | src/lib/__tests__/a4.test.js, src/__tests__/a4-print.test.jsx | The supervisor's A4 page |
