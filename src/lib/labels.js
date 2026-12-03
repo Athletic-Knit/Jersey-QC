@@ -234,20 +234,20 @@ export function flagLabelZPL(l, size = labelSize(DEFAULT_FLAG_LABEL_SIZE)) {
   // (STITCHER, REMAKE) and no box: the ticket is for whoever picks the
   // jersey out of the DAMAGED box, and the problem is what they need (the
   // manager, 17 Nov 2026).
-  const y = top + pad;
-  let fy = bottom;
+  let y = top + pad, fy = bottom;
+  if (tall) {
+    // The AK mark (the ticket stays in the company; 2 Dec 2026) in the top-right corner, where every label has
+    // its mark (3 Dec 2026), with the station beside it; the reason starts under them.
+    const ak = markSize("AK"), sw = rw - ak.w - 8;
+    out.push(...markZPL("AK", w - pad - ak.w, y));
+    if (l.station) out.push(line(rx, y + Math.floor((ak.h - small) / 2), fit(l.station, sw, small), sw, "C", l.station));
+    y += ak.h + 4;
+  }
   if (l.orderNumber) {   // Ord 264247: squeezed to the column at 85% of its height or more before it is made smaller
     const t = `Ord ${l.orderNumber}`;
     fy -= ordH; out.push(line(rx, fy, Math.max(fit(t, rw, ordH), Math.round(ordH * 0.85)), rw, "C", t));
   }
-  if (tall) {
-    // The AK mark (the ticket stays in the company; 2 Dec 2026) at the right of the right column, above the order
-    // number, with the station beside it: the top of the column is the reason's, the black column the garment's.
-    const ak = markSize("AK"), sw = rw - ak.w - 8;
-    fy -= ak.h + 2;
-    out.push(...markZPL("AK", w - pad - ak.w, fy));
-    if (l.station) out.push(line(rx, fy + Math.floor((ak.h - small) / 2), fit(l.station, sw, small), sw, "C", l.station));
-  } else if (l.station) { fy -= small + 1; out.push(line(rx, fy, fit(l.station, rw, small), rw, "C", l.station)); }
+  if (!tall && l.station) { fy -= small + 1; out.push(line(rx, fy, fit(l.station, rw, small), rw, "C", l.station)); }
   const room   = fy - 4 - y;
   const reason = l.reason || "Flagged";
   // The biggest letters at which the words fit in at most three lines. The
@@ -726,17 +726,17 @@ export function listLineFit(it, fw, room) {
 // a label (SIDE_LIST_ROWS; repageLists gathers the station's pages of seven into them).
 function listSidewaysPage(l, size) {
   const { w: S, h: LW } = size, full = LW - 40, P = landscapePage(LW, S), { head: H, line: L, band } = LIST_TYPE.side;
-  P.fill(0, 0, LW, band);                                           // the black band, off the edges of the label
+  // The AK mark (a list stays in the company; 2 Dec 2026) in the top-right corner like every label's (3 Dec 2026):
+  // the black band, off the top and left edges of the label, ends short of it.
+  const ak = P.mark("AK", LW - 20 - markSize("AK").w, Math.floor((band - markSize("AK").h) / 2)), bandW = ak.lx - 12;
+  P.fill(0, 0, bandW, band);
   const right = listRight(l), ty = Math.floor((band - H.h) / 2);
-  const rb = P.place(right, LW - 20, ty, H.h, H.fw, { right: true, reverse: true });
-  const room = full - (rb ? rb.w : 0) - 16;
+  const rb = P.place(right, bandW - 12, ty, H.h, H.fw, { right: true, reverse: true });
+  const room = bandW - 12 - 20 - (rb ? rb.w : 0) - 16;
   P.place(listTitle(l, H.fw, room), 20, ty, H.h, H.fw, { maxW: room, floor: H.fw, reverse: true });
-  // The AK mark (a list stays in the company; 2 Dec 2026) in the bottom-right corner: the black band takes the top.
-  // A line beside it is cut short of it, like any line too long for the label.
-  const ak = P.mark("AK", LW - 20 - markSize("AK").w, S - 16 - markSize("AK").h);
   (l.items || []).slice(0, SIDE_LIST_ROWS).forEach((it, i) => {
-    const y = band + 10 + i * 33, w = y + L.h + 2 > ak.ly ? ak.lx - 12 - 20 : full;
-    P.place(listLineFit(it, L.fw, w), 20, y, L.h, L.fw, { maxW: w, floor: L.fw });
+    const y = band + 10 + i * 33;
+    P.place(listLineFit(it, L.fw, full), 20, y, L.h, L.fw, { maxW: full, floor: L.fw });
   });
   return P;
 }

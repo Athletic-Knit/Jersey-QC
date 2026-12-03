@@ -51,8 +51,15 @@ function checkJob(what, kind, labels, size = roll) {
       const m = mine[0];
       expect(m.x >= 0 && m.y >= 0 && m.x + m.w <= own[0].PW && m.y + m.h <= own[0].LL, `${at}: the mark inside the label`).toBe(true);
       const inMark = own.filter(f => within(f, m));
-      expect(inMark.some(f => f.kind === "box" && f.w === m.w && f.h === m.h), `${at}: the mark's square`).toBe(true);
-      expect(inMark.some(f => f.kind === "text" && f.text === want && (want === "AK" ? !f.rev : f.rev)), `${at}: the mark's letters (${want === "AK" ? "black in an outline" : "white on black"})`).toBe(true);
+      // One look and one place for all three (the owner, 3 Dec 2026): black letters in a thin circle, no filled square,
+      // in the top-right corner as the label is read (an upright label: the printer's top right; a sideways one, read
+      // with the roll's right-hand edge on top: the printer's bottom right).
+      expect(inMark.some(f => f.kind === "box" && f.circle && f.w === m.w && f.h === m.h), `${at}: the mark's circle`).toBe(true);
+      expect(inMark.some(f => f.kind === "box" && !f.circle), `${at}: no square in the mark`).toBe(false);
+      expect(inMark.some(f => f.kind === "text" && f.text === want && !f.rev), `${at}: the mark's letters, black`).toBe(true);
+      const turned = /\^A0R/.test(zpl.split("^XA")[li + 1]);
+      expect(m.x + m.w >= own[0].PW - 30, `${at}: the mark at the right edge (${m.x}+${m.w} of ${own[0].PW})`).toBe(true);
+      expect(turned ? m.y + m.h >= own[0].LL - 30 : m.y <= 30, `${at}: the mark at the top as read (${m.y})`).toBe(true);
       for (const f of own) {
         if (within(f, m)) continue;
         expect(overlap(f, m), `${at}: ${f.kind} ${JSON.stringify(f.text ?? "")} at ${f.x},${f.y} ${f.w}x${f.h} runs into the mark at ${m.x},${m.y} ${m.w}x${m.h}`).toBe(false);

@@ -1264,3 +1264,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `label-marks.test.js` (new): every label kind of order 656565 on 2 × 3 in (both team-name sets) carries exactly one mark, the right one, nothing else touching it, everything inside the label, no "n/m" on an I or O label except the count label's running total and the packing list's page; ten long list lines (the last cut short of AK), a 60-row box list as rows, a two-page packing list; a 20-garment order in two boxes of 10 gives "10/20 pcs" then "20/20 pcs" in box order. `zpl-fields.js` and `order-656565.js` (shared with labels-fit-2x3.test.js). Updated: packlabels fixtures (marks, no "x/y"), packlabels-fuzz (a mark touches nothing, no "n/m" outside), labels-tall, lists-1130, shared-boxes, labels.test, packlabels.test; labels-2x1.json carries `upTo` with an unchanged output. Lint and the whole suite pass.
 - **Help:** boxlabels
 - **Not done:** not merged into development; not printed on the Zebra.
+
+## 2026-12-03 · The label marks: one place, one look (feature/label-marks)
+
+- **Why:** the owner, after the label pictures: some marks were at the top, some at the bottom; they must be in one standard place, and I and O should look like AK, in a circle, not a square.
+- **What changed:** every mark (I, O, AK) is black letters in a thin circle 44 dots (5.5 mm) across (`^GC`), no filled square and no white letters, in the top-right corner as the label is read. The MISSING, DAMAGED, EXTRAS & DUPLICATES and NOT IN BOX lists: the black band ends short of AK (it was bottom-right). The flag ticket: AK and the station are at the top of the right column, the reason under them (they were above the order number). `markZPL` / `MARK_SIZE` in packlabels.js, `flagLabelZPL` and `listSidewaysPage` in labels.js.
+- **Tests:** `label-marks.test.js` checks every kind for a circle, black letters and the top-right corner; lists-1130 checks the band ends short of the mark; the packlabels fixtures are rewritten (only the mark lines changed); labels-tall reads the flag ticket's damage spots without the mark.
+- **Help:** boxlabels
+- **Not done:** not merged into development; not printed on the Zebra.

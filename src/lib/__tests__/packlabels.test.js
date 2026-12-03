@@ -128,7 +128,7 @@ describe("the packing list as a table (kind packlist), upright", () => {
     same("packlist-two-teams.zpl", z);
     expect(z).toContain("2 TEAMS · BOX 1");
     expect(texts(pg[0]).filter(b => b.rev).map(b => b.text)).toEqual(["U11 TIGERS · 8 pcs", "U12 BOMBERS · 6 pcs"]);
-    expect(z.match(/\^FR/g).length).toBe(3);   // the two bands and the I mark's letter
+    expect(z.match(/\^FR/g).length).toBe(2);   // the two bands (the I mark is black letters in a circle since 3 Dec 2026)
     for (const b of texts(pg[0]).filter(b => b.rev)) expect(pg[0].boxes.some(f => f.kind === "fill" && f.w === 406 - 40 && f.lx <= b.lx && f.ly <= b.ly && f.lx + f.w >= b.lx + b.w && f.ly + f.h >= b.ly + b.h)).toBe(true);
     const huge = Array.from({ length: 80 }, (_, i) => ({ number: String(i + 1), name: "X", size: i % 2 ? "A-M" : "A-L", team: "Zebras" }));
     const big = packListLayout(packListLabel([...walkBox("u11"), ...huge], { bin: "1", label: "Shared", orderNumber: "1" }), roll);

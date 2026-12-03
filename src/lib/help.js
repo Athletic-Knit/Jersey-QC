@@ -530,7 +530,7 @@ export const HELP_TOPICS = [
     title: "The labels a box gets",
     when: "The 2 x 3 in roll. Everything prints sideways except the flag ticket and the packing list, which print upright.",
     steps: [
-      "Every label has a mark in a corner: **I** goes **inside** the box, **O** goes on the **outside**, a small **AK** stays **in the company**.",
+      "Every label has a small circled mark in its top-right corner: **I** goes **inside** the box, **O** goes on the **outside**, **AK** stays **in the company**.",
       "**BOX label** (at Start packing): goes **inside** the box.",
       "**Packing list** (one copy, upright): it goes inside the box; it has the names in a grid: up to three sizes side by side, each with its heading and its garments on lines that run straight across; the next sizes start under the longest. A size of more than 13 takes two or three columns. Need another? **🖨 Print** → the box → List, or **🖨 Print again** on the closed box.",
       "**Count label**: the team (or size) big, the pieces over the whole order so far (10/20 on the first of two boxes, 20/20 on the last), the sizes. It goes inside the box too.",

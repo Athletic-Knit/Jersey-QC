@@ -91,28 +91,24 @@ const sizeOf = size => ({ w: Number(size?.w) || 406, h: Number(size?.h) || 609 }
 //   O   goes on the OUTSIDE of the box (the outside detail and ID labels);
 //   AK  stays in the company (team spot labels, the DAMAGED box label, flag tickets, every line list,
 //       the summary, the sign-off).
-// I and O: a solid black square, 44 dots, with the letter in white. AK: smaller and quieter, the letters
-// in an outlined box 30 dots high. Each layout draws its mark itself and keeps its corner free.
+// All three look the same (the owner, 3 Dec 2026, after the pictures): the letters in black inside a thin
+// circle, 44 dots (5.5 mm) across, no filled square; and always in the same place, the top-right corner of
+// the label as it is read. Each layout draws its mark itself and keeps that corner free.
 // The ZPL starts with a comment, ^FXMARK <mark> x,y,w,h (the mark's box in the printer's dots), so a
 // test can find it; the printer ignores it.
-export const MARK_SIZE = { I: { w: 44, h: 44 }, O: { w: 44, h: 44 }, AK: { w: 48, h: 30 } };
+export const MARK_D = 44;
+export const MARK_SIZE = { I: { w: MARK_D, h: MARK_D }, O: { w: MARK_D, h: MARK_D }, AK: { w: MARK_D, h: MARK_D } };
 export const markSize = mark => MARK_SIZE[mark] || MARK_SIZE.AK;
 // The fields of a mark whose box, as the label is READ, starts at (lx, ly). `turned`: a sideways label
 // (^A0R), read with the roll's right-hand edge on top, on a roll `S` dots across.
 export function markZPL(mark, lx, ly, { turned = false, S = ROLL_W } = {}) {
   const { w, h } = markSize(mark);
   const at = (x, y, fh) => (turned ? `^FO${S - y - fh},${x}` : `^FO${x},${y}`);
-  const gb = (bw, bh, t) => (turned ? `^GB${bh},${bw},${t}` : `^GB${bw},${bh},${t}`);
   const o = turned ? "R" : "N";
   const [px, py, pw, ph] = turned ? [S - ly - h, lx, h, w] : [lx, ly, w, h];
   const out = [`^FXMARK ${mark} ${px},${py},${pw},${ph}^FS`];
-  if (mark === "AK") {
-    const fh = 20, fw = 18, tw = dotsOf("AK", fw);
-    out.push(`${at(lx, ly, h)}${gb(w, h, 2)}^FS`, `${at(lx + Math.floor((w - tw) / 2), ly + 6, fh)}^A0${o},${fh},${fw}^FDAK^FS`);
-  } else {
-    const fh = 38, fw = 34, tw = dotsOf(mark, fw);
-    out.push(`${at(lx, ly, h)}${gb(w, h, w)}^FS`, `${at(lx + Math.floor((w - tw) / 2), ly + 4, fh)}^A0${o},${fh},${fw}^FR^FD${safe(mark)}^FS`);
-  }
+  const [fh, fw] = mark.length > 1 ? [20, 15] : [28, 24], tw = dotsOf(mark, fw);
+  out.push(`${at(lx, ly, h)}^GC${w},3^FS`, `${at(lx + Math.round((w - tw) / 2), ly + Math.round((h - fh) / 2) + 1, fh)}^A0${o},${fh},${fw}^FD${safe(mark)}^FS`);
   return out;
 }
 

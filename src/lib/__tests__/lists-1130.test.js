@@ -99,10 +99,13 @@ describe("a black header with white texts, sideways on 2 x 3 in", () => {
       expect(pages.length).toBe(3);                                  // 23 lines, ten a label
       for (const l of pages) {
         const { zpl, page } = layoutListSideways(l, size);
-        const band = page.boxes.find(b => b.kind === "fill");
+        const band = page.boxes.find(b => b.kind === "fill"), mark = page.boxes.find(b => b.kind === "mark");
         expect(band).toMatchObject({ lx: 0, ly: 0, h: S.band });
-        expect(band.w).toBeGreaterThanOrEqual(page.PAGE_W);
-        expect(zpl).toContain(`^GB${S.band},${page.PAGE_W},${S.band}^FS`);   // a box filled by its own border
+        // the AK mark top-right, where every label has its mark (3 Dec 2026); the band ends short of it
+        expect(mark).toMatchObject({ mark: "AK", lx: page.PAGE_W - 20 - mark.w });
+        expect(mark.ly).toBeLessThan(S.band);
+        expect(band.w).toBe(mark.lx - 12);
+        expect(zpl).toContain(`^GB${S.band},${band.w},${S.band}^FS`);   // a box filled by its own border
         const texts = page.boxes.filter(b => b.kind === "text");
         const header = texts.filter(b => b.ly < S.band), lines = texts.filter(b => b.ly >= S.band);
         expect(header).toHaveLength(2);                              // the title (and order), the count (and page)

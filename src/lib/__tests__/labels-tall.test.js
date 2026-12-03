@@ -34,7 +34,10 @@ describe("the 2 x 1 in and sticker rolls are exactly as before", () => {
 });
 
 // Every element of a label as a box in dots: { x, y, w, h, kind, line }.
+// The label's I / O / AK mark is a circle too (3 Dec 2026): the spot tests read the ticket without it.
+const noMark = zpl => String(zpl).replace(/\^FXMARK[^\n]*\n[^\n]*\n[^\n]*\n/g, "");
 function boxes(zpl) {
+  zpl = noMark(zpl);
   return zpl.split("\n").filter(l => l.startsWith("^FO")).map(l => {
     const [, x, y] = l.match(/^\^FO(-?\d+),(-?\d+)/).map(Number);
     let m;

@@ -22,7 +22,7 @@ export function fields(zpl) {
         const box = o === "R" ? { w: deep, h: along } : { w: along, h: deep };
         out.push({ label: li, PW, LL, x, y, ...box, text, kind: "text", rev: /\^FR/.test(seg), fb: fb ? { width: Number(fb[1]), lines: Number(fb[2]) } : null, full });
       } else if (gb) out.push({ label: li, PW, LL, x, y, w: Number(gb[1]), h: Number(gb[2]), kind: "box" });
-      else if (gc) out.push({ label: li, PW, LL, x, y, w: Number(gc[1]), h: Number(gc[1]), kind: "box" });
+      else if (gc) out.push({ label: li, PW, LL, x, y, w: Number(gc[1]), h: Number(gc[1]), kind: "box", circle: true });
       else if (gf) out.push({ label: li, PW, LL, x, y, w: Number(gf[2]) * 8, h: Number(gf[1]) / Number(gf[2]), kind: "bitmap" });
     }
   });
