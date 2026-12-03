@@ -28,7 +28,7 @@
 // on one label (repageLists). On the 2 x 1 in and sticker rolls every label
 // is exactly as before.
 import { binEntries, binFieldOf, binFor, boxParts, bySize, shortSize, twoPartBox } from "./roster.js";
-import { labelTypeOf, opt, intOpt, flag, word, shows, markOf, copiesOf, isOn, fieldOrder } from "./labeltypes.js";
+import { labelTypeOf, opt, intOpt, flag, word, shows, markOf, copiesOf, isOn, fieldOrder, typeCfg } from "./labeltypes.js";
 import { GARMENTS, MAX_SPOTS, SIDES, garment as garmentShape, sideLabel } from "./garments.js";
 import { packListZPL, packListRows, boxFaceZPL, signoffZPL, landscapePage, cutTo, dotsOf, markZPL, markSize } from "./packlabels.js";
 
@@ -759,10 +759,30 @@ const WHY_WORDS = [["notScanned", "not scanned"], ["markedMissing", "marked miss
 const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // `s` ("not scanned", "2 not scanned", "#7 SMITH: not scanned") with the reason `from` at its end spelt `to`.
 const swapWhy = (s, from, to) => { const m = String(s).match(new RegExp(`^((?:.*: )?(?:\\d+ )?)${escRe(from)}$`)); return m ? m[1] + to : s; };
+// A line's garment as the set says: its parts (the number, then the name, team, kind and size in the saved order, any a
+// set hides left out) joined, in the line's own words. A line with no parts (an older station page's) is left as it is,
+// and so is every line when the set says nothing about the parts: byte for byte today's.
+const GARMENT_PARTS = ["name", "team", "item", "size"];
+function garmentParts(items, cfg, T) {
+  const t = typeCfg(cfg, T);
+  if (!Array.isArray(items) || !t || (!Array.isArray(t.hide) && !Array.isArray(t.order))) return items;
+  const order = fieldOrder(cfg, T, GARMENT_PARTS).filter(k => shows(cfg, T, k));
+  if (order.join() === GARMENT_PARTS.join()) return items;
+  return items.map(it => {
+    const p = it && typeof it === "object" ? it.parts : null;
+    if (!p || typeof p !== "object") return it;
+    const who = [p.number, ...order.map(k => p[k])].filter(Boolean).join(" ") || "Garment";
+    if (who === it.who) return it;
+    const own = typeof it.text === "string" && it.who !== undefined && it.text === `${it.who}: ${it.why}`;
+    const text = it.tail !== undefined && typeof it.text === "string" ? who + it.tail : own ? `${who}: ${it.why}` : it.text;
+    return { ...it, who, ...(text === undefined ? {} : { text }) };
+  });
+}
 export function listView(l, cfg) {
   const T = labelTypeOf(l, "binlist");
   if (!cfg || !(T in LIST_TITLES || T === "notInBox")) return l;
   let head = l.head, items = l.items;
+  items = garmentParts(items, cfg, T);
   const title = word(cfg, T, "title", T === "notInBox" ? "NOT IN BOX" : LIST_TITLES[T]);
   if (T === "notInBox") { if (title !== "NOT IN BOX" && /^NOT IN BOX/.test(String(head ?? ""))) head = title + String(head).slice("NOT IN BOX".length); }
   else if (title !== LIST_TITLES[T] && (!head || head === LIST_TITLES[T])) head = title;
@@ -843,10 +863,11 @@ function summaryCountSideways(l, size, cfg) {
 // the last page first, like a box list.
 export const DAMAGED_PER_LABEL = 7;
 export function damagedListLabels(entries, { orderNumber = "" } = {}) {
-  const items = (entries || []).map(e => ({
-    who: [String(e.number ?? "").trim() ? `#${String(e.number).trim()}` : "", String(e.name ?? "").trim(), String(e.team ?? "").trim()].filter(Boolean).join(" ") || "Garment",
-    reason: String(e.reason || "").replace(/ — found after it passed$/, "").trim() || "Flagged",
-  }));
+  const items = (entries || []).map(e => {
+    const parts = {};
+    for (const [k, v] of [["number", String(e.number ?? "").trim() ? `#${String(e.number).trim()}` : ""], ["name", String(e.name ?? "").trim()], ["team", String(e.team ?? "").trim()]]) if (v) parts[k] = v;
+    return { who: Object.values(parts).join(" ") || "Garment", reason: String(e.reason || "").replace(/ — found after it passed$/, "").trim() || "Flagged", parts };
+  });
   if (!items.length) return [];
   const pages = Math.ceil(items.length / DAMAGED_PER_LABEL);
   return Array.from({ length: pages }, (_, i) => ({
@@ -861,8 +882,11 @@ export function damagedListLabels(entries, { orderNumber = "" } = {}) {
 // A line is a text, or `{ who, why }` (the garment and why it is on the list), which a label too narrow for the
 // whole line cuts in the garment, never in the reason (listLineFit).
 export function listLabels(lines, { title = "LIST", orderNumber = "", type = labelTypeOf({ damaged: true, head: String(title) }, "binlist") } = {}) {
+  const partsOf = t => (t.parts && typeof t.parts === "object" ? { parts: t.parts } : {});   // the garment taken apart: a label set may hide or move a part (listView)
   const items = (lines || []).map(t => t && typeof t === "object"
-    ? { text: `${String(t.who ?? "").trim()}: ${String(t.why ?? "").trim()}`, who: String(t.who ?? "").trim(), why: String(t.why ?? "").trim() }
+    ? (t.who === undefined && t.text !== undefined
+      ? { text: String(t.text), ...partsOf(t), ...(t.tail === undefined ? {} : { tail: String(t.tail) }) }
+      : { text: `${String(t.who ?? "").trim()}: ${String(t.why ?? "").trim()}`, who: String(t.who ?? "").trim(), why: String(t.why ?? "").trim(), ...partsOf(t) })
     : { text: String(t) });
   if (!items.length) return [];
   const pages = Math.ceil(items.length / DAMAGED_PER_LABEL);

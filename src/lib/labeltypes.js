@@ -45,7 +45,10 @@ const ORDER_WORD = ["order", "The word before the order number", "Order"];
 const COMMON = def => [onOpt(), copiesOpt(), markOpt(def)];
 // The words of a line of a list: why a garment is on it (the station sends these words; the hub swaps them).
 const WHY_WORDS = [["notScanned", "Not scanned yet", "not scanned"], ["markedMissing", "Marked missing", "marked missing"], ["onTable", "Passed, in no box", "passed, in no box"]];
-const LIST_OPTIONS = (title, why) => [...COMMON("AK"), nm("rowsPerLabel", "Lines on one 2 x 3 in label", 7, 10, 10),
+// The parts of a garment on a line of a list: the number always shows and comes first; the others can be hidden and moved.
+const GARMENT_PARTS = [["name", "The name"], ["team", "The team"], ["item", "The kind of garment"], ["size", "The size"]];
+const LIST_OPTIONS = (title, why, parts = GARMENT_PARTS) => [...COMMON("AK"), nm("rowsPerLabel", "Lines on one 2 x 3 in label", 7, 10, 10),
+  hideOpt(parts), orderOpt(parts),
   wordsOpt([["title", "Title", title, 30], ...(why ? WHY_WORDS : [])])];
 
 // The catalogue: per type the name the panel shows, its group, the corner mark it carries on the 2 x 3 in roll (I goes
@@ -83,11 +86,11 @@ export const LABEL_OPTIONS = {
     options: [...COMMON("AK"), hideOpt([["passed", "Passed"], ["flagged", "Flagged"], ["missing", "Missing"], ["boxes", "Boxes"]]),
       orderOpt([["flagged", "Flagged"], ["missing", "Missing"], ["total", "Of how many garments"], ["boxes", "Boxes"]]),
       wordsOpt([["operator", "First signature", "Operator", 20], ["supervisor", "Second signature", "Supervisor", 20]])] },
-  notInBox: { name: "NOT IN BOX list", group: "Stays with us", mark: "AK", kind: "binlist", locked: ["title", "items"], options: LIST_OPTIONS("NOT IN BOX", true) },
-  missing: { name: "MISSING list", group: "Stays with us", mark: "AK", kind: "binlist", locked: ["title", "items"], options: LIST_OPTIONS("MISSING", true) },
-  extras: { name: "EXTRAS & DUPLICATES list", group: "Stays with us", mark: "AK", kind: "binlist", locked: ["title", "items"], options: LIST_OPTIONS("EXTRAS & DUPLICATES", false) },
-  passedList: { name: "PASSED list", group: "Stays with us", mark: "AK", kind: "binlist", locked: ["title", "items"], options: LIST_OPTIONS("PASSED", false) },
-  damagedList: { name: "DAMAGED list", group: "Stays with us", mark: "AK", kind: "binlist", locked: ["title", "items"], options: LIST_OPTIONS("DAMAGED", false) },
+  notInBox: { name: "NOT IN BOX list", group: "Stays with us", mark: "AK", kind: "binlist", locked: ["title", "items", "number", "reason"], options: LIST_OPTIONS("NOT IN BOX", true) },
+  missing: { name: "MISSING list", group: "Stays with us", mark: "AK", kind: "binlist", locked: ["title", "items", "number", "reason"], options: LIST_OPTIONS("MISSING", true) },
+  extras: { name: "EXTRAS & DUPLICATES list", group: "Stays with us", mark: "AK", kind: "binlist", locked: ["title", "items", "number", "reason"], options: LIST_OPTIONS("EXTRAS & DUPLICATES", false) },
+  passedList: { name: "PASSED list", group: "Stays with us", mark: "AK", kind: "binlist", locked: ["title", "items", "number"], options: LIST_OPTIONS("PASSED", false) },
+  damagedList: { name: "DAMAGED list", group: "Stays with us", mark: "AK", kind: "binlist", locked: ["title", "items", "number", "reason"], options: LIST_OPTIONS("DAMAGED", false, GARMENT_PARTS.slice(0, 2)) },
   summary: { name: "Order summary", group: "Stays with us", mark: "AK", kind: "binlist", locked: ["orderNumber"],
     options: [...COMMON("AK"), hideOpt([["passed", "Passed"], ["flagged", "Flagged"], ["marked", "Marked missing"], ["notScanned", "Not scanned"], ["foot", "The station and the day"]]),
       wordsOpt([["summary", "SUMMARY", "SUMMARY", 16], ["garment", "One garment", "garment", 12], ["garments", "Garments", "garments", 12], ["missing", "Missing", "missing", 12], ["extra", "Extra", "extra", 12], ORDER_WORD,

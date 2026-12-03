@@ -1370,3 +1370,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Help:** boxlabels
 - **Compatibility:** with nothing saved every label prints byte for byte as before (the golden fixtures are unchanged); saving restarts nothing; an order already open keeps the labels it started with.
 - **Not done:** the order of fields for the line lists, box labels and summary (the next commits of this phase); not merged into development; no label was printed.
+
+## 2026-12-03 · Configurable labels, phase 8: line lists (`feature/configurable-labels`)
+- **What changed:** the NOT IN BOX, MISSING, EXTRAS & DUPLICATES, PASSED and DAMAGED lists can hide the name, team, kind of garment or size on a line and put them in another order (the number stays first and the reason stays). The stations now send each line's garment taken apart (`parts`); the hub builds the line from them when a set asks, and prints a line without parts (an older page) as it was.
+- **Why:** the plan's phase 8: an admin chooses which fields a label shows and, where the layout can take it, in what order, and cannot save a set that will not fit.
+- **Tests:** `labels-config.test.js` (a describe for the parts: hidden, moved, a blank garment, no parts, the reason's wording, every list, both rolls, the check), `damaged.test.js` and `labeltypes.test.js` (the label objects carry `parts`; signatures do not), `labels-config-fit.test.js` (the parts no sample line has are named)
+- **Help:** boxlabels
+- **Compatibility:** with nothing saved every label prints byte for byte as before (the golden fixtures are unchanged); saving restarts nothing; an order already open keeps the labels it started with.
+- **Not done:** the order of fields for the box labels and the summary (the next commits of this phase); not merged into development; no label was printed.

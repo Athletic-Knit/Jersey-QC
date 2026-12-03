@@ -149,7 +149,9 @@ describe("signatures ignore the type", () => {
         expect(labels.every(l => l.type)).toBe(true);
         expect(labelSig(labels)).toBe(labelSig(untyped(labels)));
         // A packing list carries no `copies` since 3 Dec 2026, but its signature still reads copies: 1 after pcs, as the signatures saved before do.
-        const legacy = untyped(labels).map(l => { if (l.kind !== "packlist" || l.copies !== undefined) return l; const o = {}; for (const [k, v] of Object.entries(l)) { o[k] = v; if (k === "pcs") o.copies = 1; } return o; });
+        // The parts of a list line (and a PASSED line's tail) were added on 3 Dec 2026: the signatures saved before have neither.
+        const noParts = l => (Array.isArray(l.items) ? { ...l, items: l.items.map(it => { if (!it || typeof it !== "object") return it; const { parts, tail, ...keep } = it; return keep; }) } : l); // eslint-disable-line no-unused-vars
+        const legacy = untyped(labels).map(noParts).map(l => { if (l.kind !== "packlist" || l.copies !== undefined) return l; const o = {}; for (const [k, v] of Object.entries(l)) { o[k] = v; if (k === "pcs") o.copies = 1; } return o; });
         expect(labelSig(labels)).toBe(JSON.stringify(legacy));
       }
     });

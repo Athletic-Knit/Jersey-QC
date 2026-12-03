@@ -6,7 +6,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
-import { printJob, labelSize, listLabels, binListLabels, binLabels, repageLists } from "../labels.js";
+import { printJob, labelSize, listLabels, damagedListLabels, binListLabels, binLabels, repageLists } from "../labels.js";
 import { packListLabel } from "../packlabels.js";
 import {
   packFromRecord, packBoxes, boxListLabels, boxLabelJobs, boxFaceJobs, teamLabelJobs, damagedBoxLabel, notInBoxJobs,
@@ -280,6 +280,50 @@ describe("options: wording, marks, hiding", () => {
     expect(z({ order: ["sizes", "teams"], hide: ["teams"] })).toBe(z({ hide: ["teams"] }));   // one section: the order is moot
     expect(z({ order: ["sizes", "teams"], words: { sizes: "BY SIZE" } })).toContain("BY SIZE");
     expect(checkLabels(set({ boxFaceDetail: { order: ["sizes", "teams"] } }), { types: ["boxFaceDetail"] }).problems).toEqual([]);
+  });
+  describe("the parts of a garment on the lines of a list", () => {
+    const parts = { number: "#7", name: "SMITH", team: "Navy", item: "Jersey", size: "A-L" };
+    const full = "#7 SMITH Navy Jersey A-L";
+    const lineOf = (type, cfg, label, roll = tall) => fields(printJob([label], roll, "binlist", set({ [type]: cfg })).zpl).filter(f => f.kind === "text").map(f => f.text);
+    const missing = listLabels([{ who: full, why: "not scanned", parts }], { title: "MISSING", orderNumber: "1", type: "missing" })[0];
+    it("with no setting the line is as it was; the parts only matter when a set says so", () => {
+      expect(lineOf("missing", {}, missing)).toContain(`${full}: not scanned`);
+      expect(lineOf("missing", { order: ["name", "team", "item", "size"] }, missing)).toContain(`${full}: not scanned`);
+    });
+    it("each part can be hidden, the number never, and the reason stays", () => {
+      expect(lineOf("missing", { hide: ["name"] }, missing)).toContain("#7 Navy Jersey A-L: not scanned");
+      expect(lineOf("missing", { hide: ["team", "item"] }, missing)).toContain("#7 SMITH A-L: not scanned");
+      expect(lineOf("missing", { hide: ["size"] }, missing)).toContain("#7 SMITH Navy Jersey: not scanned");
+      expect(lineOf("missing", { hide: ["name", "team", "item", "size"] }, missing)).toContain("#7: not scanned");
+      expect(lineOf("missing", { hide: ["number", "reason"] }, missing)).toContain(`${full}: not scanned`);   // locked
+    });
+    it("the parts can be put in another order, after the number", () => {
+      expect(lineOf("missing", { order: ["size", "item", "team", "name"] }, missing)).toContain("#7 A-L Jersey Navy SMITH: not scanned");
+      expect(lineOf("missing", { order: ["size"], hide: ["item"] }, missing)).toContain("#7 A-L SMITH Navy: not scanned");
+    });
+    it("a garment with no number, a line with no parts, and the reason's own wording", () => {
+      const blank = listLabels([{ who: "Hockey socks A-L", why: "2 not scanned", parts: { item: "Hockey socks", size: "A-L" } }], { title: "MISSING", type: "missing" })[0];
+      expect(lineOf("missing", { hide: ["item"] }, blank)).toContain("A-L: 2 not scanned");
+      expect(lineOf("missing", { hide: ["item", "size"] }, blank)).toContain("Garment: 2 not scanned");
+      const old = listLabels([{ who: full, why: "not scanned" }], { title: "MISSING", type: "missing" })[0];   // an older station page sends no parts
+      expect(lineOf("missing", { hide: ["name"], order: ["size"] }, old)).toContain(`${full}: not scanned`);
+      expect(lineOf("missing", { hide: ["name"], words: { notScanned: "TO DO" } }, missing)).toContain("#7 Navy Jersey A-L: TO DO");
+    });
+    it("every list: NOT IN BOX, EXTRAS, PASSED (with its box) and DAMAGED (number, name and team only)", () => {
+      const mk = (type, title, lines) => listLabels(lines, { title, orderNumber: "1", type })[0];
+      expect(lineOf("notInBox", { hide: ["team"] }, mk("notInBox", "NOT IN BOX 1.1", [{ who: full, why: "not scanned", parts }]))).toContain("#7 SMITH Jersey A-L: not scanned");
+      expect(lineOf("extras", { hide: ["size"] }, mk("extras", "EXTRAS & DUPLICATES", [{ who: "#7 A-L", why: "not on the roster", parts: { number: "#7", size: "A-L" } }]))).toContain("#7: not on the roster");
+      expect(lineOf("passedList", { hide: ["team"] }, mk("passedList", "PASSED", [{ text: "#7 SMITH Navy  Box 1.1", parts, tail: "  Box 1.1" }])).map(t => t.replace(/\s+/g, " "))).toContain("#7 SMITH Jersey A-L Box 1.1");
+      const damaged = damagedListLabels([{ number: "7", name: "SMITH", team: "Navy", reason: "Hole or snag" }], { orderNumber: "1" })[0];
+      expect(lineOf("damagedList", {}, damaged)).toContain("#7 SMITH Navy: Hole or snag");
+      expect(lineOf("damagedList", { hide: ["team"] }, damaged)).toContain("#7 SMITH: Hole or snag");
+      expect(lineOf("damagedList", { order: ["team", "name"] }, damaged)).toContain("#7 Navy SMITH: Hole or snag");
+    });
+    it("the 2 x 1 in roll lays the lines out the same way, and the check passes the drafts", () => {
+      expect(lineOf("missing", { hide: ["name"] }, missing, short).some(t => /#7 Navy Jersey A-L: not scanned/.test(t))).toBe(true);
+      for (const cfg of [{ hide: ["name", "team"], order: ["size"] }, { order: ["size", "item", "team", "name"] }, { hide: ["name", "team", "item", "size"] }])
+        for (const t of ["notInBox", "missing", "extras", "passedList", "damagedList"]) expect(checkLabels(set({ [t]: cfg }), { types: [t] }).problems, `${t} ${JSON.stringify(cfg)}`).toEqual([]);
+    });
   });
   it("the sign-off ticket: totals and the captions of the signatures", () => {
     const labels = labelsOf("656565", "signoff"), base = printJob(labels, tall, "binlist").zpl;

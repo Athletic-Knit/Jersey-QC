@@ -302,7 +302,14 @@ const defaultKeys = (pack, bin) => { const l = lastKeysOf(pack, bin); return l.l
 //   missing  marked missing by the operator, and not scanned yet, side by side.
 const byNumber = (a, b) => { const n = x => { const v = parseInt(String(x.number ?? "").replace(/\D/g, ""), 10); return Number.isFinite(v) ? v : 1e9; }; return n(a) - n(b) || String(a.name ?? "").localeCompare(String(b.name ?? "")); };
 // "#7 SMITH White A-L": a jersey on one line of a label.
-const who = x => [String(x?.number ?? "").trim() ? `#${String(x.number).trim()}` : "", x?.name, x?.team, x?.item, shortSize(x?.size)].map(v => String(v ?? "").trim()).filter(Boolean).join(" ") || "Garment";
+// The parts of a line, kept beside it (`parts` on the line) so the hub can hide or move one (the label set's say, phase 8);
+// the line's own words are these parts joined, as they always were.
+const whoParts = x => {
+  const parts = { number: String(x?.number ?? "").trim() ? `#${String(x.number).trim()}` : "", name: x?.name, team: x?.team, item: x?.item, size: shortSize(x?.size) };
+  for (const k of Object.keys(parts)) { parts[k] = String(parts[k] ?? "").trim(); if (!parts[k]) delete parts[k]; }
+  return parts;
+};
+const who = x => Object.values(whoParts(x)).join(" ") || "Garment";
 // The garments of a non-rostered order (the co-op, 1 Dec 2026: socks counted by size, no name or
 // number) are one line a kind on the line lists, with how many: "Hockey socks A-L: 2 not scanned",
 // not a line each. `list` is [{ row, why }]; a named garment keeps its own line.
@@ -310,12 +317,12 @@ const blankItem = r => !String(r?.number ?? "").trim() && !String(r?.name ?? "")
 function linesOf(list) {
   const out = [], seen = new Map();
   for (const x of list) {
-    if (!blankItem(x.row)) { out.push({ who: who(x.row), why: x.why }); continue; }
+    if (!blankItem(x.row)) { out.push({ who: who(x.row), why: x.why, parts: whoParts(x.row) }); continue; }
     const k = `${who(x.row)}|${x.why}`.toLowerCase(), had = seen.get(k);
     if (had) { had.n++; continue; }
-    const e = { who: who(x.row), why: x.why, n: 1 }; seen.set(k, e); out.push(e);
+    const e = { who: who(x.row), why: x.why, parts: whoParts(x.row), n: 1 }; seen.set(k, e); out.push(e);
   }
-  return out.map(e => (e.n > 1 ? { who: e.who, why: `${e.n} ${e.why}` } : { who: e.who, why: e.why }));
+  return out.map(e => (e.n > 1 ? { who: e.who, why: `${e.n} ${e.why}`, parts: e.parts } : { who: e.who, why: e.why, parts: e.parts }));
 }
 export function orderSummary(pack) {
   const roster = pack?.roster || [], binMap = pack?.binMap || null, closed = pack?.closedBins || [];
@@ -391,7 +398,7 @@ export const missingJobs = pack => listLabels(linesOf(missingItems(pack)), { tit
 // only the kind is kept of those two reasons. The station does not print it: the supervisor does.
 const extraKind = reason => { const t = String(reason || "").trim(); const m = t.match(/^(Not on the roster|Duplicate|Extra)\b/); return m ? m[1] : t || "Extra"; };
 export const extraItems = pack => orderSummary(pack).extra.map(x => ({ row: x, what: extraKind(x.reason) }));
-export const extrasJobs = pack => listLabels(extraItems(pack).map(x => ({ who: who(x.row), why: x.what })), { title: "EXTRAS & DUPLICATES", orderNumber: pack?.orderNumber, type: "extras" });
+export const extrasJobs = pack => listLabels(extraItems(pack).map(x => ({ who: who(x.row), why: x.what, parts: whoParts(x.row) })), { title: "EXTRAS & DUPLICATES", orderNumber: pack?.orderNumber, type: "extras" });
 
 // What a set of labels says, as one string: two prints with the same string are the same labels. The station keeps
 // it for every automatic print (the owner, 2 Dec 2026: "the app should not print twice because of a sequence of
@@ -401,6 +408,9 @@ export const extrasJobs = pack => listLabels(extraItems(pack).map(x => ({ who: w
 export const labelSig = labels => JSON.stringify((labels || []).map(l => {
   if (!l || typeof l !== "object") return l;
   const { type, ...rest } = l; // eslint-disable-line no-unused-vars
+  // The parts of a list line (and the tail of a PASSED line) are the line's own words taken apart: a signature saved
+  // before they existed must still match.
+  if (Array.isArray(rest.items)) rest.items = rest.items.map(it => { if (!it || typeof it !== "object" || (it.parts === undefined && it.tail === undefined)) return it; const { parts, tail, ...keep } = it; return keep; }); // eslint-disable-line no-unused-vars
   // A packing list now carries `copies` only when asked to (the label's standing setting says the rest, 3 Dec 2026); the
   // signatures saved before carry copies: 1 after pcs, and an order open across the update must match them.
   if (rest.kind === "packlist" && rest.copies === undefined) { const o = {}; for (const [k, v] of Object.entries(rest)) { o[k] = v; if (k === "pcs") o.copies = 1; } return o; }
@@ -425,7 +435,7 @@ export function openItemsParts(pack) {
 // MISSING and NOT IN BOX lists; the supervisor prints the rest); kept for the supervisor's board.
 export function summaryJobs(pack, { withPassed = false, station = "", date = "" } = {}) {
   const s = orderSummary(pack), o = pack?.orderNumber;
-  const passed = withPassed ? listLabels(s.passed.map(p => `${who(p.row)}${p.bin ? "  Box " + p.bin : ""}`), { title: "PASSED", orderNumber: o, type: "passedList" }) : [];
+  const passed = withPassed ? listLabels(s.passed.map(p => { const tail = p.bin ? "  Box " + p.bin : ""; return { text: `${who(p.row)}${tail}`, parts: whoParts(p.row), tail }; }), { title: "PASSED", orderNumber: o, type: "passedList" }) : [];
   return [...passed, ...extrasJobs(pack), ...missingJobs(pack), { type: "summary", summary: true, orderNumber: String(o || ""), station: String(station || ""), date: String(date || ""), counts: s.counts }];
 }
 
