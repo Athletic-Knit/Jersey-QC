@@ -573,7 +573,8 @@ function signoffBuild(l, size, cfg) {
   const sizes = l.bySize || [];
   const who = fitList([l.customer, ...(Array.isArray(l.teams) ? l.teams : [])].filter(Boolean), MIN_FW, W, " - ");   // a line: the teams that do not fit are "+3 more"
   const when = [l.date, l.time, l.station, l.operator].filter(Boolean).join(" - ");
-  const totals = [shows(cfg, T, "flagged") ? `Flagged ${l.flagged ?? 0}` : "", shows(cfg, T, "missing") ? `Missing ${l.missing ?? 0}` : "", `of ${l.total ?? 0}`, shows(cfg, T, "boxes") ? `Boxes ${l.boxes ?? 0}` : ""].filter(Boolean).join(" - ");
+  const totalOf = { flagged: shows(cfg, T, "flagged") ? `Flagged ${l.flagged ?? 0}` : "", missing: shows(cfg, T, "missing") ? `Missing ${l.missing ?? 0}` : "", total: `of ${l.total ?? 0}`, boxes: shows(cfg, T, "boxes") ? `Boxes ${l.boxes ?? 0}` : "" };
+  const totals = fieldOrder(cfg, T, ["flagged", "missing", "total", "boxes"]).map(k => totalOf[k]).filter(Boolean).join(" - ");   // in the saved order
   if (!isTallTicket(size)) {
     const c = head(w, h), b = head(w, h), a = head(w, h);   // made in the order they print
     on(a).push(txt(20, 6, 20, 18, W, "ORDER"), txt(100, 4, 40, 36, W - 80, String(l.orderNumber ?? "")), txt(20, 48, 22, 18, W, who), txt(20, 72, 22, 18, W, when),

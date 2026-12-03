@@ -357,4 +357,18 @@ describe("the Labels tab, editing", () => {
     await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Saved/));
     expect(calls.find(c => c.method === "PUT").body.values).toEqual({ flagTicket: { hide: ["station"], order: ["teamSize", "name"] } });
   });
+  it("the sign-off's totals are chips in order; 'of how many garments' is locked but moves with them", async () => {
+    const { calls } = drawEditable();
+    await waitFor(() => screen.getByText(/Nothing saved/));
+    fireEvent.click(entry("Sign-off ticket"));
+    const chips = within(screen.getByLabelText("Fields in order")).getAllByTestId("field-chip");
+    expect(chips.map(c => c.dataset.field)).toEqual(["flagged", "missing", "total", "boxes"]);
+    expect(chips[2].textContent).toMatch(/🔒/);
+    expect(within(chips[2]).getByLabelText("Move Of how many garments up").disabled).toBe(false);
+    fireEvent.click(screen.getByLabelText("Move Boxes up"));
+    fireEvent.click(screen.getByLabelText("Move Boxes up"));
+    fireEvent.click(screen.getByRole("button", { name: "Save Sign-off ticket" }));
+    await waitFor(() => expect(screen.getByTestId("label-message").textContent).toMatch(/Saved/));
+    expect(calls.find(c => c.method === "PUT").body.values).toEqual({ signoff: { order: ["flagged", "boxes", "missing", "total"] } });
+  });
 });

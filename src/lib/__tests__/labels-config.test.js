@@ -291,6 +291,20 @@ describe("options: wording, marks, hiding", () => {
     expect(z({ words: { operator: "Packer" } }, short)).toContain("^FDPacker^FS");
     expect(z({ mark: "none" })).not.toContain("^FXMARK");
   });
+  it("the sign-off ticket: the totals can be put in another order, with 'of N' always there", () => {
+    const labels = labelsOf("656565", "signoff"), z = (cfg, roll = tall) => printJob(labels, roll, "binlist", set({ signoff: cfg })).zpl;
+    const line = zpl => fields(zpl).find(f => /^Flagged \d+ - /.test(f.text))?.text, base = z({});
+    expect(line(base)).toMatch(/^Flagged \d+ - Missing \d+ - of \d+ - Boxes \d+$/);
+    const turned = z({ order: ["boxes", "total", "missing", "flagged"] });
+    expect(fields(turned).find(f => /^Boxes \d+ - of \d+ - Missing \d+ - Flagged \d+$/.test(f.text))).toBeTruthy();
+    expect(z({ order: ["flagged", "missing", "total", "boxes"] })).toBe(base);
+    const hid = z({ order: ["boxes", "total", "missing", "flagged"], hide: ["missing", "boxes"] });
+    expect(fields(hid).find(f => /^of \d+ - Flagged \d+$/.test(f.text))).toBeTruthy();
+    expect(z({ hide: ["total"] })).toBe(base);   // 'of N' is locked
+    expect(fields(z({ order: ["boxes", "total", "missing", "flagged"] }, short)).some(f => /^Boxes \d+ - of \d+/.test(f.text))).toBe(true);
+    for (const cfg of [{ order: ["boxes", "total", "missing", "flagged"] }, { order: ["total", "boxes", "flagged", "missing"], hide: ["passed"] }])
+      expect(checkLabels(set({ signoff: cfg }), { types: ["signoff"] }).problems, JSON.stringify(cfg)).toEqual([]);
+  });
   it("the packing list: columns, names, header fields, words, mark", () => {
     const labels = labelsOf("walk", "packList"), base = printJob(labels, tall, "binlist").zpl;
     const z = cfg => printJob(labels, tall, "binlist", set({ packList: cfg })).zpl;

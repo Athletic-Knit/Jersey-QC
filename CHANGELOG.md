@@ -1362,3 +1362,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Help:** boxlabels
 - **Compatibility:** with nothing saved every label prints byte for byte as before (the golden fixtures are unchanged); saving restarts nothing; an order already open keeps the labels it started with.
 - **Not done:** the order of fields for the sign-off, line lists, box labels and summary (the next commits of this phase); not merged into development; no label was printed.
+
+## 2026-12-03 · Configurable labels, phase 8: sign-off ticket (`feature/configurable-labels`)
+- **What changed:** the sign-off's totals line (flagged, missing, of how many garments, boxes) can be put in any order with arrows; each total except "of N" can still be hidden, as can PASSED.
+- **Why:** the plan's phase 8: an admin chooses which fields a label shows and, where the layout can take it, in what order, and cannot save a set that will not fit.
+- **Tests:** `labels-config.test.js` (the totals in another order on the 2 x 3 and 2 x 1 in rolls, today's order unchanged, hidden ones dropped from the order, "of N" locked, the check), `labels-editor.test.jsx` (the chips, the locked one that still moves, Save's body), the sign-off golden fixtures unchanged
+- **Help:** boxlabels
+- **Compatibility:** with nothing saved every label prints byte for byte as before (the golden fixtures are unchanged); saving restarts nothing; an order already open keeps the labels it started with.
+- **Not done:** the order of fields for the line lists, box labels and summary (the next commits of this phase); not merged into development; no label was printed.
