@@ -19,18 +19,19 @@ import { walkRoster } from "./walk-order.js";
 
 const fx = name => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 const same = (name, zpl) => {
-  if (process.env.WRITE_FIXTURES || !existsSync(fx(name))) writeFileSync(fx(name), zpl);
+  if (process.env.WRITE_FIXTURES) writeFileSync(fx(name), zpl);
+  else if (!existsSync(fx(name))) throw new Error(`fixture ${name} is missing: restore it, or WRITE_FIXTURES=1 to create it deliberately`);
   expect(zpl).toBe(readFileSync(fx(name), "utf8").split(String.fromCharCode(13)).join(""));   // git may check the fixture out with CRLF
 };
 const roll = labelSize("2x3");
 
-// The walk-through order at Finish order, with its flag (#19) in the log as the station keeps it.
+// The walk-through order at Finish order, with its flag (#19) in the log as the station keeps it (the log entry carries `match`, the roster row).
 const walkPack = () => {
   const roster = walkRoster(), flagged = roster.find(r => r.scanned === "flag");
   return {
     orderNumber: "123456", customer: "Source for Sports", station: "st-station1", roster, binMap: buildBinMap(roster, {}, "team"),
     closedBins: [], carried: [], finished: true,
-    flags: [{ id: 1, t: "2026-11-25 11:40:00", rowId: flagged._id, number: flagged.number, name: flagged.name, size: flagged.size, team: flagged.team, reason: "Sublimation error" }],
+    flags: [{ id: 1, t: "2026-11-25 11:40:00", rowId: flagged._id, match: flagged, number: flagged.number, name: flagged.name, size: flagged.size, team: flagged.team, reason: "Sublimation error" }],
   };
 };
 
@@ -54,13 +55,14 @@ function kindsOf(pack, bin, meta) {
 
 const ORDERS = {
   "656565": { pack: () => packFromRecord(record()), bin: "1", meta: { station: "Station 1", date: "2026-12-02" } },
-  "walk": { pack: walkPack, bin: "1", meta: { station: "Station 1", date: "2026-11-25" } },
+  "walk": { pack: walkPack, bin: "1", meta: { station: "Station 1", date: "2026-11-25" }, none: ["extras"] },   // no extras or duplicates on the walk order
 };
 
 describe("golden ZPL of every 2 x 3 in label kind", () => {
-  for (const [order, { pack, bin, meta }] of Object.entries(ORDERS)) {
+  for (const [order, { pack, bin, meta, none = [] }] of Object.entries(ORDERS)) {
     const p = pack(), kinds = kindsOf(p, bin, meta);
     for (const [name, [kind, labels]] of Object.entries(kinds)) {
+      if (none.includes(name)) continue;
       it(`${order} ${name}: byte for byte the ZPL the printer gets`, () => {
         const list = (labels || []).filter(Boolean);
         expect(list.length, `${order} ${name} built no label`).toBeGreaterThan(0);

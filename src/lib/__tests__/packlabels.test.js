@@ -14,7 +14,8 @@ import { WALK, walkBox, walkRoster } from "./walk-order.js";
 
 const fx = name => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 const same = (name, zpl) => {
-  if (process.env.WRITE_FIXTURES || !existsSync(fx(name))) writeFileSync(fx(name), zpl);
+  if (process.env.WRITE_FIXTURES) writeFileSync(fx(name), zpl);
+  else if (!existsSync(fx(name))) throw new Error(`fixture ${name} is missing: restore it, or WRITE_FIXTURES=1 to create it deliberately`);
   expect(zpl).toBe(readFileSync(fx(name), "utf8").split(String.fromCharCode(13)).join(""));   // git may check the fixture out with CRLF
 };
 const roll = labelSize("2x3"), tall4 = labelSize("2x4");
