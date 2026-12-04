@@ -1,5 +1,5 @@
 // ── Demo orders for "Replay an order" (the co-op, 3 Dec 2026) ─────────────────
-// Ten made-up orders that are always in the replay on the development and feature servers
+// Eleven made-up orders that are always in the replay on the development and feature servers
 // (replay-plugin.js with `demo: true`; never testing or production), so packing can be tried on
 // any kind of order at any time: Replay an order → the order number → Play (or "skip to N done").
 // Order numbers 0000000 … 9999999. Nothing here is a customer's order: names, teams and customers
@@ -10,6 +10,7 @@
 //   2222222  Big, by team           320 garments, 8 teams · 8 flagged, 3 missing, 4 not scanned, 2 extras, 2 duplicates
 //   3333333  By size                80 garments, one team, sublimated · 2 flagged, 1 missing, 1 extra
 //   4444444  Not sorted (one box)   36 garments · 1 flagged, 2 missing, 1 duplicate
+//   4040404  Big, not sorted        200 garments, 4 teams, 9 sizes · 4 flagged, 2 missing, 3 not scanned (4 Dec 2026: sizes of the whole order in several boxes)
 //   5555555  Unrostered             hockey socks typed by size (72 pairs, no scans: the count screen)
 //   6666666  STOP sign              40 garments by team, 3 read with no STOP sign seen · 2 flagged, 1 missing
 //   7777777  Numbers only           48 garments, no names, by size, 6 / 9 twins · 2 flagged, 1 not scanned, 1 extra
@@ -55,6 +56,8 @@ const SPEC = [
     flags: [[14, "print"], [53, "colour_mismatch"]], missing: [30], extras: [{ number: "88", name: "GHOST", size: "A-XL" }] },
   { order: "4444444", what: "Not sorted (one box) · 36 garments · 1 flagged, 2 missing, 1 duplicate", customer: "Demo Rec League", binBy: "all", rows: () => rostered(36, TEAMS.slice(4, 6)),
     flags: [[11, "label"]], missing: [5, 20], dups: [27] },
+  { order: "4040404", what: "Big, not sorted · 200 garments, 4 teams, 9 sizes · 4 flagged, 2 missing, 3 not scanned", customer: "Demo Rec League", binBy: "all", rows: () => rostered(200, TEAMS.slice(0, 4)),
+    flags: [[17, "stitching"], [64, "twill"], [118, "fabric"], [171, "label"]], missing: [40, 150], skip: [90, 133, 190] },
   { order: "5555555", what: "Unrostered · hockey socks typed by size, 72 pairs (counted, not scanned)", customer: "Demo Socks", binBy: "size", garment: "socks",
     rows: () => typedRoster([{ size: "Y-M", qty: 12 }, { size: "A-M", qty: 24 }, { size: "A-L", qty: 24 }, { size: "A-XL", qty: 12 }], { item: "Hockey socks" }).map(r => { const o = { ...r }; delete o._id; return o; }), scans: false },
   { order: "6666666", what: "STOP sign · 40 garments by team, 3 read with no STOP sign seen · 2 flagged, 1 missing", customer: "Demo STOP Hockey", binBy: "team", stopSign: true, rows: () => rostered(40, TEAMS.slice(2, 4)),
