@@ -4805,37 +4805,31 @@ function boxGroups(rows, by) {
 // Box done no longer asks "keep it open or close it"): what went in (30 Nov 2026: a team that needs more than one box;
 // every garment ticked to start with, what is left out stays on the table for the team's next box), the size if it has
 // none, then the weight. A box with no garments of its own (one carried in) starts at the size or the weight.
-// The count (the co-op, 2 Dec 2026: a ✕ on the screen does not take a garment out of the cardboard, so the screen and
-// the box could drift apart unseen): before the weight the operator counts what is in the box and types it, without
-// the number in front of them. A count that differs shows what the app has in the box: count again, change what went
-// in, or go on with the app's list (the count is kept on the closed box, `counted`, to be looked into).
+// No count step (the co-op, 3 Dec 2026: "counting can take time if a large is being packed, what if they lose count;
+// just weighing is fine": the app knows what is in the box from the scans). It was added on 2 Dec 2026 to catch a
+// garment taken out on the screen (✕) but left in the cardboard; the weight and the packing list are the check now.
 function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team" }) {
   const garments = useMemo(() => box.garments || [], [box.garments]);
   const carriedN = box.carriedCount || 0;
-  const first = garments.length ? "what" : !box.size ? "size" : carriedN > 0 ? "count" : "weight";
-  const [step, setStep] = useState(first);   // what | pick | size | count | weight
+  const first = garments.length ? "what" : !box.size ? "size" : "weight";
+  const [step, setStep] = useState(first);   // what | pick | size | weight
   const [size, setSize] = useState(box.size || "");
   const [sizeBack, setSizeBack] = useState(false);   // the size step opened from the weight step's size chip
   const [weight, setWeight] = useState("");
-  const [count, setCount] = useState("");
-  const [countMiss, setCountMiss] = useState(false);
   const [inIds, setInIds] = useState(() => garments.map(r => r._id));
   const [pickKey, setPickKey] = useState(null);
   const ticked = new Set(inIds.map(String)), isIn = r => ticked.has(String(r._id));
   const chosen = garments.filter(isIn).length + carriedN;
-  const toCount = () => { setCount(""); setCountMiss(false); setStep(chosen > 0 ? "count" : "weight"); };
-  const afterWhat = () => (box.size ? toCount() : setStep("size"));
+  const toWeight = () => setStep("weight");
+  const afterWhat = () => (box.size ? toWeight() : setStep("size"));
   const back = () => {
     if (step === first) return onBack();
     if (step === "pick") return setStep("what");
     if (step === "size") { if (sizeBack) { setSizeBack(false); return setStep("weight"); } return setStep("what"); }
-    if (step === "count") return setStep(box.size ? "what" : "size");
-    if (step === "weight") return chosen > 0 ? toCount() : setStep(box.size ? "what" : "size");
+    if (step === "weight") return setStep(box.size ? "what" : "size");
     setStep("what");
   };
-  const counted = countOk(count) ? Number(count) : null;
-  const finish = w => onClose(size, w, garments.length ? garments.filter(isIn).map(r => r._id) : null, counted);
-  const checkCount = () => { if (counted === null) return; if (counted === chosen) { setCountMiss(false); setStep("weight"); } else setCountMiss(true); };
+  const finish = w => onClose(size, w, garments.length ? garments.filter(isIn).map(r => r._id) : null, null);
   const setGroup = (g, all) => setInIds(ids => { const gi = new Set(g.rows.map(r => String(r._id))), rest = ids.filter(id => !gi.has(String(id))); return all ? [...rest, ...g.rows.map(r => r._id)] : rest; });
   const tickSt = state => ({ width: 34, height: 34, borderRadius: 8, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 22, boxSizing: "border-box",
     ...(state === "all" ? { background: "var(--k-blue)", color: "var(--k-on-blue)" } : state === "some" ? { background: "var(--k-amber)", color: "var(--k-page)" } : { border: "2px solid var(--k-ink-4)" }) });
@@ -4879,7 +4873,7 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team" }) {
         </div>
         {leftBar(onTable, out.length ? out.map(([l, n]) => `${l} ${n}`).join(" · ") + `, for the ${noun}'s next box` : "")}
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <button onClick={afterWhat} style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: "var(--k-green)", color: "var(--k-page)" }}>{!box.size ? "Next: the box size →" : chosen > 0 ? "Next: count them →" : "Next: the weight →"}</button>
+          <button onClick={afterWhat} style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: "var(--k-green)", color: "var(--k-page)" }}>{!box.size ? "Next: the box size →" : "Next: the weight →"}</button>
           <button onClick={back} style={{ ...btnGhost, fontSize: 17, padding: "12px 18px" }}>Back <Kbd light>Esc</Kbd></button>
         </div>
       </PackDialog>
@@ -4926,40 +4920,10 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team" }) {
   if (step === "size") return (
     <PackDialog title={`What size is Box ${box.bin}?`} onBack={back}>
       <div style={{ fontSize: 17, color: "var(--k-ink-2)" }}>{sizeBack || box.size ? "Tap the box it is really in: the weight teaches the app what each size of box weighs empty." : "This box's size is not known on this station (it was started before 30 Nov, on another station, or came open from another order)."}</div>
-      <SizePicks size={size} onPick={id => { setSize(id); if (sizeBack) { setSizeBack(false); setStep("weight"); } else toCount(); }} />
+      <SizePicks size={size} onPick={id => { setSize(id); if (sizeBack) { setSizeBack(false); setStep("weight"); } else toWeight(); }} />
       <button onClick={back} style={{ ...btnGhost, fontSize: 17, padding: "12px 18px", justifySelf: "start" }}>Back <Kbd light>Esc</Kbd></button>
     </PackDialog>
   );
-  if (step === "count") {
-    const inRows = garments.filter(isIn);
-    const nums = inRows.map(r => String(r.number ?? "").trim() ? `#${String(r.number).trim()}` : String(r.name ?? "").trim() || shortSize(String(r.size ?? "")) || "blank");
-    return (
-      <PackDialog title={`Count Box ${box.bin}`} onBack={back} wide>
-        <div style={{ display: "flex", gap: 22, flexWrap: "wrap", alignItems: "flex-start" }}>
-          <WeightPad value={count} onChange={v => { setCountMiss(false); setCount(v); }} unit="pcs" />
-          <div style={{ display: "grid", gap: 10, flex: 1, minWidth: 260, alignContent: "start" }}>
-            {!countMiss ? <>
-              <div style={{ fontSize: 18, color: "var(--k-ink-2)" }}>Count the garments in the box and type how many. It checks that the box holds what its packing list will say.</div>
-              <button onClick={checkCount} disabled={counted === null}
-                style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: "var(--k-green)", color: "var(--k-page)", opacity: counted === null ? 0.45 : 1, cursor: counted === null ? "not-allowed" : "pointer" }}>Check the count</button>
-            </> : <>
-              <div role="alert" style={{ padding: "12px 16px", borderRadius: 10, border: "2px solid var(--k-red)", background: "var(--k-tint-red)" }}>
-                <div style={{ fontSize: 22, fontWeight: 900, color: "var(--k-red-ink)" }}>You counted {counted}: the list has {chosen}</div>
-                <div style={{ fontSize: 16, color: "var(--k-ink-1)", lineHeight: 1.45, marginTop: 4 }}>
-                  {counted < chosen ? "A garment on the list may not be in the box (still on the table, or taken out)." : "The box may hold a garment the list does not name (taken out on the screen but left in, or another team's)."}
-                </div>
-                <div style={{ fontSize: 15, color: "var(--k-ink-2)", marginTop: 6 }}>On the list: {nums.join(", ")}{carriedN ? ` + ${carriedN} from another order` : ""}</div>
-              </div>
-              <button onClick={() => { setCount(""); setCountMiss(false); }} style={{ ...btnPri, fontSize: 18, padding: "12px 20px", background: "var(--k-blue)", color: "var(--k-on-blue)" }}>Count again</button>
-              {garments.length > 0 && <button onClick={() => setStep("what")} style={{ ...btnGhost, fontSize: 17, padding: "10px 16px", justifySelf: "start" }}>Change what went in</button>}
-              <button onClick={() => setStep("weight")} style={{ ...btnGhost, fontSize: 16, padding: "10px 14px", justifySelf: "start" }}>Go on with the list's {chosen} (the count {counted} is kept with the box)</button>
-            </>}
-            <button onClick={back} style={{ ...btnGhost, fontSize: 16, padding: "10px 14px", justifySelf: "start" }}>Back <Kbd light>Esc</Kbd></button>
-          </div>
-        </div>
-      </PackDialog>
-    );
-  }
   if (step === "weight") return (
     <PackDialog title={`Weight of Box ${box.bin}`} onBack={back} wide>
       <div style={{ display: "flex", gap: 22, flexWrap: "wrap", alignItems: "flex-start" }}>
@@ -4971,7 +4935,7 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team" }) {
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 17, color: "var(--k-ink-2)" }}>
             <button onClick={() => { setSizeBack(true); setStep("size"); }}
               style={{ ...btnGhost, fontSize: 17, fontWeight: 800, padding: "6px 12px", color: "var(--k-ink-1)", borderColor: "var(--k-rule-3)" }}>{sizeName(size) || "Size not set"} ▾ <span style={{ fontWeight: 400, fontSize: 14, color: "var(--k-ink-3)" }}>not this size?</span></button>
-            <span>{box.label} · {chosen} {chosen === 1 ? "garment" : "garments"}{chosen < box.count ? ` (${box.count - chosen} stay on the table)` : ""}{counted !== null && counted !== chosen ? ` · counted ${counted}` : ""}</span>
+            <span>{box.label} · {chosen} {chosen === 1 ? "garment" : "garments"}{chosen < box.count ? ` (${box.count - chosen} stay on the table)` : ""}</span>
           </div>
           <button onClick={() => finish(Number(weight))} disabled={!weightOk(weight)}
             style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: "var(--k-green)", color: "var(--k-page)", opacity: weightOk(weight) ? 1 : 0.45, cursor: weightOk(weight) ? "pointer" : "not-allowed" }}>Close the box</button>
