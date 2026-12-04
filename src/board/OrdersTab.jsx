@@ -7,6 +7,7 @@
 // the floor yet; PlannedOrders.jsx), where the supervisor assigns them to the stations day by day.
 import { stationQueue, ordinal, byQueue, plannedOrders } from "../lib/queue.js";
 import { PlannedSection } from "./PlannedOrders.jsx";
+import DayPicker from "./DayPicker.jsx";
 import { useEffect, useMemo, useState } from "react";
 import { hub } from "../lib/hub.js";
 import { orderDone, doneAt } from "../lib/ledgerview.js";
@@ -35,26 +36,6 @@ function useLedgerOrders(day, range) {
     return () => { on = false; clearInterval(t); };
   }, [day, range]);
   return { orders, days };
-}
-
-export function DayPicker({ day, range, days, todayStr, onDay, onRange }) {
-  const [mode, setMode] = useState("");
-  const [from, setFrom] = useState(""), [to, setTo] = useState("");
-  const small = { ...input, width: "auto", padding: "8px 10px", fontSize: 15 };
-  return (
-    <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-      <select aria-label="Day" value={range ? "__range" : mode === "date" ? "__date" : day} style={small}
-        onChange={e => { const v = e.target.value; if (v === "__date") { setMode("date"); setFrom(day || todayStr); } else if (v === "__range") { setMode("range"); setFrom(range?.from || todayStr); setTo(range?.to || todayStr); } else { setMode(""); onRange(null); onDay(v); } }}>
-        <option value="">Today</option>
-        {days.filter(d => d !== todayStr).slice().reverse().slice(0, 30).map(d => <option key={d} value={d}>{d}</option>)}
-        <option value="__date">Pick a date…</option>
-        <option value="__range">A range of dates…</option>
-      </select>
-      {mode === "date" && <><input type="date" value={from} max={todayStr} onChange={e => setFrom(e.target.value)} style={small} /><Btn size="sm" kind="primary" onClick={() => { if (from) { onRange(null); onDay(from === todayStr ? "" : from); setMode(""); } }}>Show</Btn></>}
-      {mode === "range" && <><input type="date" value={from} max={todayStr} onChange={e => setFrom(e.target.value)} style={small} /><span>to</span><input type="date" value={to} max={todayStr} onChange={e => setTo(e.target.value)} style={small} /><Btn size="sm" kind="primary" onClick={() => { if (from && to) { const [a, b] = from <= to ? [from, to] : [to, from]; onRange({ from: a, to: b }); setMode(""); } }}>Show</Btn></>}
-      {(day || range) && <Btn size="sm" kind="quiet" onClick={() => { onDay(""); onRange(null); setMode(""); }}>Back to today</Btn>}
-    </span>
-  );
 }
 
 const VIEW_KEY = "jerseyqc.board.ordersView";
@@ -160,7 +141,7 @@ export default function OrdersTab({ rosters, pile, stations, todayStr, by, onOpe
                 </td>
               </tr>
             ))}
-            {shown.length === 0 && <tr><td colSpan={7} style={{ ...td, color: "var(--k-ink-3)", padding: 28, textAlign: "center" }}>{lines.length ? "Nothing matches." : day || range ? "No orders on that day." : "No orders yet today. Use + Assign an order to send one."}</td></tr>}
+            {shown.length === 0 && <tr><td colSpan={7} style={{ ...td, color: "var(--k-ink-3)", padding: 28, textAlign: "center" }}>{lines.length ? "Nothing matches." : range ? "No orders on those days." : day ? "No orders on that day." : "No orders yet today. Use + Assign an order to send one."}</td></tr>}
           </tbody>
         </table>
       </Panel>

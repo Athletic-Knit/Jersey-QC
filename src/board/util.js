@@ -57,3 +57,41 @@ export function rosterPreview(rows) {
     sizes.length ? (sizes.length === 1 ? shortSize(sizes[0]) : `${shortSize(sizes[0])} to ${shortSize(sizes[sizes.length - 1])}`) : "",
   ].filter(Boolean).join(" · ");
 }
+
+// ── Days (the Orders and Reports day picker, the owner, 4 Dec 2026) ─────────────────────────────
+export const KEEP_DAYS = 90;   // the hub keeps 90 days of ledger
+// "YYYY-MM-DD" moved by n days (local, through noon so a clock change never skips a day).
+export function shiftDay(d, n) {
+  const t = new Date(`${d}T12:00:00`);
+  if (!Number.isFinite(t.getTime())) return "";
+  t.setDate(t.getDate() + n);
+  return t.toLocaleDateString("en-CA");
+}
+// The n days before today, newest first.
+export const lastDays = (today, n) => Array.from({ length: n }, (_, i) => shiftDay(today, -(i + 1))).filter(Boolean);
+// Every day from `from` to `to`, both in (at most a year).
+export function eachDay(from, to) {
+  const out = [];
+  for (let d = from; d && d <= to && out.length < 366; d = shiftDay(d, 1)) out.push(d);
+  return out;
+}
+// "Fri 4 Dec"; "Fri 4 Dec 2025" when it is not this year's.
+export function dayName(d, thisYear = new Date().getFullYear()) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d || "")) return "";
+  const t = new Date(`${d}T12:00:00`);
+  return t.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", ...(t.getFullYear() !== thisYear ? { year: "numeric" } : {}) });
+}
+export const spanName = (from, to) => (from === to ? dayName(from) : `${dayName(from)} – ${dayName(to)}`);
+// Several days of the hub's ledger as one (a range in Reports): every event, and the newest record
+// of each run (a run that went over midnight is on two days).
+export function mergeDays(ledgers, from, to) {
+  const events = [], runs = {};
+  for (const l of ledgers) {
+    for (const e of l?.events || []) events.push(e);
+    for (const o of l?.orders || []) {
+      const k = `${o.station}|${o.order}|${o.run || 0}`;
+      if (!runs[k] || (o.lastSeen || 0) >= (runs[k].lastSeen || 0)) runs[k] = { ...o, date: o.date || l.date };
+    }
+  }
+  return { date: from === to ? from : `${from}_to_${to}`, from, to, events, orders: Object.values(runs) };
+}
