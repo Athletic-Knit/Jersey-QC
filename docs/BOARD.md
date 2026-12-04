@@ -35,6 +35,7 @@ Four tabs, each one job. **Floor** is the home screen: a calm tile a station, on
 | `src/board/OrdersTab.jsx` | The Orders and Planned views, the orders table merged from three sources, the filters and the day picker |
 | `src/board/PlannedOrders.jsx` | `PlannedSection` (by day, assign one or several, change a day, Remove) and `PickPlanned` (add planned orders to one station's queue) |
 | `src/board/RepairsTab.jsx` | The route chips, Over 7 days, search, one folded line an order, the garment lines, photos on 📷, Close… |
+| `PrintModal` in `src/App.jsx` (`board`) | The header's **🖨 Print**: find an order by number, print its labels on the station printer picked, or its A4 sheets |
 | `src/board/ReportsTab.jsx` | The four downloads for a day or a range |
 | `src/board/DayPicker.jsx` | Today, the five days before it, Pick a date…, A range of dates… (Orders and Reports) |
 | `src/board/ui.jsx` | The look: `Btn`, `Status`, `Count`, `Chip`, `Panel`, `Heading`, `Bar`, `Dialog`, `Drawer`, `Field` |

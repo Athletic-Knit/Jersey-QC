@@ -1047,12 +1047,26 @@ export const HELP_TOPICS = [
     words: ["excel", "report", "day sheet", "damage report", "compare", "export"],
   }),
   T({
+    id: "board-print", board: true, group: "howto", screens: ["board"], added: "2026-12-04", updated: "2026-12-04",
+    title: "Print an order's labels again (the board's 🖨 Print)",
+    when: "**🖨 Print** in the board's header: any order of the last 90 days, by its number.",
+    steps: [
+      "Type the order number and press **🔎 Find** (or Enter), then tap the order in the list (an order run twice shows twice: the day and station say which).",
+      "**Labels print on**: pick the station whose label printer to use. Beside it, the printer the labels go to. The board remembers your choice.",
+      "Print what you need: the team or size labels, every packing list or one box's packing list and outside labels, the DAMAGED box's label, the Missing list, the sign-off ticket, the flag tickets (one or all).",
+      "**🖨 Print on A4…** at the bottom prints the order's summary with the lines to sign, the Missing list, the DAMAGED list and the extras on the office printer.",
+      "The line under the search says what printed and on which printer, or why it did not.",
+    ],
+    watch: "Labels go to the printer of the station you picked, not to the office. More than 30 labels asks first. Esc closes the A4 dialog first, then the menu.",
+    next: ["board-a4", "board-orders"],
+    words: ["print", "reprint", "labels", "ticket", "packing list", "order number", "again"],
+  }),
+  T({
     id: "board-a4", board: true, group: "howto", screens: ["board"], updated: "2026-12-04",
     title: "Print on A4: summary, sign-off, DAMAGED, extras",
     when: "The station prints only the box paperwork. The rest is yours, on the office printer.",
     steps: [
-      "Open the order: **Open the order** in a station's panel, or **Open** on the Orders tab.",
-      "Press **🖨 Print on A4** in the order's header.",
+      "Open the order: **Open the order** in a station's panel, or **Open** on the Orders tab, and press **🖨 Print on A4** in its header. Or: **🖨 Print** in the board's header, find the order, **🖨 Print on A4…**.",
       "Tick the parts: Order summary (with the sign-off lines), Missing list, DAMAGED list, Extras & duplicates.",
       "Press **🖨 Print** and pick the office printer.",
     ],

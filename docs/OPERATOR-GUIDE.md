@@ -454,7 +454,7 @@ The DAMAGED list and the extras and duplicates are not in this menu: **🖨 Prin
 
 Sign in as **Supervisor** with the supervisor's PIN. The supervisor's sign-in is the board only: no scanning.
 
-The board has four tabs across the top: **Floor**, **Orders**, **Repairs** and **Reports**. Each shows a small count when there is something there (stations calling, orders waiting, garments out for repair). The logo always brings you back to **Floor**. On the right of the header: **＋ Assign an order**, **❓ Help**, **⏸ Unfinished · N**, **⛶** (full screen; Esc leaves it) and **Sign out**.
+The board has four tabs across the top: **Floor**, **Orders**, **Repairs** and **Reports**. Each shows a small count when there is something there (stations calling, orders waiting, garments out for repair). The logo always brings you back to **Floor**. On the right of the header: **＋ Assign an order**, **❓ Help**, **🖨 Print**, **⏸ Unfinished · N**, **⛶** (full screen; Esc leaves it) and **Sign out**.
 
 ### A station needs help
 
@@ -571,11 +571,22 @@ Pick the days with the day menu (the same as on Orders: today, the five days bef
 
 Over a range, each file covers every day in it that has scans.
 
+### Print an order's labels again (🖨 Print)
+
+**🖨 Print** in the board's header prints anything an order of the last 90 days printed, again.
+
+1. Type the **order number** and press **🔎 Find** (or Enter). Tap the order in the list; an order run twice shows twice, with its day and station.
+2. **Labels print on**: pick the station whose label printer to use. The printer the labels will go to is shown beside it. The board remembers your choice for next time.
+3. Print what you need: the team or size labels (all, or one team), every packing list, one box's packing list or its outside labels, the DAMAGED box's label, the Missing list, the sign-off ticket, the flag tickets (one, or all). More than 30 labels asks first.
+4. **🖨 Print on A4…** at the bottom opens the same A4 dialog as the order view (below): order summary with the lines to sign, Missing list, DAMAGED list, Extras & duplicates, on the office printer.
+
+The line under the search says what printed and on which printer, or why it did not ("no label printer for Station 2"). Esc closes the A4 dialog first, then the menu.
+
 ### Print on A4
 
 The station prints the box paperwork (only once the order is complete), the NOT IN BOX lists, the open-items lists (MISSING, DAMAGED, EXTRAS & DUPLICATES) and the sign-off ticket on labels. The order summary is yours, on the office printer, and the same lists print there on A4 when you want them on paper.
 
-1. Open the order: **Open the order** in a station's panel, or **Open** on the Orders tab (also an order of a past day).
+1. Open the order: **Open the order** in a station's panel, or **Open** on the Orders tab (also an order of a past day). Or use **🖨 Print** in the header, find the order and press **🖨 Print on A4…** (then go on from step 3).
 2. Press **🖨 Print on A4** in the order's header.
 3. Tick the parts you want (all four are ticked to begin with; each says how many garments it has):
    - **Order summary**: the order, customer, teams, station, operator, date and finish time; the counts (on the roster, passed, flagged, marked missing, not scanned, extras and duplicates) with the sum spelt out; the passed garments per size; the boxes; and two lines to sign, **Operator** and **Supervisor** (name, signature, date). This is the sign-off sheet.

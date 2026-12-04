@@ -1576,3 +1576,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** app-smoke: Undo after + Add of a team whose own box is open elsewhere (fails on 68ec5cc); `size-parts.test.js`: the rest names the open box of a size still to scan, not this box, and "another box" only for a size with no box.
 - **Help:** none (no screen wording changed).
 - **Not done:** not printed on the Zebra.
+
+## 2026-12-04 · The supervisor board gets a Print menu
+- **Asked for:** the owner: "give Supervisor's screen a print menu as well, where they can search up orders by order number and then print anything related to that order".
+- **Changed:** **🖨 Print** in the board's header opens the station's Print menu (`PrintModal`) in board mode (`board`): it opens on the search ("Find an order by its number", `GET /api/hub/orders?q=`, the last 90 days), and the order found prints everything the station's menu prints (team or size labels, packing lists and outside labels for the order or one box, the DAMAGED box's label, the Missing list, the sign-off ticket, flag tickets). **Labels print on** picks the station whose printer the labels go to (shown beside it from `GET /print`; remembered on that PC, `jerseyqc.board.printAt`). **🖨 Print on A4…** opens the order view's A4 dialog for the order found (summary with the sign-off lines, Missing, DAMAGED, Extras & duplicates). No on-screen keys on the board. Esc closes the A4 dialog first, then the menu. The station's menu is unchanged.
+- **Docs:** CLAUDE.md (the supervisor board), docs/BOARD.md, the operator guide's board part, Help topics board-print (new) and board-a4.
+- **Tests:** `src/__tests__/board-print.test.jsx`: the menu opens on the search, the printer picked is shown and remembered, a flag ticket of the order found goes to that station's printer; the A4 dialog for the order found, Esc closing it before the menu.
+- **Help:** board-print, board-a4
+- **Not done:** not on testing or the floor. The labels are laid out for the board PC's own rolls (2 × 3 in unless changed), as the floor uses 2 × 3 in everywhere.

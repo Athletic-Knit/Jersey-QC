@@ -1658,7 +1658,7 @@ function printA4Page(html) {
     } catch (e) { reject(e); }
   });
 }
-export function A4PrintDialog({ data, onClose }) {
+export function A4PrintDialog({ data, onClose, zIndex = 2000 }) {
   const [pick, setPick] = useState(() => new Set(A4_SECTIONS.map(s => s.id)));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -1671,7 +1671,7 @@ export function A4PrintDialog({ data, onClose }) {
       .finally(() => setBusy(false));
   };
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 2000, background: "var(--k-scrim-lite)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={e => { e.stopPropagation(); onClose(); }}>
+    <div style={{ position: "fixed", inset: 0, zIndex, background: "var(--k-scrim-lite)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={e => { e.stopPropagation(); onClose(); }}>
       <div onClick={e => e.stopPropagation()} style={{ width: "min(440px, 100%)", background: "var(--k-page)", border: "1px solid var(--k-rule-2)", borderRadius: 12, padding: 20, color: "var(--k-ink-1)" }}>
         <div style={{ fontWeight: 900, fontSize: 18, marginBottom: 4 }}>🖨 Print on A4 · order {data.orderNumber}</div>
         <div style={{ fontSize: 13, color: "var(--k-ink-3)", marginBottom: 14 }}>On the office printer. Each part starts on a new page. A part with nothing in it prints "None."</div>
@@ -5559,8 +5559,26 @@ function FinishedModal({ orderNumber, status, onReprint, onRetry, onPrint, onPac
 // Whatever the order, it prints on THIS station's printer.
 // `onPrinted(labels)`: the box lists that printed for the order on the station (not a past order), so Finish order
 // does not print them a second time (packing audit, 3 Dec 2026: the Print menu's prints were not remembered).
-function PrintModal({ current = null, tagOf, onClose, onPrinted }) {
+// `board` (the supervisor board's 🖨 Print, the owner, 4 Dec 2026: "search up orders by order number and then print anything
+// related to that order"): no order of its own, so it opens on the search; the supervisor picks which station's printer the
+// labels go to (`at`, kept in localStorage, the queue shown from GET /print), and the found order also prints on A4 (the
+// order view's four parts: summary with the sign-off lines, Missing, DAMAGED, Extras & duplicates). No on-screen keys there.
+const BOARD_PRINT_AT = "jerseyqc.board.printAt";
+export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = false }) {
   const [past,   setPast]   = useState(null);
+  const [pastRec, setPastRec] = useState(null);   // the hub's record of the past order, for A4
+  const [a4, setA4] = useState(false);
+  // Which station's printer: at a station its own; on the board the one picked (the first station to start with).
+  const [boardAt, setBoardAt] = useState(() => { try { return localStorage.getItem(BOARD_PRINT_AT) || `st-${STATIONS[0]?.id || "station1"}`; } catch { return `st-${STATIONS[0]?.id || "station1"}`; } });
+  const at = board ? boardAt : stationId();
+  const pickAt = v => { setBoardAt(v); try { localStorage.setItem(BOARD_PRINT_AT, v); } catch { /* a private window */ } };
+  const [queue, setQueue] = useState(null);         // the board: { ticket, sticker } queues of the printer picked
+  useEffect(() => {
+    if (!board) return undefined;
+    let on = true;
+    hub.printStatus(at).then(r => { if (on) setQueue({ ticket: r?.flagPrinter || r?.printer || "", ok: true }); }).catch(() => { if (on) setQueue({ ticket: "", ok: false }); });
+    return () => { on = false; };
+  }, [board, at]);
   const [q,      setQ]      = useState("");
   const [found,  setFound]  = useState(null);   // { status: "searching" | "done" | "error", orders, message }
   const [status, setStatus] = useState(null);   // { kind: "printing" | "done" | "error", text }
@@ -5587,14 +5605,14 @@ function PrintModal({ current = null, tagOf, onClose, onPrinted }) {
   useEffect(() => {
     let on = true;
     if (chosenRoll) return () => { on = false; };
-    hub.printStatus(stationId()).then(r => { if (on) setRoll(labelDots(r?.flagLabelSize || DEFAULT_FLAG_LABEL_SIZE)); }).catch(() => {});
+    hub.printStatus(at).then(r => { if (on) setRoll(labelDots(r?.flagLabelSize || DEFAULT_FLAG_LABEL_SIZE)); }).catch(() => {});
     return () => { on = false; };
-  }, [chosenRoll]);
+  }, [chosenRoll, at]);
   useEffect(() => {
-    const h = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } };
+    const h = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (a4) setA4(false); else onClose(); } };   // the A4 dialog first
     window.addEventListener("keydown", h, true);
     return () => window.removeEventListener("keydown", h, true);
-  }, [onClose]);
+  }, [onClose, a4]);
   // jobs: [[labels, kind], …] sent one after the other, 50 labels a request.
   const send = (jobs, what) => {
     const parts = jobs.filter(([labels]) => labels.length), n = parts.reduce((t, [labels]) => t + labels.length, 0);
@@ -5604,13 +5622,13 @@ function PrintModal({ current = null, tagOf, onClose, onPrinted }) {
       ? listChunks(labels, 50).map(c => [c, kind])
       : Array.from({ length: Math.ceil(labels.length / 50) }, (_, i) => [labels.slice(i * 50, i * 50 + 50), kind]));
     // The count is the hub's: the labels that came out (a tall roll's lists are re-paged).
-    chunks.reduce((pr, [labels, kind]) => pr.then(t => hub.printLabels(labels, { kind, station: stationId(), ...versionOpt }).then(r => ({ printer: r?.printer, count: t.count + (Number.isFinite(r?.count) ? r.count : labels.length) }))), Promise.resolve({ count: 0 }))
+    chunks.reduce((pr, [labels, kind]) => pr.then(t => hub.printLabels(labels, { kind, station: at, ...versionOpt }).then(r => ({ printer: r?.printer, count: t.count + (Number.isFinite(r?.count) ? r.count : labels.length) }))), Promise.resolve({ count: 0 }))
       .then(r => {
         if (r.count === 0) { setStatus({ kind: "error", text: `${what} NOT printed: this label is switched off under Admin → Labels` }); return; }   // the hub sent nothing (every label of the job is off): never "Printed … 0 labels"
         if (!past) onPrinted?.(parts.flatMap(([labels, kind]) => (kind === "binlist" ? labels : [])));
         setStatus({ kind: "done", text: `Printed ${what}: ${r.count} ${r.count === 1 ? "label" : "labels"} on ${r.printer}` });
       })
-      .catch(e => setStatus({ kind: "error", text: `${what} NOT printed: ${e.status === 503 ? "no label printer for this station" : e.status ? e.message : "could not reach the server"}` }));
+      .catch(e => setStatus({ kind: "error", text: `${what} NOT printed: ${e.status === 503 ? (board ? `no label printer for ${stationLabel(at)}` : "no label printer for this station") : e.status ? e.message : "could not reach the server"}` }));
   };
   const search = () => {
     const n = q.trim(); if (!n) return;
@@ -5637,6 +5655,9 @@ function PrintModal({ current = null, tagOf, onClose, onPrinted }) {
   const missN = sum ? sum.counts.failed + sum.counts.missing : 0;
   const missCount = useMemo(() => (roll && cfgKnown ? printJobSafe(missJobs, roll, "binlist", labelCfg).count : null), [missJobs, roll, labelCfg, cfgKnown]);
   const many = (n, what) => n <= 30 || window.confirm(`Print ${n} ${what}?`);
+  const a4Data = useMemo(() => (a4 && pastRec && pastRec.rows?.length ? a4Sections(packFromRecord(pastRec), {
+    stationLabel, date: pastRec.date || "", finishedAt: orderDone(pastRec) ? doneAt(pastRec) : null, firstSeen: pastRec.firstSeen,
+  }) : null), [a4, pastRec]);
   const secSt  = { fontSize: 14, fontWeight: 800, color: "var(--k-ink-3)", letterSpacing: 1, textTransform: "uppercase", margin: "20px 0 8px" };
   const rowSt  = { display: "flex", alignItems: "center", gap: 12, padding: "8px 14px", borderRadius: 10, background: "var(--k-field)", border: "1px solid var(--k-rule-3)" };
   const bigBtn = { ...btnGhost, fontSize: 17, padding: "12px 18px", borderColor: "var(--k-blue)", color: "var(--k-blue-ink-2)" };
@@ -5649,25 +5670,34 @@ function PrintModal({ current = null, tagOf, onClose, onPrinted }) {
           <CardBrand top={10} left={30} />
           <div style={{ ...titleBig, fontSize: 36 }}>🖨 Print</div>
           <div style={{ fontSize: 19, color: "var(--k-ink-1)", fontWeight: 700, flex: 1 }}>
-            {pack ? <>Order {pack.orderNumber || "—"}{past ? <span style={{ color: "var(--k-amber-ink-2)", fontWeight: 400 }}> · a past order{pack.past?.date ? `, ${pack.past.date}` : ""}{pack.past?.station ? `, ${String(pack.past.station).replace(/^st-/, "")}` : ""}</span> : <span style={{ color: "var(--k-ink-3)", fontWeight: 400 }}> · the order on this station</span>}</> : <span style={{ color: "var(--k-ink-3)", fontWeight: 400 }}>No order is open: find one by its number</span>}
+            {pack ? <>Order {pack.orderNumber || "—"}{past ? <span style={{ color: "var(--k-amber-ink-2)", fontWeight: 400 }}> · {board ? "" : "a past order"}{pack.past?.date ? `${board ? "" : ", "}${pack.past.date}` : ""}{pack.past?.station ? `, ${String(pack.past.station).replace(/^st-/, "")}` : ""}</span> : <span style={{ color: "var(--k-ink-3)", fontWeight: 400 }}> · the order on this station</span>}</> : <span style={{ color: "var(--k-ink-3)", fontWeight: 400 }}>{board ? "Find an order by its number" : "No order is open: find one by its number"}</span>}
           </div>
           <button onClick={onClose} style={{ ...btnGhost, fontSize: 15 }}>Close <Kbd light>Esc</Kbd></button>
         </div>
 
         <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 14, flexWrap: "wrap" }}>
-          <span style={{ fontSize: 15, color: "var(--k-ink-3)", fontWeight: 700 }}>Another order:</span>
-          <input value={q} onChange={e => setQ(e.target.value)} onFocus={() => setKeys("order")} onBlur={() => setKeys(k => (k === "order" ? null : k))} onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") search(); }} placeholder="order number" style={{ ...inputSt, width: 220, padding: "8px 12px" }} />
+          <span style={{ fontSize: 15, color: "var(--k-ink-3)", fontWeight: 700 }}>{board ? "Order number:" : "Another order:"}</span>
+          <input autoFocus={board} aria-label="Order number" value={q} onChange={e => setQ(e.target.value)} onFocus={() => { if (!board) setKeys("order"); }} onBlur={() => setKeys(k => (k === "order" ? null : k))} onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") search(); }} placeholder="order number" style={{ ...inputSt, width: 220, padding: "8px 12px" }} />
           <button onClick={search} disabled={!q.trim()} style={{ ...smBtn, opacity: q.trim() ? 1 : 0.5 }}>🔎 Find</button>
           {past && current && <button onClick={() => { setPast(null); setStatus(null); }} style={smBtn}>← Back to order {current.orderNumber || "on this station"}</button>}
         </div>
-        {keys === "order" && <div style={{ maxWidth: 560 }}><ScreenKeys layout="search" onKey={k => setQ(v => typeKey(v, k))} onEnter={() => { search(); leave(); }} enterLabel="Find" /></div>}
+        {board && (
+          <div data-testid="print-at" style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 15, color: "var(--k-ink-3)", fontWeight: 700 }}>Labels print on:</span>
+            <select aria-label="Labels print on" value={at} onChange={e => pickAt(e.target.value)} style={{ ...inputSt, width: "auto", padding: "8px 12px" }}>
+              {STATIONS.map(st => <option key={st.id} value={`st-${st.id}`}>{st.label}'s printer</option>)}
+            </select>
+            <span style={{ fontSize: 14, color: queue && !queue.ticket ? "var(--k-red-ink)" : "var(--k-ink-3)" }}>{!queue ? "" : !queue.ok ? "could not ask the server which printer" : queue.ticket ? `→ ${queue.ticket}` : "no label printer set for it"}</span>
+          </div>
+        )}
+        {keys === "order" && !board && <div style={{ maxWidth: 560 }}><ScreenKeys layout="search" onKey={k => setQ(v => typeKey(v, k))} onEnter={() => { search(); leave(); }} enterLabel="Find" /></div>}
         {found?.status === "searching" && <div style={{ marginTop: 8, color: "var(--k-ink-3)" }}>Looking…</div>}
         {found?.status === "error" && <div style={{ marginTop: 8, color: "var(--k-red-ink)", fontWeight: 700 }}>Could not look it up: {found.message}</div>}
         {found?.status === "done" && found.orders.length === 0 && <div style={{ marginTop: 8, color: "var(--k-amber-ink)", fontWeight: 700 }}>No order with that number in the last 90 days.</div>}
         {found?.status === "done" && found.orders.length > 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 10 }}>
             {found.orders.map(o => (
-              <button key={`${o.station}|${o.order}|${o.run}`} onClick={() => { setPast(packFromRecord(o)); setStatus(null); setFound(null); }} style={{ ...rowSt, cursor: "pointer", color: "var(--k-ink-1)", fontSize: 16, textAlign: "left" }}>
+              <button key={`${o.station}|${o.order}|${o.run}`} onClick={() => { setPast(packFromRecord(o)); setPastRec(o); setStatus(null); setFound(null); setA4(false); }} style={{ ...rowSt, cursor: "pointer", color: "var(--k-ink-1)", fontSize: 16, textAlign: "left" }}>
                 <strong>Order {o.order}</strong>
                 <span style={{ color: "var(--k-ink-3)" }}>{o.date} · {String(o.station || "").replace(/^st-/, "")}{o.operator ? ` · ${o.operator}` : ""} · {o.rows.length} garments{o.counts ? `, ${(o.counts.pass || 0) + (o.counts.manual || 0)} passed` : ""}</span>
               </button>
@@ -5737,8 +5767,18 @@ function PrintModal({ current = null, tagOf, onClose, onPrinted }) {
                 ))}
               </div>
             )}
+            {board && pastRec && (
+              <>
+                <div style={secSt}>On A4 · the office printer</div>
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                  <button style={bigBtn} disabled={!pastRec.rows?.length} onClick={() => setA4(true)} title="Order summary with the sign-off lines, Missing list, DAMAGED list, Extras & duplicates">🖨 Print on A4…</button>
+                  <span style={{ fontSize: 14, color: "var(--k-ink-3)" }}>Order summary with the lines to sign, Missing, DAMAGED, Extras & duplicates</span>
+                </div>
+              </>
+            )}
           </>
         )}
+        {a4Data && <A4PrintDialog data={a4Data} zIndex={2600} onClose={() => setA4(false)} />}
       </div>
     </div>
   );
