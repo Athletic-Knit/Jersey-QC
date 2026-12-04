@@ -27,6 +27,17 @@ describe("openRepairs", () => {
     expect(openRepairs(l, { [repairKey({ order: "900101", run: 1000 }, 1)]: { how: "short" } })).toEqual([]);
   });
 
+  it("closed, then flagged again after the close (a remade garment back damaged): out again", () => {
+    const key = repairKey({ order: "900101", run: 1000 }, 1);
+    const at = Date.parse("2026-11-28T12:00:00");
+    const closedThen = { [key]: { how: "remade", by: "Sam", at } };
+    const first = flag(1, "2026-11-28 10:00:00", { checkedOff: { by: "Sam", at } });
+    const l = led([rec([{ _id: 1, scanned: "flag" }])], [first]);
+    expect(openRepairs(l, closedThen)).toEqual([]);
+    const again = led([rec([{ _id: 1, scanned: "flag" }])], [first, flag(1, "2026-11-30 09:00:00", { reason: "Holes in garment" })]);
+    expect(openRepairs(again, closedThen)).toMatchObject([{ key, reason: "Holes in garment", flaggedAt: "2026-11-30 09:00:00" }]);
+  });
+
   it("a flag with no roster row (not on the roster, a duplicate) is out until its line is resolved", () => {
     const l = led([rec([])], [
       flag(undefined, "2026-11-28 10:00:00", { id: "x1", rowId: undefined, offRoster: true, reason: "Not on the roster — #29 A-M" }),

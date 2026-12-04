@@ -40,7 +40,7 @@ The station goes full screen. **Sign out** (top right) ends your shift at this s
 The "Set up the order" screen uses the whole width: the buttons for the order at the top, then two columns, **the order** on the left and **the garment** on the right, and **Start order →** across the bottom.
 
 1. At the top, either:
-   - tap **📥 Assigned orders** and pick an order the supervisor sent (it then shows in that button's place as a green line, "✓ Order N · …", with **Change** to pick another), or
+   - tap **📥 Assigned orders** and pick an order the supervisor sent (they are listed in the order the supervisor wants them done: take the top one; it then shows in that button's place as a green line, "✓ Order N · …", with **Change** to pick another), or
    - in the left column, tap **Roster file** and pick a CSV or Excel file.
 
    (**⏸ Unfinished orders** beside it opens the orders put aside with Finish later: see "Finish later, and unfinished orders".)
@@ -450,54 +450,128 @@ The DAMAGED list and the extras and duplicates are not in this menu: **🖨 Prin
 
 Sign in as **Supervisor** with the supervisor's PIN. The supervisor's sign-in is the board only: no scanning.
 
+The board has four tabs across the top: **Floor**, **Orders**, **Repairs** and **Reports**. Each shows a small count when there is something there (stations calling, orders waiting, garments out for repair). The logo always brings you back to **Floor**. On the right of the header: **＋ Assign an order**, **❓ Help**, **⏸ Unfinished · N**, **⛶** (full screen; Esc leaves it) and **Sign out**.
+
 ### A station needs help
 
-When an operator presses **🙋 Call the supervisor** in Help, a red strip runs across the top of the board: "Station 2 needs help", the operator, the screen they were on and the Help topic they were reading, the order, and how long ago. The board plays a short sound (three rising notes) when the call comes in and again every minute until someone answers. The header shows **🙋 N calling**, the station's card gets a red border and "needs help", and the Wall view says NEEDS HELP for that station.
+When an operator presses **🙋 Call the supervisor** in Help, a red strip runs across the top of the board, on every tab: "Station 2 needs help", the operator, the screen they were on and the Help topic they were reading, the order, and how long ago. The board plays a short sound (three rising notes) when the call comes in and again every minute until someone answers. The station's tile on the Floor gets a red border and says **Needs help**.
 
 - **On my way**: the sound stops, the strip turns amber, and the station shows "Supervisor is coming".
 - **Done**: the problem is sorted; the strip goes and the station's call ends.
 
-This is the only sound the board makes.
+This is the only sound the board makes. There are no pop-ups or desktop notifications.
 
-### Station cards
+### The Floor tab
 
-One card per station, always showing now:
+The board opens here. Across the top: **Garments today** (passed, every station), **Stations live**, **Out for repair** (tap it to go to Repairs) and, while a station is calling, **Calling you**.
 
-- the operator, the order, how many garments are done, the pace and the time left;
-- **Now at**: the last garment scanned;
-- **Needs you**: the open problems of this order, the three that weigh most first. Each has a tag for where it goes (REMAKE, DECORATION, STITCHER, CLEANING, CHECK ORDER, SIGN OFF, DECIDE), its photos (click to enlarge: the wheel or a pinch zooms, drag moves the picture, double-click toggles fit / 2x, the arrow keys or ‹ › show the next photo of the same garment, Esc closes) and, when the operator marked it, a small outline of the garment with the spots (rest the pointer on it for the words);
-- **Still open from earlier orders**, each with **Done** when it has been dealt with;
-- an amber **Not confirmed · N** pill when the station has garments that were read and never passed or flagged (it opens the order);
-- **Open order**, and **Remove** to take a card off the board. An open order starts on its **Summary** tab, the same summary the operator sees: pass rate, flag rate and pace, the boxes, and the garments Passed (with their box) and Missing (flagged with the reason, marked missing, not scanned), and the extras and duplicates; Roster, Problems, Not confirmed (each read with its picture, how it ended and the box to look in) and Log are the next tabs. Its header has **🖨 Print on A4** (below).
+Under it, one tile per station, always in the same place:
 
-A station that has signed out shows "signed out". A station silent for over 2 hours moves into a "Not reporting" strip.
+- the station, the operator and the order;
+- how many garments are done of how many, in big numbers, with the pace and the time left, and a bar;
+- one word for what the station is doing: **Scanning**, **Order done**, **Waiting for an order**, **Needs help**, **Not reporting**, **Signed out**;
+- only when there are some: **⚑ N flagged**, **N missing**, **N up next** (orders waiting in its queue).
 
-The board sends no pop-ups or desktop notifications, and makes no sound except for a station calling for help (above): the header count and the red lists are the rest of the story.
+A station with nothing running has **Assign an order** on its tile. A station silent for 2 hours goes grey at the end of the row.
 
-### Send a roster to a station
+The Floor never lists flagged garments: they are on the **Repairs** tab and inside each order.
 
-1. In **Send a roster**, choose **Send to** (any station, or one station).
-2. Fill in the order number, ships with, the **customer** (printed on the box's outside label; empty prints the team name), order notes (from the order paper), garment type, **how it is made** (tap **📄 Paragon order form (PDF)**: it fills this, the order number and the customer from the order's PDF; the station gets it with the roster), **garment** (the outline the station marks damage on; Hockey jersey to begin with, picked from the file's Style column when it has one), and how the boxes are sorted.
-3. Choose the roster file and press **Send to stations**.
+### A station's panel
 
-**Rosters sent** lists the rosters waiting or in progress, with who has each. **Release** lets another station take it; **Remove** takes it off the list.
+Tap a tile. A panel opens on the right:
 
-### Orders and reports
+- the order: done of how many, the pace, then **Passed**, **Flagged on this order**, **Marked missing**, **Entered by hand**, **Read, never passed or flagged**, **Still to scan**;
+- **Open the order** (the whole order) and **See the flags** (the order, on its problems);
+- **Up next**: the orders waiting for this station (below);
+- **＋ From planned orders · N** and **＋ A new order** (or **Assign next order**);
+- **Today**: how long the station worked and was idle;
+- **Set the order number** names the order it is running; **Take off the board** removes the station until it reports again.
 
-- **Today**, **Pick a date…** or **A range of dates…** picks which day the orders list shows. The hub keeps 90 days; photos only for the newest 14.
-- **Open order**: every garment with its status, what was flagged and why, and the log.
-- **⬇ Order sheet**: the order's Excel workbook (results, summary, boxes, attention).
-- **Not confirmed**: garments a station read but never passed or flagged. The station card shows **Not confirmed · N**. The order view has a **Not confirmed** tab (photo, read, box to look in), and **⬇ Not confirmed** gives an Excel file with the photos, for one order or for the day.
-- The order sheet's **QC Results** keeps a garment's flag history (**Flagged**, **Flag reason**, **Flagged at**, **Flagged by**, **Came back**) even after it came back from repair and passed. Its **Scans** sheet lists every read, confirmed or not.
-- **Damage report**: every flagged garment with its photos, as Excel (per order, or for the whole day). **Where** says where the damage was marked ("Not marked" when the operator skipped), **Garment** which outline it was marked on (**Garment type** is the order's ECHL / ECHL replica / Sublimated).
-- **⬇ Day sheet (Excel)**: the whole day, every station: garments per hour, time per garment, flag rate, each operator, defects by category, every scan.
-- **⬇ Compare days (Excel)**: one workbook over a range of dates: by day, by operator, by station, by part of the day, defects by day.
+✕ or Esc closes the panel.
+
+### Change the order of a station's queue
+
+**Up next** in a station's panel lists the orders sent to that station and not started yet. The station takes them from the top; the first is marked **NEXT**.
+
+- Drag a row by **⠿** to where it should go, or use its **▲** and **▼**. The station sees the new order at once.
+- **↩** takes an order off this station and puts it back with the planned orders.
+
+There is no Rush button: to make an order urgent, put it at the top. When you send a new order you can tick **First in line** instead.
+
+### Assign an order
+
+Press **＋ Assign an order** in the header (or **Assign an order** on an idle station's tile, which picks that station for you). Everything is on one screen:
+
+1. **The order**: drop the roster file on the box, or tap it to choose one. A line shows what is in it ("60 garments · 3 teams · Y-M to A-XL"), and it fills the order number, ships with and the garment when the file has them. Check the **Order number**; fill **Customer** (printed on the box's outside label; empty prints the team name), **Ships with** and **Notes for the station**.
+2. **The garment**: the garment type, the garment (the outline the station marks damage on; Hockey jersey unless you pick another), **How it is made** (tap **▸ Set it / read the order form** to read the Paragon order PDF; it fills this, the order number and the customer) and how the boxes are sorted.
+3. **Send to**: **Any station**, one station, or **📋 Plan it for later** (below). Tick **First in line** to put it at the top of that station's queue; otherwise it goes at the end.
+
+**More options** holds the inspection counts for this order. Press the button at the bottom (**Send order 264247 to Station 2**). "Order sent" says where it went; **Assign another** starts the next one, **Close** goes back. A station busy with an order gets the new one when its order ends.
+
+### Planned orders
+
+Set orders up a week or two ahead, then give them to the stations day by day. A planned order is complete (roster, garment, boxes) but no station sees it until you assign it.
+
+**To plan one:** **Orders → Planned → ＋ Plan an order** (or **📋 Plan it for later** in Assign an order), pick the day it is for under **Planned for**, and press the button at the bottom (**Plan order 900401 for Mon 7 Dec**). **Plan another** sets up the next.
+
+**Orders → Planned** lists them by day: today first, a day gone by in red, **No day set** last. To change an order's day, change its date box.
+
+**Each day, to assign them:**
+
+- one order: its **Assign to…** menu, then the station;
+- several: tick them (or tick a whole day); a blue bar says how many are ticked; pick the station under **Assign to** and press **Assign**. They join that station's queue in the order they were planned;
+- from a station: its panel's **＋ From planned orders**, then **Add to queue** on each one.
+
+**Remove** takes a planned order off the list. Only a planned order's day can be changed: to change anything else, remove it and plan it again.
+
+### The Orders tab
+
+Every order in one table: **Order**, **Customer**, **Station**, **Progress**, **Flagged**, **Status**.
+
+- Search by order number or customer. The chips show **All**, **Waiting**, **Running**, **Done** or **Unfinished**.
+- **The day menu** (on the right): **Today**, the five days before it (**Yesterday** first), **📅 Pick a date…** (a date box and **Show**) or **📅 A range of dates…** (From, To and **Show**). **Back to today** resets it. The hub keeps 90 days; photos only for the newest 14.
+- A running or done order: **Open** shows it (Summary, Roster, Problems, Not confirmed, Log); **⬇ Sheet** downloads its Excel workbook.
+- A waiting order: **Release** (when a station holds it, so another can take it), **↩ To planned**, **Remove**.
+- An unfinished order opens the Unfinished orders.
+
+**An open order** starts on its **Summary** tab, the same summary the operator sees: pass rate, flag rate and pace, the boxes, the garments Passed (with their box) and Missing (flagged with the reason, marked missing, not scanned), and the extras and duplicates. **Roster**, **Problems** (each flag with its tag, photos and the marked spots), **Not confirmed** (each read with its picture, how it ended and the box to look in) and **Log** follow. Photos open large: the wheel or a pinch zooms, drag moves the picture, double-click toggles fit / 2x, the arrow keys or ‹ › show the next photo of the same garment, Esc closes. The order sheet's **QC Results** keeps a garment's flag history (**Flagged**, **Flag reason**, **Flagged at**, **Flagged by**, **Came back**) even after it came back from repair and passed; its **Scans** sheet lists every read.
+
+### The Repairs tab
+
+Every garment flagged and not back yet, from every order of the last 90 days.
+
+- The chips at the top say where they went and how many: **REMAKE**, **STITCHER**, **DECORATION**, **CLEANING**, **CHECK ORDER** …, and **Over 7 days**. Tap one to see only those; **All** shows everything again. The search finds an order, a number or a name.
+- One line per order: the customer and teams, the station, where its garments went, how many are out and the oldest. Tap it to see its garments, one line each: number, name, size, reason, tag, how many days, the station, and **📷** for the photos.
+- **A garment leaves the list by itself** when it is passed back at any station, or settled in the Unfinished orders.
+- **Close…** is for a garment that will never come back through a station. Say why: **Shipped short**, **Remade**, **Thrown out** or **Other**. **Close all N…** closes an order's garments together. A close cannot be undone; a closed garment comes back on the list only if it is flagged again later.
+
+**What the tags mean:**
+
+- **REMAKE** (weighs most): made again in full. Holes in garment, Bad sublimation, Color mismatch, Bad artwork.
+- **DECORATION**: a pink slip to decoration. The Decoration faults (Missing name, Wrong logo, Twill peeling …), the STOP sign.
+- **STITCHER**: to the stitcher. The Sewing faults (Bad stitching, Missing tape, Wrong label, Missing label …), No size tag, a loose thread that needs the stitcher.
+- **CLEANING**: back to cleaning. Dirt that will not come out, Marker or pen that will not come out.
+- **CHECK ORDER**: Not on the roster, Duplicate or Wrong order form: check it against the order.
+- **SIGN OFF**: a garment typed in or not read: sign it off.
+- **DECIDE**: Other, or anything else: your decision.
+- **EXTRA**: a garment with no roster line of its own.
+
+### The Reports tab
+
+Pick the days with the day menu (the same as on Orders: today, the five days before, a date or a range), then **⬇ Download** on the file you want:
+
+- **Day sheet**: every station: garments per hour, time per garment, flag rate, each operator, defects by category, every scan.
+- **Damage report**: every flagged garment with its photos. **Where** says where the damage was marked ("Not marked" when the operator skipped), **Garment** which outline it was marked on.
+- **Not confirmed**: every garment read and never passed or flagged, with its picture and the box to look in.
+- **Compare days**: by day, by operator, by station, by part of the day, defects by day. Over the range picked, or the 7 days up to the day picked.
+
+Over a range, each file covers every day in it that has scans.
 
 ### Print on A4
 
 The station prints the box paperwork (only once the order is complete), the NOT IN BOX lists, the open-items lists (MISSING, DAMAGED, EXTRAS & DUPLICATES) and the sign-off ticket on labels. The order summary is yours, on the office printer, and the same lists print there on A4 when you want them on paper.
 
-1. Open the order (from its station card, or from the Orders list, also an order of a past day).
+1. Open the order: **Open the order** in a station's panel, or **Open** on the Orders tab (also an order of a past day).
 2. Press **🖨 Print on A4** in the order's header.
 3. Tick the parts you want (all four are ticked to begin with; each says how many garments it has):
    - **Order summary**: the order, customer, teams, station, operator, date and finish time; the counts (on the roster, passed, flagged, marked missing, not scanned, extras and duplicates) with the sum spelt out; the passed garments per size; the boxes; and two lines to sign, **Operator** and **Supervisor** (name, signature, date). This is the sign-off sheet.
@@ -508,9 +582,9 @@ The station prints the box paperwork (only once the order is complete), the NOT 
 
 Each part starts on a new page, with the logo, the order number and the column headings (white on black) repeated on every page. A part with nothing in it prints "None.".
 
-### The Unfinished pile
+### Unfinished orders
 
-**⏸ Unfinished · N** opens every order put aside with Finish later. Each shows how long it has waited (amber from 2 days, red from 5).
+**⏸ Unfinished · N** in the header opens every order put aside with Finish later (the Orders tab lists them too). Each shows how long it has waited (amber from 2 days, red from 5).
 
 - **Search** by order number.
 - **→ Station 1 / 2 / 3** gives an order to that station (tap again to take it back). **Free it** frees an order a station left open.
@@ -518,10 +592,6 @@ Each part starts on a new page, with the logo, the order number and the column h
   - **✓ Back and good**: they count as passed ("checked off by supervisor");
   - **📦 Ship short**: the order goes without them.
   Extra garments are closed either way. When nothing is left out, the entry closes. Settling is refused while a station has the order open.
-
-### Wall view
-
-**📺 Wall** shows one row per station in big letters, for a TV on the floor. Click or press Esc to return. Opening the address with `?view=wall` goes straight to it.
 
 ### Sign out
 

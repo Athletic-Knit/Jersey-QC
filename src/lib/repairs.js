@@ -55,12 +55,16 @@ export function openRepairs(ledger, closed = {}) {
     reason: ev?.reason || "", flaggedAt: stamp(ev), flaggedBy: ev?.operator || "", flagStation: ev?.station || "",
     photo: !!(ev?.photo || ev?.damagePhotos?.length), garment: ev?.garment || "", spots: Array.isArray(ev?.spots) ? ev.spots : [],
   });
+  // A close holds until the garment is flagged again after it (a remade garment that comes back
+  // damaged is out again); a close with no time (older data) holds.
+  const flagTime = ev => Date.parse(stamp(ev).replace(" ", "T"));
+  const isClosed = (key, ev) => !!closed[key] && !(Number.isFinite(closed[key].at) && flagTime(ev) > closed[key].at);
   for (const [, { rec, date }] of recs) {
     for (const r of rec.rows || []) {
       if (r?.scanned !== "flag") continue;
       const key = repairKey(rec, r._id);
       const ev = newestFlag.get(key);
-      if (closed[key] || ev?.checkedOff) continue;
+      if (isClosed(key, ev) || ev?.checkedOff) continue;
       out.push({ key, ...base(rec, date), number: String(r.number ?? ""), name: r.name || "", team: r.team || "", size: r.size || "", ...fromEvent(ev), extra: false });
     }
   }

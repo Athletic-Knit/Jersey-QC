@@ -15,7 +15,7 @@ A web app for checking finished sports jerseys on the finishing floor before the
 - A jersey with a fault is **flagged**: the operator picks the category (Decoration, Size tag, Fabric damage, Holes, Thread damage, General: the same categories as the green screen's checks, which an admin can rename, add to and rearrange in the admin panel), then the fault in it, and, for damage that can be pointed to, taps where it is on a drawing of the garment (front and back, up to 3 spots); the app prints two black flag tickets with the garment and the spots, and the jersey goes in the DAMAGED box.
 - **Help on the screen.** **❓ Help** in the station's header (and on the supervisor board) opens a cheat sheet: what each screen means and what to do next, step by step, with a search. A **? Help** chip on every result screen and dialog opens Help on that screen's topics only. At the foot of every topic, **🙋 Call the supervisor** puts "Station N needs help" on the supervisor's board, with a sound, until the supervisor taps Done. The topics are in `src/lib/help.js`.
 - **No scan without a record.** Every read is kept until the garment is passed or flagged. A read that was retried, skipped, or left on screen through a reload, sign-out or new order shows under **Not confirmed · N**, with its photo and the box to look in. Finish order lists them first. See [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md).
-- A **supervisor board** on another PC shows every station live: what each one is on, what needs attention, and Excel reports for an order, a day or a range of days. The supervisor prints an order's paperwork on A4: the order summary with signature lines, the Missing list, the DAMAGED list, and the extras and duplicates.
+- A **supervisor board** on another PC, in four tabs: **Floor** (a tile a station: who, which order, how far, one status), **Orders** (every order in one list, and **Planned**: orders set up a week or two ahead and given to the stations day by day; each station's queue put in order by dragging), **Repairs** (every garment flagged and not back yet, which leaves by itself when it passes at a station) and **Reports** (Excel for a day or a range of days). The supervisor prints an order's paperwork on A4: the order summary with signature lines, the Missing list, the DAMAGED list, and the extras and duplicates.
 - An **admin panel** (`?view=admin`, developers only) shows how the server is doing and holds the floor's settings.
 
 How to use it at a station: [docs/OPERATOR-GUIDE.md](docs/OPERATOR-GUIDE.md).
@@ -38,6 +38,7 @@ Read these in order. Each takes a few minutes and makes the next easier.
 4. **Guides to single features**:
    - [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md): every read kept until passed or flagged.
    - [docs/PACKING.md](docs/PACKING.md): boxes and labels, from the table to a sealed box: the flow, what prints where, the state and the functions.
+   - [docs/BOARD.md](docs/BOARD.md): the supervisor board: the four tabs, the queue, planned orders, repairs, the routes and how to try it.
 5. **[CLAUDE.md](CLAUDE.md)**: every rule and the reason for it, section by section. Use it as a reference: search it for the feature you are changing, rather than reading it top to bottom.
 6. **The tests** under `src/lib/__tests__/` and `src/__tests__/`. They are the most exact description of what each part must do.
 
@@ -109,7 +110,9 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 
 | Path | What is there |
 |---|---|
-| `src/App.jsx` | Every screen of the station and the supervisor board, in one file, and the open order's state |
+| `src/App.jsx` | Every screen of the station, in one file, and the open order's state; also the order view and the old board (`?board=old`) |
+| `src/board/` | The supervisor board: `Board.jsx` (the header and tabs), `FloorTab`, `StationPanel`, `AssignOrderDialog`, `OrdersTab`, `PlannedOrders`, `RepairsTab`, `ReportsTab`, `DayPicker`, its look (`ui.jsx`) and helpers (`util.js`). Loaded only on the supervisor's PC. See [docs/BOARD.md](docs/BOARD.md) |
+| `src/shared.js` | Styles, fonts and small helpers the station and the board both use |
 | `src/admin/AdminPanel.jsx` | The developers' admin panel (`?view=admin`): server health, logs, floor settings, box weights, and the Labels tab |
 | `src/admin/LabelsEditor.jsx` | The Labels tab: every label in four groups, drawn from the sample orders; an admin changes its wording, corner mark, on or off, standing copies and which fields show (and, where the layout allows, in what order: chips with a tick, arrows and a padlock on locked fields), sees the draft beside today's label, the check and the change-log line, saves, goes back to the app's own, restores an earlier set, exports, imports and prints a sample. Read only where the server does not allow changes |
 | `src/lib/printrules.js`, `src/admin/PrintRulesEditor.jsx` | Which label prints by itself on which event: the events, the app's own rules, the locked triggers, `labelsFor` (filters a job by label type), the Print rules grid |
@@ -143,6 +146,8 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 | `src/lib/pace.js` | Jerseys per hour and time left, from working time |
 | `src/lib/persist.js` | Saving the open order and settings in the station's browser |
 | `src/lib/photoset.js` | The pictures of one flag, for the supervisor's lightbox |
+| `src/lib/queue.js` | A station's queue of orders in the supervisor's order, and the planned orders |
+| `src/lib/repairs.js` | The Repairs tab's list: garments flagged and not back, worked out from the server's record |
 | `src/lib/printjobs.js` | Everything an order can print, for the Print menu |
 | `src/lib/replay.js` | Plays a past order back through today's screens (development and testing only) |
 | `src/lib/demoorders.js` | The ten demo orders (0000000 … 9999999) in Replay an order, for trying packing (development only) |
@@ -163,7 +168,7 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 | `vite.config.stage.js` | The development and testing servers (ports 5174 and 5175) |
 | `Servers\` | One double-click file per stage |
 | `tools\` | Scripts: promotion between stages, the server's auto-start, printer checks, simulations, stress tests |
-| `docs\` | The operator guide, the deployment guide, and guides to single features (`SCAN-JOURNAL.md`, `PACKING.md`) |
+| `docs\` | The operator guide, the deployment guide, and guides to single features (`SCAN-JOURNAL.md`, `PACKING.md`, `BOARD.md`) |
 | `data\` | (not in git) the hub's data file, unfinished orders, backups and the server log |
 
 ## Documents
@@ -172,6 +177,7 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 - [docs/DEPLOY.md](docs/DEPLOY.md): PCs, folders, promotion, printers, troubleshooting (for IT).
 - [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md): how every read is kept until it is passed or flagged, for developers.
 - [docs/PACKING.md](docs/PACKING.md): how packing works, for developers: the flow, what prints where, the state and the functions.
+- [docs/BOARD.md](docs/BOARD.md): how the supervisor board works, for developers: the tabs, the data, the routes and how to try it.
 - [CLAUDE.md](CLAUDE.md): the detailed notes for developers (and Claude sessions): every rule and the reason for it. Dense, and partly history.
 - [CHANGELOG.md](CHANGELOG.md): every change since the code review of 23 Nov 2026, newest at the bottom: what was asked, what changed, how it was checked.
 - [ROADMAP.md](ROADMAP.md): what is planned.

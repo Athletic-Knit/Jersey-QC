@@ -124,3 +124,17 @@ describe("the whole orders beside the data file (hub-orders)", () => {
     expect(bringOrders([path.join(tmp(), "hub.json")], path.join(tmp(), "hub.json"))[0]).toMatch(/nothing to bring over/);
   });
 });
+
+describe("the board's repairs (4 Dec 2026)", () => {
+  it("a repair the supervisor closed is kept from any copy, and its flag line stays checked off", () => {
+    const day = "2026-12-01", k = "st-station1|9|5";
+    const a = { ledger: { [day]: { events: { [k]: { id: 5, status: "flagged", reason: "Bad stitching", resolution: "Remade (Sam)", checkedOff: { by: "Sam", at: 50, resolution: "Remade (Sam)" } } }, orders: {} } },
+      repairsClosed: { "x|1": { how: "remade", by: "Sam", at: 50 } } };
+    const b = { ledger: { [day]: { events: { [k]: { id: 5, status: "flagged", reason: "Bad stitching" } }, orders: {} } },
+      repairsClosed: { "x|2": { how: "short", by: "Lee", at: 60 }, "x|1": { how: "other", by: "Old", at: 10 } } };
+    const m = mergeHub([a, b]);
+    expect(m.repairsClosed).toEqual({ "x|1": { how: "remade", by: "Sam", at: 50 }, "x|2": { how: "short", by: "Lee", at: 60 } });
+    expect(m.ledger[day].events[k]).toMatchObject({ resolution: "Remade (Sam)", checkedOff: { by: "Sam" } });
+    expect(summary(m)).toMatch(/2 repairs closed/);
+  });
+});
