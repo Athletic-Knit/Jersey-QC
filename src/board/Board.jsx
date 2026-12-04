@@ -91,6 +91,7 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
   const [bigPhoto, setBigPhoto] = useState(null);
   const [showPile, setShowPile] = useState(false);
   const sheet = o => downloadOrderSheet(o, setMsg);
+  const goHome = () => { setTab("floor"); setPanel(null); setPick(null); };
   const toggleFull = () => { if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); else document.documentElement.requestFullscreen?.()?.catch(() => {}); };
 
   const waitingCount = rosters.filter(r => !r.takenBy && !r.planned).length;
@@ -110,11 +111,13 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
       {/* The header: the brand band, the tabs, Assign an order. */}
       <div style={{ background: "linear-gradient(90deg, var(--k-head-bg), var(--k-head-bg-2))", color: "var(--k-head-ink)", borderBottom: "3px solid var(--k-head-accent)", flexShrink: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 16px", flexWrap: "wrap", rowGap: 8 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          {/* The logo and the name go home: the Floor tab (the owner, 4 Dec 2026). */}
+          <button type="button" data-testid="brand-home" onClick={goHome} title="Back to the Floor" aria-label="Jersey QC: back to the Floor"
+            style={{ display: "flex", alignItems: "center", gap: 12, background: "transparent", border: 0, padding: 0, margin: 0, color: "inherit", font: "inherit", cursor: "pointer" }}>
             <img src={akLogo} alt="Athletic Knit" style={{ height: 30, background: "#fff", padding: "3px 6px", borderRadius: 8, display: "block" }} />
             <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 800, ...brandName(24) }}>Jersey QC</span>
             <span style={{ fontFamily: FONT_DISPLAY, fontSize: 17, fontWeight: 700, color: "var(--k-head-ink-dim)", borderLeft: "1px solid var(--k-head-ink-dim)", paddingLeft: 10 }}>Supervisor</span>
-          </div>
+          </button>
           <nav role="tablist" style={{ display: "flex", gap: 2, marginLeft: 8 }}>
             {TABS.map(t => (
               <button key={t.id} role="tab" aria-selected={tab === t.id} data-testid={`tab-${t.id}`} onClick={() => setTab(t.id)}
