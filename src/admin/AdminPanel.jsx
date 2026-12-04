@@ -400,6 +400,8 @@ const DEFAULT_ROWS = [
   { k: "binLists", label: "Box lists at Box full and Finish", type: "bool" },
   { k: "boxRoll", label: "Box labels and lists roll", type: "pick", opts: ROLL_OPTS },
   { k: "boxAutoPrint", label: "Box labels print by themselves when an order starts", type: "bool" },
+  { group: "Unrostered orders" },
+  { k: "passLock", label: "Count screen: after a pass, the pedal and Pass pass nothing for (seconds; 0 = off). Set here only, not in a station's Settings", type: "num", min: 0, max: 30 },
   { group: "Packing" },
   { k: "boxWeights", label: "Weight estimate", type: "bool" },
   { k: "boxWeightCap", label: "Weight cap (lb)", type: "num", min: 10, max: 100 },

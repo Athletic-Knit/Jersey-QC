@@ -168,6 +168,7 @@ export const DEFAULT_RULES = {
   ...Object.fromEntries(DEFAULT_KEYS.map(k => [k, v => typeof v === "string" && /^[A-Za-z0-9]{1,24}$/.test(v)])),
   autoScan: v => typeof v === "boolean",
   autoScanDelay: v => typeof v === "number" && v >= 0 && v <= 30,
+  passLock: v => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 30,   // the count screen's lock after a pass (seconds, 0 = off; 4 Dec 2026)
   flagTickets: v => typeof v === "boolean",
   binLists: v => typeof v === "boolean",
   boxAutoPrint: v => typeof v === "boolean",

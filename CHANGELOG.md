@@ -1514,3 +1514,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** app-smoke "a pass you cannot miss": no flash while the checks are ticked, the flash with "A-L · 1 of 3" on the pass, the big count, the flash gone after a second, Undo beside the count takes the pass back with no flash.
 - **Help:** blanks
 - **Not done:** not on testing or the floor.
+
+## 2026-12-04 · The count screen: a lock after each pass, set in the admin panel
+- **Asked for:** the co-op, after the PASSED flash: "build the lock thing as well, just make it 5 secs, and have it configurable in admin panel, in station defaults under unrostered orders". A pedal pressed twice on a quick look must pass one garment, not two.
+- **Changed:** a new station setting, `passLock` (seconds; 5 by default, 0 = off, at most 30), in `DEFAULT_SETTINGS` and the admin panel's **Station defaults → Unrostered orders** (`DEFAULT_RULES` checks it). It is not in a station's Settings, so an operator cannot switch it off. On the count screen (`BlanksModal`), for that long after a pass the pedal, Enter and the Pass button pass nothing and tick nothing: Pass reads "⏳ Next pass in 4 s", and a press plays the retry blips and says "Already passed: take the next garment. Pass again in 4 s." (on the green flash: "Pressed again: nothing passed"). A check tapped by hand still ticks. Undo, or a tap on another size, ends the lock (both are deliberate).
+- **Docs:** the operator guide's count screen, CLAUDE.md (the count screen, the station defaults), Help topic blanks.
+- **Tests:** app-smoke: a pass and two presses by mistake pass one garment, with the message, the countdown and the locked button; Undo ends the lock; with the setting at 1 s the pedal passes again after it. admin.test: `passLock` 0 to 30 is taken, 31 and "5" are refused.
+- **Help:** blanks
+- **Not done:** not on testing or the floor. The camera's own scan screen has no lock (a read there needs a garment under the camera).

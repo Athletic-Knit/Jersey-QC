@@ -288,6 +288,7 @@ export const DEFAULT_SETTINGS = {
   boxWeightCap: 45,       // lb: no box heavier than this, when boxWeights is on (src/lib/boxmodel.js)
   rosterSort: "status",   // the roster table's order when the station opens: an id of ROSTER_SORTS in roster.js (the co-op, 3 Dec 2026: status, to do first)
   rosterDoneFirst: false, // status and box sorts: finished garments on top (true) or still to do on top (false)
+  passLock: 5,            // seconds after a pass on the count screen (unrostered orders) in which the pedal and Pass pass nothing: a pedal pressed twice passes one garment, not two. 0 = off (the co-op, 4 Dec 2026; set in the admin panel's Station defaults, not in the station's Settings)
   listSort: "size",       // the pick list's order: "size" | "team" | "number" (LIST_SORTS in roster.js; the owner, 19 Nov 2026: by size, the tag is all the operator checks)
   theme: "light",         // "dark" | "light" | "system" (follow the PC). Light is the default (brand-ui, 27 Nov 2026); a station that chose Dark in Settings keeps it
 };

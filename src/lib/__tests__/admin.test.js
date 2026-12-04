@@ -293,6 +293,11 @@ describe("phase 4: station defaults", () => {
     expect(cleanDefaults({ boxWeights: true, flagRoll: "2x3", theme: "light", listSort: "", autoScanDelay: 5 })).toEqual({ map: { boxWeights: true, flagRoll: "2x3", theme: "light", autoScanDelay: 5 }, error: "" });
     expect(cleanDefaults({ rotation: 90 }).error).toMatch(/not a setting/);          // the camera belongs to the PC
     expect(cleanDefaults({ boxWeights: "yes" }).error).toMatch(/not a value/);
+    // The count screen's lock after a pass (4 Dec 2026): 0 to 30 seconds, 0 = off.
+    expect(cleanDefaults({ passLock: 5 })).toEqual({ map: { passLock: 5 }, error: "" });
+    expect(cleanDefaults({ passLock: 0 })).toEqual({ map: { passLock: 0 }, error: "" });
+    expect(cleanDefaults({ passLock: 31 }).error).toMatch(/not a value/);
+    expect(cleanDefaults({ passLock: "5" }).error).toMatch(/not a value/);
     // the jersey sticker was taken out (2 Dec 2026): a default kept for it, or its roll, is left out without a word
     expect(cleanDefaults({ stickers: true, stickerRoll: "1x0.5", theme: "light" })).toEqual({ map: { theme: "light" }, error: "" });
     expect(cleanDefaults({ autoScanDelay: 99 }).error).toBeTruthy();

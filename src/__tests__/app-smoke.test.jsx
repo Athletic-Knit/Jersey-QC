@@ -1176,21 +1176,28 @@ describe("a non-rostered order", () => {
     await screen.findByTestId("count-panel");
   });
 
-  it("a pass you cannot miss (4 Dec 2026): the panel flashes PASSED with its place, the count is big, Undo beside it; nothing is locked", async () => {
+  // A small socks order (A-L × 3) on the count screen, its checks ticked by the pedal.
+  const socksOrder = async order => {
     saveSignIn({ role: "inspector", name: "Pat" });
     render(createElement(App));
     fireEvent.click(await screen.findByRole("button", { name: /No roster - type qty for each size/ }));
     fireEvent.click(await screen.findByRole("button", { name: "A-L" })); keypad("3");
     fireEvent.click(screen.getByRole("button", { name: /^Add A-L × 3$/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Done/ }));
-    fireEvent.change(screen.getByPlaceholderText(/From the roster file/), { target: { value: "777060" } });
+    fireEvent.change(screen.getByPlaceholderText(/From the roster file/), { target: { value: order } });
     fireEvent.click(screen.getByRole("button", { name: /Start order/ }));
     fireEvent.click(await screen.findByRole("button", { name: /Sizes ready — start scanning/ }));
+    await waitFor(() => expect(screen.getByTestId("count-big").textContent).toMatch(/^0\/ 3/));
+  };
+  const tickChecks = async () => {
+    const n = Number(screen.getByRole("button", { name: /Pass A-L/ }).textContent.match(/(\d+) to check/)?.[1] || 0);   // none on a quick look
+    for (let i = 0; i < n; i++) await pressEnter();
+  };
+  it("a pass you cannot miss (4 Dec 2026): the panel flashes PASSED with its place, the count is big, Undo beside it", async () => {
+    await socksOrder("777060");
     const big = () => screen.getByTestId("count-big");
-    await waitFor(() => expect(big().textContent).toMatch(/^0\/ 3/));
     expect(screen.queryByTestId("pass-flash")).toBeNull();
-    const toCheck = Number(screen.getByRole("button", { name: /Pass A-L · \d+ to check/ }).textContent.match(/(\d+) to check/)[1]);
-    for (let i = 0; i < toCheck; i++) await pressEnter();                 // the checks of a full inspection: no flash
+    await tickChecks();                                                    // the checks of a full inspection: no flash
     expect(screen.queryByTestId("pass-flash")).toBeNull();
     await pressEnter();                                                    // the pass
     await waitFor(() => expect(screen.getByTestId("pass-flash").textContent).toMatch(/✓ PASSED\s*A-L · 1 of 3/));
@@ -1204,6 +1211,41 @@ describe("a non-rostered order", () => {
       await waitFor(() => expect(big().textContent).toMatch(/^0\/ 3/));
       expect(screen.queryByTestId("pass-flash")).toBeNull();
     } finally { window.confirm = confirm; }
+  });
+
+  it("the lock (4 Dec 2026): a pedal pressed twice passes one garment; Pass counts down; Undo and a size tap end it", async () => {
+    await socksOrder("777062");
+    const big = () => screen.getByTestId("count-big");
+    await tickChecks();
+    await pressEnter(); await pressEnter(); await pressEnter();            // the pass, then two presses by mistake
+    await waitFor(() => expect(big().textContent).toMatch(/^1\/ 3/));
+    expect(screen.getByTestId("pass-blocked").textContent).toMatch(/Already passed: take the next garment\. Pass again in [1-5] s/);
+    expect(screen.getByTestId("pass-flash").textContent).toMatch(/Pressed again: nothing passed/);
+    expect(screen.getByTestId("pass-locked").textContent).toMatch(/Next pass in [1-5] s/);
+    fireEvent.click(screen.getByTestId("pass-locked"));                      // the button is locked too
+    expect(big().textContent).toMatch(/^1\/ 3/);
+    // Undo ends the lock: the next garment's checks tick at once.
+    const confirm = window.confirm; window.confirm = () => true;
+    try {
+      fireEvent.click(within(big()).getByRole("button", { name: /Undo/ }));
+      await waitFor(() => expect(big().textContent).toMatch(/^0\/ 3/));
+    } finally { window.confirm = confirm; }
+    expect(screen.queryByTestId("pass-locked")).toBeNull();
+    await tickChecks(); await pressEnter();
+    await waitFor(() => expect(big().textContent).toMatch(/^1\/ 3/));
+    expect(screen.getByTestId("pass-locked")).toBeTruthy();
+  });
+
+  it("the lock follows the station's setting: 1 s, then the pedal passes again", async () => {
+    localStorage.setItem("jerseyqc.settings.own.v1", JSON.stringify({ passLock: 1 }));
+    await socksOrder("777063");
+    const big = () => screen.getByTestId("count-big");
+    await tickChecks(); await pressEnter();
+    await waitFor(() => expect(big().textContent).toMatch(/^1\/ 3/));
+    expect(screen.getByTestId("pass-locked").textContent).toMatch(/Next pass in 1 s/);
+    await waitFor(() => expect(screen.queryByTestId("pass-locked")).toBeNull(), { timeout: 4000 });
+    await tickChecks(); await pressEnter();
+    await waitFor(() => expect(big().textContent).toMatch(/^2\/ 3/));
   });
 
   it("typed on the order screen (a goalie size too, one removed): the count screen works one size at a time", async () => {
