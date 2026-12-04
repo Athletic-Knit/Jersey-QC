@@ -6847,7 +6847,10 @@ export default function App() {
     const label = groupEntries(roster, next).filter(g => keys.includes(g.key)).map(g => g.label).join(" + ");
     setBinMap(next);
     const said = `${label} ${keys.length === 1 ? "goes" : "go"} in Box ${bin} now.`;
-    setBinPrint({ status: "done", text: said, undo: { bin, keys, label } });
+    // What the keys were before and after (their own box and their sizes' boxes), so Undo puts back exactly that: a team whose
+    // own box is open elsewhere only had its sizes on the table moved (review, 4 Dec 2026: Undo did nothing then).
+    const shot = m => Object.fromEntries(keys.map(k => [k, { own: m[k] ?? null, parts: m.__parts?.[k] || null }]));
+    setBinPrint({ status: "done", text: said, undo: { bin, keys, label, before: shot(binMap), after: shot(next) } });
   }, [binMap, roster]);
   // Undo the last one-tap add: the team or size goes back to no box (its garments back on the table). Safe while the
   // box is open: nothing was printed or closed. A box closed since, or a key moved since, is left alone.
@@ -6930,8 +6933,18 @@ export default function App() {
   const undoAddToBox = useCallback(() => {
     const u = binPrint?.undo;
     if (!u || !binMap) return;
-    if (!u.keys.every(k => binMap[k] === u.bin)) { setBinPrint(null); return; }
-    setBinMap(normParts({ ...binMap, ...Object.fromEntries(u.keys.map(k => [k, null])) }, roster));
+    // Only while nothing of those keys moved since the add (a box closed, a size moved): then they are left alone.
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const now = Object.fromEntries(u.keys.map(k => [k, { own: binMap[k] ?? null, parts: binMap.__parts?.[k] || null }]));
+    if (u.after ? !same(now, u.after) : !u.keys.every(k => binMap[k] === u.bin)) { setBinPrint(null); return; }
+    const parts = { ...(binMap.__parts || {}) }, out = { ...binMap };
+    for (const k of u.keys) {
+      const was = u.before?.[k] || { own: null, parts: null };
+      out[k] = was.own;
+      if (was.parts) parts[k] = was.parts; else delete parts[k];
+    }
+    if (Object.keys(parts).length) out.__parts = parts; else delete out.__parts;
+    setBinMap(normParts(out, roster));
     setBinPrint({ status: "done", text: `Undone: ${u.label} back on the table, not in Box ${u.bin}.` });
   }, [binPrint, binMap, roster]);
   // Sizes of a team (teams of a size; sizes of the whole order) into an open box or back on the table (`to` null): the

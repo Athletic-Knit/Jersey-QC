@@ -586,6 +586,27 @@ describe("the station screen", () => {
     await screen.findByText(/Navy goes in Box 1 now/);
     expect(screen.getByRole("button", { name: /Jerseys \(2\)/ })).toBeTruthy();
   });
+  // Review of 4 Dec 2026: Undo after + Add of a team whose own box is open elsewhere did nothing.
+  it("Undo after + Add of a team whose own box is open elsewhere puts its size back on the table", async () => {
+    await startNavy();
+    fireEvent.click(screen.getByRole("button", { name: "Take A-L out of Box 1" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Back on the table" }));
+    await screen.findByText(/Navy A-L out of Box 1: back on the table/);
+    fireEvent.click(screen.getByRole("button", { name: "▶ Start a box for Red" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Small box$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /▶ Start the box/ }));
+    await screen.findByText(/Box 2 started/);
+    const adds = screen.getAllByRole("button", { name: "+ Add" });
+    fireEvent.click(adds[adds.length - 1]);                                            // Box 2's
+    fireEvent.click(screen.getByRole("button", { name: "Put team Navy in Box 2" }));
+    await screen.findByText(/Navy goes in Box 2 now/);
+    expect(screen.getByRole("button", { name: "Take Navy A-L out of Box 2" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Undo/ }));
+    await screen.findByText(/Undone: Navy back on the table, not in Box 2/);
+    expect(screen.queryByRole("button", { name: "Take Navy A-L out of Box 2" })).toBeNull();
+    expect(screen.getByRole("button", { name: "▶ Start a box for Navy" })).toBeTruthy();   // A-L on the table again
+    expect(screen.getByRole("button", { name: "Take A-M out of Box 1" })).toBeTruthy();     // Box 1 untouched
+  });
   it("✕ on a size in an open box: A new box starts one with that size", async () => {
     await startNavy();
     fireEvent.click(screen.getByRole("button", { name: "Take A-L out of Box 1" }));
