@@ -1176,6 +1176,36 @@ describe("a non-rostered order", () => {
     await screen.findByTestId("count-panel");
   });
 
+  it("a pass you cannot miss (4 Dec 2026): the panel flashes PASSED with its place, the count is big, Undo beside it; nothing is locked", async () => {
+    saveSignIn({ role: "inspector", name: "Pat" });
+    render(createElement(App));
+    fireEvent.click(await screen.findByRole("button", { name: /No roster - type qty for each size/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "A-L" })); keypad("3");
+    fireEvent.click(screen.getByRole("button", { name: /^Add A-L × 3$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Done/ }));
+    fireEvent.change(screen.getByPlaceholderText(/From the roster file/), { target: { value: "777060" } });
+    fireEvent.click(screen.getByRole("button", { name: /Start order/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Sizes ready — start scanning/ }));
+    const big = () => screen.getByTestId("count-big");
+    await waitFor(() => expect(big().textContent).toMatch(/^0\/ 3/));
+    expect(screen.queryByTestId("pass-flash")).toBeNull();
+    const toCheck = Number(screen.getByRole("button", { name: /Pass A-L · \d+ to check/ }).textContent.match(/(\d+) to check/)[1]);
+    for (let i = 0; i < toCheck; i++) await pressEnter();                 // the checks of a full inspection: no flash
+    expect(screen.queryByTestId("pass-flash")).toBeNull();
+    await pressEnter();                                                    // the pass
+    await waitFor(() => expect(screen.getByTestId("pass-flash").textContent).toMatch(/✓ PASSED\s*A-L · 1 of 3/));
+    expect(big().textContent).toMatch(/^1\/ 3/);
+    expect(within(big()).getByRole("button", { name: /Undo/ })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId("pass-flash")).toBeNull(), { timeout: 4000 });
+    // Undo beside the count takes the pass back, with no flash.
+    const confirm = window.confirm; window.confirm = () => true;
+    try {
+      fireEvent.click(within(big()).getByRole("button", { name: /Undo/ }));
+      await waitFor(() => expect(big().textContent).toMatch(/^0\/ 3/));
+      expect(screen.queryByTestId("pass-flash")).toBeNull();
+    } finally { window.confirm = confirm; }
+  });
+
   it("typed on the order screen (a goalie size too, one removed): the count screen works one size at a time", async () => {
     saveSignIn({ role: "inspector", name: "Pat" });
     render(createElement(App));

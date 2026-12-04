@@ -5208,6 +5208,11 @@ function HistoryModal({ log, roster, binOf, onFlag, onClose }) {
 // The head and foot (the co-op, 1 Dec 2026): the logo, the order's Pass and Mis · Dup · Flag counts as in the station
 // header (`counts`), and History, Still out, Packing / Summary and Finish later at the foot, so the operator never has to
 // close this screen to see or reach them. One screen, no scrolling: the sizes are in units of the card's height (cqh).
+// A pass you cannot miss (the co-op, 4 Dec 2026: a pass showed only as "N passed" in the corner, and a pedal pressed twice by
+// mistake went unnoticed): every pass lights the lower part of the panel solid green for PASS_FLASH_MS, "✓ PASSED" and
+// "A-L · 7 of 24" (`flash`, set by the pass itself, so an Undo or a size switch never flashes), and the size's count is big beside
+// Working on, with Undo when the last pass was of this size. Nothing is locked: a second press passes a second garment, as before.
+const PASS_FLASH_MS = 1200;
 function BlanksModal({ groups, boxOf, last, scanKey, onCount, onUndo, onFlag, onDuplicate, onExtra, onClose, onPacking, onLater, onHistory, onStillOut, onPrint, counts = null, title = "Count garments", inspect = null }) {
   const items = new Set(groups.map(g => g.item).filter(Boolean));
   const name = g => [items.size > 1 ? g.item : "", g.team, shortSize(g.size), g.style].filter(Boolean).join(" · ") || "Blank garment";
@@ -5224,7 +5229,22 @@ function BlanksModal({ groups, boxOf, last, scanKey, onCount, onUndo, onFlag, on
   const ticked = ticks.at === stamp ? ticks.ids : [];
   const toTick = mustTick.filter(c => !ticked.includes(c.id));
   const tick = id => setTicks(t => { const ids = t.at === stamp ? t.ids : []; return { at: stamp, ids: ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id] }; });
-  const pass = () => { if (!cur?.next) return; if (toTick.length) { tick(toTick[0].id); return; } onCount(cur); };
+  const [flash, setFlash] = useState(null);         // { k, n, of, what } for PASS_FLASH_MS after a pass
+  const flashT = useRef(null), flashN = useRef(0);   // the timer; a number a pass, so a quick second pass pops again
+  useEffect(() => () => clearTimeout(flashT.current), []);
+  const pass = () => {
+    if (!cur?.next) return;
+    if (toTick.length) { tick(toTick[0].id); return; }
+    const n = cur.done + 1;
+    onCount(cur);
+    clearTimeout(flashT.current);
+    flashN.current += 1;
+    setFlash({ k: flashN.current, n, of: cur.total, what: name(cur) });
+    flashT.current = setTimeout(() => setFlash(null), PASS_FLASH_MS);
+  };
+  // The last pass is of the size in hand: Undo sits beside its count.
+  const lastHere = !!(last?.match && cur && [last.match.item, last.match.team, last.match.size, last.match.style].map(x => String(x ?? "").trim().toLowerCase()).join("|") === cur.key);
+  const undo = () => { clearTimeout(flashT.current); setFlash(null); onUndo(last.match._id); };
   useEffect(() => {
     const h = e => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (flagStep) setFlagStep(null); else onClose(); return; }
@@ -5278,8 +5298,24 @@ function BlanksModal({ groups, boxOf, last, scanKey, onCount, onUndo, onFlag, on
                 <span style={{ fontFamily: FONT_DISPLAY, fontSize: H(12, 120), fontWeight: 900, lineHeight: 0.95 }}>{name(cur)}</span>
               </div>
               {items.size === 1 && <span style={{ fontSize: H(3.2, 30), fontWeight: 700, color: "var(--k-ink-1)" }}>{[...items][0]}</span>}
-              <span style={{ fontSize: H(2.8, 26), color: "var(--k-ink-2)", marginLeft: "auto" }}>{cur.done} passed{cur.flagged ? ` · ${cur.flagged} flagged` : ""} · <strong>{rest} to go</strong>{cur.next && boxOf(cur.next) !== null ? ` · Box ${boxOf(cur.next)}` : ""}</span>
+              <div data-testid="count-big" style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 18, padding: `${H(0.6, 6)} ${H(2, 22)}`, borderRadius: 14, border: `4px solid ${flash ? "var(--k-green)" : "transparent"}`, background: flash ? "var(--k-tint-green)" : "transparent", transition: "background 200ms, border-color 200ms" }}>
+                <div>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: 8, lineHeight: 0.95 }}>
+                    <span style={{ fontFamily: FONT_DISPLAY, fontSize: H(10, 100), fontWeight: 900, color: "var(--k-green-ink)" }}>{cur.done}</span>
+                    <span style={{ fontFamily: FONT_DISPLAY, fontSize: H(5, 48), fontWeight: 800, color: "var(--k-ink-3)" }}>/ {cur.total}</span>
+                  </div>
+                  <div style={{ fontSize: H(2.4, 22), color: "var(--k-ink-2)" }}>{cur.done} passed{cur.flagged ? ` · ${cur.flagged} flagged` : ""} · <strong>{rest} to go</strong>{cur.next && boxOf(cur.next) !== null ? ` · Box ${boxOf(cur.next)}` : ""}</div>
+                </div>
+                {lastHere && <button type="button" onClick={undo} title="Pressed twice, or passed by mistake? Take the last pass back" style={{ ...btnGhost, fontSize: H(2.4, 22), padding: `${H(1, 10)} ${H(1.8, 18)}`, whiteSpace: "nowrap" }}>↶ Undo</button>}
+              </div>
             </div>
+            <div style={{ position: "relative", flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: H(1.4, 14) }}>
+            {flash && flagStep === null && (
+              <div key={flash.k} data-testid="pass-flash" aria-live="polite" style={{ position: "absolute", inset: 0, zIndex: 2, pointerEvents: "none", borderRadius: 14, background: "var(--k-green)", color: "var(--k-page)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: H(1, 10), animation: "jqc-pass-pop 160ms ease-out" }}>
+                <div style={{ fontFamily: FONT_DISPLAY, fontSize: H(11, 110), fontWeight: 900, lineHeight: 1 }}>✓ PASSED</div>
+                <div style={{ fontFamily: FONT_DISPLAY, fontSize: H(5, 48), fontWeight: 800, lineHeight: 1 }}>{flash.what} · {flash.n} of {flash.of}</div>
+              </div>
+            )}
             {flagStep === null && cur.next && inspect && (
               <div data-testid="count-checks" style={{ flexShrink: 0, padding: `${H(1.2, 14)} 20px`, borderRadius: 14, border: `3px solid ${mustTick.length ? "var(--k-amber)" : "var(--k-amber-ink-2)"}`, background: "var(--k-tint-amber)" }}>
                 <div style={{ fontWeight: 900, fontSize: H(2.8, 26), color: "var(--k-strong)" }}>🔍 {inspectLabel(inspect, checkList)}{mustTick.length ? <span style={{ fontWeight: 500, fontSize: H(2.2, 20), color: "var(--k-ink-2)" }}> — tick each check on this garment, then pass it</span> : null}</div>
@@ -5352,6 +5388,7 @@ function BlanksModal({ groups, boxOf, last, scanKey, onCount, onUndo, onFlag, on
                 <button type="button" onClick={() => setFlagStep("menu")} style={{ ...btnGhost, marginTop: 8, fontSize: 18 }}>← Back <Kbd light>Esc</Kbd></button>
               </div>
             )}
+            </div>
           </div>
         )}
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", flexShrink: 0, paddingTop: H(1, 10), borderTop: "1px solid var(--k-rule-3)" }}>

@@ -179,12 +179,16 @@ Use this when the camera cannot read a garment.
    - **Several rows fit**: a list, as on the yellow screen.
    - **No row has that number**: "#88 is not on the roster — check the number". **← Back** (the pedal) returns to the form to fix a typo. If the number is right, press "#88 — not on the roster", then **🚩 Flag**.
 
-### Blank garments
+### Blank garments and non-rostered orders (the count screen)
 
-Garments with no name and no number cannot be read by the camera. When the roster has them, a green **Blanks · N** button appears beside By hand.
+Garments with no name and no number (socks, blanks) cannot be read by the camera: they are counted. A non-rostered order opens the count screen by itself; on another order, the green **✋ Count garments · N** button beside Start camera opens it.
 
-1. Tap **Blanks**. Each line is a team, size and style.
-2. Tap **Count one** for each good garment (or press the pedal to count one more of the last kind). **Flag one** for a faulty one. **Undo** takes back the last count.
+1. Tap the size you are working on in the row at the top. It shows big as **Working on**, and beside it how many of that size have passed, in big numbers: **7 / 24**.
+2. Inspect the garment in your hand. On Inspect fully, tick every check; on a quick look, just look at what it lists.
+3. Press **✓ Pass** (or the pedal: it ticks the next check first, then passes). One garment a press.
+4. **Every pass shows**: the lower half of the screen turns solid green for about a second with **✓ PASSED** and the size with its place, **A-L · 7 of 24**, and the big count goes up by one. No green flash means nothing passed.
+5. Pressed twice by mistake (two flashes, the count went up by two)? **↶ Undo** beside the count takes back the last pass. It is also on the **Last passed** line at the bottom.
+6. Something wrong with a garment? **🚩 Flag…**: **Damaged** (pick the reason), **Duplicate** (one more of this size than the order has) or **Extra** (a size the order does not have; pick its size).
 
 ### Flag a garment
 
