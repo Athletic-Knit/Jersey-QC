@@ -11,9 +11,14 @@
 
 // The type ids, in the order the admin panel is to list them.
 export const LABEL_TYPES = [
-  "flagTicket", "boxLabel", "teamSpot", "damagedBox", "packList", "boxList", "countLabel", "boxFace",
-  "signoff", "notInBox", "missing", "extras", "passedList", "damagedList", "summary", "jerseySticker",
+  "flagTicket", "teamSpot", "damagedBox", "packList", "boxFace",
+  "signoff", "notInBox", "missing", "extras", "damagedList", "jerseySticker",
 ];
+// The labels the owner retired on 3 Dec 2026: the BOX label inside the box, the count label, the box list of the short
+// roll, the PASSED list and the order summary. A station page loaded before then may still send one: labelTypeOf names
+// it (so the hub can say what it left out), and printJob leaves it out of the job: nothing prints for it.
+export const RETIRED_TYPES = ["boxLabel", "countLabel", "passedList", "summary"];
+export const isRetired = t => typeof t === "string" && RETIRED_TYPES.includes(t);
 
 // A `boxFace` object is drawn as two labels, the ID and the detail, which are configured apart.
 export const TYPE_PARTS = { boxFace: ["boxFaceId", "boxFaceDetail"] };
@@ -34,10 +39,10 @@ const sw = (id, label, def = true) => ({ id, kind: "switch", label, default: def
 const nm = (id, label, min, max, def) => ({ id, kind: "number", label, min, max, default: def });
 const pick = (id, label, choices, def) => ({ id, kind: "choice", label, choices, default: def });
 const onOpt = () => sw("on", "Prints at all", true);
-// The labels the floor or the customer depends on (the same three whose automatic trigger printrules.js locks): they have
+// The labels the floor or the customer depends on (the same two whose automatic trigger printrules.js locks): they have
 // no "prints at all" switch, a saved `on: false` is refused at a save and never read by the engine, so no setting can
-// leave a flagged garment without its ticket or a box without its packing list and count label.
-export const ALWAYS_ON = ["flagTicket", "packList", "countLabel"];
+// leave a flagged garment without its ticket or a box without its packing list.
+export const ALWAYS_ON = ["flagTicket", "packList"];
 const copiesOpt = () => nm("copies", "Standing copies, every time this label prints", 1, COPIES_MAX, 1);
 const markOpt = def => pick("mark", "Corner mark", ["I", "O", "AK", "none"], def);
 const hideOpt = fields => ({ id: "hide", kind: "fields", label: "Fields that can be hidden", fields: fields.map(([id, label]) => ({ id, label })) });
@@ -63,10 +68,6 @@ export const LABEL_OPTIONS = {
     options: [nm("copies", "Tickets a flag prints (the ticket is printed in pairs)", 1, COPIES_MAX, 2), markOpt("AK"),
       hideOpt([["station", "The station"], ["name", "The name"], ["teamSize", "The team and size"]]), orderOpt([["name", "The name"], ["teamSize", "The team and size"]]), nm("reasonLines", "Lines the reason may take", 1, 3, 3), sw("garment", "The garment drawing (2 x 3 in)", true),
       wordsOpt([["orderPrefix", "Before the order number", "Ord ", 12], ["noReason", "When there is no reason", "Flagged"]])] },
-  boxLabel: { name: "Box label", group: "Inside the box", mark: "I", kind: "binticket", locked: ["box"],
-    options: [...COMMON("I"), pick("orientation", "How it is turned on the 2 x 3 in roll", ["turned", "upright"], "turned"), hideOpt([["label", "The team or size"], ["footer", "The footer (order, by team)"]]),
-      orderOpt([["box", "The box number"], ["label", "The team or size"], ["footer", "The footer (order, by team)"]]),
-      wordsOpt([["box", "The word before the box number", "BOX", 12], ["byTeam", "Sorted by team", "by team"], ["bySize", "Sorted by size", "by size"], ORDER_WORD])] },
   teamSpot: { name: "Team spot label", group: "Stays with us", mark: "AK", kind: "binticket", locked: ["box"],
     options: [...COMMON("AK"), hideOpt([["footer", "The footer (order, by team)"]]),
       orderOpt([["box", "The team or size"], ["footer", "The footer (order, by team)"]]), wordsOpt([["byTeam", "Sorted by team", "by team"], ["bySize", "Sorted by size", "by size"], ORDER_WORD])] },
@@ -78,21 +79,14 @@ export const LABEL_OPTIONS = {
       hideOpt([["team", "The team"], ["box", "The box"], ["order", "The order"], ["pcs", "The pieces"], ["page", "The page"], ["rest", "Where the rest of a split team is (4 more in Box 2)"]]),
       orderOpt([["pcs", "The pieces"], ["page", "The page"]]),
       wordsOpt([["teams", "Several teams", "TEAMS"], ["sizes", "Several sizes", "SIZES"], ORDER_WORD, ["box", "The word before the box", "BOX", 12], ["pcs", "Pieces", "pcs", 12], ["noTeam", "A row with no team", "No team"], ["noSize", "A row with no size", "No size"]])] },
-  boxList: { name: "Box list (short roll rows)", group: "Inside the box", mark: "I", kind: "binlist", locked: ["items"], options: [onOpt(), copiesOpt(), markOpt("I")] },
-  countLabel: { name: "Count label", group: "Inside the box", mark: "I", kind: "binlist", locked: ["head", "pcs", "orderNumber"],
-    // pcsStyle (packing audit, 3 Dec 2026): the box's own count always prints big; "runningTotal" adds the order's running total as
-    // a small line under it ("Order: 8 of 15 packed"), "box" leaves that line off.
-    options: [copiesOpt(), markOpt("I"), pick("pcsStyle", "The pieces: the box's count with the order's running total under it, or the box's count alone", ["runningTotal", "box"], "runningTotal"), hideOpt([["mix", "How many of each size"], ["boxNo", "The box number"]]),
-      wordsOpt([["pc", "One piece", "pc", 12], ["pcs", "Pieces", "pcs", 12], ORDER_WORD, ["box", "The word before the box number", "Box", 12],
-        ["of", "In the running total, between the count and the order's", "of", 8], ["packed", "At the end of the running total", "packed", 16],
-        ["teams", "The head of a box of more than two teams", "TEAMS", 12], ["sizes", "The head of a box of more than two sizes", "SIZES", 12]])] },
   boxFace: { name: "Outside labels", group: "Outside", mark: "O", kind: "binlist", locked: ["orderNumber", "boxNo"], options: [onOpt(), copiesOpt()], parts: TYPE_PARTS.boxFace },
   boxFaceId: { name: "Outside label, ID", group: "Outside", mark: "O", kind: "binlist", locked: ["orderNumber", "boxNo"], of: "boxFace",
     options: [markOpt("O"), hideOpt([["weight", "The weight box"], ["customer", "The customer"]]),
       wordsOpt([["order", "The word above the order number", "ORDER", 16], ["box", "The word before the box", "Box", 12], ["of", "Between the box and how many", "of", 12], ["weight", "The weight box", "WEIGHT", 16], ["unit", "After the weight", "lb", 8]])] },
   boxFaceDetail: { name: "Outside label, detail", group: "Outside", mark: "O", kind: "binlist", locked: [], of: "boxFace",
-    options: [markOpt("O"), hideOpt([["teams", "The teams"], ["sizes", "The sizes"]]), orderOpt([["teams", "The teams"], ["sizes", "The sizes"]]),
-      wordsOpt([["box", "The word before the box", "BOX", 12], ["of", "Between the box and how many", "of", 12], ["teams", "Teams", "TEAMS"], ["sizes", "Sizes", "SIZES"], ["continued", "A second label", "continued", 16]])] },
+    options: [markOpt("O"), hideOpt([["teams", "The teams"], ["sizes", "The sizes"], ["pcs", "The pieces in the box of the order (128 of 1500 pcs)"]]), orderOpt([["teams", "The teams"], ["sizes", "The sizes"]]),
+      wordsOpt([["box", "The word before the box", "BOX", 12], ["of", "Between the box and how many (also between the pieces in the box and in the order)", "of", 12], ["pcs", "After the pieces", "pcs", 12],
+        ["teams", "Teams", "TEAMS"], ["sizes", "Sizes", "SIZES"], ["perTeam", "After TEAMS when the teams read X/Y", "in this box / of the team", 30], ["perSize", "After SIZES when the sizes read X/Y", "in this box / of the size", 30], ["continued", "A second label", "continued", 16]])] },
   signoff: { name: "Sign-off ticket", group: "Flag and sign-off", mark: "AK", kind: "binlist", locked: ["total"],
     options: [...COMMON("AK"), hideOpt([["passed", "Passed"], ["flagged", "Flagged"], ["missing", "Missing"], ["extras", "Extras (only when some are open)"], ["boxes", "Boxes"]]),
       orderOpt([["flagged", "Flagged"], ["missing", "Missing"], ["extras", "Extras"], ["total", "Of how many garments"], ["boxes", "Boxes"]]),
@@ -100,13 +94,7 @@ export const LABEL_OPTIONS = {
   notInBox: { name: "NOT IN BOX list", group: "Stays with us", mark: "AK", kind: "binlist", locked: ["title", "items", "number", "reason"], options: LIST_OPTIONS("NOT IN BOX", true) },
   missing: { name: "MISSING list", group: "Stays with us", mark: "AK", kind: "binlist", locked: ["title", "items", "number", "reason"], options: LIST_OPTIONS("MISSING", true) },
   extras: { name: "EXTRAS & DUPLICATES list", group: "Stays with us", mark: "AK", kind: "binlist", locked: ["title", "items", "number", "reason"], options: LIST_OPTIONS("EXTRAS & DUPLICATES", false) },
-  passedList: { name: "PASSED list", group: "Stays with us", mark: "AK", kind: "binlist", locked: ["title", "items", "number"], options: LIST_OPTIONS("PASSED", false) },
   damagedList: { name: "DAMAGED list", group: "Stays with us", mark: "AK", kind: "binlist", locked: ["title", "items", "number", "reason"], options: LIST_OPTIONS("DAMAGED", false, GARMENT_PARTS.slice(0, 2)) },
-  summary: { name: "Order summary", group: "Stays with us", mark: "AK", kind: "binlist", locked: ["orderNumber"],
-    options: [...COMMON("AK"), hideOpt([["passed", "Passed"], ["flagged", "Flagged"], ["marked", "Marked missing"], ["notScanned", "Not scanned"], ["foot", "The station and the day"]]),
-      orderOpt([["passed", "Passed"], ["flagged", "Flagged"], ["marked", "Marked missing"], ["notScanned", "Not scanned"]]),
-      wordsOpt([["summary", "SUMMARY", "SUMMARY", 16], ["garment", "One garment", "garment", 12], ["garments", "Garments", "garments", 12], ["missing", "Missing", "missing", 12], ["extra", "Extra", "extra", 12], ORDER_WORD,
-        ["passed", "Passed", "passed", 16], ["flagged", "Flagged", "flagged", 16], ["markedMissing", "Marked missing", "marked missing"], ["notScanned", "Not scanned", "not scanned"]])] },
   jerseySticker: { name: "Jersey sticker", group: "Stays with us", mark: "", kind: "jersey", locked: [], options: [] },
 };
 
@@ -175,14 +163,17 @@ export const isLabelType = t => typeof t === "string" && LABEL_TYPES.includes(t)
 
 // The title a line list carries (`head` on a listLabels page) to its type; a title that is none of these (a NOT IN BOX
 // list is "NOT IN BOX 5.1 Navy") is read by its start.
+// "PASSED" names a retired list (an older page's), kept so the hub can tell it and leave it out.
 const LIST_TYPE_OF_HEAD = { "MISSING": "missing", "EXTRAS & DUPLICATES": "extras", "PASSED": "passedList" };
 
 // The type of a label object `l` printed under the print kind `kind` ("jersey", "flag", "binticket", "binlist", "bin"),
 // or "" for something that is none of them. A `type` the label carries wins; otherwise the same rules binListZPL has
 // always used (and the kind's own for the one-line labels), so the labels of an older station page map as well.
+// A label of a retired type (RETIRED_TYPES) is named by that type, so printJob can leave it out. The rows of a box's list
+// on the 2 x 1 in roll (a type of their own until 3 Dec 2026, no longer in the catalogue) are that roll's packing list.
 export function labelTypeOf(l, kind) {
   if (!l || typeof l !== "object") return "";
-  if (isLabelType(l.type)) return l.type;
+  if (isLabelType(l.type) || isRetired(l.type)) return l.type;
   if (kind === "jersey") return "jerseySticker";
   if (kind === "flag") return "flagTicket";
   if (kind === "binticket" || kind === "bin") {
@@ -202,7 +193,7 @@ export function labelTypeOf(l, kind) {
   }
   if (l.summary) return "summary";
   if (l.title) return "countLabel";
-  if (Array.isArray(l.items)) return "boxList";
+  if (Array.isArray(l.items)) return "packList";
   return "";
 }
 
@@ -306,7 +297,7 @@ export function cleanLabels(raw) {
   return { types, dropped };
 }
 
-// The readable lines of a change, one a label: `countLabel: hid boxNo; words.pcs "pcs" -> "PCS"` (the audit log, like
+// The readable lines of a change, one a label: `packList: hid team; words.pcs "pcs" -> "PCS"` (the audit log, like
 // catalogueChanges in flags.js). `before` and `after` are type maps (null: none saved).
 export function labelChanges(before, after) {
   const b = plain(before) ? before : {}, a = plain(after) ? after : {}, out = [];

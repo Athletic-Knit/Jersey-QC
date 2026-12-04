@@ -107,7 +107,8 @@ describe("bin labels on the hub's printer", () => {
     { name: "RICOH SP C360DNw", driver: "PCL6 V4 Driver for Universal Print", port: "WSD", status: 7 },
     { name: "ZDesigner ZD411-203dpi ZPL", driver: "ZDesigner ZD411-203dpi ZPL", port: "USB001", status: 0 },
   ];
-  const labels = [{ bin: "1.1", label: "Navy", by: "team", count: 2, orderNumber: "264247" }, { bin: "2.1", label: "Red", by: "team", count: 1, orderNumber: "264247" }];
+  // Team spot labels (kind "bin" by default): the BOX label of a box was retired on 3 Dec 2026, a label of it prints nothing.
+  const labels = [{ bin: "", title: "Navy", label: "", by: "team", count: 0, orderNumber: "264247" }, { bin: "", title: "Red", label: "", by: "team", count: 0, orderNumber: "264247" }];
   const fakes = (list = queues) => {
     const printed = [];
     let lists = 0;
@@ -227,9 +228,8 @@ describe("bin labels on the hub's printer", () => {
     expect((zpl.match(/\^XA/g) || []).length).toBe(2);
     expect(zpl).toContain("^PW203");
     expect(zpl).toContain("^LL102");
-    expect(zpl).toContain("^FDBOX 1.1^FS");
     expect(zpl).toContain("^FDNavy^FS");
-    expect(zpl).toContain("^FDBOX 2.1^FS");
+    expect(zpl).toContain("^FDRed^FS");
     expect(zpl).toContain("Order 264247");
   });
   it("JERSEY_LABEL_SIZE sets the label's dots", async () => {
@@ -289,10 +289,10 @@ describe("bin lists and the label of a bin opened mid-order go to the 2 x 1 in r
     expect(r.body.printer).toBe("Tickets");
     expect(sent[0].zpl).toContain("^PW406");
     expect(sent[0].zpl).toContain("^FD7-SMITH-AL^FS");
-    r = await call("POST", "/print", { labels: [{ bin: 3, label: "Navy", by: "team", count: 0, orderNumber: "55" }], kind: "binticket", station: "st-station1" });
+    r = await call("POST", "/print", { labels: [{ bin: "", title: "Navy", label: "", by: "team", count: 0, orderNumber: "55" }], kind: "binticket", station: "st-station1" });
     expect(r.body.printer).toBe("Tickets");
     expect(sent[1].zpl).toContain("^PW406");
-    expect(sent[1].zpl).toContain("^FDBOX 3^FS");
+    expect(sent[1].zpl).toContain("^FDNavy^FS");
   });
 });
 

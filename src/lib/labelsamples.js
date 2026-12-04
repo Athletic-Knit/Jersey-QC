@@ -6,8 +6,8 @@
 // Pure, like the rest of what the hub runs: it imports no config.js and prints nothing, it only builds label objects.
 import { buildBinMap } from "./roster.js";
 import {
-  packFromRecord, packBoxes, boxListLabels, boxLabelJobs, boxFaceJobs, teamLabelJobs, damagedBoxLabel, notInBoxJobs,
-  missingJobs, extrasJobs, damagedListJobs, summaryJobs, signoffJobs, flagJobs,
+  packFromRecord, packBoxes, boxListLabels, boxFaceJobs, teamLabelJobs, damagedBoxLabel, notInBoxJobs,
+  missingJobs, extrasJobs, damagedListJobs, signoffJobs, flagJobs,
 } from "./printjobs.js";
 
 export const ROWS = [
@@ -79,22 +79,17 @@ export const SAMPLE_IDS = Object.keys(SAMPLE_ORDERS);
 // A type the order has no label of (no extras on the walk order) is left out.
 export function sampleLabels(id = "656565") {
   const sample = SAMPLE_ORDERS[id] || SAMPLE_ORDERS["656565"], p = sample.pack(), meta = sample.meta;
-  const b = packBoxes(p).find(x => x.bin === "1"), tall = boxListLabels(p, b, { tall: true }), short = boxListLabels(p, b);
+  const b = packBoxes(p).find(x => x.bin === "1"), tall = boxListLabels(p, b, { tall: true });
   return [
     { type: "flagTicket", kind: "flag", labels: flagJobs(p, (p.flags || []).map(x => x.id)) },
-    { type: "boxLabel", kind: "binticket", labels: boxLabelJobs(p, "1") },
     { type: "teamSpot", kind: "binticket", labels: teamLabelJobs(p) },
     { type: "damagedBox", kind: "binticket", labels: [damagedBoxLabel(p)] },
     { type: "packList", kind: "binlist", labels: tall.filter(l => l.kind === "packlist") },
-    { type: "countLabel", kind: "binlist", labels: tall.filter(l => l.title) },
     { type: "boxFace", kind: "binlist", labels: boxFaceJobs(p, "1") },
-    { type: "boxList", kind: "binlist", labels: short.filter(l => !l.title) },
     { type: "notInBox", kind: "binlist", labels: notInBoxJobs(p, "1") },
     { type: "missing", kind: "binlist", labels: missingJobs(p) },
     { type: "extras", kind: "binlist", labels: extrasJobs(p) },
-    { type: "passedList", kind: "binlist", labels: summaryJobs(p, { ...meta, withPassed: true }).filter(l => l.type === "passedList") },
     { type: "damagedList", kind: "binlist", labels: damagedListJobs(p) },
-    { type: "summary", kind: "binlist", labels: summaryJobs(p, meta).filter(l => l.summary) },
     { type: "signoff", kind: "binlist", labels: signoffJobs(p, { station: meta.station, date: meta.date, time: "12:10", operator: "Person 1" }) },
   ].map(k => ({ ...k, labels: (k.labels || []).filter(Boolean) })).filter(k => k.labels.length);
 }

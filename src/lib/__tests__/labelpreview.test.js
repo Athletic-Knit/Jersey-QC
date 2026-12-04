@@ -8,6 +8,11 @@ import { LABEL_TYPES, LABEL_OPTIONS } from "../labeltypes.js";
 import { ENTRIES, ENTRY_TYPES, GROUPS, WHEN, entriesByGroup, previewType, sampleFor, isChanged, savedValue } from "../labelpreview.js";
 
 describe("the list of labels", () => {
+  it("has none of the labels retired on 3 Dec 2026", () => {
+    for (const t of ["boxLabel", "countLabel", "boxList", "passedList", "summary"]) { expect(ENTRY_TYPES).not.toContain(t); expect(WHEN[t]).toBeUndefined(); }
+    expect(ENTRIES.map(e => e.name).filter(n => /^box list|count label|^box label|^passed|summary/i.test(n))).toEqual([]);
+    expect(SAMPLE_IDS.flatMap(id => sampleLabels(id).map(k => k.type)).filter(t => ["boxLabel", "countLabel", "boxList", "passedList", "summary"].includes(t))).toEqual([]);
+  });
   it("has an entry for every label the catalogue knows, the outside labels as two, and no sticker", () => {
     const want = LABEL_TYPES.flatMap(t => (t === "boxFace" ? ["boxFaceId", "boxFaceDetail"] : [t])).filter(t => t !== "jerseySticker");
     expect(ENTRY_TYPES).toEqual(want);
@@ -58,6 +63,28 @@ describe("the preview of every label", () => {
     expect(previewType("boxFaceDetail", { order: "656565" }).pages.length).toBeGreaterThanOrEqual(objs);
     expect(previewType("boxFaceId").pages[0].svg).not.toBe(previewType("boxFaceDetail").pages[0].svg);
   });
+  // The packing fixes (3 Dec 2026) changed the print order of the pair (detail first, ID last) and the previews took the
+  // ID by its place: "Outside label, ID" drew the detail label and the other way round. Each page is now told by what it says.
+  it("the ID preview is the ID label (ORDER, WEIGHT) and the detail preview the detail label (TEAMS, SIZES), on every sample order", () => {
+    const texts = svg => [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map(m => m[1]);
+    for (const order of SAMPLE_IDS) {
+      const id = previewType("boxFaceId", { order }), detail = previewType("boxFaceDetail", { order });
+      expect(id.pages.length, order).toBeGreaterThan(0); expect(detail.pages.length, order).toBeGreaterThan(0);
+      for (const pg of id.pages) {
+        const t = texts(pg.svg);
+        expect(t, `${order} ID`).toContain("ORDER"); expect(t, `${order} ID`).toContain("WEIGHT");
+        expect(t, `${order} ID`).not.toContain("TEAMS");
+      }
+      for (const pg of detail.pages) {
+        const t = texts(pg.svg);
+        expect(t.some(x => /^(TEAMS|SIZES)\b/.test(x)), `${order} detail`).toBe(true);
+        expect(t, `${order} detail`).not.toContain("ORDER"); expect(t, `${order} detail`).not.toContain("WEIGHT");
+      }
+      expect(texts(detail.pages[0].svg), order).toContain("TEAMS  in this box / of the team");   // by team the teams read X/Y (4 Dec 2026)
+    }
+    // the 2 x 1 in roll prints the ID label alone: it is the ID preview, and there is no detail
+    expect(texts(previewType("boxFaceId", { roll: "2x1" }).pages[0].svg)).toContain("ORDER");
+  });
   it("a flag ticket says it prints twice", () => {
     expect(previewType("flagTicket").pages[0].copies).toBe(2);
   });
@@ -70,18 +97,18 @@ describe("the preview of every label", () => {
 });
 
 describe("what the floor prints now", () => {
-  const types = { countLabel: { words: { pcs: "PIECES" }, hide: ["mix"], copies: 3 }, missing: { on: false }, boxFaceId: { mark: "none" }, boxFace: { copies: 2 } };
+  const types = { packList: { words: { pcs: "PIECES" }, hide: ["team"], copies: 3 }, missing: { on: false }, boxFaceId: { mark: "none" }, boxFace: { copies: 2 } };
   it("knows which labels a saved set changes, the outside pair together", () => {
-    expect(isChanged(types, "countLabel")).toBe(true);
-    expect(isChanged(types, "packList")).toBe(false);
+    expect(isChanged(types, "packList")).toBe(true);
+    expect(isChanged(types, "signoff")).toBe(false);
     expect(isChanged(types, "boxFaceDetail")).toBe(true);   // the pair's own copies
     expect(isChanged({}, "boxFaceId")).toBe(false);
-    expect(isChanged(null, "countLabel")).toBe(false);
+    expect(isChanged(null, "packList")).toBe(false);
     expect(savedValue(types, "boxFaceDetail", "copies")).toBe(2);
-    expect(savedValue(types, "countLabel", "hide")).toEqual(["mix"]);
+    expect(savedValue(types, "packList", "hide")).toEqual(["team"]);
   });
   it("draws the saved set beside the app's own, a label once however many times it prints", () => {
-    const own = previewType("countLabel", { cfg: null }), now = previewType("countLabel", { cfg: { types } });
+    const own = previewType("packList", { cfg: null }), now = previewType("packList", { cfg: { types } });
     expect(now.pages.length).toBe(own.pages.length);
     expect(now.pages.map(p => p.svg)).not.toEqual(own.pages.map(p => p.svg));
     expect(now.pages.some(p => p.svg.includes("PIECES"))).toBe(true);

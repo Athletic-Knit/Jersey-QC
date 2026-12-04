@@ -3,7 +3,7 @@
 // on every line list, and every line of every list at one size, cut with "…" when it is too long.
 import { describe, it, expect } from "vitest";
 import { buildBinMap } from "../roster.js";
-import { missingItems, missingJobs, extraItems, extrasJobs, notInBoxJobs, damagedListJobs, orderSummary, summaryJobs, signoffJobs, damagedItems } from "../printjobs.js";
+import { missingItems, missingJobs, extraItems, extrasJobs, notInBoxJobs, damagedListJobs, orderSummary, signoffJobs, damagedItems } from "../printjobs.js";
 import { labelSize, labelsZPL, binListZPL, listLabels, damagedListLabels, layoutListSideways, repageLists, LIST_TYPE, listLineFit } from "../labels.js";
 import { dotsOf } from "../packlabels.js";
 
@@ -68,8 +68,8 @@ describe("the EXTRAS & DUPLICATES list", () => {
     expect(extrasJobs(p)[0].items.map(i => i.text)).toEqual(["#3 ADAMS Wolves A-M: Duplicate"]);
     expect(extrasJobs({ ...p, flags: [{ ...p.flags[0], resolution: "ok" }] })).toEqual([]);
   });
-  it("the summary carries it apart from the MISSING list; the data functions the board uses still work", () => {
-    expect(summaryJobs(pack).map(l => l.summary ? "count" : l.head)).toEqual(["EXTRAS & DUPLICATES", "MISSING", "count"]);
+  it("it is a list apart from the MISSING list; the data functions the board uses still work", () => {
+    expect([...extrasJobs(pack), ...missingJobs(pack)].map(l => l.head)).toEqual(["EXTRAS & DUPLICATES", "MISSING"]);
     expect(damagedItems(pack)).toHaveLength(4);
     expect(damagedListJobs(pack)[0]).toMatchObject({ damaged: true, bin: "DAMAGED", count: damagedItems(pack).filter(x => x.kind === "row").length });   // roster garments only (3 Dec 2026)
     expect(signoffJobs(pack)[0]).toMatchObject({ kind: "signoff", orderNumber: "264247", passed: 2, flagged: 1, missing: 2, total: 5 });
@@ -162,19 +162,6 @@ describe("one size across the lists", () => {
 x => sizes.add(`${x.includes("^FR") ? "head" : "line"} ${x.match(/\^A0[NR],(\d+,\d+)/)[1]}`));
       }
       expect([...sizes].sort(), roll).toEqual(roll === "2x3" ? ["head 32,24", "line 28,25"] : ["head 22,16", "line 18,15"]);
-    }
-  });
-});
-
-describe("the count label says missing, not failed (review, 30 Nov 2026)", () => {
-  it("on 2 x 3 in and on 2 x 1 in: passed, flagged, marked missing, not scanned, and how many are missing", () => {
-    const counts = orderSummary(pack).counts;
-    for (const roll of ["2x3", "2x1"]) {
-      const z = binListZPL({ summary: true, orderNumber: "264247", counts }, labelSize(roll));
-      const texts = z.split("\n").filter(x => x.includes("^FD")).map(x => x.match(/\^FD(.*)\^FS$/)[1]).join(" | ");
-      expect(texts, roll).not.toMatch(/failed|unscanned/i);
-      expect(texts, roll).toMatch(/3 missing/);
-      for (const w of ["passed", "flagged", "marked missing", "not scanned"]) expect(texts, roll).toContain(w);
     }
   });
 });

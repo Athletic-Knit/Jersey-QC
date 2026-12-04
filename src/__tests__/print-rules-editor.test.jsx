@@ -37,7 +37,7 @@ const openRules = async () => { await waitFor(() => screen.getByRole("tab", { na
 const box = (label, event) => screen.getByLabelText(`${label} prints on ${PRINT_EVENTS.find(e => e.id === event).name}`);
 
 describe("the Print rules sub-tab", () => {
-  it("has a row for every label with a rule, ticked as the app's own rules say, and locks the three that must print", async () => {
+  it("has a row for every label with a rule, ticked as the app's own rules say, and locks the two that must print", async () => {
     draw();
     await openRules();
     const rows = screen.getAllByTestId("rule-row");
@@ -48,9 +48,8 @@ describe("the Print rules sub-tab", () => {
       if (found.length) expect(found[0].checked, `${t} ${e.id}`).toBe(own[t].includes(e.id));
     }
     expect(box("Flag ticket", "flag").disabled).toBe(true);
-    expect(box("Packing list", "boxDone").disabled).toBe(true);   // the inside labels at Box done since the packing audit (3 Dec 2026)
-    expect(box("Count label", "boxDone").disabled).toBe(true);
-    expect(box("Box label", "addToBox").checked).toBe(true);
+    expect(box("Packing list", "boxDone").disabled).toBe(true);   // the inside label at Box done since the packing audit (3 Dec 2026)
+    expect(rows.some(r => ["boxLabel", "countLabel"].includes(r.dataset.type))).toBe(false);   // retired on 3 Dec 2026
     expect(box("Team spot label", "setOut").disabled).toBe(false);
     expect(screen.getByText(/Nothing saved: every label prints when it always has/)).toBeTruthy();
   });

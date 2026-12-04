@@ -1,9 +1,9 @@
 // The packing audit of 3 Dec 2026 and its fixes (feature/packing-fixes): one test a finding, on the demo order of
 // 2 Dec 2026 (15 garments, U-11 and U-20) where it fits.
 import { describe, it, expect } from "vitest";
-import { labelSize, binListLabels, binListZPL, printJob } from "../labels.js";
+import { labelSize } from "../labels.js";
 import { buildBinMap, startBox, closeBin } from "../roster.js";
-import { packBoxes, boxListLabels, boxListJobs, boxFaceLabel, restOf, runningCount } from "../printjobs.js";
+import { packBoxes, boxListLabels, boxListJobs, boxFaceLabel, restOf } from "../printjobs.js";
 
 const roll = labelSize("2x3");
 const RAW = [["U-20", "5", "", "A-M"], ["U-11", "19", "", "A-L"], ["U-11", "60", "", "A-M"], ["U-20", "81", "MARTIN", "A-L"], ["U-11", "31", "", "A-XL"], ["U-20", "36", "", "AG-M"], ["U-11", "22", "STEPHEENSON", "A-L"], ["U-20", "88", "", "Y-L"], ["U-11", "22", "HUNTER", "Y-XL"], ["U-11", "34", "SEMPLE", "Y-XL"], ["U-20", "7", "", "Y-XL"], ["U-11", "4", "EVANOVICH", "Y-XL"], ["U-11", "31", "RINE", "AG-3XL"], ["U-20", "35", "", "A-S"], ["U-20", "71", "BROWN", "A-M"]];
@@ -25,31 +25,16 @@ describe("one box number (audit: 'BOX 1' inside, 'Box 2 of 2' outside)", () => {
     expect(boxFaceLabel(p, box(p, "1"))).toMatchObject({ boxNo: 1, boxes: 2 });
     expect(boxFaceLabel(p, box(p, "2"))).toMatchObject({ boxNo: 2, boxes: 2 });
   });
-  it("the running total follows the order the boxes were packed in (it prints at Box done)", () => {
-    const p = packOf(demoRoster(), [{ start: ["u-11"] }, { start: ["u-20"] }, { close: "u-20" }, { close: "u-11" }]);
-    expect(runningCount(p, box(p, "2"))).toEqual({ upTo: 7, of: 15 });
-    expect(runningCount(p, box(p, "1"))).toEqual({ upTo: 15, of: 15 });
-  });
 });
 
-describe("the count label leads with the box's own count (audit: '15/15 pcs' on a box of 7)", () => {
-  it("U-20 box of 7: '7 pcs' big, 'Order: 15 of 15 packed' small", () => {
+// The count label (with its running total, its "3 TEAMS" head and its size mix) was retired on 3 Dec 2026: Box done
+// prints the packing list alone.
+describe("Box done prints the packing list alone (the count label retired, the owner, 3 Dec 2026)", () => {
+  it("a box's inside labels are its packing list; on a tall roll the outside pair follows; no label has a title", () => {
     const p = packOf(demoRoster(), [{ start: ["u-11"] }, { start: ["u-20"] }, { close: "u-11" }, { close: "u-20" }]);
-    const count = boxListLabels(p, box(p, "2"), { tall: true }).find(l => l.title);
-    const zpl = printJob([count], roll, "binlist").zpl;
-    expect(zpl).toContain("^FD7 pcs^FS");
-    expect(zpl).toContain("^FDOrder: 15 of 15 packed^FS");
-    expect(zpl).not.toContain("15/15");
-  });
-  it("a box of three teams is headed '3 TEAMS', as its packing list is", () => {
-    const r = [...demoRoster(), { _id: 99, team: "U-9", number: "1", name: "", size: "Y-S", scanned: "pass" }];
-    const p = packOf(r, [{ start: ["u-11", "u-20", "u-9"] }, { close: "u-11" }]);
-    expect(boxListLabels(p, box(p, "1"), { tall: true }).find(l => l.title).label).toBe("3 TEAMS");
-  });
-  it("blank sizes count as 'No size', so the mix adds up", () => {
-    const rows = [{ number: "1", name: "A", team: "Red", size: "A-L" }, { number: "2", name: "B", team: "Red", size: "" }];
-    expect(binListLabels(rows, { bin: "1", by: "team" }).at(-1).mix).toBe("A-L 1   No size 1");
-    expect(binListZPL(binListLabels(rows, { bin: "1", by: "team" }).at(-1), roll)).toContain("No size 1");
+    expect(boxListLabels(p, box(p, "2"), { tall: true }).map(l => l.kind)).toEqual(["packlist", "boxface"]);
+    expect(boxListLabels(p, box(p, "2")).map(l => l.kind)).toEqual(["packlist"]);
+    expect(boxListJobs(p, undefined, { tall: true }).some(l => l.title)).toBe(false);
   });
 });
 
@@ -164,14 +149,5 @@ describe("after the co-op's tries (3 Dec 2026)", () => {
     expect(binOfRow(binMap, [], row)).toBe("1");
     expect(binOfRow({ "u-11": null, "u-20": "2" }, [], row)).toBe("2");                 // box 1 closed without it: its team's box
     expect(binOfRow(binMap, [], { ...row, scanned: "flag" })).toBe("2");                 // not passed: the mark means nothing
-  });
-  it("the count label's heading keeps 12% spare: 'U-11 + U-20' no longer reaches the I mark", async () => {
-    const { layoutPackList } = await import("../packlabels.js");
-    const { binListLabels, printJob: pj } = await import("../labels.js");
-    const rows = Array.from({ length: 14 }, (_, i) => ({ number: String(i + 1), name: "", team: i < 8 ? "U-11" : "U-20", size: "A-L" }));
-    const zpl = pj([binListLabels(rows, { bin: "1", label: "U-11 + U-20", orderNumber: "656565", by: "team", upTo: 14, of: 15 }).at(-1)], roll, "binlist").zpl;
-    const fw = Number(zpl.match(/\^A0R,\d+,(\d+)\^FDU-11 \+ U-20/)[1]);
-    expect(fw).toBeLessThan(97);                                                          // 97 on 3 Dec 2026 ran into the mark
-    expect(typeof layoutPackList).toBe("function");
   });
 });

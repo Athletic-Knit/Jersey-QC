@@ -282,7 +282,7 @@ describe("the station screen", () => {
     expect(missing.items.map(i => i.text).every(t => /: passed, in no box$/.test(t))).toBe(true);
     expect(lists.some(l => l.kind === "packlist" || l.kind === "boxface")).toBe(false);
   });
-  it("Start packing: size and teams, its label prints; Box done → What went in → the weight → the lists print with the weight", async () => {
+  it("Start packing: size and teams, nothing prints (the BOX label retired 3 Dec 2026); Box done → What went in → the weight → the packing list prints; Finish the outside labels with the weight", async () => {
     await resumeOrder(noBoxes);
     fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
     await screen.findByText(/On the table · [1-9]/);
@@ -294,9 +294,9 @@ describe("the station screen", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Large box$/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Navy/ }));
     fireEvent.click(screen.getByRole("button", { name: /▶ Start the box · Navy/ }));
-    await waitFor(() => expect(prints("binticket")).toHaveLength(1));
-    expect(prints("binticket")[0].body.labels).toEqual([expect.objectContaining({ bin: "1", label: "Navy", orderNumber: "999100" })]);
-    await screen.findByText(/Box 1 started: Navy in a large box/);
+    await screen.findByText(/Box 1 started: Navy in a large box\. Its packing list prints at Box done\./);
+    await settle();
+    expect(prints()).toHaveLength(0);                                                       // no BOX label
     expect((await screen.findByRole("combobox", { name: "Box 1 size" })).value).toBe("large");   // the size, changeable while the box is open
     // Box done (it only closes the box since 1 Dec 2026: straight to What went in?) → 38.4 on the keypad → Close the box
     hubCalls.length = 0;
@@ -305,9 +305,9 @@ describe("the station screen", () => {
     await countBox(2);
     for (const k of ["3", "8", ".", "4"]) fireEvent.click(screen.getByRole("button", { name: k === "." ? /^\.$/ : new RegExp(`^${k}$`) }));
     fireEvent.click(screen.getByRole("button", { name: /^Close the box$/ }));
-    await screen.findByText(/Box 1 closed with 2 garments, 38\.4 lb\. Printed its packing list and count label \(put them in the box\)/);
+    await screen.findByText(/Box 1 closed with 2 garments, 38\.4 lb\. Printed its packing list \(put it in the box\)/);
     await settle();
-    expect(prints("binlist").flatMap(c => c.body.labels).map(l => l.kind || (l.title ? "count" : "rows"))).toEqual(["packlist", "count"]);   // the inside labels at Box done (3 Dec 2026); the outside ones wait for Finish
+    expect(prints("binlist").flatMap(c => c.body.labels).map(l => l.kind || (l.title ? "count" : "rows"))).toEqual(["packlist"]);   // the packing list at Box done, no count label (3 Dec 2026); the outside ones wait for Finish
     expect(hubCalls.find(c => c.url.includes("/api/hub/boxweights"))?.body).toMatchObject({ size: "large", weight: 38.4, bin: "1", order: "999100" });
     expect(hubCalls.some(c => c.url.includes("/api/hub/boxes") && c.method === "POST")).toBe(false);   // the size was chosen before the box was filled: nothing taught (review, 30 Nov 2026)
     // Navy has no box again; Red still waits
@@ -348,8 +348,8 @@ describe("the station screen", () => {
     expect(screen.getByText(/Nothing waiting: every team has a box/)).toBeTruthy();         // every team has a box
     expect(screen.queryByText(/Also put in Box 1:/)).toBeNull();                            // nothing left to add
     expect(screen.getByText("Navy + Red")).toBeTruthy();                                    // the box's row
-    await waitFor(() => expect(prints("binticket")).toHaveLength(1));                       // the BOX label again, naming both teams (3 Dec 2026)
-    expect(prints("binticket")[0].body.labels[0]).toMatchObject({ bin: "1", label: "Navy + Red" });
+    await settle();
+    expect(prints("binticket")).toHaveLength(0);                                            // no BOX label again (retired 3 Dec 2026)
     fireEvent.click(screen.getByRole("button", { name: /Undo/ }));
     await screen.findByText(/Undone: Red back on the table, not in Box 1/);
     await screen.findByText(/On the table · [1-9]/);
@@ -401,7 +401,7 @@ describe("the station screen", () => {
   });
   it("Box done on a box that lacks nothing prints its inside labels only", async () => {
     const atClose = await navyBox([{ ...roster[0], scanned: "pass" }, { ...roster[1], scanned: "pass" }]);
-    expect(atClose.map(l => l.kind || (l.title ? "count" : "rows"))).toEqual(["packlist", "count"]);
+    expect(atClose.map(l => l.kind || (l.title ? "count" : "rows"))).toEqual(["packlist"]);   // no count label since 3 Dec 2026
   });
   it("the repaired jersey passes after the box was sealed: Finish on the now complete order prints the box's paperwork once", async () => {
     // Box 1 sealed with Smith while Jones was out for repair; Jones is back and passed (a picked-up order): complete.
@@ -418,13 +418,13 @@ describe("the station screen", () => {
     expect(allPrints()).toHaveLength(n);
   });
   // Shipping short (the owner, 3 Dec 2026: urgent orders ship what they have; "ship only what is getting shipped"): the
-  // supervisor's Ship short lets the order complete without the garment; the count labels count what ships; the MISSING
-  // list names what follows. The late garment comes back in a box of its own: only that box prints, its own count alone.
+  // supervisor's Ship short lets the order complete without the garment; the MISSING list names what follows. The late
+  // garment comes back in a box of its own: only that box prints.
   const twenty = Array.from({ length: 20 }, (_, i) => ({ _id: i, name: i === 0 ? "Smith" : `P${i}`, number: String(i + 1), team: "Navy", size: "A-L", scanned: i === 19 ? "short" : "pass" }));
   const shortOrder = { roster: twenty, binMap: { navy: null }, boxLabelled: ["1", "2"], printed: { paper: {}, open: {}, signoff: "" },
     closedBins: [{ bin: "1", key: "navy", keys: ["navy"], label: "Navy", ids: twenty.slice(0, 10).map(r => r._id), closedAt: 1 }, { bin: "2", key: "navy", keys: ["navy"], label: "Navy", ids: twenty.slice(10, 19).map(r => r._id), closedAt: 2 }] };
-  const countLabels = () => printedLabels().filter(l => l.title);
-  it("ship short: the order completes without the short garment, its boxes print once counting 19, the MISSING list names it", async () => {
+  const packLists = () => printedLabels().filter(l => l.kind === "packlist").map(l => [l.bin, l.pcs]);
+  it("ship short: the order completes without the short garment, its boxes print once, the MISSING list names it", async () => {
     await resumeOrder(shortOrder);
     fireEvent.click(screen.getAllByRole("button", { name: /🏁 Finish order/ })[0]);
     await screen.findByText(/Shipping short: 1 garment follows later/);
@@ -432,7 +432,8 @@ describe("the station screen", () => {
     await screen.findByText(/Order 999100 ships short/);
     await act(async () => { await new Promise(r => setTimeout(r, 30)); });
     expect(printedLabels().filter(l => l.kind === "boxface").map(l => l.bin)).toEqual(["1", "2"]);
-    expect(countLabels().map(l => [l.upTo, l.of])).toEqual([[10, 19], [19, 19]]);
+    expect(packLists()).toEqual([["1", 10], ["2", 9]]);
+    expect(printedLabels().some(l => l.title)).toBe(false);                                 // no count label since 3 Dec 2026
     const missing = printedLabels().find(l => l.head === "MISSING");
     expect(missing.items.map(i => i.text)).toEqual([expect.stringMatching(/^#20 .*: shipped short, follows later$/)]);
     expect(loadSession().printed.shipped).toMatchObject({ of: 19, ids: twenty.slice(0, 19).map(r => String(r._id)) });
@@ -447,7 +448,7 @@ describe("the station screen", () => {
     await screen.findByText(/Order 999100 is waiting/);
     expect(printedLabels().some(boxPaper)).toBe(false);
   });
-  it("the late garment after a ship-short shipment: only its new box prints, its own count with no total; the boxes that shipped do not print again", async () => {
+  it("the late garment after a ship-short shipment: only its new box prints; the boxes that shipped do not print again", async () => {
     await resumeOrder(shortOrder);
     await finishNow();
     const saved = loadSession();
@@ -459,7 +460,7 @@ describe("the station screen", () => {
     await finishNow();
     await screen.findByText(/Order 999100 is done/);
     expect(printedLabels().filter(l => l.kind === "boxface").map(l => l.bin)).toEqual(["3"]);
-    expect(countLabels()).toEqual([expect.objectContaining({ bin: "3", count: 1, upTo: 0, of: 0 })]);   // "1 pc", no total
+    expect(packLists()).toEqual([["3", 1]]);
     expect(printedLabels().some(l => l.head === "MISSING")).toBe(false);
     expect(loadSession().printed.shipped.ids).toContain("19");
   });
@@ -1170,7 +1171,7 @@ describe("a non-rostered order", () => {
     fireEvent.keyDown(window, { key: "Escape", code: "Escape" });
     await screen.findByTestId("count-panel");
     // Print from the count screen, and back.
-    fireEvent.click(screen.getByTitle(/Print any label of this order again: size labels/));
+    fireEvent.click(screen.getByTitle(/Print any label of this order again: team or size labels/));
     await waitFor(() => expect(screen.queryByTestId("count-panel")).toBeNull());
     fireEvent.keyDown(window, { key: "Escape", code: "Escape" });
     await screen.findByTestId("count-panel");

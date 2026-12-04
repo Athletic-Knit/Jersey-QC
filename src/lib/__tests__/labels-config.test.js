@@ -6,11 +6,11 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
-import { printJob, labelSize, listLabels, damagedListLabels, binListLabels, binLabels, repageLists } from "../labels.js";
+import { printJob, labelSize, listLabels, damagedListLabels, binListLabels, repageLists } from "../labels.js";
 import { packListLabel, layoutBoxFace } from "../packlabels.js";
 import {
-  packFromRecord, packBoxes, boxListLabels, boxLabelJobs, boxFaceJobs, teamLabelJobs, damagedBoxLabel, notInBoxJobs,
-  missingJobs, extrasJobs, damagedListJobs, summaryJobs, signoffJobs, flagJobs,
+  packFromRecord, packBoxes, boxListLabels, boxFaceJobs, teamLabelJobs, damagedBoxLabel, notInBoxJobs,
+  missingJobs, extrasJobs, damagedListJobs, signoffJobs, flagJobs,
 } from "../printjobs.js";
 import { buildBinMap } from "../roster.js";
 import { LABEL_TYPES, LABEL_OPTIONS, opt, intOpt, flag, word, shows, markOf, copiesOf, isOn, typeCfg } from "../labeltypes.js";
@@ -32,33 +32,30 @@ const walkPack = () => {
   };
 };
 // Every kind of label of one order, as [name, print kind, labels].
-function kindsOf(p, meta) {
+function kindsOf(p) {
   const b = packBoxes(p).find(x => x.bin === "1"), t = boxListLabels(p, b, { tall: true }), f = boxListLabels(p, b);
   return [
     ["flag", "flag", flagJobs(p, (p.flags || []).map(x => x.id))],
-    ["boxLabel", "binticket", boxLabelJobs(p, "1")],
     ["teamSpot", "binticket", teamLabelJobs(p)],
     ["damagedBox", "binticket", [damagedBoxLabel(p)]],
     ["packList", "binlist", t.filter(l => l.kind === "packlist")],
-    ["countLabel", "binlist", t.filter(l => l.title)],
     ["boxFace", "binlist", boxFaceJobs(p, "1")],
-    ["boxList", "binlist", f.filter(l => !l.title)],
+    ["packListShortRoll", "binlist", f],   // the station on a roll that is not tall sends the packing list too; the hub prints rows
     ["notInBox", "binlist", notInBoxJobs(p, "1")],
     ["missing", "binlist", missingJobs(p)],
     ["extras", "binlist", extrasJobs(p)],
     ["damagedList", "binlist", damagedListJobs(p)],
-    ["summary", "binlist", summaryJobs(p, meta).filter(l => l.summary)],
     ["signoff", "binlist", signoffJobs(p, { station: "Station 1" })],
   ].filter(([, , labels]) => (labels || []).length);
 }
-const ORDERS = { "656565": [packFromRecord(record()), { station: "Station 1", date: "2026-12-02" }], walk: [walkPack(), { station: "Station 1", date: "2026-11-25" }] };
+const ORDERS = { "656565": [packFromRecord(record())], walk: [walkPack()] };
 // A new flag, not a reprint from the Print menu (which says copies: 1).
 const freshFlag = l => { const c = { ...l }; delete c.copies; return c; };
-const labelsOf = (order, name) => { const [p, meta] = ORDERS[order], k = kindsOf(p, meta).find(x => x[0] === name); return k ? k[2] : []; };
+const labelsOf = (order, name) => { const [p] = ORDERS[order], k = kindsOf(p).find(x => x[0] === name); return k ? k[2] : []; };
 
 describe("no label set prints exactly what was printed", () => {
-  for (const [order, [p, meta]] of Object.entries(ORDERS)) {
-    for (const [name, kind, labels] of kindsOf(p, meta)) {
+  for (const [order, [p]] of Object.entries(ORDERS)) {
+    for (const [name, kind, labels] of kindsOf(p)) {
       for (const [rname, roll] of [["2 x 3 in", tall], ["2 x 1 in", short]]) {
         it(`${order} ${name} on ${rname}: no cfg, null, {} and an empty set are one and the same job`, () => {
           const base = printJob(labels, roll, kind);
@@ -72,8 +69,8 @@ describe("no label set prints exactly what was printed", () => {
     }
   }
   it("a set that is not a set (a string, a number, an array) is no set", () => {
-    const labels = labelsOf("656565", "countLabel"), base = printJob(labels, tall, "binlist").zpl;
-    for (const cfg of ["x", 7, [], { types: "x" }, { types: { countLabel: "x" } }, { types: { countLabel: { words: 5, hide: "boxNo", pcsStyle: 9 } } }]) {
+    const labels = labelsOf("656565", "packList"), base = printJob(labels, tall, "binlist").zpl;
+    for (const cfg of ["x", 7, [], { types: "x" }, { types: { packList: "x" } }, { types: { packList: { words: 5, hide: "team", columns: "x" } } }]) {
       expect(printJob(labels, tall, "binlist", cfg).zpl).toBe(base);
     }
   });
@@ -100,10 +97,9 @@ describe("the readers of a set", () => {
     expect(word(null, "t", "a", "pcs")).toBe("pcs");
   });
   it("shows: a locked field of the type cannot be hidden", () => {
-    const c = set({ countLabel: { hide: ["mix", "pcs", "head"] }, flagTicket: { hide: ["number", "station"] } });
-    expect(shows(c, "countLabel", "mix")).toBe(false);
-    expect(shows(c, "countLabel", "pcs")).toBe(true);
-    expect(shows(c, "countLabel", "head")).toBe(true);
+    const c = set({ packList: { hide: ["team", "grid"] }, flagTicket: { hide: ["number", "station"] } });
+    expect(shows(c, "packList", "team")).toBe(false);
+    expect(shows(c, "packList", "grid")).toBe(true);
     expect(shows(c, "flagTicket", "number")).toBe(true);
     expect(shows(c, "flagTicket", "station")).toBe(false);
   });
@@ -114,15 +110,15 @@ describe("the readers of a set", () => {
     expect(markOf(null, "t", "AK")).toBe("AK");
   });
   it("copiesOf: the label's own copies, then the setting, then today's", () => {
-    const c = set({ countLabel: { copies: 2 } });
-    expect(copiesOf(c, "countLabel", {}, 1)).toBe(2);
-    expect(copiesOf(c, "countLabel", { copies: 1 }, 1)).toBe(1);   // a reprint says one
-    expect(copiesOf(c, "countLabel", { copies: 3 }, 1)).toBe(3);
+    const c = set({ packList: { copies: 2 } });
+    expect(copiesOf(c, "packList", {}, 1)).toBe(2);
+    expect(copiesOf(c, "packList", { copies: 1 }, 1)).toBe(1);   // a reprint says one
+    expect(copiesOf(c, "packList", { copies: 3 }, 1)).toBe(3);
     expect(copiesOf(null, "flagTicket", {}, 2)).toBe(2);
     expect(copiesOf(set({ flagTicket: { copies: 9 } }), "flagTicket", {}, 2)).toBe(3);   // the standing setting stops at 3
     expect(isOn(set({ signoff: { on: false } }), "signoff")).toBe(false);
     expect(isOn(set({ signoff: { on: 0 } }), "signoff")).toBe(true);   // only false is off
-    expect(isOn(set({ countLabel: { on: false } }), "countLabel")).toBe(true);   // the customer's label always prints
+    expect(isOn(set({ packList: { on: false } }), "packList")).toBe(true);   // the packing list always prints
   });
 });
 
@@ -149,9 +145,9 @@ describe("the catalogue of options", () => {
     }
   });
   it("every label that can print has on, standing copies 1-3 and a mark (the sticker, being removed, has none)", () => {
-    for (const t of types.filter(x => !["jerseySticker", "boxFaceId", "boxFaceDetail", "boxList"].includes(x))) {
+    for (const t of types.filter(x => !["jerseySticker", "boxFaceId", "boxFaceDetail"].includes(x))) {
       const ids = LABEL_OPTIONS[t].options.map(o => o.id);
-      if (["flagTicket", "packList", "countLabel"].includes(t)) expect(ids, t).not.toContain("on");   // these always print
+      if (["flagTicket", "packList"].includes(t)) expect(ids, t).not.toContain("on");   // these always print
       else expect(ids, t).toContain("on");
       expect(ids, t).toContain("copies");
       const copies = LABEL_OPTIONS[t].options.find(o => o.id === "copies");
@@ -164,12 +160,12 @@ describe("the catalogue of options", () => {
   });
   it("covers the options of plan section 3", () => {
     const has = (t, id) => LABEL_OPTIONS[t].options.some(o => o.id === id);
-    [["flagTicket", "reasonLines"], ["flagTicket", "garment"], ["flagTicket", "hide"], ["boxLabel", "orientation"], ["packList", "columns"], ["packList", "names"],
-      ["countLabel", "pcsStyle"], ["boxFaceId", "hide"], ["boxFaceDetail", "words"], ["signoff", "hide"], ["notInBox", "rowsPerLabel"], ["missing", "words"], ["summary", "hide"]]
+    [["flagTicket", "reasonLines"], ["flagTicket", "garment"], ["flagTicket", "hide"], ["packList", "columns"], ["packList", "names"],
+      ["boxFaceId", "hide"], ["boxFaceDetail", "words"], ["signoff", "hide"], ["notInBox", "rowsPerLabel"], ["missing", "words"]]
       .forEach(([t, id]) => expect(has(t, id), `${t}.${id}`).toBe(true));
     expect(LABEL_OPTIONS.notInBox.options.find(o => o.id === "rowsPerLabel")).toMatchObject({ min: 7, max: 10 });
     expect(LABEL_OPTIONS.packList.options.find(o => o.id === "columns")).toMatchObject({ min: 2, max: 3 });
-    expect(LABEL_TYPES.length).toBeGreaterThan(10);
+    expect(LABEL_TYPES.length).toBe(11);   // the BOX label, count label, short-roll box list, PASSED list and summary were retired on 3 Dec 2026
   });
 });
 
@@ -215,22 +211,6 @@ describe("options: wording, marks, hiding", () => {
     expect(printJob(l, short, "flag").zpl).toContain("^FDFlagged^FS");
     expect(printJob(l, short, "flag", set({ flagTicket: { words: { noReason: "Check it" } } })).zpl).toContain("^FDCheck it^FS");
   });
-  it("the box label: wording, footer, upright or turned, mark", () => {
-    const labels = labelsOf("656565", "boxLabel"), z = cfg => printJob(labels, tall, "binticket", set({ boxLabel: cfg })).zpl;
-    expect(z({})).toContain("^FDBOX 1^FS");
-    expect(z({ words: { box: "CARTON" } })).toContain("^FDCARTON 1^FS");
-    expect(z({ words: { byTeam: "TEAM" } })).toContain("TEAM");
-    expect(z({ hide: ["footer"] })).not.toContain("Order 656565");
-    expect(z({ words: { order: "PO" } })).toContain("PO 656565");
-    expect(z({ mark: "none" })).not.toContain("^FXMARK");
-    expect(z({})).toContain("^A0R");                          // turned, as ever
-    const up = z({ orientation: "upright" });
-    expect(up).not.toContain("^A0R");
-    expect(up).toContain("^FXMARK I ");
-    expect(up).toContain("^FDBOX 1^FS");
-    // a 2 x 1 roll keeps its layout whatever the orientation says
-    expect(printJob(labels, short, "binticket", set({ boxLabel: { orientation: "upright" } })).zpl).toBe(printJob(labels, short, "binticket").zpl);
-  });
   it("the team spot and the DAMAGED box: footer and wording", () => {
     const spot = labelsOf("656565", "teamSpot"), dam = labelsOf("656565", "damagedBox");
     expect(printJob(spot, tall, "binticket", set({ teamSpot: { hide: ["footer"] } })).zpl).not.toContain("Order 656565");
@@ -238,46 +218,10 @@ describe("options: wording, marks, hiding", () => {
     expect(z).toContain("^FDBROKEN^FS"); expect(z).toContain("^FDDo not pack^FS"); expect(z).not.toContain("DAMAGED");
     expect(printJob(dam, short, "binticket", set({ damagedBox: { words: { title: "BROKEN" } } })).zpl).toContain("^FDBROKEN^FS");
   });
-  describe("the box label, the team spot and the DAMAGED label: the lines, hidden and in another order", () => {
-    const byTeam = labelsOf("656565", "boxLabel")[0];
+  describe("the team spot and the DAMAGED label: the lines, hidden and in another order", () => {
     const z = (type, labels, cfg, roll = tall) => printJob(labels, roll, "binticket", set({ [type]: cfg })).zpl;
     const textAt = (zpl, text) => fields(zpl).find(f => f.text === text);
     const topToBottom = (zpl, texts) => texts.map(t => textAt(zpl, t)).sort((a, b) => b.x - a.x).map(f => f.text);   // the label is turned: higher up as it is read is further along x
-    const [box, team, foot] = [`BOX ${byTeam.bin}`, byTeam.label, `Order 656565   by team`];
-    it("by team the box, the team, then the footer, as it was; an order puts them as asked", () => {
-      expect(topToBottom(z("boxLabel", [byTeam], {}), [box, team, foot])).toEqual([box, team, foot]);
-      expect(topToBottom(z("boxLabel", [byTeam], { order: ["footer", "label", "box"] }), [box, team, foot])).toEqual([foot, team, box]);
-      expect(topToBottom(z("boxLabel", [byTeam], { order: ["label", "box", "footer"] }), [box, team, foot])).toEqual([team, box, foot]);
-      expect(z("boxLabel", [byTeam], { order: ["box", "label", "footer"] })).toBe(z("boxLabel", [byTeam], {}));
-    });
-    it("the team or size can be hidden, the box never, and the lines that are left spread over the label", () => {
-      const hid = z("boxLabel", [byTeam], { hide: ["label"] });
-      expect(textAt(hid, team)).toBeUndefined();
-      expect(textAt(hid, box)).toBeTruthy();
-      expect(textAt(hid, foot)).toBeTruthy();
-      expect(z("boxLabel", [byTeam], { hide: ["box"] })).toBe(z("boxLabel", [byTeam], {}));
-      expect(textAt(z("boxLabel", [byTeam], { hide: ["label", "footer"] }), box)).toBeTruthy();
-    });
-    it("by size the size is the big line over the box, and a saved order replaces that", () => {
-      const bySize = { ...byTeam, by: "size", label: "A-L" };
-      const base = z("boxLabel", [bySize], {}), f = t => textAt(base, t);
-      expect(f("A-L").x).toBeGreaterThan(f(`BOX ${bySize.bin}`).x);
-      // turned text: the glyph height is the field's width
-      expect(f("A-L").w).toBeGreaterThan(f(`BOX ${bySize.bin}`).w);
-      expect(textAt(z("boxLabel", [bySize], { hide: ["label"] }), "A-L")).toBeUndefined();
-      expect(textAt(z("boxLabel", [bySize], { hide: ["label"] }), `BOX ${bySize.bin}`).w).toBeGreaterThan(f(`BOX ${bySize.bin}`).w);   // the box takes the big line
-      const turned = z("boxLabel", [bySize], { order: ["footer", "box", "label"] });
-      expect(textAt(turned, `BOX ${bySize.bin}`).x).toBeGreaterThan(textAt(turned, "A-L").x);
-    });
-    it("upright (and the 2 x 1 in roll's own layout): the two lines swap, the label line hides, the footer keeps the bottom", () => {
-      const up = cfg => z("boxLabel", [byTeam], { orientation: "upright", ...cfg });
-      const y = (zpl, t) => textAt(zpl, t).y;
-      expect(y(up({}), box)).toBeLessThan(y(up({}), team));
-      expect(y(up({ order: ["label", "box", "footer"] }), team)).toBeLessThan(y(up({ order: ["label", "box", "footer"] }), box));
-      expect(textAt(up({ hide: ["label"] }), team)).toBeUndefined();
-      expect(textAt(up({ hide: ["label"] }), box)).toBeTruthy();
-      expect(textAt(up({ hide: ["label"] }), foot.replace(/ {3}by team/, ""))).toBeFalsy();   // the 2 x 3 footer carries the sort too
-    });
     it("the team spot's two lines and the DAMAGED label's three", () => {
       const spot = labelsOf("656565", "teamSpot")[0], dam = labelsOf("656565", "damagedBox");
       const title = spot.title, sfoot = `Order 656565   ${spot.by === "size" ? "by size" : "by team"}`;
@@ -291,28 +235,9 @@ describe("options: wording, marks, hiding", () => {
       expect(d({ hide: ["box"] })).toBe(d({}));
     });
     it("the check passes every combination of order and hidden lines on the sample orders", () => {
-      for (const t of ["boxLabel", "teamSpot", "damagedBox"]) for (const cfg of [{ order: ["footer", "label", "box"] }, { order: ["label", "footer", "box"], hide: ["footer"] }, { hide: ["label"] }, { orientation: "upright", order: ["label", "box", "footer"] }].filter(c => t === "boxLabel" || !c.orientation))
+      for (const t of ["teamSpot", "damagedBox"]) for (const cfg of [{ order: ["footer", "label", "box"] }, { order: ["label", "footer", "box"], hide: ["footer"] }, { hide: ["label"] }])
         expect(checkLabels(set({ [t]: cfg }), { types: [t], orders: ["656565", "walk"] }).problems, `${t} ${JSON.stringify(cfg)}`).toEqual([]);
     });
-  });
-  it("the count label: pieces as the box's own, no mix, no box number, words, mark", () => {
-    const labels = labelsOf("656565", "countLabel"), base = printJob(labels, tall, "binlist").zpl;
-    const z = cfg => printJob(labels, tall, "binlist", set({ countLabel: cfg })).zpl;
-    // Since the packing audit (3 Dec 2026) the box's own count prints big and the order's running total is a small line under
-    // it; pcsStyle "box" leaves that line off.
-    const running = base.match(/\^FD(Order: \d+ of \d+ packed)\^FS/);
-    expect(running).toBeTruthy();
-    expect(base).toMatch(/\^FD\d+ pcs\^FS/);
-    expect(z({ pcsStyle: "box" })).not.toContain("packed");
-    expect(z({ pcsStyle: "box" })).toMatch(/\^FD\d+ pcs\^FS/);
-    expect(z({ words: { order: "PO", of: "/", packed: "in boxes" } })).toMatch(/\^FDPO: \d+ \/ \d+ in boxes\^FS/);
-    expect(z({ words: { pcs: "PIECES" } })).toContain("PIECES");
-    expect(z({ hide: ["boxNo"] })).not.toContain("^FDBox 1^FS");
-    expect(base).toContain("^FDBox 1^FS");
-    expect(z({ words: { box: "Carton" } })).toContain("^FDCarton 1^FS");
-    expect(z({ hide: ["mix"] }).length).toBeLessThan(base.length);
-    expect(z({ mark: "none" })).not.toContain("^FXMARK");
-    expect(z({ mark: "O" })).toContain("^FXMARK O ");
   });
   it("the outside labels: the weight box, the customer, wording", () => {
     const labels = labelsOf("656565", "boxFace"), base = printJob(labels, tall, "binlist").zpl;
@@ -332,7 +257,8 @@ describe("options: wording, marks, hiding", () => {
   it("the outside detail label: the sections can be taken in the other order, and nothing is lost", () => {
     const labels = labelsOf("656565", "boxFace"), z = cfg => printJob(labels, tall, "binlist", set({ boxFaceDetail: cfg })).zpl;
     const texts = zpl => fields(zpl).filter(f => f.kind === "text").map(f => f.text).sort();
-    const at = (zpl, caption) => fields(zpl).find(f => f.text === caption);
+    // by team the teams' caption carries "in this box / of the team" (4 Dec 2026)
+    const at = (zpl, caption) => fields(zpl).find(f => f.text === caption || String(f.text ?? "").startsWith(`${caption}  `));
     const base = z({}), turned = z({ order: ["sizes", "teams"] });
     // the label is printed sideways: what is higher up as it is read is further along x
     expect(at(base, "TEAMS").x).toBeGreaterThan(at(base, "SIZES").x);
@@ -373,11 +299,10 @@ describe("options: wording, marks, hiding", () => {
       expect(lineOf("missing", { hide: ["name"], order: ["size"] }, old)).toContain(`${full}: not scanned`);
       expect(lineOf("missing", { hide: ["name"], words: { notScanned: "TO DO" } }, missing)).toContain("#7 Navy Jersey A-L: TO DO");
     });
-    it("every list: NOT IN BOX, EXTRAS, PASSED (with its box) and DAMAGED (number, name and team only)", () => {
+    it("every list: NOT IN BOX, EXTRAS and DAMAGED (number, name and team only)", () => {
       const mk = (type, title, lines) => listLabels(lines, { title, orderNumber: "1", type })[0];
       expect(lineOf("notInBox", { hide: ["team"] }, mk("notInBox", "NOT IN BOX 1.1", [{ who: full, why: "not scanned", parts }]))).toContain("#7 SMITH Jersey A-L: not scanned");
       expect(lineOf("extras", { hide: ["size"] }, mk("extras", "EXTRAS & DUPLICATES", [{ who: "#7 A-L", why: "not on the roster", parts: { number: "#7", size: "A-L" } }]))).toContain("#7: not on the roster");
-      expect(lineOf("passedList", { hide: ["team"] }, mk("passedList", "PASSED", [{ text: "#7 SMITH Navy  Box 1.1", parts, tail: "  Box 1.1" }])).map(t => t.replace(/\s+/g, " "))).toContain("#7 SMITH Jersey A-L Box 1.1");
       const damaged = damagedListLabels([{ number: "7", name: "SMITH", team: "Navy", reason: "Hole or snag" }], { orderNumber: "1" })[0];
       expect(lineOf("damagedList", {}, damaged)).toContain("#7 SMITH Navy: Hole or snag");
       expect(lineOf("damagedList", { hide: ["team"] }, damaged)).toContain("#7 SMITH: Hole or snag");
@@ -386,7 +311,7 @@ describe("options: wording, marks, hiding", () => {
     it("the 2 x 1 in roll lays the lines out the same way, and the check passes the drafts", () => {
       expect(lineOf("missing", { hide: ["name"] }, missing, short).some(t => /#7 Navy Jersey A-L: not scanned/.test(t))).toBe(true);
       for (const cfg of [{ hide: ["name", "team"], order: ["size"] }, { order: ["size", "item", "team", "name"] }, { hide: ["name", "team", "item", "size"] }])
-        for (const t of ["notInBox", "missing", "extras", "passedList", "damagedList"]) expect(checkLabels(set({ [t]: cfg }), { types: [t] }).problems, `${t} ${JSON.stringify(cfg)}`).toEqual([]);
+        for (const t of ["notInBox", "missing", "extras", "damagedList"]) expect(checkLabels(set({ [t]: cfg }), { types: [t] }).problems, `${t} ${JSON.stringify(cfg)}`).toEqual([]);
     });
   });
   it("the outside detail label with the sizes first never draws a rule off the label, whatever fills it (found by the random option sets)", () => {
@@ -407,13 +332,6 @@ describe("options: wording, marks, hiding", () => {
     expect(z({ words: { operator: "Packer", supervisor: "Boss" } })).toContain("^FDPacker^FS");
     expect(z({ words: { operator: "Packer" } }, short)).toContain("^FDPacker^FS");
     expect(z({ mark: "none" })).not.toContain("^FXMARK");
-  });
-  it("the count label of a box of more than two teams: the head says how many, in the set's word", () => {
-    const [l] = labelsOf("656565", "countLabel");
-    const three = { ...l, label: "3 TEAMS", several: 3, by: "team" };
-    expect(printJob([three], tall, "binlist").zpl).toContain("^FD3 TEAMS^FS");
-    expect(printJob([three], tall, "binlist", set({ countLabel: { words: { teams: "SQUADS" } } })).zpl).toContain("^FD3 SQUADS^FS");
-    expect(printJob([{ ...three, by: "size", label: "3 SIZES" }], tall, "binlist", set({ countLabel: { words: { sizes: "FITS" } } })).zpl).toContain("^FD3 FITS^FS");
   });
   it("the packing list of a team split over boxes says where the rest is, and that can be hidden", () => {
     const rows = Array.from({ length: 6 }, (_, i) => ({ number: String(i + 1), name: `P${i + 1}`, size: "A-M", team: "Navy" }));
@@ -493,41 +411,11 @@ describe("options: wording, marks, hiding", () => {
     expect(cut).toContain("…");
     expect(shr).not.toBe(cut);
   });
-  it("the order summary: counts, words, foot", () => {
-    const labels = labelsOf("656565", "summary"), base = printJob(labels, tall, "binlist").zpl;
-    const z = (cfg, roll = tall) => printJob(labels, roll, "binlist", set({ summary: cfg })).zpl;
-    expect(base).toContain("SUMMARY");
-    expect(z({ words: { summary: "TOTALS" } })).toContain("TOTALS");
-    expect(z({ hide: ["passed", "flagged"] })).not.toContain("^FDpassed^FS");
-    expect(z({ hide: ["foot"] }).length).toBeLessThan(base.length);
-    expect(z({ words: { passed: "ok" }, hide: ["foot"] }, short)).toContain("ok");
-    expect(z({ mark: "none" })).not.toContain("^FXMARK");
-  });
-  it("the order summary: the counts side by side in the saved order, on both rolls, hidden ones left out", () => {
-    const labels = labelsOf("656565", "summary"), z = (cfg, roll = tall) => printJob(labels, roll, "binlist", set({ summary: cfg })).zpl;
-    const words = ["passed", "flagged", "marked missing", "not scanned"];
-    // the caption under each count: where it stands across the label as it is read (the label is turned: along y)
-    const across = zpl => words.map(w => fields(zpl).find(f => f.text === w)).filter(Boolean).sort((a, b) => a.y - b.y).map(f => f.text);
-    const own = across(z({}));
-    expect(own.slice().sort()).toEqual(words.slice().sort());
-    expect(across(z({ order: ["notScanned", "marked", "flagged", "passed"] }))).toEqual(own.slice().reverse());
-    expect(z({ order: ["passed", "flagged", "marked", "notScanned"] })).toBe(z({}));
-    expect(across(z({ order: ["notScanned", "marked", "flagged", "passed"], hide: ["flagged"] }))).toEqual(own.filter(w => w !== "flagged").reverse());
-    // the 2 x 1 in roll: one line of counts, in the order
-    const tally = (cfg) => fields(z(cfg, short)).map(f => f.text).find(t => /passed/.test(t) && /flagged/.test(t));
-    expect(tally({})).toMatch(/^\d+ passed {3}\d+ flagged/);
-    expect(tally({ order: ["flagged", "passed", "marked", "notScanned"] })).toMatch(/^\d+ flagged {3}\d+ passed/);
-    // a count that an older station page sends as one ("marked or not scanned") takes the marked place
-    const old = [{ ...labels[0], counts: { total: 10, passed: 6, failed: 1, missing: 3 } }];
-    const o = cfg => fields(printJob(old, tall, "binlist", set({ summary: cfg })).zpl).filter(f => ["passed", "flagged", "marked or not scanned"].includes(f.text)).sort((a, b) => a.y - b.y).map(f => f.text);
-    expect(o({ order: ["marked", "flagged", "passed", "notScanned"] })).toEqual(o({}).slice().reverse());
-    expect(checkLabels(set({ summary: { order: ["notScanned", "marked", "flagged", "passed"] } }), { types: ["summary"] }).problems).toEqual([]);
-  });
 });
 
 describe("options: the line lists", () => {
   const lines = Array.from({ length: 23 }, (_, i) => ({ who: `#${i + 1} SMITH Navy A-L`, why: i % 2 ? "not scanned" : "marked missing" }));
-  const list = type => listLabels(lines, { title: { missing: "MISSING", extras: "EXTRAS & DUPLICATES", passedList: "PASSED" }[type] || "NOT IN BOX 1 Navy", type });
+  const list = type => listLabels(lines, { title: { missing: "MISSING", extras: "EXTRAS & DUPLICATES" }[type] || "NOT IN BOX 1 Navy", type });
   it("the title and the reasons are the saved words", () => {
     const missing = list("missing"), z = cfg => printJob(missing, tall, "binlist", set({ missing: cfg })).zpl;
     expect(z({})).toContain("MISSING");
@@ -570,7 +458,7 @@ describe("options: the line lists", () => {
 
 describe("a type switched off", () => {
   it("is left out of the job, and the count with it", () => {
-    const [p] = ORDERS["656565"], labels = [...labelsOf("656565", "countLabel"), ...labelsOf("656565", "packList")];
+    const [p] = ORDERS["656565"], labels = [...labelsOf("656565", "missing"), ...labelsOf("656565", "packList")];
     const all = printJob(labels, tall, "binlist");
     const face = labelsOf("656565", "boxFace"), withFace = [...labels, ...face];
     const both = printJob(withFace, tall, "binlist"), off = printJob(withFace, tall, "binlist", set({ boxFace: { on: false } }));
@@ -578,15 +466,15 @@ describe("a type switched off", () => {
     expect(off.count).toBe(all.count);
     expect(off.zpl).toBe(all.zpl);
     expect(printJob(face, tall, "binlist", set({ boxFace: { on: false } })).count).toBe(0);
-    // The flag ticket, the packing list and the count label cannot be switched off, whatever a set says.
-    expect(printJob(labels, tall, "binlist", set({ countLabel: { on: false }, packList: { on: false } })).zpl).toBe(all.zpl);
+    // The flag ticket and the packing list cannot be switched off, whatever a set says.
+    expect(printJob(labels, tall, "binlist", set({ packList: { on: false } })).zpl).toBe(all.zpl);
     expect(printJob(flagJobs(p, [1]), tall, "flag", set({ flagTicket: { on: false } })).zpl).toBe(printJob(flagJobs(p, [1]), tall, "flag").zpl);
-    expect(printJob(labelsOf("656565", "boxLabel"), tall, "binticket", set({ boxLabel: { on: false } })).count).toBe(0);
+    expect(printJob(labelsOf("656565", "missing"), tall, "binlist", set({ missing: { on: false } })).count).toBe(0);
   });
 });
 
 describe("copies repeat the whole job, collated", () => {
-  const count = labelsOf("656565", "countLabel");
+  const count = labelsOf("656565", "missing");
   it("labels 1, 2, 3 then 1, 2, 3 again, never page 3 twice before page 2", () => {
     const l = listLabels(Array.from({ length: 23 }, (_, i) => `line ${i + 1}`), { title: "MISSING", type: "missing" });
     const once = printJob(l, tall, "binlist"), twice = printJob(l, tall, "binlist", set({ missing: { copies: 2 } }));
@@ -600,14 +488,14 @@ describe("copies repeat the whole job, collated", () => {
   });
   it("precedence: the label's own copies, then the setting, then the built-in", () => {
     const base = printJob(count, tall, "binlist").count;
-    const c = set({ countLabel: { copies: 3 } });
+    const c = set({ missing: { copies: 3 } });
     expect(printJob(count, tall, "binlist", c).count).toBe(3 * base);
     expect(printJob(count.map(l => ({ ...l, copies: 1 })), tall, "binlist", c).count).toBe(base);   // a reprint from the Print menu says one
     expect(printJob(count.map(l => ({ ...l, copies: 2 })), tall, "binlist", c).count).toBe(2 * base);
     expect(printJob(count.map(l => ({ ...l, copies: 2 })), tall, "binlist").count).toBe(2 * base);   // and without any set
   });
   it("a job of several types: each repeats only its own, the order is kept in every pass", () => {
-    const labels = [...labelsOf("656565", "packList"), ...labelsOf("656565", "countLabel"), ...labelsOf("656565", "boxFace")];
+    const labels = [...labelsOf("656565", "packList"), ...labelsOf("656565", "missing"), ...labelsOf("656565", "boxFace")];
     const one = printJob(labels, tall, "binlist"), two = printJob(labels, tall, "binlist", set({ packList: { copies: 2 } }));
     const pages = z => z.split("^XZ").filter(s => s.includes("^XA"));
     expect(pages(two.zpl).length).toBe(pages(one.zpl).length + pages(printJob(labelsOf("656565", "packList"), tall, "binlist").zpl).length);
@@ -629,18 +517,16 @@ describe("copies repeat the whole job, collated", () => {
     expect(printJob(f, tall, "flag", set({ flagTicket: { copies: 1 } })).count).toBe(f.length);
   });
   it("the station and the hub count alike: printJob is the one counter, with the same set", () => {
-    const labels = [...labelsOf("656565", "countLabel"), ...labelsOf("656565", "missing")];
-    const cfg = set({ countLabel: { copies: 2 }, missing: { rowsPerLabel: 7, copies: 3 } });
+    const labels = [...labelsOf("656565", "packList"), ...labelsOf("656565", "missing")];
+    const cfg = set({ packList: { copies: 2 }, missing: { rowsPerLabel: 7, copies: 3 } });
     const job = printJob(labels, tall, "binlist", cfg), again = printJob(JSON.parse(JSON.stringify(labels)), tall, "binlist", JSON.parse(JSON.stringify(cfg)));
     expect(again).toEqual(job);
     expect((job.zpl.match(/\^XA/g) || []).length).toBe(job.count);
   });
 });
 
-describe("binLabels and the kinds that carry no set", () => {
-  it("the jersey sticker and the plain bin label ignore a set (their layouts have no options)", () => {
-    const labels = binLabels([{ number: "1", name: "A", team: "Navy", size: "A-M" }], buildBinMap([{ number: "1", name: "A", team: "Navy", size: "A-M" }], {}, "team"), { orderNumber: "1" });
-    expect(printJob(labels, short, "bin", set({ boxLabel: { words: { box: "X" } } })).zpl).toContain("^FDX 1");
+describe("the kinds that carry no set", () => {
+  it("the packing list's rows on the 2 x 1 in roll come out", () => {
     expect(binListLabels([{ number: "1", name: "A", size: "A-M" }], { bin: "1" }).length).toBeGreaterThan(0);
   });
 });
@@ -661,7 +547,7 @@ describe("the hub's print route", () => {
     });
     return { call, printed, hub };
   }
-  const labels = labelsOf("656565", "countLabel");
+  const labels = labelsOf("656565", "packList");
   const body = (extra = {}) => ({ kind: "binlist", station: "st-station1", roll: "2x3", labels, ...extra });
   it("no panel: the labels print as the app builds them", async () => {
     const h = hubWith(null), r = await h.call(body());
@@ -670,7 +556,7 @@ describe("the hub's print route", () => {
   });
   it("a known set is used (the version the order started with is asked for)", async () => {
     const asked = [];
-    const h = hubWith(v => { asked.push(v); return set({ countLabel: { words: { pcs: "PIECES" } } }); });
+    const h = hubWith(v => { asked.push(v); return set({ packList: { words: { pcs: "PIECES" } } }); });
     const r = await h.call(body({ labelsVersion: "7-abc123" }));
     expect(r.body.ok).toBe(true);
     expect(asked).toEqual(["7-abc123"]);
@@ -689,7 +575,7 @@ describe("the hub's print route", () => {
     const h = hubWith(() => bad), r = await h.call(body());
     expect(r.status).toBe(200);
     expect(h.printed[0].zpl).toBe(printJob(labels, tall, "binlist").zpl);
-    expect(err.mock.calls.some(c => /\[labels\] countLabel: boom, printed with the app's own/.test(String(c[0])))).toBe(true);
+    expect(err.mock.calls.some(c => /\[labels\] packList: boom, printed with the app's own/.test(String(c[0])))).toBe(true);
   });
   it("a job whose every label is switched off sends nothing and says so", async () => {
     const h = hubWith(() => set({ signoff: { on: false } })), r = await h.call(body({ labels: labelsOf("656565", "signoff") }));
@@ -697,14 +583,32 @@ describe("the hub's print route", () => {
     expect(r.body).toMatchObject({ ok: true, count: 0 });
     expect(h.printed.length).toBe(0);
   });
-  it("a set that says the count label is off still prints it", async () => {
-    const h = hubWith(() => set({ countLabel: { on: false } })), r = await h.call(body());
+  it("a set that says the packing list is off still prints it", async () => {
+    const h = hubWith(() => set({ packList: { on: false } })), r = await h.call(body());
     expect(r.body.count).toBeGreaterThan(0);
     expect(h.printed[0].zpl).toBe(printJob(labels, tall, "binlist").zpl);
   });
+  it("labels of a retired type from an older station page (a count label, an order summary, a BOX label) print nothing, never crash the route, and are said in the log", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const h = hubWith(null);
+    const old = await h.call(body({ labels: [{ title: true, bin: "1", label: "U-11 + U-20", orderNumber: "656565", count: 14, upTo: 14, of: 15 }, { summary: true, orderNumber: "656565", counts: { total: 15 } }] }));
+    expect(old.status).toBe(200);
+    expect(old.body).toMatchObject({ ok: true, count: 0 });
+    expect(old.body.skipped).toMatch(/no longer printed/);
+    expect(h.printed).toHaveLength(0);
+    const box = await h.call({ kind: "binticket", station: "st-station1", roll: "2x3", labels: [{ type: "boxLabel", bin: "1", label: "U-11", by: "team", count: 0, orderNumber: "656565" }] });
+    expect(box.body).toMatchObject({ ok: true, count: 0 });
+    // mixed with labels that still print: those print, the retired ones are left out
+    const mixed = await h.call(body({ labels: [...labels, { title: true, bin: "1", label: "U-11", count: 3 }] }));
+    expect(mixed.body.count).toBe(printJob(labels, tall, "binlist").count);
+    expect(h.printed).toHaveLength(1);
+    expect(h.printed[0].zpl).toBe(printJob(labels, tall, "binlist").zpl);
+    expect(err.mock.calls.filter(c => /\[labels\] st-station1: \d+ labels? of a retired type left out \((countLabel|boxLabel)/.test(String(c[0]))).length).toBe(3);
+  });
   it("a set this server does not hold prints with the current one and says so once", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    const h = hubWith(() => ({ id: "9-ffffff", ...set({ countLabel: { words: { pcs: "PIECES" } } }) }));
+    const h = hubWith(() => ({ id: "9-ffffff", ...set({ packList: { words: { pcs: "PIECES" } } }) }));
     await h.call(body({ labelsVersion: "3-abc123" })); await h.call(body({ labelsVersion: "3-abc123" })); await h.call(body({ labelsVersion: "9-ffffff" }));
     expect(h.printed).toHaveLength(3);
     expect(err.mock.calls.filter(c => /label set 3-abc123 is not kept on this server: printed with the current set 9-ffffff/.test(String(c[0])))).toHaveLength(1);
@@ -713,7 +617,7 @@ describe("the hub's print route", () => {
   it("the hub remembers the roll each station last printed on, and says so once for a 2 x 1 in station when a changed set is saved", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "log").mockImplementation(() => {});
-    const h = hubWith(() => set({ countLabel: { copies: 2 } }));
+    const h = hubWith(() => set({ packList: { copies: 2 } }));
     await h.call(body({ roll: "2x1" })); await h.call(body({ roll: "2x1" }));
     await h.call(body({ station: "st-station2" }));
     expect(err.mock.calls.filter(c => /\[labels\] st-station1 prints on the 2 x 1 in roll/.test(String(c[0])))).toHaveLength(1);
@@ -729,7 +633,7 @@ describe("the hub's print route", () => {
     expect(globalThis.__jerseyQcHubs.get(path.resolve(file)).printing.rolls()).toEqual([expect.objectContaining({ station: "st-station1", roll: "2x1" })]);
   });
   it("the count of a print is the count with the copies", async () => {
-    const h = hubWith(() => set({ countLabel: { copies: 2 } })), r = await h.call(body());
+    const h = hubWith(() => set({ packList: { copies: 2 } })), r = await h.call(body());
     expect(r.body.count).toBe(printJob(labels, tall, "binlist").count * 2);
   });
 });

@@ -103,11 +103,3 @@ describe("the flag ticket's reason never needs a fourth line", () => {
     }
   });
 });
-describe("the customer's label counts a team once however it is spelt", () => {
-  it("Navy and navy are one line of the tally", async () => {
-    const { binListLabels } = await import("../labels.js");
-    const rows = [{ number: "1", team: "Navy", size: "A-L" }, { number: "2", team: "navy ", size: "A-L" }, { number: "3", team: "Red", size: "A-L" }];
-    const labels = binListLabels(rows, { bin: "1.1", label: "A-L", orderNumber: "5", by: "size" });
-    expect(labels[labels.length - 1].mix).toBe("Navy 2   Red 1");
-  });
-});

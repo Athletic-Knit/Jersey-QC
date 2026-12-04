@@ -1,14 +1,16 @@
 // Which label prints when (configurable labels, plan §8 phase 9, 3 Dec 2026).
 //
-// A label is printed by an EVENT at the station: a garment is flagged, the team labels' set-out screen opens, a box is started,
-// a team is added to an open box, Box done, Finish order on a complete order, Finish order on one that is not. The print rules say, per label, on which of the
+// A label is printed by an EVENT at the station: a garment is flagged, the team labels' set-out screen opens, Box done,
+// Finish order on a complete order, Finish order on one that is not. The print rules say, per label, on which of the
 // events it prints by itself. A label can always be printed on request (the Print menu, "Print again"): a rule never takes
 // that away.
 //
 // With nothing saved the rules are the ones that were in the code before (`DEFAULT_ON`), so the floor prints exactly what it
-// printed: since the packing audit (3 Dec 2026) the inside labels (packing list, count label) at Box done, the outside labels
-// at Finish order on a complete order, the EXTRAS list at Finish either way, and the BOX label again when a team is added
-// to an open box. The labels the floor or the customer depends on (the packing list, the count label, the flag ticket) keep their
+// printed: since the packing audit (3 Dec 2026) the packing list at Box done, the outside labels at Finish order on a
+// complete order, the EXTRAS list at Finish either way. (The BOX label printed at Start packing and the count label
+// printed at Box done were retired on 3 Dec 2026, and with them the events "Start packing a box" and "A team is added
+// to an open box": a saved rule that names them is ignored.) The labels the floor or the customer depends on (the
+// packing list, the flag ticket) keep their
 // automatic trigger locked on: a saved rule, or a file edited by hand, can never leave them without it (`rulesFor` puts it back).
 // Any other label can be set to "only on request", which the admin panel and the server ask to have confirmed.
 // The station's own switches (Settings → Label printer: flagTickets, binLists, boxAutoPrint) still turn printing off first.
@@ -20,9 +22,7 @@ import { labelTypeOf } from "./labeltypes.js";
 export const PRINT_EVENTS = [
   { id: "flag", name: "A garment is flagged", hint: "The moment the flag is made (a flag still being located prints when its damage spots are on it)." },
   { id: "setOut", name: "A new order's set-out screen opens", hint: "The team or size labels, to mark where each team's garments go on the table (a station with automatic box labels switched on)." },
-  { id: "startPacking", name: "Start packing a box", hint: "The box's label, to stick inside the box." },
-  { id: "addToBox", name: "A team is added to an open box", hint: "The box's label again, naming every team now in it, to put in the box over the old one." },
-  { id: "boxDone", name: "Box done", hint: "The box's packing list and count label, to put in before it is taped (again at Finish order when what is in the box changed since, or the box was never closed; and when a garment back from repair goes into it); NOT IN BOX on a team's last box that still lacks garments." },
+  { id: "boxDone", name: "Box done", hint: "The box's packing list, to put in before it is taped (again at Finish order when what is in the box changed since, or the box was never closed; and when a garment back from repair goes into it); NOT IN BOX on a team's last box that still lacks garments." },
   { id: "finishComplete", name: "Finish order, the order complete", hint: "Every garment has passed and is in a box." },
   { id: "finishIncomplete", name: "Finish order, the order not complete", hint: "Garments are still missing, damaged or extra." },
 ];
@@ -34,9 +34,7 @@ export const PRINT_RULES = {
   flagTicket: { events: ["flag"], on: ["flag"], locked: ["flag"], what: "Two tickets for every flagged garment." },
   damagedBox: { events: ["flag"], on: [], locked: [], what: "The DAMAGED box's label; today only on request (Boxes dialog, Print menu). On \"a garment is flagged\" it prints with the order's first flag, once." },
   teamSpot: { events: ["setOut"], on: ["setOut"], locked: [], what: "One label a team or size, when the set-out screen opens." },
-  boxLabel: { events: ["startPacking", "addToBox"], on: ["startPacking", "addToBox"], locked: [], what: "The box's label when packing starts, and again (naming every team in it) when a team is added to the box." },
   packList: { events: ["boxDone"], on: ["boxDone"], locked: ["boxDone"], what: "The box's packing list, at Box done (again at Finish order when what is in the box changed)." },
-  countLabel: { events: ["boxDone"], on: ["boxDone"], locked: ["boxDone"], what: "The box's count label, the customer's, at Box done (again at Finish order when what is in the box changed)." },
   boxFace: { events: ["finishComplete"], on: ["finishComplete"], locked: [], what: "Every box's two outside labels (ID with the weight, and the detail)." },
   notInBox: { events: ["boxDone"], on: ["boxDone"], locked: [], what: "What a team's last box lacks." },
   missing: { events: ["finishIncomplete", "finishComplete"], on: ["finishIncomplete", "finishComplete"], locked: [], what: "The MISSING list (on a complete order only when garments ship short)." },

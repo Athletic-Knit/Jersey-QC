@@ -2,7 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { boxFor, boxLimits, DEFAULT_BOXES } from "../boxes.js";
 import { buildBinMap, binFor, binEntries, binCount, binFieldOf, closeBin, binContents, ALL_LABEL } from "../roster.js";
-import { binListLabels, binListZPL, binLabels, binLabelZPL, labelSize, textUnits } from "../labels.js";
+import { binListLabels, binListZPL, labelSize, textUnits } from "../labels.js";
 import { buildBinsSheet } from "../export.js";
 
 describe("the box a bin is packed in", () => {
@@ -66,31 +66,18 @@ describe("every order has a box", () => {
     const again = buildBinMap([...roster, row(3)], r.binMap, undefined, r.closed.map(c => c.bin));
     expect(binFor(again, row(3))).toBe("2");
   });
-  it("its box label has no 'by' line", () => {
-    const roster = [row(0)], map = buildBinMap(roster, {}, "none");
-    const l = binLabels(roster, map, { orderNumber: "5" })[0];
-    expect(l).toMatchObject({ bin: "1", label: ALL_LABEL, count: 1 });
-    const zpl = binLabelZPL(l, labelSize("2x1"));
-    expect(zpl).toContain("^FDBOX 1^FS");
-    expect(zpl).not.toMatch(/by team|by size/);
-    expect(zpl).toContain("^FDOrder 5^FS");   // the order alone: no "by", no jersey count
-  });
 });
 
 describe("the box size is not on the box list; the Bins sheet", () => {
   const rows = Array.from({ length: 13 }, (_, i) => row(i));
-  it("the list never prints the box size or the box number, on the rows or on the count label", () => {
+  it("the list never prints the box size or the box number on its rows (no count label since 3 Dec 2026)", () => {
     const labels = binListLabels(rows, { bin: "1.1", label: "Navy", orderNumber: "264247", box: "Medium box" });
-    expect(labels.length).toBe(2);                                // 13 jerseys: one label of rows and the count label
+    expect(labels.length).toBe(1);                                // 13 jerseys: one label of rows
     expect(labels.every(l => !("box" in l))).toBe(true);          // a box size handed in is not kept
     const zpl = labels.map(l => binListZPL({ ...l, box: "Medium box" }, labelSize("2x1"))).join("\n");   // nor printed when an old caller still sends it
     expect(zpl).not.toMatch(/MEDIUM|LARGE|SMALL|BAG/i);
     expect(zpl).toMatch(/\^FD1-P0-AL\^FS/);
-    expect(zpl).not.toMatch(/BOX/);                               // the count label is the customer's: the team big; the box number only small in a corner
-    expect(zpl).toContain("^FDNavy^FS");
-    expect(zpl).toContain("^FD13 pcs^FS");
-    expect(zpl).toContain("^FDA-L 13^FS");                        // how many of each size
-    expect(zpl).toContain("^FDOrder 264247^FS");
+    expect(zpl).not.toMatch(/BOX|pcs/);
     // nothing starts in the 2 mm (16 dots) the printer cuts off the left edge, or runs off the bottom
     const xs = [...zpl.matchAll(/\^FO(\d+),/g)].map(m => Number(m[1]));
     expect(Math.min(...xs)).toBeGreaterThanOrEqual(16);
@@ -132,13 +119,13 @@ describe("long names on the bin list", () => {
 // long name on the flag ticket. A one-line field is squeezed until it fits.
 describe("no one-line field can wrap", () => {
   const fits = zpl => [...zpl.matchAll(/\^A0N,(\d+),(\d+)\^FB(\d+),1,0,[LCR](?:\^FR)?\^FD([^^]*)\^FS/g)].every(m => textUnits(m[4]) * Number(m[2]) <= Number(m[3]) + 1);
-  it("a long team on the sticker, a long name on the flag ticket, a long team on the bin label", async () => {
-    const { jerseyLabelZPL, flagLabelZPL } = await import("../labels.js");
+  it("a long team on the sticker, a long name on the flag ticket, a long team on the team label", async () => {
+    const { jerseyLabelZPL, flagLabelZPL, binLabelZPL } = await import("../labels.js");
     const sticker = jerseyLabelZPL({ bin: 12, by: "team", value: "MISSISSAUGA STEELHEADS WHITE", orderNumber: "264247" });
     expect(sticker).toContain("^FDMISSISSAUGA STEELHEADS WHITE^FS");
     expect(fits(sticker)).toBe(true);
     expect(fits(flagLabelZPL({ number: "88", name: "VANDENBROUCKE-JUNIOR", tag: "DECORATION", reason: "Wrong name", team: "MISSISSAUGA STEELHEADS WHITE", size: "A-3XL", bin: 12, orderNumber: "264247", station: "St 1", time: "09:00" }))).toBe(true);
-    expect(fits(binLabelZPL({ bin: 12, label: "MISSISSAUGA STEELHEADS WHITE ALTERNATE", by: "team", orderNumber: "264247" }, labelSize("2x1")))).toBe(true);
+    expect(fits(binLabelZPL({ bin: "", title: "MISSISSAUGA STEELHEADS WHITE ALTERNATE", label: "", by: "team", orderNumber: "264247" }, labelSize("2x1")))).toBe(true);
   });
 });
 describe("a row with nothing to sort by", () => {

@@ -1,8 +1,7 @@
 // The final audit of the configurable labels (3 Dec 2026): the loopholes it closed, each pinned by a test.
-//   - a label object with no team or size prints its second line as it always did (the defaults stay byte for byte);
 //   - a set the layouts cannot read never stops a count on the station: printJobSafe falls back as the hub does;
 //   - a wording is checked again at the print (its own limit, no control characters), not only at a save;
-//   - a team band of the packing list says the pieces in the saved word, like the header;
+//   - a team line of the packing list says the pieces in the saved word, like the header;
 //   - a garment part that is not text is left out of a list line;
 //   - the packing list's built-in copies are LIST_COPIES;
 //   - a malformed label name in the save route is a 400, and a label that always prints cannot be saved switched off.
@@ -18,22 +17,9 @@ import { word, copiesOf } from "../labeltypes.js";
 import { sampleLabels } from "../labelsamples.js";
 import { createAdmin } from "../../../admin-plugin.js";
 
-const tall = labelSize("2x3"), short = labelSize("2x1");
+const tall = labelSize("2x3");
 const set = types => ({ types });
 const sample = (type, order = "656565") => sampleLabels(order).find(k => k.type === type);
-
-describe("the defaults stay byte for byte", () => {
-  it("a box label object with no team or size still draws its empty second line on the 2 x 1 in roll", () => {
-    for (const l of [{ bin: "1.1" }, { bin: "1.1", by: "size" }, { bin: "2", orderNumber: "55" }]) {
-      const z = printJob([l], short, "binticket").zpl;
-      expect(z).toMatch(/\^FD\^FS/);
-      expect(printJob([l], short, "binticket", {}).zpl).toBe(z);
-      expect(printJob([l], short, "binticket", set({ boxLabel: { mark: "none" } })).zpl).toBe(z);
-    }
-    // Only a set that hides the line leaves it out.
-    expect(printJob([{ bin: "1.1" }], short, "binticket", set({ boxLabel: { hide: ["label"] } })).zpl).not.toMatch(/\^FD\^FS/);
-  });
-});
 
 describe("printJobSafe: a set at fault never stops a count", () => {
   const k = sample("packList");
@@ -62,8 +48,8 @@ describe("a wording is checked again at the print", () => {
     for (const bad of ["a\nb", "a\u0000b", "a\u007fb", "a^b", "a~b"]) expect(word(set({ missing: { words: { title: bad } } }), "missing", "title", "MISSING")).toBe("MISSING");
   });
   it("no ^ or ~ of a set, hand-edited or not, reaches the printer as a command", () => {
-    const k = sample("countLabel"), own = printJob(k.labels, tall, k.kind).zpl;
-    const z = printJob(k.labels, tall, k.kind, set({ countLabel: { words: { pcs: "^XZ~JR", order: "a\n^FO0,0" } } })).zpl;
+    const k = sample("packList"), own = printJob(k.labels, tall, k.kind).zpl;
+    const z = printJob(k.labels, tall, k.kind, set({ packList: { words: { pcs: "^XZ~JR", order: "a\n^FO0,0" } } })).zpl;
     expect(z).toBe(own);
   });
 });
@@ -120,9 +106,9 @@ describe("the label save route", () => {
     const r = await call(handle, "PUT", "/settings/labels/%E0%A4%A", { cookie: c, body: { value: {} } });
     expect(r.status).toBe(400);
   });
-  it("the flag ticket, the packing list and the count label cannot be saved switched off, alone or with others", async () => {
+  it("the flag ticket and the packing list cannot be saved switched off, alone or with others", async () => {
     const c = await signIn();
-    for (const t of ["flagTicket", "packList", "countLabel"]) {
+    for (const t of ["flagTicket", "packList"]) {
       const one = await call(handle, "PUT", `/settings/labels/${t}`, { cookie: c, body: { value: { on: false } } });
       expect(one.status, t).toBe(400);
       expect(one.body.error).toMatch(/always prints and cannot be switched off/);

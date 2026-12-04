@@ -58,7 +58,7 @@ describe("a box holding several teams", () => {
     const rows = roster.filter(x => x.scanned === "pass" && ["Hawks", "Tigers"].includes(x.team));
     expect(groupSize(roster, m1, rows)).toBe(5);                           // Hawks 3 + Tigers 2
     const face = boxFaceLabel({ roster, binMap: m1, closedBins: [], orderNumber: "1", plan: null }, { bin: "1", label: "Hawks + Tigers", rows, keys: ["hawks", "tigers"] });
-    expect(face.teams).toEqual([{ team: "Hawks", inBox: 2 }, { team: "Tigers", inBox: 1 }]);   // what is in the box only (2 Dec 2026: no "of order" on the outside)
+    expect(face.teams).toEqual([{ team: "Hawks", inBox: 2, total: 3 }, { team: "Tigers", inBox: 1, total: 2 }]);   // in the box, of the team's garments in the order (3 Dec 2026: X/Y tiles)
     expect(face.boxes).toBe(0);                                              // "Box 1" alone: N is not known before Finish
     expect(boxFaceLabel({ roster, binMap: m1, closedBins: [{ bin: "1", keys: ["hawks", "tigers"], ids: [0, 1, 3], weight: 38.4 }], orderNumber: "1", finished: true }, { bin: "1", label: "x", rows }).weight).toBe(38.4);
   });

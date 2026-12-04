@@ -1137,8 +1137,11 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           // A set this server does not hold (pruned, or from another server): the current one was used; said once a set, so a wrong-looking label can be traced.
           { const v = labelsVersionOf(body.labelsVersion), used = labelSet;
             if (v && v !== "none" && (used?.id || "") !== v && !unknownSets.has(v)) { unknownSets.add(v); if (unknownSets.size > 200) unknownSets.clear(); console.error(`[labels] label set ${v} is not kept on this server: printed with ${used ? "the current set " + used.id : "the app's own labels"}`); } }
+          // Labels of a type the owner retired on 3 Dec 2026 (the BOX label, the count label, the PASSED list, the order
+          // summary), sent by a station page loaded before then: left out of the job (printJob), said here once a job.
+          if (job.dropped?.length) console.error(`[labels] ${body.station || "a station"}: ${job.dropped.length} label${job.dropped.length === 1 ? "" : "s"} of a retired type left out (${[...new Set(job.dropped)].join(", ")}); the station page is from before 3 Dec 2026: reload it`);
           const n = job.count;
-          if (!n) return json(res, 200, { ok: true, printer: name, count: 0, skipped: "every label of this job is switched off" });   // a type switched off in the admin panel: nothing to send
+          if (!n) return json(res, 200, { ok: true, printer: name, count: 0, skipped: job.dropped?.length ? "these labels are no longer printed (retired on 3 Dec 2026)" : "every label of this job is switched off" });   // a type switched off in the admin panel, or retired: nothing to send
           try { await print(name, job.zpl); }
           catch (e) { lastPrint = { at: now_(), ok: false, printer: name, station: body.station || "", what: kind, error: e.message }; console.error(`[hub] print on ${name} failed: ${e.message}`); return json(res, 502, { error: `print failed: ${e.message}` }); }
           lastPrint = { at: now_(), ok: true, printer: name, station: body.station || "", what: kind };

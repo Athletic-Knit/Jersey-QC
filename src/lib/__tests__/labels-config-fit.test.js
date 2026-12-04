@@ -15,12 +15,12 @@ import { LABEL_OPTIONS, LABEL_TYPES, cleanLabelType, fieldOrder } from "../label
 
 const roll = labelSize("2x3");
 const TYPES = [...LABEL_TYPES.filter(t => t !== "boxFace" && t !== "jerseySticker"), "boxFaceId", "boxFaceDetail"];
-// Choices the check may legitimately refuse on the worst sample order (the old upright box label cannot hold a very long
-// team name on a 2 x 3 in roll); they are tried on their own below, and left out of the random sets that must all pass.
-const REFUSABLE = { "boxLabel.orientation": ["upright"] };
+// Choices the check may legitimately refuse on the worst sample order, left out of the random sets that must all pass.
+// (The only one was the upright BOX label, retired on 3 Dec 2026.)
+const REFUSABLE = {};
 // Parts no sample line carries: a garment kind (a non-rostered order's lines), and a name or team on an extra (which has only a number and a size).
 // labels-config.test.js tries them on lines that have every part.
-const NO_SAMPLE_PART = ["notInBox.hide.item", "missing.hide.item", "extras.hide.name", "extras.hide.team", "extras.hide.item", "extras.order", "passedList.hide.item"];
+const NO_SAMPLE_PART = ["notInBox.hide.item", "missing.hide.item", "extras.hide.name", "extras.hide.team", "extras.hide.item", "extras.order"];
 const ALLOWED_PAGES_ONLY = { "packList.order": "the order of the pieces and the page shows only on a list of two pages or more; tried in labels-config.test.js", "packList.page": "the page shows only on a list of two pages or more, which no sample order has; tried in labels-config.test.js (the packing list with 120 rows)", "packList.rest": "where the rest of a team is shows only on a team split over boxes, which no sample order has; tried in labels-config.test.js (a team in two boxes)" };
 const FUZZ = Number(process.env.LABEL_FUZZ) || 40;
 
@@ -78,13 +78,6 @@ describe("random option sets keep every label inside the 2 x 3 in roll", () => {
       }
     });
   }
-  it("the upright box label passes the check where it fits and is refused, with the field named, where it cannot", () => {
-    const upright = { types: { boxLabel: { orientation: "upright" } } };
-    expect(checkLabels(upright, { types: ["boxLabel"], orders: ["656565", "walk"] }).problems).toEqual([]);
-    const long = checkLabels(upright, { types: ["boxLabel"], orders: ["long"] });
-    expect(long.ok).toBe(false);
-    expect(long.problems[0].message).toMatch(/Box label: .*too small to read/);
-  });
   it("every field the catalogue lets a label hide is read by a layout", () => {
     for (const type of TYPES) for (const o of LABEL_OPTIONS[type].options.filter(x => x.kind === "fields")) for (const f of o.fields) {
       const own = printsOf(type, null).map(j => j.zpl), hid = printsOf(type, setOf(type, { [o.id]: [f.id] })).map(j => j.zpl);
