@@ -96,7 +96,7 @@ const printedOf = (p, s = null) => {
 };
 import { photoSet, photoCaption } from "./lib/photoset.js";
 import { A4_SECTIONS, a4Sections, a4Html } from "./lib/a4.js";
-import { packBoxes, teamLabelJobs, boxListJobs, boxListLabels, boxFaceJobs, flagJobs, packFromRecord, damagedItems, damagedBoxLabel, orderSummary, missingJobs, notInBox, notInBoxJobs, isLastBox, openParts, openWords } from "./lib/printjobs.js";
+import { packBoxes, teamLabelJobs, boxListJobs, boxListLabels, boxFaceJobs, flagJobs, packFromRecord, damagedItems, damagedBoxLabel, orderSummary, missingJobs, notInBox, notInBoxJobs, teamsNotInBoxJobs, extrasJobs, extraItems, damagedListJobs, isLastBox, openParts, openWords } from "./lib/printjobs.js";
 import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, JERSEY_TYPES, jerseyTypeOf, jerseyTypeLabel, reasonGroupsFor, reasonsFor, setFlagCatalogue, flagOf, ROLES, STATIONS, stationOf, PIN_REQUIRED, DEFAULT_SETTINGS, severityOf, reasonCategory, FIXED_AT_STATION, GARMENT_MENU, DEFAULT_ORDER_GARMENT, LABEL_ROLLS } from "./config.js";
 import { garment as garmentShape, garmentOf, garmentView, toView, fromView, spotAt, spotWords, rosterGarment, orderGarmentOf, SIDES, sideLabel, MAX_SPOTS, GARMENT_GROUPS, stopSpot, styleKind } from "./lib/garments.js";
 
@@ -5655,6 +5655,14 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
   const missN = sum ? sum.counts.failed + sum.counts.missing : 0;
   const missCount = useMemo(() => (roll && cfgKnown ? printJobSafe(missJobs, roll, "binlist", labelCfg).count : null), [missJobs, roll, labelCfg, cfgKnown]);
   const many = (n, what) => n <= 30 || window.confirm(`Print ${n} ${what}?`);
+  // The board prints every label the Labels tab lists (the owner, 4 Dec 2026): besides the station's, the NOT IN BOX
+  // lists (every team or box lacking garments: teamsNotInBoxJobs for the teams with no open box, an open box's own),
+  // the EXTRAS & DUPLICATES list, the DAMAGED list, and the outside ID and detail labels one at a time (`face`).
+  const lacking   = useMemo(() => new Map(board && pack ? boxes.map(b => [b.bin, notInBox(pack, b.bin).length]) : []), [board, pack, boxes]);
+  const notInAll  = useMemo(() => (board && pack ? [...teamsNotInBoxJobs(pack, { finish: true }), ...boxes.filter(b => b.open && lacking.get(b.bin)).flatMap(b => notInBoxJobs(pack, b.bin, b.label))] : []), [board, pack, boxes, lacking]);
+  const extrasN   = board && pack ? extraItems(pack).length : 0;
+  const damagedN  = inDamaged.filter(x => x.kind === "row").length;
+  const faceOf    = (b, face) => boxFaceJobs(pack, b.bin).map(l => ({ ...l, face }));
   const a4Data = useMemo(() => (a4 && pastRec && pastRec.rows?.length ? a4Sections(packFromRecord(pastRec), {
     stationLabel, date: pastRec.date || "", finishedAt: orderDone(pastRec) ? doneAt(pastRec) : null, firstSeen: pastRec.firstSeen,
   }) : null), [a4, pastRec]);
@@ -5730,7 +5738,10 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
                   <div style={{ fontFamily: FONT_DISPLAY, fontSize: 28, fontWeight: 900, color: b.open ? "var(--k-blue-ink)" : "var(--k-ink-3b)", minWidth: 110, lineHeight: 1, whiteSpace: "nowrap" }}>{of(b)}</div>
                   <div style={{ flex: 1, fontSize: 16, color: "var(--k-ink-1)" }}>{b.label} <span style={{ color: "var(--k-ink-3)" }}>· {b.count} {b.count === 1 ? "garment" : "garments"} · {b.open ? "open" : "closed"}</span></div>
                   <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} onClick={() => send([[forTheBox(boxListJobs(pack, b.bin, { tall })), "binlist"]], `the ${of(b)} packing list`)}>Packing list</button>
-                  <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} title={tall ? "The shipping face of the box, two labels: the ID label (order, a blank for the weight, customer, Box 1 of N) and the detail label (the teams and sizes in it)" : "The shipping face of the box: order, customer, Box 1 of N"} onClick={() => send([[boxFaceJobs(pack, b.bin), "binlist"]], `the ${of(b)} outside ${tall ? "labels (ID and detail)" : "label"}`)}>Outside label</button>
+                  <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} title={tall ? "The shipping face of the box, two labels: the ID label (order, a blank for the weight, customer, Box 1 of N) and the detail label (the teams and sizes in it)" : "The shipping face of the box: order, customer, Box 1 of N"} onClick={() => send([[boxFaceJobs(pack, b.bin), "binlist"]], `the ${of(b)} outside ${tall ? "labels (ID and detail)" : "label"}`)}>{board && tall ? "Outside, both" : "Outside label"}</button>
+                  {board && tall && <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} title="The outside ID label alone: order, a blank for the weight, customer, Box 1 of N" onClick={() => send([[faceOf(b, "id"), "binlist"]], `the ${of(b)} outside ID label`)}>ID</button>}
+                  {board && tall && <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} title="The outside detail label alone: the teams and sizes in the box" onClick={() => send([[faceOf(b, "detail"), "binlist"]], `the ${of(b)} outside detail label`)}>Detail</button>}
+                  {board && <button style={{ ...smBtn, opacity: lacking.get(b.bin) ? 1 : 0.4 }} disabled={!lacking.get(b.bin)} title="What this box's team or size lacks, and why (for the order form)" onClick={() => send([[notInBoxJobs(pack, b.bin, b.label), "binlist"]], `the ${of(b)} NOT IN BOX list`)}>NOT IN BOX{lacking.get(b.bin) ? ` · ${lacking.get(b.bin)}` : ""}</button>}
                 </div>
               ))}
             </div>
@@ -5749,6 +5760,16 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               <button style={{ ...smBtn, opacity: missN ? 1 : 0.4 }} disabled={!missN} title="Every garment of the order that is in no box, and why" onClick={() => many(missCount ?? missJobs.length, "labels") && send([[missJobs, "binlist"]], "the missing list")}>Missing list{missCount === null ? "" : ` · ${missCount}`}</button>
             </div>
+            {board && (
+              <>
+                <div style={secSt}>The other lists</div>
+                <div data-testid="board-lists" style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                  <button style={{ ...smBtn, opacity: notInAll.length ? 1 : 0.4 }} disabled={!notInAll.length} title="Every team (or box) that lacks garments, each on its own list: what is missing and why" onClick={() => many(notInAll.length, "labels") && send([[notInAll, "binlist"]], "every NOT IN BOX list")}>NOT IN BOX lists</button>
+                  <button style={{ ...smBtn, opacity: extrasN ? 1 : 0.4 }} disabled={!extrasN} title="Every garment with no roster line of its own: not on the roster, duplicates, no size tag" onClick={() => send([[extrasJobs(pack), "binlist"]], "the extras & duplicates list")}>EXTRAS & DUPLICATES · {extrasN}</button>
+                  <button style={{ ...smBtn, opacity: damagedN ? 1 : 0.4 }} disabled={!damagedN} title="Every roster garment flagged now, with its reason" onClick={() => send([[damagedListJobs(pack), "binlist"]], "the DAMAGED list")}>DAMAGED list · {damagedN}</button>
+                </div>
+              </>
+            )}
             {/* The sign-off ticket for the order form (the owner, 25 Nov 2026; back on the station 2 Dec 2026): the order,
                 passed per size, the totals and two lines to sign, Operator and Supervisor. A past order prints the way it was finished. */}
             <div style={secSt}>Order form</div>

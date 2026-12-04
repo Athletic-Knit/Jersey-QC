@@ -645,7 +645,10 @@ export function layoutBoxFace(l, size, cfg) {
   }
   // The strip reads in the reverse of the print order: a second detail label ("continued") prints before the first, so
   // the strip reads ID, detail 1, detail 2 (packing audit, 3 Dec 2026).
-  const pair = [...detailLabels(l, h, cfg), idLabel(l, h, cfg)], printOrder = [...pair.slice(0, -1).reverse(), pair.at(-1)];
+  // `face` (the supervisor board's Print menu, 4 Dec 2026): "id" prints the ID label alone, "detail" the detail label(s)
+  // alone; none, the pair as always.
+  const details = l.face === "id" ? [] : detailLabels(l, h, cfg), id = l.face === "detail" ? [] : [idLabel(l, h, cfg)];
+  const pair = [...details, ...id], printOrder = [...details.slice().reverse(), ...id];
   return { zpl: printOrder.map(P => P.zpl()).join("\n"), pages: pair.map(P => P.rec) };
 }
 export const boxFaceZPL = (l, size, cfg) => layoutBoxFace(l, size, cfg).zpl;

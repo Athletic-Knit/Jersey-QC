@@ -3,7 +3,7 @@
 // related to that order"): the station's Print menu in board mode. It opens on the search, prints on the station
 // printer the supervisor picks, and the order found also prints on A4.
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, cleanup, waitFor, fireEvent, within } from "@testing-library/react";
 import { createElement } from "react";
 
 const rec = {
@@ -15,7 +15,10 @@ const rec = {
     { _id: 3, number: "23", name: "JONES", team: "Navy", size: "A-S", scanned: "flag" },
   ],
   bins: { navy: "1", __by: "team" }, closedBins: [],
-  flags: [{ id: 3, t: "2026-12-03 09:01:00", station: "st-station1", order: "264247", run: 1, status: "flagged", rowId: 3, number: "23", name: "JONES", team: "Navy", size: "A-S", reason: "Twill peeling" }],
+  flags: [
+    { id: 3, t: "2026-12-03 09:01:00", station: "st-station1", order: "264247", run: 1, status: "flagged", rowId: 3, number: "23", name: "JONES", team: "Navy", size: "A-S", reason: "Twill peeling" },
+    { id: 4, t: "2026-12-03 09:02:00", station: "st-station1", order: "264247", run: 1, status: "flagged", number: "88", name: "STRAY", team: "Navy", size: "A-L", reason: "Not on the roster — #88 A-L", offRoster: true },
+  ],
 };
 const prints = [];
 vi.mock("../lib/hub.js", async orig => {
@@ -45,11 +48,30 @@ describe("the board's Print menu", () => {
     fireEvent.change(screen.getByLabelText("Labels print on"), { target: { value: "st-station2" } });
     expect(await screen.findByText("→ Tickets st-station2")).toBeTruthy();
     await findOrder();
-    fireEvent.click(await screen.findByRole("button", { name: /^Print ticket$/ }));
+    fireEvent.click((await screen.findAllByRole("button", { name: /^Print ticket$/ }))[0]);
     await waitFor(() => expect(prints).toHaveLength(1));
     expect(prints[0]).toMatchObject({ kind: "flag", station: "st-station2" });
     expect(await screen.findByText(/Printed the ticket of #23: 1 label on Tickets st-station2/)).toBeTruthy();
     expect(localStorage.getItem("jerseyqc.board.printAt")).toBe("st-station2");
+  });
+
+  it("every label of the Labels tab (4 Dec 2026): NOT IN BOX, EXTRAS & DUPLICATES, DAMAGED list, outside ID and detail apart", async () => {
+    render(createElement(PrintModal, { board: true, tagOf: () => "STITCHER", onClose: () => {} }));
+    await findOrder();
+    const lists = await screen.findByTestId("board-lists");
+    const click = async (name, el = document.body) => {
+      prints.length = 0;
+      fireEvent.click(within(el).getByRole("button", { name }));
+      await waitFor(() => expect(prints.length).toBeGreaterThan(0));
+      return prints.flatMap(p => p.labels);
+    };
+    expect((await click(/^DAMAGED list · 1$/, lists))[0]).toMatchObject({ type: "damagedList" });
+    expect((await click(/^EXTRAS & DUPLICATES · 1$/, lists))[0]).toMatchObject({ type: "extras" });
+    expect((await click(/^NOT IN BOX lists$/, lists))[0]).toMatchObject({ type: "notInBox" });   // JONES (flagged) is not in Box 1
+    expect((await click(/^NOT IN BOX · 1$/))[0]).toMatchObject({ type: "notInBox" });
+    expect((await click(/^ID$/)).map(l => l.face)).toEqual(["id"]);
+    expect((await click(/^Detail$/)).map(l => l.face)).toEqual(["detail"]);
+    expect((await click(/^Outside, both$/))[0].face).toBeUndefined();
   });
 
   it("the order found prints on A4 too; Esc closes the A4 dialog first, then the menu", async () => {

@@ -577,7 +577,16 @@ Over a range, each file covers every day in it that has scans.
 
 1. Type the **order number** and press **🔎 Find** (or Enter). Tap the order in the list; an order run twice shows twice, with its day and station.
 2. **Labels print on**: pick the station whose label printer to use. The printer the labels will go to is shown beside it. The board remembers your choice for next time.
-3. Print what you need: the team or size labels (all, or one team), every packing list, one box's packing list or its outside labels, the DAMAGED box's label, the Missing list, the sign-off ticket, the flag tickets (one, or all). More than 30 labels asks first.
+3. Print what you need. Every label the app has is there:
+   - the team or size labels (all, or one team);
+   - every packing list, or one box's;
+   - a box's outside labels: **Outside, both** (the pair), or the **ID** label or the **Detail** label alone;
+   - a box's **NOT IN BOX** list (what its team or size lacks, and why);
+   - the DAMAGED box's label and the **Missing list**;
+   - under **The other lists**: every **NOT IN BOX** list of the order, the **EXTRAS & DUPLICATES** list and the **DAMAGED list**;
+   - the sign-off ticket and the flag tickets (one, or all).
+
+   More than 30 labels asks first.
 4. **🖨 Print on A4…** at the bottom opens the same A4 dialog as the order view (below): order summary with the lines to sign, Missing list, DAMAGED list, Extras & duplicates, on the office printer.
 
 The line under the search says what printed and on which printer, or why it did not ("no label printer for Station 2"). Esc closes the A4 dialog first, then the menu.

@@ -543,3 +543,26 @@ describe("the packing list of a box of several sizes", () => {
     expect(one.groups.map(g => g.team)).toEqual(["L-S"]);
   });
 });
+
+// The supervisor board's Print menu (4 Dec 2026): one outside label alone. `face: "id"` the ID label, `"detail"` the
+// detail label(s); without it the pair, as before, byte for byte.
+describe("the outside labels one at a time (face)", () => {
+  const face = {
+    kind: "boxface", bin: "1", boxNo: 1, boxes: 2, orderNumber: "264247", customer: "Northside Minor Hockey",
+    teams: [{ team: "Hawks", inBox: 12, ofOrder: 20 }], sizes: [{ size: "A-L", inBox: 7, ofOrder: 9 }, { size: "A-M", inBox: 5, ofOrder: 11 }],
+  };
+  const tall = labelSize("2x3"), labels = z => (z.match(/\^XA/g) || []).length;
+  it("id: the ID label alone; detail: the detail label alone; none: both, the ID last", () => {
+    const both = layoutBoxFace(face, tall), id = layoutBoxFace({ ...face, face: "id" }, tall), detail = layoutBoxFace({ ...face, face: "detail" }, tall);
+    expect(labels(both.zpl)).toBe(2);
+    expect(labels(id.zpl)).toBe(1);
+    expect(labels(detail.zpl)).toBe(1);
+    expect(both.zpl.endsWith(id.zpl)).toBe(true);                 // the pair prints the detail, then the same ID label
+    expect(both.zpl.startsWith(detail.zpl)).toBe(true);
+    expect(id.zpl).toMatch(/WEIGHT/);
+    expect(detail.zpl).not.toMatch(/WEIGHT/);
+    expect(printJob([{ ...face, face: "id" }], tall, "binlist").count).toBe(1);   // the hub counts one label
+    expect(printJob([face], tall, "binlist").count).toBe(2);
+  });
+});
+

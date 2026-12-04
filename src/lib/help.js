@@ -1053,7 +1053,7 @@ export const HELP_TOPICS = [
     steps: [
       "Type the order number and press **🔎 Find** (or Enter), then tap the order in the list (an order run twice shows twice: the day and station say which).",
       "**Labels print on**: pick the station whose label printer to use. Beside it, the printer the labels go to. The board remembers your choice.",
-      "Print what you need: the team or size labels, every packing list or one box's packing list and outside labels, the DAMAGED box's label, the Missing list, the sign-off ticket, the flag tickets (one or all).",
+      "Print what you need. Every label there is: the team or size labels; the packing lists (all, or one box); a box's outside labels (**Outside, both**, or the **ID** or **Detail** label alone) and its **NOT IN BOX** list; the DAMAGED box's label; the Missing list; under **The other lists**, every **NOT IN BOX** list, the **EXTRAS & DUPLICATES** list and the **DAMAGED list**; the sign-off ticket; the flag tickets (one or all).",
       "**🖨 Print on A4…** at the bottom prints the order's summary with the lines to sign, the Missing list, the DAMAGED list and the extras on the office printer.",
       "The line under the search says what printed and on which printer, or why it did not.",
     ],

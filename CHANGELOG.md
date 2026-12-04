@@ -1584,3 +1584,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `src/__tests__/board-print.test.jsx`: the menu opens on the search, the printer picked is shown and remembered, a flag ticket of the order found goes to that station's printer; the A4 dialog for the order found, Esc closing it before the menu.
 - **Help:** board-print, board-a4
 - **Not done:** not on testing or the floor. The labels are laid out for the board PC's own rolls (2 × 3 in unless changed), as the floor uses 2 × 3 in everywhere.
+
+## 2026-12-04 · The board's Print menu prints every label
+- **Asked for:** the owner, pointing at the admin panel's Labels tab: every label there (packing list, outside ID, outside detail, team spot, DAMAGED box label, NOT IN BOX, MISSING, EXTRAS & DUPLICATES, DAMAGED list, flag ticket, sign-off) must be printable from the supervisor's screen.
+- **Changed:** the board's 🖨 Print (`PrintModal` with `board`) adds what it lacked: on each box, **ID** and **Detail** (one outside label alone; the pair is "Outside, both") and **NOT IN BOX · N** (what the box's team or size lacks); and a part **The other lists**: every **NOT IN BOX** list of the order (`teamsNotInBoxJobs(pack, { finish: true })` and each open box's lacking ones), **EXTRAS & DUPLICATES · N** (`extrasJobs`) and **DAMAGED list · N** (`damagedListJobs`), each greyed when empty. A `boxface` label takes `face: "id"` or `"detail"` (`layoutBoxFace` in packlabels.js) to print one of the pair; without it the pair prints as before, byte for byte. The station's menu is unchanged.
+- **Docs:** CLAUDE.md (the board's Print), the operator guide, Help topic board-print.
+- **Tests:** packlabels.test: `face` id / detail give one label each, the same as the pair's, and the hub counts one; board-print.test: each new button sends its label type (damagedList, extras, notInBox) and the face.
+- **Help:** board-print
+- **Not done:** not on testing or the floor.
