@@ -257,7 +257,8 @@ describe("options: wording, marks, hiding", () => {
   it("the outside detail label: the sections can be taken in the other order, and nothing is lost", () => {
     const labels = labelsOf("656565", "boxFace"), z = cfg => printJob(labels, tall, "binlist", set({ boxFaceDetail: cfg })).zpl;
     const texts = zpl => fields(zpl).filter(f => f.kind === "text").map(f => f.text).sort();
-    const at = (zpl, caption) => fields(zpl).find(f => f.text === caption);
+    // by team the teams' caption carries "in this box / of the team" (4 Dec 2026)
+    const at = (zpl, caption) => fields(zpl).find(f => f.text === caption || String(f.text ?? "").startsWith(`${caption}  `));
     const base = z({}), turned = z({ order: ["sizes", "teams"] });
     // the label is printed sideways: what is higher up as it is read is further along x
     expect(at(base, "TEAMS").x).toBeGreaterThan(at(base, "SIZES").x);

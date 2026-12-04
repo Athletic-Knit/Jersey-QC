@@ -3527,16 +3527,20 @@ function HelpPicture({ kind }) {
       <div style={{ height: 10, borderRadius: 5, background: "var(--k-field)", marginTop: 4, overflow: "hidden" }}><div style={{ width: "78%", height: "100%", background: "var(--k-amber)" }} /></div>
       {btn("🖨 Print list")}{btn("Box done")}
     </>);
-    // The outside detail label (the BOX label inside a box was retired on 3 Dec 2026): the teams as tiles, in this box / of the order.
+    // The outside detail label (the BOX label inside a box was retired on 3 Dec 2026): the box's pieces of the order in the
+    // header, the teams as tiles, in this box / of the order; a split team black in its lower half (4 Dec 2026).
     case "boxlabel": return frame("var(--k-card)", (
       <div style={{ display: "flex", justifyContent: "center", padding: "6px 0" }}>
         <div style={{ width: 240, background: "#fff", color: "#000", border: "1px solid #999", borderRadius: 4, padding: "6px 8px" }}>
-          <div style={{ fontFamily: FONT_DISPLAY, fontWeight: 800, fontSize: 22, lineHeight: 1, borderBottom: "2px solid #000", paddingBottom: 3 }}>BOX 1 of 2</div>
-          <div style={{ fontSize: 9, fontWeight: 700, margin: "4px 0 2px" }}>TEAMS</div>
+          <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", borderBottom: "2px solid #000", paddingBottom: 3, fontFamily: FONT_DISPLAY, fontWeight: 800, lineHeight: 1 }}>
+            <span style={{ fontSize: 22 }}>BOX 1 of 2</span><span style={{ fontSize: 15 }}>14 of 20 pcs</span>
+          </div>
+          <div style={{ fontSize: 9, fontWeight: 700, margin: "4px 0 2px" }}>TEAMS  in this box / of the team</div>
           <div style={{ display: "flex", gap: 4 }}>
-            {[["HAWKS", "8/14"], ["TIGERS", "6/6"]].map(([t, n]) => (
+            {[["HAWKS", 8, 14], ["TIGERS", 6, 6]].map(([t, n, of]) => (
               <div key={t} style={{ flex: "0 0 52px", border: "1px solid #000", textAlign: "center" }}>
-                <div style={{ fontSize: 10, fontWeight: 700, borderBottom: "1px solid #000" }}>{t}</div><div style={{ fontWeight: 800 }}>{n}</div>
+                <div style={{ fontSize: 10, fontWeight: 700, borderBottom: "1px solid #000" }}>{t}</div>
+                <div style={{ fontWeight: 800, ...(n < of ? { background: "#000", color: "#fff" } : {}) }}>{n}/{of}</div>
               </div>
             ))}
           </div>

@@ -6,10 +6,10 @@ import { describe, it, expect } from "vitest";
 import process from "node:process";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { labelSize, printJob, repageLists, listChunks } from "../labels.js";
+import { labelSize, printJob, repageLists, listChunks, textUnits } from "../labels.js";
 import { packListLabel, packListZPL, layoutPackList, boxFaceZPL, layoutBoxFace, signoffZPL, packListLayout, LIST_COPIES } from "../packlabels.js";
 import { buildBinMap, closeBin } from "../roster.js";
-import { packBoxes, boxFaceLabel, boxFaceJobs, boxListJobs, signoffLabel, signoffJobs, packFromRecord } from "../printjobs.js";
+import { packBoxes, boxFaceLabel, boxFaceJobs, boxListJobs, signoffLabel, signoffJobs, packFromRecord, labelSig } from "../printjobs.js";
 import { WALK, walkBox, walkRoster } from "./walk-order.js";
 
 const fx = name => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
@@ -204,7 +204,7 @@ describe("the outside label (kind boxface)", () => {
     const l = boxFaceLabel(pack, box("1"));
     expect(l).toEqual({ type: "boxFace", kind: "boxface", bin: "1", boxNo: 1, boxes: 2, orderNumber: "123456", customer: "Source for Sports",
       teams: [{ team: "U11 Tigers", inBox: 10, total: 11 }],
-      sizes: [{ size: "A-S", inBox: 5 }, { size: "A-M", inBox: 3 }, { size: "A-L", inBox: 2 }] });
+      sizes: [{ size: "A-S", inBox: 5 }, { size: "A-M", inBox: 3 }, { size: "A-L", inBox: 2 }], by: "team", pcs: 10, pcsTotal: 20 });
     const z = boxFaceZPL(l, roll);
     same("boxface-walk-box1.zpl", z);
     expect(pages(z)).toHaveLength(2);   // the detail label, then the ID label (details in the pair test below)
@@ -257,7 +257,7 @@ describe("the outside label (kind boxface)", () => {
     // the detail label (3 Dec 2026): BOX 1 of 2 on top, the teams, the sizes each in a cell (the size, a rule, the
     // count); no order number and no customer (they are on the ID label), no weight
     const t = detail.boxes.filter(b => b.kind === "text").map(b => b.text);
-    expect(t).toEqual(["BOX 1 of 2", "TEAMS", "U11 TIGERS", "10/11", "SIZES", "A-S", "5", "A-M", "3", "A-L", "2"]);
+    expect(t).toEqual(["BOX 1 of 2", "10 of 20 pcs", "TEAMS  in this box / of the team", "U11 TIGERS", "10/11", "SIZES", "A-S", "5", "A-M", "3", "A-L", "2"]);
     const cells = detail.boxes.filter(b => b.kind === "frame" && b.h === 48);
     expect(cells).toHaveLength(3);
     for (const [i, c] of cells.entries()) {
@@ -309,11 +309,15 @@ describe("the outside label (kind boxface)", () => {
     expect(tl[1].lx - (tl[0].lx + tl[0].w)).toBe(12);
     tl.forEach((c, i) => {
       const name = tx(two, ["U-11", "U-20"][i]), q = tx(two, ["8/14", "6/6"][i]);
-      const rule = two.boxes.find(b => b.kind === "rule" && b.lx === c.lx && b.w === c.w && b.ly > c.ly && b.ly < c.ly + c.h);
-      expect(name.ly + name.h).toBeLessThanOrEqual(rule.ly); expect(q.ly).toBeGreaterThanOrEqual(rule.ly + rule.h);   // the team above the rule, X/Y below
+      // U-11 is split (8 of 14): its lower half is a black fill and 8/14 white on it; U-20 is whole: a rule and 6/6 black
+      const rule = two.boxes.find(b => (b.kind === "rule" || b.kind === "fill") && b.lx === c.lx && b.w === c.w && b.ly > c.ly && b.ly < c.ly + c.h);
+      expect(rule.kind).toBe(i === 0 ? "fill" : "rule");
+      expect(Boolean(q.rev)).toBe(i === 0);
+      expect(name.ly + name.h).toBeLessThanOrEqual(rule.ly); expect(q.ly).toBeGreaterThanOrEqual(rule.ly + (i === 0 ? 0 : rule.h));   // the team above the rule, X/Y below
+      if (i === 0) expect(q.lx >= rule.lx && q.lx + q.w <= rule.lx + rule.w && q.ly + q.h <= rule.ly + rule.h).toBe(true);
       for (const x of [name, q]) expect(x.lx >= c.lx && x.lx + x.w <= c.lx + c.w && x.ly >= c.ly && x.ly + x.h <= c.ly + c.h).toBe(true);
     });
-    expect(tx(two, "TEAMS")).toBeTruthy();
+    expect(tx(two, "TEAMS  in this box / of the team")).toBeTruthy();
     // five teams: a row of four and a second row
     const five = tiles(face({ teams: mkTeams(5) }).pages[0]);
     expect(new Set(five.map(b => b.ly)).size).toBe(2); expect(five.filter(b => b.ly === five[0].ly)).toHaveLength(4);
@@ -326,6 +330,86 @@ describe("the outside label (kind boxface)", () => {
     const cutTeam = face({ teams: [{ team: "Mississauga Minor Hockey Association Of Greater Toronto", inBox: 10, total: 30 }, { team: "B", inBox: 1, total: 2 }] }).pages[0];
     const cut = cutTeam.boxes.find(x => x.text?.endsWith("…")), c0 = tiles(cutTeam)[0];
     expect(cut).toBeTruthy(); expect(cut.lx + cut.w).toBeLessThanOrEqual(c0.lx + c0.w); expect(tx(cutTeam, "10/30")).toBeTruthy();
+  });
+  // The manager's rule of 4 Dec 2026 (the owner approved the mockup): the tiles of what the order is packed by read X/Y,
+  // a split one (X under Y) black in its lower half with X/Y in white; the header says "X of Y pcs".
+  describe("X/Y by how the order is packed (4 Dec 2026)", () => {
+    const detailOf = l => layoutBoxFace(l, roll).pages.slice(0, -1);
+    const all = pgs => pgs.flatMap(pg => pg.boxes.filter(b => b.kind === "text"));
+    const revs = pgs => all(pgs).filter(b => b.rev).map(b => b.text);
+    const xys = pgs => all(pgs).map(b => b.text).filter(t => /^\d+\/\d+$/.test(t));
+    // An order of two teams and two sizes; "AL" and "Adult L" are A-L, as packing groups them.
+    const rows = [
+      ...["A-L", "AL", "Adult L", "A-L", "A-L", "A-L"].map((size, i) => ({ team: i % 2 ? "Hawks" : "Lions", size, number: String(10 + i), name: `P${i}` })),
+      ...["A-M", "A-M", "A-M"].map((size, i) => ({ team: "Hawks", size, number: String(30 + i), name: `M${i}` })),
+    ].map((r, _id) => ({ ...r, _id, scanned: r.number === "14" || r.number === "15" ? undefined : "pass" }));   // two A-L still to scan
+    const order = by => { const p = { orderNumber: "777", customer: "C", roster: rows, binMap: buildBinMap(rows, {}, by), closedBins: [], carried: [], finished: true }; return { p, boxes: packBoxes(p).filter(b => b.count) }; };
+    it("by team: the teams X/Y, a whole one black on white and a split one reversed; the sizes a count", () => {
+      const pages = detailOf(boxFaceLabel(pack, box("1")));   // the walk order: U11 Tigers 10 of 11 (#19 flagged)
+      expect(xys(pages)).toEqual(["10/11"]); expect(revs(pages)).toEqual(["10/11"]);
+      const z = boxFaceZPL(boxFaceLabel(pack, box("1")), roll);
+      expect(z).toContain("^FR^FD10/11^FS");
+      const whole = detailOf({ ...boxFaceLabel(pack, box("1")), teams: [{ team: "U11 Tigers", inBox: 11, total: 11 }] });
+      expect(xys(whole)).toEqual(["11/11"]); expect(revs(whole)).toEqual([]);
+      expect(whole[0].boxes.filter(b => b.kind === "fill")).toHaveLength(0);   // no black half on a whole team
+      expect(all(pages).map(b => b.text)).toEqual(expect.arrayContaining(["5", "3", "2"]));   // the sizes' counts
+    });
+    it("by size: the sizes X/Y of the size in the order (A-L, AL and Adult L are one size), a split size reversed; the teams a count", () => {
+      const { boxes, p } = order("size");
+      const faces = boxes.map(b => boxFaceLabel(p, b, packBoxes(p)));
+      const al = faces.find(f => f.sizes.some(s => s.size === "A-L")), am = faces.find(f => f.sizes.some(s => s.size === "A-M"));
+      expect(al.by).toBe("size");
+      expect(al.sizes).toEqual([{ size: "A-L", inBox: 4, total: 6 }]);   // 2 of the 6 still to scan
+      expect(am.sizes).toEqual([{ size: "A-M", inBox: 3, total: 3 }]);
+      const pa = detailOf(al), pm = detailOf(am);
+      expect(xys(pa)).toEqual(["4/6"]); expect(revs(pa)).toEqual(["4/6"]);
+      expect(xys(pm)).toEqual(["3/3"]); expect(revs(pm)).toEqual([]);
+      expect(all(pa).map(b => b.text)).toEqual(expect.arrayContaining(["SIZES  in this box / of the size", "TEAMS", "HAWKS", "LIONS", "2"]));
+      expect(all(pa).some(b => b.text === "TEAMS  in this box / of the team")).toBe(false);
+      // the team tiles read their count in this box, never X/Y, never black
+      for (const t of al.teams) expect(t.total).toBeGreaterThan(0);   // the data keeps the total; the layout does not show it
+      expect(all(pa).filter(b => /\//.test(b.text) && !/ of /.test(b.text))).toHaveLength(1);
+    });
+    it("not sorted: no tile reads X/Y and none is black; the header carries X of Y pcs", () => {
+      const { boxes, p } = order("all");
+      expect(boxes).toHaveLength(1);
+      const f = boxFaceLabel(p, boxes[0], packBoxes(p)), pages = detailOf(f);
+      expect(f.by).toBe("all");
+      expect(xys(pages)).toEqual([]); expect(revs(pages)).toEqual([]);
+      expect(pages[0].boxes.filter(b => b.kind === "fill")).toHaveLength(0);
+      expect(all(pages).map(b => b.text)).toEqual(expect.arrayContaining(["7 of 9 pcs", "TEAMS", "SIZES", "4", "3"]));
+    });
+    it("the header: X of Y pcs at the right, clear of the O mark that stays in its corner, also at BOX 12 of 14 and 128 of 1500 pcs", () => {
+      for (const r of [roll, tall4]) {
+        for (const over of [{}, { boxNo: 12, boxes: 14, pcs: 128, pcsTotal: 1500 }, { boxNo: 123, boxes: 456, pcs: 12345, pcsTotal: 99999 }]) {
+          const pg = layoutBoxFace({ ...boxFaceLabel(pack, box("1")), ...over }, r).pages[0];
+          const mk = pg.boxes.find(b => b.kind === "mark"), want = `${over.pcs ?? 10} of ${over.pcsTotal ?? 20} pcs`;
+          expect(mk).toMatchObject({ mark: "O", lx: pg.PAGE_W - 20 - 44, ly: 8 });   // where it always was
+          const pcs = tx(pg, want), head = pg.boxes.find(b => b.kind === "text" && b.text.startsWith("BOX "));
+          expect(pcs, `${r.w}x${r.h} ${want}`).toBeTruthy(); expect(head.lx).toBe(20);
+          // by the printer's wide estimate (textUnits at the letter width) the pieces end 16 dots short of the mark
+          expect(pcs.lx + Math.ceil(textUnits(pcs.text) * pcs.fw)).toBeLessThanOrEqual(mk.lx - 16);
+          expect(head.lx + Math.ceil(textUnits(head.text) * head.fw) + 24).toBeLessThanOrEqual(pcs.lx);   // and never over the BOX text
+          expect(pcs.ly + pcs.h).toBe(head.ly + head.h);   // on its line
+          if (over.boxNo !== 123) expect(head.h).toBe(44);   // the BOX text keeps its full size; the pieces give way (only an absurd case shrinks it)
+        }
+      }
+      // the pieces hidden by the label's setting: the header as before
+      const hid = printJob([boxFaceLabel(pack, box("1"))], roll, "binlist", { types: { boxFaceDetail: { hide: ["pcs"] } } }).zpl;
+      expect(hid).not.toContain(" pcs^FS"); expect(hid).toContain("^FDBOX 1 of 2^FS");
+      // the app's own words: "of" and "pcs" can be changed
+      const fr = printJob([boxFaceLabel(pack, box("1"))], roll, "binlist", { types: { boxFaceDetail: { words: { of: "de", pcs: "pièces" } } } }).zpl;
+      expect(fr).toContain("^FD10 de 20 pièces^FS");
+    });
+    it("the new totals are not in the signature: a by-size order whose outside labels printed before the update does not print them again", () => {
+      const { boxes, p } = order("size");
+      const now = boxes.map(b => boxFaceLabel(p, b, packBoxes(p)));
+      // what an older page built for the same boxes: no by, no pieces, no totals
+      const before = now.map(l => { const { type, by, pcs, pcsTotal, ...o } = l; return { ...o, teams: o.teams.map(({ total, ...t }) => t), sizes: o.sizes.map(({ total, ...s }) => s) }; }); // eslint-disable-line no-unused-vars
+      expect(labelSig(now)).toBe(JSON.stringify(before));
+      // what is in the box still decides
+      expect(labelSig([{ ...now[0], sizes: [{ ...now[0].sizes[0], inBox: 5 }] }])).not.toBe(labelSig([now[0]]));
+    });
   });
   // The owner, 3 Dec 2026: "a clear cut separation between the size and the amount", and what does not fit goes on
   // another label, not "+N more".

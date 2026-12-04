@@ -119,7 +119,9 @@ export function lateRows(pack, b) {
 // The shipping face of the box: the order, the customer (the box's teams when
 // none was given), the teams and the sizes in it with how many of each are in this box, and "Box 1 of 3".
 // A team also carries `total`, its garments in the whole order (its roster rows): the detail label shows each team
-// as "in this box / in the order", 8/14 (the owner, 3 Dec 2026; the sizes stay a count of this box). No garment names: the list with the names goes inside. `pack.plan` (the station's box plan: [{ bin, boxes,
+// as "in this box / in the order", 8/14 (the owner, 3 Dec 2026). The manager's rule of 4 Dec 2026: the tiles of what the
+// order is packed by are X/Y (`by`: by team the teams, by size the sizes, which then carry `total` too), the others a
+// count; an order not sorted has no X/Y tile; the header says "X of Y pcs" (`pcs`, `pcsTotal`) on every order. No garment names: the list with the names goes inside. `pack.plan` (the station's box plan: [{ bin, boxes,
 // total }]) says how many boxes the order is still expected to need, for "of N"
 // before Finish; on a finished order (`pack.finished`, `pack.past`, `pack.final`)
 // N is the number of boxes that have garments in them. One object, two labels on a
@@ -136,11 +138,21 @@ export function boxFaceLabel(pack, b, boxes = packBoxes(pack)) {
   const inTeam = count(rows, teamOf), inSize = count(rows, sizeOf);
   // The order's own garments of each team (its roster rows, as the Packing screen's "22/38 pcs" counts them); a team only
   // a ship-with order brought into the box has none on this roster and carries no total.
-  const ofOrder = new Map();
-  (pack?.roster || []).forEach(r => { const k = teamOf(r).k; if (k) ofOrder.set(k, (ofOrder.get(k) || 0) + 1); });
+  const roster = pack?.roster || [], ofOrder = new Map(), sizeOfOrder = new Map();
+  roster.forEach(r => {
+    const k = teamOf(r).k; if (k) ofOrder.set(k, (ofOrder.get(k) || 0) + 1);
+    const z = sizeOf(r).k; if (z) sizeOfOrder.set(z, (sizeOfOrder.get(z) || 0) + 1);
+  });
   const teams = [...inTeam.entries()].map(([k, t]) => ({ team: t.name, inBox: t.n, ...(ofOrder.get(k) >= t.n ? { total: ofOrder.get(k) } : {}) }))
     .sort((x, y) => x.team.localeCompare(y.team, undefined, { sensitivity: "base" }));
-  const sizes = [...inSize.values()].map(t => ({ size: t.name, inBox: t.n })).sort((x, y) => bySize(x.size, y.size));
+  // On an order packed by size each size carries its garments in the order too (the manager, 4 Dec 2026): the size
+  // tiles are X/Y there, the team tiles a count. The size is keyed as packing groups it (shortSize: A-L, AL, Adult L).
+  const by = binFieldOf(pack?.binMap);
+  const sizes = [...inSize.entries()].map(([k, t]) => ({ size: t.name, inBox: t.n, ...(by === "size" && sizeOfOrder.get(k) >= t.n ? { total: sizeOfOrder.get(k) } : {}) }))
+    .sort((x, y) => bySize(x.size, y.size));
+  // The header's "X of Y pcs": this order's garments in the box of its garments in the order (every roster row, the
+  // base of the team totals). A garment of a ship-with order in the box is not this order's and is not counted.
+  const own = rows.filter(r => !r.carried).length, pcs = roster.length >= own && roster.length > 0 ? { pcs: own, pcsTotal: roster.length } : {};
   // The box's place among the order's boxes that have garments, and how many there are (boxSequence).
   const withG = boxSequence(pack, boxes, b?.bin);
   const boxNo = Math.max(1, withG.findIndex(x => x.bin === b?.bin) + 1);
@@ -155,7 +167,7 @@ export function boxFaceLabel(pack, b, boxes = packBoxes(pack)) {
   // Nothing about flagged or missing garments on the outside (the owner, 25 Nov 2026): the NOT IN BOX list says that.
   // The weight typed at Box done (the owner, 30 Nov 2026) goes in the WEIGHT square; none: the square is left to write in.
   const weight = Number.isFinite(b?.weight) ? b.weight : (pack?.closedBins || []).find(c => c.bin === b?.bin)?.weight;
-  return { type: "boxFace", kind: "boxface", bin: b?.bin, boxNo, boxes: total, orderNumber: String(pack?.orderNumber || ""), customer: String(pack?.customer || "").trim() || teams.map(t => t.team).join(", ") || label, teams, sizes, ...(Number.isFinite(weight) ? { weight } : {}) };
+  return { type: "boxFace", kind: "boxface", bin: b?.bin, boxNo, boxes: total, orderNumber: String(pack?.orderNumber || ""), customer: String(pack?.customer || "").trim() || teams.map(t => t.team).join(", ") || label, teams, sizes, ...(Number.isFinite(weight) ? { weight } : {}), by, ...pcs };
 }
 // The outside label of one box, or of every box with something in it (the Print menu).
 export function boxFaceJobs(pack, bin) {
@@ -417,7 +429,14 @@ export const labelSig = labels => JSON.stringify((labels || []).map(l => {
   // A packing list now carries `copies` only when asked to (the label's standing setting says the rest, 3 Dec 2026); the
   // signatures saved before carry copies: 1 after pcs, and an order open across the update must match them.
   if (rest.kind === "packlist" && rest.copies === undefined) { const o = {}; for (const [k, v] of Object.entries(rest)) { o[k] = v; if (k === "pcs") o.copies = 1; } return o; }
-  if (rest.kind === "boxface" && Array.isArray(rest.teams)) rest.teams = rest.teams.map(t => { if (!t || typeof t !== "object" || t.total === undefined) return t; const { total, ...keep } = t; return keep; }); // eslint-disable-line no-unused-vars
+  // The totals of 4 Dec 2026 (the sizes' `total` on an order by size, the header's `pcs` / `pcsTotal`, and `by`) are left
+  // out the same way: they say nothing about what is in the box.
+  if (rest.kind === "boxface") {
+    const dropTotal = list => list.map(t => { if (!t || typeof t !== "object" || t.total === undefined) return t; const { total, ...keep } = t; return keep; }); // eslint-disable-line no-unused-vars
+    if (Array.isArray(rest.teams)) rest.teams = dropTotal(rest.teams);
+    if (Array.isArray(rest.sizes)) rest.sizes = dropTotal(rest.sizes);
+    delete rest.by; delete rest.pcs; delete rest.pcsTotal;
+  }
   return rest;
 }));
 // A signature saved before 3 Dec 2026, with the box's count label in it (a label with `title: true` and no `kind`), as

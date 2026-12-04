@@ -80,7 +80,7 @@ describe("the preview of every label", () => {
         expect(t.some(x => /^(TEAMS|SIZES)\b/.test(x)), `${order} detail`).toBe(true);
         expect(t, `${order} detail`).not.toContain("ORDER"); expect(t, `${order} detail`).not.toContain("WEIGHT");
       }
-      expect(texts(detail.pages[0].svg), order).toContain("TEAMS");
+      expect(texts(detail.pages[0].svg), order).toContain("TEAMS  in this box / of the team");   // by team the teams read X/Y (4 Dec 2026)
     }
     // the 2 x 1 in roll prints the ID label alone: it is the ID preview, and there is no detail
     expect(texts(previewType("boxFaceId", { roll: "2x1" }).pages[0].svg)).toContain("ORDER");

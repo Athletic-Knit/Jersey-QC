@@ -9,7 +9,8 @@
 //   { kind: "packlist", bin, team, orderNumber, pcs, copies,
 //     groups: [{ team, pcs, sizes: [{ size, rows: [{ number, name }] }] }] }
 //   { kind: "boxface", bin, boxNo, boxes, orderNumber, customer,
-//     teams: [{ team, inBox, total }], sizes: [{ size, inBox }] }   (two labels: detail, then ID; how many of each in this box, a team also of the order)
+//     teams: [{ team, inBox, total }], sizes: [{ size, inBox, total }], by, pcs, pcsTotal }   (two labels: detail, then ID;
+//     how many of each in this box, a team also of the order, a size too on an order by size; the box's pieces of the order)
 //   { kind: "signoff", orderNumber, customer, teams, date, time, station, operator,
 //     bySize: [{ size, passed }], passed, flagged, missing, total, boxes }
 // Each of them is laid out whole by its function below, which returns the ZPL of
@@ -510,49 +511,103 @@ export const weightText = w => String(Math.round(Number(w) * 10) / 10);
 // sizes, side by side, four to a row and more rows when needed: the team on top (squeezed, then cut with "…"), a
 // rule, and under it X/Y, its garments in this box of its garments in the order (8/14 on Box 1 of a split team, 6/6
 // on a team wholly in the box; the count alone when the order has no total for it, a ship-with order's team).
-export const DETAIL = { M: 20, BOTTOM: 400, CAP: 22, CELL_H: 48, CELL_GAP: 8, COL_GAP: 12, COLS: 4, COUNT_W: 52, TEAM_H: 64, TEAM_SPLIT: 32 };
+// The manager's rule of 4 Dec 2026 (the owner approved the mockup): the tiles of what the order is packed by read X/Y (by
+// team the teams, by size the sizes, then drawn as tiles too), the others a count, and an order not sorted has none;
+// a tile whose X is under its Y is black in its lower half with X/Y in white. The header carries "128 of 1500 pcs" at
+// its right, this order's garments in the box of its garments in the order.
+export const DETAIL = { M: 20, BOTTOM: 400, CAP: 22, CELL_H: 48, CELL_GAP: 8, COL_GAP: 12, COLS: 4, COUNT_W: 52, TEAM_H: 64, TEAM_SPLIT: 32, PCS_GAP: 24, PCS_MIN: 16 };
+// The width the printer gives `t` at letters `fw` wide: the full textUnits estimate (the one fit uses at heading size),
+// so a text placed to END at a point never runs past it.
+const wideAt = (t, fw) => Math.ceil(textUnits(t) * fw);
+// The detail label's header: "BOX 12 of 14" at the left as big as it fits (44 high, as before) and the pieces at the
+// right, ending at `roomR` (16 dots short of the O mark, which never moves). The pieces shrink first (down to PCS_MIN);
+// only when they would not fit even then does the BOX text get smaller (down to 24), and the pieces' letters narrower
+// at the last. They sit on the BOX text's line (bottoms level).
+function header(P, box, pcs, M, roomR) {
+  const { PCS_GAP, PCS_MIN } = DETAIL, room = roomR - M;
+  const boxW = h => (h >= 40 ? wideAt(box, Math.round(h * 0.9)) : dotsOf(box, Math.round(h * 0.9)));
+  const left = hb => room - boxW(hb) - PCS_GAP;
+  const pcsH = hb => { let h = 44; while (h > PCS_MIN && wideAt(pcs, Math.round(h * 0.9)) > left(hb) * FB_ROOM) h--; return h; };
+  let hb = 44;
+  while (hb > 24 && boxW(hb) > room * FB_ROOM) hb--;
+  let hp = pcsH(hb);
+  while (hb > 24 && wideAt(pcs, Math.round(hp * 0.9)) > left(hb) * FB_ROOM) { hb--; hp = pcsH(hb); }
+  let fp = Math.round(hp * 0.9);
+  while (fp > 6 && wideAt(pcs, fp) > left(hb)) fp--;
+  const fb = Math.round(hb * 0.9), pcsRoom = wideAt(pcs, fp) <= left(hb) ? wideAt(pcs, fp) + PCS_GAP : 0;
+  P.place(box, M, 8, hb, fb, { maxW: room - pcsRoom, floor: Math.max(6, Math.round(fb * 0.7)) });
+  if (pcsRoom) P.place(pcs, roomR - wideAt(pcs, fp), 8 + hb - hp, hp, fp);
+}
 function detailLabels(l, LW, cfg) {
   const T = "boxFaceDetail", W_ = (k, d) => word(cfg, T, k, d);
   const { M, BOTTOM, CAP, CELL_H, CELL_GAP, COL_GAP, COLS, COUNT_W, TEAM_H, TEAM_SPLIT } = DETAIL, R = LW - M, full = R - M;
   const pages = [];
   let P = null, y = 0;
+  // "128 of 1500 pcs" at the right of the header (the manager, 4 Dec 2026), ending clear of the O mark.
+  const pc = Number(l.pcs), pt = Number(l.pcsTotal);
+  const pcsText = shows(cfg, T, "pcs") && Number.isFinite(pc) && Number.isFinite(pt) && pt > 0 && pt >= pc ? `${pc} ${W_("of", "of")} ${pt} ${W_("pcs", "pcs")}` : "";
   const newPage = () => {
     P = landscapePage(LW); pages.push(P);
     const mk = P.mark(markOf(cfg, T, "O"), R - markSize("O").w, 8), roomR = mk.lx - 16;
-    P.fit(boxText(l, W_("box", "BOX"), W_("of", "of")), M, 8, roomR - M, 44, { minH: 24 });
+    if (pcsText) header(P, boxText(l, W_("box", "BOX"), W_("of", "of")), pcsText, M, roomR);
+    else P.fit(boxText(l, W_("box", "BOX"), W_("of", "of")), M, 8, roomR - M, 44, { minH: 24 });
     P.rule(M, 60, full); y = 68;
   };
   // A section's caption and then its rows; a row that does not fit goes to a new label, under the caption again.
-  const section = (word, rows, rowH, gap, draw) => {
+  // `tail`: the words after the caption on its first label ("in this box / of the team"), left off when they do not fit.
+  const section = (word, rows, rowH, gap, draw, tail = "") => {
     let cap = false, started = false;
     rows.forEach(row => {
       if (y + (cap ? 0 : CAP + 6) + rowH > BOTTOM) { newPage(); cap = false; }
-      if (!cap) { P.place(started ? `${word}  ${W_("continued", "continued")}` : word, M, y, CAP, 20); y += CAP + 6; cap = true; }
+      if (!cap) {
+        const long = tail && !started ? `${word}  ${tail}` : "";
+        if (long && dotsOf(long, 14) <= full) P.place(long, M, y, CAP, 20, { maxW: full, floor: 14 });
+        else P.place(started ? `${word}  ${W_("continued", "continued")}` : word, M, y, CAP, 20);
+        y += CAP + 6; cap = true;
+      }
       started = true; draw(row, y); y += rowH + gap;
     });
   };
   newPage();
   const teams = shows(cfg, T, "teams") ? (l.teams || []).filter(t => String(t.team ?? "").trim()) : [];
   const sizes = shows(cfg, T, "sizes") ? (l.sizes || []).filter(s => String(s.size ?? "").trim()) : [];
+  // Which tiles read X/Y (the manager, 4 Dec 2026): those of what the order is packed by. By team (and a label from an
+  // older station page, which has no `by`) the teams, by size the sizes, not sorted none.
+  const xyTeams = l.by !== "size" && l.by !== "all", xySizes = l.by === "size";
+  const ofTotal = t => { const n = Number(t.inBox), of = Number(t.total); return Number.isFinite(of) && of >= n && of > 0 ? of : null; };
   // The two sections come in the order the set saves (teams then sizes, as it was); the rule under the teams stays, and
   // a rule goes under the sizes when the teams follow them.
   const cw = Math.floor((full - (COLS - 1) * COL_GAP) / COLS);   // one tile's width, teams and sizes alike
+  // A tile: the name on top, a rule, and under it the count, or X/Y when `of` is given. X under Y (the rest of that team
+  // or size is in another box, or in none) fills the lower half black with X/Y in white, so a split shows from across
+  // the room; a whole team or size (X = Y) and a count stay black on white.
+  const tile = (x, ry, name, n, of) => {
+    const rev = of !== null && Number(n) < of;
+    P.frame(x, ry, cw, TEAM_H, 2);
+    if (rev) P.fill(x, ry + TEAM_SPLIT, cw, TEAM_H - TEAM_SPLIT); else P.fill(x, ry + TEAM_SPLIT, cw, 2);
+    P.fit(name, x + 6, ry + 4, cw - 12, 26, { minH: 14, align: "C" });
+    P.fit(of !== null ? `${n ?? ""}/${of}` : String(n ?? ""), x + 6, ry + TEAM_SPLIT + 4, cw - 12, 26, { minH: 16, align: "C", ...(rev ? { reverse: true } : {}) });
+  };
   const drawTeams = (last = false) => {
     const rows = [];
     for (let i = 0; i < teams.length; i += COLS) rows.push(teams.slice(i, i + COLS));
+    const tail = xyTeams && teams.some(t => ofTotal(t) !== null) ? W_("perTeam", "in this box / of the team") : "";
     section(W_("teams", "TEAMS"), rows, TEAM_H, CELL_GAP, (row, ry) => row.forEach((t, c) => {
-      const x = M + c * (cw + COL_GAP), n = Number(t.inBox), of = Number(t.total);
-      P.frame(x, ry, cw, TEAM_H, 2);
-      P.fill(x, ry + TEAM_SPLIT, cw, 2);
-      P.fit(upper(t.team), x + 6, ry + 4, cw - 12, 26, { minH: 14, align: "C" });
-      const qty = Number.isFinite(of) && of >= n && of > 0 ? `${t.inBox ?? ""}/${of}` : String(t.inBox ?? "");
-      P.fit(qty, x + 6, ry + TEAM_SPLIT + 4, cw - 12, 26, { minH: 16, align: "C" });
-    }));
+      tile(M + c * (cw + COL_GAP), ry, upper(t.team), t.inBox, xyTeams ? ofTotal(t) : null);
+    }), tail);
     if (!last || y <= BOTTOM) { P.rule(M, y, full); y += 9; }   // under the last section only where there is room for it
   };
   const drawSizes = () => {
     const rows = [];
     for (let i = 0; i < sizes.length; i += COLS) rows.push(sizes.slice(i, i + COLS));
+    // By size the sizes are tiles like the teams', the size over X/Y.
+    if (xySizes) {
+      const tail = sizes.some(s => ofTotal(s) !== null) ? W_("perSize", "in this box / of the size") : "";
+      section(W_("sizes", "SIZES"), rows, TEAM_H, CELL_GAP, (row, ry) => row.forEach((s, c) => {
+        tile(M + c * (cw + COL_GAP), ry, String(s.size).trim(), s.inBox, ofTotal(s));
+      }), tail);
+      return;
+    }
     section(W_("sizes", "SIZES"), rows, CELL_H, CELL_GAP, (row, ry) => row.forEach((s, c) => {
       const x = M + c * (cw + COL_GAP), div = x + cw - COUNT_W;
       P.frame(x, ry, cw, CELL_H, 2);

@@ -528,13 +528,14 @@ export const HELP_TOPICS = [
     words: ["close", "seal", "weight", "scale", "full", "count", "miscount", "sealed", "un-check", "repair", "put it in", "took it out"],
   }),
   T({
-    id: "boxlabels", group: "howto", screens: ["packing", "print", "setout"], picture: "boxlabel", updated: "2026-12-03",
+    id: "boxlabels", group: "howto", screens: ["packing", "print", "setout"], picture: "boxlabel", updated: "2026-12-04",
     title: "The labels a box gets",
     when: "The 2 x 3 in roll. Everything prints sideways except the flag ticket and the packing list, which print upright.",
     steps: [
       "Every label has a small circled mark in its top-right corner: **I** goes **inside** the box, **O** goes on the **outside**, **AK** stays **in the company**.",
       "**Packing list** (one copy, upright): it goes inside the box; it has the names in a grid: up to three sizes side by side, each with its heading and its garments on lines that run straight across; the next sizes start under the longest. A size of more than 13 takes two or three columns. A box of several teams has each team's name in black with a thin line under it. Need another? **🖨 Print** → the box → Packing list, or **🖨 Print again** on the closed box.",
-      "**Outside labels**, two: the ID label (ORDER, the weight, the customer) and the detail label (the box; each team in its own little box, its name over \"8/14\": 8 of its garments in this box, 14 in the whole order; each size in its own little box with how many). Stick both on the **outside**. No names of players on them. A box with many teams or sizes gets a second detail label.",
+      "**Outside labels**, two: the ID label (ORDER, the weight, the customer) and the detail label (the box and, on the right, \"128 of 1500 pcs\": the garments in this box of the whole order; each team and each size in its own little box). Stick both on the **outside**. No names of players on them. A box with many teams or sizes gets a second detail label.",
+      "On the detail label, what the order is packed by reads **in this box / in the order**: packed by team, each team reads \"8/14\" (8 of its garments here, 14 in the whole order) and each size how many are here; packed by size, each size reads \"12/30\" and each team how many are here; not sorted, every little box just says how many are here. A little box with its **bottom half black** and white numbers means the rest of that team or size is in another box, or not packed yet.",
       "The packing list prints when the box is closed (**Box done**), so it goes in before the box is taped. The outside labels print at **🏁 Finish order**, only when the order is complete (every garment passed and in a box), once. A team in more than one box says on its packing list where the rest is (\"4 more in Box 2\").",
       "**NOT IN BOX** list (with a team's last box) and the **MISSING**, **DAMAGED** and **EXTRAS** lists: the company's, for the order form. Never put them in a box.",
       "An order keeps the labels it started with. If an admin changes a label's words or fields while your order is open, your order's labels stay as they were; the next order starts with the new ones.",
@@ -546,7 +547,7 @@ export const HELP_TOPICS = [
     words: ["label", "list", "packing list", "outside", "count", "sideways", "upright", "portrait", "mark", "inside", "AK"],
   }),
   T({
-    id: "change-label", group: "howto", screens: ["packing", "print", "setout"], added: "2026-12-03", updated: "2026-12-03",
+    id: "change-label", group: "howto", screens: ["packing", "print", "setout"], added: "2026-12-03", updated: "2026-12-04",
     title: "Changing a label",
     when: "For admins, in the admin panel. The labels on the floor are the app's own until an admin saves a change; nothing here changes what an operator does at a station.",
     steps: [
@@ -557,6 +558,7 @@ export const HELP_TOPICS = [
       "A station's own switches in Settings → Label printer (flag tickets, box lists, team labels by themselves) still turn printing off. A label can always be printed on request from the **Print** menu.",
       "**Back to the app's own** puts one label, or every label, or every print rule, back as the code has it. **History** keeps the earlier sets with **Restore**; **Export** and **Import** carry a set to another server.",
       "The packing list's **Most columns** caps the columns it picks (it takes fewer when that takes no more labels), and \"4 more in Box 2\" on a split team can be hidden.",
+      "The outside detail label's \"128 of 1500 pcs\" can be hidden (**The pieces in the box of the order**) and its words changed (**of**, **pcs**). Which little boxes read X/Y follows how the order is packed and is not a setting.",
       "Before a changed customer label (the outside labels, the packing list) goes live, print a **sample** on the Zebra and look at it: the picture on the screen is approximate.",
     ],
     watch: "A label set to print only on request is never printed unless somebody asks for it. Say so on the floor before you change it.",

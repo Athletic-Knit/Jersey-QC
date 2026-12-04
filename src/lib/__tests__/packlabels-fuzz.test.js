@@ -94,8 +94,10 @@ function check(pages, ctx, { textGap = 6 } = {}) {
       if (t.rev) { if (!fills.some(f => inside(t, f))) throw new Error(`white text outside every band: ${where(ctx, p, t)}`); }
       else for (const f of fills) if (!apart(f, t, 0)) throw new Error(`a band and a text: ${JSON.stringify(f)} and ${where(ctx, p, t)}`);
     }
+    // A text, a rule or a black fill inside a frame is the frame's own (the X/Y tile of a split team, 4 Dec 2026, is
+    // black in its lower half).
     for (const f of frames) {
-      for (const o of boxes) { if (o === f || o.kind === "mark") continue; if ((o.kind === "text" || o.kind === "rule") && inside(o, f)) continue; if (!apart(o, f, 6)) throw new Error(`the frame ${JSON.stringify(f)} touches ${where(ctx, p, o)}`); }
+      for (const o of boxes) { if (o === f || o.kind === "mark") continue; if ((o.kind === "text" || o.kind === "rule" || o.kind === "fill") && inside(o, f)) continue; if (!apart(o, f, 6)) throw new Error(`the frame ${JSON.stringify(f)} touches ${where(ctx, p, o)}`); }
     }
     // The label's mark (I, O, AK; 2 Dec 2026): a tall page has exactly one, and nothing else touches it.
     const marks = boxes.filter(b => b.kind === "mark");
@@ -104,6 +106,11 @@ function check(pages, ctx, { textGap = 6 } = {}) {
   });
 }
 const texts = pg => pg.boxes.filter(b => b.kind === "text");
+// The tiles of the outside detail label that read X/Y (the manager, 4 Dec 2026): by team the teams with an order total,
+// by size the sizes with one, not sorted none; and the tiles that read a count.
+const xyKind = face => (face.by === "size" ? "sizes" : face.by === "all" ? "" : "teams");
+const xyTiles = face => (xyKind(face) ? face[xyKind(face)].filter(t => t.total !== undefined) : []);
+const countTiles = face => [...face.teams, ...face.sizes].filter(t => !xyTiles(face).includes(t));
 const upperOf = x => String(x ?? "").trim().toUpperCase();
 // What the random orders reached, so that the test proves it tried every branch of the layouts.
 const seen = { oneLineName: 0, twoLineName: 0, cutName: 0, weightBeside: 0, weightBelow: 0, teamsMore: 0, sizesMore: 0, fourColSizes: 0, cutTeam: 0, squeezedOrderNo: 0, bands: 0, listPages2: 0, hubChunks: 0, hubShortRoll: 0 };
@@ -216,10 +223,15 @@ describe("packing labels: random orders", () => {
             // The order and the customer are on the ID label only (3 Dec 2026).
             expect(detail.some(t => /^ORDER\b/.test(t)), `${ctx} no order on the detail label`).toBe(false);
             if (face.customer && !face.teams.some(t => upperOf(t.team) === upperOf(face.customer))) expect(detail.includes(String(face.customer).toUpperCase().trim()), `${ctx} no customer on the detail label`).toBe(false);
-            // Each team as X/Y, its garments in this box of its garments on the order (the owner, 3 Dec 2026: team tiles);
-            // the sizes a count of this box alone.
-            const xy = face.teams.filter(t => t.total !== undefined).map(t => `${t.inBox}/${t.total}`).sort();
-            expect(detail.filter(t => /\b\d+\/\d+\b/.test(t)).sort(), `${ctx} box ${b.bin} every team as X/Y`).toEqual(xy);
+            // The tiles of what the order is packed by as X/Y, in this box of the order (the owner, 3 Dec 2026; the manager's
+            // rule of 4 Dec 2026: by team the teams, by size the sizes); the others a count of this box alone.
+            const xy = xyTiles(face).map(t => `${t.inBox}/${t.total}`).sort();
+            expect(detail.filter(t => /\b\d+\/\d+\b/.test(t)).sort(), `${ctx} box ${b.bin} every ${by} as X/Y`).toEqual(xy);
+            // a split one (X under Y) white on its black lower half, a whole one black on white
+            const rev = dpages.flatMap(pg => texts(pg).filter(x => x.rev).map(x => x.text)).sort();
+            expect(rev, `${ctx} box ${b.bin} the split tiles reversed`).toEqual(xyTiles(face).filter(t => t.inBox < t.total).map(t => `${t.inBox}/${t.total}`).sort());
+            // the header: "X of Y pcs" on every detail label, this order's garments in the box of the order's
+            for (const pg of dpages) expect(texts(pg).some(x => x.text === `${face.pcs} of ${face.pcsTotal} pcs`), `${ctx} box ${b.bin} the pieces in the header`).toBe(true);
             for (const t of face.teams) {
               const named = pk.roster.filter(r => String(r.team ?? "").trim().toLowerCase() === t.team.toLowerCase()).length;
               if (t.total !== undefined) expect(t.total, `${ctx} team ${t.team} of the order`).toBeGreaterThanOrEqual(Math.max(t.inBox, named));
@@ -227,7 +239,7 @@ describe("packing labels: random orders", () => {
             expect(detail.filter(t => /^\+\d+ more$/.test(t)), `${ctx} nothing left out`).toEqual([]);
             for (const pg of fl.pages) expect(pg.boxes.filter(x => x.kind === "mark").map(x => x.mark), `${ctx} one O mark`).toEqual(["O"]);
             const cnt = detail.filter(t => /^\d+$/.test(t)).map(Number).sort((x, y) => x - y);
-            const counts = [...face.teams.filter(t => t.total === undefined), ...face.sizes].map(t => t.inBox).sort((x, y) => x - y);
+            const counts = countTiles(face).map(t => t.inBox).sort((x, y) => x - y);
             expect(cnt, `${ctx} box ${b.bin} every size's count (and a team's with no order total), once`).toEqual(counts);
             // each size in its own cell: the size and, apart from it, the count
             for (const z of face.sizes) expect(detail.includes(String(z.size).trim()) || detail.some(t => t.endsWith("…")), `${ctx} box ${b.bin} size ${z.size}`).toBe(true);
@@ -289,7 +301,10 @@ describe("packing labels: random orders with random option sets", () => {
         check(fl.pages, `${ctx} box ${b.bin} outside`, { textGap: 6 });
         const detail = fl.pages.slice(0, -1).flatMap(pg => texts(pg).map(x => x.text));
         // a team with an order total shows X/Y (3 Dec 2026), not a count alone
-        const counts = [...(cfg.types.boxFaceDetail.hide?.includes("teams") ? [] : face.teams.filter(t => t.total === undefined)), ...(cfg.types.boxFaceDetail.hide?.includes("sizes") ? [] : face.sizes)].map(t => t.inBox).sort((x, y) => x - y);
+        const hid = cfg.types.boxFaceDetail.hide || [];
+        const counts = countTiles(face).filter(t => !hid.includes(t.team !== undefined ? "teams" : "sizes")).map(t => t.inBox).sort((x, y) => x - y);
+        if (!hid.includes("pcs")) expect(detail.filter(t => t === `${face.pcs} of ${face.pcsTotal} pcs`).length, `${ctx} box ${b.bin} the pieces on every detail label`).toBe(fl.pages.length - 1);
+        else expect(detail.some(t => / pcs$/.test(t)), `${ctx} box ${b.bin} the pieces hidden`).toBe(false);
         expect(detail.filter(t => /^\d+$/.test(t)).map(Number).sort((x, y) => x - y), `${ctx} box ${b.bin} every shown count, once`).toEqual(counts);
         if (bi < 2) {
           const pl = layoutPackList(packListLabel(b.rows, { bin: b.bin, label: b.label, orderNumber: pk.orderNumber, by: o.by }), size, cfg);

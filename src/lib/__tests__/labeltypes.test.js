@@ -156,7 +156,8 @@ describe("signatures ignore the type", () => {
         // The parts of a list line (and a PASSED line's tail) were added on 3 Dec 2026: the signatures saved before have neither.
         const noParts = l => (Array.isArray(l.items) ? { ...l, items: l.items.map(it => { if (!it || typeof it !== "object") return it; const { parts, tail, ...keep } = it; return keep; }) } : l); // eslint-disable-line no-unused-vars
         // A team's order total on the outside label (3 Dec 2026) is not in the signature either.
-        const noTotal = l => (l.kind === "boxface" ? { ...l, teams: l.teams.map(({ total, ...t }) => t) } : l); // eslint-disable-line no-unused-vars
+        // Nor are the totals of 4 Dec 2026: a size's order total, the header's pieces (pcs, pcsTotal) and how the order is packed (by).
+        const noTotal = l => { if (l.kind !== "boxface") return l; const { by, pcs, pcsTotal, ...keep } = l; return { ...keep, teams: l.teams.map(({ total, ...t }) => t), sizes: l.sizes.map(({ total, ...s }) => s) }; }; // eslint-disable-line no-unused-vars
         const legacy = untyped(labels).map(noParts).map(noTotal).map(l => { if (l.kind !== "packlist" || l.copies !== undefined) return l; const o = {}; for (const [k, v] of Object.entries(l)) { o[k] = v; if (k === "pcs") o.copies = 1; } return o; });
         expect(labelSig(labels)).toBe(JSON.stringify(legacy));
       }
