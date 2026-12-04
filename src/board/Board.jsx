@@ -111,9 +111,9 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
       <div style={{ background: "linear-gradient(90deg, var(--k-head-bg), var(--k-head-bg-2))", color: "var(--k-head-ink)", borderBottom: "3px solid var(--k-head-accent)", flexShrink: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 16px", flexWrap: "wrap", rowGap: 8 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <img src={akLogo} alt="Athletic Knit" style={{ height: 34, background: "#fff", padding: "3px 6px", borderRadius: 8, display: "block" }} />
-            <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 800, ...brandName(28) }}>Jersey QC</span>
-            <span style={{ fontFamily: FONT_DISPLAY, fontSize: 19, fontWeight: 700, color: "var(--k-head-ink-dim)", borderLeft: "1px solid var(--k-head-ink-dim)", paddingLeft: 10 }}>Supervisor</span>
+            <img src={akLogo} alt="Athletic Knit" style={{ height: 30, background: "#fff", padding: "3px 6px", borderRadius: 8, display: "block" }} />
+            <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 800, ...brandName(24) }}>Jersey QC</span>
+            <span style={{ fontFamily: FONT_DISPLAY, fontSize: 17, fontWeight: 700, color: "var(--k-head-ink-dim)", borderLeft: "1px solid var(--k-head-ink-dim)", paddingLeft: 10 }}>Supervisor</span>
           </div>
           <nav role="tablist" style={{ display: "flex", gap: 2, marginLeft: 8 }}>
             {TABS.map(t => (
@@ -130,8 +130,8 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
           <Btn kind="primary" data-testid="assign-open" onClick={() => setAssign({ station: "" })} style={{ background: "var(--k-head-accent)", borderColor: "var(--k-head-accent)", color: "#fff" }}>＋ Assign an order</Btn>
           {onHelp && <Btn kind="quiet" size="sm" onClick={onHelp} data-testid="help-board" title="Help: the board, assigning orders, repairs, reports" style={{ color: "var(--k-head-ink)" }}>❓ Help</Btn>}
           {/* On the bar itself, no ⋯ menu (the owner, 3 Dec 2026). */}
-          <Btn kind="quiet" size="sm" data-testid="open-unfinished" onClick={() => setShowPile(true)} title="Orders a station put aside with Finish later" style={{ color: "var(--k-head-ink)" }}>⏸ Unfinished orders{pile.length ? ` · ${pile.length}` : ""}</Btn>
-          <Btn kind="quiet" size="sm" onClick={toggleFull} title="Full screen (Esc leaves it)" style={{ color: "var(--k-head-ink)" }}>⛶ Full screen</Btn>
+          <Btn kind="quiet" size="sm" data-testid="open-unfinished" onClick={() => setShowPile(true)} title="Unfinished orders: put aside at a station with Finish later" style={{ color: "var(--k-head-ink)" }}>⏸ Unfinished{pile.length ? ` · ${pile.length}` : ""}</Btn>
+          <Btn kind="quiet" size="sm" onClick={toggleFull} data-testid="full-screen" aria-label="Full screen" title="Full screen (Esc leaves it)" style={{ color: "var(--k-head-ink)", fontSize: 20, padding: "4px 10px" }}>⛶</Btn>
           <Btn kind="quiet" size="sm" onClick={onSignOut} style={{ color: "var(--k-head-ink)", border: "1px solid var(--k-head-ink-dim)" }}>Sign out</Btn>
           </div>
         </div>
