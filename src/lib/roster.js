@@ -401,7 +401,22 @@ const groupOf = b => boxParts(b)[0];
 // A box name of two numbers ("5.2"): an order started before whole numbers.
 export const twoPartBox = b => /^\d+\.\d+$/.test(String(b ?? "").trim());
 // Kept for saved sessions: plain numbers are box names again (they were turned into "3.1" while boxes had two numbers).
-export const modernBins = binMap => binMap;
+// A size map saved before sizes were keyed by their short form (3 Dec 2026): each key in the short form, two that are
+// one size now ("al" and "a-l") merged, the open box kept.
+export const modernBins = binMap => {
+  if (!binMap || binMap.__by !== "size") return binMap;
+  const out = { __by: "size" };
+  for (const [k, b] of Object.entries(binMap)) {
+    if (k === "__by") continue;
+    const key = k === BLANK_KEY || k.startsWith("@") ? k : sizeKey(k);
+    out[key] = out[key] ?? b;
+  }
+  return out;
+};
+// The key of a size in a box map: its short form ("A-L", "AL", "a l" and "Adult L" are one key; packing audit, 3 Dec
+// 2026: they were four look-alike groups on an order sorted by size). Any other field: the value as it is (teamKey).
+const sizeKey = v => teamKey(shortSize(v));
+export const fieldKey = (field, v) => (field === "size" ? sizeKey(v) : teamKey(v));
 export const ALL_KEY = "*";
 export const ALL_LABEL = "Whole order";
 // Rows with nothing in the field the order is sorted by (a blank team on a
@@ -418,12 +433,23 @@ export const binCount = binMap => Object.keys(binMap || {}).filter(k => k !== "_
 // Ladies is "L-" with the dash ("L-M" is ladies medium; a bare "L" is large).
 const SIZE_ORDER = ["xs", "s", "m", "l", "xl", "2xl", "xxl", "3xl", "xxxl", "4xl", "5xl"];
 // A size → [group (0 youth, 1 adult, 2 ladies, 3 other), place in SIZE_ORDER, its key].
+// Goalie sizes (YG-, AG-) come right after their family: youth, youth goalie, adult, adult goalie, ladies (packing
+// audit, 3 Dec 2026: "AG-M" was read as adult "g-m" and sorted by name, AG-3XL before AG-M). A garment word after the
+// size ("A-L socks") is left out of the rank.
 export function sizeRank(size) {
-  const k = teamKey(size).replace(/\s+/g, "");
-  const m = k.match(/^(youth|adult|ladies|women|y|a|l(?=[-/])|w(?=[-/]))?[-/]?(.*)$/);
-  const p = m?.[1] || "";
-  const group = /^y/.test(p) ? 0 : /^a/.test(p) ? 1 : /^[lw]/.test(p) ? 2 : 3;
-  const i = SIZE_ORDER.indexOf(m?.[2] || k);
+  const raw = teamKey(size), k = raw.replace(/\s+/g, "");
+  // A sock's leg length, as Paragon writes it (S-18", M-23", L-30"): no family (an L- here is not ladies), in inches
+  // (the order lookup's test round 6, 2 Dec 2026: a sock order was listed L, M, S as three ladies sizes).
+  const inch = k.match(/(\d+(?:\.\d+)?)\s*(?:"|''|in(?:ch(?:es)?)?)$/);
+  if (inch) return [3, 50 + Number(inch[1]), k];
+  const read = s => {
+    const m = s.match(/^(youth|adult|ladies|women|yg|ag|y|a|l(?=[-/])|w(?=[-/]))?[-/]?(.*)$/);
+    const p = m?.[1] || "";
+    const group = p === "yg" ? 0.5 : p === "ag" ? 1.5 : /^y/.test(p) ? 0 : /^a/.test(p) ? 1 : /^[lw]/.test(p) ? 2 : 3;
+    return [group, SIZE_ORDER.indexOf(m?.[2] || s)];
+  };
+  let [group, i] = read(k);
+  if (i < 0 && /\s/.test(raw)) [group, i] = read(raw.split(/\s+/)[0]);   // "a-l socks": the size before the word
   return [group, i < 0 ? 99 : i, k];
 }
 // A size as it is shown and printed, in the short form whatever the roster file says (the
@@ -583,7 +609,7 @@ export function buildBinMap(roster, existing = {}, by, taken = [], { open = true
   const keep  = binFieldOf(existing) === field ? existing : {};          // switching the field starts the bins over
   const map   = Object.fromEntries(Object.entries(keep).filter(([k]) => k !== "__by"));
   const used  = new Set([...Object.values(map).filter(b => b !== null).map(groupOf), ...gone]);
-  const keys  = [...new Set(roster.map(r => teamKey(r[field])).filter(Boolean))].sort(field === "size" ? bySize : undefined);
+  const keys  = [...new Set(roster.map(r => fieldKey(field, r[field])).filter(Boolean))].sort(field === "size" ? bySize : undefined);
   let next = 1;
   for (const key of keys) {
     if (map[key] !== undefined) continue;
@@ -592,7 +618,7 @@ export function buildBinMap(roster, existing = {}, by, taken = [], { open = true
     map[key] = `${next}`; used.add(next);
   }
   if (!Object.keys(map).length) return whole();                          // nothing to sort by: one bin
-  if (map[BLANK_KEY] === undefined && roster.some(r => !teamKey(r[field]))) {
+  if (map[BLANK_KEY] === undefined && roster.some(r => !fieldKey(field, r[field]))) {
     if (!open) map[BLANK_KEY] = null;
     else { while (used.has(next)) next++; map[BLANK_KEY] = `${next}`; }
   }
@@ -603,12 +629,12 @@ export function buildBinMap(roster, existing = {}, by, taken = [], { open = true
 // A box can hold several teams or sizes: their keys share one box number in the bin map
 // (`{ hawks: "3", tigers: "3" }`). A team or size with no box is `null`.
 // The key of a row (its team or size, or the whole order).
-export const keyOfRow = (binMap, row) => binFieldOf(binMap) === "all" ? ALL_KEY : (teamKey(row?.[binFieldOf(binMap)]) || BLANK_KEY);
+export const keyOfRow = (binMap, row) => binFieldOf(binMap) === "all" ? ALL_KEY : (fieldKey(binFieldOf(binMap), row?.[binFieldOf(binMap)]) || BLANK_KEY);
 // Every team or size of the order, with its box or null: [{ key, label, bin }], in rack order (by size) or by name.
 export function groupEntries(roster, binMap) {
   if (!binMap) return [];
   const field = binFieldOf(binMap), label = {};
-  roster.forEach(r => { const k = teamKey(r[field]); if (k && !label[k]) label[k] = String(r[field]).trim(); });
+  roster.forEach(r => { const k = fieldKey(field, r[field]); if (k && !label[k]) label[k] = String(r[field]).trim(); });
   const name = k => isCarriedKey(k) ? k.slice(1) : field === "all" ? ALL_LABEL : k === BLANK_KEY ? blankLabel(field) : field === "size" ? shortSize(label[k] || k) : label[k] || k;
   return Object.entries(binMap).filter(([k]) => k !== "__by").map(([k, bin]) => ({ key: k, label: name(k), bin: bin ?? null }))
     .sort((a, b) => field === "size" ? bySize(a.label, b.label) : a.label.localeCompare(b.label, undefined, { sensitivity: "base" }));
@@ -654,7 +680,7 @@ export function binFor(binMap, row) {
   if (!binMap || !row) return null;
   if (binFieldOf(binMap) === "all") return binMap[ALL_KEY] ?? null;
   const v = typeof row === "object" ? row[binFieldOf(binMap)] : row;
-  const b = binMap[teamKey(v) || BLANK_KEY];
+  const b = binMap[fieldKey(binFieldOf(binMap), v) || BLANK_KEY];
   return b === undefined ? null : b;
 }
 
@@ -670,8 +696,14 @@ export const inBin = r => !!r && (r.scanned === "pass" || r.scanned === "manual"
 // it will go in.
 // A passed garment taken out of its open box (`outOf`, the box it came out of: the owner, 2 Dec 2026) is in no box
 // while that box is open; once its team or size is in another box it goes in that one.
+// A passed garment put in an open box by hand (`into`, the co-op, 3 Dec 2026: "+ Add" on the box's jersey list) is in that
+// box whatever its team or size, while that box is open; after the box closes it is in it if it went in at Box done.
 export function binOfRow(binMap, closed, row) {
   if (inBin(row)) { const c = (closed || []).find(c => c.ids.includes(row._id)); if (c) return c.bin; }
+  if (inBin(row) && row?.into !== undefined) {
+    const open = Object.entries(binMap || {}).find(([k, v]) => k !== "__by" && v !== null && String(v) === String(row.into));
+    if (open) return open[1];
+  }
   const b = binFor(binMap, row);
   return b !== null && row?.outOf !== undefined && String(row.outOf) === String(b) ? null : b;
 }
@@ -747,8 +779,8 @@ export const jerseyList = (rows, max = 6) => {
 export function groupSize(roster, binMap, rows) {
   const field = binFieldOf(binMap);
   if (field === "all" || !rows?.length) return field === "all" ? (roster || []).length : 0;
-  const ks = new Set(rows.map(r => teamKey(r[field])));
-  return (roster || []).filter(r => ks.has(teamKey(r[field]))).length;
+  const ks = new Set(rows.map(r => fieldKey(field, r[field])));
+  return (roster || []).filter(r => ks.has(fieldKey(field, r[field]))).length;
 }
 
 // A row taken back (un-checked) is no longer in the closed bin it was in.
@@ -756,6 +788,23 @@ export function groupSize(roster, binMap, rows) {
 // 2 Dec 2026) until the list is printed again (`listReprinted`): the Packing screen says to open the box and take it out.
 export const dropFromClosed = (closed, id) => (closed || []).map(c => (c.ids.includes(id)
   ? { ...c, ids: c.ids.filter(x => x !== id), left: [...new Set([...(c.left || []), id])] } : c));
+// A passed garment put into a CLOSED box (back from repair or found, the packing audit, 3 Dec 2026: before, a garment of
+// a team whose box had closed always needed a new box, four labels for one piece). It leaves any other closed box
+// (and that box's `left`), and its own box's `left` if it was taken out of it before.
+export const putInClosed = (closed, bin, id) => (closed || []).map(c => {
+  const ids = c.ids.filter(x => x !== id), left = (c.left || []).filter(x => x !== id);
+  const next = String(c.bin) === String(bin) ? { ...c, ids: [...ids, id] } : { ...c, ids };
+  if (left.length) next.left = left; else delete next.left;
+  return next;
+});
+// The red "take it out" warning of a sealed box, cleared: the operator took it out ("I took it out"), or the garment is
+// in a box again (`inBoxNow`: the ids that are in some box now). Packing audit, 3 Dec 2026: it could only be cleared by
+// printing the box's list again.
+export const clearLeft = (closed, bin, ids = null) => (closed || []).map(c => {
+  if (!c.left?.length || (bin !== null && bin !== undefined && String(c.bin) !== String(bin))) return c;
+  const keep = ids ? c.left.filter(x => !ids.includes(x)) : [];
+  const { left: _left, ...rest } = c; return keep.length ? { ...rest, left: keep } : rest;
+});
 export const listReprinted = (closed, bin) => (closed || []).map(c => {
   if (String(c.bin) !== String(bin) || !c.left) return c;
   const { left: _left, ...rest } = c; return rest;

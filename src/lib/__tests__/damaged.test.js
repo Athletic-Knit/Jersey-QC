@@ -51,11 +51,13 @@ describe("what is in the DAMAGED box", () => {
 describe("the DAMAGED box's list and label", () => {
   it("a header with the order and the count, then number, name, team and reason on a line each", () => {
     const [l] = damagedListJobs(pack);
-    expect(l).toMatchObject({ damaged: true, orderNumber: "264247", count: 3, page: 1, pages: 1 });
-    expect(l.items).toEqual([{ who: "#7 SMITH Navy", reason: "Twill peeling" }, { who: "#21 LEACH Red", reason: "Hole or snag" }, { who: "#88 STRAY", reason: "Not on the roster" }]);
+    // Roster garments only (3 Dec 2026): #88 STRAY, not on the roster, is on the EXTRAS & DUPLICATES list.
+    expect(l).toMatchObject({ damaged: true, orderNumber: "264247", count: 2, page: 1, pages: 1 });
+    // each line carries its garment taken apart (`parts`) so a label set may hide or move a part (phase 8)
+    expect(l.items).toEqual([{ who: "#7 SMITH Navy", reason: "Twill peeling", parts: { number: "#7", name: "SMITH", team: "Navy" } }, { who: "#21 LEACH Red", reason: "Hole or snag", parts: { number: "#21", name: "LEACH", team: "Red" } }]);
     const z = binListZPL(l, labelSize("2x1"));
     expect(z).toContain("^FDDAMAGED  Order 264247^FS");
-    expect(z).toContain("^FD3 pcs^FS");
+    expect(z).toContain("^FD2 pcs^FS");
     expect(z).toContain("^FD#7 SMITH Navy: Twill peeling^FS");
     expect(z).toContain("^FD#21 LEACH Red: Hole or snag^FS");
     expect(z).not.toContain("found after it passed");
@@ -69,7 +71,7 @@ describe("the DAMAGED box's list and label", () => {
     expect(labels.map(l => [l.page, l.items.length])).toEqual([[3, 2], [2, 7], [1, 7]]);
     expect(labelsZPL(labels, labelSize("2x1"), "binlist")).toContain("^FD16 pcs  3/3^FS");
     expect(damagedListLabels([], { orderNumber: "5" })).toEqual([]);
-    expect(damagedListLabels([{ number: "", name: "", team: "", reason: "" }])[0].items).toEqual([{ who: "Garment", reason: "Flagged" }]);
+    expect(damagedListLabels([{ number: "", name: "", team: "", reason: "" }])[0].items).toEqual([{ who: "Garment", reason: "Flagged", parts: {} }]);
   });
   it("a long line is squeezed, never wrapped: no row is in a wrapping box", () => {
     const [l] = damagedListLabels([{ number: 23, name: "VANDENBERGHE", team: "MISSISSAUGA STEELHEADS", reason: "Dirt that will not come out" }], { orderNumber: "264247" });

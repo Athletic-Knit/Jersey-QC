@@ -101,8 +101,10 @@ export function buildRosterSheet(roster, log, meta, columns, binOf = () => null)
 // [{ bin, label, count, box, open, closedAt }].
 export function buildBinsSheet(bins = [], stamp = t => localTimeStamp(new Date(t))) {
   return [
-    ["Box", "Holds", "Garments", "Box size", "State", "Closed at"],
-    ...bins.map(b => [b.bin, b.label || "", b.count || 0, b.box || "", b.open ? "Open" : "Closed (full)", b.closedAt ? stamp(b.closedAt) : ""]),
+    // "Box used" is the box the operator took; "Model would pick" the box model's own pick, apart (packing audit, 3 Dec 2026:
+    // one column held either). A closed box is "Closed": Box done also closes a box that is not full.
+    ["Box", "Holds", "Garments", "Box used", "Model would pick", "State", "Opened at", "Closed at"],
+    ...bins.map(b => [b.bin, b.label || "", b.count || 0, b.box || "", b.modelBox || "", b.open ? "Open" : "Closed", b.openedAt ? stamp(b.openedAt) : "", b.closedAt ? stamp(b.closedAt) : ""]),
     [],
     ["Total", "", bins.reduce((t, b) => t + (b.count || 0), 0)],
   ];

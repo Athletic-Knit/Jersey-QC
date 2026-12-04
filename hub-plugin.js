@@ -45,7 +45,7 @@
 //   GET    /api/hub/boxes               { model, answers } — the box model (src/lib/boxmodel.js) fitted to every answer so far
 //   POST   /api/hub/boxes               { counts, box, station, order, bin, suggested } — a bin was closed and went in this box; → { model, answers }
 //   GET    /api/hub/print?station=…     { printer, printers, labelSize, flagPrinter, flagLabelSize } — the label printer for that station (JERSEY_PRINTER_<STATION>), else the hub's (JERSEY_PRINTER, else the first Zebra queue); the flag-ticket printer likewise (JERSEY_FLAG_PRINTER_<STATION>, JERSEY_FLAG_PRINTER), else the label printer; the ticket roll JERSEY_FLAG_LABEL_SIZE_<STATION>, else JERSEY_FLAG_LABEL_SIZE
-//   POST   /api/hub/print               { labels, kind, station } — prints one label per entry (labels.js: kind "jersey" = the sticker on a pass, "flag" = the ticket on a flag, on the flag printer and the station's ticket roll, "bin" = a bin label) → { ok, printer, count } (count: the labels that came out, after a tall roll's lists were re-paged); 503 when there is no label printer
+//   POST   /api/hub/print               { labels, kind, station } — prints one label per entry (labels.js: kind "jersey" = the sticker a pass used to print (no station sends it since 2 Dec 2026; still answered for an old station page), "flag" = the ticket on a flag, on the flag printer and the station's ticket roll, "bin" = a bin label) → { ok, printer, count } (count: the labels that came out, after a tall roll's lists were re-paged); 503 when there is no label printer
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -53,6 +53,7 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { Buffer } from "node:buffer";
 import { printJob, labelSize as labelDots, cleanSpots, DEFAULT_LABEL_SIZE, DEFAULT_FLAG_LABEL_SIZE } from "./src/lib/labels.js";
+import { labelTypeOf } from "./src/lib/labeltypes.js";
 import { GARMENT_IDS } from "./src/lib/garments.js";
 import { ROLL_IDS, currentRoll, isRetiredRoll } from "./src/lib/rolls.js";
 import { cleanOrderConstruction, cleanOrderCounts } from "./src/lib/construction.js";
@@ -356,6 +357,12 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
   // every station's ("*"); without one, .env.local as before (JERSEY_PRINTER_STATIONn,
   // then JERSEY_PRINTER with the local-Zebra rule above). `whyPrinter` says which one won.
   const adminPrinters = () => globalThis.__jqcAdminConfig?.get(key)?.printers?.() || {};
+  // The label set the admin panel holds (configurable labels, 3 Dec 2026): the one the order started with (`labelsVersion`
+  // on the print), else the current one; null when the panel has none, and the labels print as the app builds them. A set
+  // that cannot be read is no reason to stop a label: it is logged and the built-in label prints.
+  // The label set's id as a station sends it: letters, digits, - and _ (the admin panel's "<counter>-<hash>", or "none"); anything else is none given.
+  const labelsVersionOf = v => (typeof v === "string" && /^[\w-]{1,40}$/.test(v) ? v : "");
+  const labelSetFor = version => { try { return globalThis.__jqcAdminConfig?.get(key)?.labels?.(version) ?? null; } catch (e) { console.error(`[labels] the label set could not be read: ${e.message}, printed with the app's own`); return null; } };
   const fromPanel = (station, which) => { const a = adminPrinters(), st = String(station || "").trim().toLowerCase(); return a[st]?.[which] ? { name: a[st][which], why: "set in the admin panel for this station" } : a["*"]?.[which] ? { name: a["*"][which], why: "set in the admin panel for every station" } : null; };
   const whyPrinter = async (station, which) => {
     const st = String(station || "").trim().toLowerCase();
@@ -384,6 +391,13 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
     try { await print(queue, zpl); lastPrint = { at: now_(), ok: true, printer: queue, what: `test label (${roll} in)` }; console.log(`[hub] test label on ${queue} (${roll} in)${who ? " by " + who : ""}`); return { ok: true }; }
     catch (e) { lastPrint = { at: now_(), ok: false, printer: queue, what: `test label (${roll} in)`, error: e.message }; console.error(`[hub] test label on ${queue} failed: ${e.message}`); return { ok: false, error: e.message }; }
   };
+  // One sample label for the admin panel's "Print a sample" (the job is built there, from a draft and a sample order): sent raw to the queue named.
+  const unknownSets = new Set();   // label set ids a print named that this server does not hold (logged once each)
+  const rollsSeen = new Map();   // station -> { roll, at } of its last label on the ticket roll
+  const samplePrint = async (queue, zpl, what, who = "") => {
+    try { await print(queue, zpl); lastPrint = { at: now_(), ok: true, printer: queue, what }; console.log(`[hub] ${what} on ${queue}${who ? " by " + who : ""}`); return { ok: true }; }
+    catch (e) { lastPrint = { at: now_(), ok: false, printer: queue, what, error: e.message }; console.error(`[hub] ${what} on ${queue} failed: ${e.message}`); return { ok: false, error: e.message }; }
+  };
   // The box model: every "this bin went in that box" answer from every
   // station is kept (the newest 3000) and the model is fitted to the newest
   // 600, so all stations learn from the same floor.
@@ -392,7 +406,10 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
   // The weight regression (the owner, 30 Nov 2026): every box weighed at Box done (`state.boxWeights`, the
   // newest 3000), fitted to the newest 600. Its jersey weights go into the model the stations get only once
   // the admin panel has switched them on (`state.weightsOn`): the owner reads the fit first.
-  const weightFit = () => (weightModel ||= fitWeightModel((state.boxWeights || []).slice(-600)));
+  // A box whose construction the station did not know (no jersey type and no construction on the order) or that holds
+  // garments that are not jerseys (socks) is kept but not fitted: its jerseys would be counted with the wrong weights
+  // (packing audit, 3 Dec 2026). Rows saved before then carry neither field and are fitted as they were.
+  const weightFit = () => (weightModel ||= fitWeightModel((state.boxWeights || []).filter(r => r.construction !== "unknown" && !r.otherItems).slice(-600)));
   const boxFit = () => (boxModel ||= (() => { const m = fitBoxModel((state.boxAnswers || []).slice(-600), BOX_PRIOR); return state.weightsOn ? withLearntWeights(m, weightFit()) : m; })());
   // Unfinished orders (the owner, 19 Nov 2026). An operator parks an order
   // that cannot be finished yet: jerseys out for repair, missing, or not
@@ -605,7 +622,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
             // The order record keeps the latest roster with each jersey's status, so the
             // supervisor can download the order's QC Results sheet at any time.
             const ok = okey(body.orderNumber, body.orderRun); const o = dayLed.orders[ok] || (renamedFrom ? { ...renamedFrom, order: body.orderNumber, run: body.orderRun || 0 } : null) || { station: id, order: body.orderNumber, run: body.orderRun || 0, operator: body.operatorName, firstSeen: now };
-            dayLed.orders[ok] = { ...o, operator: body.operatorName || o.operator, lastSeen: now, counts: body.counts || o.counts, rosterFile: body.rosterFile || o.rosterFile, notes: body.notes ?? o.notes ?? "", jerseyType: body.jerseyType || o.jerseyType || "", garment: knownGarment(body.garment) || o.garment || "", customer: String(body.customer || o.customer || "").slice(0, 80), rows: rows.length ? rows : (o.rows || []), bins: bins || o.bins || null, closedBins: body.closedBins || o.closedBins || null, binSummary: body.binSummary || o.binSummary || null, idle: body.idle || o.idle || null, away: body.away || o.away || null,
+            dayLed.orders[ok] = { ...o, operator: body.operatorName || o.operator, lastSeen: now, counts: body.counts || o.counts, rosterFile: body.rosterFile || o.rosterFile, notes: body.notes ?? o.notes ?? "", labelsVersion: o.labelsVersion || labelsVersionOf(body.labelsVersion), jerseyType: body.jerseyType || o.jerseyType || "", garment: knownGarment(body.garment) || o.garment || "", customer: String(body.customer || o.customer || "").slice(0, 80), rows: rows.length ? rows : (o.rows || []), bins: bins || o.bins || null, closedBins: body.closedBins || o.closedBins || null, binSummary: body.binSummary || o.binSummary || null, idle: body.idle || o.idle || null, away: body.away || o.away || null,
               // When the station pressed Finish order (code review M7: an order finished with jerseys
               // still unscanned showed "in progress" for ever). The station is the judge: "Back to
               // this order" sends null again. A station from before this change sends nothing: kept.
@@ -663,7 +680,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
               if ((o.run && ev.run ? ev.run !== o.run : (ev.station !== o.station || (ev.run || 0) !== (o.run || 0))) || String(ev.order) !== String(o.order) || ev.status !== "flagged") return;
               const slim = { ...ev }; delete slim.photo; delete slim.damagePhotos; flags[ev.id] = slim;
             });
-            found[k] = { date, exact: n === q, station: o.station, order: o.order, run: o.run || 0, operator: o.operator || "", firstSeen: before?.firstSeen ?? o.firstSeen, lastSeen: o.lastSeen, counts: o.counts || null, jerseyType: o.jerseyType || "", garment: o.garment || before?.garment || "", customer: o.customer || before?.customer || "", finishedAt: o.finishedAt || before?.finishedAt || null, rows: o.rows || [], bins: o.bins || null, closedBins: o.closedBins || [], flagsById: flags };
+            found[k] = { date, exact: n === q, station: o.station, order: o.order, run: o.run || 0, operator: o.operator || "", firstSeen: before?.firstSeen ?? o.firstSeen, lastSeen: o.lastSeen, counts: o.counts || null, jerseyType: o.jerseyType || "", labelsVersion: o.labelsVersion || before?.labelsVersion || "", garment: o.garment || before?.garment || "", customer: o.customer || before?.customer || "", finishedAt: o.finishedAt || before?.finishedAt || null, rows: o.rows || [], bins: o.bins || null, closedBins: o.closedBins || [], flagsById: flags };
           }
         }
         const orders = Object.values(found).sort((a, b) => (b.exact - a.exact) || ((b.lastSeen || 0) - (a.lastSeen || 0))).slice(0, 10)
@@ -835,6 +852,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           const entry = {
             id: newId, key, order, run, station, stored, openOn: null,
             operator: String(body.operator ?? prev?.operator ?? ""), jerseyType: String(body.jerseyType ?? prev?.jerseyType ?? ""),
+            ...((labelsVersionOf(body.labelsVersion) || prev?.labelsVersion) ? { labelsVersion: labelsVersionOf(body.labelsVersion) || prev.labelsVersion } : {}),   // the label set the order started with: its sheets print as they did
             kind: String(body.kind ?? prev?.kind ?? ""),   // "sorter" for an order started by a sorter, "" for an inspection: only that role picks it up
             parkedAt: prev?.parkedAt ?? at, updatedAt: at, ...counts, out,
             assignedTo: prev?.assignedTo || "", assignedBy: prev?.assignedBy || "", assignedAt: prev?.assignedAt || 0,
@@ -1053,7 +1071,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
       }
       // The weight of a closed box (Box done → Close it → the keypad), and the regression fitted to them.
       //   GET  /boxweights          { n, fit, on } (and every weighed box with ?all=1, for the admin panel's Excel)
-      //   POST /boxweights          { counts, size, weight, station, order, bin } from a station
+      //   POST /boxweights          { counts, size, weight, station, order, bin, construction, otherItems } from a station
       //   POST /boxweights/use      { on } from the admin panel only (its own calls come from "admin")
       if (kind === "boxweights") {
         if (req.method === "GET" && !id) {
@@ -1065,7 +1083,8 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           const counts = Object.fromEntries(BOX_FEATURES.map(f => [f, Math.floor(Number(body.counts?.[f])) || 0]).filter(([, n]) => n > 0 && n < 1000));
           const weight = Math.round(Number(body.weight) * 10) / 10;
           if (!BOXES.some(b => b.id === body.size) || !Object.keys(counts).length || !(weight > 0 && weight < 200)) return json(res, 400, { error: "counts, a box size and a weight between 0 and 200 lb required" });
-          (state.boxWeights ||= []).push({ counts, size: body.size, weight, station: String(body.station ?? "").slice(0, 40), order: String(body.order ?? "").slice(0, 40), bin: String(body.bin ?? "").slice(0, 20), at: now_() });
+          const construction = ["stitched", "sublimated", "unknown"].includes(body.construction) ? body.construction : undefined;
+          (state.boxWeights ||= []).push({ counts, size: body.size, weight, station: String(body.station ?? "").slice(0, 40), order: String(body.order ?? "").slice(0, 40), bin: String(body.bin ?? "").slice(0, 20), at: now_(), ...(construction ? { construction } : {}), ...(body.otherItems ? { otherItems: true } : {}) });
           if (state.boxWeights.length > 3000) state.boxWeights = state.boxWeights.slice(-3000);
           weightModel = null; if (state.weightsOn) boxModel = null; save();
           console.log(`[hub] ${new Date().toLocaleTimeString()} ${body.station ? body.station + ": " : ""}box ${body.bin ?? "?"} of order ${body.order || "—"} weighed ${weight} lb (${body.size})`);
@@ -1101,7 +1120,25 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           // re-paged (repageLists) onto fewer labels than were sent; the station
           // says this number, not its own.
           const spec = roll || (onTicketRoll ? flagSpecOf(body.station) : labelSpec);
-          const job = printJob(labels, labelDots(spec), kind), n = job.count;
+          // The roll each station last printed a ticket-roll label on (the admin panel's Labels tab warns about a station still on
+          // 2 x 1 in: the label options change the 2 x 3 in layouts only). Said once in the log for a station that prints a changed set on it.
+          const labelSet = labelSetFor(body.labelsVersion);   // read once a print
+          if (onTicketRoll) {
+            const stationKey = String(body.station || "").slice(0, 40) || "(unnamed)", had = rollsSeen.get(stationKey);
+            rollsSeen.set(stationKey, { roll: spec, at: now_() });
+            if (spec === "2x1" && (!had || had.roll !== "2x1") && Object.keys(labelSet?.types || {}).length) console.error(`[labels] ${stationKey} prints on the 2 x 1 in roll: the label options of Admin → Labels change the 2 x 3 in labels only (copies and on or off apply on every roll)`);
+          }
+          let job;
+          try { job = printJob(labels, labelDots(spec), kind, labelSet); }
+          catch (e) {
+            console.error(`[labels] ${[...new Set(labels.map(l => labelTypeOf(l, kind)))].filter(Boolean).join(", ") || kind}: ${e.message}, printed with the app's own`);
+            job = printJob(labels, labelDots(spec), kind);
+          }
+          // A set this server does not hold (pruned, or from another server): the current one was used; said once a set, so a wrong-looking label can be traced.
+          { const v = labelsVersionOf(body.labelsVersion), used = labelSet;
+            if (v && v !== "none" && (used?.id || "") !== v && !unknownSets.has(v)) { unknownSets.add(v); if (unknownSets.size > 200) unknownSets.clear(); console.error(`[labels] label set ${v} is not kept on this server: printed with ${used ? "the current set " + used.id : "the app's own labels"}`); } }
+          const n = job.count;
+          if (!n) return json(res, 200, { ok: true, printer: name, count: 0, skipped: "every label of this job is switched off" });   // a type switched off in the admin panel: nothing to send
           try { await print(name, job.zpl); }
           catch (e) { lastPrint = { at: now_(), ok: false, printer: name, station: body.station || "", what: kind, error: e.message }; console.error(`[hub] print on ${name} failed: ${e.message}`); return json(res, 502, { error: `print failed: ${e.message}` }); }
           lastPrint = { at: now_(), ok: true, printer: name, station: body.station || "", what: kind };
@@ -1157,7 +1194,7 @@ Connection: close
   };
   hubs.set(key, { close, handle, flush, blocked: () => blocked, state: () => state, orderDir, clearTestData,
     // the admin panel's printer page (phase 3): the queues, which one each station uses and why, the last print, a test label
-    printing: { queues: () => printerList(), why: whyPrinter, last: () => lastPrint, test: testPrint, env: { printer: printerName, flagPrinter: flagName, stations: { ...perStation }, flagStations: { ...perStationFlag }, labelSize: labelSpec, flagLabelSize: flagSpec } } });   // the admin panel reads these (admin-plugin.js), read only
+    printing: { queues: () => printerList(), why: whyPrinter, last: () => lastPrint, test: testPrint, sample: samplePrint, rolls: () => [...rollsSeen].map(([station, v]) => ({ station, roll: v.roll, at: v.at })), env: { printer: printerName, flagPrinter: flagName, stations: { ...perStation }, flagStations: { ...perStationFlag }, labelSize: labelSpec, flagLabelSize: flagSpec } } });   // the admin panel reads these (admin-plugin.js), read only
   return { handle, redirectPlainHttp, state: () => state, flush: writeNow, close, blocked: () => blocked };
 }
 

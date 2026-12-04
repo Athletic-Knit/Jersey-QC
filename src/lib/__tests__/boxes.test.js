@@ -2,7 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { boxFor, boxLimits, DEFAULT_BOXES } from "../boxes.js";
 import { buildBinMap, binFor, binEntries, binCount, binFieldOf, closeBin, binContents, ALL_LABEL } from "../roster.js";
-import { binListLabels, binListZPL, jerseyLabel, binLabels, binLabelZPL, labelSize, textUnits } from "../labels.js";
+import { binListLabels, binListZPL, binLabels, binLabelZPL, labelSize, textUnits } from "../labels.js";
 import { buildBinsSheet } from "../export.js";
 
 describe("the box a bin is packed in", () => {
@@ -66,9 +66,8 @@ describe("every order has a box", () => {
     const again = buildBinMap([...roster, row(3)], r.binMap, undefined, r.closed.map(c => c.bin));
     expect(binFor(again, row(3))).toBe("2");
   });
-  it("its sticker still says the team or the size, and its box label has no 'by' line", () => {
+  it("its box label has no 'by' line", () => {
     const roster = [row(0)], map = buildBinMap(roster, {}, "none");
-    expect(jerseyLabel(roster[0], map, { orderNumber: "5" })).toEqual({ bin: "1", by: "team", value: "Navy", orderNumber: "5" });
     const l = binLabels(roster, map, { orderNumber: "5" })[0];
     expect(l).toMatchObject({ bin: "1", label: ALL_LABEL, count: 1 });
     const zpl = binLabelZPL(l, labelSize("2x1"));
@@ -100,12 +99,12 @@ describe("the box size is not on the box list; the Bins sheet", () => {
   });
   it("the Boxes sheet has a line per box and a total", () => {
     const sheet = buildBinsSheet([
-      { bin: "1.1", label: "Navy", count: 12, box: "Medium box", open: false, closedAt: 5 },
+      { bin: "1.1", label: "Navy", count: 12, box: "Medium box", modelBox: "Small box", open: false, openedAt: 2, closedAt: 5 },
       { bin: "1.2", label: "Navy", count: 1, box: "Bag", open: true },
     ], t => `t${t}`);
-    expect(sheet[0]).toEqual(["Box", "Holds", "Garments", "Box size", "State", "Closed at"]);
-    expect(sheet[1]).toEqual(["1.1", "Navy", 12, "Medium box", "Closed (full)", "t5"]);
-    expect(sheet[2]).toEqual(["1.2", "Navy", 1, "Bag", "Open", ""]);
+    expect(sheet[0]).toEqual(["Box", "Holds", "Garments", "Box used", "Model would pick", "State", "Opened at", "Closed at"]);   // the box taken and the model's pick apart (3 Dec 2026)
+    expect(sheet[1]).toEqual(["1.1", "Navy", 12, "Medium box", "Small box", "Closed", "t2", "t5"]);
+    expect(sheet[2]).toEqual(["1.2", "Navy", 1, "Bag", "", "Open", "", ""]);
     expect(sheet[4]).toEqual(["Total", "", 13]);
   });
 });

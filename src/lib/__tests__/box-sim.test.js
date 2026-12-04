@@ -144,7 +144,8 @@ describe("the box model", () => {
     expect(predictBox({ "youth|su": 12 }).id).toBe("small");       // 6 units
     expect(predictBox({ "a2x|st": 12 }).id).toBe("medium");        // 12 units
     expect(predictBox({ "a2x|st": 30 }).id).toBe("large");         // 30 units, 42 lb
-    const heavy = predictBox({ "a2x|st": 34 });                     // 34 units fit a large box by room, but 47.6 lb
+    expect(predictBox({ "a2x|st": 34 }).id).toBe("large");         // the floor's own "34 adult 2XL in a large box": 42.5 lb (3 Dec 2026)
+    const heavy = predictBox({ "a2x|st": 38 }, { ...PRIOR, caps: [8, 18, 40] });   // 38 fit a large box by room, but 47.5 lb
     expect(heavy).toMatchObject({ id: MORE, boxes: 2, by: "weight" });
     expect(predictBox({ "youth|su": 150 })).toMatchObject({ id: MORE, by: "room" });
   });

@@ -657,7 +657,13 @@ describe("operator simulation: whole orders, the way the floor works them", () =
       kinds: {}, greenByKind: {}, yellowByKind: {}, listMissingByKind: {}, notFoundByKind: {}, byHandWhy: {}, listLen: [], perHour: [] };
     const findings = [];
     const t0 = Date.now();
-    for (let k = 0; k < N; k++) await workOrder(orderRng(k), seed, k, stats, findings);
+    // Every 25 orders the run lets go of the thread for a moment: the whole run is one long task (over a minute when the
+    // full suite runs beside it), and the test runner's worker must answer the runner inside 60 s or the run ends with
+    // "Timeout calling onTaskUpdate" and exit 1, every test passed (3 Dec 2026). The orders and their results are the same.
+    for (let k = 0; k < N; k++) {
+      await workOrder(orderRng(k), seed, k, stats, findings);
+      if (k % 25 === 24) await new Promise(r => setTimeout(r, 0));
+    }
     const runSeconds = (Date.now() - t0) / 1000;
 
     const pct = (a, b) => b ? (100 * a / b).toFixed(1) + "%" : "—";

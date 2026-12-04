@@ -1,6 +1,6 @@
 // Bin labels for the Zebra: what each label says, and the ZPL that says it.
 import { describe, it, expect } from "vitest";
-import { binLabels, labelSize, binLabelZPL, labelsZPL, jerseyLabel, jerseyLabelZPL, flagLabel, flagLabelZPL, FLAG_COPIES, binListItem, binListLabels, binListZPL, BIN_LIST_PER_LABEL, BIN_LIST_PER_LABEL_NUMBERS } from "../labels.js";
+import { binLabels, labelSize, binLabelZPL, labelsZPL, jerseyLabelZPL, flagLabel, flagLabelZPL, FLAG_COPIES, binListItem, binListLabels, binListZPL, BIN_LIST_PER_LABEL, BIN_LIST_PER_LABEL_NUMBERS } from "../labels.js";
 import { buildBinMap } from "../roster.js";
 
 const roster = [
@@ -14,9 +14,9 @@ describe("binLabels", () => {
   it("one entry per box, by team, with the garment count and the order number", () => {
     const labels = binLabels(roster, buildBinMap(roster, {}, "team"), { orderNumber: 264247 });
     expect(labels).toEqual([
-      { bin: "1", label: "Navy", by: "team", count: 2, orderNumber: "264247" },
-      { bin: "2", label: "Red",  by: "team", count: 1, orderNumber: "264247" },
-      { bin: "3", label: "No team", by: "team", count: 1, orderNumber: "264247" },   // every jersey is in a box
+      { type: "boxLabel", bin: "1", label: "Navy", by: "team", count: 2, orderNumber: "264247" },
+      { type: "boxLabel", bin: "2", label: "Red",  by: "team", count: 1, orderNumber: "264247" },
+      { type: "boxLabel", bin: "3", label: "No team", by: "team", count: 1, orderNumber: "264247" },   // every jersey is in a box
     ]);
   });
   // Boxes have whole numbers (the co-op, 27 Nov 2026): a team's next box gets the next free number only
@@ -25,7 +25,7 @@ describe("binLabels", () => {
     const map = buildBinMap(roster, {}, "team");
     const labels = binLabels(roster, map, { orderNumber: 264247, boxes: { "1": 3 } });
     expect(labels.map(l => [l.bin, l.label])).toEqual([["1", "Navy"], ["2", "Red"], ["3", "No team"]]);
-    expect(labels[0]).toEqual({ bin: "1", label: "Navy", by: "team", count: 2, orderNumber: "264247" });
+    expect(labels[0]).toEqual({ type: "boxLabel", bin: "1", label: "Navy", by: "team", count: 2, orderNumber: "264247" });
     // a team already on a later box (Navy 4, after box 1 was closed) gets that box's label, in box order
     expect(binLabels(roster, { ...map, navy: "4" }, { boxes: { "4": 2 } }).map(l => [l.bin, l.label])).toEqual([["2", "Red"], ["3", "No team"], ["4", "Navy"]]);
   });
@@ -155,23 +155,6 @@ describe("ZPL", () => {
   });
 });
 
-// The sticker on every passed jersey: the box and what the order is sorted by.
-describe("jerseyLabel", () => {
-  const byTeam = buildBinMap(roster, {}, "team"), bySize = buildBinMap(roster, {}, "size");
-  it("by team: the box and the team", () => {
-    expect(jerseyLabel(roster[1], byTeam, { orderNumber: 264247 })).toEqual({ bin: "1", by: "team", value: "navy", orderNumber: "264247" });
-    expect(jerseyLabel(roster[2], byTeam)).toEqual({ bin: "2", by: "team", value: "Red", orderNumber: "" });
-  });
-  it("by size: the box and the size", () => {
-    expect(jerseyLabel(roster[0], bySize)).toEqual({ bin: "2", by: "size", value: "A-L", orderNumber: "" });
-  });
-  it("a garment with no team is in the No team box; an order with no boxes says the team, or the size when there is no team", () => {
-    expect(jerseyLabel(roster[3], byTeam)).toEqual({ bin: "3", by: "team", value: "", orderNumber: "" });
-    expect(jerseyLabel(roster[0], null)).toMatchObject({ bin: "", by: "team", value: "Navy" });
-    expect(jerseyLabel(roster[3], null)).toMatchObject({ bin: "", by: "size", value: "A-XL" });
-  });
-});
-
 describe("jerseyLabelZPL (1 x 0.5 in)", () => {
   it("BOX column on the left, the sort and its value on the right, the order under it", () => {
     const z = jerseyLabelZPL({ bin: 3, by: "team", value: "Navy", orderNumber: "264247" });
@@ -231,7 +214,7 @@ describe("flagLabel", () => {
   const entry = { id: 5, match: roster[2], status: "flagged", reason: "Loose, missing or broken stitching", timestamp: "2026-11-06 14:05:12", operator: "Priya" };
   it("from a log entry with a roster row: number, name, team, size, box, the tag the caller gives, the reason, order, station and time", () => {
     expect(flagLabel(entry, byTeam, { orderNumber: 264247, station: "st-station1", tag: "STITCHER" })).toEqual({
-      number: "3", name: "LEE", tag: "STITCHER", reason: "Loose, missing or broken stitching", team: "Red", size: "A-L", bin: "2",
+      type: "flagTicket", number: "3", name: "LEE", tag: "STITCHER", reason: "Loose, missing or broken stitching", team: "Red", size: "A-L", bin: "2",
       orderNumber: "264247", station: "St 1", garment: "", spots: [],
     });
   });
@@ -435,10 +418,10 @@ describe("box list", () => {
       { number: "5", name: "E", team: "",     size: "A-L" }, { number: "6", name: "F", team: "Red",  size: "" },
     ];
     const mixOf = by => { const labels = binListLabels(box, { bin: "1.1", label: "x", orderNumber: "5", by }); expect(labels.every(l => l.by === by)).toBe(true); expect(new Set(labels.map(l => l.mix)).size).toBe(1); return labels[0].mix; };
-    expect(mixOf("team")).toBe("Y-M 1   A-L 3   A-XL 1");         // sizes, youth before adult, small before large; a row with no size is not counted
-    expect(mixOf("all")).toBe("Y-M 1   A-L 3   A-XL 1");          // an order that is not sorted: sizes too
-    expect(mixOf("size")).toBe("Navy 3   Red 2");                 // sorted by size: how many of each team; a row with no team is not counted
-    expect(binListLabels(box, { bin: "1.1" })[0]).toMatchObject({ by: "team", mix: "Y-M 1   A-L 3   A-XL 1" });   // by team unless told otherwise
+    expect(mixOf("team")).toBe("Y-M 1   A-L 3   A-XL 1   No size 1");   // sizes, youth before adult, small before large; a row with no size counts as "No size" (3 Dec 2026: the mix adds up to the pieces)
+    expect(mixOf("all")).toBe("Y-M 1   A-L 3   A-XL 1   No size 1");   // an order that is not sorted: sizes too
+    expect(mixOf("size")).toBe("Navy 3   No team 1   Red 2");   // sorted by size: how many of each team; a row with no team counts as "No team"
+    expect(binListLabels(box, { bin: "1.1" })[0]).toMatchObject({ by: "team", mix: "Y-M 1   A-L 3   A-XL 1   No size 1" });   // by team unless told otherwise
     expect(binListLabels([{ number: "1", name: "A" }], { bin: "1.1", by: "team" }).every(l => l.mix === "")).toBe(true);   // no sizes on the roster: no mix
   });
   it("the count label is the customer's: the team big, the pieces, how many of each size, the order small — and no box number", () => {
@@ -519,18 +502,22 @@ describe("box list", () => {
   });
 });
 
-describe("the box list's count: this box out of the team (the owner, 19 Nov 2026)", () => {
-  it("36 of a 50-garment team in the first box reads 36/50 pcs; the last 14 read 14/50", async () => {
+describe("the box list's count: a running total over the order (the owner, 2 Dec 2026; out of the team until then)", () => {
+  it("36 then 14 of a 50-garment order: the box's own count (36 pcs, 14 pcs), the total on the tall roll's small line", async () => {
     const { groupSize } = await import("../roster.js");
     const roster = Array.from({ length: 50 }, (_, i) => ({ _id: i, number: String(i), name: "", team: "Navy", size: "A-L" }))
       .concat([{ _id: 99, number: "1", name: "", team: "Red", size: "A-L" }]);
     const binMap = { navy: "1.2", red: "2.1" };
     const first = roster.slice(0, 36), last = roster.slice(36, 50);
     expect(groupSize(roster, binMap, first)).toBe(50);
-    const a = binListLabels(first, { bin: "1.1", label: "Navy", orderNumber: "264247", by: "team", of: groupSize(roster, binMap, first) });
-    expect(binListZPL(a.at(-1), labelSize("2x1"))).toContain("^FD36/50 pcs^FS");
-    const b = binListLabels(last, { bin: "1.2", label: "Navy", orderNumber: "264247", by: "team", of: groupSize(roster, binMap, last) });
-    expect(binListZPL(b.at(-1), labelSize("2x1"))).toContain("^FD14/50 pcs^FS");
+    const a = binListLabels(first, { bin: "1.1", label: "Navy", orderNumber: "264247", by: "team", upTo: 36, of: 50 });
+    expect(binListZPL(a.at(-1), labelSize("2x1"))).toContain("^FD36 pcs^FS");
+    expect(binListZPL(a.at(-1), labelSize("2x3"))).toContain("^FDOrder: 36 of 50 packed^FS");
+    const b = binListLabels(last, { bin: "1.2", label: "Navy", orderNumber: "264247", by: "team", upTo: 50, of: 50 });
+    expect(binListZPL(b.at(-1), labelSize("2x1"))).toContain("^FD14 pcs^FS");
+    expect(binListZPL(b.at(-1), labelSize("2x3"))).toContain("^FDOrder: 50 of 50 packed^FS");
+    const c = binListLabels(last, { bin: "1.2", label: "Navy", orderNumber: "264247", by: "team", of: 50 });
+    expect(binListZPL(c.at(-1), labelSize("2x1"))).toContain("^FD14 pcs^FS");
     expect(groupSize(roster, { __by: "all", "*": "1.1" }, first)).toBe(51);   // not sorted: out of the whole order
   });
 });

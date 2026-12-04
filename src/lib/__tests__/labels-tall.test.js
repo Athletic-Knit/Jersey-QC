@@ -34,7 +34,10 @@ describe("the 2 x 1 in and sticker rolls are exactly as before", () => {
 });
 
 // Every element of a label as a box in dots: { x, y, w, h, kind, line }.
+// The label's I / O / AK mark is a circle too (3 Dec 2026): the spot tests read the ticket without it.
+const noMark = zpl => String(zpl).replace(/\^FXMARK[^\n]*\n[^\n]*\n[^\n]*\n/g, "");
 function boxes(zpl) {
+  zpl = noMark(zpl);
   return zpl.split("\n").filter(l => l.startsWith("^FO")).map(l => {
     const [, x, y] = l.match(/^\^FO(-?\d+),(-?\d+)/).map(Number);
     let m;
@@ -127,16 +130,23 @@ describe("the tall flag ticket", () => {
     expect(flagLabelZPL(ticket(""), size).replace("FRONT · Hockey jersey", "")).toBe(hockey.replace("FRONT · Hockey jersey", ""));
     expect(flagLabelZPL(ticket("cape"), size)).toBe(flagLabelZPL(ticket(""), size));
   });
-  it("the top inch is today's ticket: the same texts as a 2 x 1 in ticket", () => {
-    const texts = z => boxes(z).filter(b => b.kind === "text").map(b => b.line);
+  it("the top inch is today's ticket: the same texts as a 2 x 1 in ticket (the station beside the AK mark since 2 Dec 2026)", () => {
+    const texts = z => boxes(z).filter(b => b.kind === "text" && !/\^FD(St 1|AK)\^FS$/.test(b.line)).map(b => b.line);
     const one = texts(flagLabelZPL(ticket("hockey"), labelSize("2x1")));
-    expect(texts(flagLabelZPL(ticket("hockey"), labelSize("2x4"))).slice(0, one.length)).toEqual(one);
+    const tall = flagLabelZPL(ticket("hockey"), labelSize("2x4"));
+    // The jersey's column and the order number are as on the 2 x 1 in ticket; the reason has a little less room over the AK row.
+    const same = t => t.filter(l => !l.includes("Twill peeling"));
+    expect(same(texts(tall).slice(0, one.length))).toEqual(same(one));
+    expect(tall).toContain("^FDTwill peeling^FS");
+    expect(tall).toContain("^FDAK^FS");
+    expect(tall).toContain("^FDSt 1^FS");
   });
 });
 
 describe("box label on a tall roll: turned a quarter turn, filling the label (the co-op, 25 Nov 2026)", () => {
   const label = { bin: "5.1", label: "Navy", by: "team", orderNumber: "264247" };
-  const turned = z => z.split("\n").filter(l => l.startsWith("^FO")).map(l => {
+  // The lines of the label (the mark's fields have no ^FB block and are left out).
+  const turned = z => z.split("\n").filter(l => l.startsWith("^FO") && l.includes("^FB")).map(l => {
     const [, x, y, fh, len] = l.match(/^\^FO(\d+),(\d+)\^A0R,(\d+),\d+\^FB(\d+),1,0,C/).map(Number);
     return { x, y, fh, len, text: l.match(/\^FD(.*)\^FS$/)[1] };
   });
@@ -147,9 +157,11 @@ describe("box label on a tall roll: turned a quarter turn, filling the label (th
       expect(z).not.toMatch(/\^A0N/);
       const f = turned(z);
       expect(f.map(x => x.text)).toEqual(["BOX 5.1", "Navy", "Order 264247   by team"]);
-      for (const x of f) {
+      // The I mark reads top-right (2 Dec 2026): the line beside it ends 44 + 12 dots short of the label's end.
+      expect(z).toMatch(/\^FXMARK I /);
+      for (const [i, x] of f.entries()) {
         expect(x.x).toBeGreaterThanOrEqual(m); expect(x.x + x.fh).toBeLessThanOrEqual(size.w - m);
-        expect(x.y).toBe(m); expect(x.y + x.len).toBe(size.h - m);
+        expect(x.y).toBe(m); expect(x.y + x.len).toBe(size.h - m - (i === 0 ? 56 : 0));
       }
       const used = Math.max(...f.map(x => x.x + x.fh)) - Math.min(...f.map(x => x.x));
       expect(used).toBeGreaterThan(size.w * 0.75);                  // the lines take the label's width (a little less since 2 Dec 2026: FB_ROOM)
@@ -245,12 +257,12 @@ describe("lists on a tall roll", () => {
   });
   it("labelsZPL: 30 jerseys are ONE label, the count label on top and the rows right under it, as tall as on the 2 x 1 in roll", () => {
     const size = labelSize("2x4"), dpi = size.dpi;
-    const z = labelsZPL(binListLabels(rows(30), { bin: "1.1", label: "Navy", orderNumber: "264247", of: 50 }), size, "binlist");
+    const z = labelsZPL(binListLabels(rows(30), { bin: "1.1", label: "Navy", orderNumber: "264247", upTo: 30, of: 50 }), size, "binlist");
     const blocks = z.split("^XZ").filter(s => s.includes("^XA"));
     expect(blocks).toHaveLength(1);
     expect(blocks[0]).toContain("^FDNavy^FS");
-    expect(blocks[0]).toContain("^FD30/50 pcs^FS");
-    const all = boxes(blocks[0]), items = all.filter(b => /^\d+-P\d+-AL$/.test(b.line.match(/\^FD(.*)\^FS$/)[1]));
+    expect(blocks[0]).toContain("^FD30 pcs^FS");   // the box's own count (3 Dec 2026)
+    const all = boxes(blocks[0]), items = all.filter(b => /^\d+-P\d+-AL$/.test((b.line.match(/\^FD(.*)\^FS$/) || [])[1] ?? ""));   // the I mark's square has no text
     expect(items).toHaveLength(30);
     for (const b of all.filter(b => !items.includes(b))) expect(b.y + b.h).toBeLessThanOrEqual(dpi);   // the count label in the top inch
     for (const b of items) { expect(b.y).toBeGreaterThan(dpi); expect(b.x).toBeGreaterThanOrEqual(mm2(size)); expect(b.y + b.h).toBeLessThanOrEqual(size.h); }
