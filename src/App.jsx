@@ -213,16 +213,18 @@ const KEY_ROWS = {
   search: [["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"], ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"], ["A", "S", "D", "F", "G", "H", "J", "K", "L", "-"], ["Z", "X", "C", "V", "B", "N", "M", "⌫"], ["⌧", "␣", "⏎"]],
 };
 const KEY_NAMES = { "␣": "Space", "⌧": "Clear", ",": "Next number" };
-export function ScreenKeys({ layout = "digits", onKey, onEnter, enterLabel = "OK" }) {
+// `fit`: every key shares the row, so the keys never run wider than the box they sit in (the board's Assign an order,
+// whose columns are narrower than the letters at their usual size; the co-op, 4 Dec 2026).
+export function ScreenKeys({ layout = "digits", onKey, onEnter, enterLabel = "OK", fit = false }) {
   const rows = KEY_ROWS[layout] || KEY_ROWS.digits;
-  const wide = layout === "digits" || layout === "shipdigits";
+  const wide = fit || layout === "digits" || layout === "shipdigits";
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 10, userSelect: "none" }}>
       {rows.map((r, i) => (
         <div key={i} style={{ display: "flex", gap: 6, justifyContent: "center" }}>
           {r.map(k => (
             <button key={k} type="button" onMouseDown={e => e.preventDefault()} onClick={() => (k === "⏎" ? onEnter?.() : onKey(k))}
-              style={{ flex: wide ? 1 : "0 0 auto", minWidth: wide ? 0 : k === "␣" ? 230 : k === "⌧" || (k === "⏎" && layout === "search") ? 96 : 44, padding: wide ? "12px 0" : "10px 0", borderRadius: 8, border: "1px solid var(--k-rule-3)", background: k === "⏎" ? "var(--k-blue)" : k === "⌫" || k === "⌧" ? "var(--k-rule-2)" : "var(--k-field)", color: k === "⏎" ? "var(--k-on-blue)" : "var(--k-ink-0)", fontSize: k === "⏎" || KEY_NAMES[k] ? 15 : 20, fontWeight: 700, cursor: "pointer" }}>
+              style={{ flex: wide ? (fit && k === "␣" ? 3 : fit && (k === "⌧" || k === "⏎") ? 1.5 : 1) : "0 0 auto", minWidth: wide ? 0 : k === "␣" ? 230 : k === "⌧" || (k === "⏎" && layout === "search") ? 96 : 44, padding: wide ? (fit ? "10px 0" : "12px 0") : "10px 0", borderRadius: 8, border: "1px solid var(--k-rule-3)", background: k === "⏎" ? "var(--k-blue)" : k === "⌫" || k === "⌧" ? "var(--k-rule-2)" : "var(--k-field)", color: k === "⏎" ? "var(--k-on-blue)" : "var(--k-ink-0)", fontSize: k === "⏎" || KEY_NAMES[k] ? 15 : 20, fontWeight: 700, cursor: "pointer" }}>
               {k === "⏎" ? enterLabel : KEY_NAMES[k] || k}
             </button>
           ))}

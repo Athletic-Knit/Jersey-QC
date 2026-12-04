@@ -1620,3 +1620,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `src/lib/__tests__/floor-fixes-1204.test.js` (new: count-only list without the word and two lines high, two kinds keep it, named lists untouched, the outside label without the word, the default rule, `sigWithoutN`, missing in `blankGroups`); app-smoke (Box done prints packing list then the outside pair, "Box 1" with the weight, Finish does not print them again; Missing and Found one on the count screen); printrules.
 - **Help:** packing, boxdone, boxlabels, blanks
 - **Not done:** not printed on the Zebra; not on testing or the floor; AK-NB-164's test server needs a pull to show it.
+
+## 2026-12-04 · On-screen keys in the board's Assign an order
+- **Asked for:** the co-op: the supervisor's unrostered order "does not have a keypad of numbers to type in the quantity", then: "the whole assign orders on supervisor does not have keypad or letter pad to type".
+- **Changed:** Assign an order → No roster: type the sizes (`TypedSizes` in `AssignOrderDialog.jsx`) has the station's number keypad (`ScreenKeys` "digits", now imported from App.jsx) beside the sizes, under the How many box; its ⌫ takes a digit off and its Add adds the size. The keyboard still works. Sizes on the left, quantity and keypad on the right, so the dialog grows little. Every other box of the dialog shows keys under it while the cursor is in it: the order number digits, the customer and the notes letters (Space, Clear, Done), Ships with its own keypad with Next number (`screenKeys={false}` taken off). `ScreenKeys` has `fit`: every key shares the row, so the letters fit the dialog's narrower column (they ran over its edges).
+- **Docs:** CLAUDE.md, the operator guide, Help topic board-assign.
+- **Tests:** board-assign (a quantity typed on the keypad, ⌫, Add; the order number and the customer typed on their keys, Done closes them).
+- **Help:** board-assign
+- **Not done:** not on testing or the floor.

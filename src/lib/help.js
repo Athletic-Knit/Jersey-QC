@@ -950,7 +950,7 @@ export const HELP_TOPICS = [
     when: "**＋ Assign an order** in the header, or **Assign an order** on a station's tile.",
     steps: [
       "**1 · The order**: drop the roster file on the box, or tap it to choose one. It fills the order number, ships with and the garment when the file has them. Check the **Order number**, then **Customer**, **Ships with** and **Notes for the station**.",
-      "No roster file (socks and the like)? **✎ No roster: type the sizes**: pick a size, type how many, **Add**; again for each size (**Goalie** for a goalie size, ✕ to take one off). They are the garment you pick in step 2; the order is sorted by size.",
+      "No roster file (socks and the like)? **✎ No roster: type the sizes**: pick a size, type how many (on the number keypad beside the sizes, or the keyboard), **Add**; (tap any box and its keys open under it; **Done** closes them) again for each size (**Goalie** for a goalie size, ✕ to take one off). They are the garment you pick in step 2; the order is sorted by size.",
       "**2 · The garment**: the garment type, the garment, the **STOP sign** (**🛑 Has a STOP sign** when the garments carry the STOP patch: the station then checks each one), how it is made (**▸ Set it / read the order form** reads the Paragon PDF) and how the boxes are sorted.",
       "**3 · Send to**: **Any station**, one station, or **📋 Plan it for later** with a day (see Planned orders).",
       "Tick **First in line** to put it at the top of that station's queue; otherwise it goes at the end.",

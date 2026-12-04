@@ -16,7 +16,7 @@ import { parseCSV, parseExcel, orderNumberOf, shipWithOf, shipNorm, orderList, t
 import { rosterGarment, styleKind, garment as garmentShape } from "../lib/garments.js";
 import { STATIONS, DEFAULT_ORDER_GARMENT } from "../config.js";
 import { cleanOrderCounts, typesOf, typeLabel } from "../lib/construction.js";
-import { JerseyTypePicker, GarmentPicker, ConstructionPicker, OrderCountsPicker, BinByPicker, ShipWithField, StopSignPicker } from "../App.jsx";
+import { JerseyTypePicker, GarmentPicker, ConstructionPicker, OrderCountsPicker, BinByPicker, ShipWithField, StopSignPicker, ScreenKeys } from "../App.jsx";
 import { constructionStop, qcInUse, stationLabel, FONT_DISPLAY } from "../shared.js";
 import { Dialog, Btn, Field, Status } from "./ui.jsx";
 import { input, rosterPreview } from "./util.js";
@@ -28,7 +28,8 @@ const readRoster = async f => (/\.(xlsx|xls)$/i.test(f.name) ? parseExcel(f) : p
 
 // A non-rostered order on the board (the co-op, 4 Dec 2026: "there's no way to assign unrostered orders"): the sizes
 // and how many of each, as the station types them (TypedSizesModal), with a keyboard here. A size again changes its
-// count; Goalie makes it "A-XL Goalie", a size of its own.
+// count; Goalie makes it "A-XL Goalie", a size of its own. A number keypad beside the sizes types the quantity
+// (the co-op, 4 Dec 2026), as well as the keyboard.
 function TypedSizes({ lines, item, onChange }) {
   const [size, setSize] = useState(""), [qty, setQty] = useState(""), [goalie, setGoalie] = useState(false);
   const full = size ? `${size}${goalie ? " Goalie" : ""}` : "";
@@ -38,12 +39,15 @@ function TypedSizes({ lines, item, onChange }) {
     onChange([...lines.filter(l => teamKey(l.size) !== teamKey(full)), { size: full, qty: Math.min(n, 1000) }].sort((a, b) => bySize(a.size, b.size)));
     setSize(""); setQty("");
   };
+  const press = k => setQty(q => (k === "⌫" ? q.slice(0, -1) : (q + k).replace(/^0+/, "").slice(0, 4)));
   const pcs = lines.reduce((t, l) => t + l.qty, 0);
   const chip = on => ({ padding: "5px 10px", borderRadius: 8, fontSize: 15, fontWeight: 800, cursor: "pointer", fontFamily: "inherit", minWidth: 44,
     border: `2px solid ${on ? "var(--k-blue)" : "var(--k-rule-3)"}`, background: on ? "var(--k-tint-blue)" : "var(--k-card)", color: "var(--k-ink-1)" });
   return (
     <div data-testid="assign-typed" style={{ border: "2px solid var(--k-blue)", borderRadius: 14, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ fontSize: 15, color: "var(--k-ink-2)" }}>Pick a size, type how many, <strong>Add</strong>. They are <strong>{item}</strong> (the garment in step 2).</div>
+      <div style={{ display: "flex", gap: 14, alignItems: "flex-start", flexWrap: "wrap" }}>
+      <div style={{ flex: "1 1 320px", display: "flex", flexDirection: "column", gap: 8 }}>
       {SIZE_GROUPS.map(g => (
         <div key={g.key} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ width: 54, fontSize: 13, fontWeight: 700, color: "var(--k-ink-3)" }}>{g.label}</span>
@@ -55,11 +59,16 @@ function TypedSizes({ lines, item, onChange }) {
         <button type="button" aria-label="OSFA" aria-pressed={size === "OSFA"} onClick={() => setSize("OSFA")} style={chip(size === "OSFA")} title="One size fits all">OSFA</button>
         <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 15, marginLeft: 8, cursor: "pointer" }}><input type="checkbox" checked={goalie} onChange={e => setGoalie(e.target.checked)} /> Goalie</label>
       </div>
+      </div>
+      <div style={{ flex: "0 0 220px", display: "flex", flexDirection: "column", gap: 6 }}>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         <input type="number" min={1} max={1000} value={qty} aria-label="How many" placeholder={full ? `How many ${shortSize(full)}?` : "Pick a size first"}
           onChange={e => setQty(e.target.value.replace(/\D/g, ""))} onKeyDown={e => { if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); add(); } }}
-          style={{ ...input, width: 190 }} data-testid="assign-typed-qty" />
+          style={{ ...input, width: "100%", boxSizing: "border-box" }} data-testid="assign-typed-qty" />
         <Btn kind="primary" size="sm" onClick={add} disabled={!full || !(n > 0)} data-testid="assign-typed-add">{had ? `Change ${shortSize(full)}` : full ? `Add ${shortSize(full)}` : "Add"}{n > 0 ? ` × ${n}` : ""}</Btn>
+      </div>
+      <div data-testid="assign-typed-keys" style={{ marginTop: -10 }}><ScreenKeys layout="digits" onKey={press} onEnter={add} enterLabel="Add" /></div>
+      </div>
       </div>
       {lines.length > 0 && (
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
@@ -97,6 +106,12 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
   const [customer, setCustomer] = useState("");
   const [shipText, setShipText] = useState("");
   const [notes, setNotes] = useState("");
+  // On-screen keys for every box typed in (the co-op, 4 Dec 2026: the board PC may have no keyboard): the box with the
+  // cursor shows its keys under it, digits for the order number, letters for the customer and the notes.
+  const [kb, setKb] = useState(null);
+  const typeKey = (set, digits) => k => set(v => (k === "⌫" ? v.slice(0, -1) : k === "⌧" ? "" : k === "␣" ? `${v} ` : digits && !/\d/.test(k) ? v : v + k));
+  const keysFor = (id, set, layout) => kb === id ? <div data-testid={`assign-keys-${id}`}><ScreenKeys layout={layout} onKey={typeKey(set, layout === "digits")} onEnter={() => { document.activeElement?.blur?.(); setKb(null); }} enterLabel="Done" fit /></div> : null;
+  const kbProps = id => ({ onFocus: () => setKb(id), onBlur: () => setKb(k => (k === id ? null : k)) });
   const [jerseyType, setJerseyType] = useState("");
   const [stopSign, setStopSign] = useState(false);   // the garments carry the STOP patch below the collar
   const [typed, setTyped] = useState(false);          // no roster: the sizes typed
@@ -235,10 +250,10 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
           </div>}
           <div><Btn size="sm" kind="quiet" onClick={() => toTyped(!typed)} data-testid="assign-typed-toggle" style={{ paddingLeft: 0 }}>{typed ? "📂 A roster file instead" : "✎ No roster: type the sizes (socks and the like)"}</Btn></div>
           <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.tsv,.txt" style={{ display: "none" }} data-testid="assign-file" onChange={e => { choose(e.target.files?.[0]); e.target.value = ""; }} />
-          <Field label="Order number"><input value={order} onChange={e => setOrder(e.target.value)} placeholder="e.g. 264247" style={input} data-testid="assign-order" /></Field>
-          <Field label="Customer" hint="on the box's outside label"><input value={customer} onChange={e => setCustomer(e.target.value)} placeholder="e.g. Source for Sports" style={input} /></Field>
-          <Field label="Ships with" hint="other order numbers, boxed together"><ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" screenKeys={false} /></Field>
-          <Field label="Notes for the station"><textarea value={notes} onChange={e => setNotes(e.target.value)} rows={1} placeholder="remarks from the order paper" style={{ ...input, resize: "vertical" }} /></Field>
+          <Field label="Order number"><input value={order} onChange={e => setOrder(e.target.value)} placeholder="e.g. 264247" style={input} data-testid="assign-order" inputMode="numeric" {...kbProps("order")} />{keysFor("order", setOrder, "digits")}</Field>
+          <Field label="Customer" hint="on the box's outside label"><input value={customer} onChange={e => setCustomer(e.target.value)} placeholder="e.g. Source for Sports" style={input} data-testid="assign-customer" {...kbProps("customer")} />{keysFor("customer", setCustomer, "search")}</Field>
+          <Field label="Ships with" hint="other order numbers, boxed together"><ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" /></Field>
+          <Field label="Notes for the station"><textarea value={notes} onChange={e => setNotes(e.target.value)} rows={1} placeholder="remarks from the order paper" style={{ ...input, resize: "vertical" }} data-testid="assign-notes" {...kbProps("notes")} />{keysFor("notes", setNotes, "search")}</Field>
         </Step>
         <Step n={2} title="The garment">
           <Field label="Garment type" hint="sets the station's flag menu"><JerseyTypePicker value={jerseyType} onChange={setJerseyType} /></Field>
