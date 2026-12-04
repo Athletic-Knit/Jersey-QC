@@ -22,7 +22,6 @@ import AssignOrderDialog from "./AssignOrderDialog.jsx";
 import OrdersTab from "./OrdersTab.jsx";
 import RepairsTab from "./RepairsTab.jsx";
 import ReportsTab from "./ReportsTab.jsx";
-import WallView from "./WallView.jsx";
 import { PickPlanned } from "./PlannedOrders.jsx";
 import { plannedOrders } from "../lib/queue.js";
 import { downloadOrderSheet } from "./sheets.js";
@@ -80,7 +79,6 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
   const age = s => Math.round((data.now - s.updatedAt) / 1000);
   const active = data.stations.filter(s => age(s) * 1000 <= GONE_MS);
   const parked = data.stations.filter(s => age(s) * 1000 > GONE_MS);
-  const openOn = s => (s.attention || []).filter(a => !a.resolution && a.status === "flagged").length;
   const todayStr = data.today || new Date().toLocaleDateString("en-CA");
   const todayTotal = data.stations.reduce((n, s) => n + (s.day?.date === todayStr ? s.day.done : 0), 0);
   const liveCount = active.filter(s => age(s) <= 30 && !s.signedOut).length;
@@ -92,7 +90,6 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
   const [openOrder, setOpenOrder] = useState(null);  // { station, order, run, date, tab }
   const [bigPhoto, setBigPhoto] = useState(null);
   const [showPile, setShowPile] = useState(false);
-  const [wall, setWall] = useState(() => { try { return new URLSearchParams(window.location.search).get("view") === "wall"; } catch { return false; } });
   const sheet = o => downloadOrderSheet(o, setMsg);
   const toggleFull = () => { if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); else document.documentElement.requestFullscreen?.()?.catch(() => {}); };
 
@@ -107,8 +104,6 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
     orders: <Count n={waitingCount + pile.length} tone="grey" />,
     repairs: <Count n={repairCount} tone="grey" />,
   }), [calls.length, waitingCount, pile.length, repairCount]);
-
-  if (wall) return <WallView active={active} parked={parked} calls={calls} hubDown={hubDown} todayTotal={todayTotal} liveCount={liveCount} age={age} openOn={openOn} onClose={() => setWall(false)} />;
 
   return (
     <div data-testid="board" style={{ position: "fixed", inset: 0, background: "var(--k-page)", zIndex: 1800, display: "flex", flexDirection: "column", color: "var(--k-ink-1)", fontFamily: FONT_UI, fontSize: 16 }}>
@@ -136,7 +131,6 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
           {onHelp && <Btn kind="quiet" size="sm" onClick={onHelp} data-testid="help-board" title="Help: the board, assigning orders, repairs, reports" style={{ color: "var(--k-head-ink)" }}>❓ Help</Btn>}
           {/* On the bar itself, no ⋯ menu (the owner, 3 Dec 2026). */}
           <Btn kind="quiet" size="sm" data-testid="open-unfinished" onClick={() => setShowPile(true)} title="Orders a station put aside with Finish later" style={{ color: "var(--k-head-ink)" }}>⏸ Unfinished orders{pile.length ? ` · ${pile.length}` : ""}</Btn>
-          <Btn kind="quiet" size="sm" data-testid="open-wall" onClick={() => setWall(true)} title="One row a station, for a TV" style={{ color: "var(--k-head-ink)" }}>📺 Wall view</Btn>
           <Btn kind="quiet" size="sm" onClick={toggleFull} title="Full screen (Esc leaves it)" style={{ color: "var(--k-head-ink)" }}>⛶ Full screen</Btn>
           <Btn kind="quiet" size="sm" onClick={onSignOut} style={{ color: "var(--k-head-ink)", border: "1px solid var(--k-head-ink-dim)" }}>Sign out</Btn>
           </div>

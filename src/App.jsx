@@ -1917,7 +1917,7 @@ export function UnfinishedPile({ by, onClose, initialQ = "" }) {
 
 // The supervisor board: a card per station (live), the items that need the
 // supervisor, rosters to send, the orders of a chosen day with their sheets,
-// the unfinished pile and the wall view. A supervisor's sign-in is this and
+// and the unfinished pile. A supervisor's sign-in is this and
 // nothing else.
 function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
   const [showPile, setShowPile] = useState(false);   // the unfinished orders
@@ -2016,12 +2016,6 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
   const markCarriedDone = (stationIdValue, key) => hub.clearCarried(stationIdValue, key).then(refresh).catch(() => setMsg("Could not update the hub."));
   const removeStation = s => { if (window.confirm(`Remove ${stationLabel(s.id)} · ${s.operatorName || "—"} from the board? It comes back by itself if that station reports again.`)) hub.removeStation(s.id).then(refresh).catch(() => setMsg("Could not update the hub.")); };
   useEffect(() => { refresh(); const t = setInterval(refresh, 4000); return () => clearInterval(t); }, [refresh]);
-  // Wall view: one row per station in letters readable across the floor, for
-  // a TV. ?view=wall opens straight into it; a click or Esc comes back.
-  const [wall, setWall] = useState(() => { try { return new URLSearchParams(window.location.search).get("view") === "wall"; } catch { return false; } });
-  useEffect(() => { if (!wall) return; const h = e => { if (e.key === "Escape") { e.stopPropagation(); setWall(false); } }; window.addEventListener("keydown", h, true); return () => window.removeEventListener("keydown", h, true); }, [wall]);
-  const [clock, setClock] = useState(() => Date.now());
-  useEffect(() => { if (!wall) return; const t = setInterval(() => setClock(Date.now()), 15000); return () => clearInterval(t); }, [wall]);
 
   // One send at a time: a double click sent the roster twice and every station was offered it twice (code review M14).
   const sending = useRef(false);
@@ -2060,52 +2054,6 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
   const fmtMin = m => m == null ? "—" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
   const byName = (a, b) => stationLabel(a.id).localeCompare(stationLabel(b.id), undefined, { numeric: true });
 
-  if (wall) {
-    // Sized by container-query units, not vh: the page is zoomed on big
-    // monitors, and cqh follows the box, not the screen.
-    const rows = Math.max(active.length, 1), rowH = Math.min(18, 82 / rows);
-    const f = k => `${(rowH * k).toFixed(2)}cqh`;
-    return (
-      <div onClick={() => setWall(false)} style={{ position: "fixed", inset: 0, zIndex: 1950, background: "#0D1424", color: "#fff", fontFamily: FONT_UI, display: "flex", flexDirection: "column", padding: "2cqh 2cqw", boxSizing: "border-box", containerType: "size", cursor: "pointer", userSelect: "none" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "1.5cqh", flexShrink: 0 }}>
-          <div style={{ fontFamily: FONT_DISPLAY, fontSize: "7cqh", fontWeight: 900, lineHeight: 1, color: openCount > 0 || calls.length ? "#FF6B75" : "#6FD08C" }}>{calls.length ? `🙋 ${calls.length} CALLING` : openCount > 0 ? `${openCount} NEED YOU` : "ALL CLEAR"}</div>
-          <div style={{ fontSize: "3cqh", color: "#A2ADC6", display: "flex", alignItems: "center", gap: "1.5cqw" }}><img src={akLogo} alt="Athletic Knit" style={{ height: "4.5cqh", background: "#fff", padding: "0.5cqh 0.8cqh", borderRadius: "0.8cqh" }} /><span style={{ fontFamily: FONT_DISPLAY, fontWeight: 800, color: "#fff", ...brandName(4.5, "cqh") }}>Jersey QC</span><span>{todayTotal} {todayTotal === 1 ? "garment" : "garments"} today · {liveCount} of {active.length} live · {new Date(clock).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></div>
-        </div>
-        {hubDown && <div style={{ background: "#3B1420", color: "#FFCDD1", fontSize: "3cqh", fontWeight: 700, padding: "1cqh 2cqw", borderRadius: "1cqh", marginBottom: "1.5cqh" }}>⚠ The hub stopped answering at {new Date(hubDown).toLocaleTimeString()} — nothing here is live.</div>}
-        <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateRows: `repeat(${rows}, 1fr)`, gap: "1.2cqh" }}>
-          {active.slice().sort(byName).map(s => {
-            const open = openOn(s), stale = age(s) > 30, c = s.counts || {}, call = callOf(s.id);
-            const total = c.total ?? 0, done = total - (c.remaining ?? 0);
-            const col = call ? "#FF6B75" : open ? "#FF6B75" : stale ? "#5B6C9C" : (c.manual > 0 || c.missing > 0 || c.short > 0) ? "#FFB547" : "#6FD08C";
-            const top = (s.attention || []).filter(a => !a.resolution).sort(bySeverity)[0];
-            const line = call ? `🙋 NEEDS HELP${call.screen ? " · " + call.screen : ""}${call.coming ? " · " + (call.coming.by || "someone") + " on the way" : ""}`
-              : open
-              ? (top ? <><RouteTag item={top} size={f(0.2)} /> {top.jersey} — {top.reason}{open > 1 ? ` · +${open - 1} more` : ""}</> : `${open} still open from earlier orders`)
-              : s.signedOut ? `signed out · ${s.signedOut.operator || "—"}`
-              : stale ? `not reporting · last seen ${fmtMin(Math.round(age(s) / 60))} ago`
-              : total > 0 ? (orderDone(s) ? "order done" : s.lastScan ? `now at ${s.lastScan.text}` : "scanning") : "waiting for an order";
-            return (
-              <div key={s.id} style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr) auto", alignItems: "center", gap: "2cqw", background: `${col}26`, borderLeft: `2.5cqw solid ${col}`, borderRadius: "1cqh", padding: "0 2cqw", minHeight: 0, overflow: "hidden" }}>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontFamily: FONT_DISPLAY, fontSize: f(0.46), fontWeight: 900, lineHeight: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{stationLabel(s.id)}</div>
-                  <div style={{ fontSize: f(0.2), color: "#D2D8E8", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.operatorName || "—"} · order {s.orderNumber || "—"}</div>
-                </div>
-                <div style={{ fontSize: f(0.26), fontWeight: 700, color: stale && !open ? "#A2ADC6" : "#fff", minWidth: 0, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>{line}</div>
-                <div style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                  <span style={{ fontFamily: FONT_DISPLAY, fontSize: f(0.5), fontWeight: 900, lineHeight: 1 }}>{total > 0 ? done : "—"}</span>
-                  {total > 0 && <span style={{ fontSize: f(0.24), color: "#A2ADC6" }}> / {total}</span>}
-                  {total > 0 && c.remaining > 0 && !stale && s.rate ? <div style={{ fontSize: f(0.18), color: "#A2ADC6" }}>{Math.round(s.rate)}/h · {fmtMin(s.etaMin)} left</div> : null}
-                </div>
-              </div>
-            );
-          })}
-          {active.length === 0 && <div style={{ fontSize: "5cqh", color: "#A2ADC6", alignSelf: "center", textAlign: "center" }}>No station reporting</div>}
-        </div>
-        <div style={{ fontSize: "2cqh", color: "#5B6C9C", marginTop: "1cqh", textAlign: "right", flexShrink: 0 }}>Wall view{parked.length ? ` · ${parked.length} ${parked.length === 1 ? "station" : "stations"} not reporting` : ""} · click or press Esc to go back</div>
-      </div>
-    );
-  }
-
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--k-page)", zIndex: 1800, display: "flex", flexDirection: "column", color: "var(--k-ink-1)", fontFamily: FONT_UI }}>
       <div style={{ background: "var(--k-card)", borderBottom: "1px solid var(--k-rule)", padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0 }}>
@@ -2113,7 +2061,6 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <button onClick={() => setShowPile(true)} title="Orders parked with Finish later: search, assign to a station, check off" style={{ ...btnGhost, padding: "6px 12px", borderColor: pileCount ? "var(--k-amber)" : "var(--k-rule-2)", color: pileCount ? "var(--k-amber-ink-2)" : "var(--k-blue)" }}>⏸ Unfinished · {pileCount}</button>
           <button onClick={toggleFull} title={fullScreen ? "Leave full screen (Esc also works)" : "Full screen: hides the browser's tabs and address bar (F11 does the same)"} style={{ ...btnGhost, padding: "6px 12px" }}>{fullScreen ? "⛶ Exit" : "⛶ Full screen"}</button>
-          <button onClick={() => setWall(true)} title="One row per station in big letters, for a TV on the floor. Click or Esc comes back; ?view=wall in the address opens straight into it." style={{ ...btnGhost, padding: "6px 12px" }}>📺 Wall</button>
           {onHelp && <button onClick={onHelp} title="Help: the board, sending rosters, reports, the Unfinished pile" data-testid="help-board" style={{ ...btnGhost, padding: "6px 14px", fontWeight: 800 }}>❓ Help</button>}
           <button onClick={onSignOut} title="End your shift on this PC" style={{ ...btnGhost, padding: "6px 14px" }}>Sign out</button>
         </div>
@@ -6195,7 +6142,7 @@ export default function App() {
   }, [floorPending, orderOpen]);
   // Light or dark (settings.theme): every screen is built on the colour tokens since phase 8
   // (26 Nov 2026), so the theme is applied everywhere. What stays dark on purpose draws its own
-  // colours: the camera picture and what is written on it, the photo viewer and the wall view.
+  // colours: the camera picture and what is written on it, and the photo viewer.
   useEffect(() => { applyTheme(settings.theme || "light"); }, [settings.theme]);
 
   // SheetJS from the CDN, once, for reading Excel rosters and writing the exports.
@@ -8466,7 +8413,7 @@ export default function App() {
               stream={cameraOn ? streamRef.current : null} rotation={settings.rotation} canPhoto={cameraOn && inputMode === "camera" && !sorting} />
           )}
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", borderBottom: "1px solid var(--k-rule)", flexShrink: 0 }}>{/* no ETA here (the owner, 19 Nov 2026): it is on the board and the Wall */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", borderBottom: "1px solid var(--k-rule)", flexShrink: 0 }}>{/* no ETA here (the owner, 19 Nov 2026): it is on the board */}
             {[
               { label: "Done",      value: `${scannedRows.length} / ${roster.length}`, color: "var(--k-ink-1)" },
               { label: "Remaining", value: remaining,  color: remaining === 0 ? "var(--k-green)" : "var(--k-amber)" },

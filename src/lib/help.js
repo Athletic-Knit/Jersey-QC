@@ -868,7 +868,7 @@ export const HELP_TOPICS = [
       "Go to the station.",
       "Sorted: press **Done**. The strip goes, and the station's call ends.",
     ],
-    watch: "The sound plays when the call comes in and again every minute until someone presses On my way. The station's card has a red border and \"needs help\" while the call is open; the Wall view says NEEDS HELP.",
+    watch: "The sound plays when the call comes in and again every minute until someone presses On my way. The station's card has a red border and \"needs help\" while the call is open.",
     next: ["board-cards"],
     words: ["call", "help", "ping", "needs help", "sound", "tone"],
   }),
@@ -968,16 +968,6 @@ export const HELP_TOPICS = [
     ],
     next: ["board-orders"],
     words: ["not confirmed", "unconfirmed", "journal"],
-  }),
-  T({
-    id: "board-wall", board: true, group: "howto", screens: ["board"],
-    title: "Wall view",
-    when: "**📺 Wall**: one row per station in big letters, for a TV on the floor.",
-    steps: [
-      "Press **📺 Wall**.",
-      "Click or press Esc to come back.",
-    ],
-    words: ["tv", "wall", "big"],
   }),
 ];
 
