@@ -6219,7 +6219,8 @@ export default function App() {
     // in it and still to scan. The team in front when the box holds several teams.
     const parts = keys.flatMap(k => subsOf(roster, binMap, k).filter(s => boxOfPart(binMap, k, s.sub) === e.bin).map(s => ({
       key: k, sub: s.sub, label: `${keys.length > 1 && !isCarriedKey(k) ? `${keyLabels[k] || k} ` : ""}${s.label}`,
-      n: garments.filter(r => keyOf[r._id] === k && subKeyOfRow(binMap, r) === s.sub).length, toScan: s.rows.filter(r => !r.scanned).length })));
+      n: garments.filter(r => keyOf[r._id] === k && subKeyOfRow(binMap, r) === s.sub).length, toScan: s.rows.filter(r => !r.scanned).length })))
+      .filter(p => p.n || p.toScan);   // a size whose garments are all flagged or missing has nothing in the box: no chip
     // `box`: the box the operator took (Start packing), else the model's pick once it is trusted; `modelBox`: what the model
     // would pick (packing audit, 3 Dec 2026: the record mixed the two under "box" and "boxId", and the Excel showed nothing).
     return { ...e, garments, keys, keyOf, keyLabels, parts, takenOut, count: rows.length, box: BOX_CHOICES.find(c => c.id === size)?.label || (show ? b?.label || "" : ""), modelBox: b?.label || "", openedAt: boxInfo[e.bin]?.openedAt || null, boxId: b?.id || "", suggestId: show ? b?.id || "" : "", size, fill: fillOf(rows, size), fits, weight: b?.weight || 0, heavy: b?.heavy || 0, room: b?.room ?? 0, by: b?.by || "", open: true, from, carriedCount: carriedIn(e.bin).length }; }), [roster, binMap, closedBins, inBox, boxOf, carried, carriedIn, suggestFor, boxInfo, fillOf, noBoxRows]);
