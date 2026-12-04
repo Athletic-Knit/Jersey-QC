@@ -206,7 +206,8 @@ export const MAX_QUANTITY = 1000, MAX_ROSTER = 5000;
 // the button of its team and size, and the next row of that kind is passed.
 export const isBlankRow = r => !!r && !String(r.name ?? "").trim() && !String(r.number ?? "").trim();
 // The blank rows grouped by item, team, size and style: [{ key, item, team, size,
-// style, total, done, flagged, next, open }] — `next` is the row a count would pass, null
+// style, total, done, flagged, missing, next, open, gone }] — `missing`: rows marked missing (`gone`: their ids, the
+// count screen's "Found one" brings the first back); `next` is the row a count would pass, null
 // when the group is done. `item` is what a typed non-rostered order calls its
 // garments ("Socks"; the co-op, 1 Dec 2026), "" on a roster file. In item and
 // team order, sizes in rack order.
@@ -215,10 +216,11 @@ export function blankGroups(roster) {
   (roster || []).filter(isBlankRow).forEach(r => {
     const item = String(r.item ?? "").trim(), team = String(r.team ?? "").trim(), size = String(r.size ?? "").trim(), style = String(r.style ?? "").trim();
     const key = [item, team, size, style].map(x => x.toLowerCase()).join("|");
-    const g = groups.get(key) || { key, item, team, size, style, total: 0, done: 0, flagged: 0, next: null, open: [] };
+    const g = groups.get(key) || { key, item, team, size, style, total: 0, done: 0, flagged: 0, missing: 0, next: null, open: [], gone: [] };
     g.total++;
     if (r.scanned === "pass" || r.scanned === "manual") g.done++;
     else if (r.scanned === "flag") g.flagged++;
+    else if (r.scanned === "missing" || r.scanned === "short") { g.missing++; g.gone.push(r._id); }
     else if (!r.scanned) { if (!g.next) g.next = r; g.open.push(r._id); }   // open: the rows still to count, in roster order (Count several)
     groups.set(key, g);
   });

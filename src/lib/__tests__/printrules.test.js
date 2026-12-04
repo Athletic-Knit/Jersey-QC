@@ -17,7 +17,7 @@ describe("the app's own rules", () => {
     expect(r.teamSpot).toEqual(["setOut"]);
     expect(r.packList).toEqual(["boxDone"]);
     for (const gone of ["boxLabel", "countLabel", "passedList", "summary", "boxList"]) expect(r[gone], gone).toBeUndefined();
-    expect(r.boxFace).toEqual(["finishComplete"]);
+    expect(r.boxFace).toEqual(["boxDone", "finishComplete"]);   // at Box done too since 4 Dec 2026 ("Box 1", no "of N")
     expect(r.notInBox).toEqual(["boxDone"]);
     expect(r.missing.slice().sort()).toEqual(["finishComplete", "finishIncomplete"]);
     expect(r.extras.slice().sort()).toEqual(["finishComplete", "finishIncomplete"]);
@@ -76,7 +76,8 @@ describe("labelsFor", () => {
     expect(labelsFor(inside, "boxDone", null)).toEqual(inside);
     expect(labelsFor(outside, "finishComplete", {})).toEqual(outside);
     expect([...new Set(types(labels))]).toEqual(["packList", "boxFace"]);   // no count label since 3 Dec 2026
-    expect(types(labelsFor(labels, "boxDone", null))).not.toContain("boxFace");
+    expect(types(labelsFor(labels, "boxDone", null))).toContain("boxFace");   // the outside pair prints at Box done (4 Dec 2026)
+    expect(types(labelsFor(labels, "boxDone", { boxFace: { on: ["finishComplete"] } }))).not.toContain("boxFace");   // a floor that wants them only at Finish
     expect(types(labelsFor(labels, "finishComplete", null))).not.toContain("packList");
   });
   it("drops the outside labels when the floor chose only on request, and never the locked ones", () => {

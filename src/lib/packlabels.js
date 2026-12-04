@@ -134,15 +134,21 @@ export function packListLabel(rows, { bin, label = "", orderNumber = "", by = "t
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) return null;
   const sizeBox = by === "size", groups = new Map();
+  // A box of one kind of non-rostered garment and nothing else ("Hockey jersey" on every row): the customer knows what
+  // they ordered, so the list does not say it (the co-op, 4 Dec 2026, order 266666: "A-S Hockey jersey" squeezed the
+  // size heading to 18 dots). A box with two kinds, or with rostered garments, keeps the word to tell them apart.
+  const blankRow = r => !String(r.number ?? "").trim() && !String(r.name ?? "").trim() && !String(r.team ?? "").trim();
+  const sole = list.every(blankRow) && new Set(list.map(r => String(r.item ?? "").trim().toLowerCase())).size === 1;
   for (const r of [...list].sort(byNumber)) {
     // A by-size box groups by the jersey's own size: a box of several sizes (Start packing: L-S + L-M) lists each size
     // with its teams under it; before, the whole box was one group named "L-S + L-M" and no number said its size
     // (the run of order 266145, 30 Nov 2026). A box of one size reads as before.
     // A non-rostered garment (socks, the co-op, 1 Dec 2026) is grouped by what it is in place of a team.
-    const item = !String(r.number ?? "").trim() && !String(r.name ?? "").trim() ? String(r.item ?? "").trim() : "";
+    const item = !sole && !String(r.number ?? "").trim() && !String(r.name ?? "").trim() ? String(r.item ?? "").trim() : "";
     const team = sizeBox ? shortSize(String(r.size ?? "").trim()) || String(label || "") : item || String(r.team ?? "").trim() || String(label || ""), gk = team.toLowerCase();
     const g = groups.get(gk) || { team, sections: new Map() };
-    const head = sizeBox ? item || String(r.team ?? "").trim() || "No team" : shortSize(String(r.size ?? "").trim()) || "No size", sk = head.toLowerCase();
+    // By size a sole kind of garment has no team and no word: its heading is the size itself.
+    const head = sizeBox ? item || String(r.team ?? "").trim() || (sole ? team : "No team") : shortSize(String(r.size ?? "").trim()) || "No size", sk = head.toLowerCase();
     const s = g.sections.get(sk) || { size: head, rows: [] };
     s.rows.push({ number: String(r.number ?? "").trim(), name: String(r.name ?? "").trim() });
     g.sections.set(sk, s); groups.set(gk, g);
@@ -189,8 +195,15 @@ const packNumFw = num => (num.length > 2 ? Math.floor(60 / num.length) : 28);
 // The column count: the fewest columns (1, 2 ... up to the most) that print the list on no more labels than the most
 // columns do (the packing audit, 3 Dec 2026). The most is 3, or the label set's `columns` (Admin -> Labels: 2 or 3). A
 // list with no names at all keeps the most (numbers only need no room). `cols` (or `l.cols`) forces a count.
+// A list of counts only (every size one "×33" line: a non-rostered order) is one column, the size and its count each as
+// big as two lines (`qty`), to be read from an arm's length (the co-op, 4 Dec 2026, order 266666).
+export const qtyOnly = l => {
+  const secs = (l?.groups || []).flatMap(g => (g.sizes || []).filter(s => s.rows?.length));
+  return secs.length > 0 && secs.every(s => s.rows.length === 1 && Number.isFinite(s.rows[0].qty));
+};
 export function packListLayout(l, size, cfg = null, cols) {
   if (cols || l?.cols) return packListLayoutWith(l, size, cols || l.cols);   // `l.cols`: a list (or a test) that wants a set number
+  if (qtyOnly(l)) return { ...packListLayoutWith(l, size, 1), qty: true };
   const most = intOpt(cfg, "packList", "columns", PACK_COLS, 2, PACK_COLS);
   const full = packListLayoutWith(l, size, most);
   const named = (l.groups || []).some(g => (g.sizes || []).some(s => (s.rows || []).some(r => String(r.name ?? "").trim())));
@@ -210,7 +223,7 @@ function packListLayoutWith(l, size, COLS) {
   // label: 90 garments of 13 sizes were 12 labels; packing audit, 3 Dec 2026). The columns are headed "A-S LAKERS",
   // the size and the team, so small sizes share a label. Not when a size is split over boxes (its band says where).
   if (l.by === "size" && groups.length > 1 && !groups.some(g => g.rest)) {
-    groups = [{ team: l.team, pcs: groups.reduce((t, g) => t + g.pcs, 0), sizes: groups.flatMap(g => g.sizes.map(s => ({ ...s, size: `${g.team} ${s.size}` }))) }];
+    groups = [{ team: l.team, pcs: groups.reduce((t, g) => t + g.pcs, 0), sizes: groups.flatMap(g => g.sizes.map(s => ({ ...s, size: s.size === g.team ? g.team : `${g.team} ${s.size}` }))) }];
   }
   const band = groups.length > 1 || groups.some(g => g.rest);   // a team split over boxes keeps its band, for where the rest is
   const R = Math.max(1, perCol - 1 - (band ? 1 : 0));   // the rows a column holds under its heading
@@ -300,7 +313,7 @@ function packListLayoutWith(l, size, COLS) {
 export const layoutPackList = (l, size, cfg) => recorded(() => packListBuild(l, size, cfg));
 export const packListZPL = (l, size, cfg) => layoutPackList(l, size, cfg).zpl;
 function packListBuild(l, size, cfg) {
-  const { w: W, h: H } = sizeOf(size), { pages, pitch, colW } = packListLayout(l, size, cfg);
+  const { w: W, h: H } = sizeOf(size), { pages, pitch, colW, qty } = packListLayout(l, size, cfg);
   const T = "packList", W_ = (k, d) => word(cfg, T, k, d), shrink = opt(cfg, T, "names", "cut") === "shrink";
   const copies = Math.max(1, Math.min(99, Math.round(Number(l.copies) || LIST_COPIES)));
   const groups = (l.groups || []).filter(g => (g.sizes || []).some(s => s.rows?.length));
@@ -335,6 +348,12 @@ function packListBuild(l, size, cfg) {
         const tl = fitLine(P, upper(it.band), ` · ${it.pcs ?? ""} ${W_("pcs", "pcs")}${it.rest && shows(cfg, T, "rest") ? ` · ${it.rest}` : ""}`, 20, y + 4, full, 22, 16);
         if (tl) tl.team = true;   // the recorded box says it is the team line (the tests tell it from a name)
         P.rule(20, y + 29, full, 2);
+      } else if (qty && it.head !== undefined) {
+        // A count-only list: the size on the left two lines high, its count on the right, a rule under both.
+        P.fit(noWord(it.head) || "-", x, y + 4, Math.floor((colW - 10) * 0.6), 2 * PACK_STEP - 12, { minH: 28 });
+      } else if (qty) {
+        P.fit(`${it.r.qty} ${W_("pcs", "pcs")}`, x + Math.floor((colW - 10) * 0.6), y - PACK_STEP + 4, Math.ceil((colW - 10) * 0.4), 2 * PACK_STEP - 12, { minH: 28, align: "R" });
+        P.rule(x, y + PACK_STEP - 2, colW - 10, 2);
       } else if (it.head !== undefined) {
         P.fit(noWord(it.head) || "-", x, y + 2, colW - 10, 28, { minH: 18 });
         P.rule(x, y + 30, colW - 10, 2);

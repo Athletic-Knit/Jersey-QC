@@ -1608,3 +1608,15 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `src/__tests__/board-assign.test.jsx` (the sizes typed become 27 blank garments of the garment picked, by size, a goalie size apart; nothing sent with no roster and no sizes; the STOP sign goes with the order), queue.test (the hub keeps `stopSign`).
 - **Help:** board-assign, setup
 - **Not done:** not on testing or the floor.
+
+## 2026-12-04 · Packing floor notes: the outside labels at Box done, a readable count-only packing list, Missing on the count screen, a tally on the Packing screen
+- **Asked for:** the co-op, after order 266666 (274 blank hockey jerseys by size) on the test server: the packing list's size heading "too small to read from an arm distance" and "we don't need to say it's a hockey jersey"; "we closed the box but the printer didn't print the outside box labels, it just printed what's inside"; "for unrostered orders there is no way for the operator to mark a jersey is missing"; on the Packing screen "all scanned" says nothing of how many passed or are flagged.
+- **Changed:**
+  - **Outside labels at Box done** (the co-op chose "Box 1", no N): Box done prints the packing list, then the two outside labels (`boxFaceLabel` with `plan: null`: "Box k", the weight in its square), then NOT IN BOX. The print rule `boxFace` is now Box done and Finish order (complete). Finish prints a box's outside pair again only when its garments or weight changed since (`sigWithoutN` in printjobs.js leaves the "of N" out of the comparison). This replaces the rule of 2 Dec 2026 ("no labels of the packing until the order is 100% complete").
+  - **Count-only packing list:** a box of one kind of blank garment and nothing else drops the garment word (`sole` in `packListLabel`); a list of counts only (`qtyOnly`) prints in one column, each size and "33 pcs" two lines high (~56 dots, was 18 for "A-S Hockey jersey"). The outside label of such an order has no team tile and no garment word on its sizes. A box of two kinds keeps the words; named lists print as before.
+  - **Missing on the count screen:** **❓ Missing…** beside 🚩 Flag…, with a confirm, marks one of the size in hand missing; **↶ Found one** takes the mark back. `blankGroups` counts `missing` (and `gone`), so "to go" drops by one.
+  - **Packing screen tally:** each team or size on the table and in Start packing shows "33 of 35 passed · 1 flagged · 1 missing" (`tally`, `TallyLine`).
+- **Docs:** CLAUDE.md, docs/PACKING.md, the operator guide, Help topics.
+- **Tests:** `src/lib/__tests__/floor-fixes-1204.test.js` (new: count-only list without the word and two lines high, two kinds keep it, named lists untouched, the outside label without the word, the default rule, `sigWithoutN`, missing in `blankGroups`); app-smoke (Box done prints packing list then the outside pair, "Box 1" with the weight, Finish does not print them again; Missing and Found one on the count screen); printrules.
+- **Help:** packing, boxdone, boxlabels, blanks
+- **Not done:** not printed on the Zebra; not on testing or the floor; AK-NB-164's test server needs a pull to show it.

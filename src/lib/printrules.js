@@ -9,7 +9,9 @@
 // printed: since the packing audit (3 Dec 2026) the packing list at Box done, the outside labels at Finish order on a
 // complete order, the EXTRAS list at Finish either way. (The BOX label printed at Start packing and the count label
 // printed at Box done were retired on 3 Dec 2026, and with them the events "Start packing a box" and "A team is added
-// to an open box": a saved rule that names them is ignored.) The labels the floor or the customer depends on (the
+// to an open box": a saved rule that names them is ignored.) Since 4 Dec 2026 (the co-op: "we closed the box and the
+// printer did not print the outside labels") the outside labels print at Box done too, as "Box 1" with no "of N";
+// Finish order does not print them again unless what is in the box changed. The labels the floor or the customer depends on (the
 // packing list, the flag ticket) keep their
 // automatic trigger locked on: a saved rule, or a file edited by hand, can never leave them without it (`rulesFor` puts it back).
 // Any other label can be set to "only on request", which the admin panel and the server ask to have confirmed.
@@ -35,7 +37,7 @@ export const PRINT_RULES = {
   damagedBox: { events: ["flag"], on: [], locked: [], what: "The DAMAGED box's label; today only on request (Boxes dialog, Print menu). On \"a garment is flagged\" it prints with the order's first flag, once." },
   teamSpot: { events: ["setOut"], on: ["setOut"], locked: [], what: "One label a team or size, when the set-out screen opens." },
   packList: { events: ["boxDone"], on: ["boxDone"], locked: ["boxDone"], what: "The box's packing list, at Box done (again at Finish order when what is in the box changed)." },
-  boxFace: { events: ["finishComplete"], on: ["finishComplete"], locked: [], what: "Every box's two outside labels (ID with the weight, and the detail)." },
+  boxFace: { events: ["boxDone", "finishComplete"], on: ["boxDone", "finishComplete"], locked: [], what: "A box's two outside labels (ID with the weight, and the detail): at Box done as \"Box 1\" (nobody knows how many boxes yet), and at Finish order for a box never closed or changed since." },
   notInBox: { events: ["boxDone"], on: ["boxDone"], locked: [], what: "What a team's last box lacks." },
   missing: { events: ["finishIncomplete", "finishComplete"], on: ["finishIncomplete", "finishComplete"], locked: [], what: "The MISSING list (on a complete order only when garments ship short)." },
   extras: { events: ["finishIncomplete", "finishComplete"], on: ["finishIncomplete", "finishComplete"], locked: [], what: "The EXTRAS & DUPLICATES list (on a complete order only when extras or duplicates are still open)." },

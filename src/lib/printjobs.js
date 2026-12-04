@@ -142,8 +142,14 @@ export function boxFaceLabel(pack, b, boxes = packBoxes(pack)) {
   const count = (list, key) => { const m = new Map(); list.forEach(r => { const v = key(r); if (!v.k) return; const t = m.get(v.k) || { name: v.name, n: 0 }; t.n++; m.set(v.k, t); }); return m; };
   // A non-rostered garment (socks, 1 Dec 2026) counts under what it is ("Hockey socks 12"), and its sizes apart
   // from the jerseys' ("A-L socks"), so a box with both says how many of each.
-  const itemOf = r => String(r.item ?? "").trim();
-  const teamOf = r => { const t = String(r.team ?? "").trim() || itemOf(r); return { k: teamKey(t) || teamKey(label), name: t || label }; };
+  // An order of one kind of non-rostered garment and nothing else does not name it (the co-op, 4 Dec 2026: the customer
+  // knows what they ordered; "HOCKEY JERSEY 45" was the only team tile and every size read "A-S jersey"): no team tile,
+  // the sizes alone.
+  const all = [...(pack?.roster || []), ...rows];
+  const sole = all.length > 0 && all.every(r => !String(r.number ?? "").trim() && !String(r.name ?? "").trim() && !String(r.team ?? "").trim())
+    && new Set(all.map(r => String(r.item ?? "").trim().toLowerCase())).size === 1;
+  const itemOf = r => (sole ? "" : String(r.item ?? "").trim());
+  const teamOf = r => { if (sole) return { k: "", name: "" }; const t = String(r.team ?? "").trim() || itemOf(r); return { k: teamKey(t) || teamKey(label), name: t || label }; };
   const sizeOf = r => { const z = shortSize(String(r.size ?? "").trim()), it = itemOf(r), word = it ? it.split(/\s+/).pop().toLowerCase() : ""; return { k: teamKey(z) + (it ? `|${teamKey(it)}` : ""), name: word ? `${z} ${word}` : z }; };
   const inTeam = count(rows, teamOf), inSize = count(rows, sizeOf);
   // The order's own garments of each team (its roster rows, as the Packing screen's "22/38 pcs" counts them); a team only
@@ -453,6 +459,10 @@ export const labelSig = labels => JSON.stringify((labels || []).map(l => {
 // it reads without that label: the count label was retired, so a box whose paperwork printed with it still matches the
 // labels it prints now and is not printed again (an order open across the update). Anything that is not such a list is
 // returned as it is.
+// The signature of labels with every outside label's "of N" left out: Box done prints the outside pair as "Box 1" (the
+// number of boxes is not known yet, the co-op, 4 Dec 2026), and Finish order, which knows it, must not print them again
+// for that alone. What is in the box, the weight and the box number still count.
+export const sigWithoutN = labels => labelSig((labels || []).map(l => (l && l.kind === "boxface" ? { ...l, boxes: 0 } : l)));
 export function sigWithoutCount(sig) {
   if (typeof sig !== "string" || !sig.startsWith("[")) return sig;
   try {
