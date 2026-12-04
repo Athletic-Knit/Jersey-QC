@@ -1522,3 +1522,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** app-smoke: a pass and two presses by mistake pass one garment, with the message, the countdown and the locked button; Undo ends the lock; with the setting at 1 s the pedal passes again after it. admin.test: `passLock` 0 to 30 is taken, 31 and "5" are refused.
 - **Help:** blanks
 - **Not done:** not on testing or the floor. The camera's own scan screen has no lock (a read there needs a garment under the camera).
+
+## 2026-12-04 · The count screen: checks tick during the wait; the foot shows the last flag
+- **Asked for:** the co-op: after a flag, the next garments must tick that flag's check, and the pedal should still tick it within the 5 s; only the pass should wait. And after a flag the bottom-left line still said "Last passed", where it should say the flag.
+- **Changed:** on the count screen (`BlanksModal`) a press with a check left ticks it, lock or not; only a press that would pass waits (the retry blips and "Already passed"); Pass shows "⏳ Next pass in N s" once nothing is left to tick. The foot shows "🚩 Last flagged: Hockey socks · A-L · Duplicate" (the reason, and "→ Fixed at the station" for one cleaned or cut) when a flag of a blank garment came after the last pass (`blankLastFlag` in App); a pass puts "Last passed" back. While the flag is the last thing done, the Undo beside the count is hidden (it would take back an older pass); a flag is not undone from here.
+- **Docs:** the operator guide's count screen, CLAUDE.md, Help topic blanks.
+- **Tests:** app-smoke: the next garment's checks tick during the wait and two presses that would pass pass nothing; Last flagged after a Duplicate, Last passed after the next pass, no count Undo in between; the 1 s lock still lets the pedal pass after it.
+- **Help:** blanks
+- **Not done:** not on testing or the floor.

@@ -1213,14 +1213,17 @@ describe("a non-rostered order", () => {
     } finally { window.confirm = confirm; }
   });
 
-  it("the lock (4 Dec 2026): a pedal pressed twice passes one garment; Pass counts down; Undo and a size tap end it", async () => {
+  it("the lock (4 Dec 2026): the checks still tick, but a pedal pressed twice passes one garment; Pass counts down; Undo ends it", async () => {
     await socksOrder("777062");
     const big = () => screen.getByTestId("count-big");
     await tickChecks();
-    await pressEnter(); await pressEnter(); await pressEnter();            // the pass, then two presses by mistake
+    await pressEnter();                                                    // the pass
     await waitFor(() => expect(big().textContent).toMatch(/^1\/ 3/));
+    await tickChecks();                                                    // the next garment's checks tick during the wait
+    expect(screen.queryByTestId("pass-blocked")).toBeNull();
+    await pressEnter(); await pressEnter();                                // two presses that would pass
+    expect(big().textContent).toMatch(/^1\/ 3/);
     expect(screen.getByTestId("pass-blocked").textContent).toMatch(/Already passed: take the next garment\. Pass again in [1-5] s/);
-    expect(screen.getByTestId("pass-flash").textContent).toMatch(/Pressed again: nothing passed/);
     expect(screen.getByTestId("pass-locked").textContent).toMatch(/Next pass in [1-5] s/);
     fireEvent.click(screen.getByTestId("pass-locked"));                      // the button is locked too
     expect(big().textContent).toMatch(/^1\/ 3/);
@@ -1233,7 +1236,25 @@ describe("a non-rostered order", () => {
     expect(screen.queryByTestId("pass-locked")).toBeNull();
     await tickChecks(); await pressEnter();
     await waitFor(() => expect(big().textContent).toMatch(/^1\/ 3/));
+    await tickChecks();                                                    // the next garment's checks, then the wait shows
     expect(screen.getByTestId("pass-locked")).toBeTruthy();
+  });
+
+  it("the foot shows the last thing done (4 Dec 2026): Last flagged after a flag, Last passed after a pass", async () => {
+    localStorage.setItem("jerseyqc.settings.own.v1", JSON.stringify({ passLock: 0 }));
+    await socksOrder("777064");
+    await tickChecks(); await pressEnter();
+    await waitFor(() => expect(screen.getByText(/Last passed:/)).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /Flag…/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Duplicate/ }));
+    await screen.findByText("FLAGGED");
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
+    await waitFor(() => expect(screen.getByTestId("last-flagged").textContent).toMatch(/Last flagged:.*A-L.*Duplicate/));
+    expect(screen.queryByText(/Last passed:/)).toBeNull();
+    expect(within(screen.getByTestId("count-big")).queryByRole("button", { name: /Undo/ })).toBeNull();   // it would take back an older pass
+    await tickChecks(); await pressEnter();
+    await waitFor(() => expect(screen.getByText(/Last passed:/)).toBeTruthy());
+    expect(screen.queryByTestId("last-flagged")).toBeNull();
   });
 
   it("the lock follows the station's setting: 1 s, then the pedal passes again", async () => {
@@ -1242,9 +1263,9 @@ describe("a non-rostered order", () => {
     const big = () => screen.getByTestId("count-big");
     await tickChecks(); await pressEnter();
     await waitFor(() => expect(big().textContent).toMatch(/^1\/ 3/));
-    expect(screen.getByTestId("pass-locked").textContent).toMatch(/Next pass in 1 s/);
+    await tickChecks();
     await waitFor(() => expect(screen.queryByTestId("pass-locked")).toBeNull(), { timeout: 4000 });
-    await tickChecks(); await pressEnter();
+    await pressEnter();
     await waitFor(() => expect(big().textContent).toMatch(/^2\/ 3/));
   });
 

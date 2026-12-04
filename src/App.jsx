@@ -5214,11 +5214,14 @@ function HistoryModal({ log, roster, binOf, onFlag, onClose }) {
 // Working on, with Undo when the last pass was of this size.
 // The lock (the co-op, 4 Dec 2026, after the flash: a pedal pressed twice must pass ONE garment): for `passLock` seconds after
 // a pass (settings.passLock, 5 by default, 0 = off; the admin panel's Station defaults → Unrostered orders), the pedal, Enter
-// and Pass pass nothing and tick nothing: a press plays the retry blips and says "Already passed", and Pass counts down. A
-// check tapped by hand still ticks; Undo, or a tap on a size, ends the lock (both are deliberate).
+// and Pass pass nothing: a press that would pass plays the retry blips and says "Already passed", and Pass counts down. The
+// checks still tick (the co-op, 4 Dec 2026: after a flag the next garments must tick that flag's check, and that must not
+// wait): a press with a check left ticks it, lock or not. Undo, or a tap on a size, ends the lock (both are deliberate).
+// The foot's line shows the last thing done (the co-op, 4 Dec 2026): "Last passed", or "Last flagged" with its reason when
+// a flag came after the last pass (`lastFlag`); then the count's Undo is not offered (it would take back an older pass).
 const PASS_FLASH_MS = 1200;
 const clockMs = () => Date.now();
-function BlanksModal({ groups, boxOf, last, scanKey, onCount, onUndo, onFlag, onDuplicate, onExtra, onClose, onPacking, onLater, onHistory, onStillOut, onPrint, counts = null, title = "Count garments", inspect = null, passLock = 0 }) {
+function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, onUndo, onFlag, onDuplicate, onExtra, onClose, onPacking, onLater, onHistory, onStillOut, onPrint, counts = null, title = "Count garments", inspect = null, passLock = 0 }) {
   const items = new Set(groups.map(g => g.item).filter(Boolean));
   const name = g => [items.size > 1 ? g.item : "", g.team, shortSize(g.size), g.style].filter(Boolean).join(" · ") || "Blank garment";
   // The size in hand: the first one with garments left when the screen opens, then only a tap on another size moves it
@@ -5252,8 +5255,8 @@ function BlanksModal({ groups, boxOf, last, scanKey, onCount, onUndo, onFlag, on
   const lockSec = Number(passLock) > 0 ? Math.min(30, Number(passLock)) : 0;
   const pass = () => {
     if (!cur?.next) return;
-    if (lockUntil.current > clockMs()) { setBlocked(b => b + 1); playTone("retry"); return; }
     if (toTick.length) { tick(toTick[0].id); return; }
+    if (lockUntil.current > clockMs()) { setBlocked(b => b + 1); playTone("retry"); return; }
     const n = cur.done + 1;
     onCount(cur);
     clearTimeout(flashT.current);
@@ -5264,7 +5267,7 @@ function BlanksModal({ groups, boxOf, last, scanKey, onCount, onUndo, onFlag, on
   };
   const blockMsg = blocked && lockLeft ? `Already passed: take the next garment. Pass again in ${lockLeft} s.` : "";
   // The last pass is of the size in hand: Undo sits beside its count.
-  const lastHere = !!(last?.match && cur && [last.match.item, last.match.team, last.match.size, last.match.style].map(x => String(x ?? "").trim().toLowerCase()).join("|") === cur.key);
+  const lastHere = !lastFlag && !!(last?.match && cur && [last.match.item, last.match.team, last.match.size, last.match.style].map(x => String(x ?? "").trim().toLowerCase()).join("|") === cur.key);
   const undo = () => { clearTimeout(flashT.current); setFlash(null); lockUntil.current = 0; setLockLeft(0); setBlocked(0); onUndo(last.match._id); };
   useEffect(() => {
     const h = e => {
@@ -5365,7 +5368,7 @@ function BlanksModal({ groups, boxOf, last, scanKey, onCount, onUndo, onFlag, on
             )}
             {flagStep === null && (
               <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginTop: "auto", alignItems: "center", flexShrink: 0 }}>
-                {cur.next ? (lockLeft ? (
+                {cur.next ? (lockLeft && !toTick.length ? (
                   <button type="button" onClick={pass} data-testid="pass-locked" title="A pass was just made: the pedal passes nothing until the count ends (Station defaults in the admin panel)" style={bigBtn("var(--k-green-locked)", "var(--k-page)")}>
                     ⏳ Next pass in {lockLeft} s
                   </button>
@@ -5422,6 +5425,9 @@ function BlanksModal({ groups, boxOf, last, scanKey, onCount, onUndo, onFlag, on
           <div style={{ flex: "1 1 320px", minWidth: 0, fontSize: H(2, 18), color: "var(--k-ink-1)", display: "flex", alignItems: "center", gap: 10 }}>
             {groups.every(g => !g.next)
               ? <strong style={{ color: "var(--k-green-ink)" }}>Every garment is done: pack them from 📦 Packing / Summary.</strong>
+              : lastFlag ? (
+                  <span data-testid="last-flagged" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><strong style={{ color: "var(--k-red-ink)" }}>🚩 Last flagged:</strong> {[lastFlag.match?.item, lastFlag.match?.team, shortSize(lastFlag.match?.size), lastFlag.match?.style].filter(Boolean).join(" · ")}{lastFlag.reason ? <> · <strong style={{ color: "var(--k-red-ink)" }}>{lastFlag.reason}</strong></> : null}{lastFlag.resolution ? ` → ${lastFlag.resolution}` : ""}</span>
+                )
               : last ? <>
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><strong style={{ color: "var(--k-green-ink)" }}>Last passed:</strong> {[last.match?.item, last.match?.team, shortSize(last.match?.size), last.match?.style].filter(Boolean).join(" · ")}{boxOf(last.match) !== null ? <> → <strong style={{ color: "var(--k-blue-ink)" }}>Box {boxOf(last.match)}</strong></> : null}</span>
                   <button onClick={() => onUndo(last.match._id)} style={{ ...btnGhost, fontSize: 15, padding: "6px 12px", flexShrink: 0 }}>Undo</button>
@@ -8092,6 +8098,11 @@ export default function App() {
   // the next row of that team and size is passed exactly as a confirmed green
   // is: a log entry, the last pass, the inspection count.
   const isBlank = r => !!r && !String(r.name ?? "").trim() && !String(r.number ?? "").trim();
+  // The count screen's foot (the co-op, 4 Dec 2026): the newest flag of a blank garment, when it came after the last pass.
+  const blankLastFlag = (() => {
+    const f = log.find(e => e.status === S_FLAGGED && isBlank(e.match) && !e.locating);
+    return f && (!lastConfirmed || (f.id || 0) > (lastConfirmed.id || 0)) ? f : null;
+  })();
   const blanks = useMemo(() => blankGroups(roster), [roster]);
   const historyCount = useMemo(() => new Set(log.filter(l => l.match && l.match._id !== undefined && (l.status === S_PASS || l.status === S_FLAGGED || l.status === S_MANUAL)).map(l => l.match._id)).size, [log]);
   // A non-rostered order (the co-op, 1 Dec 2026): every row a blank one. Its count screen opens by itself
@@ -8568,7 +8579,7 @@ export default function App() {
         <FinishedModal orderNumber={orderNumber} status={finished} onReprint={() => printFinishLists("", true)} onRetry={() => printFinishLists("", false)} onFinishLater={() => closeDialog(() => { setFinished(null); setFinishedAt(null); setUnsent(""); setShowPark(true); })} onPrint={() => setShowPrint(true)} onPacking={() => setShowPacking(true)} onNew={() => newOrder()} onNewAnyway={() => newOrder(true)} unsent={unsent} sendingLast={sendingLast} onBack={() => closeDialog(() => { setFinished(null); setFinishedAt(null); setUnsent(""); })} />
       )}
       {showBlanks && blanks.length > 0 && !overlay && (
-        <BlanksModal groups={blanks} boxOf={binOf} scanKey={scanKey} passLock={settings.passLock} last={lastConfirmed && isBlank(lastConfirmed.match) ? lastConfirmed : null}
+        <BlanksModal groups={blanks} boxOf={binOf} scanKey={scanKey} passLock={settings.passLock} lastFlag={blankLastFlag} last={lastConfirmed && isBlank(lastConfirmed.match) ? lastConfirmed : null}
           onCount={countBlank} title={typedOrder ? `Count the ${typedItem.toLowerCase()}` : "Count garments (no name or number)"} inspect={sorting ? null : inspect}
           counts={{ pass: passCount, mis: issues.missing.length, dup: issues.dups.length, flag: issues.flagged.length,
             onPass: fromCount(() => setShowHistory(true)), onIssues: fromCount(() => setShowIssues(true)) }}
