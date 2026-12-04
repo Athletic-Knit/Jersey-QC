@@ -16,7 +16,7 @@ How each built piece works is in `CLAUDE.md`; the latest decisions are in `CHANG
 - Boxes by team, by size or not sorted; box labels, box lists and count labels on the Zebra; Box full; the box model that learns box sizes from the floor; shortage warnings before sealing.
 - Orders that ship together: boxes left open at Finish order are taken by the next order of the group, and the count label names both orders.
 - Unfinished orders kept on the server (Finish later), picked up at any station, jerseys back from repair, and the supervisor's Settle (back and good, or ship short).
-- Supervisor board: live station cards, rosters sent to stations, one station per order, 90 days of look-back, Wall view.
+- Supervisor board (rebuilt 4 Dec 2026): Floor, Orders with planned orders and a queue per station, Repairs, Reports; one station per order, 90 days of look-back.
 - Reports: order workbook with summary and boxes, day sheet (operators, defects by category, pass and flag rates), damage report with photos, Compare days.
 - The Print menu: any label of the current order or a past one.
 - Sorter role (sorting only, no inspection).

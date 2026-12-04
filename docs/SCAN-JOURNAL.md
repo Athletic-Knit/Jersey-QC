@@ -118,7 +118,7 @@ These are the floor's rules. A change that breaks one is a bug, even if the test
 - **Retry strip:** "↻ Scanned again · #2 LEACH is NOT checked — kept under Not confirmed".
 - **Finish order:** with anything not confirmed, a check step comes first. Each card shows the roster rows of its team or size still not scanned (`missedFor`), so the operator knows what to look for in that box. A card whose garment is still unscanned (or marked missing) also says it in one green line, `likelyHere`: "#51 SMITH Y-M is not missing: it was read at 10:42 and is most likely in Box 3.1. Find it and tap Pass it." (a list read with several rows open: "One of #23 SMITH Y-M, #23 BROWN Y-L was read at …"; marked missing: "… is marked missing, but it was read at …"; a box closed since adds "(closed since: open it)"; a red read with no row gets no line). The buttons are **Check them** and **Finish anyway**. The pedal does not finish from it.
 - **Supervisor board:**
-  - a Not confirmed pill on the station card;
+  - "Read, never passed or flagged" in the station's panel on the board;
   - a Not confirmed tab in the order view;
   - Excel with photos for the order, the day or the station.
 - **Excel:**

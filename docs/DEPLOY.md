@@ -139,7 +139,7 @@ All in the stage's `data\` folder, never in git:
 
 | Path | What it is |
 |---|---|
-| `data\hub.json` | The hub's state: stations, rosters sent, open boxes, the box model's answers, and the **ledger** (every scan and order, 90 days; photos on the newest 14 days) |
+| `data\hub.json` | The hub's state: stations, rosters sent (and planned), the repairs closed on the board, open boxes, the box model's answers, and the **ledger** (every scan and order, 90 days; photos on the newest 14 days) |
 | `data\hub-orders\<id>.json` | Each unfinished order (Finish later), whole. Kept until the order is finished |
 | `data\backups\<date_time>\` | Copies made by every promotion and testing pull (newest 20) |
 | `data\server.log`, `data\server-previous.log` | The server's log, this run and the last |
@@ -248,7 +248,7 @@ A station is a PC with a browser, a camera over the table, a foot pedal (it send
 
 Use the server PC's **name** rather than its IP address: the address changes when a PC moves between Wi-Fi and wired.
 
-The station addresses are `https://<server>:5173/?station=station1` (2, 3). The supervisor uses `https://<server>:5173/`. The wall view is `https://<server>:5173/?view=wall`.
+The station addresses are `https://<server>:5173/?station=station1` (2, 3). The supervisor uses `https://<server>:5173/`.
 
 The open order is saved in the station browser's storage, keyed by station, so a reload or a crash offers Resume.
 

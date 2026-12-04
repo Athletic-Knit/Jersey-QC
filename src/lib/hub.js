@@ -156,11 +156,14 @@ export const hub = {
   signOutStation: id            => call(`/api/hub/stations/${id}/signout`, { method: "POST" }),    // the operator signed out: kept on the board, marked (M8)
   setOrder:      (id, body)     => call(`/api/hub/stations/${id}/order`, { method: "POST", body: JSON.stringify(body) }),   // supervisor names a station's running order
   clearCarried:  (id, key)      => call(`/api/hub/stations/${id}/carried?key=${encodeURIComponent(key)}`, { method: "DELETE" }),
-  rosters:       ()             => call("/api/hub/rosters"),
+  rosters:       all            => call(`/api/hub/rosters${all ? "?all=1" : ""}`),   // all: the planned ones too (the board)
   roster:        id             => call(`/api/hub/rosters/${id}`),
   sendRoster:    body           => call("/api/hub/rosters", { method: "POST", body: JSON.stringify(body) }),
   takeRoster:    (id, body)     => call(`/api/hub/rosters/${id}/take`, { method: "POST", body: JSON.stringify(body) }),     // a station starts it; throws "already taken" with .takenBy
-  releaseRoster: id             => call(`/api/hub/rosters/${id}/release`, { method: "POST" }),                            // supervisor frees it for another station
+  releaseRoster: id             => call(`/api/hub/rosters/${id}/release`, { method: "POST" }),   // the supervisor frees it for another station
+  orderQueue:    (station, ids, by) => call("/api/hub/rosters/queue", { method: "POST", body: JSON.stringify({ station, ids, by }) }),   // a station's queue in this order
+  assignRoster:  (id, station, first, by) => call(`/api/hub/rosters/${id}/assign`, { method: "POST", body: JSON.stringify({ station, first, by }) }),   // a planned order to a station's queue
+  planRoster:    (id, planFor, by) => call(`/api/hub/rosters/${id}/plan`, { method: "POST", body: JSON.stringify({ planFor, by }) }),   // back to the planned orders, or another day
   printStatus:   station       => call(`/api/hub/print${station ? "?station=" + encodeURIComponent(station) : ""}`),        // { printer, printers } — the label printer for this station
   printLabels:   (labels, o = {}) => (printsHeld ? Promise.reject(Object.assign(new Error(printsHeld), { status: 423 })) : call("/api/hub/print", { method: "POST", body: JSON.stringify({ labels, ...(rollFor(o.kind) ? { roll: rollFor(o.kind) } : {}), ...(orderLabelsVersion() ? { labelsVersion: orderLabelsVersion() } : {}), ...o }) })),    // o: { kind: "flag" | "binlist" | "binticket" | "bin", station, roll }; throws 503 "no label printer"
   replayRuns:    q              => call(`/api/replay?q=${encodeURIComponent(q)}`),                                        // development and testing only: the runs of a floor order, to replay (replay-plugin.js)
@@ -188,6 +191,9 @@ export const hub = {
   callSupervisor: body          => call("/api/hub/help", { method: "POST", body: JSON.stringify(body) }),                // { station, operator, order, screen, topic } → { call }
   helpComing:     (station, by) => call(`/api/hub/help/${encodeURIComponent(station)}/coming`, { method: "POST", body: JSON.stringify({ by }) }),
   endHelpCall:    (station, how = "done") => call(`/api/hub/help/${encodeURIComponent(station)}?how=${how}`, { method: "DELETE" }),   // how: "done" (the supervisor) or "cancelled" (the station)
+  // Garments out for repair, every order (the board's Repairs tab, 2 Dec 2026): { now, repairs }; close: { keys, how, by }.
+  repairs:        ()            => call("/api/hub/repairs"),
+  closeRepairs:   body          => call("/api/hub/repairs/close", { method: "POST", body: JSON.stringify(body) }),
   unfinishedOrder:    id        => call(`/api/hub/unfinished/${id}/order`),                                             // { session, entry } — the whole order, kept on the server's disk; 404 when it is not there
   takeUnfinished:     (id, station, operator) => call(`/api/hub/unfinished/${id}/take`, { method: "POST", body: JSON.stringify({ station, operator }) }),   // a station opens it; 409 { openOn } while another station has it open
 };
