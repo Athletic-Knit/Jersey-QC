@@ -7,12 +7,12 @@ import { replayRuns } from "../../../replay-plugin.js";
 
 describe("demo orders", () => {
   it("ten orders, 0000000 to 9999999, each with what it is", () => {
-    expect(DEMO_ORDERS.map(d => d.order)).toEqual(["0000000", "1111111", "2222222", "3333333", "4444444", "5555555", "6666666", "7777777", "8888888", "9999999"]);
+    expect(DEMO_ORDERS.map(d => d.order)).toEqual(["0000000", "1111111", "2222222", "3333333", "4444444", "4040404", "5555555", "6666666", "7777777", "8888888", "9999999"]);
     DEMO_ORDERS.forEach(d => expect(d.what.length).toBeGreaterThan(10));
     expect(demoRun("1234567")).toBeNull();
   });
   it("every step of every rostered demo order finds its row, and the sizes add up", () => {
-    const sizes = { "0000000": 12, "1111111": 60, "2222222": 320, "3333333": 80, "4444444": 36, "5555555": 72, "6666666": 40, "7777777": 48, "8888888": 30, "9999999": 26 };
+    const sizes = { "0000000": 12, "1111111": 60, "2222222": 320, "3333333": 80, "4444444": 36, "4040404": 200, "5555555": 72, "6666666": 40, "7777777": 48, "8888888": 30, "9999999": 26 };
     for (const { order } of DEMO_ORDERS) {
       const run = demoRun(order);
       expect(run.rows).toHaveLength(sizes[order]);

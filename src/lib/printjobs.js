@@ -7,7 +7,7 @@
 // done in the past, found by its number). `flags` are log entries (or the
 // hub's flag events turned into the same shape).
 // Nothing here prints: each function returns the labels for hub.printLabels.
-import { binContents, binEntries, binFieldOf, binOfRow, binOrder, inBin, shortSize, bySize, teamKey, keysOfBin, keyOfRow, groupEntries, twoPartBox } from "./roster.js";
+import { binContents, binEntries, binFieldOf, binOfRow, binOrder, inBin, shortSize, bySize, teamKey, keysOfBin, keyOfRow, groupEntries, twoPartBox, mapEntries, keyHasBox } from "./roster.js";
 import { flagLabel, damagedListLabels, listLabels } from "./labels.js";
 import { packListLabel } from "./packlabels.js";
 import { garmentOf } from "./garments.js";
@@ -27,7 +27,7 @@ export function ordersInBox(pack, bin, rows) {
 // whole numbers (the co-op, 27 Nov 2026), so the number no longer says which team a box is (Hawks 1 and 31).
 export function keyOfBox(pack, bin) {
   const binMap = pack?.binMap, closed = pack?.closedBins || [];
-  return Object.entries(binMap || {}).find(([k, v]) => k !== "__by" && v === bin)?.[0] ?? closed.find(c => c.bin === bin)?.key;
+  return keysOfBin(binMap, closed, bin)[0];
 }
 // Every box of the order (see above): { bin, key, keys, label, open, rows, count, weight? }. A box may
 // hold several teams or sizes (Start packing, the owner, 30 Nov 2026): `keys` all of them, `key` the first.
@@ -266,8 +266,8 @@ export function teamsNotInBoxJobs(pack, { finish = false } = {}) {
   const boxes = packBoxes(pack), closed = pack?.closedBins || [];
   const names = new Map(groupEntries(pack?.roster || [], binMap).map(g => [g.key, g.label]));
   const out = [];
-  for (const [k, b] of Object.entries(binMap)) {
-    if (k === "__by" || b !== null) continue;
+  for (const [k] of mapEntries(binMap)) {
+    if (keyHasBox(binMap, k)) continue;   // a part of it in an open box too (4 Dec 2026)
     const rows = notInBox(pack, null, [k]);
     if (!rows.length) continue;
     const mine = boxes.filter(x => !x.open && (x.keys || []).includes(k) && x.count > 0).sort((x, y) => x.at - y.at);

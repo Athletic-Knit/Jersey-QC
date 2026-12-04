@@ -407,10 +407,11 @@ export const modernBins = binMap => {
   if (!binMap || binMap.__by !== "size") return binMap;
   const out = { __by: "size" };
   for (const [k, b] of Object.entries(binMap)) {
-    if (k === "__by") continue;
+    if (isMetaKey(k)) continue;
     const key = k === BLANK_KEY || k.startsWith("@") ? k : sizeKey(k);
     out[key] = out[key] ?? b;
   }
+  if (binMap.__parts) out.__parts = binMap.__parts;
   return out;
 };
 // The key of a size in a box map: its short form ("A-L", "AL", "a l" and "Adult L" are one key; packing audit, 3 Dec
@@ -427,7 +428,73 @@ export const blankLabel = field => (field === "size" ? "No size" : "No team");
 // What a box map sorts by: "size", "all" (not sorted: one box for the whole
 // order) or "team" (a team map carries no `__by`). binCount: how many boxes it names.
 export const binFieldOf = binMap => (binMap && binMap.__by === "size" ? "size" : binMap && binMap.__by === "all" ? "all" : "team");
-export const binCount = binMap => Object.keys(binMap || {}).filter(k => k !== "__by").length;
+export const binCount = binMap => Object.keys(binMap || {}).filter(k => !isMetaKey(k)).length;
+// The bin map's own entries ("__by", "__parts") are not teams or sizes: every walk over the map skips them.
+export function isMetaKey(k) { return typeof k === "string" && k.startsWith("__"); }
+export const mapEntries = binMap => Object.entries(binMap || {}).filter(([k]) => !isMetaKey(k));
+
+// ── Part of a team in a box (the co-op, 4 Dec 2026) ─────────────────────────
+// A packer fills a team's box size by size and a team's sizes often do not all fit one box, so a box can hold
+// only some sizes of a team ("U-11: A-S, A-M in Box 3, A-XL on the table"). The sub-field is the other one: the
+// size on an order sorted by team and on one not sorted (sizes of the whole order), the team on one sorted by size.
+// `binMap.__parts = { [key]: { [sub]: "3" | null } }`: a part's box, which wins over the key's own box for the
+// rows of that sub; the key's own value is the box of its other subs. Kept normalised (normParts): no part equal to
+// its key's own box, no part map when all of a key's subs share one box. A map saved before this has no parts.
+export const partFieldOf = binMap => (binFieldOf(binMap) === "size" ? "team" : "size");
+export const subKeyOfRow = (binMap, row) => fieldKey(partFieldOf(binMap), row?.[partFieldOf(binMap)]) || BLANK_KEY;
+// The box of a key's sub (a part), or null on the table.
+export function boxOfPart(binMap, key, sub) {
+  const p = binMap?.__parts?.[key];
+  if (p && p[sub] !== undefined) return p[sub];
+  const b = binMap?.[key];
+  return b === undefined ? null : b;
+}
+// Every open box number in the map, the keys' own and the parts'.
+export const openBins = binMap => [...new Set([...mapEntries(binMap).map(([, b]) => b),
+  ...Object.values(binMap?.__parts || {}).flatMap(o => Object.values(o || {}))].filter(b => b !== null && b !== undefined))];
+// The subs of a key on the roster: [{ sub, label, rows }], sizes in rack order, teams by name.
+export function subsOf(roster, binMap, key) {
+  const pf = partFieldOf(binMap), out = new Map();
+  for (const r of roster || []) {
+    if (keyOfRow(binMap, r) !== key) continue;
+    const s = subKeyOfRow(binMap, r);
+    if (!out.has(s)) out.set(s, { sub: s, label: s === BLANK_KEY ? blankLabel(pf) : pf === "size" ? shortSize(String(r.size ?? "").trim()) : String(r.team ?? "").trim(), rows: [] });
+    out.get(s).rows.push(r);
+  }
+  return [...out.values()].sort((a, b) => (pf === "size" ? bySize(a.label, b.label) : a.label.localeCompare(b.label, undefined, { sensitivity: "base" })));
+}
+// Keeps the parts minimal: a key whose subs all share one box has no parts (its own value is that box); a part equal
+// to its key's own box goes. `roster` gives each key's subs.
+export function normParts(binMap, roster) {
+  if (!binMap?.__parts) return binMap;
+  const out = { ...binMap }, parts = {};
+  for (const [key, o] of Object.entries(binMap.__parts)) {
+    if (out[key] === undefined) continue;
+    const subs = subsOf(roster, binMap, key).map(s => s.sub);
+    const boxes = subs.map(s => (o[s] !== undefined ? o[s] : out[key] ?? null));
+    if (subs.length && boxes.every(b => b === boxes[0])) { out[key] = boxes[0]; continue; }
+    const keep = Object.fromEntries(Object.entries(o).filter(([s, b]) => subs.includes(s) && b !== (out[key] ?? null)));
+    if (Object.keys(keep).length) parts[key] = keep;
+  }
+  if (Object.keys(parts).length) out.__parts = parts; else delete out.__parts;
+  return out;
+}
+// Put the subs `subs` of `key` in box `bin` (null: back on the table). → the new bin map.
+export function setParts(binMap, roster, key, subs, bin) {
+  const own = binMap?.[key] ?? null, o = { ...(binMap?.__parts?.[key] || {}) };
+  for (const s of subs) o[s] = bin ?? null;
+  return normParts({ ...binMap, [key]: own, __parts: { ...(binMap?.__parts || {}), [key]: o } }, roster);
+}
+// What of `key` is on the table (no box): the sub keys.
+export const tableSubs = (roster, binMap, key) => subsOf(roster, binMap, key).filter(s => boxOfPart(binMap, key, s.sub) === null).map(s => s.sub);
+// Does any part of `key` have an open box (the key's own or a part's)?
+export const keyHasBox = (binMap, key) => (binMap?.[key] ?? null) !== null || Object.values(binMap?.__parts?.[key] || {}).some(b => b !== null);
+// Every box `bin` set to `to` (null: its garments back on the table), the keys' own and the parts'.
+export function moveBox(binMap, roster, bin, to) {
+  const out = Object.fromEntries(Object.entries(binMap || {}).map(([k, v]) => [k, !isMetaKey(k) && v === bin ? to : v]));
+  if (binMap?.__parts) out.__parts = Object.fromEntries(Object.entries(binMap.__parts).map(([k, o]) => [k, Object.fromEntries(Object.entries(o).map(([s, v]) => [s, v === bin ? to : v]))]));
+  return normParts(out, roster);
+}
 
 // Sizes in the order they sit on a rack: youth before adult before ladies, XS … 3XL.
 // Ladies is "L-" with the dash ("L-M" is ladies medium; a bare "L" is large).
@@ -603,12 +670,12 @@ export function buildBinMap(roster, existing = {}, by, taken = [], { open = true
   const whole = () => {
     if (!roster.length) return {};
     let n = 1; while (gone.includes(n)) n++;
-    return { [ALL_KEY]: binFieldOf(existing) === "all" && existing[ALL_KEY] !== undefined ? existing[ALL_KEY] : open ? `${n}` : null, __by: "all" };
+    return { [ALL_KEY]: binFieldOf(existing) === "all" && existing[ALL_KEY] !== undefined ? existing[ALL_KEY] : open ? `${n}` : null, __by: "all", ...(binFieldOf(existing) === "all" && existing.__parts ? { __parts: existing.__parts } : {}) };
   };
   if (field === "all") return whole();
   const keep  = binFieldOf(existing) === field ? existing : {};          // switching the field starts the bins over
-  const map   = Object.fromEntries(Object.entries(keep).filter(([k]) => k !== "__by"));
-  const used  = new Set([...Object.values(map).filter(b => b !== null).map(groupOf), ...gone]);
+  const map   = Object.fromEntries(mapEntries(keep));
+  const used  = new Set([...openBins(keep).map(groupOf), ...gone]);
   const keys  = [...new Set(roster.map(r => fieldKey(field, r[field])).filter(Boolean))].sort(field === "size" ? bySize : undefined);
   let next = 1;
   for (const key of keys) {
@@ -622,7 +689,8 @@ export function buildBinMap(roster, existing = {}, by, taken = [], { open = true
     if (!open) map[BLANK_KEY] = null;
     else { while (used.has(next)) next++; map[BLANK_KEY] = `${next}`; }
   }
-  return field === "size" ? { ...map, __by: "size" } : map;
+  const parts = keep.__parts ? { __parts: keep.__parts } : {};
+  return field === "size" ? { ...map, __by: "size", ...parts } : { ...map, ...parts };
 }
 
 // ── Boxes started by the operator (Start packing, the owner, 30 Nov 2026) ───
@@ -636,7 +704,7 @@ export function groupEntries(roster, binMap) {
   const field = binFieldOf(binMap), label = {};
   roster.forEach(r => { const k = fieldKey(field, r[field]); if (k && !label[k]) label[k] = String(r[field]).trim(); });
   const name = k => isCarriedKey(k) ? k.slice(1) : field === "all" ? ALL_LABEL : k === BLANK_KEY ? blankLabel(field) : field === "size" ? shortSize(label[k] || k) : label[k] || k;
-  return Object.entries(binMap).filter(([k]) => k !== "__by").map(([k, bin]) => ({ key: k, label: name(k), bin: bin ?? null }))
+  return mapEntries(binMap).map(([k, bin]) => ({ key: k, label: name(k), bin: bin ?? null }))
     .sort((a, b) => field === "size" ? bySize(a.label, b.label) : a.label.localeCompare(b.label, undefined, { sensitivity: "base" }));
 }
 // A box another order left open that was sorted another way (a jersey order's team box, taken
@@ -662,22 +730,41 @@ export function openBoxKeys(b, { field, keys, used = new Set(), anyBy = false })
 }
 // The keys a box holds: the open box's keys in the map, else the closed entry's (`keys`, or `key` on an older one).
 export function keysOfBin(binMap, closed, bin) {
-  const open = Object.entries(binMap || {}).filter(([k, b]) => k !== "__by" && b === bin).map(([k]) => k);
+  const open = mapEntries(binMap).filter(([k, b]) => b === bin || Object.values(binMap?.__parts?.[k] || {}).includes(bin)).map(([k]) => k);
   if (open.length) return open;
   const c = (closed || []).find(x => x.bin === bin);
   return c ? (Array.isArray(c.keys) && c.keys.length ? c.keys : c.key !== undefined ? [c.key] : []) : [];
 }
 // Start a box: the next free number for `keys` (teams or sizes with no open box). → { binMap, bin }.
-export function startBox(binMap, closed, keys) {
+// Whatever of a key is on the table goes in the box: a key with no box of its own takes it (its parts on the table go),
+// a key whose own box is open keeps it and its parts on the table move (4 Dec 2026: a size taken out of a box).
+// `roster` (optional) keeps the parts minimal.
+function wholeKeys(binMap, keys, bin, roster) {
+  const out = { ...binMap }, parts = { ...(binMap?.__parts || {}) };
+  for (const k of keys) {
+    const o = parts[k];
+    if ((out[k] ?? null) === null) { out[k] = bin; if (o) parts[k] = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null)); }
+    else if (o) parts[k] = Object.fromEntries(Object.entries(o).map(([s, v]) => [s, v === null ? bin : v]));
+  }
+  if (binMap?.__parts) out.__parts = parts;
+  return roster ? normParts(out, roster) : out;
+}
+export function startBox(binMap, closed, keys, roster) {
   const bin = nextBinNumber(binMap, closed, null);
-  return { binMap: { ...binMap, ...Object.fromEntries(keys.map(k => [k, bin])) }, bin };
+  return { binMap: wholeKeys(binMap, keys, bin, roster), bin };
+}
+// Start a box with only some subs of a key (some sizes of a team: the co-op, 4 Dec 2026). → { binMap, bin }.
+export function startBoxParts(binMap, closed, roster, key, subs) {
+  const bin = nextBinNumber(binMap, closed, null);
+  return { binMap: setParts(binMap, roster, key, subs, bin), bin };
 }
 // Put more teams or sizes in an open box (one tap on the open box's row, the owner, 1 Dec 2026).
-export const addToBox = (binMap, bin, keys) => ({ ...binMap, ...Object.fromEntries(keys.map(k => [k, bin])) });
+export const addToBox = (binMap, bin, keys, roster) => wholeKeys(binMap, keys, bin, roster);
 
 // `row` is a roster row (or a match); a bare string is taken as the keyed field's value.
 export function binFor(binMap, row) {
   if (!binMap || !row) return null;
+  if (typeof row === "object") return boxOfPart(binMap, keyOfRow(binMap, row), subKeyOfRow(binMap, row));
   if (binFieldOf(binMap) === "all") return binMap[ALL_KEY] ?? null;
   const v = typeof row === "object" ? row[binFieldOf(binMap)] : row;
   const b = binMap[fieldKey(binFieldOf(binMap), v) || BLANK_KEY];
@@ -701,8 +788,8 @@ export const inBin = r => !!r && (r.scanned === "pass" || r.scanned === "manual"
 export function binOfRow(binMap, closed, row) {
   if (inBin(row)) { const c = (closed || []).find(c => c.ids.includes(row._id)); if (c) return c.bin; }
   if (inBin(row) && row?.into !== undefined) {
-    const open = Object.entries(binMap || {}).find(([k, v]) => k !== "__by" && v !== null && String(v) === String(row.into));
-    if (open) return open[1];
+    const open = openBins(binMap).find(v => String(v) === String(row.into));
+    if (open !== undefined) return open;
   }
   const b = binFor(binMap, row);
   return b !== null && row?.outOf !== undefined && String(row.outOf) === String(b) ? null : b;
@@ -712,7 +799,7 @@ export function binOfRow(binMap, closed, row) {
 // box of the order has had, open or closed (3 → 7 when 6 is the highest). An order still on two-number
 // names carries on with them: 5.1 → 5.2.
 export function nextBinNumber(binMap, closed = [], bin) {
-  const all = [...Object.entries(binMap || {}).filter(([k]) => k !== "__by").map(([, b]) => b), ...closed.map(c => c.bin)];
+  const all = [...openBins(binMap), ...closed.map(c => c.bin)];
   if (twoPartBox(bin)) {
     const g = groupOf(bin);
     const last = all.filter(b => groupOf(b) === g).reduce((m, b) => Math.max(m, boxParts(b)[1]), 0);
@@ -735,14 +822,15 @@ export function binContents(roster, binMap, closed, bin) {
 // these of the box's garments are in it; the others stay on the table, in no box, for the team's next box.
 // Without `ids` every garment of its teams that passed and is in no other box is in it, as before.
 export function closeBin(roster, binMap, closed = [], bin, now = Date.now(), { next = true, ids = null } = {}) {
-  const keys = Object.entries(binMap || {}).filter(([k, b]) => k !== "__by" && b === bin).map(([k]) => k);
+  const keys = keysOfBin(binMap, [], bin);
   if (!keys.length) return null;
   const label  = binEntries(roster, binMap).find(e => e.bin === bin)?.label || keys.join(" + ");
   const chosen = Array.isArray(ids) ? new Set(ids.map(String)) : null;
   const inIt   = binContents(roster, binMap, closed, bin).map(r => r._id).filter(id => !chosen || chosen.has(String(id)));
   const entry  = { bin, key: keys[0], keys, label, ids: inIt, closedAt: now };
   const newBin = next ? nextBinNumber(binMap, closed, bin) : null;
-  return { binMap: { ...binMap, ...Object.fromEntries(keys.map(k => [k, newBin])) }, closed: [...closed, entry], entry, newBin };
+  // The keys' own box and every part in the box move to the next box (null: back on the table).
+  return { binMap: moveBox(binMap, roster, bin, newBin), closed: [...closed, entry], entry, newBin };
 }
 
 // ── What a box is short of, before it is sealed ─────────────────────────────
@@ -762,7 +850,8 @@ export function shortages(roster, binMap, closed = []) {
     return { bin, label, ...(key !== undefined ? { key } : {}), toScan: waiting.length, flagged: short.filter(r => r.scanned === "flag").length, missing: short.filter(r => r.scanned !== "flag").length, short, waiting };
   };
   const boxed = binEntries(roster, binMap).map(({ bin, label }) => one(bin, label, roster.filter(r => !inBin(r) && binOfRow(binMap, closed, r) === bin)));
-  const loose = groupEntries(roster, binMap).filter(g => g.bin === null).map(g => one(null, g.label, roster.filter(r => !inBin(r) && keyOfRow(binMap, r) === g.key), g.key));
+  // What is in no box, by team or size (a part of a team on the table too, 4 Dec 2026).
+  const loose = groupEntries(roster, binMap).map(g => one(null, g.label, roster.filter(r => !inBin(r) && keyOfRow(binMap, r) === g.key && binOfRow(binMap, closed, r) === null), g.key)).filter(s => s.waiting.length + s.short.length);
   return [...boxed, ...loose].filter(s => s.toScan + s.short.length > 0);
 }
 // "#5, #12, #40 and 2 more": the jerseys of a shortage, for a screen line. A
@@ -816,10 +905,13 @@ export const listReprinted = (closed, bin) => (closed || []).map(c => {
 export function binEntries(roster, binMap) {
   const out = new Map();
   for (const g of groupEntries(roster, binMap)) {
-    if (g.bin === null) continue;
-    const e = out.get(g.bin);
-    // A box carried in from another order is named by it first ("Navy · 999200 + A-L"), then what went in.
-    if (e) { e.keys.push(g.key); e.label = isCarriedKey(g.key) ? `${g.label} + ${e.label}` : `${e.label} + ${g.label}`; } else out.set(g.bin, { label: g.label, bin: g.bin, key: g.key, keys: [g.key] });
+    // A team whose sizes are in several boxes (4 Dec 2026) is in each of them.
+    const bins = [...new Set([g.bin, ...Object.values(binMap?.__parts?.[g.key] || {})])].filter(b => b !== null && b !== undefined);
+    for (const bin of bins) {
+      const e = out.get(bin);
+      // A box carried in from another order is named by it first ("Navy · 999200 + A-L"), then what went in.
+      if (e) { if (e.keys.includes(g.key)) continue; e.keys.push(g.key); e.label = isCarriedKey(g.key) ? `${g.label} + ${e.label}` : `${e.label} + ${g.label}`; } else out.set(bin, { label: g.label, bin, key: g.key, keys: [g.key] });
+    }
   }
   return [...out.values()].sort((a, b) => binOrder(a.bin, b.bin));
 }
