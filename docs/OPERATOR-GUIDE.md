@@ -249,7 +249,7 @@ The same step comes up when you flag a garment after it passed (Last passed, His
 
 **Damage photo.** On the FLAGGED screen, press **Photo of the damage**. For a defect (a logo, twill, stitching, a hem, holes, dirt that will not come out …) the pedal takes the photo too; for Missing name, Missing number, Names and numbers mismatch, Wrong order form, Not on the roster, Duplicate and No size tag (the scan photo already shows them) the pedal presses **Continue** instead. Set the damaged part under the camera, then press **Enter**: the photo is taken at once (no countdown), so set the garment first. **Retake** or **Take another** as needed. The photos go to the supervisor and into the damage report.
 
-**The DAMAGED box.** Every station has one, off to the side, besides the team and size boxes. Its label does not print by itself: it is the same box all day. Print it from **🖨 Print → Damaged box → Its label**. The Packing screen shows what is in it; its list prints with the other open-items lists (**🖨 Print open items** on the Packing screen, and Finish order on an order that is not complete), for the order form. The supervisor can print it on A4 too.
+**The DAMAGED box.** Every station has one, off to the side, besides the team and size boxes. Its label does not print by itself: it is the same box all day. Print it from **🖨 Print → Damaged box → Its label**. The Packing screen shows what is in it; its list prints with the other open-items lists (**🖨 Print open items** on the Packing screen, and Finish order on an order that is not complete), for the order form. The supervisor can print it on Letter paper too.
 
 **What the repair department sees.** On the 2 x 1 in labels the ticket is as it always was: the garment in white on black, the reason, the station and the order number. On the tall labels (the 2 x 3 in roll the floor uses) that same ticket is the top inch, and under it the garment is drawn from the FRONT and the BACK with the numbered spots where you tapped. The flag ticket prints upright, not sideways like the packing labels. A ticket you skipped says "Not marked". The supervisor's board and the damage report show the same marks, in words too.
 
@@ -345,7 +345,7 @@ The counts (passed, missing, flagged, marked missing, not scanned), then every g
 
 #### What the station prints, what the supervisor prints
 
-The station prints the spot labels and flag tickets; a box's packing list when it is closed; its outside labels, only at Finish order on a complete order; the NOT IN BOX lists; the open-items lists (MISSING, DAMAGED, EXTRAS & DUPLICATES); and the **sign-off ticket** (Operator and Supervisor lines, for the order form) at Finish order. No sticker prints on a passed garment (taken out on 2 Dec 2026). The supervisor can print the **order summary** with its sign-off lines and the same lists on A4 from the board (see "Print on A4" in Part 2).
+The station prints the spot labels and flag tickets; a box's packing list when it is closed; its outside labels, only at Finish order on a complete order; the NOT IN BOX lists; the open-items lists (MISSING, DAMAGED, EXTRAS & DUPLICATES); and the **sign-off ticket** (Operator and Supervisor lines, for the order form) at Finish order. No sticker prints on a passed garment (taken out on 2 Dec 2026). The supervisor can print the **order summary** with its sign-off lines and the same lists on Letter paper from the board (see "Print on Letter" in Part 2).
 
 ### Mark a garment missing
 
@@ -418,7 +418,7 @@ On a picked-up order:
 
 **Another order** finds an order done before by its number (the last 90 days) and prints from it. Labels always print on this station's printer. Before printing more than 30 labels it asks first. What you print from this menu always prints, also when it printed before.
 
-The DAMAGED list and the extras and duplicates are not in this menu: **🖨 Print ▾ → Print open items** on the Packing screen prints them with the MISSING list. The order summary is the supervisor's, on A4.
+The DAMAGED list and the extras and duplicates are not in this menu: **🖨 Print ▾ → Print open items** on the Packing screen prints them with the MISSING list. The order summary is the supervisor's, on Letter paper.
 
 ### Other buttons
 
@@ -507,7 +507,8 @@ There is no Rush button: to make an order urgent, put it at the top. When you se
 Press **＋ Assign an order** in the header (or **Assign an order** on an idle station's tile, which picks that station for you). Everything is on one screen:
 
 1. **The order**: drop the roster file on the box, or tap it to choose one. A line shows what is in it ("60 garments · 3 teams · Y-M to A-XL"), and it fills the order number, ships with and the garment when the file has them. Check the **Order number**; fill **Customer** (printed on the box's outside label; empty prints the team name), **Ships with** and **Notes for the station**.
-2. **The garment**: the garment type, the garment (the outline the station marks damage on; Hockey jersey unless you pick another), **How it is made** (tap **▸ Set it / read the order form** to read the Paragon order PDF; it fills this, the order number and the customer) and how the boxes are sorted.
+   **No roster file** (socks and the like)? Tap **✎ No roster: type the sizes** under the drop box. Pick a size, type how many, and press **Add** (or Enter); do the same for each size. Tick **Goalie** first for a goalie size ("A-XL Goalie"). A size added again changes its count; ✕ takes it off. The garments are what you pick in step 2 (for example **Hockey socks**), and the order is sorted by size. **📂 A roster file instead** goes back.
+2. **The garment**: the garment type, the garment, the **STOP sign** (**🛑 Has a STOP sign** when the garments carry the STOP patch below the collar: the station then checks each garment has it; the station can still change it), (the outline the station marks damage on; Hockey jersey unless you pick another), **How it is made** (tap **▸ Set it / read the order form** to read the Paragon order PDF; it fills this, the order number and the customer) and how the boxes are sorted.
 3. **Send to**: **Any station**, one station, or **📋 Plan it for later** (below). Tick **First in line** to put it at the top of that station's queue; otherwise it goes at the end.
 
 **More options** holds the inspection counts for this order. Press the button at the bottom (**Send order 264247 to Station 2**). "Order sent" says where it went; **Assign another** starts the next one, **Close** goes back. A station busy with an order gets the new one when its order ends.
@@ -587,16 +588,16 @@ Over a range, each file covers every day in it that has scans.
    - the sign-off ticket and the flag tickets (one, or all).
 
    More than 30 labels asks first.
-4. **🖨 Print on A4…** at the bottom opens the same A4 dialog as the order view (below): order summary with the lines to sign, Missing list, DAMAGED list, Extras & duplicates, on the office printer.
+4. **🖨 Print on Letter…** at the bottom opens the same Letter dialog as the order view (below): order summary with the lines to sign, Missing list, DAMAGED list, Extras & duplicates, on the office printer.
 
-The line under the search says what printed and on which printer, or why it did not ("no label printer for Station 2"). Esc closes the A4 dialog first, then the menu.
+The line under the search says what printed and on which printer, or why it did not ("no label printer for Station 2"). Esc closes the Letter dialog first, then the menu.
 
-### Print on A4
+### Print on Letter paper (8.5 × 11 in)
 
-The station prints the box paperwork (only once the order is complete), the NOT IN BOX lists, the open-items lists (MISSING, DAMAGED, EXTRAS & DUPLICATES) and the sign-off ticket on labels. The order summary is yours, on the office printer, and the same lists print there on A4 when you want them on paper.
+The station prints the box paperwork (only once the order is complete), the NOT IN BOX lists, the open-items lists (MISSING, DAMAGED, EXTRAS & DUPLICATES) and the sign-off ticket on labels. The order summary is yours, on the office printer, and the same lists print there on Letter paper when you want them on paper.
 
-1. Open the order: **Open the order** in a station's panel, or **Open** on the Orders tab (also an order of a past day). Or use **🖨 Print** in the header, find the order and press **🖨 Print on A4…** (then go on from step 3).
-2. Press **🖨 Print on A4** in the order's header.
+1. Open the order: **Open the order** in a station's panel, or **Open** on the Orders tab (also an order of a past day). Or use **🖨 Print** in the header, find the order and press **🖨 Print on Letter…** (then go on from step 3).
+2. Press **🖨 Print on Letter** in the order's header.
 3. Tick the parts you want (all four are ticked to begin with; each says how many garments it has):
    - **Order summary**: the order, customer, teams, station, operator, date and finish time; the counts (on the roster, passed, flagged, marked missing, not scanned, extras and duplicates) with the sum spelt out; the passed garments per size; the boxes; and two lines to sign, **Operator** and **Supervisor** (name, signature, date). This is the sign-off sheet.
    - **Missing list**: every roster garment in no box, by number, with why (flagged with the reason, marked missing, not scanned).

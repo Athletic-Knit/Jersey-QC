@@ -117,3 +117,15 @@ describe("the queue on the hub", () => {
     expect((await call("POST", "/rosters/nope/assign", { station: "" })).status).toBe(404);
   });
 });
+
+describe("the STOP sign on a roster (the board's Assign, 4 Dec 2026)", () => {
+  it("is kept on the roster and its summary; none sent is no STOP sign", async () => {
+    const { call } = makeHub();
+    const a = (await call("POST", "/rosters", send("801", { stopSign: true }))).body.id;
+    const b = (await call("POST", "/rosters", send("802", { stopSign: "yes" }))).body.id;
+    const list = await all(call);
+    expect(list.find(r => r.id === a).stopSign).toBe(true);
+    expect(list.find(r => r.id === b).stopSign).toBe(false);
+    expect((await call("GET", `/rosters/${a}`)).body.stopSign).toBe(true);
+  });
+});

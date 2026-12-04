@@ -78,7 +78,7 @@ describe("the board's Print menu", () => {
     const onClose = vi.fn();
     render(createElement(PrintModal, { board: true, tagOf: () => "STITCHER", onClose }));
     await findOrder();
-    fireEvent.click(await screen.findByRole("button", { name: /Print on A4/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Print on Letter/ }));
     const boxes = await screen.findAllByRole("checkbox");
     expect(boxes).toHaveLength(4);
     expect(screen.getByText("Missing list").closest("label").textContent).toContain("1 garment");   // JONES, flagged

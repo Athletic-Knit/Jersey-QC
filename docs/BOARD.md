@@ -31,11 +31,11 @@ Four tabs, each one job. **Floor** is the home screen: a calm tile a station, on
 | `src/board/Board.jsx` | The shell: header (logo = back to Floor, the tabs with their counts, Assign an order, Help, Unfinished, full screen, Sign out), the help-call strip on every tab, the hub-down banner, the 4 s refresh of stations, rosters, the pile and the calls, the dialogs and the drawer |
 | `src/board/FloorTab.jsx` | The day line (garments today, stations live, out for repair, calling you) and the tiles |
 | `src/board/StationPanel.jsx` | The drawer: the order's numbers, Open the order / See the flags, the queue (drag, ▲ ▼, ↩), From planned orders, the day (worked, idle), Set the order number, Take off the board |
-| `src/board/AssignOrderDialog.jsx` | Assign an order (and Plan an order): the three steps, First in line, More options; sending is the old board's `send()`, unchanged |
+| `src/board/AssignOrderDialog.jsx` | Assign an order (and Plan an order): the three steps, a roster file or **No roster: type the sizes** (`TypedSizes`, `typedRoster`), the STOP sign, First in line, More options; sending is the old board's `send()` |
 | `src/board/OrdersTab.jsx` | The Orders and Planned views, the orders table merged from three sources, the filters and the day picker |
 | `src/board/PlannedOrders.jsx` | `PlannedSection` (by day, assign one or several, change a day, Remove) and `PickPlanned` (add planned orders to one station's queue) |
 | `src/board/RepairsTab.jsx` | The route chips, Over 7 days, search, one folded line an order, the garment lines, photos on 📷, Close… |
-| `PrintModal` in `src/App.jsx` (`board`) | The header's **🖨 Print**: find an order by number, print its labels on the station printer picked, or its A4 sheets |
+| `PrintModal` in `src/App.jsx` (`board`) | The header's **🖨 Print**: find an order by number, print its labels on the station printer picked, or its Letter sheets |
 | `src/board/ReportsTab.jsx` | The four downloads for a day or a range |
 | `src/board/DayPicker.jsx` | Today, the five days before it, Pick a date…, A range of dates… (Orders and Reports) |
 | `src/board/ui.jsx` | The look: `Btn`, `Status`, `Count`, `Chip`, `Panel`, `Heading`, `Bar`, `Dialog`, `Drawer`, `Field` |

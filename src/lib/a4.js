@@ -1,4 +1,6 @@
-// ── A4 pages for the supervisor (the owner, 30 Nov 2026) ─────────────────────
+// ── Letter pages for the supervisor (the owner, 30 Nov 2026; A4 until 4 Dec 2026) ─
+// US Letter, 8.5 x 11 in (the co-op, 4 Dec 2026: "Change A4 to Letter"). The file and its names (a4.js,
+// a4Sections, a4Html, A4_SECTIONS) keep the word A4, as the code keeps "jersey"; every word on screen says Letter.
 // The station no longer prints the DAMAGED list, the order summary or the
 // sign-off ticket on the label printer: the supervisor prints them on A4 (an
 // office printer) from the board's order view. Four sections, each on its own
@@ -113,17 +115,17 @@ export function a4Sections(pack, opts = {}) {
 }
 
 // ── The page ──────────────────────────────────────────────────────────────────
-// Plain black on white, A4 portrait. Each section is one table: its <thead>
+// Plain black on white, Letter portrait (8.5 x 11 in). Each section is one table: its <thead>
 // holds the page's head (logo, Jersey QC, the order), the part's title and the
 // column headings (both white on black, like the flag ticket), so all of it
 // comes again at the top of every page the section runs onto; each section
 // starts on a new page.
 const CSS = `
-@page { size: A4 portrait; margin: 12mm; }
+@page { size: letter portrait; margin: 0.5in; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: #fff; color: #000; }
 body { font: 11.5pt/1.35 Arial, Helvetica, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-@media screen { body { padding: 12mm; max-width: 210mm; } }
+@media screen { body { padding: 0.5in; max-width: 8.5in; } }
 .sec { width: 100%; border-collapse: collapse; break-before: page; page-break-before: always; }
 .sec:first-of-type { break-before: auto; page-break-before: auto; }
 thead { display: table-header-group; }

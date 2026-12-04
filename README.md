@@ -125,7 +125,7 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 | `src/main.jsx`, `src/index.css` | Start-up, the two typefaces, and the screen zoom for large monitors |
 | `src/lib/attention.js` | Records when the station's screen was left or sat idle |
 | `src/lib/audio.js` | The sounds (pass, flag, scan, retry) |
-| `src/lib/a4.js` | The supervisor's A4 pages: order summary, Missing list, DAMAGED list, extras and duplicates |
+| `src/lib/a4.js` | The supervisor's Letter pages (8.5 × 11 in; the file keeps its old name): order summary, Missing list, DAMAGED list, extras and duplicates |
 | `src/lib/adminstore.js`, `floorsettings.js`, `checks.js`, `pins.js`, `keydefaults.js` | The admin panel's file, the floor's settings layered over the app's defaults, the inspector's checklist, the PINs, the default keys |
 | `src/lib/boxes.js` | The old flat "N jerseys fill a box" count; only the packing simulation uses it now |
 | `src/lib/boxmodel.js` | How much room and weight jerseys take, which box they fit, and the two models learnt from the floor (box size, weight) |

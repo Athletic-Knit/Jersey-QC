@@ -29,7 +29,7 @@ describe("Print on A4 from the board's order view", () => {
   it("opens with the four parts ticked; Print prints only the ticked ones in a hidden frame", async () => {
     const onClose = vi.fn();
     render(createElement(OrderView, { station: "st-1", order: "264247", run: 1, stationLabel: s => s, onClose, onDownload: () => {} }));
-    fireEvent.click(await screen.findByRole("button", { name: /Print on A4/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Print on Letter/ }));
     const boxes = await screen.findAllByRole("checkbox");
     expect(boxes.length).toBe(4);
     expect(boxes.every(b => b.checked)).toBe(true);
@@ -46,7 +46,7 @@ describe("Print on A4 from the board's order view", () => {
     fireEvent.click(screen.getByRole("button", { name: /^🖨 Print$/ }));
     await waitFor(() => expect(printed).toBe(1));
     spy.mockRestore();
-    const html = document.querySelector('iframe[title="A4 print"]').contentDocument.documentElement.outerHTML;
+    const html = document.querySelector('iframe[title="Letter print"]').contentDocument.documentElement.outerHTML;
     expect(html).toContain("Missing list");
     expect(html).toContain("DAMAGED list");
     expect(html).toContain("STRAY");
@@ -57,7 +57,7 @@ describe("Print on A4 from the board's order view", () => {
   it("Esc closes the dialog first, then the order view", async () => {
     const onClose = vi.fn();
     render(createElement(OrderView, { station: "st-1", order: "264247", run: 1, stationLabel: s => s, onClose, onDownload: () => {} }));
-    fireEvent.click(await screen.findByRole("button", { name: /Print on A4/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Print on Letter/ }));
     await screen.findAllByRole("checkbox");
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryAllByRole("checkbox").length).toBe(0));

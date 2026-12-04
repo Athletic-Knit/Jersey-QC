@@ -1592,3 +1592,19 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** packlabels.test: `face` id / detail give one label each, the same as the pair's, and the hub counts one; board-print.test: each new button sends its label type (damagedList, extras, notInBox) and the face.
 - **Help:** board-print
 - **Not done:** not on testing or the floor.
+
+## 2026-12-04 · The supervisor's paper sheets print on Letter, not A4
+- **Asked for:** the co-op: "Change A4 to Letter (8.5 x 11)".
+- **Changed:** the page the board prints on the office printer (order summary with the lines to sign, Missing list, DAMAGED list, Extras & duplicates) is US Letter portrait with half-inch margins (`@page { size: letter portrait; margin: 0.5in }` in `a4.js`), and every word on screen says Letter: "🖨 Print on Letter" in the order view, "🖨 Print on Letter…" and "On Letter paper · the office printer" in the board's Print menu, the dialog's title. The code keeps its names (`a4.js`, `a4Sections`, `A4PrintDialog`). Nothing else on the page changed; it is laid out in flowing tables, so it fits the shorter, wider page.
+- **Docs:** CLAUDE.md, the operator guide, BOARD.md, README, Help topics board-a4 and board-print.
+- **Tests:** a4.test (the page size), a4-print and board-print (the button names).
+- **Help:** board-a4, board-print
+- **Not done:** not printed on the office printer yet; not on testing or the floor.
+
+## 2026-12-04 · Assign a non-rostered order and its STOP sign from the board
+- **Asked for:** the co-op: "In supervisor's screen, there's no way to assign unrostered orders, and there's no option to choose if that order has stop sign or not either."
+- **Changed:** the board's Assign an order (`AssignOrderDialog`): **✎ No roster: type the sizes** under the drop box swaps it for a size editor (`TypedSizes`: Youth, Adult, Ladies, OSFA, Goalie, how many, Add; a size again changes its count; ✕ removes one), and Send builds the rows as the station's typed order does (`typedRoster(lines, { item })`, `item` the garment picked, sorted by size, the file name "Hockey socks: typed sizes (27 pcs)"). Step 2 has the **STOP sign** (`StopSignPicker`, now exported). The hub keeps `stopSign` on a roster (`POST /rosters`, only `true` counts) and in its summary. At the station, an order picked from Assigned orders sets the STOP sign picker from it (the operator can still change it), and a typed order picked there may go into a jersey order's open box, as one typed at the station can (`takeOpenBoxes` `anyBy: allBlank(rows)`). Planning an order for later takes both too.
+- **Docs:** CLAUDE.md (the board, the routes table), the operator guide (Assign an order), BOARD.md, Help topics board-assign and setup.
+- **Tests:** `src/__tests__/board-assign.test.jsx` (the sizes typed become 27 blank garments of the garment picked, by size, a goalie size apart; nothing sent with no roster and no sizes; the STOP sign goes with the order), queue.test (the hub keeps `stopSign`).
+- **Help:** board-assign, setup
+- **Not done:** not on testing or the floor.

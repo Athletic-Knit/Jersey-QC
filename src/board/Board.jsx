@@ -91,7 +91,7 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
   const [openOrder, setOpenOrder] = useState(null);  // { station, order, run, date, tab }
   const [bigPhoto, setBigPhoto] = useState(null);
   const [showPile, setShowPile] = useState(false);
-  const [showPrint, setShowPrint] = useState(false);   // 🖨 Print: any order's labels again, or its A4 sheets (the owner, 4 Dec 2026)
+  const [showPrint, setShowPrint] = useState(false);   // 🖨 Print: any order's labels again, or its Letter sheets (the owner, 4 Dec 2026)
   const sheet = o => downloadOrderSheet(o, setMsg);
   const goHome = () => { setTab("floor"); setPanel(null); setPick(null); };
   const toggleFull = () => { if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); else document.documentElement.requestFullscreen?.()?.catch(() => {}); };
@@ -135,7 +135,7 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
           <Btn kind="primary" data-testid="assign-open" onClick={() => setAssign({ station: "" })} style={{ background: "var(--k-head-accent)", borderColor: "var(--k-head-accent)", color: "#fff" }}>＋ Assign an order</Btn>
           {onHelp && <Btn kind="quiet" size="sm" onClick={onHelp} data-testid="help-board" title="Help: the board, assigning orders, repairs, reports" style={{ color: "var(--k-head-ink)" }}>❓ Help</Btn>}
           {/* On the bar itself, no ⋯ menu (the owner, 3 Dec 2026). */}
-          <Btn kind="quiet" size="sm" data-testid="open-print" onClick={() => setShowPrint(true)} title="Find an order by its number and print its labels again, or its A4 sheets" style={{ color: "var(--k-head-ink)" }}>🖨 Print</Btn>
+          <Btn kind="quiet" size="sm" data-testid="open-print" onClick={() => setShowPrint(true)} title="Find an order by its number and print its labels again, or its Letter sheets" style={{ color: "var(--k-head-ink)" }}>🖨 Print</Btn>
           <Btn kind="quiet" size="sm" data-testid="open-unfinished" onClick={() => setShowPile(true)} title="Unfinished orders: put aside at a station with Finish later" style={{ color: "var(--k-head-ink)" }}>⏸ Unfinished{pile.length ? ` · ${pile.length}` : ""}</Btn>
           <Btn kind="quiet" size="sm" onClick={toggleFull} data-testid="full-screen" aria-label="Full screen" title="Full screen (Esc leaves it)" style={{ color: "var(--k-head-ink)", fontSize: 20, padding: "4px 10px" }}>⛶</Btn>
           <Btn kind="quiet" size="sm" onClick={onSignOut} style={{ color: "var(--k-head-ink)", border: "1px solid var(--k-head-ink-dim)" }}>Sign out</Btn>

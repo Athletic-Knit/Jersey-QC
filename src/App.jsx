@@ -858,7 +858,7 @@ export function JerseyTypePicker({ value, onChange }) {
 // Do this order's garments carry the STOP patch below the collar (the co-op,
 // 27 Nov 2026)? Picked on the order screen. On: the green screen says what the
 // camera saw there. The read itself always reports it (vision.js, stop_sign).
-function StopSignPicker({ value, onChange }) {
+export function StopSignPicker({ value, onChange }) {
   const opts = [{ id: false, label: "No STOP sign" }, { id: true, label: "🛑 Has a STOP sign" }];
   return (
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -1090,7 +1090,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
   const [showReplay, setShowReplay] = useState(false);   // development and testing only: replay a floor order
   const [order,   setOrder]   = useState(initial?.order ?? "");
   const [notes,   setNotes]   = useState(initial?.notes ?? "");
-  const [customer, setCustomer] = useState(initial?.customer ?? "");     // printed on the box's outside label and the supervisor's A4 order summary; empty: the box's team name
+  const [customer, setCustomer] = useState(initial?.customer ?? "");     // printed on the box's outside label and the supervisor's Letter order summary; empty: the box's team name
   const [customerKeys, setCustomerKeys] = useState(false);   // on-screen keys under the customer while the cursor is in it
   const customerRef = useRef(null);
   const [jerseyType, setJerseyType] = useState(initial?.jerseyType ?? "");
@@ -1190,6 +1190,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
       setPicked(full); setFile(null); setError(null); setShipText(shipNorm((full.shipWith || []).join(", ")));
       setOrder(full.orderNumber || ""); setNotes(full.notes || ""); setCustomer(full.customer || ""); setJerseyType(full.jerseyType || ""); setBinBy(full.binBy || "team"); setConstruction(cleanOrderConstruction(full.construction)); setRosterCounts(orderCounts(full.inspection));
       setGarment(orderGarmentOf(full.garment || rosterGarment(full.rows)));
+      setStopSign(full.stopSign === true);   // the supervisor's choice on the board (4 Dec 2026); the operator can still change it
     } catch (e) { setError("Could not fetch that roster: " + e.message); }
   };
 
@@ -1227,7 +1228,8 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
           /* no hub answer: start anyway, the station still works from the roster it has */
         }
         const rows = normaliseRosterRows(picked.rows), num = order.trim(), shipWith = orderList(shipText).filter(n => n !== num);
-        const carried = await takeOpenBoxes({ order: num, shipWith, rows, binBy, station: stationId() });
+        // A non-rostered order typed on the board (4 Dec 2026) may go into a jersey order's open box, as one typed here does.
+        const carried = await takeOpenBoxes({ order: num, shipWith, rows, binBy, station: stationId(), anyBy: allBlank(rows) });
         onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, construction, inspection: rosterCounts, stopSign, garment, binBy, rosterFile: `${picked.fileName || "roster"} (from ${picked.by || "supervisor"})`, hubRosterId: picked.id, shipWith, carried, form: { order, notes, customer, jerseyType, construction, stopSign, garment, binBy, shipText, picked } }); return;
       }
       const isExcel = /\.(xlsx|xls)$/i.test(file.name);
@@ -1332,7 +1334,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
           {orderKeys && !sideBySide && <ScreenKeys layout="digits" onKey={k => setOrder(v => typeKey(v, k))} onEnter={() => orderRef.current?.blur()} enterLabel="Done" />}   {/* order numbers are digits: a keypad, no letters (the owner, 17 Nov 2026) */}
         </div>
         <div style={{ marginBottom: 14 }}>
-          {/* The customer is printed on the box's outside label and the supervisor's A4 order summary (the owner, 25 Nov 2026); the supervisor's roster brings it, the Paragon site will fill it later. Empty: the box's team name. */}
+          {/* The customer is printed on the box's outside label and the supervisor's Letter order summary (the owner, 25 Nov 2026); the supervisor's roster brings it, the Paragon site will fill it later. Empty: the box's team name. */}
           <label style={labelSt}>Customer <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— on the box's outside label; empty prints the team name{picked?.customer ? <span style={{ color: "var(--k-blue-ink)" }}> · set by the supervisor</span> : null}</span></label>
           <input ref={customerRef} value={customer} onChange={e => setCustomer(e.target.value)} placeholder="Tap to type it" onKeyDown={e => { if (e.key === "Enter") customerRef.current?.blur(); }} style={inputSt}
             onFocus={() => setCustomerKeys(true)} onBlur={() => setCustomerKeys(false)} />
@@ -1633,7 +1635,7 @@ export function PhotoLightbox({ photo, onClose }) {
   );
 }
 
-// ── Print on A4 (the owner, 30 Nov 2026) ─────────────────────────────────────
+// ── Print on Letter (the owner, 30 Nov 2026; A4 until 4 Dec 2026) ─────────────────────────────────────
 // The supervisor prints the order summary (with the two lines to sign), the
 // Missing list, the DAMAGED list and the extras and duplicates on an office
 // printer; the station no longer prints them on labels. The page is built by
@@ -1643,7 +1645,7 @@ function printA4Page(html) {
   return new Promise((resolve, reject) => {
     try {
       const f = document.createElement("iframe");
-      f.title = "A4 print"; f.setAttribute("aria-hidden", "true"); f.tabIndex = -1;
+      f.title = "Letter print"; f.setAttribute("aria-hidden", "true"); f.tabIndex = -1;
       Object.assign(f.style, { position: "fixed", left: "-10000px", top: "0", width: "210mm", height: "297mm", border: "0", opacity: "0", pointerEvents: "none" });
       document.body.appendChild(f);
       const doc = f.contentDocument; doc.open(); doc.write(html); doc.close();
@@ -1673,7 +1675,7 @@ export function A4PrintDialog({ data, onClose, zIndex = 2000 }) {
   return (
     <div style={{ position: "fixed", inset: 0, zIndex, background: "var(--k-scrim-lite)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={e => { e.stopPropagation(); onClose(); }}>
       <div onClick={e => e.stopPropagation()} style={{ width: "min(440px, 100%)", background: "var(--k-page)", border: "1px solid var(--k-rule-2)", borderRadius: 12, padding: 20, color: "var(--k-ink-1)" }}>
-        <div style={{ fontWeight: 900, fontSize: 18, marginBottom: 4 }}>🖨 Print on A4 · order {data.orderNumber}</div>
+        <div style={{ fontWeight: 900, fontSize: 18, marginBottom: 4 }}>🖨 Print on Letter · order {data.orderNumber}</div>
         <div style={{ fontSize: 13, color: "var(--k-ink-3)", marginBottom: 14 }}>On the office printer. Each part starts on a new page. A part with nothing in it prints "None."</div>
         {A4_SECTIONS.map(s => (
           <label key={s.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 4px", borderBottom: "1px solid var(--k-rule)", fontSize: 15, cursor: "pointer" }}>
@@ -1697,7 +1699,7 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
   const [data, setData] = useState(null);     // { rec, events }
   const [tab,  setTab]  = useState(initialTab || "summary");   // the summary as the operator sees it comes first (the owner, 25 Nov 2026)
   const [err,  setErr]  = useState(null);
-  const [a4,   setA4]   = useState(false);   // the Print on A4 dialog
+  const [a4,   setA4]   = useState(false);   // the Print on Letter dialog
   useEffect(() => {
     let on = true;
     // The run asked for (else the newest, M12) and its events from EVERY day (30 Nov 2026: an order
@@ -1717,7 +1719,7 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
   const events = useMemo(() => data?.events || [], [data]);
   // The reads never passed, flagged or settled (the scan journal): newest first, with the box to look in.
   const notConf = useMemo(() => readRows(data?.reads || []).filter(r => r.notConfirmed).reverse(), [data]);
-  // The A4 pages, from the same record and flag events as the summary; built while the dialog is open.
+  // The Letter pages, from the same record and flag events as the summary; built while the dialog is open.
   const a4Data = useMemo(() => a4 && rec && rec.rows?.length ? a4Sections(packFromRecord({ ...rec, flags: events.filter(e => e.status === "flagged") }), {
     stationLabel, date, finishedAt: orderDone(rec) ? doneAt(rec) : null, firstSeen: rec.firstSeen,
   }) : null, [a4, rec, events, date, stationLabel]);
@@ -1747,7 +1749,7 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
               {rec ? <>{done} / {total} done · {c.pass ?? 0} pass · <span style={{ color: c.flag ? "var(--k-red-ink)" : undefined }}>{c.flag ?? 0} flagged</span> · <span style={{ color: c.manual ? "var(--k-amber-ink-2)" : undefined }}>{c.manual ?? 0} by hand</span>{offRoster.length ? <> · <span style={{ color: "var(--k-red-ink)" }}>{offRoster.length} not on roster</span></> : null}{notConf.length ? <> · <span style={{ color: "var(--k-amber-ink-2)", fontWeight: 700 }}>Not confirmed · {notConf.length}</span></> : null} · started {hm(rec.firstSeen)}{orderDone(rec) ? <> · <span style={{ color: "var(--k-green)", fontWeight: 700 }}>finished {hm(doneAt(rec))}</span>{c.remaining > 0 ? <span style={{ color: "var(--k-amber-ink-2)" }}> with {c.remaining} unscanned</span> : null}</> : <> · in progress</>}{rec.notes ? <> · notes: <span style={{ color: "var(--k-amber-ink-2)" }}>{rec.notes}</span></> : null}</> : err || "Loading…"}
             </div>
           </div>
-          {rows.length > 0 && <button onClick={() => setA4(true)} title="The order summary with lines to sign, the Missing list, the DAMAGED list and the extras and duplicates, on the office printer" style={{ ...btnGhost, padding: "6px 12px" }}>🖨 Print on A4</button>}
+          {rows.length > 0 && <button onClick={() => setA4(true)} title="The order summary with lines to sign, the Missing list, the DAMAGED list and the extras and duplicates, on Letter paper (8.5 x 11 in) on the office printer" style={{ ...btnGhost, padding: "6px 12px" }}>🖨 Print on Letter</button>}
           <button onClick={() => onDownload({ station, order, run: rec?.run || run, operator: rec?.operator, date })} style={{ ...btnGhost, padding: "6px 12px", borderColor: "var(--k-green)", color: "var(--k-green-ink)" }}>⬇ Order sheet (Excel)</button>
           {events.some(e => e.status === "flagged") && <button onClick={() => exportDamageReportXLSX(buildDamageRows(events, { stationLabel, typeLabel: jerseyTypeLabel }), { name: order, title: `Damage report — order ${order}` }).catch(e => setErr(e.message))} title="Every flagged garment of this order with its photo" style={{ ...btnGhost, padding: "6px 12px", borderColor: "var(--k-red)", color: "var(--k-red-ink)" }}>⬇ Damage report</button>}
           {notConf.length > 0 && <button onClick={() => exportNotConfirmedXLSX(buildNotConfirmedRows(data?.reads || [], { stationLabel }), { name: order, title: `Not confirmed — order ${order}` }).catch(e => setErr(e.message))} title="Every garment of this order the camera read and nobody passed or flagged, with its picture and the box to look in" style={{ ...btnGhost, padding: "6px 12px", borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }}>⬇ Not confirmed</button>}
@@ -2006,7 +2008,7 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
   }).catch(() => setMsg("Could not fetch that order from the hub."));
   const [order,   setOrder]   = useState("");
   const [notes,   setNotes]   = useState("");
-  const [customer, setCustomer] = useState("");   // printed on the box's outside label and the supervisor's A4 order summary
+  const [customer, setCustomer] = useState("");   // printed on the box's outside label and the supervisor's Letter order summary
   const [jerseyType, setJerseyType] = useState("");
   const [construction, setConstruction] = useState(null);   // how the order is made: the order form PDF fills it (construction.js)
   const [counts, setCounts] = useState({});                  // this order's inspection counts (empty: the floor's, from the admin panel)
@@ -2291,7 +2293,7 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
           </div>
           <div style={{ marginBottom: 10 }}><label style={labelSt}>Order number</label><input value={order} onChange={e => setOrder(e.target.value)} placeholder="e.g. 25" style={inputSt} /></div>
           <div style={{ marginBottom: 10 }}><label style={labelSt}>Ships with <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— other order numbers on the order form; their boxes are filled together</span></label><ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248 (read from the file when it says)" /></div>
-          <div style={{ marginBottom: 10 }}><label style={labelSt}>Customer <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— on the box's outside label and the supervisor's A4 summary; empty prints the team name</span></label><input value={customer} onChange={e => setCustomer(e.target.value)} placeholder="e.g. Source for Sports" style={inputSt} /></div>
+          <div style={{ marginBottom: 10 }}><label style={labelSt}>Customer <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— on the box's outside label and the supervisor's Letter summary; empty prints the team name</span></label><input value={customer} onChange={e => setCustomer(e.target.value)} placeholder="e.g. Source for Sports" style={inputSt} /></div>
           <div style={{ marginBottom: 10 }}><label style={labelSt}>Order notes</label><textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2} placeholder="remarks from the order paper" style={{ ...inputSt, resize: "vertical", fontSize: 13 }} /></div>
           <div style={{ marginBottom: 10 }}><label style={labelSt}>Garment type <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— sets the station's flag reasons; Sublimation faults only on Sublimated</span></label><JerseyTypePicker value={jerseyType} onChange={setJerseyType} /></div>
           <div style={{ marginBottom: 10 }}><label style={labelSt}>Garment <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— the outline the station marks the damage on</span></label><GarmentPicker value={garment} onChange={g => { garmentByHand.current = true; setGarment(g); }} /></div>
@@ -5561,7 +5563,7 @@ function FinishedModal({ orderNumber, status, onReprint, onRetry, onPrint, onPac
 // does not print them a second time (packing audit, 3 Dec 2026: the Print menu's prints were not remembered).
 // `board` (the supervisor board's 🖨 Print, the owner, 4 Dec 2026: "search up orders by order number and then print anything
 // related to that order"): no order of its own, so it opens on the search; the supervisor picks which station's printer the
-// labels go to (`at`, kept in localStorage, the queue shown from GET /print), and the found order also prints on A4 (the
+// labels go to (`at`, kept in localStorage, the queue shown from GET /print), and the found order also prints on Letter paper (the
 // order view's four parts: summary with the sign-off lines, Missing, DAMAGED, Extras & duplicates). No on-screen keys there.
 const BOARD_PRINT_AT = "jerseyqc.board.printAt";
 export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = false }) {
@@ -5609,7 +5611,7 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
     return () => { on = false; };
   }, [chosenRoll, at]);
   useEffect(() => {
-    const h = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (a4) setA4(false); else onClose(); } };   // the A4 dialog first
+    const h = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (a4) setA4(false); else onClose(); } };   // the Letter dialog first
     window.addEventListener("keydown", h, true);
     return () => window.removeEventListener("keydown", h, true);
   }, [onClose, a4]);
@@ -5790,9 +5792,9 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
             )}
             {board && pastRec && (
               <>
-                <div style={secSt}>On A4 · the office printer</div>
+                <div style={secSt}>On Letter paper · the office printer</div>
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-                  <button style={bigBtn} disabled={!pastRec.rows?.length} onClick={() => setA4(true)} title="Order summary with the sign-off lines, Missing list, DAMAGED list, Extras & duplicates">🖨 Print on A4…</button>
+                  <button style={bigBtn} disabled={!pastRec.rows?.length} onClick={() => setA4(true)} title="Order summary with the sign-off lines, Missing list, DAMAGED list, Extras & duplicates, on Letter paper (8.5 x 11 in)">🖨 Print on Letter…</button>
                   <span style={{ fontSize: 14, color: "var(--k-ink-3)" }}>Order summary with the lines to sign, Missing, DAMAGED, Extras & duplicates</span>
                 </div>
               </>
@@ -6072,7 +6074,7 @@ export default function App() {
   const [jerseyType,         setJerseyType]         = useState("");   // echl | echl_replica | sublimated | ""
   const [construction,       setConstruction]       = useState(null); // how the order is made and decorated (src/lib/construction.js), or null
   const [stopSign,           setStopSign]           = useState(false);   // the order's garments carry the STOP patch: the green says what the camera saw
-  const [orderCustomer,      setOrderCustomer]      = useState("");   // the customer, for the box's outside label and the supervisor's A4 order summary (empty: the box's team name)
+  const [orderCustomer,      setOrderCustomer]      = useState("");   // the customer, for the box's outside label and the supervisor's Letter order summary (empty: the box's team name)
   const [orderGarment,       setOrderGarment]       = useState(DEFAULT_ORDER_GARMENT);   // the order's garment kind (garments.js): the outline of "where is the damage"
   const [cameraOn,           setCameraOn]           = useState(false);
   const [cameras,            setCameras]            = useState([]);
