@@ -187,8 +187,8 @@ Garments with no name and no number (socks, blanks) cannot be read by the camera
 2. Inspect the garment in your hand. On Inspect fully, tick every check; on a quick look, just look at what it lists.
 3. Press **✓ Pass** (or the pedal: it ticks the next check first, then passes). One garment a press.
 4. **Every pass shows**: the lower half of the screen turns solid green for about a second with **✓ PASSED** and the size with its place, **A-L · 7 of 24**, and the big count goes up by one. No green flash means nothing passed.
-5. **After a pass the pedal waits** (5 seconds unless the admin panel says otherwise): **✓ Pass** shows **⏳ Next pass in 4 s**, and a press in that time passes nothing. You hear two flat blips and see **"Already passed: take the next garment"**, so a pedal pressed twice passes one garment, not two. Take the next garment; by the time it is in your hand the button is back. Tapping another size ends the wait.
-6. Passed one by mistake? **↶ Undo** beside the count takes back the last pass (and ends the wait). It is also on the **Last passed** line at the bottom.
+5. **After a pass the pedal waits** (5 seconds unless the admin panel says otherwise) before it passes again. The checks do not wait: if the next garment has checks to tick (for example the check a flag asked for), the pedal ticks them straight away. Once they are ticked, **✓ Pass** shows **⏳ Next pass in 4 s**, and a press in that time passes nothing: you hear two flat blips and see **"Already passed: take the next garment"**, so a pedal pressed twice passes one garment, not two. Tapping another size ends the wait.
+6. The line at the bottom left says what you did last: **Last passed: Hockey socks · A-L**, or after a flag **🚩 Last flagged: Hockey socks · A-L · Duplicate** (with the reason). Passed one by mistake? **↶ Undo** beside the count, or on the Last passed line, takes back the last pass (and ends the wait).
 7. Something wrong with a garment? **🚩 Flag…**: **Damaged** (pick the reason), **Duplicate** (one more of this size than the order has) or **Extra** (a size the order does not have; pick its size).
 
 ### Flag a garment

@@ -1560,3 +1560,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `size-parts.test.js` (10: some sizes in a box, a size still to scan following it, all sizes = whole team, a size out to the table / another box / a new box, close, add, not sorted, by size, old maps, the split team's rest); `app-smoke.test.jsx`: three new screen tests (sizes picked on the card; ✕ → Back on the table, then Put in Box 1; ✕ → A new box), the one-tap add tests go through **+ Add**; `demoorders.test.js` (4040404). The packing simulation with packers picking random sizes and moving sizes between boxes (see the report).
 - **Help:** packing, startbox, openbox
 - **Not done:** not merged into development; not printed on the Zebra.
+
+## 2026-12-04 · The count screen: checks tick during the wait; the foot shows the last flag
+- **Asked for:** the co-op: after a flag, the next garments must tick that flag's check, and the pedal should still tick it within the 5 s; only the pass should wait. And after a flag the bottom-left line still said "Last passed", where it should say the flag.
+- **Changed:** on the count screen (`BlanksModal`) a press with a check left ticks it, lock or not; only a press that would pass waits (the retry blips and "Already passed"); Pass shows "⏳ Next pass in N s" once nothing is left to tick. The foot shows "🚩 Last flagged: Hockey socks · A-L · Duplicate" (the reason, and "→ Fixed at the station" for one cleaned or cut) when a flag of a blank garment came after the last pass (`blankLastFlag` in App); a pass puts "Last passed" back. While the flag is the last thing done, the Undo beside the count is hidden (it would take back an older pass); a flag is not undone from here.
+- **Docs:** the operator guide's count screen, CLAUDE.md, Help topic blanks.
+- **Tests:** app-smoke: the next garment's checks tick during the wait and two presses that would pass pass nothing; Last flagged after a Duplicate, Last passed after the next pass, no count Undo in between; the 1 s lock still lets the pedal pass after it.
+- **Help:** blanks
+- **Not done:** not on testing or the floor.
