@@ -79,11 +79,21 @@ export function restOf(pack, b, boxes = packBoxes(pack)) {
   const out = {};
   for (const g of new Set((b.rows || []).filter(r => !r.carried).map(grp))) {
     if (!g) continue;
-    const others = boxes.filter(x => x.bin !== b.bin).map(x => ({ bin: x.bin, n: (x.rows || []).filter(r => !r.carried && grp(r) === g).length })).filter(x => x.n > 0);
-    const coming = (pack?.roster || []).filter(r => grp(r) === g && !boxed.has(String(r._id)) && (!r.scanned || inBin(r))).length;
-    const n = others.reduce((t, x) => t + x.n, 0) + coming;
+    const others = boxes.filter(x => x.bin !== b.bin).map(x => ({ bin: x.bin, n: (x.rows || []).filter(r => !r.carried && grp(r) === g).length }));
+    // Still to come: one whose size (team) already has an open box goes there, so that box is named (review, 4 Dec 2026:
+    // "6 more in Box 1 and another box" when the unscanned one goes in Box 1); one going in this very box is not "more";
+    // the rest, with no box yet, are "another box".
+    let coming = 0;
+    for (const r of (pack?.roster || []).filter(r => grp(r) === g && !boxed.has(String(r._id)) && (!r.scanned || inBin(r)))) {
+      const to = r.scanned ? null : binOfRow(pack?.binMap, pack?.closedBins || [], r);
+      if (to !== null && to !== undefined && String(to) === String(b.bin)) continue;
+      const box = to === null || to === undefined ? null : others.find(x => String(x.bin) === String(to));
+      if (box) box.n++; else coming++;
+    }
+    const named0 = others.filter(x => x.n > 0);
+    const n = named0.reduce((t, x) => t + x.n, 0) + coming;
     if (!n) continue;
-    const named = others.length ? `${others.length === 1 ? "Box" : "Boxes"} ${others.map(x => x.bin).join(", ")}` : "";
+    const named = named0.length ? `${named0.length === 1 ? "Box" : "Boxes"} ${named0.map(x => x.bin).join(", ")}` : "";
     out[g] = `${n} more in ${[named, coming ? "another box" : ""].filter(Boolean).join(" and ")}`;
   }
   return out;

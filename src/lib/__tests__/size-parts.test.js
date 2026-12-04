@@ -89,6 +89,16 @@ describe("size parts", () => {
     m = startBoxParts(m, [], roster, "u-11", ["a-xl"]).binMap;
     const pack = { roster, binMap: m, closedBins: [] };
     const b1 = packBoxes(pack).find(b => b.bin === "1");
-    expect(restOf(pack, b1)["u-11"]).toBe("2 more in Box 2 and another box");
+    expect(restOf(pack, b1)["u-11"]).toBe("2 more in Box 2");   // #4 in Box 2, and #5 still to scan goes there too
+  });
+  it("the rest names \"another box\" only for what has no box yet; one still to scan for this box is not more", () => {
+    let m = startBoxParts(buildBinMap(roster, {}, "team", [], { open: false }), [], roster, "u-11", ["a-s", "a-m"]).binMap;
+    m = startBoxParts(m, [], roster, "u-11", ["a-xl"]).binMap;
+    const pack = { roster, binMap: m, closedBins: [] };
+    const b2 = packBoxes(pack).find(b => b.bin === "2");
+    expect(restOf(pack, b2)["u-11"]).toBe("3 more in Box 1");   // #5 goes in Box 2 itself
+    const loose = startBoxParts(buildBinMap(roster, {}, "team", [], { open: false }), [], roster, "u-11", ["a-s", "a-m"]).binMap;
+    const p2 = { roster, binMap: loose, closedBins: [] };
+    expect(restOf(p2, packBoxes(p2).find(b => b.bin === "1"))["u-11"]).toBe("2 more in another box");   // A-XL has no box
   });
 });

@@ -2,7 +2,7 @@
 
 A guide for a developer new to the packing part of Jersey QC: what the operator does, what the app decides, which code does it, and what prints. The rules and the reasons behind them are in `CLAUDE.md` (section "Boxes" and "Labels and printers"); the operator's own instructions are in [OPERATOR-GUIDE.md](OPERATOR-GUIDE.md). This page is the map between the two.
 
-Last brought up to date: 3 Dec 2026 (`feature/packing`: the BOX label, the count label, the short roll's box list, the PASSED list and the order summary label retired; the packing list's team names without a black band; the outside detail label's teams as tiles, "in this box / of the order"). Before that the same day (`feature/packing-fixes`, after the packing audit): the Packing screen in three lanes, a box's packing list prints at Box done, one box number inside and out.
+Last brought up to date: 3 Dec 2026 (`feature/packing`: the BOX label, the count label, the short roll's box list, the PASSED list and the order summary label retired; the packing list's team names without a black band; the outside detail label's teams as tiles; 4 Dec 2026: "in this box / of the team", or of the size on an order sorted by size, a split tile white on black, "BOX 1 of 2 · 10 of 20 pcs" in its header). 4 Dec 2026 too (`feature/packing-sizes`): a box can take some sizes of a team, and a size can be taken out of an open box; no count at Box done. Before that the same day (`feature/packing-fixes`, after the packing audit): the Packing screen in three lanes, a box's packing list prints at Box done, one box number inside and out.
 
 ## The flow on the floor
 
