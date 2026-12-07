@@ -8,10 +8,16 @@ It is kept up to date by a daily check of the repository (see "How this note is 
 
 | Branch | Commit | Merged into development? |
 |---|---|---|
-| `development` | `e71823a` (3 Dec 2026) | — |
-| `feature/supervisor-board` | `30be0cf` (3 Dec 2026) | no |
-| `feature/box-done-weight-only` | `538481f` (3 Dec 2026) | no |
-| `feature/packing`, `feature/configurable-labels`, `feature/packing-fixes`, `feature/label-marks`, `feature/remove-sticker`, `feature/print-at-complete`, `feature/packlist-grid` | — | yes, through `e71823a` |
+| `development` | `6c2d6b1` (4 Dec 2026) | — |
+| `feature/supervisor-board` | `3a5064e` (4 Dec 2026) | yes (`1f789ae`, 4 Dec 2026) |
+| `feature/box-done-weight-only` | `538481f` (3 Dec 2026) | yes, through `feature/packing-sizes` |
+| `feature/packing` | `987d7f7` (4 Dec 2026) | yes |
+| `feature/packing-sizes` | `fe22d44` (4 Dec 2026) | yes |
+| `feature/packing-followups` | `aca6a8a` (4 Dec 2026) | yes (`b189639`) |
+| `feature/packing-floor-fixes` | `cabef53` (4 Dec 2026) | yes |
+| `feature/configurable-labels`, `feature/packing-fixes`, `feature/label-marks`, `feature/remove-sticker`, `feature/print-at-complete`, `feature/packlist-grid` | — | yes, through `e71823a` |
+
+Every `feature/*` branch on GitHub is now merged into `development` (checked 7 Dec 2026).
 
 `node-server` last took `development` at `db73a85` (2 Dec 2026).
 
@@ -19,16 +25,16 @@ It is kept up to date by a daily check of the repository (see "How this note is 
 
 Priority: **must** = data would be lost or counted wrong; **should** = a report or the 4D-MPC handover needs it; **may** = useful, not needed.
 
-### 1. Planned orders and a station's queue (`feature/supervisor-board`, not merged): must
+### 1. Planned orders and a station's queue (`feature/supervisor-board`, merged 4 Dec 2026): must
 
-What changed: the supervisor sets orders up a week or two ahead and assigns them each day. A sent roster now carries `planned` (true while not assigned), `planFor` (a day), `forStation`, `queuePos` (its place in the station's queue), `assignedAt` and `assignedBy`. New routes: `POST /rosters/queue`, `/rosters/:id/assign`, `/rosters/:id/plan`. `GET /rosters` leaves planned orders out unless `?all=1`.
+What changed: the supervisor sets orders up a week or two ahead and assigns them each day. A sent roster now carries `planned` (true while not assigned), `planFor` (a day), `forStation`, `queuePos` (its place in the station's queue), `assignedAt` and `assignedBy`. New routes: `POST /rosters/queue`, `/rosters/:id/assign`, `/rosters/:id/plan`. `GET /rosters` leaves planned orders out unless `?all=1`. The queue order (`queuePos`) replaced Rush: `rushAt` is still in a roster's summary for old data, but assign and plan delete it, and nothing new sets it. The database takes `queue_pos`, not `rushAt` (Paragon's `rush` stays the order's rush).
 
 The database:
 - `orders`: `planned_for date`, `assigned_station text`, `assigned_at timestamptz`, `assigned_by text`, `queue_pos int` (migration 006). Filled from `state.rosters` in `import-hub.js`, the same pass that makes an order from a sent roster today.
 - `reporting.planned_orders`: orders planned or queued and not started, by day and station, with their pieces (from the roster lines) and due date (Paragon). It is what a manager or 4D-MPC asks first: "what is planned for tomorrow".
 - Once an order starts, the plan fields stay as they were, so planned day against the day it ran can be reported.
 
-### 2. Closing repairs on the board (`feature/supervisor-board`, not merged): must
+### 2. Closing repairs on the board (`feature/supervisor-board`, merged 4 Dec 2026): must
 
 What changed: the board's Repairs tab works out the garments out for repair from the ledger (`src/lib/repairs.js`, `openRepairs`). The supervisor closes them with `POST /repairs/close` (`how`, `by`). The hub keeps `state.repairsClosed[key] = { how, by, at }` for 90 days and writes `resolution` and `checkedOff` on the flag lines.
 
@@ -85,26 +91,48 @@ What changed: ten demo orders (`0000000` … `9999999`, `src/lib/demoorders.js`)
 
 The database on development would fill with demo runs. Needed: `orders.is_demo boolean` set from `DEMO_ORDERS`, and the reporting views leaving those out. Production cannot have them, but a backup copied from development could.
 
-### 10. Changes that need nothing
+### 10. The STOP sign set on the board (`development`, 4 Dec 2026): should
+
+What changed: the board's Assign an order sets the STOP sign. A sent roster carries `stopSign` (true or false) and the station starts the order with it. It is not on the ledger's order record.
+
+The database has `orders.has_stop_sign` from Paragon (marked in `prefilled` when Paragon set it). Needed: in `import-hub.js`, fill `has_stop_sign` from a sent roster's `stopSign` when Paragon has not set it (the rule the order lookup follows: a choice by hand is never overwritten by Paragon, and Paragon's own value is not overwritten by a default `false`). Only `true` is a choice: a roster sent without the tick says nothing. No migration. A test in `db/__tests__/floor-updates.test.js`.
+
+### 11. A team's sizes in different boxes (`development`, `feature/packing-sizes`, 4 Dec 2026): must, at the merge
+
+What changed: a team (or, on a by-size order, a size) can be split over boxes by its sizes (or teams). The station's bin map gets a meta key `__parts`: `{ team: { size: box } }`, beside the plain `team: box`. `binOfRow` reads it (`boxOfPart`, `subKeyOfRow`). Other meta keys start with `__` (`isMetaKey`, `mapEntries`, `openBins`). Closed box entries keep their shape (`key`, `keys`, `ids`).
+
+The database:
+- A garment's box comes from `binOfRow`, so it follows once `node-server` has the new roster.js. Needed: a test with a `__parts` map (one team, two sizes in two boxes) checking `garment.box_id`.
+- `sortBy` in `import-hub.js` tests `k !== "__by"` to decide that an order is sorted by team. Use `isMetaKey` from roster.js, so `__parts` (or a later meta key) is never taken for a team.
+- `box.group_key` stays the team of the box. A box that holds only some of a team's sizes is not marked as such: the garments in it say which sizes. Enough for now.
+
+### 12. Changes that need nothing
 
 - The jersey sticker is gone (`feature/remove-sticker`): no sticker data was kept.
-- Box done without the count step (`feature/box-done-weight-only`, not merged): `box.counted` stays empty. Keep the column; older boxes have it.
+- Box done without the count step (`feature/box-done-weight-only`, merged 4 Dec 2026): `box.counted` stays empty. Keep the column; older boxes have it.
 - The roster table's sort as a setting (`rosterSort`, `rosterDoneFirst`): station settings, not data.
 - What the station printed (`printed`, `listPrinted`): session only, about paper, not garments.
 - "With the supervisor" now reads "flagged": wording only.
 - The label layouts, marks (I, O, AK) and the packing list grid: print only.
+- Five label types retired (the BOX label, the count label, the PASSED list, the order summary; 3 Dec 2026): the hub leaves them out of a print job and logs it. Print only.
+- The board's Print menu and Letter paper for the sheets (4 Dec 2026): print only, no stored data.
+- The count screen's lock after a pass (`passLock`, a station default in the admin file, 4 Dec 2026): a station setting, not data.
+- Missing and Found on the count screen (4 Dec 2026): they set the row's status `missing`, which the database already maps.
+- No Wall view, one day picker, the board's header (4 Dec 2026): screens only.
+- The outside label's X/Y tiles and pieces (`feature/packing`, 4 Dec 2026): print only.
+- `pack.shipped` no longer read by the outside label: it was session only (see item 8).
 
 ## Order of work for the week of 7 Dec
 
-1. Merge `development` into `node-server`. Retest (items 6 and 7 come with it).
+1. Merge `development` into `node-server`. Retest (items 6, 7 and 11 come with it).
 2. Migration 006 with the columns and tables above: items 1 to 5 and 9.
-3. `import-hub.js`: the new fields, `fieldKey` for `group_key`, `eventsOfRepair` from repairs.js.
+3. `import-hub.js`: the new fields, `fieldKey` for `group_key`, `isMetaKey` in `sortBy`, `stopSign` from sent rosters, `eventsOfRepair` from repairs.js.
 4. Reporting views: `planned_orders`, `repairs`, `box_weights` with the hub's filter, the box model's accuracy; demo orders left out of all of them.
 5. Tests for each, in the pattern of `db/__tests__/floor-updates.test.js` (through the real hub into the database).
 6. Ask about item 8 (ship short).
 7. Merge `node-server` into `development` for Shiv and Arshil, with `docs/DATABASE-SETUP.md`.
 
-Items 1 and 2 wait for `feature/supervisor-board` to reach `development`. Build them against that branch, and merge only after it lands.
+`feature/supervisor-board` reached `development` on 4 Dec 2026, so items 1 and 2 are built with the rest.
 
 ## How this note is kept
 
