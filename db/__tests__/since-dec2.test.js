@@ -12,7 +12,8 @@ import { openDb } from "../client.js";
 import { migrate } from "../migrate.js";
 import { importHub } from "../import-hub.js";
 import { reference } from "../reference.js";
-import { createHub } from "../../hub-plugin.js";
+import { createHub, shipmentOf, shipmentOfRun } from "../../hub-plugin.js";
+import { snapshotOf } from "../../src/lib/hub.js";
 import { FEATURES } from "../../src/lib/boxmodel.js";
 
 const T = new Date(2026, 11, 4, 10, 0).getTime();   // local time: the hub files under the local day
@@ -194,5 +195,63 @@ describe("the floor's work since 2 Dec, through the hub, into the database", () 
     await copy();
     const after = (await db.query("SELECT (SELECT max(updated_at) FROM orders) AS o, (SELECT count(*) FROM repair_close)::int AS r")).rows[0];
     expect(after).toEqual(before);
+  });
+});
+
+// Partial shipments (item 8; Noam, 8 Dec 2026): the station sends what has gone, the hub stamps each garment when it
+// went, the database keeps the first shipment and what followed.
+describe("an order that shipped short", () => {
+  let db, hub;
+  beforeEach(async () => { db = await openDb({ pglite: true }); await migrate(db); hub = makeHub(); });
+  afterEach(async () => { hub.close(); await db.close(); });
+
+  it("the station's report carries what has gone, only with an order on it", () => {
+    const base = { operatorName: "Pat", role: "inspector", orderRun: RUN, roster: [], log: [] };
+    expect(snapshotOf({ ...base, orderNumber: "277100", shipped: { ids: [0, 1], of: 2, at: T } }).shipped).toEqual({ ids: ["0", "1"], of: 2, at: T });
+    expect(snapshotOf({ ...base, orderNumber: "277100" }).shipped).toBeUndefined();
+    expect(snapshotOf({ ...base, orderNumber: "", shipped: { ids: [0], of: 1, at: T } }).shipped).toBeUndefined();
+  });
+
+  it("the hub stamps each garment when it went; a report without it keeps it; odd ids are left out", () => {
+    const first = shipmentOf(null, { ids: ["0", "1"], of: 2, at: T - 5000 }, T);
+    expect(first).toEqual({ at: T - 5000, of: 2, went: { 0: T - 5000, 1: T - 5000 } });
+    const later = shipmentOf(first, { ids: ["0", "1", "2", "__proto__", ""], of: 2, at: T - 5000 }, T + 86400000);
+    expect(later.went).toEqual({ 0: T - 5000, 1: T - 5000, 2: T + 86400000 });
+    expect(later.at).toBe(T - 5000);
+    expect(shipmentOf(later, undefined, T + 2 * 86400000)).toBe(later);
+    expect(shipmentOf(null, null, T)).toBeNull();
+    // The run picked up on another station, or on another day: its newest shipment, whatever record it is on.
+    const led = { "2026-12-04": { orders: { a: { order: "277100", run: RUN, shipped: first } } }, "2026-12-05": { orders: { b: { order: "277100", run: RUN, shipped: later }, c: { order: "277101", run: RUN, shipped: first } } } };
+    expect(shipmentOfRun(led, "277100", RUN)).toBe(later);
+    expect(shipmentOfRun(led, "277100", RUN + 1)).toBeNull();
+  });
+
+  it("through the hub into the database: the first shipment, the garment that followed, what is still to go", async () => {
+    const rows = s => roster(4).map((r, i) => ({ ...r, scanned: s[i] }));
+    // Finish order on 4 Dec: 2 passed went, #12 is out for repair, #13 missing.
+    await hub.call("POST", "/stations/st-station1", report("277110", { rows: rows(["pass", "pass", "flag", "short"]), shipped: { ids: ["0", "1"], of: 2, at: T - 5000 } }));
+    await importHub(db, hub.state(), { reference: reference() });
+    expect(await one(db, "SELECT shipped_first_count, shipped_short_at IS NOT NULL AS at FROM run")).toEqual({ shipped_first_count: 2, at: true });
+    let sh = await one(db, "SELECT shipped_first_count AS first, followed::int, still_to_ship::int AS still, days_to_complete::float AS days FROM reporting.shipments");
+    expect(sh).toEqual({ first: 2, followed: 0, still: 2, days: 0 });
+
+    // A week later #12 is back from repair and goes in its own box: the station adds it to what has gone.
+    hub.tick(7 * 86400000);
+    await hub.call("POST", "/stations/st-station1", report("277110", { rows: rows(["pass", "pass", "pass", "short"]), shipped: { ids: ["0", "1", "2"], of: 2, at: T - 5000 } }));
+    // The station's next report without it (an older page) changes nothing.
+    hub.tick(5000);
+    await hub.call("POST", "/stations/st-station1", report("277110", { rows: rows(["pass", "pass", "pass", "short"]) }));
+    await importHub(db, hub.state(), { reference: reference() });
+    const g = (await db.query("SELECT number, shipped_at IS NOT NULL AS went FROM garment ORDER BY number")).rows;
+    expect(g).toEqual([{ number: "10", went: true }, { number: "11", went: true }, { number: "12", went: true }, { number: "13", went: false }]);
+    sh = await one(db, "SELECT followed::int, still_to_ship::int AS still, days_to_complete::float AS days FROM reporting.shipments");
+    expect(sh).toEqual({ followed: 1, still: 1, days: 7 });
+  });
+
+  it("an order that did not ship short has no shipment", async () => {
+    await hub.call("POST", "/stations/st-station1", report("277120", { rows: roster(2).map(r => ({ ...r, scanned: "pass" })) }));
+    await importHub(db, hub.state(), { reference: reference() });
+    expect((await db.query("SELECT * FROM reporting.shipments")).rows).toEqual([]);
+    expect((await one(db, "SELECT count(*)::int AS n FROM garment WHERE shipped_at IS NOT NULL")).n).toBe(0);
   });
 });

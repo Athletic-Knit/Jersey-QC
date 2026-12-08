@@ -147,6 +147,34 @@ export function pruneLedger(led, { keepDays = 90, photoDays = 14 } = {}) {
 // of it (`orderRun`, the time it was started, kept when another station picks it
 // up), so the same scan re-sent by any station lands on the same entry. Events
 // from before runs existed keep the station and order in their key.
+// An order that shipped short (Noam, 8 Dec 2026, for the database's partial shipments): the station sends what has gone
+// ({ ids, of, at }: printed.shipped, whose ids grow as late garments follow). The hub keeps { at, of, went: { id: ms } },
+// each garment stamped when it first went: the first shipment at the station's own time, a late one when the hub first
+// saw it gone (stations report every few seconds). A report without it keeps what the record had: a shipment never
+// un-happens. At most 5000 garments, the roster's own limit.
+export function shipmentOf(prev, sent, now) {
+  const ok = sent && typeof sent === "object" && Array.isArray(sent.ids);
+  if (!ok) return prev || null;
+  const at = Number.isFinite(+sent.at) && +sent.at > 0 ? +sent.at : now;
+  const went = { ...(prev?.went || {}) };
+  for (const id of sent.ids.slice(0, 5000).map(x => String(x ?? "").slice(0, 40)).filter(x => x && !UNSAFE_KEYS.has(x))) {
+    if (!Object.hasOwn(went, id)) went[id] = prev ? now : at;
+  }
+  return { at: prev?.at || at, of: Number.isFinite(+sent.of) ? Math.max(0, Math.floor(+sent.of)) : (prev?.of || 0), went };
+}
+
+// The newest shipment the ledger holds for a run, on any day and any station: the hub keeps one order record a day and
+// a station, so a garment that follows a week later, or from the station that picked the order up, lands in a new
+// record that must start from the shipment as it was (not stamp the late garment as part of the first shipment).
+export function shipmentOfRun(led, order, run) {
+  let best = null;
+  for (const d of Object.values(led || {})) for (const o of Object.values(d?.orders || {})) {
+    if (!o?.shipped || String(o.order) !== String(order) || (Number(o.run) || 0) !== (Number(run) || 0)) continue;
+    if (!best || Object.keys(o.shipped.went || {}).length > Object.keys(best.went || {}).length) best = o.shipped;
+  }
+  return best;
+}
+
 export const eventKey = (ev, station = ev?.station) => (ev?.run ? `${ev.run}|${ev.id}` : `${station}|${ev?.order}|${ev?.id}`);
 // The day an event belongs to: the date of its own stamp, else `fallback`.
 export const eventDay = (ev, fallback) => (/^\d{4}-\d{2}-\d{2}/.test(String(ev?.t || "")) ? String(ev.t).slice(0, 10) : fallback);
@@ -630,7 +658,8 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
               // How the order is made and the inspection counts it runs on (2 Dec 2026, for the database): kept when a
               // report has none (a station from before sends nothing).
               construction: "construction" in body ? cleanOrderConstruction(body.construction) : (o.construction ?? null),
-              inspection: "inspection" in body ? cleanOrderCounts(body.inspection) : (o.inspection ?? null) };
+              inspection: "inspection" in body ? cleanOrderCounts(body.inspection) : (o.inspection ?? null),
+              shipped: shipmentOf(o.shipped || (body.shipped ? shipmentOfRun(led, body.orderNumber, body.orderRun) : null), body.shipped, now) };
           }
           // The station's day (src/lib/dayclock.js): kept under the day it is for, the newest report winning, so the day's
           // working time, breaks and idle time outlive the station's next day (the database's station_day).

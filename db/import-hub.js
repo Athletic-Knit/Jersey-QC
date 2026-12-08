@@ -152,7 +152,7 @@ const saneRec = r => ({ ...r, order: scalar(r.order), run: scalar(r.run), statio
   firstSeen: Number.isFinite(r.firstSeen) ? r.firstSeen : null, lastSeen: Number.isFinite(r.lastSeen) ? r.lastSeen : null,
   rows: list(r.rows).filter(plain).map(x => ({ ...x, _id: scalar(x._id), scanned: typeof x.scanned === "string" ? x.scanned : false })),
   bins: plain(r.bins), closedBins: list(r.closedBins).filter(c => plain(c) && Array.isArray(c.ids)), binSummary: list(r.binSummary).filter(plain), counts: plain(r.counts) || {}, idle: saneSpells(r.idle), away: saneSpells(r.away),
-  construction: plain(r.construction), inspection: plain(r.inspection), labelsVersion: typeof r.labelsVersion === "string" ? r.labelsVersion : "" });
+  construction: plain(r.construction), inspection: plain(r.inspection), labelsVersion: typeof r.labelsVersion === "string" ? r.labelsVersion : "", shipped: plain(r.shipped) && plain(r.shipped.went) ? r.shipped : null });
 export function saneState(state) {
   const s = plain(state) || {};
   const ledger = Object.fromEntries(Object.entries(plain(s.ledger) || {}).filter(([day, d]) => /^\d{4}-\d{2}-\d{2}$/.test(day) && plain(d))
@@ -306,17 +306,18 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
       runRows.set(k, { run_key: k, order_id: oidOf(r.order), station_id: S(r.station) || null, operator_id: opOf(r.operator), run_stamp: runOfStamp(r.run),
         started_at: isoOf(runOfStamp(r.run) > 1e12 ? runOfStamp(r.run) : r.firstSeen), last_seen_at: isoOf(r.lastSeen), finished_at: fin,
         state: fin ? "finished" : holderOf(r) !== S(r.station) ? "handed_over" : parked.has(`${S(r.order).trim()}|${runOfStamp(r.run)}`) ? "parked" : "open",
-        roster_file: S(r.rosterFile), notes: S(r.notes), counts: r.counts || {}, construction: r.construction || null, inspection: r.inspection || null, labels_version: S(r.labelsVersion) || null });
+        roster_file: S(r.rosterFile), notes: S(r.notes), counts: r.counts || {}, construction: r.construction || null, inspection: r.inspection || null, labels_version: S(r.labelsVersion) || null,
+        shipped_short_at: isoOf(r.shipped?.at), shipped_first_count: Number.isInteger(r.shipped?.of) ? r.shipped.of : null });
     }
     for (const e of [...events, ...reads]) {
       const k = runKeyOf(e.station, e.order, e.run);
       if (runRows.has(k) || !oidOf(e.order)) continue;
       runRows.set(k, { run_key: k, order_id: oidOf(e.order), station_id: S(e.station) || null, operator_id: opOf(e.operator), run_stamp: runOfStamp(e.run),
         started_at: isoOf(runOfStamp(e.run) > 1e12 ? runOfStamp(e.run) : null), last_seen_at: null, finished_at: null,
-        state: parked.has(`${S(e.order).trim()}|${runOfStamp(e.run)}`) ? "parked" : "open", roster_file: "", notes: "", counts: {}, construction: null, inspection: null, labels_version: null });
+        state: parked.has(`${S(e.order).trim()}|${runOfStamp(e.run)}`) ? "parked" : "open", roster_file: "", notes: "", counts: {}, construction: null, inspection: null, labels_version: null, shipped_short_at: null, shipped_first_count: null });
     }
-    const runs = await upsert(t, "run", { run_key: "text", order_id: "bigint", station_id: "text", operator_id: "bigint", run_stamp: "bigint", started_at: "timestamptz", last_seen_at: "timestamptz", finished_at: "timestamptz", state: "text", roster_file: "text", notes: "text", counts: "jsonb", construction: "jsonb", inspection: "jsonb", labels_version: "text" },
-      [...runRows.values()].filter(r => r.order_id), { conflict: ["run_key"], update: ["operator_id", "started_at", "last_seen_at", "finished_at", "state", "roster_file", "notes", "counts", "construction", "inspection", "labels_version"], returning: "id, run_key" });
+    const runs = await upsert(t, "run", { run_key: "text", order_id: "bigint", station_id: "text", operator_id: "bigint", run_stamp: "bigint", started_at: "timestamptz", last_seen_at: "timestamptz", finished_at: "timestamptz", state: "text", roster_file: "text", notes: "text", counts: "jsonb", construction: "jsonb", inspection: "jsonb", labels_version: "text", shipped_short_at: "timestamptz", shipped_first_count: "int" },
+      [...runRows.values()].filter(r => r.order_id), { conflict: ["run_key"], update: ["operator_id", "started_at", "last_seen_at", "finished_at", "state", "roster_file", "notes", "counts", "construction", "inspection", "labels_version", "shipped_short_at", "shipped_first_count"], returning: "id, run_key" });
     const runId = new Map(runs.map(r => [r.run_key, Number(r.id)]));
     const runOf = e => runId.get(runKeyOf(e.station, e.order, e.run)) ?? null;
 
@@ -330,7 +331,7 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
     const garments = new Map();   // order id|row_key → row
     const rowOf = (oid, row_key, run_stamp, r, extra = {}) => {
       const rest = Object.fromEntries(Object.entries(r).filter(([k, v]) => !ROW_KEYS.has(k) && !k.startsWith("_") && !isEmpty(v) && typeof v !== "object"));
-      return { order_id: oid, row_key, run_stamp, on_roster: true, number: S(r.number), name: S(r.name), team: S(r.team), size: S(r.size), style: S(r.style), extra: rest, status: statusOfRow(r), roster_import_id: null, ...extra };
+      return { order_id: oid, row_key, run_stamp, on_roster: true, number: S(r.number), name: S(r.name), team: S(r.team), size: S(r.size), style: S(r.style), extra: rest, status: statusOfRow(r), roster_import_id: null, shipped_at: null, ...extra };
     };
     // A roster the supervisor sent, while no run of its order has started: its rows wait as garments of no run.
     const started = new Set(garmentRecs.map(r => S(r.order).trim()));
@@ -341,20 +342,23 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
     // Each run's newest record, wherever the run is now: its rows are that run's garments.
     for (const rec of garmentRecs) {
       const oid = oidOf(rec.order); if (!oid) continue;
-      for (const r of rec.rows || []) if (!isEmpty(r?._id)) garments.set(`${oid}|${rowKeyOf(rec.run, r._id)}`, rowOf(oid, rowKeyOf(rec.run, r._id), runOfStamp(rec.run), r));
+      // An order that shipped short: when each garment went (hub-plugin.js shipmentOf; migration 007).
+      const went = rec.shipped?.went || {};
+      for (const r of rec.rows || []) if (!isEmpty(r?._id)) garments.set(`${oid}|${rowKeyOf(rec.run, r._id)}`, rowOf(oid, rowKeyOf(rec.run, r._id), runOfStamp(rec.run), r,
+        { shipped_at: Object.hasOwn(went, S(r._id)) ? isoOf(Number(went[S(r._id)])) : null }));
     }
     // Rows the events name that no record still has (a roster replaced, a record pruned), and every extra garment.
     for (const e of events) {
       const oid = oidOf(e.order); if (!oid) continue;
       if (extraOf(e)) {
-        garments.set(`${oid}|x${e._key}`, { order_id: oid, row_key: `x${e._key}`, run_stamp: runOfStamp(e.run), on_roster: false, number: S(e.number), name: S(e.name), team: S(e.team), size: S(e.size), style: "",
+        garments.set(`${oid}|x${e._key}`, { order_id: oid, row_key: `x${e._key}`, run_stamp: runOfStamp(e.run), on_roster: false, number: S(e.number), name: S(e.name), team: S(e.team), size: S(e.size), style: "", shipped_at: null,
           extra: { reason: S(e.reason), ...(isDupFlag(e) ? { dup: true } : {}) }, status: own(EXTRA_STATUS, e.status) || "open", roster_import_id: null });
       } else if (!garments.has(`${oid}|${rowKeyOf(e.run, e.rowId)}`)) {
         garments.set(`${oid}|${rowKeyOf(e.run, e.rowId)}`, rowOf(oid, rowKeyOf(e.run, e.rowId), runOfStamp(e.run), { number: e.number, name: e.name, team: e.team, size: e.size }, { status: "open" }));
       }
     }
-    const gRows = await upsert(t, "garment", { order_id: "bigint", roster_import_id: "bigint", row_key: "text", run_stamp: "bigint", on_roster: "boolean", number: "text", name: "text", team: "text", size: "text", style: "text", extra: "jsonb", status: "text" },
-      [...garments.values()], { conflict: ["order_id", "row_key"], update: ["number", "name", "team", "size", "style", "extra", "status"], returning: "id, order_id, row_key" });
+    const gRows = await upsert(t, "garment", { order_id: "bigint", roster_import_id: "bigint", row_key: "text", run_stamp: "bigint", on_roster: "boolean", number: "text", name: "text", team: "text", size: "text", style: "text", extra: "jsonb", status: "text", shipped_at: "timestamptz" },
+      [...garments.values()], { conflict: ["order_id", "row_key"], update: ["number", "name", "team", "size", "style", "extra", "status", "shipped_at"], returning: "id, order_id, row_key" });
     const garmentId = new Map(gRows.map(g => [`${g.order_id}|${g.row_key}`, Number(g.id)]));
     const garmentOf = e => { const oid = oidOf(e.order); return oid ? garmentId.get(`${oid}|${extraOf(e) ? `x${e._key}` : rowKeyOf(e.run, e.rowId)}`) ?? null : null; };
 

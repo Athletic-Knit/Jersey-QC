@@ -232,7 +232,7 @@ const marksOf = l => ({ ...(l.garment ? { garment: l.garment } : {}), ...(cleanS
 // `journal`: the station's scan journal (scanjournal.js), newest first. Every read in it goes to
 // the ledger as an event with status "read" (id "r-<id>", so it never lands on the log line the
 // read became); the reports count it only where they mean to (export.js `notRead`).
-export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, notes, jerseyType = "", garment = "", customer = "", rosterFile, roster, log, journal = [], lastConfirmed, binMap, closedBins = [], binSummary = [], idleSpells = [], awaySpells = [], finishedAt = null, shift = null, construction = null, inspection = null, labelsVersion = orderLabelsVersion() }, { had = photosHad } = {}) {
+export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, notes, jerseyType = "", garment = "", customer = "", rosterFile, roster, log, journal = [], lastConfirmed, binMap, closedBins = [], binSummary = [], idleSpells = [], awaySpells = [], finishedAt = null, shift = null, construction = null, inspection = null, labelsVersion = orderLabelsVersion(), shipped = null }, { had = photosHad } = {}) {
   const count = s => roster.filter(r => r.scanned === s).length;
   const sum = (xs, f) => xs.reduce((t, x) => t + (f(x) || 0), 0);
   const reads = Array.isArray(journal) ? journal : [];
@@ -252,6 +252,9 @@ export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, note
     // How the order is made and the inspection counts it runs on (2 Dec 2026): kept on the hub's order record and in
     // the database (orders.construction, run.inspection). Sent only with an order on the station.
     ...(orderNumber ? { construction: construction || null, inspection: inspection || null } : {}),
+    // An order that shipped short (the owner, 3 Dec 2026): the garments that have gone ({ ids, of, at }, the station's
+    // printed.shipped). Sent to the hub for the database's partial shipments (Noam, 8 Dec 2026: "that info will be needed").
+    ...(orderNumber && shipped && Array.isArray(shipped.ids) ? { shipped: { ids: shipped.ids.map(String), of: Number(shipped.of) || 0, at: Number(shipped.at) || 0 } } : {}),
     // orderRun: when this order was started on this station. The same order
     // number started again is a new run with its own record on the hub.
     operatorName, role, orderNumber, orderRun, notes, jerseyType, garment, customer, rosterFile, browserId: browserId(),

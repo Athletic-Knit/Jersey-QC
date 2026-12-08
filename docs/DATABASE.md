@@ -109,6 +109,9 @@ the same state twice changes nothing.
     `binOfRow`.
   - **The STOP sign** ticked on the board's Assign an order: `has_stop_sign` true, and no longer Paragon's guess.
   - **Demo orders** (`src/lib/demoorders.js`): `orders.is_demo`, left out of every reporting view.
+  - **Partial shipments** (migration 007; Noam, 8 Dec 2026): an order that shipped short. The station sends what has
+    gone (`shipped`), the hub stamps each garment when it went (`shipmentOf`), the database keeps
+    `run.shipped_short_at`, `run.shipped_first_count` and `garment.shipped_at`. The reports will be Jersey QC's own.
 
 ## The reporting views (for managers, Power BI and 4D-MPC)
 
@@ -129,6 +132,7 @@ Everything outside tools read is in the `reporting` schema. They get the `jqc_re
 | `repairs` | flag: how it ended (back, shipped short, remade, thrown out, closed, fixed at the station, resolved, out), when, and days out |
 | `box_weights` | weighed box: its construction, other items, and whether the hub's weight model uses it |
 | `box_model_accuracy` | week: boxes, how many the box model picked the same size as the operator |
+| `shipments` | run that shipped short: the first shipment, how many garments followed, what is still to go, days to complete |
 
 Demo orders (`orders.is_demo`) are in no view (migration 006).
 
@@ -192,7 +196,7 @@ The screen fills in what is still empty and shows a green box. The details are i
 
 ## Changing the schema
 
-- **New migration file for every change.** Add the next `db/migrations/00N_….sql` (006 is the last one); never edit one that has been applied anywhere. `migrate` refuses a file whose checksum changed (line endings don't count, so Windows checkouts are fine).
+- **New migration file for every change.** Add the next `db/migrations/00N_….sql` (007 is the last one); never edit one that has been applied anywhere. `migrate` refuses a file whose checksum changed (line endings don't count, so Windows checkouts are fine).
 - **Views are generated.** Edit the template in `db/gen-reporting.mjs`, not `002_reporting.sql`. Once 002 has been applied on a real server, a view change goes in a new migration (`CREATE OR REPLACE VIEW …`).
 - **Reference data follows the app.** The reasons and checks come from `src/config.js` on every import (`db/reference.js`), so a new reason in the app reaches the database by itself.
 

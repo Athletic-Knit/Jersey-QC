@@ -79,11 +79,13 @@ What changed: an order sorted by size keys its boxes with `fieldKey` (the short 
 
 The database keeps `box.group_key` from the station's keys as they come. An order begun before this change and finished after it would have both spellings. Needed: write `group_key` through `fieldKey` in `import-hub.js`, and a test with an old-style and a new-style key for the same size.
 
-### 8. Ship short (`development`): may, needs the owner's word
+### 8. Ship short (`development`): may, needs the owner's word · **done** (Noam, 8 Dec 2026: needed; the reports will be Jersey QC's own, not 4D-MPC's)
 
 What changed: the supervisor's Ship short marks garments `short` (the database already maps that status). The station keeps what went in the shipment (`pack.shipped`: `{ ids, of, at }`) in its saved session only: the hub never sees it.
 
 The database cannot tell which boxes went with the first shipment and which followed. If reports need partial shipments (4D-MPC's on-time measure would), the station must send `shipped` in its report first. That is a station change, so ask Shiv and Arshil. Then: `run.shipped_at`, `garment.shipped_later boolean`.
+
+Built (8 Dec 2026, migration 007): the station sends `shipped` in its report (`snapshotOf`, from `printed.shipped`); the hub keeps it on the order record as `{ at, of, went: { id: ms } }` (`shipmentOf`: each garment stamped when it first went; a new day's or another station's record starts from the run's earlier shipment, `shipmentOfRun`); the database has `run.shipped_short_at`, `run.shipped_first_count`, `garment.shipped_at` and `reporting.shipments` (first shipment, how many followed, what is still to go, days to complete). Tell Shiv and Arshil: it is a small change to `reportNow` in App.jsx, `snapshotOf` in hub.js and the hub's order record.
 
 ### 9. Demo orders on development (`development`): should · **done**
 
@@ -152,4 +154,4 @@ Steps 1 to 5 of the order of work: `development` merged in (`6138eca`), migratio
 - **Repairs:** `eventsOfRepair` (repairs.js) finds the flag line a close settled; the view `repairs` works out "back" from the first pass after the flag, not from `openRepairs`.
 - **The box model's pick:** stored as a size id (`large`), or as the model's words when it picked more than one box.
 
-Still open: item 8 (ship short, needs the owner's word and a station change), steps 6 and 7.
+Item 8 done the same day (Noam's yes, migration 007). Still open: step 7 (merging back into `development`).
