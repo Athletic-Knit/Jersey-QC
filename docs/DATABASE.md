@@ -91,6 +91,24 @@ the same state twice changes nothing.
     the database does not have. A choice made by hand or from the PDF is never replaced.
   - **To look at it:** `GET /api/db/status` lists the last week's `stationDays`; `GET /api/db/order?number=…` gives the
     order's `construction`, each run's `runSettings` and each box's `weight_lb` and `counted`.
+- **The floor's work of 2 to 4 Dec 2026** (migration 006, `db/__tests__/since-dec2.test.js`; the list is
+  [DATABASE-CHANGES.md](DATABASE-CHANGES.md)):
+  - **Planned orders and the station's queue:** from the sent roster (`state.rosters`): `orders.planned_for`,
+    `assigned_station`, `assigned_at`, `assigned_by`, `queue_pos` (relative: "first in line" goes below the others),
+    and what the roster is now, `planned` and `waiting` (both false once the hub lets the roster go; the plan fields
+    stay, so the planned day can be set beside the day it ran).
+  - **Repairs closed on the board:** `repair_close` (the hub's key `order|run|row` or `order|run|x<id>`, how, who,
+    when, and the flag line it closed, found with repairs.js `eventsOfRepair`). Kept for good; the hub keeps 90 days.
+  - **The label set:** `run.labels_version` (the set the run started with); `setting` keeps `label_set` and
+    `print_rules` whole. `labelSets` (a cache of old sets) is not copied.
+  - **Box weights:** `box_weight.construction` and `other_items`.
+  - **Boxes:** `box.opened_at` (Start packing) and `box.model_size` (the box model's pick, beside the operator's) from
+    the Packing screen's `binSummary`, open and closed boxes; a bag is a size. A by-size box's `group_key` goes
+    through `fieldKey`, so "adult l" and "a-l" are one; `sortBy` uses `isMetaKey`, so `__parts` is never a team.
+    A garment moved by hand (`into`) or a team's size in another box (`__parts`) lands in the right box through
+    `binOfRow`.
+  - **The STOP sign** ticked on the board's Assign an order: `has_stop_sign` true, and no longer Paragon's guess.
+  - **Demo orders** (`src/lib/demoorders.js`): `orders.is_demo`, left out of every reporting view.
 
 ## The reporting views (for managers, Power BI and 4D-MPC)
 
@@ -102,11 +120,17 @@ Everything outside tools read is in the `reporting` schema. They get the `jqc_re
 | `productivity_run` | run, for 4D-MPC: who, when, how long, how fast, idle and away seconds |
 | `productivity_garment` | scan event, for 4D-MPC: seconds since the previous event of the run, seconds from the read to the decision |
 | `productivity_day_station`, `productivity_day_operator`, `productivity_day` | the pace views under 4D's names |
-| `productivity_box` | box: opened to closed, garments |
+| `productivity_box` | box: opened to closed, garments, the size the box model would have picked |
 | `order_summary` | order: garments by status, extras, boxes, finished |
 | `defects` | flag: category, reason (as the day sheet's Defects tab) |
 | `not_confirmed` | read never passed, flagged or settled (or left open over 30 minutes) |
 | `station_day` | station and day: worked, breaks, lunch, idle minutes, minutes over what is allowed, inspected and passed (as `pace_day_station`), garments per worked hour |
+| `planned_orders` | order planned or waiting in a station's queue and not started: its day, station, place in the queue, pieces, due date |
+| `repairs` | flag: how it ended (back, shipped short, remade, thrown out, closed, fixed at the station, resolved, out), when, and days out |
+| `box_weights` | weighed box: its construction, other items, and whether the hub's weight model uses it |
+| `box_model_accuracy` | week: boxes, how many the box model picked the same size as the operator |
+
+Demo orders (`orders.is_demo`) are in no view (migration 006).
 
 The pace views count exactly what the Excel day sheet counts. They are the same rules as `summarise()` in `src/lib/export.js`, including JavaScript's rounding. `db/__tests__/reporting.test.js` checks every view against `summarise()` on random ledgers; `JQC_DB_SEEDS=60 npx vitest run db` runs 60 of them.
 
@@ -168,7 +192,7 @@ The screen fills in what is still empty and shows a green box. The details are i
 
 ## Changing the schema
 
-- **New migration file for every change.** Add the next `db/migrations/00N_….sql` (004 is the last one); never edit one that has been applied anywhere. `migrate` refuses a file whose checksum changed (line endings don't count, so Windows checkouts are fine).
+- **New migration file for every change.** Add the next `db/migrations/00N_….sql` (006 is the last one); never edit one that has been applied anywhere. `migrate` refuses a file whose checksum changed (line endings don't count, so Windows checkouts are fine).
 - **Views are generated.** Edit the template in `db/gen-reporting.mjs`, not `002_reporting.sql`. Once 002 has been applied on a real server, a view change goes in a new migration (`CREATE OR REPLACE VIEW …`).
 - **Reference data follows the app.** The reasons and checks come from `src/config.js` on every import (`db/reference.js`), so a new reason in the app reaches the database by itself.
 

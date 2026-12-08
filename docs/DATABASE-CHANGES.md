@@ -1,6 +1,6 @@
 # Database: changes the floor's work asks of it
 
-The first database build was moved to the week of 7 Dec 2026 (Noam, 3 Dec 2026). Until then Shiv and Arshil keep changing the app on `development` and its feature branches. This note lists, change by change, what the database (`db/`, on branch `node-server`) must take so nothing is lost at the merge. It is a design list, not done work. Nothing here is built yet unless it is marked **done**.
+The first database build was moved to the week of 7 Dec 2026 (Noam, 3 Dec 2026). Until then Shiv and Arshil keep changing the app on `development` and its feature branches. This note lists, change by change, what the database (`db/`, on branch `node-server`) must take so nothing is lost at the merge. It is a design list. Items marked **done** are built on `feature/database` (the co-op, 8 Dec 2026: `node-server` is left as Noam made it; `development` was merged into `feature/database` at `6c2d6b1`). Migration 006 and `db/__tests__/since-dec2.test.js`.
 
 It is kept up to date by a daily check of the repository (see "How this note is kept" at the end).
 
@@ -25,7 +25,7 @@ Every `feature/*` branch on GitHub is now merged into `development` (checked 7 D
 
 Priority: **must** = data would be lost or counted wrong; **should** = a report or the 4D-MPC handover needs it; **may** = useful, not needed.
 
-### 1. Planned orders and a station's queue (`feature/supervisor-board`, merged 4 Dec 2026): must
+### 1. Planned orders and a station's queue (`feature/supervisor-board`, merged 4 Dec 2026): must · **done**
 
 What changed: the supervisor sets orders up a week or two ahead and assigns them each day. A sent roster now carries `planned` (true while not assigned), `planFor` (a day), `forStation`, `queuePos` (its place in the station's queue), `assignedAt` and `assignedBy`. New routes: `POST /rosters/queue`, `/rosters/:id/assign`, `/rosters/:id/plan`. `GET /rosters` leaves planned orders out unless `?all=1`. The queue order (`queuePos`) replaced Rush: `rushAt` is still in a roster's summary for old data, but assign and plan delete it, and nothing new sets it. The database takes `queue_pos`, not `rushAt` (Paragon's `rush` stays the order's rush).
 
@@ -34,7 +34,7 @@ The database:
 - `reporting.planned_orders`: orders planned or queued and not started, by day and station, with their pieces (from the roster lines) and due date (Paragon). It is what a manager or 4D-MPC asks first: "what is planned for tomorrow".
 - Once an order starts, the plan fields stay as they were, so planned day against the day it ran can be reported.
 
-### 2. Closing repairs on the board (`feature/supervisor-board`, merged 4 Dec 2026): must
+### 2. Closing repairs on the board (`feature/supervisor-board`, merged 4 Dec 2026): must · **done**
 
 What changed: the board's Repairs tab works out the garments out for repair from the ledger (`src/lib/repairs.js`, `openRepairs`). The supervisor closes them with `POST /repairs/close` (`how`, `by`). The hub keeps `state.repairsClosed[key] = { how, by, at }` for 90 days and writes `resolution` and `checkedOff` on the flag lines.
 
@@ -43,7 +43,7 @@ The database already takes `resolution` on `flag` and `garment_event`. It loses 
 - `reporting.repairs`: each flagged garment with flagged at, back at (its pass after the flag, or the close), how it ended, and days out. This is the "a week or two" the owner described, measured.
 - `eventsOfRepair` is pure: import it from `src/lib/repairs.js` as `import-hub.js` imports `binOfRow`, so the database and the board agree on what is out.
 
-### 3. Configurable labels (`development`): should
+### 3. Configurable labels (`development`): should · **done**
 
 What changed: an order keeps the label set it started with (`labelsVersion` on the ledger's order record, the parked entry and every print). The admin file holds `settings.labels`, `settings.labelSets` (every set an open order may use) and `settings.printRules`.
 
@@ -52,13 +52,13 @@ The database:
 - `setting`: `label_set` (the current set), `print_rules`. Kept whole like `flag_catalogue`. `labelSets` is not copied: it is a cache of old sets, and the change log already holds each one.
 - Nothing in the reporting views changes.
 
-### 4. Box weights know the construction (`development`): should
+### 4. Box weights know the construction (`development`): should · **done**
 
 What changed: a weighed box sent to `POST /boxweights` carries `construction` (`stitched`, `sublimated`, `unknown`) and `otherItems` (socks and other garments that are not jerseys in it). The hub fits the weight model only on boxes with a known construction and no other items.
 
 The database: `box_weight.construction text`, `box_weight.other_items boolean` (migration 006). `reporting.box_weights` uses the hub's own filter, so its numbers are the ones the admin panel shows.
 
-### 5. Box used against the model's pick, and when a box was opened (`development`): should
+### 5. Box used against the model's pick, and when a box was opened (`development`): should · **done** (`reporting.box_model_accuracy`)
 
 What changed: the station's `binSummary` now gives each box `modelBox` (what the box model would have picked) beside `box` (the one the operator took) and `openedAt`. The Excel Boxes sheet shows both. "Bag" is a box size.
 
@@ -67,13 +67,13 @@ The database:
 - `box.model_size text` (migration 006), so the accuracy of the box model can be reported per week.
 - Check that `boxSizeOf` in `import-hub.js` knows `bag` (`BOXES` in config.js after the merge). Add a test.
 
-### 6. A garment moved between open boxes by hand (`development`): must, at the merge
+### 6. A garment moved between open boxes by hand (`development`): must, at the merge · **done** (test only)
 
 What changed: the open box card's `+ Add`, `→ Move here` and `✕ Remove` put `into` on a roster row (the open box it was moved into), beside `outOf` (taken out). `binOfRow` in roster.js reads both.
 
 The database already takes a garment's box from `binOfRow`, so it follows by itself once `node-server` has the new roster.js. Needed: a test in `db/__tests__/` with a row carrying `into`, checking `garment.box_id`. A move is not a ledger event, so the database knows where a garment ended, not that it was moved. That is enough for now.
 
-### 7. Size keys written one way (`development`): must, at the merge
+### 7. Size keys written one way (`development`): must, at the merge · **done**
 
 What changed: an order sorted by size keys its boxes with `fieldKey` (the short size, `shortSize`), so "Adult L" and "A-L" are one group. `modernBins` rewrites an older saved bin map.
 
@@ -85,19 +85,19 @@ What changed: the supervisor's Ship short marks garments `short` (the database a
 
 The database cannot tell which boxes went with the first shipment and which followed. If reports need partial shipments (4D-MPC's on-time measure would), the station must send `shipped` in its report first. That is a station change, so ask Shiv and Arshil. Then: `run.shipped_at`, `garment.shipped_later boolean`.
 
-### 9. Demo orders on development (`development`): should
+### 9. Demo orders on development (`development`): should · **done**
 
 What changed: ten demo orders (`0000000` … `9999999`, `src/lib/demoorders.js`) can be replayed on development (`VITE_DEMO`, never testing or production). A replayed order reports to the hub like a real one.
 
 The database on development would fill with demo runs. Needed: `orders.is_demo boolean` set from `DEMO_ORDERS`, and the reporting views leaving those out. Production cannot have them, but a backup copied from development could.
 
-### 10. The STOP sign set on the board (`development`, 4 Dec 2026): should
+### 10. The STOP sign set on the board (`development`, 4 Dec 2026): should · **done**
 
 What changed: the board's Assign an order sets the STOP sign. A sent roster carries `stopSign` (true or false) and the station starts the order with it. It is not on the ledger's order record.
 
 The database has `orders.has_stop_sign` from Paragon (marked in `prefilled` when Paragon set it). Needed: in `import-hub.js`, fill `has_stop_sign` from a sent roster's `stopSign` when Paragon has not set it (the rule the order lookup follows: a choice by hand is never overwritten by Paragon, and Paragon's own value is not overwritten by a default `false`). Only `true` is a choice: a roster sent without the tick says nothing. No migration. A test in `db/__tests__/floor-updates.test.js`.
 
-### 11. A team's sizes in different boxes (`development`, `feature/packing-sizes`, 4 Dec 2026): must, at the merge
+### 11. A team's sizes in different boxes (`development`, `feature/packing-sizes`, 4 Dec 2026): must, at the merge · **done**
 
 What changed: a team (or, on a by-size order, a size) can be split over boxes by its sizes (or teams). The station's bin map gets a meta key `__parts`: `{ team: { size: box } }`, beside the plain `team: box`. `binOfRow` reads it (`boxOfPart`, `subKeyOfRow`). Other meta keys start with `__` (`isMetaKey`, `mapEntries`, `openBins`). Closed box entries keep their shape (`key`, `keys`, `ids`).
 
@@ -144,3 +144,12 @@ A scheduled check runs each weekday morning on Noam's PC (AK-NB-164 or the PC th
 - any new `src/lib/*.js` the hub imports.
 
 A change that adds, renames or removes a field the hub stores gets an item here. Then the table "Reviewed up to" is moved forward, and the note is committed to `node-server` and pushed. It changes nothing else.
+
+## Done on feature/database (8 Dec 2026)
+
+Steps 1 to 5 of the order of work: `development` merged in (`6138eca`), migration 006, the import, the views (`planned_orders`, `repairs`, `box_weights`, `box_model_accuracy`; demo orders out of every view) and `db/__tests__/since-dec2.test.js` (11 tests through the real hub). Built differently from the plan above:
+- **Planned orders:** two more columns, `orders.planned` and `orders.waiting`, say what the roster is now (the plan fields alone cannot: they stay after the order starts). `queue_pos` is the hub's own, relative ("first in line" is below the others, `placeIn`).
+- **Repairs:** `eventsOfRepair` (repairs.js) finds the flag line a close settled; the view `repairs` works out "back" from the first pass after the flag, not from `openRepairs`.
+- **The box model's pick:** stored as a size id (`large`), or as the model's words when it picked more than one box.
+
+Still open: item 8 (ship short, needs the owner's word and a station change), steps 6 and 7.
