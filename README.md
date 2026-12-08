@@ -75,7 +75,7 @@ git pull
 npm.cmd ci                      # this folder's own packages
 # .env.local: copy it from production's folder (ask the owner); it is not in git
 $env:JQC_STAGE = "development"
-npx.cmd vite --config vite.config.stage.js
+node server/index.js --stage development
 ```
 
 Then open `https://localhost:5174/?station=station1` for a station, or `https://localhost:5174/` for the supervisor. The browser warns about the certificate the first time: click Advanced, then Continue.
@@ -170,8 +170,9 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 | `admin-plugin.js` | The admin panel's server side (`/api/admin/*`) |
 | `ai-proxy.js` | The stations' reads go through here to the model; the API key stays on the server |
 | `guard-plugin.js` | What the server may hand out: blocks the data file, logs and `.env.local` |
-| `vite.config.js` | Production's server: port 5173, HTTPS, the hub, the API proxy |
-| `vite.config.stage.js` | The development and testing servers (ports 5174 and 5175) |
+| `server\` | **The server** (`npm start`; 2 Dec 2026): builds the app once as it starts and serves it with the hub, the admin panel, the AI proxy and the database under the same addresses. `--stage development` / `testing` for ports 5174 / 5175. See [docs/NODE-SERVER.md](docs/NODE-SERVER.md) |
+| `vite.config.js` | `npm run dev`: Vite with live reload, for working on the code (it was production's server until 2 Dec 2026) |
+| `vite.config.stage.js` | The same for the development and testing settings |
 | `Servers\` | One double-click file per stage |
 | `tools\` | Scripts: promotion between stages, the server's auto-start, printer checks, simulations, stress tests |
 | `docs\` | The operator guide, the deployment guide, and guides to single features (`SCAN-JOURNAL.md`, `PACKING.md`, `BOARD.md`) |
@@ -184,6 +185,18 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 - [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md): how every read is kept until it is passed or flagged, for developers.
 - [docs/PACKING.md](docs/PACKING.md): how packing works, for developers: the flow, what prints where, the state and the functions.
 - [docs/BOARD.md](docs/BOARD.md): how the supervisor board works, for developers: the tabs, the data, the routes and how to try it.
+- The database and the order lookup (branch `Noam-Testing`, not on the floor yet):
+  - [docs/DATABASE.md](docs/DATABASE.md): the tables, the reporting views, how the hub's data comes in.
+  - [docs/API.md](docs/API.md): the routes the database adds.
+  - [docs/PARAGON.md](docs/PARAGON.md): the Paragon pull and import.
+  - [docs/WEBSITE-ROSTERS.md](docs/WEBSITE-ROSTERS.md): the website's Rosters API.
+  - [docs/ORDER-LOOKUP.md](docs/ORDER-LOOKUP.md): the order screen filling itself in.
+  - [docs/DATABASE-SETUP.md](docs/DATABASE-SETUP.md): setting up the database on a development PC, and what a new feature must add to it.
+  - [docs/DATABASE-CHANGES.md](docs/DATABASE-CHANGES.md): what the database must take from the floor's newer changes (a design list, kept by a daily check of the repository).
+  - [docs/NODE-SERVER.md](docs/NODE-SERVER.md): the Node.js server that replaced Vite dev (step 1, built), and the plan to make the database the back end.
+  - [docs/TESTING-DATABASE.md](docs/TESTING-DATABASE.md): every test round, and how to run them again.
+  - [docs/REVIEWS-2026-12-02.md](docs/REVIEWS-2026-12-02.md): the two code reviews.
+  - [docs/reports/](docs/reports/): the summaries of 2 Dec 2026, brief and long.
 - [CLAUDE.md](CLAUDE.md): the detailed notes for developers (and Claude sessions): every rule and the reason for it. Dense, and partly history.
 - [CHANGELOG.md](CHANGELOG.md): every change since the code review of 23 Nov 2026, newest at the bottom: what was asked, what changed, how it was checked.
 - [ROADMAP.md](ROADMAP.md): what is planned.

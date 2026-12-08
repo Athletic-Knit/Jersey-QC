@@ -19,5 +19,5 @@ If fso.FileExists(root & "\data\server.log") Then
 End If
 Err.Clear
 On Error GoTo 0
-code = sh.Run("cmd /c npm.cmd run dev > ""data\server.log"" 2>&1", 0, True)
+code = sh.Run("cmd /c npm.cmd start > ""data\server.log"" 2>&1", 0, True)
 WScript.Quit code

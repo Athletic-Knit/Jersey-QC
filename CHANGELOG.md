@@ -1243,6 +1243,118 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Help:** finish
 - **Not done:** not on testing or the floor.
 
+## 2026-12-02 · Leftovers from the 23 Nov code review (Noam-Testing)
+- **Asked for:** Noam: clean up the follow-ups the code review's phases left open.
+- **Changed:**
+  - `ReasonTextForm`, the `reasonText` overlay mode, `reasonSubmit` and the `custom` reason path removed from App.jsx (no reason in config.js is `custom`; every Other flags at once since 17 Nov 2026), with their entries in help.js, help.test.js and the operator simulation's filter.
+  - `putOrder`, `getOrder` and `orderKey` removed from `src/lib/orderstore.js` (nothing called them).
+  - `Start Jersey QC.bat` installs with `npm ci` (the lock file's exact packages), not `npm install`.
+  - `tools/setup-production.ps1`'s closing message names `promote.ps1 -Production`.
+  - `tools/break-it.js` step 9 and `tools/browser-harness.js`'s by-hand run expect the green screen and confirm it, not the gone ENTERED BY HAND screen; CLAUDE.md and docs/DEPLOY.md say the rest of those tools is still out of date.
+- **Not done:** ScanOverlay's `!embedded` branches (left: they need a closer look); the rest of break-it.js / browser-harness.js (scan key, screen words). Not on development, testing or the floor.
+- **Help:** none — nothing an operator or the supervisor sees changed.
+
+## 2026-12-01 · The website's Rosters API guide in docs (Noam-Testing)
+- **Asked for:** Noam: add the website API's documentation to the repo.
+- **Changed:** `docs/Rosters-REST-API-Integration-Guide.pdf` (Adrian, 18 Nov 2026: three read-only GET endpoints under `https://www.athleticknit.com/rest/V1/ak/rosters`, a Bearer token); CLAUDE.md names it. The guide's examples are illustrative; no token is in it. CLAUDE.md also records that the owner confirmed Finish order is a click only (the open question from the 23 Nov review).
+- **Not done:** the app does not call the API yet.
+- **Help:** none — a document in docs/, nothing on the screens changed.
+
+## 2026-12-02 · A PostgreSQL database beside the hub (Noam-Testing)
+- **Asked for:** Noam, 1 Dec 2026: design the database Jersey QC should sit on (Docker on a desktop server PC, later a VM; no offline stations; managers, Power BI, 4D-MPC and maybe the ERP read it; photos kept a month by default), then build it with Postgres, test, validate, review with a workflow and fix.
+- **Changed:** `db/` (new): the schema (`db/migrations`), reporting views that count what the day sheet counts (`db/gen-reporting.mjs`), the hub importer (a shadow copy of hub.json, run again any time), the Paragon importer with 4D-MPC's rules (`db/paragon/pull.sql`), the website Rosters API (`db/rosters.js`), photo purge, the command line (`npm run db -- …`), `docker-compose.yml` (Postgres 17 and a nightly backup), `docs/DATABASE.md`, a CLAUDE.md section. `src/config.js` exports OLD_REASONS (nothing else in the app changed). Packages: pg 8.23.1, @electric-sql/pglite 0.5.16 (tests). A review workflow (four reviewers and a skeptic each) confirmed 21 findings, all fixed with a test each (`db/__tests__/review-fixes.test.js`); the worst: a garment was keyed by order instead of by run, so an order started again wiped the finished run's passes and boxes.
+- **Tests:** `db/__tests__`: migrations; every pace view against `summarise()` on random ledgers (60 seeds); the boxes against `binOfRow`; a station's session through the real hub into the database; Paragon and the Rosters API; the review's findings. Lint clean.
+- **Not done:** nothing on the floor uses it; not run against a real Postgres server (Docker was not running here: PGlite, real Postgres 18 in WebAssembly, ran every test); no Paragon pull scheduled; no Rosters API token yet.
+- **Help:** none — no screen changed; the database is behind the scenes.
+
+## 2026-12-02 · The database tried on real orders (Noam-Testing)
+- **Asked for:** Noam: take some website orders from the Paragon data, fetch their rosters with the website API and test with real data.
+- **Found and changed:**
+  - **Rosters by Paragon order.** A web order is often split into several Paragon orders, and each item names its own. `rosters.js` now keeps only the order's own items (`itemsOf`) and takes the customer from the order's account.
+  - **Goalie cut.** Arrives as `A-4XL Goalie`.
+  - **Garment types.** Sub Acc and C&S Hat are garments, and Sub TW … is twill (`import-paragon.js`, checked against Paragon's 45 production types).
+  - **Web order number.** The pull takes `attributes_magento_order_no_of_0`, the same number as the website's `increment_id`.
+  - **Result.** On 10 real orders, the 9 rosters agree with Paragon's garment quantities size by size (241 garments).
+- **Tests:** sources.test.js: the 45 production types, the goalie cut, a split web order (made-up names).
+- **Not done:** no customer data is in git (the real responses stay on this PC); the token is not in any file.
+- **Help:** none — no screen changed; the database is behind the scenes.
+
+## 2026-12-02 · The order screen fills itself in from Paragon and the website (Noam-Testing)
+- **Asked for:** Noam: "when an order number is entered the details are filled automatically (roster, deco items, qtys and sizes, customer name, due date, etc)"; test everything with a whole mock order, the database and the website API.
+- **Changed:**
+  - **Lookup:** `db/lookup.js` combines Paragon's order from the database with the website's roster, asked right then.
+  - **Server:** `db-plugin.js` runs on the development and testing servers only. It copies the hub into the database every 2 minutes and answers `/api/orders/lookup` and `/api/db/*`.
+  - **Order screen:** `OrderSetupModal` asks when the number has 6 digits, shows the green box, fills what is empty and starts from the website's roster. What it filled is replaced by the next number.
+  - **Database:** `order_item.scale`. An abandoned start (Back on the set-out screen) is left out of productivity.
+- **Tested:**
+  - **Unit and screen tests:** lookup.test.js (sizes, both sources, socks, warnings, no database); order-lookup.test.jsx (fill, socks, not found, no lookup, switching numbers).
+  - **A whole mock order in the browser** on this PC's development server with real data (order 276752), checked in the database. It found that switching order numbers kept the first order's customer; that is fixed and tested.
+  - **All tests:** 83 files, 1,738 tests, the operator simulation with 0 wrong greens, lint clean.
+- **Not done:** not on testing or the floor; not pushed. The camera was not used (no camera and no Claude key on this PC): garments were entered by hand.
+- **Help:** setup
+
+## 2026-12-02 · Testing rounds, the second review, the documents (Noam-Testing)
+- **Asked for:** Noam: keep testing with real and generated data and see where it breaks; commit between rounds; a document for every topic; a brief and a long summary.
+- **Changed:**
+  - **Round 1** (109 real web orders): the website's other size groups and Paragon's goalie and stock sizes.
+  - **Round 2** (broken data): text Postgres refuses is cleaned, and the hub's data is put in shape before import.
+  - **Review 2** (9 fixes): a chosen roster file is never replaced, late answers are dropped, one database per folder across restarts, limits on the lookup.
+  - **Round 3** (load through the real hub): no change needed.
+  - **Documents:** docs/API.md, PARAGON.md, WEBSITE-ROSTERS.md, ORDER-LOOKUP.md, NODE-SERVER.md (the plan to replace hub.json and Vite dev, waiting for the go-ahead), TESTING-DATABASE.md, REVIEWS-2026-12-02.md.
+- **Tests:** 85 files, all passing; lint clean.
+- **Not done:** the replacement of hub.json and Vite dev (waiting for Noam); not pushed.
+- **Help:** none — no screen changed in these rounds beyond the order screen's (setup, above).
+
+## 2026-12-02 · Testing rounds 4 to 6 (Noam-Testing)
+- **Asked for:** Noam: keep testing with real and generated data, commit between rounds.
+- **Changed:**
+  - **Round 4** (an order parked on Station 2, finished on Station 3, in the browser): the first station's run is now `handed_over`, not left `parked` (migration 004); Finish order closes the run's open boxes in the database, except a box left open for an order it ships with. An open box takes its size from the Packing screen.
+  - **Round 5** (the operator simulation's real hubs): orders that ship together share a ship group in the database. `SIM_HUB_DUMP` keeps the simulation's hubs and `db/__tests__/sim-hubs.test.js` checks them: 647 hubs from 2,000 orders, 0 problems.
+  - **Round 6** (the lookup on all 317 real orders): nothing failed. Paragon writes sock sizes as a leg length (`S-18"`, `L-30"`); the station read the `L-` as a ladies size and listed a sock order L, M, S. `sizeRank` in roster.js now puts a size with a leg length after the garment sizes, by inches.
+- **Tests:** round-4.test.js, sim-hubs.test.js, unrostered.test.js (sock sizes).
+- **Not done:** not pushed.
+- **Help:** none — no button or step changed; a sock order's sizes now come smallest first.
+
+## 2026-12-02 · Step 1: a Node.js server in place of Vite dev (node-server)
+- **Asked for:** Noam, 2 Dec 2026: replace the Vite dev server with a real server, step 1 of docs/NODE-SERVER.md; the database copies beside `hub.json` for about a week, then the cut-over; Postgres 17.
+- **Changed:**
+  - `server/` (new): `index.js` starts it (`npm start`, `--stage`, `--no-build`, `--http`), `app.js` mounts the plugins' handlers under the same addresses, `build.js` builds the app once at start, `static.js` serves only the build, `env.js` reads `.env.local`, `printers.js` and `stages.js`.
+  - The plugins give their handlers to both servers: `createDbService` (db-plugin.js), `createReplay` (replay-plugin.js); `printerEnv` moved to `server/printers.js`; `src/config.js` reads `import.meta.env` through `ENV` so Node can load it.
+  - A clean stop: Ctrl+C, SIGTERM or `POST /api/server/stop` from the same PC (hub written, AI counts, a last database copy). `Stop-PortServer` asks it first.
+  - Nothing reloads by itself: `promote.ps1 -Production` stops and starts the floor's server every time; `pull-testing.ps1` stops the testing server; `stage.ps1` restarts a development server that took new commits. The task, `Start Jersey QC.bat` and `serve-hidden.vbs` run `npm start`.
+  - Production copies to the database only with `DATABASE_URL`.
+- **Tests:** `server/__tests__/server.test.js` (routes as on Vite, nothing outside the build served, replay and printing per stage, database off on production without `DATABASE_URL`).
+- **Tried:** on 5174 (`--http`): sign-in with the PIN, the order lookup, Start order, the hub, the PGlite copy, the clean stop (exit 0 in about 1 s).
+- **Not done:** not on testing or the floor; IT's certificate; Postgres 17 on the server PC; step 2 (the database as the record); Daniel's MCP access (later).
+- **Help:** none — no screen changed.
+
+## 2026-12-02 · The database setup guide and a status report (node-server)
+- **Asked for:** Noam: a guide for Shiv and Arshil on setting up the database, and a check of their changes since 1 Dec.
+- **Changed:** docs/DATABASE-SETUP.md (new: PGlite, Postgres 17 on Windows or Docker, the data, running and trying it, what a new feature must add to the database); docs/reports/2026-12-02-status.md (what is done, what is left, what their changes need in the database); README lists the guide.
+- **Tried:** development (26 commits) merged into node-server on a local branch `trial-merge`: 7 conflicts resolved, 1,869 tests pass. Not pushed.
+- **Help:** none — documents only.
+
+## 2026-12-02 · Shiv and Arshil's work merged into node-server, and in the database
+- **Asked for:** Noam: "Bring in their updates into our branch, add functionality to the db, then test and retest. and fix. tomorrow we will start testing with the db".
+- **Changed:**
+  - `development` (to db73a85) merged into `node-server` (7 conflicts, resolved as in the trial merge).
+  - Migration 005: `station_day` and `reporting.station_day`; `orders.construction`, `run.construction`, `run.inspection`, `box.counted`; `reason.subcategory`, `off_menu`, `source`.
+  - The station sends `construction` and `inspection` (snapshotOf); the hub keeps them on the order record and keeps each station's `shift` under its ledger day (`ledger[day].shifts`; merge-hub-data.mjs merges them).
+  - `db/import-hub.js` copies all of it, the admin file's `breaks`, `flags` and `qc` into `setting`; `db/reference.js` loads the admins' flag catalogue (renames keep their old flags).
+  - The order lookup fills how the order is made and decorated (`constructionFromParagon`); the PDF stays for orders the database does not have.
+  - `/api/db/status` and `/api/db/order` show the new fields.
+- **Tests:** `db/__tests__/floor-updates.test.js` (9), construction.test.js (3), order-lookup.test.jsx (1). 1,882 pass; operator simulation 3000 orders, 0 wrong greens, nothing lost.
+- **Tried:** on 5174 (Node server, PGlite): real order 276745 filled Cut & Sew, Tackle Twill, Embroidery; a pass by hand; Box 1 closed counted 2 against a list of 1, 4.5 lb; all of it in the database after `POST /api/db/sync`.
+- **Not done:** the day clock in `reporting.productivity_*` for 4D-MPC; not on testing.
+- **Help:** setup
+
+
+## 2026-12-03 · Database: the changes it must take (design note)
+- **Asked for:** Noam, 3 Dec 2026: the first database build moves to the week of 7 Dec; keep an eye on the repository and design what the database must take.
+- **Changed:** `docs/DATABASE-CHANGES.md` (new): what each change on `development` and its feature branches since `db73a85` asks of the database. Must: planned orders and station queues, closing repairs (both on `feature/supervisor-board`), a garment's `into`, size keys through `fieldKey`. Should: the order's label set, the construction on box weights, the box model's pick and `openedAt`, demo orders kept out. May: ship short, which needs the station to send `shipped`. Then the order of work and how the note is kept. README lists it.
+- **Tests:** none (a document).
+- **Not done:** nothing in it is built.
+- **Help:** none — a developer document, nothing on screen changed
 ## 2026-12-02 · The packing list is a grid: sizes side by side, the rows lined up (feature/packlist-grid)
 - **Asked for:** the owner, from a paper sketch: on the packing list the sizes flowed down the three columns one after another, so the rows of two columns did not line up. Wanted: up to three sizes side by side, each with its heading, row k of each on the same line, the next sizes under the longest.
 - **Changed:** `packListLayout` / `packListBuild` in packlabels.js. A tier is up to three size columns; it is as tall as its longest column, shorter columns leave their cells empty, the next tier starts under it. A tier never breaks across labels, so a size that fits on one label is never split; a size of more than 13 takes 2 or 3 columns of its tier (rows shared out evenly, the heading over each); only a size longer than a whole label (39) carries on, whole labels of it then the rest. Column order: rack order; on a box by team the space-saving order (longest first, three to a tier, rack order inside) when it is a row or a label shorter, never when it takes more labels; a by-size box keeps its teams by name. The band of a box of several teams runs the full width and never ends a label alone. Each tier draws its own rules between its columns. Unchanged: the header, the 34-dot line, names cut and never made smaller, `packNumFw`, qty rows, pages last first, `copies`, `packListRows` and the 2 × 1 in fallback. `packListLayout` now returns `{ pages: [{ items, tiers }], perCol, rowsMax, pitch, colW }`.
@@ -1725,3 +1837,37 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** app smoke: the count lines read "Passed 1", "Missing 1 · To count 2".
 - **Help:** blanks
 - **Not done:** on Shiv_feature, not on development, testing or the floor.
+
+## 2026-12-08 · development merged into the database branch (`feature/database`)
+- **Asked for:** the co-op, 8 Dec 2026: bring the floor's work since 2 Dec into the database and Node server work, without changing Noam's `node-server` branch. `feature/database` starts from `node-server` (`0358702`) and takes `development` at `6c2d6b1`.
+- **Changed:** the ten conflicts resolved keeping both sides: the order screen keeps the order lookup and takes the board's STOP sign and a typed order into an open box (`anyBy`); `snapshotOf` sends construction, inspection and the label set; `sizeRank` is development's (the leg-length rule plus goalie sizes); `vite.config.stage.js` has both the demo setting and `dbPlugin`; the replay handler (`createReplay`) takes `demo`, for Vite and the Node server alike; the order-setup Help and the operator guide join the lookup with the station queue. The Node server catches up with Vite: `server/build.js` sets `VITE_DEMO` on development, `server/app.js` passes `demo` to the replay.
+- **Tests:** `server/__tests__/server.test.js`: the demo orders on development, none on testing.
+- **Not done:** the database items of `docs/DATABASE-CHANGES.md` (migration 006, the import, the reports). Not pushed, not on testing or the floor.
+- **Help:** setup
+
+## 2026-12-08 · The database takes the floor's work of 2 to 4 Dec (`feature/database`)
+- **Asked for:** the co-op, 8 Dec 2026: the database work of docs/DATABASE-CHANGES.md (items 1 to 7 and 9 to 11), without changing Noam's `node-server`.
+- **Changed:** migration `006_floor_since_dec2.sql`: `orders` gets `planned`, `waiting`, `planned_for`, `assigned_station`, `assigned_at`, `assigned_by`, `queue_pos` and `is_demo`; a `repair_close` table; `run.labels_version`; `box_weight.construction` and `other_items`; `box.model_size`; the reporting views leave demo orders out (`CREATE OR REPLACE`, same columns; `productivity_box` adds `model_size` at the end); new views `planned_orders`, `repairs`, `box_weights`, `box_model_accuracy`. `db/import-hub.js` fills them: the sent rosters' plan and queue, `state.repairsClosed` with the flag line it closed (`eventsOfRepair`), the label set of each run and the `label_set` / `print_rules` settings, a weighed box's construction, `binSummary`'s `openedAt` and `modelBox` for open and closed boxes, a bag as a box size, a by-size box's key through `fieldKey`, `isMetaKey` in `sortBy`, the board's STOP sign (never a Paragon guess after), demo orders marked.
+- **Tests:** `db/__tests__/since-dec2.test.js` (11, through the real hub): planned → queued → started → gone; a repair closed, one back, one fixed at the station; label set and settings; box weights and the model's filter; a box's open time, the model's pick and a bag; a garment moved with `into`; old and new size keys; `__parts` by team and by size; the STOP sign with and without Paragon; a demo order in no view; a second copy writes nothing.
+- **Not done:** item 8 (ship short: the owner's word and a station change first); running it as a shadow copy on the testing server; merging back into `development`. Not on testing or the floor.
+- **Help:** none — nothing on a station or the board changed (the database only)
+
+## 2026-12-08 · Partial shipments: the station tells the hub what has gone (`feature/database`)
+- **Asked for:** Noam, 8 Dec 2026, through the co-op: an order that ships short must be known in the database (which garments went first, which followed, when); the reports will be Jersey QC's own, not 4D-MPC's. DATABASE-CHANGES item 8.
+- **Changed:** `snapshotOf` (hub.js) sends `shipped` with an order on the station; `reportNow` (App.jsx) passes `printed.shipped`. The hub keeps it on the order record as `{ at, of, went }` (`shipmentOf`: each garment stamped when it first went; a report without it keeps it; `shipmentOfRun` carries it to a new day's or another station's record of the run). Migration `007_shipments.sql`: `run.shipped_short_at`, `run.shipped_first_count`, `garment.shipped_at`, `reporting.shipments`; `db/import-hub.js` fills them.
+- **Tests:** `db/__tests__/since-dec2.test.js`: the report carries it only with an order; the hub's stamps, odd ids left out, a report without it, the run found on another day or station; through the hub into the database: the first shipment, the garment that followed a week later, what is still to go; an order that did not ship short has none.
+- **Not done:** a screen to show it (the reports are to be built in Jersey QC). Not tried in the browser. Not on testing or the floor.
+- **Help:** none — nothing an operator or the supervisor sees changed (the station only sends what it already kept)
+
+## 2026-12-08 · development merged into the database branch again (`feature/database`)
+- **Asked for:** the co-op, 8 Dec 2026: bring development's newest work (floor notes of 7 Dec: station defaults, count wording, boxes that hold what was put in them, the board's Edit / sort only / Also in this order, labels, weight-led boxes, Put in / Take out) into `feature/database`, still without touching Noam's `node-server`.
+- **Changed:** three conflicts resolved keeping both sides: `snapshotOf` (hub.js) takes `construction`, `inspection` and `shipped` (database) beside `noInspection` and `shipWith` (board); `reportNow` (App.jsx) sends all of them, with `applyRosterEdit` kept; the order screen's start from an assigned roster keeps `noInspection` / `editAt` and the lookup's `looked` / `filled` in its form; the CHANGELOG keeps both sets of entries. `order-lookup.test.jsx`: the roster-file case picks By team by hand before the lookup, as by size is the default since 7 Dec 2026 (it checks the lookup leaves the choice alone).
+- **Not done:** the database does not yet keep what development added since (`noInspection`, `shipWith`, Also in this order lines, edits of an assigned order, open-box weighings and packer's counts); those are for a next database change.
+- **Help:** none — a merge; nothing on screen changed beyond what development's own entries name
+
+## 2026-12-08 · The `database` branch: development and the database work in one
+- **Asked for:** the co-op, 8 Dec 2026: a separate branch for the database, made from development once the day's work was merged, with copies of Noam's database branches and the database fixes on top, so database work can start; development itself is not changed.
+- **Changed:** `database` starts from development (`a7fdb13`) and merges `feature/database`, which already holds `Noam-Testing` and `node-server` (both its ancestors) with their conflicts resolved. Noam's branches and `feature/database` are left as they were. One conflict: this file, both sides kept.
+- **Tests:** eslint and vitest on the merged branch.
+- **Not done:** the Postgres 18.7 pin (next step on this branch); not on development, testing or the floor.
+- **Help:** none — a merge; nothing on screen changed beyond what the merged entries name

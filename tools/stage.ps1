@@ -8,8 +8,10 @@
 #   Production server.bat    promotes testing to production in C:\JerseyQC (on
 #                            the server PC, after one Y) and makes sure the
 #                            floor's server (5173) is running
-# A server that is already running takes the new files by itself (stations
-# show Resume when a server file changed). One that is not running is started:
+# The Node server (plan step 1, 2 Dec 2026) takes new files only when it starts
+# again: a development or testing server that took changes is stopped and started
+# again here (stations show Resume); promote.ps1 restarts production's. One that
+# is not running is started:
 # production by its "Jersey QC server" task, development and testing in this
 # window (close the window to stop it). Each stage has its own folder and its
 # own data file, so nothing done on development or testing touches the floor.
@@ -91,7 +93,10 @@ if ($Stage -eq "development") {
   elseif ($dirty.Count) { Say "The folder has changes not committed yet (work in progress): left as it is." Yellow }
   else {
     $waiting = @(git log --oneline "HEAD..origin/development")
-    if ($waiting.Count) { git merge -q --ff-only origin/development; Say "Took $($waiting.Count) change(s)." Green } else { Say "Already up to date." Green }
+    if ($waiting.Count) {
+      git merge -q --ff-only origin/development; Say "Took $($waiting.Count) change(s)." Green
+      if (Answers) { Say "The development server is stopped: it takes them when it starts again." Yellow; if (-not (Stop-PortServer $port)) { Say "The development server on port $port did not stop: close its window and run this again." Red; exit 1 } }
+    } else { Say "Already up to date." Green }
   }
 } elseif ($Stage -eq "testing") {
   Step "1. Promoting development to testing (GitHub)"
@@ -109,7 +114,7 @@ if ($Stage -eq "development") {
   else {
     & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir "tools\promote.ps1") -Production -Check
     Say ""
-    Say "The floor's server takes these at once. If it says the server will reload, every station shows Resume for a few seconds." Yellow
+    Say "The floor's server is stopped and started again for these: every station shows Resume for a few seconds." Yellow
     $k = Read-Host "Promote to production now? Type Y and press Enter (anything else: no)"
     if ($k -match '^\s*[yY]') {
       & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir "tools\promote.ps1") -Production -Yes
@@ -134,7 +139,7 @@ if ($Stage -eq "testing" -and (Get-ScheduledTask -TaskName "Jersey QC testing se
 }
 if (Answers) {
   if ($Stage -eq "production" -or (IsOurs)) {
-    Say "The $Stage server is already running on this PC: it has taken the new files by itself." Green
+    Say "The $Stage server is already running on this PC (it was restarted if anything new came in)." Green
     Links
     Start-Process "https://localhost:$port/"
     exit 0
@@ -167,7 +172,7 @@ if ($Stage -eq "production") {
   Say "KEEP THIS WINDOW OPEN: closing it stops the floor's server." Yellow
   Links
   Start-Process cmd -ArgumentList "/c timeout /t 8 /nobreak >nul & start `"`" https://localhost:$port/" -WindowStyle Hidden
-  npm.cmd run dev
+  npm.cmd start
   exit $LASTEXITCODE
 }
 
@@ -175,5 +180,5 @@ Say "Starting the $Stage server in this window. KEEP THIS WINDOW OPEN: closing i
 Links
 Start-Process cmd -ArgumentList "/c timeout /t 8 /nobreak >nul & start `"`" https://localhost:$port/" -WindowStyle Hidden
 $env:JQC_STAGE = $Stage
-npx.cmd vite --config vite.config.stage.js
+node server/index.js --stage $Stage
 exit $LASTEXITCODE

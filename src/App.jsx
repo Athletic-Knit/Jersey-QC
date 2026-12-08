@@ -12,7 +12,7 @@
 //   station chrome                   IdleWatch, RosterRow, CompareDays, ResumeModal
 //   sign-in and order setup          SignInModal, BinByPicker, JerseyTypePicker,
 //                                    UnfinishedOrders, OrderSetupModal
-//   on the result screens            LivePreview, ReasonTextForm, ManualEntryForm
+//   on the result screens            LivePreview, ManualEntryForm
 //   supervisor board                 PhotoThumbs, PhotoLightbox, OrderView, RouteTag,
 //                                    UnfinishedPile, SupervisorPanel
 //   the result screens               CandidateRow, ScanOverlay
@@ -38,11 +38,12 @@ import { readJersey, uprightRotation } from "./lib/vision.js";
 import { sampleFrame, createMotionGate } from "./lib/motion.js";
 import { createVigilance, reconcile, turnMatters, settleTurned, createInspection, inspectLabel, checksFor } from "./lib/vigilance.js";
 import { checksOfReason } from "./lib/checks.js";
-import { checksForOrder, typesOf, typeLabel, menuKinds, constructionFromForm, cleanOrderConstruction, cleanOrderCounts, styleInfo } from "./lib/construction.js";
+import { checksForOrder, typesOf, typeLabel, menuKinds, constructionFromForm, constructionFromParagon, cleanOrderConstruction, cleanOrderCounts, styleInfo } from "./lib/construction.js";
 import { readOrderPdf } from "./lib/orderpdf.js";
 import { touchDay, addDaySpell, dayTotals, dayOf, allowed, APP_BREAKS, SHIFT_MIN } from "./lib/dayclock.js";
 import { hub, stationId, snapshotOf, stationUse, holdPrints, setPrintRolls, rollFor, cachedFloorConfig, loadFloorConfig, operatorsFrom, checkPin, stationLabelSet, stationPrintRules, setOrderLabels, orderLabelState, labelStateOf, refreshFloorConfig, labelSetOf, LABELS_NONE } from "./lib/hub.js";
 import { printsOn, labelsFor } from "./lib/printrules.js";
+import { lookupNotes } from "./lib/orderlookup.js";
 // The open-items lists (openItemsParts keys) as the print rules name their labels.
 const OPEN_PART_TYPE = { missing: "missing", damaged: "damagedList", extras: "extras" };
 import { baseSettings, effectiveSettings, recordOwn, loadOwn, applyOnce, saveOwn, loadFloorInUse, saveFloorInUse } from "./lib/floorsettings.js";
@@ -1102,6 +1103,34 @@ function TypedSizesModal({ lines, item, onChange, onClose }) {
 
 // `initial`: the form as it was when the order was started, given back by "← Back" on the set-out screen (the owner,
 // 1 Dec 2026), so nothing has to be typed or picked again. Every start hands the form on as `form`.
+// What the order number found (OrderSetupModal's lookup): a card under the order number, or a line saying it is
+// being looked up, was not found, or could not be asked. Nothing at all on a server without the lookup.
+function OrderLookupNote({ look, r, usingRoster }) {
+  if (!look || look.state === "unavailable") return null;
+  const line = (text, color = "var(--k-ink-3)") => <div data-testid="order-lookup" style={{ marginTop: 6, fontSize: 15, color, lineHeight: 1.35 }}>{text}</div>;
+  if (look.state === "looking") return line(`⏳ Looking up order ${look.number} in Paragon and on the website…`);
+  if (look.state === "none") return line(`Order ${look.number} is not in Paragon or on the website: load its roster file, or type the sizes.`, "var(--k-amber-ink-2)");
+  if (look.state === "error" || !r) return line(`Could not look up order ${look.number}${look.note ? `: ${look.note}` : ""}. Load its roster file instead.`, "var(--k-amber-ink-2)");
+  const o = r.order || {};
+  const sizes = list => list.map(g => `${shortSize(g.size)} × ${g.qty}`).join(" · ");
+  const bySize = {};
+  for (const x of r.roster || []) bySize[x.size || "?"] = (bySize[x.size || "?"] || 0) + 1;
+  const deco = [...new Set((r.decorations || []).map(d => d.words))];
+  const total = (r.garments || []).reduce((t, g) => t + g.qty, 0);
+  return (
+    <div data-testid="order-lookup" style={{ marginTop: 8, padding: "10px 14px", borderRadius: 10, border: "2px solid var(--k-green)", background: "var(--k-tint-green)", fontSize: 15, lineHeight: 1.45, color: "var(--k-strong)" }}>
+      <div style={{ fontWeight: 800, fontSize: 16 }}>✓ Order {r.number} found{r.sources?.paragon ? " in Paragon" : ""}{r.sources?.paragon && r.sources?.website ? " and" : ""}{r.sources?.website ? " on the website" : ""}</div>
+      {o.customer && <div>Customer: <b>{o.customer}</b>{o.team ? ` · team ${o.team}` : ""}</div>}
+      {(o.due || o.type) && <div>{o.due ? <>Due <b>{o.due}</b>{o.rush ? <b style={{ color: "var(--k-red)" }}> · RUSH</b> : null}</> : null}{o.due && o.type ? " · " : ""}{o.type}{o.status && o.status !== "issued" ? ` · ${o.status}` : ""}</div>}
+      {total > 0 && <div>Paragon: {total} garments — {sizes(r.garments)}</div>}
+      {r.roster?.length > 0 && <div>{usingRoster ? "Roster" : "Website roster"}: {r.roster.length} players — {Object.entries(bySize).map(([s, n]) => `${shortSize(s)} × ${n}`).join(" · ")}</div>}
+      {!r.roster?.length && total > 0 && <div>No roster on the website: the sizes and quantities are filled in from Paragon.</div>}
+      {deco.length > 0 && <div>Decoration: {deco.join(", ")}</div>}
+      {(r.warnings || []).map((w, i) => <div key={i} style={{ color: "var(--k-amber-ink-2)", fontWeight: 700 }}>⚠ {w}</div>)}
+    </div>
+  );
+}
+
 function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, onPrint, onPickUp, onReplay, initial = null, stationLabel = id => String(id || "").replace(/^st-/, "") }) {
   const [showReplay, setShowReplay] = useState(false);   // development and testing only: replay a floor order
   const [order,   setOrder]   = useState(initial?.order ?? "");
@@ -1164,8 +1193,73 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
   const [showSizes, setShowSizes] = useState(false);
   const itemName = garmentShape(garment).label;     // what the garments are, on the count screen and the lists: the garment picked
   const typedTotal = lines.reduce((t, l) => t + l.qty, 0);
-  const chooseTyped = on => { setTyped(on); setError(null); if (on) { setFile(null); setPicked(null); setBinBy("size"); if (!lines.length) setShowSizes(true); } };
+  const chooseTyped = on => { typedByHand.current = on; setTyped(on); setError(null); if (on) { setFile(null); setPicked(null); setBinBy("size"); if (!lines.length) setShowSizes(true); } };
   const loadRef = useRef(() => {});   // the roster list refresh, for after a refused start
+
+  // The order looked up as soon as its number is complete (Noam, 2 Dec 2026: "when an order number is entered
+  // the details are filled automatically"): Paragon's order and the website's roster (db/lookup.js, on the
+  // development and testing servers) fill what is still empty; what the operator chose stays. A roster file or
+  // the supervisor's roster always wins over it. `look`: { number, state: looking | found | none | error |
+  // unavailable, note }; a server without the lookup (the floor's today) answers 404 and nothing shows.
+  const [looked, setLooked] = useState(initial?.looked || null);
+  const [look, setLook] = useState(initial?.looked ? { number: initial.looked.number, state: "found" } : null);
+  const lookSeq = useRef(0);
+  const lookedNumber = useRef(initial?.looked?.number || "");   // the number last found: not asked again
+  // What the lookup itself put in each box. Another order number replaces those values (or clears them when it
+  // finds nothing); a value the operator changed since is theirs and stays (the mock order of 2 Dec 2026: the
+  // customer of the order looked up first stayed on the next one).
+  const filled = useRef(initial?.looked ? { ...(initial.filled || {}) } : {});
+  // What is on the form right now, for an answer that comes back later (review, 2 Dec 2026): a roster file or the
+  // supervisor's roster chosen meanwhile is never replaced by Paragon's sizes, an answer for a number no longer in
+  // the box is thrown away, and "No roster" chosen by the operator stays.
+  const now$ = useRef({ order, picked, file, typed });
+  useEffect(() => { now$.current = { order, picked, file, typed }; });
+  const typedByHand = useRef(initial?.typed === true && !initial?.looked);
+  const fillFrom = r => {
+    const o = r?.order || {}, was = filled.current, now = {};
+    const take = (key, setter, value, empty = "") => {
+      now[key] = value ?? empty;
+      setter(cur => (cur === empty || (typeof cur === "string" && !cur.trim()) || (key in was && cur === was[key]) ? now[key] : cur));
+    };
+    take("customer", setCustomer, o.customer || "");
+    take("jerseyType", setJerseyType, o.garmentType || "");
+    take("notes", setNotes, lookupNotes(r));
+    take("stopSign", setStopSign, !!o.stopSign, false);
+    // How it is made, from Paragon's lines (2 Dec 2026): only while nothing was picked by hand or read off the PDF.
+    take("construction", setConstruction, r ? constructionFromParagon(qcInUse(), r) : null, null);
+    if (o.garmentKind && !garmentByHand.current) setGarment(orderGarmentOf(o.garmentKind));
+    // No roster on the website but Paragon's sizes (a socks order): the order is a typed one, its sizes filled in.
+    const lines0 = !r?.roster?.length && r?.garments?.length ? r.garments.map(g => ({ size: g.size, qty: g.qty })) : null;
+    const sameLines = l => JSON.stringify(l) === JSON.stringify(was.lines || null);
+    const rosterChosen = !!now$.current.file || !!now$.current.picked;
+    if (lines0 && !rosterChosen && !typedByHand.current) { setTyped(true); setBinBy("size"); setLines(l => (!l.length || sameLines(l) ? lines0 : l)); now.lines = lines0; }
+    else if (!lines0) {
+      if (was.lines) { setLines(l => (sameLines(l) ? [] : l)); setTyped(t => (t && was.typed && !typedByHand.current ? false : t)); }
+      if (r?.roster?.length && !typedByHand.current) setTyped(false);
+    }
+    now.typed = !!lines0;
+    filled.current = now;
+  };
+  useEffect(() => {
+    const num = order.trim();
+    const seq = ++lookSeq.current;   // any change of number (or a roster picked) makes an answer still on its way stale
+    if (picked || !/^\d{6,}$/.test(num) || lookedNumber.current === num) return;
+    const t = setTimeout(async () => {
+      setLook({ number: num, state: "looking" });
+      try {
+        const r = await hub.orderLookup(num);
+        if (seq !== lookSeq.current || now$.current.order.trim() !== num || now$.current.picked) return;
+        if (!r.found) { fillFrom(null); lookedNumber.current = ""; setLooked(null); setLook({ number: num, state: r.warnings?.length ? "error" : "none", note: (r.warnings || []).join(" ") }); return; }
+        lookedNumber.current = num;
+        setLooked(r); setLook({ number: num, state: "found" });
+        fillFrom(r);
+      } catch (e) {
+        if (seq === lookSeq.current) setLook({ number: num, state: e.status === 404 ? "unavailable" : "error", note: e.message });
+      }
+    }, 450);
+    return () => clearTimeout(t);
+  }, [order, picked]);
+  const lookedNow = looked && looked.number === order.trim() && !picked ? looked : null;
 
   // Rosters the supervisor has sent to the hub, if a hub is running.
   useEffect(() => {
@@ -1231,7 +1325,17 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
       try {
         const num = order.trim(), shipWith = orderList(shipText).filter(n => n !== num);
         const carried = await takeOpenBoxes({ order: num, shipWith, rows, binBy, station: stationId(), anyBy: true });
-        onStart({ roster: rows, orderNumber: num, notes: "", customer: customer.trim(), jerseyType: "", construction, stopSign: false, garment, binBy, rosterFile: `${itemName}: typed sizes (${rows.length} pcs)`, shipWith, carried, form: { order, notes, customer, jerseyType, construction, stopSign, garment, binBy, shipText, typed: true, lines } });
+        onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType: "", construction, stopSign: false, garment, binBy, rosterFile: `${itemName}: typed sizes (${rows.length} pcs)`, shipWith, carried, form: { order, notes, customer, jerseyType, construction, stopSign, garment, binBy, shipText, typed: true, lines, looked: lookedNow, filled: filled.current } });
+      } catch (err) { setError("Could not start the order: " + err.message); setLoading(false); starting.current = false; }
+      return;
+    }
+    // The website's roster, found by the order number (no file chosen, no supervisor's roster).
+    if (!file && !picked && lookedNow?.roster?.length) {
+      setLoading(true); starting.current = true;
+      try {
+        const rows = normaliseRosterRows(lookedNow.roster), num = order.trim(), shipWith = orderList(shipText).filter(n => n !== num);
+        const carried = await takeOpenBoxes({ order: num, shipWith, rows, binBy, station: stationId() });
+        onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, construction, stopSign, garment, binBy, rosterFile: `website roster of ${num} (${rows.length} garments)`, shipWith, carried, form: { order, notes, customer, jerseyType, construction, stopSign, garment, binBy, shipText, looked: lookedNow, filled: filled.current } });
       } catch (err) { setError("Could not start the order: " + err.message); setLoading(false); starting.current = false; }
       return;
     }
@@ -1249,14 +1353,14 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
         const rows = normaliseRosterRows(picked.rows), num = order.trim(), shipWith = orderList(shipText).filter(n => n !== num);
         // A non-rostered order typed on the board (4 Dec 2026) may go into a jersey order's open box, as one typed here does.
         const carried = await takeOpenBoxes({ order: num, shipWith, rows, binBy, station: stationId(), anyBy: allBlank(rows) });
-        onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, construction, inspection: rosterCounts, stopSign, garment, binBy, rosterFile: `${picked.fileName || "roster"} (from ${picked.by || "supervisor"})`, hubRosterId: picked.id, shipWith, carried, noInspection: sortOnly(picked), editAt: picked.edit?.at || 0, form: { order, notes, customer, jerseyType, construction, stopSign, garment, binBy, shipText, picked } }); return;
+        onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, construction, inspection: rosterCounts, stopSign, garment, binBy, rosterFile: `${picked.fileName || "roster"} (from ${picked.by || "supervisor"})`, hubRosterId: picked.id, shipWith, carried, noInspection: sortOnly(picked), editAt: picked.edit?.at || 0, form: { order, notes, customer, jerseyType, construction, stopSign, garment, binBy, shipText, picked, looked: lookedNow, filled: filled.current } }); return;
       }
       const isExcel = /\.(xlsx|xls)$/i.test(file.name);
       const parsed  = isExcel ? await parseExcel(file) : parseCSV(await file.text());
       if (parsed.length === 0) { setError("No valid rows found. The file needs a header row with name and/or number columns."); setLoading(false); starting.current = false; return; }
       const num = order.trim() || orderNumberOf(parsed) || file.name.replace(/\.[^.]+$/, ""), shipWith = orderList(shipText || shipWithOf(parsed).join(" ")).filter(n => n !== num);
       const carried = await takeOpenBoxes({ order: num, shipWith, rows: parsed, binBy, station: stationId() });
-      onStart({ roster: parsed, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, construction, stopSign, garment, binBy, rosterFile: file.name, shipWith, carried, form: { order, notes, customer, jerseyType, construction, stopSign, garment, binBy, shipText, file } });
+      onStart({ roster: parsed, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, construction, stopSign, garment, binBy, rosterFile: file.name, shipWith, carried, form: { order, notes, customer, jerseyType, construction, stopSign, garment, binBy, shipText, file, looked: lookedNow, filled: filled.current } });
     } catch (err) {
       setError("Failed to parse roster: " + err.message);
       setLoading(false); starting.current = false;
@@ -1351,6 +1455,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
           <input ref={orderRef} value={order} onChange={e => setOrder(e.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder="From the roster file, or tap to type it" onKeyDown={onEnter} style={inputSt}
             onFocus={() => setOrderKeys(true)} onBlur={() => setOrderKeys(false)} />
           {orderKeys && !sideBySide && <ScreenKeys layout="digits" onKey={k => setOrder(v => typeKey(v, k))} onEnter={() => orderRef.current?.blur()} enterLabel="Done" />}   {/* order numbers are digits: a keypad, no letters (the owner, 17 Nov 2026) */}
+          {!picked && <OrderLookupNote look={look?.number === order.trim() ? look : null} r={lookedNow} usingRoster={!file && !typed} />}
         </div>
         <div style={{ marginBottom: 14 }}>
           {/* The customer is printed on the box's outside label and the supervisor's Letter order summary (the owner, 25 Nov 2026); the supervisor's roster brings it, the Paragon site will fill it later. Empty: the box's team name. */}
@@ -1384,7 +1489,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
               <div onClick={() => fileRef.current.click()}
                 style={{ flex: 1, minWidth: 0, padding: "10px 12px", borderRadius: 8, border: `1px solid ${file ? "var(--k-green)" : "var(--k-rule-2)"}`, background: "var(--k-field)", color: file ? "var(--k-green)" : "var(--k-ink-3)", fontSize: 17, cursor: "pointer", display: "flex", alignItems: "center", gap: 10 }}>
                 <span style={{ fontSize: 20 }}>{file ? "✓" : "📂"}</span>
-                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file ? file.name : picked ? `Using the supervisor's roster (${picked.rows.length} garments)` : `Choose CSV${xlsxReady ? " or Excel" : ""} file…`}</span>
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file ? file.name : picked ? `Using the supervisor's roster (${picked.rows.length} garments)` : lookedNow?.roster?.length ? `Using the website's roster (${lookedNow.roster.length} garments) — or choose a file` : `Choose CSV${xlsxReady ? " or Excel" : ""} file…`}</span>
               </div>
             )}
             {!picked && (
@@ -1475,29 +1580,6 @@ function LiveFrame({ stream, rotation, maxWidth = "100%" }) {
       {/* contain, never cover: the operator must see the whole frame the photo will keep */}
       <video ref={ref} autoPlay muted playsInline style={{ height: "100%", width: "auto", maxWidth: "100%", objectFit: "contain", transform: `rotate(${rotation || 0}deg)`, display: "block", borderRadius: 12, border: "3px solid var(--k-amber)", boxSizing: "border-box", background: "#000" }} />
       <div style={{ position: "absolute", top: 8, left: 10, fontSize: 16, fontWeight: 800, color: "#fff", background: "rgba(0,0,0,0.6)", padding: "4px 12px", borderRadius: 10 }}>● Live</div>
-    </div>
-  );
-}
-
-// ── A defect the reason list does not cover: the operator types it ───────────
-// Reached only by a reason marked `custom`, and no reason in config.js is one now:
-// each area's Other flags at once, with nothing to type (the owner, 17 Nov 2026; "Others" until 1 Dec 2026).
-function ReasonTextForm({ match, onSubmit, onBack }) {
-  const [text, setText] = useState("");
-  const onKey = e => {
-    if (e.key === "Enter")  { e.preventDefault(); if (text.trim()) onSubmit(text); }
-    if (e.key === "Escape") { e.preventDefault(); onBack(); }
-  };
-  return (
-    <div style={{ width: "100%", maxWidth: 560, padding: "0 24px", boxSizing: "border-box" }}>
-      <div style={{ fontSize: 56, textAlign: "center", lineHeight: 1 }}>✎</div>
-      <div style={{ fontSize: "clamp(26px, 4vw, 40px)", fontWeight: 900, color: "var(--k-violet)", textAlign: "center", marginBottom: 6 }}>What's wrong with it?</div>
-      {match && <div style={{ fontSize: 18, color: "var(--k-violet-ink-2)", textAlign: "center", marginBottom: 10 }}>#{match.number}{match.name ? <> · <span style={{ fontFamily: FONT_READ }}>{match.name}</span></> : ""}{match.size ? ` · ${shortSize(match.size)}` : ""}</div>}
-      <input value={text} onChange={e => setText(e.target.value)} onKeyDown={onKey} autoFocus placeholder="e.g. hole under the left arm" maxLength={120} style={{ ...inputSt, fontSize: 22, padding: "12px 14px", marginBottom: 14 }} />
-      <div style={{ display: "flex", gap: 12, justifyContent: "center" }}>
-        <button disabled={!text.trim()} onClick={() => onSubmit(text)} style={{ ...bigBtn, width: "auto", padding: "14px 30px", background: "var(--k-violet)", color: "var(--k-page)", opacity: text.trim() ? 1 : 0.5 }}>✓ Send to supervisor <Kbd>Enter</Kbd></button>
-        <button onClick={onBack} style={{ ...btnGhost, fontSize: 18, padding: "14px 22px" }}>← Back <Kbd light>Esc</Kbd></button>
-      </div>
     </div>
   );
 }
@@ -2622,7 +2704,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
   const isList  = mode === "pick" || mode === "close";
   const isSizePick = mode === "offSize" || mode === "listFlag";   // Flag on the list: what is wrong, then (duplicate, not on the roster) what size is it?
   const isRed   = mode === "flag" || mode === "duplicate" || mode === "supervisor";
-  const isMenu  = mode === "reasons" || mode === "reasonText";
+  const isMenu  = mode === "reasons";
   // The area open on the flag menu (`state.group`, actions.reasonGroup); none: the areas themselves.
   const openGroup = mode === "reasons" && state.group ? reasonGroups.find(g => g.id === state.group) || null : null;
   const isManual = mode === "manual";
@@ -2792,7 +2874,6 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
       const back = { id: "back", label: "← Back", run: actions.locateBack };
       return state.backTo ? [done, skip, undo, back] : [done, skip, undo];
     }
-    if (mode === "reasonText") return [];   // typing, not navigating
     return [];
   }, [state.spots, allTicked, toTick.length, tickNext, mode, isList, candidates, actions, state.typed, state.sizes, state.goalie, state.sizeBack, reasonGroups, openGroup, damagePhotos.length, canPhoto, state.photoFirst, takePhoto, frameAgain, canFrame, framing, shooting, sorter, state.match, state.fromList, fixIn, state.backTo]);
 
@@ -2819,7 +2900,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
       if (stopAsk) { e.preventDefault(); return; }   // "Is there a STOP sign?": Yes, No and Back are a click or a tap only
       if (paused) return;   // a dialog is open over this result: the pedal must not pick, tick or confirm behind it (code review of 23 Nov 2026, H1)
       if (mode === "done") return;
-      if (mode === "manual" || mode === "reasonText") { if (e.code === "Escape") { e.preventDefault(); actions.back(); } return; }   // typing, not navigating
+      if (mode === "manual") { if (e.code === "Escape") { e.preventDefault(); actions.back(); } return; }   // typing, not navigating
       if ((mode === "offSize" || mode === "listFlag") && e.code === "Escape") { e.preventDefault(); actions.back(); return; }
       if (mode === "locate" && e.code === "Escape") { e.preventDefault(); if (state.backTo) actions.locateBack(); else actions.locateSkip(); return; }   // Esc = Back, as on every other screen (1 Dec 2026; it was Skip while the flag was already recorded)
       if (mode === "reasons" && state.group && e.code === "Escape" && e.code !== cancelKey && e.code !== upKey) { e.preventDefault(); actions.back(); return; }   // an open area of the flag menu: Esc goes back to the areas
@@ -3230,11 +3311,6 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
         </>
       )}
 
-      {/* ── A reason the list does not cover ── */}
-      {mode === "reasonText" && (
-        <ReasonTextForm match={match} onSubmit={actions.reasonSubmit} onBack={actions.back} />
-      )}
-
       {/* ── MANUAL entry and its confirmation ── */}
       {mode === "manual" && (
         <ManualEntryForm detected={detected} initial={state.initial} teams={state.teams || []} onSubmit={actions.manualSubmit} onBack={actions.back} />
@@ -3307,7 +3383,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
           <img src={state.scan.thumb} alt="" style={{ width: isGreen ? 80 : 120, height: isGreen ? 60 : 90, objectFit: "cover", borderRadius: 8 }} />
         </div>
       )}
-      {!embedded && mode !== "manual" && mode !== "reasonText" && !compact && <LivePreview stream={stream} rotation={rotation} />}
+      {!embedded && mode !== "manual" && !compact && <LivePreview stream={stream} rotation={rotation} />}
     </div>
   );
 }
@@ -6939,6 +7015,9 @@ export default function App() {
   // What this station tells the hub, sent now. The 5-second report below uses it, and so does
   // New order, which waits for it to arrive before it clears the order (code review M16).
   // `over`: fields to send as they are about to be (New order sends the journal with the read on screen ended "neworder").
+  // The inspection counts this order runs on (the supervisor's for this order over the floor's, set at its start):
+  // reported for the database (run.inspection), 2 Dec 2026.
+  const inspectionInUse = () => { const c = inspectRef.current.current(); return { full: c.full, every: c.every, selfCheck: vigilRef.current.checks }; };
   // The supervisor changed this order on the board (note 22, 8 Dec 2026): only what a running order may change comes
   // (rosteredit.js EDIT_WHEN_TAKEN); the garments never change. New inspection counts carry on from where the order is.
   const rosterEditAtRef = useRef(0);
@@ -6962,7 +7041,7 @@ export default function App() {
     setRosterEditAt(ed.at || Date.now());
     setRosterNotice({ words: String(ed.words || ""), by: String(ed.by || ""), at: ed.at || Date.now() });
   }, [syncInspect]);
-  const reportNow = useCallback((over = {}) => hub.report(stationId(), snapshotOf({ operatorName, role, orderNumber: sessionStarted ? orderNumber : "", orderRun: sessionStarted ? orderRun : 0, notes, jerseyType, garment: orderGarment, customer: orderCustomer, rosterFile: sessionStarted ? rosterFile : null, roster: sessionStarted ? roster : [], log: sessionStarted ? log : [], journal: sessionStarted ? (over.journal || journal) : [], lastConfirmed: sessionStarted ? lastConfirmed : null, binMap, closedBins: sessionStarted ? closedBins : [], binSummary: sessionStarted ? binSummary : [], idleSpells, awaySpells, finishedAt: sessionStarted ? finishedAt : null, shift: shiftNow(), noInspection: sessionStarted && noInspection, shipWith: sessionStarted ? shipWith : [] })), [sessionStarted, operatorName, role, orderNumber, orderRun, notes, jerseyType, orderGarment, orderCustomer, rosterFile, roster, log, journal, lastConfirmed, binMap, closedBins, binSummary, idleSpells, awaySpells, finishedAt, noInspection, shipWith]);
+  const reportNow = useCallback((over = {}) => hub.report(stationId(), snapshotOf({ operatorName, role, orderNumber: sessionStarted ? orderNumber : "", orderRun: sessionStarted ? orderRun : 0, notes, jerseyType, garment: orderGarment, customer: orderCustomer, rosterFile: sessionStarted ? rosterFile : null, roster: sessionStarted ? roster : [], log: sessionStarted ? log : [], journal: sessionStarted ? (over.journal || journal) : [], lastConfirmed: sessionStarted ? lastConfirmed : null, binMap, closedBins: sessionStarted ? closedBins : [], binSummary: sessionStarted ? binSummary : [], idleSpells, awaySpells, finishedAt: sessionStarted ? finishedAt : null, shift: shiftNow(), noInspection: sessionStarted && noInspection, shipWith: sessionStarted ? shipWith : [], construction: sessionStarted ? construction : null, inspection: sessionStarted ? inspectionInUse() : null, shipped: sessionStarted ? printed.shipped || null : null })), [printed.shipped, sessionStarted, operatorName, role, orderNumber, orderRun, notes, jerseyType, orderGarment, orderCustomer, rosterFile, roster, log, journal, lastConfirmed, binMap, closedBins, binSummary, idleSpells, awaySpells, finishedAt, construction, noInspection, shipWith]);
   useEffect(() => {
     if (!signedIn || (role === "supervisor" && !sessionStarted)) return;
     const send = () => reportNow({})
@@ -8366,12 +8445,11 @@ export default function App() {
       // journal and the ticket all wait for Done or Skip (recordReason), so "← Back" (`backTo`,
       // the screen the reason was picked on) leaves no flag behind on the station or the hub.
       const where = !!r.where && !sortingRef.current;
-      if (!r.custom && !r.stopSpot && !where) defectOf(r);
+      if (!r.stopSpot && !where) defectOf(r);
       // Dirt or a mark is cleaned at the station (a flag resolved at once, 5j): say so, and ask.
       // (Before 17 Nov 2026 the menu just closed, and nobody could tell what had happened.)
       // `journalId`: a flag started from a Not confirmed card rides on, so "It will not come out" settles that card too.
       if (r.inPlace) { setOverlay({ mode: "clean", fixing: r, scan: o.scan, match: o.match || null, returnTo: o.returnTo || null, reopened: !!o.reopened, late: o.late, journalId: o.journalId ?? null }); return; }
-      if (r.custom)  { setOverlay({ mode: "reasonText", scan: o.scan, match: o.match || null, returnTo: o, reopened: !!o.reopened, late: o.late, journalId: o.journalId ?? null }); return; }   // the list did not cover it: type it
       if (where) {
         setOverlay({ mode: "locate", scan: o.scan, match: o.match || null, reason: r.label, route: r.route, garment: garmentOf(o.match, orderGarment), spots: [], pending: r, backTo: o });
         return;
@@ -8411,17 +8489,6 @@ export default function App() {
       setOverlay({ ...o.returnTo, note: o.fixing.inPlace.note });
     },
     cleanFailed() { if (overlay?.fixing) actions.chooseReason(overlay.fixing.inPlace.stays); },   // MARK_STAYS, THREAD_STAYS
-    reasonSubmit(text) {
-      const o = overlay; if (!o) return;
-      const label = String(text || "").trim(); if (!label) return;
-      inspectRef.current.defect(); syncInspect();
-      const entry = { id: o.reopened ? Date.now() : (o.scan?.id || Date.now()), detected: o.scan?.detected, thumb: o.scan?.smallThumb, photo: o.scan?.photo || null, match: o.match || null, status: S_FLAGGED, reason: o.reopened && o.late !== false ? `${label} — found after it passed` : label, reasonId: "other", ...stamp() };
-      if (o.match) { setRoster(prev => prev.map(x => x._id === o.match._id ? { ...x, scanned: "flag" } : x)); setClosedBins(prev => dropFromClosed(prev, o.match._id)); }
-      setLog(prev => [entry, ...prev]); setLastResult(entry); if (o.reopened) setLastConfirmed(c => (c?.match?._id === o.match?._id ? null : c));
-      journalFlagged(o);
-      setOverlay({ mode: "supervisor", scan: o.scan, match: o.match || null, reason: label, route: "Supervisor decides", entryId: entry.id, photoFirst: true, damagePhotos: [] });
-      playTone("flag");
-    },
     flagContinue() {
       const o = overlay; if (!o?.scan) return;
       const entry = { id: o.scan.id || Date.now(), detected: o.scan.detected, thumb: o.scan.smallThumb, photo: o.scan.photo || null, match: null, status: S_FLAGGED, reason: o.reason || "Flagged by operator", ...stamp() };
@@ -8933,7 +9000,7 @@ export default function App() {
         case "flag":       a.manual(); break;                            // could not read / not found: typed in
         case "supervisor": a.continueSupervisor(); break;
         case "locate":     a.locateSkip(); break;                         // the ledger has no spots to replay
-        case "reasons": case "clean": case "reasonText": a.back(); break;
+        case "reasons": case "clean": a.back(); break;
         default: break;
       }
     }, replay.delay);

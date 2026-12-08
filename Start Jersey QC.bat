@@ -41,7 +41,7 @@ if errorlevel 1 (
 
 if not exist "node_modules" (
   echo    First run - installing dependencies...
-  call npm install
+  call npm ci
 )
 
 rem ---- Already running (the log-on task, or another window)? Then only show the links. ----
@@ -58,7 +58,7 @@ echo    Starting... the supervisor page opens by itself in a few seconds.
 echo    KEEP THIS WINDOW OPEN. Close it to stop the server.
 echo.
 start "" /min cmd /c "timeout /t 6 /nobreak >nul & start "" https://localhost:5173/?station=supervisor"
-call npm run dev
+call npm start
 echo.
 echo  Server stopped.
 pause

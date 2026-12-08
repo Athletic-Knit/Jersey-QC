@@ -4,16 +4,20 @@ import { DEFAULT_MODEL, DEFAULT_EFFORT, DEFAULT_THINKING } from "./lib/vision.js
 import { DEFAULT_GARMENT, GARMENTS, GARMENT_IDS } from "./lib/garments.js";
 import { cleanCatalogue, flatFlags, isAppRaised, DEFECT_CATEGORIES } from "./lib/flags.js";
 
-export const MODEL = import.meta.env.VITE_CLAUDE_MODEL || DEFAULT_MODEL;
+// Vite fills import.meta.env in the page; the Node server (server/index.js, db/reference.js) loads this file too,
+// where there is none: the defaults then.
+const ENV = import.meta.env || {};
+
+export const MODEL = ENV.VITE_CLAUDE_MODEL || DEFAULT_MODEL;
 // Effort (low | medium | high) and thinking ("off" | "adaptive") for the read.
 // The measured trade-offs are in src/lib/vision.js next to the defaults.
-export const EFFORT   = import.meta.env.VITE_CLAUDE_EFFORT   || DEFAULT_EFFORT;
-export const THINKING = import.meta.env.VITE_CLAUDE_THINKING || DEFAULT_THINKING;
+export const EFFORT   = ENV.VITE_CLAUDE_EFFORT   || DEFAULT_EFFORT;
+export const THINKING = ENV.VITE_CLAUDE_THINKING || DEFAULT_THINKING;
 // Longest side of the frame sent to the model, in pixels. 800 reads as well as
 // full resolution and answers ~0.6 s sooner than a 1280 px frame.
-export const SEND_MAX_PX = Number(import.meta.env.VITE_SEND_MAX_PX) || 800;
+export const SEND_MAX_PX = Number(ENV.VITE_SEND_MAX_PX) || 800;
 // The names offered at sign-in (a dropdown, plus "Other" for anyone else): VITE_OPERATORS="Shiv,Priya,Arshil".
-export const OPERATORS = String(import.meta.env.VITE_OPERATORS || "Person 1,Person 2,Person 3").split(",").map(s => s.trim()).filter(Boolean);
+export const OPERATORS = String(ENV.VITE_OPERATORS || "Person 1,Person 2,Person 3").split(",").map(s => s.trim()).filter(Boolean);
 
 // Shown on every green screen. On Inspect fully (the first 5 jerseys of an
 // order, the 5 after a flag with no related check, a spot check) every one is
@@ -243,7 +247,7 @@ export function reasonGroupsFor(jerseyType, has = null) {
 // (admin panel phase 7, src/lib/pins.js, POST /api/admin/pin): the page holds none. Set them
 // in .env.local as JQC_PIN_INSPECTOR=… (no VITE_ prefix, so they never reach a browser; the
 // old VITE_PIN_… names still work), and VITE_PIN_REQUIRED=false to switch the gate off.
-const env = import.meta.env;
+const env = ENV;
 export const ROLES = [
   { id: "inspector",  label: "Inspector" },
   // A sorter only sorts (the owner, 19 Nov 2026): no cleaning, no inspection. Signs in at a
@@ -300,7 +304,7 @@ export const DEFAULT_SETTINGS = {
 // "— found after it passed" suffix does not change where it goes.
 // The wordings used before 17 Nov 2026, so that a flag recorded then still
 // has its route and its category on the board and in the reports.
-const OLD_REASONS = [
+export const OLD_REASONS = [   // exported for the database (db/reference.js): old flags keep their category
   ["Wrong name, number or team", "Supervisor → pink slip → decoration", "Decoration"],
   ["Missing or wrong logo", "Supervisor → pink slip → decoration", "Decoration"],
   ["Missing, wrong or crooked crest or logo", "Supervisor → pink slip → decoration", "Decoration"],

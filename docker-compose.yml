@@ -1,0 +1,65 @@
+# The Jersey QC database server: PostgreSQL and a nightly backup.
+#
+#   1. In .env.local beside this file (never in git), set a password:
+#        JQC_DB_PASSWORD=<a long random password>
+#        DATABASE_URL=postgres://jqc:<the same password>@localhost:5432/jqc
+#   2. docker compose --env-file .env.local up -d
+#   3. npm run db -- migrate        (makes the tables and the reporting views)
+#   4. npm run db -- watch-hub data/hub.json     (keeps the database in step with the hub)
+#
+# The app itself is not in a container yet: the hub still runs inside Vite on
+# the server PC (see docs/DATABASE.md, "What is next"). The label printers are
+# USB on the station PCs, which a container cannot reach: when the app moves
+# into Docker, a small print agent stays on Windows.
+#
+# Port 5432 answers on this PC only. For Power BI or 4D-MPC on another PC,
+# change "127.0.0.1:5432:5432" to "5432:5432", open the firewall for 5432 on
+# the Domain profile, and give them the read-only jqc_reader login (docs/DATABASE.md).
+name: jersey-qc
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: jqc
+      POSTGRES_USER: jqc
+      POSTGRES_PASSWORD: ${JQC_DB_PASSWORD:?set JQC_DB_PASSWORD in .env.local}
+      TZ: America/New_York
+      PGTZ: America/New_York
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - jqc-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jqc -d jqc"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # One compressed dump a night into ./data/db-backups, the newest 30 kept.
+  backup:
+    image: postgres:17
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: jqc
+      PGDATABASE: jqc
+      PGPASSWORD: ${JQC_DB_PASSWORD:?set JQC_DB_PASSWORD in .env.local}
+    volumes:
+      - ./data/db-backups:/backups
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          f=/backups/jqc-$$(date +%Y%m%d-%H%M).dump
+          pg_dump -Fc -f "$$f.tmp" && mv "$$f.tmp" "$$f" && echo "backup $$f"
+          ls -1t /backups/jqc-*.dump 2>/dev/null | tail -n +31 | xargs -r rm -f
+          sleep 86400
+        done
+
+volumes:
+  jqc-pgdata:

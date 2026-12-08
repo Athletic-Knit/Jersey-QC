@@ -75,20 +75,24 @@ export function replayRuns(sources, q) {
 
 // The Vite plugin: GET /api/replay?q= over `files` (the floor's data file
 // first, then this server's own). Loaded by vite.config.stage.js only.
+// The handler (under /api/replay), for this plugin and the Node server (server/app.js).
 // `demo`: the ten demo orders (src/lib/demoorders.js) are always found too, and listed (`demos`) for the
 // finder's buttons. The development and feature servers only (the co-op, 3 Dec 2026), never testing.
+export function createReplay({ files = [], demo = false } = {}) {
+  return (req, res) => {
+    const q = new URL(req.url, "http://replay").searchParams.get("q") || "";
+    const sources = files.map(f => ({ ...f, state: readHubFile(f.file) }));
+    const d = demo ? demoRun(q) : null;
+    const body = { runs: [...(d ? [d] : []), ...replayRuns(sources.filter(s => s.state), q)], sources: sources.map(s => ({ label: s.label, file: s.file, found: !!s.state })), demos: demo ? DEMO_ORDERS : [] };
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify(body));
+  };
+}
+
 export default function replayPlugin({ files = [], demo = false } = {}) {
+  const handle = createReplay({ files, demo });
   return {
     name: "jerseyqc-replay",
-    configureServer(server) {
-      server.middlewares.use("/api/replay", (req, res) => {
-        const q = new URL(req.url, "http://replay").searchParams.get("q") || "";
-        const sources = files.map(f => ({ ...f, state: readHubFile(f.file) }));
-        const d = demo ? demoRun(q) : null;
-        const body = { runs: [...(d ? [d] : []), ...replayRuns(sources.filter(s => s.state), q)], sources: sources.map(s => ({ label: s.label, file: s.file, found: !!s.state })), demos: demo ? DEMO_ORDERS : [] };
-        res.setHeader("Content-Type", "application/json");
-        res.end(JSON.stringify(body));
-      });
-    },
+    configureServer(server) { server.middlewares.use("/api/replay", handle); },
   };
 }

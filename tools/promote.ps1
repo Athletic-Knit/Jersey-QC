@@ -9,11 +9,11 @@
 # (fast-forward only). A folder on the `testing` branch (the testing server)
 # then takes it with tools\pull-testing.ps1.
 # To production: in the production folder, keeps a copy of the data file and
-# fast-forwards `production` to `testing`. The floor's server reloads by itself
-# when the files change; if a server file is among them the stations show "Resume".
-# When the packages change (package.json or package-lock.json), production's own
-# packages are made again with `npm ci`, the floor's server stopped meanwhile and
-# started again after (code review M21: a promoted package change was never installed).
+# fast-forwards `production` to `testing`. The floor's server is stopped first and started again after (the Node
+# server, plan step 1, 2 Dec 2026: it does not reload by itself, and builds the app as it starts), so the stations show
+# "Resume" for the few seconds it is away. When the packages change (package.json or package-lock.json),
+# production's own packages are made again with `npm ci` while it is stopped (code review M21: a promoted package
+# change was never installed).
 param([switch]$Production, [switch]$Check, [switch]$Yes)
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -42,20 +42,10 @@ Write-Host ""
 Write-Host "Waiting to go to $($toName) ($($waiting.Count)):" -ForegroundColor Cyan
 $waiting | ForEach-Object { Write-Host "  $_" }
 $files = @(git diff --name-only "$to..$from")
-# Saving one of these makes the server reload itself: every station's page reloads and shows Resume.
-# The configs (vite.config.stage.js runs development and testing), the two server plugins, and
-# every file hub-plugin.js imports, also through another file (labels.js imports roster.js).
-# replay-plugin.js imports nothing of ours. A new import in either plugin goes in this list too
-# (code review, 23 Nov 2026: the stage config and the replay plugin were missing).
-$serverFiles = @($files | Where-Object { $_ -match '^(hub-plugin\.js|replay-plugin\.js|vite\.config(\.stage)?\.js|src/lib/(labels|roster|boxmodel)\.js|package(-lock)?\.json)$' })
+# The Node server takes any change only when it starts again (it builds the app then), so every promotion restarts it.
 Write-Host ""
 Write-Host "Files that change: $($files.Count)"
-if ($serverFiles.Count) {
-  Write-Host "The $toName server will reload (stations show Resume, a few seconds) because of:" -ForegroundColor Yellow
-  $serverFiles | ForEach-Object { Write-Host "  $_" }
-} else {
-  Write-Host "Screen changes only: the server keeps running and pages update by themselves." -ForegroundColor Green
-}
+Write-Host "The $toName server will be stopped and started again (stations show Resume, a few seconds)." -ForegroundColor Yellow
 $packagesChange = [bool]@($files | Where-Object { $_ -match '^package(-lock)?\.json$' }).Count
 if ($packagesChange -and $Production) { Write-Host "The packages change: the floor's server STOPS while they are installed (a minute or two), then starts again." -ForegroundColor Yellow }
 if ($Check) { Write-Host ""; Write-Host "Check only: nothing was changed."; exit 0 }
@@ -86,27 +76,27 @@ if (-not $Production) {
 $copy = Backup-Data $root
 if ($copy) { Write-Host "Data copied to $copy" }
 
-# The packages change: the floor's server is stopped first, so it never runs on half of them.
+# The floor's server is stopped first: it takes the new files only when it starts again, and never runs on half of
+# the packages.
 $task = Get-ScheduledTask -TaskName "Jersey QC server" -ErrorAction SilentlyContinue
-if ($packagesChange) {
-  if ($task) {
-    Stop-ScheduledTask -TaskName "Jersey QC server" -ErrorAction SilentlyContinue
-    # Still running, the task would start the server again in the middle of the install (it restarts on exit).
-    if ((Get-ScheduledTask -TaskName "Jersey QC server").State -eq "Running") { Write-Host "The 'Jersey QC server' task did not stop. Nothing was changed." -ForegroundColor Red; exit 1 }
-  }
-  if (-not (Stop-PortServer 5173)) {
-    Write-Host "The floor's server on port 5173 did not stop. Nothing was changed." -ForegroundColor Red
-    if ($task) { Start-ScheduledTask -TaskName "Jersey QC server" }
-    exit 1
-  }
-  Write-Host "The floor's server is stopped for the install." -ForegroundColor Yellow
+if ($task) {
+  Stop-ScheduledTask -TaskName "Jersey QC server" -ErrorAction SilentlyContinue
+  # Still running, the task would start the server again in the middle of the move (it restarts on exit).
+  if ((Get-ScheduledTask -TaskName "Jersey QC server").State -eq "Running") { Write-Host "The 'Jersey QC server' task did not stop. Nothing was changed." -ForegroundColor Red; exit 1 }
 }
+if (-not (Stop-PortServer 5173)) {
+  Write-Host "The floor's server on port 5173 did not stop. Nothing was changed." -ForegroundColor Red
+  if ($task) { Start-ScheduledTask -TaskName "Jersey QC server" }
+  exit 1
+}
+Write-Host "The floor's server is stopped." -ForegroundColor Yellow
 
 $before = (git rev-parse --short HEAD).Trim()
 git merge -q --ff-only origin/testing
 if ($LASTEXITCODE -ne 0) {
   Write-Host "Could not fast-forward production to testing. Nothing was changed." -ForegroundColor Red
-  if ($packagesChange -and $task) { Start-ScheduledTask -TaskName "Jersey QC server"; Write-Host "The floor's server is started again." }
+  if ($task) { Start-ScheduledTask -TaskName "Jersey QC server"; Write-Host "The floor's server is started again." }
+  else { Write-Host "Start the floor's server again (Servers\Production server.bat)." -ForegroundColor Yellow }
   exit 1
 }
 git push -q origin production
@@ -127,8 +117,15 @@ if ($packagesChange) {
     Write-Host "  git reset --hard $before, then npm ci, then start the 'Jersey QC server' task (and git push --force-with-lease origin production)" -ForegroundColor Red
     exit 1
   }
-  if ($task) { Start-ScheduledTask -TaskName "Jersey QC server"; Write-Host "Packages installed; the floor's server is started again." -ForegroundColor Green }
-  else { Write-Host "Packages installed. Start the floor's server again (Servers\Production server.bat)." -ForegroundColor Yellow }
+  Write-Host "Packages installed." -ForegroundColor Green
 }
+if ($task) {
+  Start-ScheduledTask -TaskName "Jersey QC server"
+  $up = $false
+  # curl.exe -k: the certificate is self-signed (Windows PowerShell 5.1's Invoke-WebRequest cannot skip the check).
+  foreach ($i in 1..30) { Start-Sleep 2; & curl.exe -sk -o NUL -m 3 "https://localhost:5173/api/admin/config" 2>$null; if ($LASTEXITCODE -eq 0) { $up = $true; break } }
+  if ($up) { Write-Host "The floor's server is started again and answers on 5173." -ForegroundColor Green }
+  else { Write-Host "The floor's server was started but does not answer on 5173 yet: look at data\server.log." -ForegroundColor Red }
+} else { Write-Host "Start the floor's server again (Servers\Production server.bat)." -ForegroundColor Yellow }
 $undoPackages = if ($packagesChange) { "; and npm ci with the server stopped" } else { "" }
 Write-Host "To go back: git reset --hard $before   (then git push --force-with-lease origin production$undoPackages)"

@@ -39,17 +39,22 @@ The station goes full screen. **Sign out** (top right) ends your shift at this s
 
 The "Set up the order" screen uses the whole width: the buttons for the order at the top, then two columns, **the order** on the left and **the garment** on the right, and **Start order →** across the bottom.
 
-1. At the top, either:
+1. **On a server with the order lookup** (the testing server today): type the **Order number**. A green box appears under it within a second, "✓ Order N found in Paragon and on the website". It shows the customer, team, due date (and RUSH), the order type, Paragon's garments by size, the website's roster by size, and the decoration.
+   - **Filled in for you:** the customer, the garment, the STOP sign and the roster ("Using the website's roster"). The order notes get the due date, the decoration and Paragon's notepad. A socks order with no roster gets its sizes and quantities from Paragon.
+   - **Check it:** a ⚠ line in the box means Paragon and the website disagree (for example, a different number of garments), or that the order changed in Paragon after it started.
+   - **Your changes win:** anything you change by hand stays, and a roster file or the supervisor's roster always wins over the website's.
+   - **Not found:** "Order N is not in Paragon or on the website" means you load the roster file as before.
+2. Otherwise, at the top, either:
    - tap **📥 Assigned orders** and pick an order the supervisor sent (they are listed in the order the supervisor wants them done: take the top one; it then shows in that button's place as a green line, "✓ Order N · …", with **Change** to pick another), or
    - in the left column, tap **Roster file** and pick a CSV or Excel file.
 
    (**⏸ Unfinished orders** beside it opens the orders put aside with Finish later: see "Finish later, and unfinished orders".)
-2. Left column, the order:
+3. Left column, the order:
    - **Order number**: usually filled in from the roster. Tap the box to type it. While you type, the keypad takes the place of the garment choices in the right column; **Done** brings them back. (The customer and Ships with boxes work the same way.)
    - **Customer**: printed on the box's outside label. Leave it empty to print the team name instead. The supervisor may have filled it in.
    - **Ships with**: if this order ships together with other orders, type their numbers (the comma goes in by itself after every six digits; **Next number** ends a shorter one). Each number shows as a chip: tap its **✕** to take it out. Leave it empty if it ships alone.
    - **Boxes, how the order is sorted**: **By team**, **By size**, or **Not sorted** (the whole order together). If the supervisor already chose, it says "set by the supervisor".
-3. Right column, the garment:
+4. Right column, the garment:
    - The supervisor may set this order's **inspection counts** (Inspect fully first N, spot check every N, double-check after a mistake) when sending the roster; empty means the floor's.
    - **How it is made** (since 2 Dec 2026): tap **📄 Paragon order form (PDF)** and pick the order's PDF (printed from athleticknit.com). The app reads it and ticks:
      - **How it is made**: Cut & Sew or Knitted, from the style on the form (the 2026 catalogue: every style is Cut & Sew but the HS630 knitted sock);
@@ -60,7 +65,7 @@ The "Set up the order" screen uses the whole width: the buttons for the order at
    - **Garment type**: ECHL, ECHL replica (stitched) or Sublimated (printed). This decides which flag reasons you are offered (the Sublimation area only on a sublimated order; Twill peeling and the other stitched-only faults only on a stitched one). Left unset, you are offered every reason except the Sublimation ones: those come only on an order set to Sublimated.
    - **STOP sign**: choose **🛑 Has a STOP sign** when the order's garments carry the red STOP patch. The camera then looks for it on every garment (see "The green screen").
    - **Garment**: what the order is. The kinds are in four rows: Hockey (Hockey jersey, Hockey pant shell, Hockey socks), Basketball (jersey, pants), Baseball (jersey, pants) and Apparel (Hoodie, Jacket, Long-sleeve shirt, Pants, Shorts, Garment bag). This is the outline you tap when you flag a garment to show where the damage is. **Hockey jersey** is chosen to begin with. When the roster file has a Style column, the app picks the garment from it by itself; change it if it is wrong. A garment whose style the app knows always gets its own outline (socks on a hockey order are drawn as socks).
-4. Press **Start order →**.
+5. Press **Start order →**.
 
 An order the supervisor sent can only be open on one station at a time. If another station has it, it shows "In progress on Station N".
 

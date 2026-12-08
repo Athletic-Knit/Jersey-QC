@@ -134,3 +134,13 @@ describe("goalie sizes and extra flags", () => {
     expect(s.counts.missing).toBe(0);
   });
 });
+
+// Paragon's sock sizes (test round 6 of the order lookup, 2 Dec 2026): a leg length, not a ladies size.
+describe("sock sizes with a leg length", () => {
+  it("sort by inches, after the garment sizes, never as ladies", async () => {
+    const { bySize, sizeRank } = await import("../roster.js");
+    expect(['L-30"', 'S-18"', "L-M", 'M-25"', "A-L", 'M-23"', "Y-S"].sort(bySize)).toEqual(["Y-S", "A-L", "L-M", 'S-18"', 'M-23"', 'M-25"', 'L-30"']);
+    expect(sizeRank('L-30"')[0]).toBe(3);
+    expect(sizeRank("L-M")[0]).toBe(2);
+  });
+});

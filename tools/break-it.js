@@ -8,8 +8,9 @@
 // Written for the station as it was before 17-20 Nov 2026: it scans with KeyB
 // (the scan key is Enter now: set it to B in Settings first), finds the result
 // screen as a fixed full-screen layer (it is drawn in the right half now), and
-// its by-hand step waits for the "ENTERED BY HAND" screen, which is gone (a
-// typed jersey goes to the green screen). Expect those steps to fail.
+// its by-hand step (9) now expects the green screen a typed roster jersey gets
+// since 20 Nov 2026 (the "ENTERED BY HAND" screen is gone). Expect the other
+// steps to fail until the suite is brought up to date.
 
 window.__breakIt = async function () {
   const R = (window.__breakItResults = { steps: [], started: Date.now(), done: false });
@@ -26,7 +27,6 @@ window.__breakIt = async function () {
     if (t.includes("COULD NOT READ")) return "noread";
     if (t.includes("NOT FOUND")) return "notfound";
     if (t.includes("SCAN FAILED")) return "failed";
-    if (t.includes("ENTERED BY HAND")) return "manualDone";
     if (t.includes("GO TO SUPERVISOR")) return "supervisor";
     if (t.includes("What's wrong")) return "reasons";
     if (t.includes("Enter the jersey by hand")) return "form";
@@ -115,12 +115,12 @@ window.__breakIt = async function () {
     const ok = s === "pick" && form === "form" && pre === "88" && s2 === "supervisor" && tableRows() === rowsBefore; await press("Enter", 800);
     return { ok: ok && flags() === f0 + 1, detail: `screen=${s} form=${form} prefilled=${pre} then=${s2} rows ${rowsBefore}→${tableRows()} flags ${f0}→${flags()}` };
   });
-  // 9 — COULD NOT READ → W → type a roster jersey → MANUAL
-  await step("COULD NOT READ → W → typed roster jersey → ENTERED BY HAND (MANUAL)", async () => {
-    const r = byName("Fortin"); const h0 = byHand(); await place({ name: "", number: "", sleeve_numbers: [] }, "", ""); await waitScreen(5000);
+  // 9 — COULD NOT READ → W → type a roster jersey → the green screen, Confirm passes it (20 Nov 2026)
+  await step("COULD NOT READ → W → typed roster jersey → green → Confirm", async () => {
+    const r = byName("Fortin"); const d0 = done(); await place({ name: "", number: "", sleeve_numbers: [] }, "", ""); await waitScreen(5000);
     await press("KeyW", 500); const ins = [...document.querySelectorAll("input")]; setVal(ins[0], r.number); setVal(ins[1], r.name); __btn("Save")?.click(); await w(900);
-    const s2 = screen(); const shows = ov()?.innerText.includes(r.name); await press("Enter", 900);
-    return { ok: s2 === "manualDone" && shows && byHand() === h0 + 1, detail: `then=${s2} shows=${shows} byHand ${h0}→${byHand()}` };
+    const s2 = screen(); const shows = ov()?.innerText.includes(r.name); const gone = s2 === "green" && (await confirmGreen());
+    return { ok: gone && shows && done() === d0 + 1, detail: `then=${s2} shows=${shows} done ${d0}→${done()}` };
   });
   // 10 — typed name with a wrong number → typed list → pick → green with the typed note
   await step("Typed name + wrong number → typed list → pick → green with 'Typed by operator'", async () => {

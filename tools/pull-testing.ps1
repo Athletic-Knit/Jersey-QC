@@ -2,10 +2,11 @@
 # 19 Nov 2026). Run it in the testing folder, on the `testing` branch:
 #   powershell -ExecutionPolicy Bypass -File tools\pull-testing.ps1
 # Keeps a copy of the testing data (the data file and the unfinished orders),
-# then fast-forwards to origin/testing. The testing server reloads by itself
-# when the files change. When the packages changed, or the folder still links
-# another folder's packages, the testing server is stopped and the folder's own
-# packages are made (npm ci); Testing server.bat starts it again (code review M21).
+# then fast-forwards to origin/testing. The testing server (the Node server, plan
+# step 1, 2 Dec 2026) takes new files only when it starts again, so a running one
+# is stopped; Testing server.bat starts it again. When the packages changed, or the
+# folder still links another folder's packages, the folder's own packages are made
+# (npm ci) while it is stopped (code review M21).
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
@@ -26,10 +27,14 @@ $before = (git rev-parse --short HEAD).Trim()
 git merge -q --ff-only origin/testing
 if ($LASTEXITCODE -ne 0) { Write-Host "Could not fast-forward testing. Nothing was changed." -ForegroundColor Red; exit 1 }
 Write-Host "Testing moved from $before to $((git rev-parse --short HEAD).Trim())." -ForegroundColor Green
+if (Get-NetTCPConnection -LocalPort 5175 -State Listen -ErrorAction SilentlyContinue) {
+  Write-Host "The testing server is stopped: it takes the new files when it starts again." -ForegroundColor Yellow
+  if (-not (Stop-PortServer 5175)) { Write-Host "The testing server on port 5175 did not stop: close its window, then Testing server.bat." -ForegroundColor Red; exit 1 }
+}
 $need = Get-PackagesNeed $root
 if ($need) {
-  Write-Host "The testing packages must be made ($need): the testing server stops for it." -ForegroundColor Yellow
-  if (-not (Stop-PortServer 5175)) { Write-Host "The testing server on port 5175 did not stop: close its window and run this again." -ForegroundColor Red; exit 1 }
+  Write-Host "The testing packages must be made ($need)." -ForegroundColor Yellow
   if (-not (Install-Packages $root)) { Write-Host "The packages could NOT be installed. Run 'npm ci' in $root, then Testing server.bat." -ForegroundColor Red; exit 1 }
-  Write-Host "Packages installed. Start the testing server again with Testing server.bat." -ForegroundColor Green
+  Write-Host "Packages installed." -ForegroundColor Green
 }
+Write-Host "Start the testing server again with Testing server.bat." -ForegroundColor Green

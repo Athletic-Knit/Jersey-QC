@@ -59,6 +59,8 @@ export function mergeHub(states) {
         };
       }
       for (const [k, o] of Object.entries(d.orders || {})) t.orders[k] = t.orders[k] ? newer(t.orders[k], o, "lastSeen") : o;
+      // A station's day (2 Dec 2026): the newest report of it.
+      for (const [k, sh] of Object.entries(d.shifts || {})) { const have = (t.shifts ||= {})[k]; t.shifts[k] = have && (have.at || 0) > (sh?.at || 0) ? have : sh; }
     }
     out.boxAnswers.push(...(Array.isArray(s.boxAnswers) ? s.boxAnswers : []));
     out.boxWeights.push(...(Array.isArray(s.boxWeights) ? s.boxWeights : []));   // the weighed boxes (30 Nov 2026), like the answers

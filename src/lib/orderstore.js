@@ -38,8 +38,6 @@ const run = (mode, fn) => db().then(d => new Promise((resolve, reject) => {
   tx.onabort = () => reject(tx.error || new Error("order store aborted"));
 }));
 
-// One run of an order on one station, as the hub's ledger keys it.
-export const orderKey = (station, order, run) => `${station}|${order}|${run || 0}`;
 // Who an order is for: one started by a sorter is a sorting order and only a sorter
 // continues it; anything else is an inspection (the owner, 19 Nov 2026). From a saved
 // session (`orderRole`, or the role saved with it before orderRole existed), a hub entry
@@ -137,10 +135,7 @@ export async function moveLocalToServer(park) {
   return moved;
 }
 
-// The store's records: save one (stamped `savedAt`), read one, drop one, list them newest first.
-// Only dropOrder and listOrders are still called; putOrder, getOrder and orderKey are not
-// (nothing new is written on the PC).
-export const putOrder  = rec => run("readwrite", s => s.put({ ...rec, savedAt: Date.now() }));
-export const getOrder  = key => run("readonly",  s => s.get(key));
+// The store's records, left over from when parked orders were kept on the PC: drop one, list
+// them newest first (moveLocalToServer moves them to the server; nothing new is written here).
 export const dropOrder = key => run("readwrite", s => s.delete(key));
 export const listOrders = () => run("readonly", s => s.getAll()).then(a => (a || []).sort((x, y) => (y.savedAt || 0) - (x.savedAt || 0)));
