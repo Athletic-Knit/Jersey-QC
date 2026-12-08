@@ -35,7 +35,7 @@ function byDay(list, todayStr) {
 
 const matches = (r, words) => !words || String(r.orderNumber).toLowerCase().includes(words) || String(r.customer || "").toLowerCase().includes(words);
 const garments = list => list.reduce((n, r) => n + (r.rowCount || 0), 0);
-const what = r => [r.customer, `${r.rowCount} garments`, r.binBy === "size" ? "by size" : r.binBy === "all" ? "one box run" : "", r.fileName].filter(Boolean).join(" · ");
+const what = r => [r.noInspection ? "Sort only" : "", r.customer, `${r.rowCount} garments`, r.binBy === "size" ? "by size" : r.binBy === "all" ? "one box run" : "", r.fileName].filter(Boolean).join(" · ");
 
 function GroupHead({ g, right }) {
   return (
@@ -49,7 +49,7 @@ function GroupHead({ g, right }) {
   );
 }
 
-export function PlannedSection({ rosters, stations, todayStr, by, onPlan, onChanged, onMsg }) {
+export function PlannedSection({ rosters, stations, todayStr, by, onPlan, onEdit, onChanged, onMsg }) {
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState(() => new Set());
   const [to, setTo] = useState(null);       // null: the first station
@@ -119,7 +119,7 @@ export function PlannedSection({ rosters, stations, todayStr, by, onPlan, onChan
               <input key="all" type="checkbox" checked={allOn} aria-label={`Tick every order of ${g.label}`} onChange={e => setPicked(p => { const n = new Set(p); g.items.forEach(r => (e.target.checked ? n.add(r.id) : n.delete(r.id))); return n; })} style={{ width: 20, height: 20 }} />,
             ]} />
             <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
-              <colgroup><col style={{ width: 52 }} /><col style={{ width: 130 }} /><col /><col style={{ width: 190 }} /><col style={{ width: 290 }} /></colgroup>
+              <colgroup><col style={{ width: 52 }} /><col style={{ width: 130 }} /><col /><col style={{ width: 190 }} /><col style={{ width: 360 }} /></colgroup>
               <tbody>
                 {g.items.map(r => (
                   <tr key={r.id} data-testid={`planned-${r.orderNumber}`} style={{ background: chosen.includes(r.id) ? "var(--k-tint-blue-faint)" : undefined }}>
@@ -135,6 +135,7 @@ export function PlannedSection({ rosters, stations, todayStr, by, onPlan, onChan
                         {ids.map(id => <option key={id} value={id}>{stationLabel(id)}{queueN(id) ? ` · ${queueN(id)} up next` : ""}</option>)}
                         <option value="*">Any station</option>
                       </select>
+                      {onEdit && <Btn size="sm" onClick={() => onEdit(r)} style={{ marginLeft: 6 }} data-testid={`planned-edit-${r.orderNumber}`}>✎ Edit</Btn>}
                       <Btn size="sm" kind="quiet" onClick={() => remove(r)} style={{ marginLeft: 6 }}>Remove</Btn>
                     </td>
                   </tr>

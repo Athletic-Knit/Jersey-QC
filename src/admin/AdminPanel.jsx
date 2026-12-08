@@ -13,7 +13,7 @@ import { cleanCatalogue, flatFlags, fromChecks, withHistory, idFor, allIds, isLo
 import { defaultQc, cleanQc, uncovered } from "../lib/construction.js";
 import { APP_BREAKS, cleanBreaks, allowed, SHIFT_MIN } from "../lib/dayclock.js";
 import { checkIdFor, MAX_CHECKS } from "../lib/checks.js";
-import { SIZE_CLASSES, FEATURES, PRIOR, BOXES, WEIGHT_READY } from "../lib/boxmodel.js";
+import { SIZE_CLASSES, FEATURES, ALL_FEATURES, ITEM_FEATURES, PRIOR, BOXES, WEIGHT_READY, typeOfFeature, typeLabel } from "../lib/boxmodel.js";
 import LabelsEditor from "./LabelsEditor.jsx";
 
 const api = async (path, opts = {}) => {
@@ -1149,7 +1149,11 @@ function Appearance() {
 // Every box closed at a station is weighed and the weight typed in; the hub fits the weight of one jersey of
 // each kind and of each empty box (fitWeightModel in boxmodel.js). The owner reads the fit here, downloads the
 // weighed boxes for an analysis of their own, and switches the learnt weights on for every station.
-const KIND_LABEL = f => { const [c, t] = f.split("|"); return `${SIZE_CLASSES.find(x => x.id === c)?.label || c} · ${t === "su" ? "sublimated" : "stitched"}`; };
+// A jersey "a2x|st" → "Adult 2XL · stitched"; another garment type "socks|alx" → "Socks · Adult L / XL" (8 Dec 2026).
+const KIND_LABEL = f => {
+  const [a, b] = f.split("|"), cls = id => SIZE_CLASSES.find(x => x.id === id)?.label || id;
+  return typeOfFeature(f) === "jersey" ? `${cls(a)} · ${b === "su" ? "sublimated" : "stitched"}` : `${typeLabel(a)} · ${cls(b)}`;
+};
 const lb = v => (v === null || v === undefined ? "—" : `${(Math.round(v * 100) / 100).toFixed(2)} lb`);
 function BoxWeights() {
   const [d, setD] = useState(null);
@@ -1169,11 +1173,13 @@ function BoxWeights() {
   };
   // Every weighed box as a CSV file (opens in Excel), for the owner's own analysis.
   const download = () => {
-    const cols = ["date", "station", "order", "box", "box size", "weight lb", ...FEATURES.map(KIND_LABEL)];
+    // Since 8 Dec 2026: open (weighed mid-way), the packer's count, what the weight said, the weight before a correction,
+    // and every garment type.
+    const cols = ["date", "station", "order", "box", "box size", "weight lb", "weighed open", "packer's count", "count by weight", "weight before correction", ...ALL_FEATURES.map(KIND_LABEL)];
     // A value starting = + - @ is read by Excel as a formula, even in quotes: a ' in front keeps it text (review,
     // 30 Nov 2026: station, order and box come from any station's POST). Numbers stay numbers.
     const q = v => { let s = String(v ?? ""); if (typeof v !== "number" && /^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
-    const lines = [cols.map(q).join(","), ...rows.map(r => [new Date(r.at).toISOString().slice(0, 16).replace("T", " "), r.station, r.order, r.bin, r.size, r.weight, ...FEATURES.map(k => r.counts?.[k] || 0)].map(q).join(","))];
+    const lines = [cols.map(q).join(","), ...rows.map(r => [new Date(r.at).toISOString().slice(0, 16).replace("T", " "), r.station, r.order, r.bin, r.size, r.weight, r.open ? "yes" : "", r.count ?? "", r.est ?? "", r.weightWas ?? "", ...ALL_FEATURES.map(k => r.counts?.[k] || 0)].map(q).join(","))];
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" }));
     a.download = `weighed-boxes-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -1186,7 +1192,10 @@ function BoxWeights() {
         <h2 style={st.h2}>Box weights</h2>
         <p style={{ margin: "0 0 12px", color: "var(--text-dim)" }}>Every box closed at a station is weighed on the scale and its weight typed in. From those boxes the server works out what one jersey of each kind weighs, and each empty box. It is ready when there are at least {f.min ?? WEIGHT_READY.min} weighed boxes and {pct(f.need ?? WEIGHT_READY.need)} of them are predicted within {f.loo?.tol ?? WEIGHT_READY.tol} lb by the others (each box left out in turn).</p>
         <dl style={st.dl}>
-          <dt style={st.dt}>Weighed boxes</dt><dd style={st.dd}>{d.n}</dd>
+          <dt style={st.dt}>Weighed boxes</dt><dd style={st.dd}>{d.n}{Number.isInteger(d.open) ? ` · ${d.closed} at Box done, ${d.open} weighed open (⚖ Weigh)` : ""}</dd>
+          {/* Weight-led boxes (8 Dec 2026): the packer's counts typed over the estimate, and weights corrected. */}
+          <dt style={st.dt}>Packer's counts</dt><dd style={st.dd}>{d.overwrites ?? 0} {d.overwrites === 1 ? "box" : "boxes"} counted by hand over the estimate{d.fixed ? ` · ${d.fixed} ${d.fixed === 1 ? "weight" : "weights"} corrected` : ""}</dd>
+          <dt style={st.dt}>Count by weight at the stations</dt><dd style={st.dd}>{d.estimate ? <Pill tone="pass">On</Pill> : <Pill tone="info">{d.on ? "Off: the fit is not ready" : "Off: the learnt weights are off"}</Pill>}</dd>
           <dt style={st.dt}>Ready</dt><dd style={st.dd}>{f.ready ? <Pill tone="pass">Ready</Pill> : <Pill tone="warn">Not yet</Pill>}</dd>
           <dt style={st.dt}>Predicted within {f.loo?.tol ?? 2} lb</dt><dd style={st.dd}>{pct(f.loo?.within)} of {f.loo?.n ?? 0} boxes{Number.isFinite(f.loo?.mae) ? ` · off by ${lb(f.loo.mae)} on average` : ""}</dd>
           <dt style={st.dt}>R²</dt><dd style={st.dd}>{Number.isFinite(f.r2) ? f.r2.toFixed(3) : "—"}</dd>
@@ -1200,9 +1209,10 @@ function BoxWeights() {
         </div>
       </section>
       <section style={st.card}>
-        <h2 style={st.h2}>One jersey of each kind</h2>
+        <h2 style={st.h2}>One garment of each kind</h2>
         <div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%", fontSize: 15 }}>{head(["Kind", "Learnt", "±", "Estimate in use now"])}<tbody>
-          {FEATURES.map(k => (
+          {/* Every jersey; the other garment types (socks, shells …, 8 Dec 2026) once a weighed box held them. */}
+          {[...FEATURES, ...ITEM_FEATURES.filter(k => f.weights?.[k] !== null && f.weights?.[k] !== undefined)].map(k => (
             <tr key={k}><td style={cell}>{KIND_LABEL(k)}</td><td style={cell}>{lb(f.weights?.[k])}</td><td style={{ ...cell, color: "var(--text-dim)" }}>{f.se?.[k] !== undefined ? lb(f.se[k]) : "—"}</td><td style={{ ...cell, color: "var(--text-dim)" }}>{lb(PRIOR.weights[k])}</td></tr>
           ))}
         </tbody></table></div>
@@ -1210,7 +1220,7 @@ function BoxWeights() {
         <div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%", fontSize: 15 }}>{head(["Box", "Learnt", "±"])}<tbody>
           {BOXES.map(b => <tr key={b.id}><td style={cell}>{b.label}</td><td style={cell}>{lb(f.tares?.[b.id])}</td><td style={{ ...cell, color: "var(--text-dim)" }}>{f.se?.[`box|${b.id}`] !== undefined ? lb(f.se[`box|${b.id}`]) : "—"}</td></tr>)}
         </tbody></table></div>
-        <p style={{ margin: "10px 0 0", color: "var(--text-dim)" }}>"—": no weighed box had that kind yet; the station keeps its estimate for it.</p>
+        <p style={{ margin: "10px 0 0", color: "var(--text-dim)" }}>"—": no weighed box had that kind yet; the station keeps its estimate for it. Socks, pant shells, laces and other garments show here once a weighed box held them; a kind weighed in fewer than {WEIGHT_READY.minBoxes} boxes, or with a wide ±, gives no count by weight. A packer's count typed over the estimate is what the fit learns from.</p>
       </section>
     </>
   );

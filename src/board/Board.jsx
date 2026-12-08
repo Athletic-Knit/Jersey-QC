@@ -19,7 +19,7 @@ import { Btn, Count } from "./ui.jsx";
 import { useNow } from "./util.js";
 import FloorTab from "./FloorTab.jsx";
 import StationPanel from "./StationPanel.jsx";
-import AssignOrderDialog from "./AssignOrderDialog.jsx";
+import AssignOrderDialog, { EditOrderDialog } from "./AssignOrderDialog.jsx";
 import OrdersTab from "./OrdersTab.jsx";
 import RepairsTab from "./RepairsTab.jsx";
 import ReportsTab from "./ReportsTab.jsx";
@@ -164,7 +164,7 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
         <div style={{ maxWidth: 1600, margin: "0 auto", padding: "22px 24px 40px" }}>
           {tab === "floor" && <FloorTab stations={data.stations} rosters={rosters} active={active} parked={parked} age={age} calls={calls} todayTotal={todayTotal} liveCount={liveCount} repairCount={repairs ? repairCount : null}
             onOpen={id => setPanel(id)} onAssign={assignTo} onRepairs={() => setTab("repairs")} />}
-          {tab === "orders" && <OrdersTab rosters={rosters} onPlan={() => setAssign({ station: "", plan: true })} pile={pile} stations={data.stations} todayStr={todayStr} by={operatorName} onOpenOrder={setOpenOrder} onPile={e => setShowPile(e?.order ? String(e.order) : true)} onChanged={() => { refresh(); loadPile(); }} onMsg={setMsg} onSheet={sheet} />}
+          {tab === "orders" && <OrdersTab rosters={rosters} onPlan={() => setAssign({ station: "", plan: true })} onEdit={r => setAssign({ editId: r.id })} pile={pile} stations={data.stations} todayStr={todayStr} by={operatorName} onOpenOrder={setOpenOrder} onPile={e => setShowPile(e?.order ? String(e.order) : true)} onChanged={() => { refresh(); loadPile(); }} onMsg={setMsg} onSheet={sheet} />}
           {tab === "repairs" && <RepairsTab repairs={repairs} by={operatorName} onReload={loadRepairs} onOpenOrder={setOpenOrder} onPhoto={setBigPhoto} onMsg={setMsg} />}
           {tab === "reports" && <ReportsTab todayStr={todayStr} onMsg={setMsg} />}
         </div>
@@ -172,7 +172,8 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
 
       {panelStation && <StationPanel s={panelStation} stale={age(panelStation) > 30} call={calls.find(c => c.station === panelStation.id)} todayStr={todayStr} by={operatorName} paused={!!openOrder || !!bigPhoto || !!assign || !!pick} rosters={rosters}
         onClose={() => setPanel(null)} onOpenOrder={o => setOpenOrder(o)} onAssign={() => setAssign({ station: panelStation.id })} onPickPlanned={() => setPick({ station: panelStation.id })} onChanged={refresh} onMsg={setMsg} />}
-      {assign && <AssignOrderDialog stations={data.stations} rosters={rosters} age={age} initialStation={assign.station} plan={!!assign.plan} todayStr={todayStr} by={operatorName} onClose={() => setAssign(null)} onSent={() => { refresh(); }} />}
+      {assign?.editId && <EditOrderDialog id={assign.editId} stations={data.stations} rosters={rosters} age={age} todayStr={todayStr} by={operatorName} onClose={() => setAssign(null)} onSent={() => { refresh(); }} />}
+      {assign && !assign.editId && <AssignOrderDialog stations={data.stations} rosters={rosters} age={age} initialStation={assign.station} plan={!!assign.plan} todayStr={todayStr} by={operatorName} onClose={() => setAssign(null)} onSent={() => { refresh(); }} />}
       {pick && <PickPlanned station={pick.station} rosters={rosters} todayStr={todayStr} by={operatorName} onClose={() => setPick(null)} onNew={() => { setAssign({ station: pick.station }); setPick(null); }} onChanged={refresh} />}
       {openOrder && <OrderView station={openOrder.station} order={openOrder.order} run={openOrder.run || 0} date={openOrder.date || ""} initialTab={openOrder.tab} zIndex={2080} stationLabel={stationLabel} onClose={() => setOpenOrder(null)} onDownload={sheet} onPhoto={setBigPhoto} />}
       {bigPhoto && <PhotoLightbox photo={bigPhoto} onClose={() => setBigPhoto(null)} />}

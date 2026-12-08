@@ -139,14 +139,21 @@ export function flagLabel(entry, binMap, { orderNumber = "", station = "", tag =
   const row = entry?.match || null, read = entry?.detected || null;
   const bin = row ? binFor(binMap, row) : null;
   const kind = entry?.garment;
+  const number = String(row?.number ?? read?.number ?? "").trim(), name = String(row?.name ?? read?.name ?? "").trim();
+  const size = shortSize(String(row?.size ?? "").trim());
+  // A garment with no name and no number (socks, a blank; floor note 4 of 7 Dec 2026, the owner's answer of 8 Dec 2026):
+  // its SIZE big where the number goes and what it is under it ("A-L" over "SOCKS"), not a "?" with the size small at the
+  // bottom. What it is: the row's item, else the garment's name. With no size either, the "?" stays.
+  const bare = !number && !name;
+  const item = bare ? String(row?.item ?? "").trim() || (typeof kind === "string" && Object.hasOwn(GARMENTS, kind) ? GARMENTS[kind].label : "") : "";
   return {
     type:   "flagTicket",
-    number: String(row?.number ?? read?.number ?? "").trim() || "?",
-    name:   String(row?.name ?? read?.name ?? "").trim(),
+    number: number || (bare && size) || "?",
+    name:   name || item.toUpperCase(),
     tag:    String(tag || "DECIDE"),
     reason: String(entry?.reason || "").replace(/ — found after it passed$/, "").trim(),
     team:   String(row?.team ?? "").trim(),
-    size:   shortSize(String(row?.size ?? "").trim()),
+    size:   bare && size ? "" : size,
     bin:    bin === null ? "" : bin,
     orderNumber: String(orderNumber || ""),
     station: stationShort(station),
@@ -571,9 +578,10 @@ export function binListLabels(rows, { bin, label = "", orderNumber = "" } = {}) 
   // with how many, after the named ones: "12x Hockey socks-AL". A list with none prints as before.
   const blank = r => !String(r?.number ?? "").trim() && !String(r?.name ?? "").trim() && String(r?.item ?? "").trim();
   const qty = new Map();
-  (rows || []).filter(blank).forEach(r => { const k = `${String(r.item).trim()}|${shortSize(r.size)}`.toLowerCase(), t = qty.get(k) || { item: String(r.item).trim(), size: r.size, n: 0 }; t.n++; qty.set(k, t); });
+  // An "Also in this order" line (laces, note 27 of 7 Dec 2026) reads as the board wrote it: "24x Laces 84\" White".
+  (rows || []).filter(blank).forEach(r => { const k = `${String(r.item).trim()}|${shortSize(r.size)}|${r.also ? 1 : 0}`.toLowerCase(), t = qty.get(k) || { item: String(r.item).trim(), size: r.size, n: 0, also: !!r.also }; t.n++; qty.set(k, t); });
   const items = [...[...(rows || [])].filter(r => !blank(r)).sort(byNumber).map(binListItem),
-    ...[...qty.values()].sort((a, b) => a.item.localeCompare(b.item) || bySize(a.size, b.size)).map(t => [`${t.n}x ${t.item}`, squash(shortSize(t.size))].filter(Boolean).join("-"))];
+    ...[...qty.values()].sort((a, b) => a.item.localeCompare(b.item) || bySize(a.size, b.size)).map(t => (t.also ? [`${t.n}x ${t.item}`, String(t.size ?? "").trim()].filter(Boolean).join(" ") : [`${t.n}x ${t.item}`, squash(shortSize(t.size))].filter(Boolean).join("-")))];
   if (!items.length) return [];
   const per = (rows || []).some(r => String(r?.name ?? "").trim()) ? BIN_LIST_PER_LABEL : BIN_LIST_PER_LABEL_NUMBERS;
   const cols = per / BIN_LIST_ROWS;                                 // no name on any row: three columns of seven

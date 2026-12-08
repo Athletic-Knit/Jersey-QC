@@ -17,7 +17,7 @@ describe("the app's own rules", () => {
     expect(r.teamSpot).toEqual(["setOut"]);
     expect(r.packList).toEqual(["boxDone"]);
     for (const gone of ["boxLabel", "countLabel", "passedList", "summary", "boxList"]) expect(r[gone], gone).toBeUndefined();
-    expect(r.boxFace).toEqual(["boxDone", "finishComplete"]);   // at Box done too since 4 Dec 2026 ("Box 1", no "of N")
+    expect(r.boxFace).toEqual(["boxDone", "finishComplete"]);   // the Box done that closes the last box of a complete order, as "Box X of Y" (note 30, 8 Dec 2026)
     expect(r.notInBox).toEqual(["boxDone"]);
     expect(r.missing.slice().sort()).toEqual(["finishComplete", "finishIncomplete"]);
     expect(r.extras.slice().sort()).toEqual(["finishComplete", "finishIncomplete"]);

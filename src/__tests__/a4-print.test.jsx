@@ -31,8 +31,9 @@ describe("Print on A4 from the board's order view", () => {
     render(createElement(OrderView, { station: "st-1", order: "264247", run: 1, stationLabel: s => s, onClose, onDownload: () => {} }));
     fireEvent.click(await screen.findByRole("button", { name: /Print on Letter/ }));
     const boxes = await screen.findAllByRole("checkbox");
-    expect(boxes.length).toBe(4);
-    expect(boxes.every(b => b.checked)).toBe(true);
+    expect(boxes.length).toBe(5);
+    expect(boxes.filter(b => b.checked)).toHaveLength(4);   // "Every garment by box" only when ticked (note 24)
+    expect(boxes.slice(0, 4).every(b => b.checked)).toBe(true);
     expect(screen.getByText("Missing list").closest("label").textContent).toContain("2 garments");   // JONES flagged, DAVIS not scanned
     expect(screen.getByText("Extras & duplicates").closest("label").textContent).toContain("1 garment");
     fireEvent.click(screen.getByText("Order summary").closest("label").querySelector("input"));

@@ -49,6 +49,9 @@ async function openForm() {
   return view;
 }
 const startOrder = async () => {
+  // By size is the default since the floor notes of 7 Dec 2026: this order is sorted by team
+  const byTeam = screen.getByRole("button", { name: /^By team/ });
+  if (byTeam.getAttribute("aria-pressed") !== "true") fireEvent.click(byTeam);
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Start order/ })); });
   await screen.findByText(/Set out 2 teams/);
 };

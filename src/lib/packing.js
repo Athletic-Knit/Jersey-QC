@@ -60,3 +60,33 @@ export function nowStep({ toScan = 0, unboxed = 0, waiting = 0, takenOut = [] } 
   if (waiting > 0) return { step: "wait", text: `Waiting on ${waiting} damaged or missing: the outside labels print when they are sorted out` };
   return { step: "finish", text: "Now: finish the order · the outside labels print" };
 }
+
+// ── Extras and duplicates in a box (floor note 11, 7 Dec 2026) ─────────────────────────────────────
+// A duplicate or an extra is a flag with no roster row (`match.noRow`, or `offRoster`): it was never in a box. Now the packer
+// can put one in a box by hand, on any order: `into` (the open box) on its log entry, and `extras` (log entry ids) on the
+// closed box's entry. On an order with no roster (socks counted by size), a good duplicate can stand in for a damaged
+// garment of its size (`standsFor`: the flagged row's id); the damaged one stays on the DAMAGED list.
+export const isExtraEntry = l => l?.status === "flagged" && !!l.match && l.match._id === undefined && (l.match.noRow === true || l.match.offRoster === true);
+export const extraKind = l => (/^duplicate\b/i.test(String(l?.reason || "")) ? "dup" : "extra");
+// The box an extra is in: a closed box that kept it, else its open box (an explicit bin map's `__boxes`), else null.
+export function extraBox(l, binMap, closed = []) {
+  const c = (closed || []).find(x => (x.extras || []).map(String).includes(String(l?.id)));
+  if (c) return c.bin;
+  if (l?.into === undefined || l?.into === null || !Array.isArray(binMap?.__boxes)) return null;
+  const b = binMap.__boxes.find(v => String(v) === String(l.into));
+  return b === undefined ? null : b;
+}
+export const extraRowId = l => `x${l?.id}`;
+// An extra as a garment of its box's list: the list names it ("SMITH (EXTRA)", "DUPLICATE", "IN PLACE OF A DAMAGED ONE").
+export function extraRow(l) {
+  const m = l?.match || {}, kind = extraKind(l);
+  const word = l?.standsFor !== undefined && l?.standsFor !== null ? "IN PLACE OF A DAMAGED ONE" : kind === "dup" ? "DUPLICATE" : "EXTRA";
+  const name = String(m.name ?? "").trim();
+  return { _id: extraRowId(l), number: String(m.number ?? "").trim(), name: name ? `${name} (${word})` : word, team: String(m.team ?? ""), size: String(m.size ?? ""),
+    ...(m.item ? { item: m.item } : {}), scanned: "pass", extra: kind, logId: l?.id, ...(l?.standsFor !== undefined && l?.standsFor !== null ? { standsFor: l.standsFor } : {}) };
+}
+// The extras in box `bin` (open or closed) as garments of its list. `flags`: the order's flag log entries.
+export const extrasIn = (flags, binMap, closed, bin) => (flags || []).filter(l => l?.match && l.match._id === undefined && l.status === "flagged" && String(extraBox(l, binMap, closed)) === String(bin)).map(extraRow);
+// A flagged garment put in a box anyway (note 10): its list says so, and that its ticket stays on it until it comes back.
+export const FLAGGED_IN_BOX = "FLAGGED, TICKET STAYS ON";
+export const markFlaggedIn = r => (r?.scanned === "flag" ? { ...r, name: String(r.name ?? "").trim() ? `${String(r.name).trim()} (${FLAGGED_IN_BOX})` : FLAGGED_IN_BOX, flaggedIn: true } : r);

@@ -166,6 +166,8 @@ export const hub = {
   releaseRoster: id             => call(`/api/hub/rosters/${id}/release`, { method: "POST" }),   // the supervisor frees it for another station
   orderQueue:    (station, ids, by) => call("/api/hub/rosters/queue", { method: "POST", body: JSON.stringify({ station, ids, by }) }),   // a station's queue in this order
   assignRoster:  (id, station, first, by) => call(`/api/hub/rosters/${id}/assign`, { method: "POST", body: JSON.stringify({ station, first, by }) }),   // a planned order to a station's queue
+  editRoster:    (id, body)     => call(`/api/hub/rosters/${id}/edit`, { method: "POST", body: JSON.stringify(body) }),   // the supervisor changes a sent order (note 22); 409 { refused } on a running order's rows, garment or boxes
+  learned:       ()             => call("/api/hub/learned"),                                                             // { length, colour }: values typed on "Also in this order" lines (note 27)
   planRoster:    (id, planFor, by) => call(`/api/hub/rosters/${id}/plan`, { method: "POST", body: JSON.stringify({ planFor, by }) }),   // back to the planned orders, or another day
   printStatus:   station       => call(`/api/hub/print${station ? "?station=" + encodeURIComponent(station) : ""}`),        // { printer, printers } — the label printer for this station
   printLabels:   (labels, o = {}) => (printsHeld ? Promise.reject(Object.assign(new Error(printsHeld), { status: 423 })) : call("/api/hub/print", { method: "POST", body: JSON.stringify({ labels, ...(rollFor(o.kind) ? { roll: rollFor(o.kind) } : {}), ...(orderLabelsVersion() ? { labelsVersion: orderLabelsVersion() } : {}), ...o }) })),    // o: { kind: "flag" | "binlist" | "binticket" | "bin", station, roll }; throws 503 "no label printer"
@@ -177,7 +179,7 @@ export const hub = {
   giveBackOpenBox: (id, body)   => call(`/api/hub/openboxes/${id}/giveback`, { method: "POST", body: JSON.stringify(body) }),   // { station, order, items }: the station that took it gives it back (Back on the set-out screen)
   boxModel:      ()             => call("/api/hub/boxes"),                                                                // { model, answers } — the box model fitted to the floor's answers
   boxAnswer:     answer         => call("/api/hub/boxes", { method: "POST", body: JSON.stringify(answer) }),              // { counts, box, station, order, bin, suggested } → { model, answers }
-  boxWeight:     box            => call("/api/hub/boxweights", { method: "POST", body: JSON.stringify(box) }),            // { counts, size, weight, station, order, bin }: a closed box off the scale (the weight regression)
+  boxWeight:     box            => call("/api/hub/boxweights", { method: "POST", body: JSON.stringify(box) }),            // { counts, size, weight, station, order, bin, id, open, count, est }: a box off the scale, closed or open (⚖ Weigh), with the packer's count; the same id replaces it (the weight regression)
   removeRoster:  id             => call(`/api/hub/rosters/${id}`, { method: "DELETE" }),
   orders:        q              => call(`/api/hub/orders?q=${encodeURIComponent(q)}`),                                    // { orders } — an order by its number, any day the ledger has: rows, boxes, flags
   ledgerRange:   (from, to)     => call(`/api/hub/ledger?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),      // { days: [{ date, events, orders }] } — slim, for comparing days
@@ -224,6 +226,12 @@ const p2 = n => String(n).padStart(2, "0");
 const stampOf = ms => { if (!ms) return ""; const d = new Date(ms); return isNaN(d) ? "" : `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; };
 // The camera's read as the ledger keeps it ("#93? BOZZ [not flat]"; replay.js reads it back).
 const readOfDetected = d => (d ? `#${d.number || "?"}${d.number_complete === false ? "?" : ""}${d.name ? " " + d.name : ""}${d.laid_flat === false ? " [not flat]" : ""}` : "");
+// The last pass in words: "#23 SMITH", or "A-L Socks" for a garment with no name and no number.
+const lastText = m => {
+  const number = String(m?.number ?? "").trim(), name = String(m?.name ?? "").trim();
+  if (number || name) return `#${number || "?"}${name ? " " + name : ""}`;
+  return [String(m?.size ?? "").trim(), String(m?.item ?? "").trim() || "garment"].filter(Boolean).join(" ");
+};
 const jerseyText = j => (j ? `#${j.number ?? "?"}${j.name ? " " + j.name : ""}${j.size ? " " + j.size : ""}`.trim() : "");
 // Not confirmed (scanjournal.js isUnsettled, kept here so the hub client has no roster import).
 const unsettledRead = e => !!e && e.ended !== null && e.ended !== undefined && e.ended !== "passed" && e.ended !== "flagged" && !e.settled;
@@ -232,7 +240,7 @@ const marksOf = l => ({ ...(l.garment ? { garment: l.garment } : {}), ...(cleanS
 // `journal`: the station's scan journal (scanjournal.js), newest first. Every read in it goes to
 // the ledger as an event with status "read" (id "r-<id>", so it never lands on the log line the
 // read became); the reports count it only where they mean to (export.js `notRead`).
-export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, notes, jerseyType = "", garment = "", customer = "", rosterFile, roster, log, journal = [], lastConfirmed, binMap, closedBins = [], binSummary = [], idleSpells = [], awaySpells = [], finishedAt = null, shift = null, construction = null, inspection = null, labelsVersion = orderLabelsVersion(), shipped = null }, { had = photosHad } = {}) {
+export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, notes, jerseyType = "", garment = "", customer = "", rosterFile, roster, log, journal = [], lastConfirmed, binMap, closedBins = [], binSummary = [], idleSpells = [], awaySpells = [], finishedAt = null, shift = null, construction = null, inspection = null, labelsVersion = orderLabelsVersion(), shipped = null, noInspection = false, shipWith = [] }, { had = photosHad } = {}) {
   const count = s => roster.filter(r => r.scanned === s).length;
   const sum = (xs, f) => xs.reduce((t, x) => t + (f(x) || 0), 0);
   const reads = Array.isArray(journal) ? journal : [];
@@ -258,6 +266,8 @@ export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, note
     // orderRun: when this order was started on this station. The same order
     // number started again is a new run with its own record on the hub.
     operatorName, role, orderNumber, orderRun, notes, jerseyType, garment, customer, rosterFile, browserId: browserId(),
+    // A sort-only order (note 23, 8 Dec 2026) and the orders it ships with (note 25): on the ledger record for the board.
+    ...(noInspection ? { noInspection: true } : {}), ...(Array.isArray(shipWith) && shipWith.length ? { shipWith: shipWith.map(String) } : {}),
     // The label set this order started with (its id, or "none"): on the ledger record, so a reprint of the order lays out the same way.
     ...(labelsVersion ? { labelsVersion } : {}),
     // When Finish order was pressed (null while the order is open): the board shows
@@ -274,7 +284,9 @@ export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, note
     counts: { total: roster.length, pass: count("pass"), flag: count("flag"), manual: count("manual"), missing: count("missing"), short: count("short"), remaining: roster.filter(r => !r.scanned).length, notConfirmed: open.length },
     // The newest of them in words, for the board's station card (no pictures here: the read events carry them).
     notConfirmed: open.slice(0, 20).map(e => ({ id: e.id, time: stampOf(e.at), read: e.read || readOfDetected(e.detected), screen: e.screen || "", ended: e.ended, jersey: jerseyText(e.number || e.name ? e : null), box: e.box ?? null })),
-    lastScan: lastConfirmed ? { time: lastConfirmed.timestamp, text: `#${lastConfirmed.match?.number ?? "?"}${lastConfirmed.match?.name ? " " + lastConfirmed.match.name : ""}` } : null,
+    // A garment with no name and no number by its size and item (floor note 2, 7 Dec 2026), not a bare "#"; the board
+    // names it again from its row (`rowId`, roster.js lastPassedText) with the size in its short form.
+    lastScan: lastConfirmed ? { time: lastConfirmed.timestamp, rowId: lastConfirmed.match?._id ?? null, text: lastText(lastConfirmed.match) } : null,
     // Every scan event of this order, compact (no images), for the hub's day
     // ledger — the end-of-day sheet is built from these across all stations.
     // All of them: a flag from the start of a 500-jersey order that is

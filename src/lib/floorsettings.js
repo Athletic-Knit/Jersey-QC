@@ -59,6 +59,18 @@ export function loadOwn(appDefaults, legacy, storage = globalThis.localStorage) 
   try { const v = storage?.getItem(OWN_KEY); if (v) { const o = JSON.parse(v); if (o && typeof o === "object") return o; } } catch { /* unreadable: from the old object */ }
   return legacy ? ownOf(legacy, appDefaults) : {};
 }
+// Once on every station (floor notes, 7 Dec 2026): hands-free goes off, and the roster table opens by
+// size. A choice the operator had made for either is let go of once, so the new default (or the
+// floor's) applies; whatever they choose afterwards is kept as before. Marked done in this browser.
+export const ONCE_KEY = "jerseyqc.settings.once.2026-12-07";
+export function applyOnce(own, storage = globalThis.localStorage) {
+  try { if (storage?.getItem(ONCE_KEY)) return own; } catch { return own; }
+  const out = { ...(own || {}) };
+  delete out.autoScan;
+  if (out.rosterSort === "status") delete out.rosterSort;
+  try { storage?.setItem(ONCE_KEY, "1"); storage?.setItem(OWN_KEY, JSON.stringify(out)); } catch { /* private window: this page only */ }
+  return out;
+}
 export function saveOwn(own, storage = globalThis.localStorage) {
   try { storage?.setItem(OWN_KEY, JSON.stringify(own || {})); } catch { /* private window: this page only */ }
 }

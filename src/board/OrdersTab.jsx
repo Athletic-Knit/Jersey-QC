@@ -40,7 +40,7 @@ function useLedgerOrders(day, range) {
 
 const VIEW_KEY = "jerseyqc.board.ordersView";
 
-export default function OrdersTab({ rosters, pile, stations, todayStr, by, onOpenOrder, onPile, onChanged, onMsg, onSheet, onPlan }) {
+export default function OrdersTab({ rosters, pile, stations, todayStr, by, onOpenOrder, onPile, onChanged, onMsg, onSheet, onPlan, onEdit }) {
   const [view, setViewState] = useState(() => { try { return sessionStorage.getItem(VIEW_KEY) || "orders"; } catch { return "orders"; } });
   const setView = v => { setViewState(v); try { sessionStorage.setItem(VIEW_KEY, v); } catch { /* a private window */ } };
   const plannedN = plannedOrders(rosters).length;
@@ -63,14 +63,14 @@ export default function OrdersTab({ rosters, pile, stations, todayStr, by, onOpe
         if (r.planned) continue;   // under Planned
         if (r.takenBy && seen.has(String(r.orderNumber))) continue;
         out.push({ kind: "waiting", key: `r-${r.id}`, order: r.orderNumber || "—", customer: r.customer || "", who: r.takenBy ? `${stationLabel(r.takenBy.station)} · ${r.takenBy.operator || "—"}` : r.forStation ? stationLabel(r.forStation) : "Any station",
-          total: r.rowCount || 0, done: 0, flags: 0, status: r.takenBy ? { tone: "blue", text: "Starting" } : { tone: "blue", text: r.forStation ? `${stationLabel(r.forStation)} · ${ordinal(stationQueue(rosters, r.forStation).findIndex(q => q.id === r.id) + 1)} in line` : "Waiting for a station" }, at: r.createdAt || 0, roster: r });
+          total: r.rowCount || 0, done: 0, flags: 0, status: r.takenBy ? { tone: "blue", text: "Starting" } : { tone: "blue", text: r.forStation ? `${stationLabel(r.forStation)} · ${ordinal(stationQueue(rosters, r.forStation).findIndex(q => q.id === r.id) + 1)} in line` : "Waiting for a station" }, at: r.createdAt || 0, roster: r, sortOnly: r.noInspection === true });
       }
     }
     for (const o of orders) {
       if (aside.has(`${o.order}|${o.run || 0}`)) continue;   // listed below as put aside
       const c = o.counts || {}, total = c.total ?? 0, done = total - (c.remaining ?? 0), fin = orderDone(o);
       out.push({ kind: fin ? "done" : "running", key: `o-${o.station}|${o.order}|${o.run || 0}`, order: o.order, customer: o.customer || "", who: `${stationLabel(o.station)} · ${o.operator || "—"}`, total, done, flags: c.flag || 0,
-        status: fin ? { tone: "green", text: `Done ${hm(doneAt(o))}` } : onIt(o) ? { tone: "amber", text: `Running · since ${hm(o.firstSeen)}` } : { tone: "grey", text: "Not finished · station moved on" }, at: o.lastSeen || 0, rec: o });
+        status: fin ? { tone: "green", text: `Done ${hm(doneAt(o))}` } : onIt(o) ? { tone: "amber", text: `Running · since ${hm(o.firstSeen)}` } : { tone: "grey", text: "Not finished · station moved on" }, at: o.lastSeen || 0, rec: o, sortOnly: o.noInspection === true || rosters.some(r => r.noInspection && String(r.orderNumber) === String(o.order) && r.takenBy?.station === o.station), roster: rosters.find(r => r.takenBy && String(r.orderNumber) === String(o.order) && r.takenBy.station === o.station) || null });
     }
     for (const p of pile) {
       const d = p.parkedAt ? Math.max(0, Math.floor((now - p.parkedAt) / 86400000)) : 0;
@@ -108,7 +108,7 @@ export default function OrdersTab({ rosters, pile, stations, todayStr, by, onOpe
       {viewBtn("planned", "Planned", plannedN)}
     </div>
   );
-  if (view === "planned") return <div>{views}<PlannedSection rosters={rosters} stations={stations} todayStr={todayStr} by={by} onPlan={onPlan} onChanged={onChanged} onMsg={onMsg} /></div>;
+  if (view === "planned") return <div>{views}<PlannedSection rosters={rosters} stations={stations} todayStr={todayStr} by={by} onPlan={onPlan} onEdit={onEdit} onChanged={onChanged} onMsg={onMsg} /></div>;
   return (
     <div>
       {views}
@@ -126,7 +126,7 @@ export default function OrdersTab({ rosters, pile, stations, todayStr, by, onOpe
           <tbody>
             {shown.map(l => (
               <tr key={l.key} onClick={() => open(l)} style={{ cursor: l.rec || l.entry ? "pointer" : "default" }} data-testid="order-line">
-                <td style={{ ...td, fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: 800 }}>{l.order}</td>
+                <td style={{ ...td, fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: 800 }}>{l.order}{l.sortOnly && <span data-testid="sort-only" title="No inspection: the station only sorts and counts it" style={{ marginLeft: 10, fontFamily: "inherit", fontSize: 13, fontWeight: 800, color: "var(--k-violet, var(--k-blue-ink))", border: "1.5px solid currentColor", borderRadius: 999, padding: "1px 8px", verticalAlign: "middle" }}>Sort only</span>}</td>
                 <td style={{ ...td, color: "var(--k-ink-2)" }}>{l.customer || <span style={{ color: "var(--k-ink-4)" }}>—</span>}</td>
                 <td style={{ ...td, color: "var(--k-ink-2)" }}>{l.who}</td>
                 <td style={td}>
@@ -135,8 +135,8 @@ export default function OrdersTab({ rosters, pile, stations, todayStr, by, onOpe
                 <td style={{ ...td, fontWeight: 700, color: l.flags ? "var(--k-red-ink)" : "var(--k-ink-4)" }}>{l.flags || "—"}</td>
                 <td style={td}><Status tone={l.status.tone}>{l.status.text}</Status></td>
                 <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }} onClick={e => e.stopPropagation()}>
-                  {l.roster && <span style={{ display: "inline-flex", gap: 8 }}>{l.roster.takenBy && <Btn size="sm" onClick={() => release(l.roster)}>Release</Btn>}{!l.roster.takenBy && <Btn size="sm" onClick={() => toPlan(l.roster)} title="Off the floor: back to the planned orders">↩ To planned</Btn>}<Btn size="sm" kind="quiet" onClick={() => remove(l.roster)}>Remove</Btn></span>}
-                  {l.rec && <span style={{ display: "inline-flex", gap: 8 }}><Btn size="sm" kind="quiet" onClick={() => onSheet({ station: l.rec.station, order: l.rec.order, run: l.rec.run || 0, date: l.rec.date || "" })} title="The QC Results workbook for this order">⬇ Sheet</Btn><Btn size="sm" onClick={() => open(l)}>Open</Btn></span>}
+                  {l.roster && !l.rec && <span style={{ display: "inline-flex", gap: 8 }}>{onEdit && <Btn size="sm" onClick={() => onEdit(l.roster)} data-testid={`edit-${l.roster.orderNumber}`} title={l.roster.takenBy ? "Started: change the order number, customer, ships with, notes, STOP sign or inspection" : "Change anything: it has not started"}>✎ Edit</Btn>}{l.roster.takenBy && <Btn size="sm" onClick={() => release(l.roster)}>Release</Btn>}{!l.roster.takenBy && <Btn size="sm" onClick={() => toPlan(l.roster)} title="Off the floor: back to the planned orders">↩ To planned</Btn>}<Btn size="sm" kind="quiet" onClick={() => remove(l.roster)}>Remove</Btn></span>}
+                  {l.rec && <span style={{ display: "inline-flex", gap: 8 }}>{l.roster && onEdit && !orderDone(l.rec) && <Btn size="sm" onClick={() => onEdit(l.roster)} data-testid={`edit-${l.roster.orderNumber}`} title="Running: change the order number, customer, ships with, notes, STOP sign or inspection">✎ Edit</Btn>}<Btn size="sm" kind="quiet" onClick={() => onSheet({ station: l.rec.station, order: l.rec.order, run: l.rec.run || 0, date: l.rec.date || "" })} title="The QC Results workbook for this order">⬇ Sheet</Btn><Btn size="sm" onClick={() => open(l)}>Open</Btn></span>}
                   {l.entry && <Btn size="sm" onClick={() => open(l)}>Manage</Btn>}
                 </td>
               </tr>

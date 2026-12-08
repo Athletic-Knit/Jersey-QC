@@ -80,7 +80,7 @@ describe("the board's Print menu", () => {
     await findOrder();
     fireEvent.click(await screen.findByRole("button", { name: /Print on Letter/ }));
     const boxes = await screen.findAllByRole("checkbox");
-    expect(boxes).toHaveLength(4);
+    expect(boxes).toHaveLength(5);
     expect(screen.getByText("Missing list").closest("label").textContent).toContain("1 garment");   // JONES, flagged
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryAllByRole("checkbox")).toHaveLength(0));

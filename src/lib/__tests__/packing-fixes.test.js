@@ -132,12 +132,12 @@ describe("packing logic (audit)", () => {
     expect(clearLeft(closed, "1")).toEqual([{ bin: "1", ids: [0] }, { bin: "2", ids: [5] }]);
     expect(clearLeft([{ bin: "1", ids: [], left: [1, 2] }], null, [2])).toEqual([{ bin: "1", ids: [], left: [1] }]);
   });
-  it("the box model: goalie sizes a class up, size words read, socks left out, 34 adult 2XL under the 45 lb cap", async () => {
+  it("the box model: goalie sizes a class up, size words read, socks counted as socks (8 Dec 2026), 34 adult 2XL under the 45 lb cap", async () => {
     const { sizeClass, binCounts, weightOf, PRIOR, otherItem } = await import("../boxmodel.js");
     expect(["AG-M", "AG-L", "YG-S", "Adult X-Large", "2XLarge", "A-L socks"].map(sizeClass)).toEqual(["alx", "a2x", "youth", "alx", "a2x", "alx"]);
     expect(otherItem({ number: "", name: "", item: "Hockey socks" })).toBe(true);
     expect(otherItem({ number: "", name: "", item: "Hockey jersey" })).toBe(false);
-    expect(binCounts([{ number: "", name: "", item: "Hockey socks", size: "A-L" }, { number: "4", size: "A-L" }])).toEqual({ "alx|st": 1 });
+    expect(binCounts([{ number: "", name: "", item: "Hockey socks", size: "A-L" }, { number: "4", size: "A-L" }])).toEqual({ "alx|st": 1, "socks|alx": 1 });
     expect(weightOf({ "a2x|st": 34 }, PRIOR)).toBeLessThanOrEqual(PRIOR.weightCap);
   });
 });

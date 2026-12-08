@@ -22,6 +22,7 @@
 //
 // No config.js here: the hub runs this too.
 import { sizeRank } from "./roster.js";
+import { styleKind } from "./garments.js";
 
 export const SIZE_CLASSES = [
   { id: "youth", label: "Youth" },
@@ -67,17 +68,56 @@ function adultClass(size) {
   const cls = /^(xxs|xs|s|m|sm)$/.test(t) ? "asm" : /^(2xl|xxl)$/.test(t) ? "a2x" : /^([3-9]xl|xxxl|xxxxl)$/.test(t) ? "a3x" : "alx";
   return p === "ag" ? CLASS_ORDER[Math.min(CLASS_ORDER.length - 1, CLASS_ORDER.indexOf(cls) + 1)] : cls;
 }
-// The kind of jersey the model counts by: size class and construction ("a2x|st").
-export const featureOf = (size, stitched = true) => `${sizeClass(size)}|${stitched ? "st" : "su"}`;
-export const FEATURES = SIZE_CLASSES.flatMap(c => [`${c.id}|st`, `${c.id}|su`]);
+// ── Garment types (floor notes of 7 Dec 2026, the owner's answers of 8 Dec 2026) ─────────────────────────────
+// A box holds socks, pant shells, laces … as well as jerseys, and "the weight regression … depends on the garment
+// type". Each garment that is not a jersey has its own room and weight per piece, by its type and size class, so a
+// box of socks is no longer counted as a box of jerseys (nor left out, as from 3 Dec 2026). A jersey's kind keeps
+// its key ("a2x|st"), so every answer and fitted number from before still reads; another type's key is
+// "socks|alx" (type, then size class). The type is read off the row's `item` ("Hockey socks", "Pant shells"),
+// else its style code (garments.js styleKind: HS630 is socks, H901 pant shells), else it is a jersey.
+export const GARMENT_TYPES = [
+  { id: "socks",  label: "Socks" },
+  { id: "shells", label: "Pant shells / shorts" },
+  { id: "pants",  label: "Pants" },
+  { id: "laces",  label: "Laces" },
+  { id: "other",  label: "Other items" },
+];
+const TYPE_IDS = GARMENT_TYPES.map(t => t.id);
+const ITEM_WORDS = [[/sock/, "socks"], [/shell|short/, "shells"], [/pant/, "pants"], [/lace/, "laces"]];
+const STYLE_TYPES = { socks: "socks", hockeypants: "shells", shorts: "shells", pants: "pants", baseballpants: "pants", basketballpants: "pants" };
+// "jersey" or one of GARMENT_TYPES. An item word wins ("Hockey jersey" is a jersey whatever its style); a typed item
+// no word knows on a garment with no name and no number (otherItem) is "other".
+export function garmentType(r) {
+  const item = String(r?.item ?? "").trim().toLowerCase();
+  if (item) {
+    if (/jersey/.test(item)) return "jersey";
+    for (const [re, t] of ITEM_WORDS) if (re.test(item)) return t;
+    if (otherItem(r)) return "other";
+  }
+  return STYLE_TYPES[styleKind(r?.style)] || "jersey";
+}
+// The kind the model counts by: a jersey by size class and construction ("a2x|st"), any other garment by its type and
+// size class ("socks|alx"; stitched or sublimated says nothing about a sock).
+export const featureOf = (size, stitched = true, type = "jersey") => (TYPE_IDS.includes(type) ? `${type}|${sizeClass(size)}` : `${sizeClass(size)}|${stitched ? "st" : "su"}`);
+export const FEATURES = SIZE_CLASSES.flatMap(c => [`${c.id}|st`, `${c.id}|su`]);                    // jerseys
+export const ITEM_FEATURES = GARMENT_TYPES.flatMap(t => SIZE_CLASSES.map(c => `${t.id}|${c.id}`));   // every other garment
+export const ALL_FEATURES = [...FEATURES, ...ITEM_FEATURES];
+// The garment type of a kind: "jersey" for "a2x|st", "socks" for "socks|alx".
+export const typeOfFeature = f => { const t = String(f).split("|")[0]; return TYPE_IDS.includes(t) ? t : "jersey"; };
+export const typeLabel = t => GARMENT_TYPES.find(x => x.id === t)?.label || "Jerseys";
 
 // The starting estimates. One adult 2XL stitched jersey is 1 unit of room.
 const table = (st, su) => Object.fromEntries(SIZE_CLASSES.flatMap((c, i) => [[`${c.id}|st`, st[i]], [`${c.id}|su`, su[i]]]));
+// Every other garment: the room and lb of an adult L / XL piece of its type, scaled by size class. ALL ESTIMATES (8 Dec
+// 2026): nobody has weighed a box of socks or shells yet; the weighed boxes learn them (fitWeightModel).
+const ITEM_BASE = { socks: { units: 0.15, lb: 0.25 }, shells: { units: 0.55, lb: 0.60 }, pants: { units: 0.90, lb: 0.90 }, laces: { units: 0.03, lb: 0.05 }, other: { units: 0.60, lb: 0.60 } };
+const CLASS_SCALE = [0.75, 0.9, 1.0, 1.1, 1.2];   // youth … adult 3XL+ against adult L / XL (an estimate)
+const itemTable = what => Object.fromEntries(GARMENT_TYPES.flatMap(t => SIZE_CLASSES.map((c, i) => [`${t.id}|${c.id}`, Math.round(ITEM_BASE[t.id][what] * CLASS_SCALE[i] * 1000) / 1000])));
 export const PRIOR = {
-  units:   table([0.62, 0.83, 0.92, 1.00, 1.10], [0.50, 0.66, 0.74, 0.80, 0.88]),
+  units:   { ...table([0.62, 0.83, 0.92, 1.00, 1.10], [0.50, 0.66, 0.74, 0.80, 0.88]), ...itemTable("units") },
   // lb a jersey. Stitched lowered on 3 Dec 2026 (packing audit): the floor's own "34 adult 2XL in a large box" came to
   // 47.6 lb, over the 45 lb cap, with 1.40 for an adult 2XL; 1.25 puts it at 42.5 lb before the box itself.
-  weights: table([0.85, 1.05, 1.18, 1.25, 1.35], [0.55, 0.70, 0.80, 0.90, 1.00]),
+  weights: { ...table([0.85, 1.05, 1.18, 1.25, 1.35], [0.55, 0.70, 0.80, 0.90, 1.00]), ...itemTable("lb") },
   caps: [8, 18, 36],        // units a small, a medium and a large box hold
   weightCap: 45,            // lb: no box heavier than this
   bagMax: 1,                // a one-piece bin goes in a bag
@@ -85,20 +125,22 @@ export const PRIOR = {
 
 // A garment that is not a jersey (a non-rostered order's socks or pant shells: no number, no name, an item that is not
 // a jersey). The model has no numbers for them (packing audit, 3 Dec 2026: 40 pairs of socks came out as "2 large
-// boxes"), so they are left out of its room and weight, and a weighed box holding them is not taught.
+// boxes"), so from 3 to 8 Dec 2026 they were left out of its room and weight. Since 8 Dec 2026 each counts as its
+// garment type (garmentType). A weighed box from those days carries `otherItems` and is still not taught: its counts lack them.
 export const otherItem = r => !String(r?.number ?? "").trim() && !String(r?.name ?? "").trim() && !!String(r?.item ?? "").trim() && !/jersey/i.test(String(r.item));
-// The rows of a bin → { feature: how many }. Garments that are not jerseys are left out (otherItem).
+// The rows of a bin → { feature: how many }, every garment by its type (garmentType).
 export function binCounts(rows, stitched = true) {
   const c = {};
-  (rows || []).filter(r => !otherItem(r)).forEach(r => { const f = featureOf(r?.size, stitched); c[f] = (c[f] || 0) + 1; });
+  (rows || []).forEach(r => { const f = featureOf(r?.size, stitched, garmentType(r)); c[f] = (c[f] || 0) + 1; });
   return c;
 }
-// Counts times a per-kind table; a kind the table lacks counts as adult L / XL stitched.
-// pieces: jerseys in the bin; loadOf: its room in units; weightOf: its estimated lb.
-const total = (counts, per) => Object.entries(counts || {}).reduce((t, [f, n]) => t + n * (per[f] ?? per["alx|st"] ?? 1), 0);
+// Counts times a per-kind table. A kind the table lacks takes the estimate (a model a station cached before 8 Dec 2026
+// has no garment types), else counts as adult L / XL stitched.
+// pieces: garments in the bin; loadOf: its room in units; weightOf: its estimated lb.
+const total = (counts, per, prior) => Object.entries(counts || {}).reduce((t, [f, n]) => t + n * (per?.[f] ?? prior[f] ?? per?.["alx|st"] ?? 1), 0);
 export const pieces   = counts => Object.values(counts || {}).reduce((t, n) => t + n, 0);
-export const loadOf   = (counts, model = PRIOR) => total(counts, model.units);
-export const weightOf = (counts, model = PRIOR) => total(counts, model.weights);
+export const loadOf   = (counts, model = PRIOR) => total(counts, model.units, PRIOR.units);
+export const weightOf = (counts, model = PRIOR) => total(counts, model.weights, PRIOR.weights);
 
 // counts → { id, label, boxes, by, load, weight, room, heavy } or null for an
 // empty bin. `room`: how full the box is by room (0–1); `heavy`: how close to
@@ -180,7 +222,8 @@ export function fitBoxModel(obs, prior = PRIOR, { start = null, iters = 200, tau
     }
   }
   const caps = p.slice(F).map(Math.exp).sort((a, b) => a - b);
-  return { ...prior, units: Object.fromEntries(FEATURES.map((f, i) => [f, Math.exp(p[i])])), caps, seen: data.length };
+  // Only the jerseys' room is fitted from box sizes: the other garment types keep theirs.
+  return { ...prior, units: { ...prior.units, ...Object.fromEntries(FEATURES.map((f, i) => [f, Math.exp(p[i])])) }, caps, seen: data.length };
 }
 
 // ── Is the box model good enough to suggest a box? ─────────────────────────
@@ -210,17 +253,31 @@ export function blindBox(order, bin, every = 5) {
 
 // ── The weight regression (the owner, 30 Nov 2026) ─────────────────────────
 // Every box closed at the station is weighed on the floor's scale and the weight typed in (Box done →
-// Close it). From those boxes: weight = the empty box (one number per box size) + Σ jerseys of each kind ×
-// the weight of one. Thirteen numbers (3 empty boxes, 10 kinds of jersey), none below zero, fitted by least
-// squares. The owner reads it in the admin panel and switches it on; nothing changes by itself.
-//   rows: [{ counts, size: "small" | "medium" | "large", weight: lb }]
+// Close it), and since 8 Dec 2026 an open box can be weighed at any time too (Packing → ⚖ Weigh). From those
+// weighings: weight = the empty box (one number per box size) + Σ garments of each kind × the weight of one.
+// The numbers: 3 empty boxes, 10 kinds of jersey and, since 8 Dec 2026, every other garment type by size class
+// (ITEM_FEATURES); only the kinds some weighed box holds are fitted. None below zero, fitted by least squares.
+// The owner reads it in the admin panel and switches it on; nothing changes by itself.
+//   rows: [{ counts, size: "small" | "medium" | "large", weight: lb, count? }]
+//   `count` (8 Dec 2026): the packer's own count of the box, typed over the weight's estimate ("It is 26") because
+//   the screen's contents were off. The fit then takes the box as holding `count` garments in the screen's mix
+//   (countsFor): the corrected count is what teaches.
 //   → { n, tares: { small, medium, large }, weights: { feature: lb }, se: { …the same keys: ± lb }, r2, rmse,
-//       loo: { n, mae, within, tol } (leave-one-out: each box predicted from the others), ready }
+//       loo: { n, mae, within, tol } (leave-one-out: each box predicted from the others), pinned, learnt, ready }
 // A number with no box to learn it from is null (its kind was never weighed). `ready`: at least `min`
-// boxes, and `need` of the leave-one-out predictions within `tol` lb.
-const W_PARAMS = [...BOXES.map(b => `box|${b.id}`), ...FEATURES];
-const weightRow = r => W_PARAMS.map((p, i) => i < BOXES.length ? (r.size === BOXES[i].id ? 1 : 0) : Math.max(0, Number(r.counts?.[p]) || 0));
-// Non-negative least squares by coordinate descent on the normal equations (13 numbers: quick and exact enough).
+// boxes, and `need` of the leave-one-out predictions within `tol` lb, and the empty boxes and jerseys pinned.
+// `learnt`: the kinds whose weight is pinned (a ± no wider than maxSe.jersey): the estimate of how many garments
+// a box holds is only made for a box whose every kind is in it (piecesFromWeight).
+const W_PARAMS = [...BOXES.map(b => `box|${b.id}`), ...ALL_FEATURES];
+const NB = BOXES.length, NJ = NB + FEATURES.length;   // tares, then jerseys, then the other garment types
+// The counts a weighing teaches: as the screen had them, or scaled to the packer's count (the same mix of kinds).
+export function countsFor(r) {
+  const c = r?.counts || {}, n = pieces(c), k = Number(r?.count);
+  if (!(Number.isInteger(k) && k > 0 && n > 0) || k === n) return c;
+  return Object.fromEntries(Object.entries(c).map(([f, v]) => [f, v * k / n]));
+}
+const weightRow = r => { const c = countsFor(r); return W_PARAMS.map((p, i) => i < NB ? (r.size === BOXES[i].id ? 1 : 0) : Math.max(0, Number(c?.[p]) || 0)); };
+// Non-negative least squares by coordinate descent on the normal equations (a few dozen numbers: quick and exact enough).
 function nnls(X, y, iters = 400) {
   const P = X[0]?.length || 0, A = Array.from({ length: P }, () => new Array(P).fill(0)), b = new Array(P).fill(0);
   X.forEach((x, k) => { for (let i = 0; i < P; i++) { if (!x[i]) continue; b[i] += x[i] * y[k]; for (let j = 0; j < P; j++) A[i][j] += x[i] * x[j]; } });
@@ -251,44 +308,104 @@ function invDiag(A, used) {
 // `maxSe`: a number pinned no better than this is not ready (review, 30 Nov 2026: 60 boxes all large, all one kind,
 // all 20 pieces fitted the empty box as 18 lb and the jerseys as 0, and called itself ready). When the numbers cannot be
 // told apart at all (every box the same size and the same count) there is no ± and it is not ready either.
-export const WEIGHT_READY = { min: 40, tol: 2, need: 0.95, maxSe: { tare: 1, jersey: 0.15 } };
-export function fitWeightModel(rows, { min = WEIGHT_READY.min, tol = WEIGHT_READY.tol, need = WEIGHT_READY.need, maxSe = WEIGHT_READY.maxSe, looMax = 200 } = {}) {
+// The other garment types do not hold `ready` back (a box of laces now and then must not switch the jerseys' estimate
+// off): a type not pinned yet is simply not in `learnt`.
+export const WEIGHT_READY = { min: 40, tol: 2, need: 0.95, maxSe: { tare: 1, jersey: 0.15 }, minBoxes: 5 };
+export function fitWeightModel(rows, { min = WEIGHT_READY.min, tol = WEIGHT_READY.tol, need = WEIGHT_READY.need, maxSe = WEIGHT_READY.maxSe, minBoxes = WEIGHT_READY.minBoxes, looMax = 200 } = {}) {
   const ok = (rows || []).filter(r => r && BOXES.some(b => b.id === r.size) && Number.isFinite(Number(r.weight)) && Number(r.weight) > 0 && pieces(r.counts) > 0);
-  const X = ok.map(weightRow), y = ok.map(r => Number(r.weight)), n = ok.length;
-  const empty = { n, tares: Object.fromEntries(BOXES.map(b => [b.id, null])), weights: Object.fromEntries(FEATURES.map(f => [f, null])), se: {}, r2: null, rmse: null, loo: { n: 0, mae: null, within: null, tol }, ready: false, min, need };
+  const full = ok.map(weightRow), y = ok.map(r => Number(r.weight)), n = ok.length;
+  const empty = { n, tares: Object.fromEntries(BOXES.map(b => [b.id, null])), weights: Object.fromEntries(ALL_FEATURES.map(f => [f, null])), se: {}, r2: null, rmse: null, loo: { n: 0, mae: null, within: null, tol }, pinned: false, learnt: [], ready: false, min, need };
   if (!n) return empty;
+  // Only the numbers some weighing reaches are fitted (the other garment types make the table long and mostly empty).
+  const cols = W_PARAMS.map((_, i) => i).filter(i => full.some(x => x[i]));
+  const X = full.map(x => cols.map(i => x[i]));
   const { w, A } = nnls(X, y);
-  const used = W_PARAMS.map((_, i) => i).filter(i => A[i][i] > 0);
-  const pred = x => x.reduce((t, v, i) => t + v * w[i], 0);
+  const used = cols.map((_, j) => j).filter(j => A[j][j] > 0);
+  const pred = x => x.reduce((t, v, j) => t + v * w[j], 0);
   const res = y.map((v, k) => v - pred(X[k])), sse = res.reduce((t, e) => t + e * e, 0);
   const mean = y.reduce((t, v) => t + v, 0) / n, sst = y.reduce((t, v) => t + (v - mean) ** 2, 0);
   const dof = Math.max(1, n - used.length), s2 = sse / dof, inv = invDiag(A, used);
-  const se = {}; if (inv) used.forEach((i, r) => { se[W_PARAMS[i]] = Math.sqrt(Math.max(0, s2 * inv[r])); });
+  const se = {}; if (inv) used.forEach((j, r) => { se[W_PARAMS[cols[j]]] = Math.sqrt(Math.max(0, s2 * inv[r])); });
   // Leave-one-out on the newest `looMax` boxes: each predicted by a fit without it.
   const errs = [];
   for (let k = Math.max(0, n - looMax); k < n; k++) {
     const Xk = X.filter((_, j) => j !== k), yk = y.filter((_, j) => j !== k);
     if (!Xk.length) continue;
     const fk = nnls(Xk, yk, 200);
-    if (X[k].some((v, i) => v && fk.A[i][i] <= 0)) continue;   // a kind only this box has: cannot be predicted without it
-    errs.push(Math.abs(y[k] - X[k].reduce((t, v, i) => t + v * fk.w[i], 0)));
+    if (X[k].some((v, j) => v && fk.A[j][j] <= 0)) continue;   // a kind only this box has: cannot be predicted without it
+    errs.push(Math.abs(y[k] - X[k].reduce((t, v, j) => t + v * fk.w[j], 0)));
   }
   const within = errs.length ? errs.filter(e => e <= tol).length / errs.length : null;
-  const val = i => (A[i][i] > 0 ? Math.round(w[i] * 1000) / 1000 : null);
-  // Every number the boxes reach is pinned down: there is a ± for each, and none is wider than `maxSe`.
-  const pinned = !!inv && used.every(i => { const e = se[W_PARAMS[i]]; return Number.isFinite(e) && e <= (i < BOXES.length ? maxSe.tare : maxSe.jersey); });
+  const at = Object.fromEntries(cols.map((i, j) => [i, j]));
+  const val = i => (at[i] !== undefined && A[at[i]][at[i]] > 0 ? Math.round(w[at[i]] * 1000) / 1000 : null);
+  const okSe = i => { const e = se[W_PARAMS[i]]; return Number.isFinite(e) && e <= (i < NB ? maxSe.tare : maxSe.jersey); };
+  // Every empty box and jersey the boxes reach is pinned down: there is a ± for each, and none is wider than `maxSe`.
+  const pinned = !!inv && used.map(j => cols[j]).filter(i => i < NJ).every(okSe);
+  // …and weighed in at least `minBoxes` boxes: one box of laces fits its own weight exactly, with a ± that means nothing.
+  const seenIn = i => full.reduce((t, x) => t + (x[i] ? 1 : 0), 0);
+  const learnt = inv ? used.map(j => cols[j]).filter(i => i >= NB && okSe(i) && seenIn(i) >= minBoxes).map(i => W_PARAMS[i]) : [];
   return {
-    n, min, need, pinned,
+    n, min, need, pinned, learnt,
     tares: Object.fromEntries(BOXES.map((b, i) => [b.id, val(i)])),
-    weights: Object.fromEntries(FEATURES.map((f, j) => [f, val(BOXES.length + j)])),
+    weights: Object.fromEntries(ALL_FEATURES.map((f, j) => [f, val(NB + j)])),
     se: Object.fromEntries(Object.entries(se).map(([k, v]) => [k, Math.round(v * 1000) / 1000])),
     r2: sst > 0 ? 1 - sse / sst : null, rmse: Math.sqrt(sse / n),
     loo: { n: errs.length, mae: errs.length ? errs.reduce((t, e) => t + e, 0) / errs.length : null, within, tol },
     ready: n >= min && within !== null && within >= need && pinned,
   };
 }
-// The box model with the learnt jersey weights in place of the guesses (a kind never weighed keeps its guess).
+// The box model with the learnt weights in place of the guesses (a kind never weighed keeps its guess). `weightReady`
+// and `learnt` (8 Dec 2026) say whether the station may estimate a box's count from its weight (estimateOn).
 export function withLearntWeights(model, fit) {
   const learnt = Object.fromEntries(Object.entries(fit?.weights || {}).filter(([, v]) => Number.isFinite(v) && v > 0));
-  return { ...model, weights: { ...(model?.weights || PRIOR.weights), ...learnt }, tares: fit?.tares || null, weightsLearnt: true };
+  return { ...model, weights: { ...(model?.weights || PRIOR.weights), ...learnt }, tares: fit?.tares || null, weightsLearnt: true, weightReady: fit?.ready === true, learnt: fit?.learnt || [] };
+}
+
+// ── Weight → how many garments (floor notes of 7 Dec 2026, the owner's answers of 8 Dec 2026) ──────────────
+// "The weight regression should be able to identify the amount of jerseys in them, and we would be able to overwrite
+// that if any change is there or if weight is off." Only once the learnt weights are switched on in the admin panel
+// AND the fit is ready (estimateOn); until then a weighing is still kept, to learn from, with no estimate shown.
+export const estimateOn = model => !!(model?.weightsLearnt && model?.weightReady && model?.tares);
+// weight (lb, the whole box), counts (what the screen says is in it: kinds and sizes), size (the box) → the garments
+// the weight says are in it: (weight − the empty box) ÷ the weight of one garment of the screen's mix. A box of one
+// kind is weight ÷ that kind; several kinds keep the screen's mix and scale it. null when it cannot be said: no
+// weight, nothing in the box, an empty box never weighed, or a kind whose weight is not learnt yet.
+//   → { pieces, exact, perPiece, tare, putIn, diff, off }
+export function piecesFromWeight(weight, counts, size, model = PRIOR) {
+  const lb = Number(weight), n = pieces(counts);
+  if (!(lb > 0) || !(n > 0)) return null;
+  const tare = size === "bag" ? 0 : model?.tares?.[size];
+  if (typeof tare !== "number" || !Number.isFinite(tare)) return null;   // null: that box size was never weighed
+  if (Array.isArray(model?.learnt) && Object.entries(counts).some(([f, v]) => v > 0 && !model.learnt.includes(f))) return null;
+  const perPiece = weightOf(counts, model) / n;
+  if (!(perPiece > 0)) return null;
+  const exact = Math.max(0, (lb - tare) / perPiece), est = Math.round(exact);
+  return { pieces: est, exact, perPiece, tare, putIn: n, diff: est - n, off: countOff(est, n) };
+}
+// The estimate and what was put in disagree: by more than 2 garments AND more than 5% of the box (a 2 lb scale error
+// is about 2 jerseys; 5% keeps a big box from crying wolf over 3 pieces).
+export const COUNT_TOLERANCE = { pieces: 2, share: 0.05 };
+export function countOff(est, putIn, { pieces: p = COUNT_TOLERANCE.pieces, share = COUNT_TOLERANCE.share } = {}) {
+  const d = Math.abs(Number(est) - Number(putIn));
+  return d > p && d > share * Number(putIn);
+}
+
+// ── A box of its own (note 7 of 7 Dec 2026) ──────────────────────────────────
+// "A size with large quantities gets a box of its own … the weight regression will be able to tell, and it depends on
+// the garment type." counts: one size of one garment type, on the table and still to come → the box it fills by
+// itself ({ id, label, pieces, by }) or null. It fills a box when its room or its weight (with the empty box) reaches
+// `min` of that box's capacity or the weight cap; only a medium or a large box counts (a small box of one size is no
+// news). A suggestion only: the packer decides.
+export function ownBox(counts, model = PRIOR, { min = 0.85 } = {}) {
+  const n = pieces(counts);
+  if (!(n > 1)) return null;
+  const kinds = Object.keys(counts).filter(f => counts[f] > 0);
+  if (new Set(kinds.map(typeOfFeature)).size !== 1) return null;
+  const load = loadOf(counts, model), lb = weightOf(counts, model), caps = model.caps || PRIOR.caps, cap = Number(model.weightCap) || Infinity;
+  const tare = id => Math.max(0, Number(model.tares?.[id]) || 0);
+  for (let k = caps.length - 1; k >= 1; k--) {
+    const room = load / caps[k], heavy = (lb + tare(BOXES[k].id)) / cap;
+    if (room >= min || heavy >= min) return { id: BOXES[k].id, label: BOXES[k].label, pieces: n, by: heavy > room ? "weight" : "room" };
+  }
+  return null;
 }

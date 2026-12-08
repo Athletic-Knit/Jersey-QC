@@ -276,7 +276,7 @@ export const DEFAULT_SETTINGS = {
   ...KEY_DEFAULTS,        // scan Enter, select Enter, down A, up ↑, retry R, by hand W (src/lib/keydefaults.js, which the server reads too)
   rotation: 180,          // 0 | 90 | 180 | 270 — how the camera is mounted
   cameraId: "",           // "" = browser default
-  autoScan: true,         // hands-free: scan when the jersey changes and settles
+  autoScan: false,        // hands-free: scan when the jersey changes and settles. An option in Settings, off by default (floor notes, 7 Dec 2026)
   autoScanDelay: 3,       // seconds after a confirm before hands-free may scan again
   flagTickets: true,      // print a flag ticket (2 x 1 in: where it goes and why) for every flagged jersey
   binLists: true,         // print what is in a box (2 x 1 in: a count label, then fourteen jerseys a label) when it is closed: full, or the order finished
@@ -290,7 +290,7 @@ export const DEFAULT_SETTINGS = {
   boxAutoPrint: false,    // the set-out screen prints the box labels by itself when an order starts. Off: only its button prints them (the owner, 25 Nov 2026)
   boxWeights: false,      // estimate a bin's weight and warn near the cap. Off: the operator judges the weight until a scale is connected to the station
   boxWeightCap: 45,       // lb: no box heavier than this, when boxWeights is on (src/lib/boxmodel.js)
-  rosterSort: "status",   // the roster table's order when the station opens: an id of ROSTER_SORTS in roster.js (the co-op, 3 Dec 2026: status, to do first)
+  rosterSort: "size",     // the roster table's order when the station opens: an id of ROSTER_SORTS in roster.js (floor notes, 7 Dec 2026: by size; it was status from 3 Dec)
   rosterDoneFirst: false, // status and box sorts: finished garments on top (true) or still to do on top (false)
   passLock: 5,            // seconds after a pass on the count screen (unrostered orders) in which the pedal and Pass pass nothing: a pedal pressed twice passes one garment, not two. 0 = off (the co-op, 4 Dec 2026; set in the admin panel's Station defaults, not in the station's Settings)
   listSort: "size",       // the pick list's order: "size" | "team" | "number" (LIST_SORTS in roster.js; the owner, 19 Nov 2026: by size, the tag is all the operator checks)

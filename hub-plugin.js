@@ -21,6 +21,8 @@
 //   POST   /api/hub/rosters/queue       { station, ids, by } — the supervisor puts a station's queue in this order ("" = the orders for any station)
 //   POST   /api/hub/rosters/:id/assign  { station, first, by } — a planned (or waiting) order goes to a station's queue, last or first ("" = any station); 409 once started
 //   POST   /api/hub/rosters/:id/plan    { planFor, by } — back to the planned orders, or a new day for one; 409 once started
+//   POST   /api/hub/rosters/:id/edit    { the send fields, by } — the supervisor changes a sent or planned order (note 22, 8 Dec 2026): anything before a station takes it; once taken only order number, customer, ships with, notes, STOP sign, inspection and noInspection (409 { refused } otherwise: rows never change on a running order); the station that has it is told on its next report (`rosterEdits`)
+//   GET    /api/hub/learned             { length, colour } — the values supervisors typed on "Also in this order" lines, newest first (note 27)
 //   DELETE /api/hub/rosters/:id         the station finished it, or the supervisor removes it
 //   GET    /api/hub/unfinished?q=&station=&all=1   { orders } — orders parked unfinished, newest change first; q = the order number (exact first, a part from 3 characters),
 //                                            station = parked at or given to that station, all=1 = the closed ones too (a station learns its order was checked off)
@@ -44,6 +46,8 @@
 //   POST   /api/hub/repairs/close       { keys, how, by } — the supervisor closes garments that will not come back through a station
 //   GET    /api/hub/boxes               { model, answers } — the box model (src/lib/boxmodel.js) fitted to every answer so far
 //   POST   /api/hub/boxes               { counts, box, station, order, bin, suggested } — a bin was closed and went in this box; → { model, answers }
+//   GET    /api/hub/boxweights          { n, closed, open, overwrites, fixed, fit, on, estimate } — the weighed boxes and the weight regression
+//   POST   /api/hub/boxweights          { counts, size, weight, id, open, count, est, … } — a box weighed (closed, or open mid-way); the same id replaces
 //   GET    /api/hub/print?station=…     { printer, printers, labelSize, flagPrinter, flagLabelSize } — the label printer for that station (JERSEY_PRINTER_<STATION>), else the hub's (JERSEY_PRINTER, else the first Zebra queue); the flag-ticket printer likewise (JERSEY_FLAG_PRINTER_<STATION>, JERSEY_FLAG_PRINTER), else the label printer; the ticket roll JERSEY_FLAG_LABEL_SIZE_<STATION>, else JERSEY_FLAG_LABEL_SIZE
 //   POST   /api/hub/print               { labels, kind, station } — prints one label per entry (labels.js: kind "jersey" = the sticker a pass used to print (no station sends it since 2 Dec 2026; still answered for an old station page), "flag" = the ticket on a flag, on the flag printer and the station's ticket roll, "bin" = a bin label) → { ok, printer, count } (count: the labels that came out, after a tall roll's lists were re-paged); 503 when there is no label printer
 import fs from "node:fs";
@@ -60,7 +64,8 @@ import { cleanOrderConstruction, cleanOrderCounts } from "./src/lib/construction
 import { ofRun, pickRun, isDupFlag } from "./src/lib/ledgerview.js";
 import { openRepairs, eventsOfRepair, closeWords, CLOSE_HOW } from "./src/lib/repairs.js";
 import { stationQueue, placeIn } from "./src/lib/queue.js";
-import { PRIOR as BOX_PRIOR, FEATURES as BOX_FEATURES, BOXES, MORE, fitBoxModel, boxAccuracy, fitWeightModel, withLearntWeights } from "./src/lib/boxmodel.js";
+import { cleanAlso, learnAlso, rosterChanges, refusedWhenTaken, changesText, LEARN_FIELDS } from "./src/lib/rosteredit.js";
+import { PRIOR as BOX_PRIOR, FEATURES as BOX_FEATURES, ALL_FEATURES as BOX_ALL_FEATURES, BOXES, MORE, fitBoxModel, boxAccuracy, fitWeightModel, withLearntWeights } from "./src/lib/boxmodel.js";
 
 // The rolls a station may choose for its labels (rolls.js; LABEL_ROLLS in src/config.js, which the hub does not import).
 // 2 x 4 in was taken out on 2 Dec 2026: a request for it is laid out for 2 x 3 in (currentRoll).
@@ -437,6 +442,9 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
   // A box whose construction the station did not know (no jersey type and no construction on the order) or that holds
   // garments that are not jerseys (socks) is kept but not fitted: its jerseys would be counted with the wrong weights
   // (packing audit, 3 Dec 2026). Rows saved before then carry neither field and are fitted as they were.
+  // Since 8 Dec 2026 a station counts every garment by its type (socks, shells …: boxmodel.js garmentType) and sends no
+  // `otherItems`, so those boxes teach too; boxes weighed open mid-way (`open`) teach like closed ones, and a box with
+  // the packer's own count (`count`) teaches that count (countsFor in boxmodel.js).
   const weightFit = () => (weightModel ||= fitWeightModel((state.boxWeights || []).filter(r => r.construction !== "unknown" && !r.otherItems).slice(-600)));
   const boxFit = () => (boxModel ||= (() => { const m = fitBoxModel((state.boxAnswers || []).slice(-600), BOX_PRIOR); return state.weightsOn ? withLearntWeights(m, weightFit()) : m; })());
   // Unfinished orders (the owner, 19 Nov 2026). An operator parks an order
@@ -553,7 +561,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
   };
   // A planned day: "YYYY-MM-DD", else none.
   const planDate = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d ?? "")) ? String(d) : "";
-  const summary = r => ({ id: r.id, shipWith: r.shipWith || [], orderNumber: r.orderNumber, notes: r.notes, jerseyType: r.jerseyType || "", stopSign: !!r.stopSign, garment: r.garment || "", customer: r.customer || "", binBy: r.binBy || "", fileName: r.fileName, rowCount: r.rows.length, by: r.by, forStation: r.forStation || "", createdAt: r.createdAt, rushAt: r.rushAt || 0, ...(Number.isFinite(r.queuePos) ? { queuePos: r.queuePos } : {}), planned: !!r.planned, planFor: r.planFor || "", assignedAt: r.assignedAt || 0, assignedBy: r.assignedBy || "", takenBy: r.takenBy || null });
+  const summary = r => ({ id: r.id, shipWith: r.shipWith || [], orderNumber: r.orderNumber, notes: r.notes, jerseyType: r.jerseyType || "", stopSign: !!r.stopSign, garment: r.garment || "", customer: r.customer || "", binBy: r.binBy || "", fileName: r.fileName, rowCount: r.rows.length, by: r.by, forStation: r.forStation || "", createdAt: r.createdAt, rushAt: r.rushAt || 0, ...(Number.isFinite(r.queuePos) ? { queuePos: r.queuePos } : {}), planned: !!r.planned, planFor: r.planFor || "", assignedAt: r.assignedAt || 0, assignedBy: r.assignedBy || "", takenBy: r.takenBy || null, noInspection: r.noInspection === true, also: r.also || [], ...(r.edit ? { edit: r.edit } : {}) });
 
   async function handle(req, res) {
     // The whole body first, then the request goes to the NEWEST hub for this file: a request
@@ -650,7 +658,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
             // The order record keeps the latest roster with each jersey's status, so the
             // supervisor can download the order's QC Results sheet at any time.
             const ok = okey(body.orderNumber, body.orderRun); const o = dayLed.orders[ok] || (renamedFrom ? { ...renamedFrom, order: body.orderNumber, run: body.orderRun || 0 } : null) || { station: id, order: body.orderNumber, run: body.orderRun || 0, operator: body.operatorName, firstSeen: now };
-            dayLed.orders[ok] = { ...o, operator: body.operatorName || o.operator, lastSeen: now, counts: body.counts || o.counts, rosterFile: body.rosterFile || o.rosterFile, notes: body.notes ?? o.notes ?? "", labelsVersion: o.labelsVersion || labelsVersionOf(body.labelsVersion), jerseyType: body.jerseyType || o.jerseyType || "", garment: knownGarment(body.garment) || o.garment || "", customer: String(body.customer || o.customer || "").slice(0, 80), rows: rows.length ? rows : (o.rows || []), bins: bins || o.bins || null, closedBins: body.closedBins || o.closedBins || null, binSummary: body.binSummary || o.binSummary || null, idle: body.idle || o.idle || null, away: body.away || o.away || null,
+            dayLed.orders[ok] = { ...o, operator: body.operatorName || o.operator, lastSeen: now, counts: body.counts || o.counts, rosterFile: body.rosterFile || o.rosterFile, notes: body.notes ?? o.notes ?? "", labelsVersion: o.labelsVersion || labelsVersionOf(body.labelsVersion), jerseyType: body.jerseyType || o.jerseyType || "", garment: knownGarment(body.garment) || o.garment || "", customer: String(body.customer || o.customer || "").slice(0, 80), rows: rows.length ? rows : (o.rows || []), bins: bins || o.bins || null, closedBins: body.closedBins || o.closedBins || null, binSummary: body.binSummary || o.binSummary || null, idle: body.idle || o.idle || null, away: body.away || o.away || null, noInspection: body.noInspection === true, shipWith: Array.isArray(body.shipWith) ? body.shipWith.map(String).slice(0, 20) : (o.shipWith || []),
               // When the station pressed Finish order (code review M7: an order finished with jerseys
               // still unscanned showed "in progress" for ever). The station is the judge: "Back to
               // this order" sends null again. A station from before this change sends nothing: kept.
@@ -674,7 +682,10 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           const setOrder = renamed ? undefined : prev?.setOrder;          // pending until the station reports it
           state.stations[id] = { ...rest, id, carried, day, history, rate, etaMin, updatedAt: now, ...(setOrder ? { setOrder } : {}) }; save();
           const admin = globalThis.__jqcAdminConfig?.get(key);   // the admin panel's settings: the station fetches them again when this differs from what it has (admin-plugin.js)
-          return json(res, 200, { ok: true, ...(setOrder ? { setOrder } : {}), ...(admin ? { configVersion: admin.version?.() || 0 } : {}) });   // 0 too, so a reset admin file is noticed (Fable's review, L9)
+          // The supervisor changed an order this station has taken (note 22): what changed and the new values. The station
+          // applies the edit once (it keeps the newest `at` it took).
+          const rosterEdits = Object.values(state.rosters).filter(r => r.takenBy?.station === id && r.edit?.fields).map(r => ({ id: r.id, at: r.edit.at, by: r.edit.by, words: r.edit.words, fields: r.edit.fields }));
+          return json(res, 200, { ok: true, ...(setOrder ? { setOrder } : {}), ...(rosterEdits.length ? { rosterEdits } : {}), ...(admin ? { configVersion: admin.version?.() || 0 } : {}) });   // 0 too, so a reset admin file is noticed (Fable's review, L9)
         }
         // The supervisor gives a station's running order its number from the board.
         if (req.method === "POST" && id && parts[2] === "order") {
@@ -722,7 +733,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
               if ((o.run && ev.run ? ev.run !== o.run : (ev.station !== o.station || (ev.run || 0) !== (o.run || 0))) || String(ev.order) !== String(o.order) || ev.status !== "flagged") return;
               const slim = { ...ev }; delete slim.photo; delete slim.damagePhotos; flags[ev.id] = slim;
             });
-            found[k] = { date, exact: n === q, station: o.station, order: o.order, run: o.run || 0, operator: o.operator || "", firstSeen: before?.firstSeen ?? o.firstSeen, lastSeen: o.lastSeen, counts: o.counts || null, jerseyType: o.jerseyType || "", labelsVersion: o.labelsVersion || before?.labelsVersion || "", garment: o.garment || before?.garment || "", customer: o.customer || before?.customer || "", finishedAt: o.finishedAt || before?.finishedAt || null, rows: o.rows || [], bins: o.bins || null, closedBins: o.closedBins || [], flagsById: flags };
+            found[k] = { date, exact: n === q, station: o.station, order: o.order, run: o.run || 0, operator: o.operator || "", firstSeen: before?.firstSeen ?? o.firstSeen, lastSeen: o.lastSeen, counts: o.counts || null, jerseyType: o.jerseyType || "", labelsVersion: o.labelsVersion || before?.labelsVersion || "", garment: o.garment || before?.garment || "", customer: o.customer || before?.customer || "", finishedAt: o.finishedAt || before?.finishedAt || null, rows: o.rows || [], bins: o.bins || null, closedBins: o.closedBins || [], shipWith: o.shipWith || [], ...(o.noInspection ? { noInspection: true } : {}), flagsById: flags };
           }
         }
         const orders = Object.values(found).sort((a, b) => (b.exact - a.exact) || ((b.lastSeen || 0) - (a.lastSeen || 0))).slice(0, 10)
@@ -796,7 +807,8 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           // plan: true keeps it off the floor (planned, for the day planFor); first: true puts it first in its queue.
           const plan = body.plan === true, station = plan ? "" : String(body.forStation ?? "");
           const pos = plan ? null : placeIn(stationQueue(Object.values(state.rosters), station), body.first === true || body.rush === true);
-          state.rosters[newId] = { id: newId, shipWith: (Array.isArray(body.shipWith) ? body.shipWith : []).map(String).filter(Boolean).slice(0, 20), orderNumber: String(body.orderNumber ?? ""), notes: String(body.notes ?? ""), jerseyType: String(body.jerseyType ?? ""), construction: cleanOrderConstruction(body.construction), inspection: cleanOrderCounts(body.inspection), garment: knownGarment(body.garment), customer: String(body.customer ?? "").trim().slice(0, 80), binBy: String(body.binBy ?? ""), stopSign: body.stopSign === true, fileName: String(body.fileName ?? ""), rows: body.rows, by: String(body.by ?? ""), forStation: station, createdAt: now_(), ...(plan ? { planned: true, planFor: planDate(body.planFor) } : { queuePos: pos }) };
+          state.rosters[newId] = { id: newId, shipWith: (Array.isArray(body.shipWith) ? body.shipWith : []).map(String).filter(Boolean).slice(0, 20), orderNumber: String(body.orderNumber ?? ""), notes: String(body.notes ?? ""), jerseyType: String(body.jerseyType ?? ""), construction: cleanOrderConstruction(body.construction), inspection: cleanOrderCounts(body.inspection), garment: knownGarment(body.garment), customer: String(body.customer ?? "").trim().slice(0, 80), binBy: String(body.binBy ?? ""), stopSign: body.stopSign === true, fileName: String(body.fileName ?? ""), rows: body.rows, by: String(body.by ?? ""), forStation: station, createdAt: now_(), noInspection: body.noInspection === true, also: cleanAlso(body.also), ...(plan ? { planned: true, planFor: planDate(body.planFor) } : { queuePos: pos }) };
+          state.learned = learnAlso(state.learned, state.rosters[newId].also);
           save();
           return json(res, 200, { id: newId });
         }
@@ -837,6 +849,46 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           r.planned = true; r.forStation = ""; r.planFor = planDate(body.planFor); delete r.queuePos; delete r.rushAt; delete r.rushBy;
           save();
           return json(res, 200, { ok: true });
+        }
+        // Edit (note 22, the owner, 8 Dec 2026): the Assign form again. Before a station takes the order every field can
+        // change, the rows too (checked like the send); once a station has it, only EDIT_WHEN_TAKEN (rosteredit.js), and an
+        // edit that would change anything else is refused whole (409 { refused }). The change is kept as `edit` { at, by,
+        // changes, words }: the station that has the order takes it from its next report (`rosterEdits`).
+        if (req.method === "POST" && id && parts[2] === "edit") {
+          const body = await readBody(req);
+          const r = state.rosters[id]; if (!r) return json(res, 404, { error: "no such roster" });
+          if (body.rows !== undefined && (!Array.isArray(body.rows) || body.rows.length === 0)) return json(res, 400, { error: "rows required" });
+          const next = {};
+          if ("orderNumber" in body) { next.orderNumber = String(body.orderNumber ?? "").trim(); if (!next.orderNumber) return json(res, 400, { error: "order number required" }); }
+          if ("customer" in body) next.customer = String(body.customer ?? "").trim().slice(0, 80);
+          if ("shipWith" in body) next.shipWith = (Array.isArray(body.shipWith) ? body.shipWith : []).map(String).filter(Boolean).filter(n => n !== (next.orderNumber ?? r.orderNumber)).slice(0, 20);
+          if ("notes" in body) next.notes = String(body.notes ?? "");
+          if ("stopSign" in body) next.stopSign = body.stopSign === true;
+          if ("inspection" in body) next.inspection = cleanOrderCounts(body.inspection);
+          if ("noInspection" in body) next.noInspection = body.noInspection === true;
+          if ("jerseyType" in body) next.jerseyType = String(body.jerseyType ?? "");
+          if ("garment" in body) next.garment = knownGarment(body.garment);
+          if ("binBy" in body) next.binBy = String(body.binBy ?? "");
+          if ("construction" in body) next.construction = cleanOrderConstruction(body.construction);
+          if ("fileName" in body) next.fileName = String(body.fileName ?? "");
+          if (Array.isArray(body.rows)) next.rows = body.rows;
+          if ("also" in body) next.also = cleanAlso(body.also);
+          const changes = rosterChanges(r, next);
+          if (r.takenBy) {
+            const refused = refusedWhenTaken(changes);
+            if (refused.length) return json(res, 409, { error: `order ${r.orderNumber || id} has started on ${r.takenBy.station}: only the order number, customer, ships with, notes, STOP sign and inspection can change`, refused, takenBy: r.takenBy });
+          }
+          if (!changes.length) return json(res, 200, { ok: true, changes: [] });
+          for (const c of changes) r[c.field] = next[c.field];
+          if (next.also) state.learned = learnAlso(state.learned, next.also);
+          const by = String(body.by ?? "").slice(0, 40), at = now_();
+          // What the station is told: the fields a running order takes, with their new values.
+          // Two edits between two reports both reach it: the fields of an earlier edit of the running order are kept.
+          const fields = { ...(r.takenBy && r.edit?.fields ? r.edit.fields : {}), ...Object.fromEntries(changes.map(c => [c.field, r[c.field]])) };
+          r.edit = { at, by, words: changesText(changes), changes: changes.map(c => c.field), ...(r.takenBy ? { fields } : {}) };
+          save();
+          console.log(`[hub] ${new Date().toLocaleTimeString()} order ${r.orderNumber || id} changed by ${by || "the supervisor"}: ${r.edit.words}`);
+          return json(res, 200, { ok: true, changes: r.edit.changes, words: r.edit.words, taken: !!r.takenBy });
         }
         if (req.method === "POST" && id && parts[2] === "release") {
           const r = state.rosters[id]; if (!r) return json(res, 404, { error: "no such roster" });
@@ -1096,6 +1148,11 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         }
         if (req.method === "DELETE" && id) { delete pool[id]; save(); return json(res, 200, { ok: true }); }
       }
+      // The values supervisors typed on "Also in this order" lines (note 27): every PC's board offers them.
+      if (kind === "learned" && !id && req.method === "GET") {
+        const l = state.learned || {};
+        return json(res, 200, Object.fromEntries(LEARN_FIELDS.map(f => [f, Array.isArray(l[f]) ? l[f] : []])));
+      }
       if (kind === "boxes" && !id) {
         // `accuracy`: how often the model's unseen guess was the box the floor used (boxAccuracy in
         // boxmodel.js); the stations suggest a box only when it says `ready` (the owner, 30 Nov 2026).
@@ -1112,25 +1169,43 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         }
       }
       // The weight of a closed box (Box done → Close it → the keypad), and the regression fitted to them.
-      //   GET  /boxweights          { n, fit, on } (and every weighed box with ?all=1, for the admin panel's Excel)
-      //   POST /boxweights          { counts, size, weight, station, order, bin, construction, otherItems } from a station
+      //   GET  /boxweights          { n, closed, open, overwrites, fixed, fit, on, estimate } (and every weighing with ?all=1,
+      //                             for the admin panel's Excel). `estimate`: the stations show the weight's count (on and ready).
+      //   POST /boxweights          { counts, size, weight, station, order, bin, construction, id, open, count, est } from a
+      //                             station. Since 8 Dec 2026 (weight-led boxes): `open` a box weighed mid-way (Packing → ⚖ Weigh);
+      //                             `count` the packer's own count typed over the estimate (what the fit learns from:
+      //                             countsFor in boxmodel.js); `est` what the weight said then; `id` the station's name for the
+      //                             weighing: the same id again from the same station replaces it (the weight corrected, or
+      //                             the count typed after the weight), keeping the first weight in `weightWas`.
       //   POST /boxweights/use      { on } from the admin panel only (its own calls come from "admin")
       if (kind === "boxweights") {
         if (req.method === "GET" && !id) {
-          const all = new URL(req.url, "http://hub").searchParams.get("all") === "1";
-          return json(res, 200, { n: (state.boxWeights || []).length, fit: weightFit(), on: !!state.weightsOn, ...(all ? { rows: state.boxWeights || [] } : {}) });
+          const all = new URL(req.url, "http://hub").searchParams.get("all") === "1", rows = state.boxWeights || [], fit = weightFit();
+          return json(res, 200, { n: rows.length, closed: rows.filter(r => !r.open).length, open: rows.filter(r => r.open).length, overwrites: rows.filter(r => Number.isInteger(r.count)).length, fixed: rows.filter(r => r.weightWas !== undefined).length,
+            fit, on: !!state.weightsOn, estimate: !!state.weightsOn && fit.ready === true, ...(all ? { rows } : {}) });
         }
         if (req.method === "POST" && !id) {
           const body = await readBody(req);
-          const counts = Object.fromEntries(BOX_FEATURES.map(f => [f, Math.floor(Number(body.counts?.[f])) || 0]).filter(([, n]) => n > 0 && n < 1000));
+          const counts = Object.fromEntries(BOX_ALL_FEATURES.map(f => [f, Math.floor(Number(body.counts?.[f])) || 0]).filter(([, n]) => n > 0 && n < 1000));
           const weight = Math.round(Number(body.weight) * 10) / 10;
           if (!BOXES.some(b => b.id === body.size) || !Object.keys(counts).length || !(weight > 0 && weight < 200)) return json(res, 400, { error: "counts, a box size and a weight between 0 and 200 lb required" });
           const construction = ["stitched", "sublimated", "unknown"].includes(body.construction) ? body.construction : undefined;
-          (state.boxWeights ||= []).push({ counts, size: body.size, weight, station: String(body.station ?? "").slice(0, 40), order: String(body.order ?? "").slice(0, 40), bin: String(body.bin ?? "").slice(0, 20), at: now_(), ...(construction ? { construction } : {}), ...(body.otherItems ? { otherItems: true } : {}) });
+          const count = Math.floor(Number(body.count)), est = body.est === null || body.est === undefined ? NaN : Math.floor(Number(body.est));
+          const wid = typeof body.id === "string" && /^[\w.:-]{1,60}$/.test(body.id) ? body.id : "";
+          const station = String(body.station ?? "").slice(0, 40);
+          const row = { counts, size: body.size, weight, station, order: String(body.order ?? "").slice(0, 40), bin: String(body.bin ?? "").slice(0, 20), at: now_(),
+            ...(construction ? { construction } : {}), ...(body.otherItems ? { otherItems: true } : {}), ...(wid ? { id: wid } : {}), ...(body.open === true ? { open: true } : {}),
+            ...(count > 0 && count < 1000 ? { count } : {}), ...(est >= 0 && est < 1000 ? { est } : {}) };
+          const list = (state.boxWeights ||= []), at = wid ? list.findIndex(r => r.id === wid) : -1;
+          if (at >= 0 && list[at].station !== station) return json(res, 409, { error: "That weighing is another station's." });
+          if (at >= 0) {
+            const was = list[at], weightWas = was.weightWas !== undefined ? was.weightWas : was.weight !== weight ? was.weight : undefined;
+            list[at] = { ...row, at: was.at, editedAt: now_(), ...(weightWas !== undefined ? { weightWas } : {}) };
+          } else list.push(row);
           if (state.boxWeights.length > 3000) state.boxWeights = state.boxWeights.slice(-3000);
           weightModel = null; if (state.weightsOn) boxModel = null; save();
-          console.log(`[hub] ${new Date().toLocaleTimeString()} ${body.station ? body.station + ": " : ""}box ${body.bin ?? "?"} of order ${body.order || "—"} weighed ${weight} lb (${body.size})`);
-          return json(res, 200, { ok: true, n: state.boxWeights.length });
+          console.log(`[hub] ${new Date().toLocaleTimeString()} ${body.station ? body.station + ": " : ""}box ${body.bin ?? "?"} of order ${body.order || "—"} ${at >= 0 ? "weighing corrected:" : body.open === true ? "weighed open:" : "weighed"} ${weight} lb (${body.size})${row.count ? `, packer counted ${row.count}` : ""}`);
+          return json(res, 200, { ok: true, n: state.boxWeights.length, ...(wid ? { id: wid } : {}) });
         }
         if (req.method === "POST" && id === "use") {
           if (req.socket?.remoteAddress !== "admin") return json(res, 403, { error: "Only the admin panel switches the learnt weights on or off." });

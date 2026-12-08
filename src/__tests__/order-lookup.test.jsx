@@ -144,6 +144,8 @@ describe("the order screen looks the order up", () => {
     if (!File.prototype.text) File.prototype.text = function () { return new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsText(this); }); };
     await act(async () => { fireEvent.change(input, { target: { files: [new File(["name,number,team,size\nSmith,12,Navy,A-L\n"], "roster.csv", { type: "text/csv" })] } }); });
     await screen.findByText("roster.csv");
+    // By size is the default since 7 Dec 2026: pick By team by hand, so the lookup leaving it alone is seen.
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /By team/ })); });
     await typeOrder(order, "276761");
     await screen.findByText(/Order 276761 found/, {}, { timeout: 5000 });
     expect(screen.getByText("roster.csv")).toBeTruthy();                 // the file is still the roster

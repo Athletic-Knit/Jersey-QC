@@ -6,6 +6,7 @@ import { hub } from "../lib/hub.js";
 import { orderDone } from "../lib/ledgerview.js";
 import { stationLabel, FONT_DISPLAY } from "../shared.js";
 import { stationQueue, plannedOrders, moved } from "../lib/queue.js";
+import { countWords, lastPassedText } from "../lib/roster.js";
 import { Drawer, Btn, Status, Bar } from "./ui.jsx";
 import { fmtMin, hm, stationStatus, useNow } from "./util.js";
 
@@ -20,6 +21,7 @@ function Row({ label, children, tone }) {
 
 export default function StationPanel({ s, stale, call, todayStr, by, paused, rosters = [], onClose, onOpenOrder, onAssign, onPickPlanned, onChanged, onMsg }) {
   const c = s.counts || {};
+  const words = countWords(s.rows);   // an order of garments with no name and no number is counted, not scanned
   const total = c.total || 0, done = total - (c.remaining ?? 0);
   const st = stationStatus(s, { stale, call });
   const hasOrder = !!s.orderNumber && total > 0;
@@ -78,7 +80,7 @@ export default function StationPanel({ s, stale, call, todayStr, by, paused, ros
               {(c.missing || c.short) ? <Row label="Marked missing" tone="var(--k-amber-ink-2)">{(c.missing || 0) + (c.short || 0)}</Row> : null}
               {c.manual ? <Row label="Entered by hand">{c.manual}</Row> : null}
               {c.notConfirmed ? <Row label="Read, never passed or flagged" tone="var(--k-amber-ink-2)">{c.notConfirmed}</Row> : null}
-              <Row label="Still to scan">{c.remaining ?? 0}</Row>
+              <Row label={words.StillTo}>{c.remaining ?? 0}</Row>
             </div>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
               <Btn kind="primary" onClick={() => order("summary")}>Open the order</Btn>
@@ -138,7 +140,7 @@ export default function StationPanel({ s, stale, call, todayStr, by, paused, ros
               <Row label="Idle">{fmtMin(shift.idle)}</Row>
             </div>
           )}
-          {s.lastScan && <div style={{ fontSize: 15, color: "var(--k-ink-3)", marginTop: 10 }}>Last passed: {s.lastScan.text} at {String(s.lastScan.time).slice(11, 16)}</div>}
+          {s.lastScan && <div style={{ fontSize: 15, color: "var(--k-ink-3)", marginTop: 10 }}>Last passed: {lastPassedText(s)} at {String(s.lastScan.time).slice(11, 16)}</div>}
         </div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 26, paddingTop: 16, borderTop: "1px solid var(--k-rule)" }}>
           {hasOrder && !stale && <Btn size="sm" onClick={setNumber}>{s.setOrder ? `Number → ${s.setOrder.orderNumber}…` : "Set the order number"}</Btn>}
