@@ -23,9 +23,9 @@
 //                                    FinishOrderModal, RosterCompleteModal
 //   App                              state, scan flow (doRunScan), result actions,
 //                                    order start and finish, the station layout
-import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo, Fragment, lazy, Suspense } from "react";
+import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo, Fragment, lazy, Suspense, createContext, useContext } from "react";
 import { flushSync } from "react-dom";
-import { parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, startBox, addToBox, binCount, binFieldOf, binOfRow, binContents, closeBin, bySize, dropFromClosed, listReprinted, putInClosed, clearLeft, inBin, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS, startBoxParts, setParts, subsOf, boxOfPart, subKeyOfRow, keysOfBin, moveBox, normParts, tableSubs, mapEntries } from "./lib/roster.js";
+import { countWords, lastPassedText, isBlankRow, SCAN_WORDS, COUNT_WORDS, parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, startBox, addToBox, binCount, binFieldOf, binOfRow, binContents, closeBin, bySize, dropFromClosed, listReprinted, putInClosed, clearLeft, inBin, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS, startBoxParts, setParts, subsOf, boxOfPart, subKeyOfRow, keysOfBin, moveBox, normParts, tableSubs, mapEntries } from "./lib/roster.js";
 import { findMatches, differingFields, isDone } from "./lib/match.js";
 import { stationList } from "./lib/queue.js";
 import { normNum, norm, nameMatches, letterDiff, diffWords } from "./lib/text.js";
@@ -71,6 +71,11 @@ import { openItemsParts, labelSig, sigWithoutCount, signoffJobs, lateRows } from
 // `shipped` (only once an order has shipped short, the owner, 3 Dec 2026): { ids, of, at }, the garments whose box
 // paperwork printed at that Finish, and how many garments shipped. Those boxes are final: they never print again
 // by themselves, and a garment that comes later gets paperwork of its own.
+// What the screens call the garments not done yet (floor note 1, 7 Dec 2026): "to scan", or "to count" on an order whose
+// garments have no name and no number (roster.js countWords). The station sets it from its roster around the packing,
+// still-out and finish screens; the board's order view from the order's rows.
+const WordsContext = createContext(SCAN_WORDS);
+const useWords = () => useContext(WordsContext);
 const NO_PRINTED = Object.freeze({ paper: Object.freeze({}), inside: Object.freeze({}), open: Object.freeze({}), signoff: "" });
 // The inside labels of a box as the record keeps them: the garments in it (the wording, "4 more in Box 2", may change
 // after it printed without the box changing: no reprint for that).
@@ -963,7 +968,7 @@ function UnfinishedOrders({ onPickUp, stationLabel, tall = false, role = "" }) {
                   const parts = [n.flag ? <span key="f" style={{ color: "var(--k-red-ink)" }}>{n.flag} waiting on repair</span> : null,
                     n.missing ? <span key="m" style={{ color: "var(--k-amber-ink)" }}>{n.missing} missing</span> : null,
                     n.extra ? <span key="x" style={{ color: "var(--k-pink-ink)" }}>{n.extra} extra (flagged)</span> : null,
-                    n.todo ? <span key="t">{n.todo} unscanned</span> : null].filter(Boolean);
+                    n.todo ? <span key="t">{n.todo} {countWords(e.out).not}</span> : null].filter(Boolean);
                   const named = g ? [...g.flag, ...g.missing].slice(0, 4).map(j => jerseyWords(j) + (j.status === "flag" && j.reason ? ` (${j.reason})` : j.status !== "flag" ? " (missing)" : "")) : [];
                   return <>Still out: {parts.reduce((a, x) => a.length ? [...a, " · ", x] : [x], [])}{named.length ? <div style={{ fontSize: 14, color: "var(--k-ink-3)" }}>{named.join(", ")}{g.flag.length + g.missing.length > 4 ? " …" : ""}</div> : null}</>;
                 })()}
@@ -1725,6 +1730,7 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
   useEffect(() => { const h = e => { if (e.key === "Escape") { if (a4) setA4(false); else onClose(); } }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [onClose, a4]);
 
   const rec = data?.rec, rows = rec?.rows || [];
+  const words = countWords(rows);   // an order of garments with no name and no number is counted, not scanned
   const events = useMemo(() => data?.events || [], [data]);
   // The reads never passed, flagged or settled (the scan journal): newest first, with the box to look in.
   const notConf = useMemo(() => readRows(data?.reads || []).filter(r => r.notConfirmed).reverse(), [data]);
@@ -1740,7 +1746,7 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
   } : null, [rec, events]);
   const c = rec?.counts || {}; const total = c.total ?? rows.length; const done = total - (c.remaining ?? 0);
   const latestByRow = new Map(); [...events].reverse().forEach(e => { if (e.rowId !== undefined && e.rowId !== null) latestByRow.set(e.rowId, e); });
-  const label = s => ({ pass: "PASS", flag: "FLAGGED", manual: "BY HAND", missing: "MISSING", short: "SHORT-SHIPPED" }[s] || "unscanned");
+  const label = s => ({ pass: "PASS", flag: "FLAGGED", manual: "BY HAND", missing: "MISSING", short: "SHORT-SHIPPED" }[s] || words.not);
   const colour = s => s === "pass" ? "var(--k-green)" : s === "flag" ? "var(--k-red)" : s === "manual" ? "var(--k-amber-ink)" : s === "missing" || s === "short" ? "var(--k-amber-ink)" : "var(--k-ink-5)";
   const evColour = s => s === "pass" ? "var(--k-green)" : s === "flagged" ? "var(--k-red)" : s === "manual" ? "var(--k-amber-ink)" : s === "undo" ? "var(--k-amber-ink)" : "var(--k-ink-3)";
   const hm = t => t ? new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
@@ -1755,7 +1761,7 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 900, fontSize: 18 }}>Order {order} <span style={{ fontWeight: 400, color: "var(--k-ink-4)", fontSize: 14 }}>· {stationLabel(station)} · {rec?.operator || "—"}{rec?.jerseyType ? <span style={{ color: "var(--k-blue-ink-2)" }}> · {jerseyTypeLabel(rec.jerseyType)}</span> : null}</span></div>
             <div style={{ fontSize: 12, color: "var(--k-ink-3)", marginTop: 2 }}>
-              {rec ? <>{done} / {total} done · {c.pass ?? 0} pass · <span style={{ color: c.flag ? "var(--k-red-ink)" : undefined }}>{c.flag ?? 0} flagged</span> · <span style={{ color: c.manual ? "var(--k-amber-ink-2)" : undefined }}>{c.manual ?? 0} by hand</span>{offRoster.length ? <> · <span style={{ color: "var(--k-red-ink)" }}>{offRoster.length} not on roster</span></> : null}{notConf.length ? <> · <span style={{ color: "var(--k-amber-ink-2)", fontWeight: 700 }}>Not confirmed · {notConf.length}</span></> : null} · started {hm(rec.firstSeen)}{orderDone(rec) ? <> · <span style={{ color: "var(--k-green)", fontWeight: 700 }}>finished {hm(doneAt(rec))}</span>{c.remaining > 0 ? <span style={{ color: "var(--k-amber-ink-2)" }}> with {c.remaining} unscanned</span> : null}</> : <> · in progress</>}{rec.notes ? <> · notes: <span style={{ color: "var(--k-amber-ink-2)" }}>{rec.notes}</span></> : null}</> : err || "Loading…"}
+              {rec ? <>{done} / {total} done · {c.pass ?? 0} pass · <span style={{ color: c.flag ? "var(--k-red-ink)" : undefined }}>{c.flag ?? 0} flagged</span> · <span style={{ color: c.manual ? "var(--k-amber-ink-2)" : undefined }}>{c.manual ?? 0} by hand</span>{offRoster.length ? <> · <span style={{ color: "var(--k-red-ink)" }}>{offRoster.length} not on roster</span></> : null}{notConf.length ? <> · <span style={{ color: "var(--k-amber-ink-2)", fontWeight: 700 }}>Not confirmed · {notConf.length}</span></> : null} · started {hm(rec.firstSeen)}{orderDone(rec) ? <> · <span style={{ color: "var(--k-green)", fontWeight: 700 }}>finished {hm(doneAt(rec))}</span>{c.remaining > 0 ? <span style={{ color: "var(--k-amber-ink-2)" }}> with {c.remaining} {words.not}</span> : null}</> : <> · in progress</>}{rec.notes ? <> · notes: <span style={{ color: "var(--k-amber-ink-2)" }}>{rec.notes}</span></> : null}</> : err || "Loading…"}
             </div>
           </div>
           {rows.length > 0 && <button onClick={() => setA4(true)} title="The order summary with lines to sign, the Missing list, the DAMAGED list and the extras and duplicates, on Letter paper (8.5 x 11 in) on the office printer" style={{ ...btnGhost, padding: "6px 12px" }}>🖨 Print on Letter</button>}
@@ -1775,9 +1781,9 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
           {!rec && err && <div style={{ padding: 24, color: "var(--k-red-ink)" }}>{err}</div>}
           {sumView && tab === "summary" && (
             <div style={{ padding: "14px 18px" }}>
-              <div style={{ display: "flex" }}><SummaryCounts summary={sumView.summary} stats={sumView.stats} /></div>
+              <div style={{ display: "flex" }}><WordsContext.Provider value={words}><SummaryCounts summary={sumView.summary} stats={sumView.stats} /></WordsContext.Provider></div>
               {c.flag > 0 && <div style={{ fontSize: 14, color: "var(--k-red-ink)", marginTop: 4 }}>{c.flag} flagged</div>}
-              <OrderSummaryBody summary={sumView.summary} bins={rec.binSummary || []} />
+              <WordsContext.Provider value={words}><OrderSummaryBody summary={sumView.summary} bins={rec.binSummary || []} /></WordsContext.Provider>
             </div>
           )}
           {rec && rows.length > 0 && (tab === "roster" || tab === "problems") && (
@@ -1884,7 +1890,7 @@ export function UnfinishedPile({ by, onClose, initialQ = "" }) {
   useEffect(() => { const h = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } }; window.addEventListener("keydown", h, true); return () => window.removeEventListener("keydown", h, true); }, [onClose]);
   const act = p => p.then(load).catch(e => setErr(e.message));
   const entry = (list || []).find(e => e.id === open);
-  const statusWord = { flag: "at repair", missing: "missing", short: "short", todo: "unscanned", extra: "extra, not on the order" };
+  const statusWord = { flag: "at repair", missing: "missing", short: "short", todo: SCAN_WORDS.not, extra: "extra, not on the order" };
   const jkey = j => (j.rowId !== null && j.rowId !== undefined ? String(j.rowId) : "x" + j.xid);   // a row, or an extra jersey's log entry
   // confirm: "pass" (back and good) or "short" (the order ships without them)
   const checkOff = () => {
@@ -1910,7 +1916,7 @@ export function UnfinishedPile({ by, onClose, initialQ = "" }) {
               <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                 <div style={{ fontSize: 22, fontWeight: 900 }}>Order {e.order}</div>
                 <div style={{ fontSize: 15, color: "var(--k-ink-2)", flex: 1, minWidth: 220 }}>
-                  {e.done}/{e.total} done{e.flagged ? <> · <span style={{ color: "var(--k-red-ink)" }}>{e.flagged} flagged</span></> : null}{e.missing ? <> · <span style={{ color: "var(--k-amber-ink)" }}>{e.missing} missing</span></> : null}{e.toScan ? <> · {e.toScan} unscanned</> : null}
+                  {e.done}/{e.total} done{e.flagged ? <> · <span style={{ color: "var(--k-red-ink)" }}>{e.flagged} flagged</span></> : null}{e.missing ? <> · <span style={{ color: "var(--k-amber-ink)" }}>{e.missing} missing</span></> : null}{e.toScan ? <> · {e.toScan} {countWords(e.out).not}</> : null}
                   <div style={{ fontSize: 13, color: "var(--k-ink-3)" }}><span style={{ fontWeight: 800, color: waited(e) >= 5 ? "var(--k-red-ink)" : waited(e) >= 2 ? "var(--k-amber-ink)" : "var(--k-ink-3)" }}>{waited(e) ? `waiting ${waited(e)} day${waited(e) === 1 ? "" : "s"}` : "put aside today"}</span> · put aside on {stationLabel(e.station)} by {e.operator || "—"} · {new Date(e.parkedAt).toLocaleDateString()}{e.assignedTo ? <span style={{ color: "var(--k-blue-ink)", fontWeight: 700 }}> · assigned to {stationLabel(e.assignedTo)}</span> : null}{e.openOn ? <span style={{ color: "var(--k-green-ink)", fontWeight: 700 }}> · open on {stationLabel(e.openOn.station)} now <button onClick={() => act(hub.releaseUnfinished(e.id))} title="Free it, so another station can open it" style={{ ...btnGhost, fontSize: 12, padding: "1px 8px", marginLeft: 4 }}>Free it</button></span> : null}{e.checkedOff?.length ? ` · ${e.checkedOff.length} checked off` : ""}</div>
                 </div>
                 <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -1934,7 +1940,7 @@ export function UnfinishedPile({ by, onClose, initialQ = "" }) {
                         {j.name && <span style={{ fontFamily: FONT_READ }}>{j.name}</span>}
                         {j.size && <span style={{ color: "var(--k-green-ink)", fontWeight: 700 }}>{shortSize(j.size)}</span>}
                         {j.team && <span style={{ color: "var(--k-ink-3)" }}>{j.team}</span>}
-                        <span style={{ marginLeft: "auto", fontSize: 12, color: j.status === "flag" ? "var(--k-red-ink)" : j.status === "todo" ? "var(--k-ink-3)" : j.status === "extra" ? "var(--k-pink-ink)" : "var(--k-amber-ink)" }}>{statusWord[j.status] || j.status}{j.reason ? `: ${j.reason}` : ""}</span>
+                        <span style={{ marginLeft: "auto", fontSize: 12, color: j.status === "flag" ? "var(--k-red-ink)" : j.status === "todo" ? "var(--k-ink-3)" : j.status === "extra" ? "var(--k-pink-ink)" : "var(--k-amber-ink)" }}>{(j.status === "todo" ? countWords([j]).not : statusWord[j.status]) || j.status}{j.reason ? `: ${j.reason}` : ""}</span>
                       </label>
                     ))}
                   </div>
@@ -2172,7 +2178,7 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
                           <strong style={{ color: "var(--k-ink-1)" }}>{done} / {total}</strong> done
                           {c.flag > 0 && <span style={{ color: "var(--k-red-ink)" }}> · {c.flag} flagged</span>}
                           {c.manual > 0 && <span style={{ color: "var(--k-amber-ink-2)" }}> · {c.manual} by hand</span>}
-                          {" · "}{finished ? <span style={{ color: "var(--k-green)", fontWeight: 700 }}>finished {hm(doneAt(o))}{c.remaining > 0 ? ` · ${c.remaining} unscanned` : ""}</span> : `in progress · started ${hm(o.firstSeen)}`}
+                          {" · "}{finished ? <span style={{ color: "var(--k-green)", fontWeight: 700 }}>finished {hm(doneAt(o))}{c.remaining > 0 ? ` · ${c.remaining} ${countWords(o.rows).not}` : ""}</span> : `in progress · started ${hm(o.firstSeen)}`}
                         </div>
                       </div>
                       <button onClick={() => setOpenOrder({ station: o.station, order: o.order, run: o.run || 0, date: o.date })} title="Open this order: roster with statuses, problems, and the log" style={{ ...btnGhost, padding: "4px 10px", fontSize: 12, borderColor: "var(--k-blue-ink)", color: "var(--k-blue-ink-2)" }}>Open order</button>
@@ -2244,7 +2250,7 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
                       : s.rate ? <> · <strong style={{ color: "var(--k-ink-1)" }}>{Math.round(s.rate)}</strong>/h · about {fmtMin(s.etaMin)} left</>
                         : " · pace shows after a few minutes"}
                 </div>
-                {s.lastScan && <div style={{ fontSize: 11, color: "var(--k-ink-4)", marginTop: 4 }}>Now at: {s.lastScan.text} · {s.lastScan.time.slice(11)}</div>}
+                {s.lastScan && <div style={{ fontSize: 11, color: "var(--k-ink-4)", marginTop: 4 }}>Now at: {lastPassedText(s)} · {s.lastScan.time.slice(11)}</div>}
                 {s.shift?.date === todayStr && <div data-testid="board-shift" title={`A shift is ${SHIFT_MIN} min with two paid 10-min breaks. The station times its day in the background; operators do not see it.`} style={{ fontSize: 12, color: "var(--k-ink-3)", marginTop: 4 }}>
                   ⏱ Today <strong style={{ color: "var(--k-ink-1)" }}>{fmtMin(s.shift.worked)}</strong> working · breaks <strong style={{ color: s.shift.breaks > (s.shift.allowedBreaks ?? 20) ? "var(--k-red-ink)" : "var(--k-ink-1)" }}>{fmtMin(s.shift.breaks)}</strong>{s.shift.lunch ? <> · lunch <strong style={{ color: s.shift.lunch > (s.shift.allowedLunch ?? 30) ? "var(--k-red-ink)" : "var(--k-ink-1)" }}>{fmtMin(s.shift.lunch)}</strong></> : null} · idle {fmtMin(s.shift.idle)}
                 </div>}
@@ -4238,6 +4244,7 @@ function FinishCheckModal({ closedBins = [], orderNumber, entries, roster, binMa
 }
 
 function StillOutModal({ orderNumber, groups, rowOf, binOf, onPass, onClose }) {
+  const words = useWords();
   const [sure, setSure] = useState(null);   // the row whose Pass it was tapped once
   // Passed from this list while it is open: it stays open and they show under "Passed now" (the co-op, 2 Dec 2026:
   // passing one closed the list and, from the count screen, left the roster on screen).
@@ -4289,7 +4296,7 @@ function StillOutModal({ orderNumber, groups, rowOf, binOf, onPass, onClose }) {
         {section("Extra, not on this order", groups.extra, "var(--k-pink-ink)", null, "Flagged: the supervisor decides on the board.")}
         {section("Passed now", passedNow, "var(--k-green-ink)", null, "Back and passed while this list was open: put each in its box.")}
         {!groups.flag.length && !groups.missing.length && passedNow.length > 0 && <div style={{ marginTop: 16, fontSize: 18, fontWeight: 800, color: "var(--k-green-ink)" }}>Nothing is waiting to come back.</div>}
-        {groups.todo.length > 0 && <div style={{ marginTop: 16, fontSize: 17, color: "var(--k-ink-2)" }}><strong>Unscanned · {groups.todo.length}</strong> — scan them as usual.</div>}
+        {groups.todo.length > 0 && <div style={{ marginTop: 16, fontSize: 17, color: "var(--k-ink-2)" }}><strong>{words.Not} · {groups.todo.length}</strong> — {words.counted ? "count them" : "scan them"} as usual.</div>}
         <div style={{ marginTop: 18, fontSize: 15, color: "var(--k-ink-3)", lineHeight: 1.45 }}>A garment that will not come back: the supervisor marks it <strong>Ship short</strong> on the board (Unfinished orders). When nothing is out, finish the order.</div>
       </div>
     </div>
@@ -4376,6 +4383,7 @@ function FillBar({ fill, size }) {
 // `reasons`: { row id: the reason of its newest flag }; `waiting`: the teams with something on the table (teamPlan).
 const LIST_CAP = 30;
 function PackingRow({ b, sh, inside = false, onInside, onDone, waiting = [], noun = "team", by = "team", onAdd, onMovePart, onPartOut, onTakeOut, onPutBack, onTakeKeyOut, onSize, onRemove, jerseys = [], openBins = [], reasons = {}, onAddOne }) {
+  const words = useWords();
   const [q, setQ] = useState("");            // the number search in the Jerseys panel
   const [keys, setKeys] = useState(false);   // the screen keys under the search
   const [adding, setAdding] = useState(false);   // the "+ Add" panel
@@ -4436,7 +4444,7 @@ function PackingRow({ b, sh, inside = false, onInside, onDone, waiting = [], nou
           {tag("In it")}
           {b.parts.map(p => (
             <span key={`${p.key}|${p.sub}`} style={{ ...chip, padding: onPartOut ? "2px 4px 2px 10px" : "2px 10px" }}>
-              <strong>{p.label}</strong> {p.n}{p.toScan > 0 && <span style={{ color: "var(--k-amber-ink)", fontSize: 14 }} title={`${p.toScan} still to scan`}>+{p.toScan}</span>}
+              <strong>{p.label}</strong> {p.n}{p.toScan > 0 && <span style={{ color: "var(--k-amber-ink)", fontSize: 14 }} title={`${p.toScan} ${words.stillTo}`}>+{p.toScan}</span>}
               {onPartOut && <button onClick={() => onPartOut(b, p)} aria-label={`Take ${p.label} out of Box ${b.bin}`} title={`Take this ${partNoun} out of the box: you choose where it goes`} style={{ ...listBtn, padding: "0 8px", borderColor: "var(--k-red)", color: "var(--k-red-ink)" }}>✕</button>}
             </span>
           ))}
@@ -4463,9 +4471,9 @@ function PackingRow({ b, sh, inside = false, onInside, onDone, waiting = [], nou
                     style={{ ...listBtn, fontSize: 15, padding: "3px 10px" }}>+ <strong>{p.label}</strong> {p.onTable}{p.toScan > 0 && <span style={{ color: "var(--k-amber-ink)" }}> +{p.toScan}</span>}</button>
                 ))}
                 {onAdd && (
-                  <button onClick={() => onAdd(b.bin, [g.key])} aria-label={`Put ${noun} ${g.label} in Box ${b.bin}`} title={`Everything of ${g.label} on the table, and what is still to scan, in Box ${b.bin}`}
+                  <button onClick={() => onAdd(b.bin, [g.key])} aria-label={`Put ${noun} ${g.label} in Box ${b.bin}`} title={`Everything of ${g.label} on the table, and what is ${words.stillTo}, in Box ${b.bin}`}
                     style={{ ...listBtn, fontSize: 15, padding: "3px 10px", borderColor: fits ? "var(--k-green)" : "var(--k-rule-3)", color: "var(--k-green-ink-2)" }}>
-                    {tp.length > 1 ? `+ All of ${by === "all" ? "it" : g.label}` : `+ ${g.label}`} · {g.onTable} on the table{g.total ? ` · ${g.total} to scan` : ""}
+                    {tp.length > 1 ? `+ All of ${by === "all" ? "it" : g.label}` : `+ ${g.label}`} · {g.onTable} on the table{g.total ? ` · ${g.total} ${words.to}` : ""}
                     {fits && <span style={{ fontSize: 13, fontWeight: 800, color: "var(--k-green-ink)", background: "var(--k-tint-green)", borderRadius: 99, padding: "1px 9px", marginLeft: 6 }}>fits</span>}
                   </button>
                 )}
@@ -4554,6 +4562,7 @@ function PackingRow({ b, sh, inside = false, onInside, onDone, waiting = [], nou
 // A team (size, or the whole order) on the table (4 Dec 2026): its sizes with no box as chips to pick for the next box
 // (none picked: all of them), then Start a box, or Put in an open box. A team with one size has no chips.
 function TableCard({ g, by = "team", open = [], onStart, onPutIn, onPutInClosed }) {
+  const words = useWords();
   const tp = g.tableParts || [];
   const [picked, setPicked] = useState([]);
   const subs = picked.filter(s => tp.some(p => p.sub === s));
@@ -4565,7 +4574,7 @@ function TableCard({ g, by = "team", open = [], onStart, onPutIn, onPutInClosed 
     <div style={{ display: "grid", gap: 6, padding: "10px 12px", borderRadius: 12, border: "1px dashed var(--k-rule-3)" }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
         <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 26, color: "var(--k-ink-1)", lineHeight: 1 }}>{g.label}</strong>
-        <span style={{ fontSize: 16, color: "var(--k-ink-2)" }}>{g.onTable} on the table · {g.total ? <span style={{ color: "var(--k-amber-ink)" }}>{g.total} to scan</span> : <span style={{ color: "var(--k-green-ink)" }}>all scanned</span>}</span>
+        <span style={{ fontSize: 16, color: "var(--k-ink-2)" }}>{g.onTable} on the table · {g.total ? <span style={{ color: "var(--k-amber-ink)" }}>{g.total} {words.to}</span> : <span style={{ color: "var(--k-green-ink)" }}>{words.all}</span>}</span>
         <TallyLine t={g.tally} />
       </div>
       {g.inBoxes > 0 && <div style={{ fontSize: 15, color: "var(--k-ink-2)" }}>{g.inBoxes} already in Box {g.sealed.join(", ")}</div>}
@@ -4605,6 +4614,7 @@ function TableCard({ g, by = "team", open = [], onStart, onPutIn, onPutInClosed 
 // A size (a team, on an order sorted by size) taken out of an open box (the co-op, 4 Dec 2026): where it goes, a new box,
 // another open box, or back on the table. What of it is still to scan goes there too.
 function MovePartDialog({ b, p, open = [], onNew, onMove, onBack }) {
+  const words = useWords();
   return (
     <PackDialog title={`Take ${p.label} out of Box ${b.bin}`} onBack={onBack}>
       <div style={{ fontSize: 21, fontWeight: 800, color: "var(--k-amber-ink-2)" }}>Where does it go?</div>
@@ -4616,7 +4626,7 @@ function MovePartDialog({ b, p, open = [], onNew, onMove, onBack }) {
         <button onClick={() => onMove(null)} style={{ ...btnGhost, fontSize: 19, padding: "12px 18px", textAlign: "left" }}>Back on the table</button>
         <button onClick={onBack} style={{ ...btnGhost, fontSize: 16, padding: "10px 14px", justifySelf: "start" }}>Cancel <Kbd light>Esc</Kbd></button>
       </div>
-      <div style={{ fontSize: 15, color: "var(--k-ink-3)" }}>{p.n > 0 ? `${p.n} ${p.n === 1 ? "is" : "are"} in Box ${b.bin} now: take ${p.n === 1 ? "it" : "them"} out by hand. ` : ""}{p.toScan > 0 ? `${p.toScan === 1 ? "The one" : `The ${p.toScan}`} still to scan ${p.toScan === 1 ? "goes" : "go"} where you choose.` : ""}</div>
+      <div style={{ fontSize: 15, color: "var(--k-ink-3)" }}>{p.n > 0 ? `${p.n} ${p.n === 1 ? "is" : "are"} in Box ${b.bin} now: take ${p.n === 1 ? "it" : "them"} out by hand. ` : ""}{p.toScan > 0 ? `${p.toScan === 1 ? "The one" : `The ${p.toScan}`} ${words.stillTo} ${p.toScan === 1 ? "goes" : "go"} where you choose.` : ""}</div>
     </PackDialog>
   );
 }
@@ -4656,6 +4666,7 @@ function TallyLine({ t }) {
   );
 }
 function TeamPicks({ groups, picked, onToggle, noun = "team", fits = null }) {
+  const words = useWords();
   if (!groups.length) return <div style={{ fontSize: 18, color: "var(--k-ink-3)" }}>Every {noun} already has an open box.</div>;
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
@@ -4665,7 +4676,7 @@ function TeamPicks({ groups, picked, onToggle, noun = "team", fits = null }) {
           <button key={g.key} onClick={() => onToggle(g.key)} aria-pressed={on}
             style={{ textAlign: "left", display: "grid", gap: 2, padding: "12px 14px", borderRadius: 12, cursor: "pointer", font: "inherit", color: "var(--k-ink-1)", border: `2px solid ${on ? "var(--k-blue)" : "var(--k-rule-3)"}`, background: on ? "var(--k-tint-blue)" : "var(--k-field)" }}>
             <span style={{ fontSize: 21, fontWeight: 800, display: "flex", justifyContent: "space-between", gap: 8 }}>{g.label}{on ? <span style={{ fontFamily: FONT_DISPLAY, color: "var(--k-blue-ink)" }}>✓</span> : fits?.has(g.key) ? <span style={{ fontSize: 13, fontWeight: 800, color: "var(--k-green-ink)", background: "var(--k-tint-green)", borderRadius: 99, padding: "2px 9px", alignSelf: "center" }}>fits</span> : null}</span>
-            <span style={{ fontSize: 15, color: "var(--k-ink-2)" }}>{g.onTable} on the table · {g.total ? `${g.total} to scan` : "all scanned"}</span>
+            <span style={{ fontSize: 15, color: "var(--k-ink-2)" }}>{g.onTable} on the table · {g.total ? `${g.total} ${words.to}` : words.all}</span>
             <TallyLine t={g.tally} />
           </button>
         );
@@ -4691,6 +4702,7 @@ function SizePicks({ size, onPick }) {
 // with the ones picked are marked "fits" (`fitOf(size, keys)`).
 // `part` { key, subs, label } (4 Dec 2026): started from a team's card with some of its sizes picked; only those go in it.
 function StartBoxModal({ groups, onStart, onBack, noun = "team", preset = [], fitOf = null, part = null }) {
+  const words = useWords();
   const [size, setSize] = useState("");
   const [picked, setPicked] = useState(() => preset.filter(k => groups.some(g => g.key === k)));
   const fits = useMemo(() => (size && fitOf && size !== "bag" ? new Set(groups.filter(g => !picked.includes(g.key) && fitOf(size, [...picked, g.key])).map(g => g.key)) : null), [size, fitOf, groups, picked]);
@@ -4711,7 +4723,7 @@ function StartBoxModal({ groups, onStart, onBack, noun = "team", preset = [], fi
         </button>
         <button onClick={onBack} style={{ ...btnGhost, fontSize: 17, padding: "12px 18px" }}>Cancel <Kbd light>Esc</Kbd></button>
       </div>
-      <div style={{ fontSize: 15, color: "var(--k-ink-3)" }}>Nothing prints now: its packing list prints at Box done. The jerseys of those {noun}s on the table go in it, and the ones still to scan go in it as they pass.</div>
+      <div style={{ fontSize: 15, color: "var(--k-ink-3)" }}>Nothing prints now: its packing list prints at Box done. The jerseys of those {noun}s on the table go in it, and the ones {words.stillTo} go in it as they pass.</div>
     </PackDialog>
   );
 }
@@ -4916,6 +4928,7 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team" }) {
 // a box of that size (Start packing marks the ones that fit).
 function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, damaged = [], toScan = 0, summary, stats, status, openLabels = 0, paperDone = [], finished = false, startTab = "packing",
   groups = [], fitOf, onStart, onAdd, onMovePart, onUndo, onTakeOut, onPutBack, onTakeKeyOut, onSize, onFull, onReprint, onLabels, onExport, onPrintOpen, onFinish, onFinishLater, onClose, onPutInClosed, onTookOut, onRemove, jerseys = [], reasons = {}, onAddOne }) {
+  const words = useWords();
   const [inside, setInside]     = useState(null);   // the open box whose Contents panel is open
   const [starting, setStarting] = useState(null);   // the Start packing dialog: null, or { keys it starts with ([] none), part? }
   const [moving, setMoving]     = useState(null);   // a size taken out of an open box: { b, p }, where it goes is asked
@@ -5005,7 +5018,7 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
             <div style={{ flex: 1, minWidth: 260 }}>
               <div style={{ fontSize: 26, fontWeight: 900, color: "var(--k-ink-1)" }}>{now.text}</div>
               <div style={{ fontSize: 17, color: "var(--k-ink-2)", marginTop: 2 }}>
-                <strong style={{ color: "var(--k-green-ink)" }}>{c.passed}</strong> of {c.total} passed · <strong style={{ color: c.failed ? "var(--k-red-ink)" : "var(--k-ink-2)" }}>{c.failed}</strong> flagged · <strong style={{ color: c.notScanned ? "var(--k-amber-ink)" : "var(--k-ink-2)" }}>{c.notScanned}</strong> unscanned{c.marked > 0 && <> · <strong style={{ color: "var(--k-amber-ink)" }}>{c.marked}</strong> marked missing</>}{c.extra > 0 && <> · <strong style={{ color: "var(--k-pink-ink)" }}>{c.extra}</strong> extra</>}
+                <strong style={{ color: "var(--k-green-ink)" }}>{c.passed}</strong> of {c.total} passed · <strong style={{ color: c.failed ? "var(--k-red-ink)" : "var(--k-ink-2)" }}>{c.failed}</strong> flagged · <strong style={{ color: c.notScanned ? "var(--k-amber-ink)" : "var(--k-ink-2)" }}>{c.notScanned}</strong> {words.not}{c.marked > 0 && <> · <strong style={{ color: "var(--k-amber-ink)" }}>{c.marked}</strong> marked missing</>}{c.extra > 0 && <> · <strong style={{ color: "var(--k-pink-ink)" }}>{c.extra}</strong> extra</>}
               </div>
             </div>
             {!finished && now.step === "pack" && onStart && <button onClick={() => setStarting({ keys: [] })} style={bigBtn}>▶ Start packing</button>}
@@ -5102,7 +5115,7 @@ function IssuesModal({ missing, dups, flagged, binOf, onClose }) {
     const box = j._id !== undefined ? binOf(j) : null;
     return (
       <div key={key} style={{ display: "flex", alignItems: "baseline", gap: 10, padding: "6px 10px", borderRadius: 8, background: "var(--k-page)", flexWrap: "wrap" }}>
-        <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 24, lineHeight: 1 }}>#{j.number || "?"}</strong>
+        <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 24, lineHeight: 1 }}>{isBlankRow(j) ? j.item || "Garment" : `#${j.number || "?"}`}</strong>
         {j.name && <span style={{ fontWeight: 700, fontFamily: FONT_READ }}>{j.name}</span>}
         {j.size && <span style={{ fontFamily: FONT_DISPLAY, fontSize: 20, color: "var(--k-green-ink)", fontWeight: 800 }}>{shortSize(j.size)}</span>}
         {j.team && <span style={{ color: "var(--k-ink-3)" }}>{j.team}</span>}
@@ -5150,10 +5163,11 @@ function IssuesModal({ missing, dups, flagged, binOf, onClose }) {
 // reason, Marked missing and Not scanned, then Extras & duplicates (the flags with no
 // roster row) when there are any. orderSummary keeps its `failed` field.
 export function OrderSummaryBody({ summary, bins = [] }) {
+  const words = useWords();
   const c = summary.counts;
   const line = (key, j, extra, colour, box = null) => (
     <div key={key} style={{ display: "flex", alignItems: "baseline", gap: 10, padding: "5px 10px", borderRadius: 8, background: "var(--k-page)", flexWrap: "wrap" }}>
-      <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 24, lineHeight: 1 }}>#{j.number || "?"}</strong>
+      <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 24, lineHeight: 1 }}>{isBlankRow(j) ? j.item || "Garment" : `#${j.number || "?"}`}</strong>
       {j.name && <span style={{ fontWeight: 700, fontFamily: FONT_READ }}>{j.name}</span>}
       {j.team && <span style={{ color: "var(--k-ink-3)" }}>{j.team}</span>}
       {j.size && <span style={{ fontFamily: FONT_DISPLAY, fontSize: 20, color: "var(--k-green-ink)", fontWeight: 800 }}>{shortSize(j.size)}</span>}
@@ -5191,7 +5205,7 @@ export function OrderSummaryBody({ summary, bins = [] }) {
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
             {sub(`Flagged · ${c.failed}`, summary.failed.map(f => line("f" + f._id, f, f.reason || "flagged", "var(--k-red-ink-3)")), "None.")}
             {sub(`Marked missing · ${c.marked}`, summary.missing.marked.map(r => line("m" + r._id, r, "", "")), "None.")}
-            {sub(`Not scanned · ${c.notScanned}`, summary.missing.notScanned.map(r => line("n" + r._id, r, "", "")), "None.")}
+            {sub(`${words.NotYet} · ${c.notScanned}`, summary.missing.notScanned.map(r => line("n" + r._id, r, "", "")), "None.")}
           </div>
         ))}
         {/* Not on the roster, a duplicate, no size tag: in the DAMAGED box, not among the order's garments. */}
@@ -5206,10 +5220,11 @@ export function OrderSummaryBody({ summary, bins = [] }) {
 // events, src/lib/export.js). The Packing screen's summary and the board's
 // order view both draw it.
 export function SummaryCounts({ summary, stats = null }) {
+  const words = useWords();
   const c = summary.counts, num = v => v !== "" && v !== null && v !== undefined;
   return (
     <div style={{ fontSize: 17, color: "var(--k-ink-2)", flex: 1 }}>
-      {c.total} {c.total === 1 ? "garment" : "garments"} · <span style={{ color: "var(--k-green-ink)", fontWeight: 800 }}>{c.passed} passed</span> · <span style={{ color: "var(--k-red-ink)", fontWeight: 800 }}>{c.failed + c.missing} missing</span> <span style={{ color: "var(--k-ink-3)" }}>({[`${c.failed} flagged`, ...(c.marked > 0 ? [`${c.marked} marked missing`] : []), `${c.notScanned} not scanned`].join(", ")})</span>{c.extra > 0 && <span style={{ color: "var(--k-red-ink-2)" }}> · +{c.extra} extras &amp; duplicates</span>}
+      {c.total} {c.total === 1 ? "garment" : "garments"} · <span style={{ color: "var(--k-green-ink)", fontWeight: 800 }}>{c.passed} passed</span> · <span style={{ color: "var(--k-red-ink)", fontWeight: 800 }}>{c.failed + c.missing} missing</span> <span style={{ color: "var(--k-ink-3)" }}>({[`${c.failed} flagged`, ...(c.marked > 0 ? [`${c.marked} marked missing`] : []), `${c.notScanned} ${words.notYet}`].join(", ")})</span>{c.extra > 0 && <span style={{ color: "var(--k-red-ink-2)" }}> · +{c.extra} extras &amp; duplicates</span>}
       {stats && (num(stats.passRate) || num(stats.flagRate) || num(stats.perHour)) && (
         <div style={{ fontSize: 14, color: "var(--k-ink-3)", marginTop: 2 }}>
           {num(stats.passRate) ? <>pass rate <strong style={{ color: "var(--k-ink-1)" }}>{stats.passRate}%</strong></> : null}
@@ -5849,6 +5864,7 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
 // Confirm clears the order and the station goes back to "waiting for an
 // order"; the hub keeps the order's record and sheets. Keep going closes it.
 function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, counts = null, scans = 0, complete = false, binLists = 0, onRequest = [], bins = [], short = [], shipWith = [], unboxed = [], onConfirm, onCancel, onSummary, onPack }) {
+  const words = countWords(roster);   // an order of garments with no name and no number is counted, not scanned
   const lacking = short.reduce((t, x) => t + x.toScan + x.short.length, 0);
   // Ships with another order (the owner, 20 Nov 2026): a box that is not full stays open for it
   // (its list prints when it is full); a full one is closed now. Suggested by the box model:
@@ -5885,7 +5901,7 @@ function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, counts = nu
         <div style={{ ...titleBig, fontSize: 38, marginBottom: 8 }}>🏁 Finish order {orderNumber || "—"}?</div>
         <div style={{ fontSize: 18, color: "var(--k-ink-2)", marginBottom: 14, lineHeight: 1.4 }}>
           {remaining
-            ? `${remaining} ${remaining === 1 ? "garment is" : "garments are"} unscanned. You can finish anyway; the supervisor keeps this order's record and sheets.`
+            ? `${remaining} ${remaining === 1 ? "garment is" : "garments are"} ${words.not}. You can finish anyway; the supervisor keeps this order's record and sheets.`
             : "Every garment is scanned. The supervisor keeps this order's record and sheets."}
           {scans === 0 ? " Nothing was scanned on it." : ""}
           {shipWith.length ? ` Ships with order ${shipWith.join(", ")}: a box that is not full stays open for it.` : ""}
@@ -5912,7 +5928,7 @@ function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, counts = nu
             {short.map(x => (
               <div key={x.bin ?? `k:${x.key}`} style={{ fontSize: 16, color: "var(--k-ink-1)", lineHeight: 1.45 }}>
                 <strong style={{ color: "var(--k-blue-ink)" }}>{x.bin === null ? "No box" : `Box ${x.bin}`}</strong> · {x.label}:{" "}
-                {x.toScan > 0 && <><span style={{ color: "var(--k-amber-ink-2)" }}>{x.toScan} unscanned</span> ({jerseyList(x.waiting, 5)}){x.short.length > 0 ? " · " : ""}</>}
+                {x.toScan > 0 && <><span style={{ color: "var(--k-amber-ink-2)" }}>{x.toScan} {words.not}</span> ({jerseyList(x.waiting, 5)}){x.short.length > 0 ? " · " : ""}</>}
                 {x.short.length > 0 && <><span style={{ color: "var(--k-red-ink-2)" }}>{[x.flagged ? `${x.flagged} flagged` : "", x.missing ? `${x.missing} missing` : ""].filter(Boolean).join(", ")}</span> ({jerseyList(x.short, 5)})</>}
               </div>
             ))}
@@ -8296,6 +8312,7 @@ export default function App() {
   // A non-rostered order (the co-op, 1 Dec 2026): every row a blank one. Its count screen opens by itself
   // when the spots are set out (BinSetupModal's confirm) and on resume.
   const typedOrder = useMemo(() => allBlank(roster), [roster]);
+  const orderWords = typedOrder ? COUNT_WORDS : SCAN_WORDS;   // "to count" on an order of garments with no name and no number (floor note 1)
   const typedItem  = useMemo(() => [...new Set(roster.map(r => String(r.item || "").trim()).filter(Boolean))].join(" and ") || "garments", [roster]);
   const countBlank = g => {
     const row = g?.next && roster.find(r => r._id === g.next._id && !r.scanned); if (!row) return;
@@ -8671,7 +8688,7 @@ export default function App() {
         </div>
       )}
       {/* No team labels on the done screen: the set-out screen (z 1500) would open under it; the Print menu has them (review, 25 Nov 2026). */}
-      {showPacking && (
+      {showPacking && (<WordsContext.Provider value={orderWords}>
         <PackingScreen startTab={showPacking === "summary" ? "summary" : "packing"} orderNumber={orderNumber} by={binFieldOf(binMap)} open={openBins} closed={closedList} cap={boxCap} short={shortByBox} damaged={flaggedRows}
           toScan={summaryNow.counts.notScanned} summary={summaryNow} stats={summaryStats} status={binPrint} openLabels={openLabelCount} paperDone={[...new Set([...Object.keys(printed.paper), ...Object.keys(printed.inside || {})])]} finished={!!finished}
           groups={teamPlan} fitOf={fitOfKeys} onStart={startPacking} onAdd={addToOpenBox} onMovePart={movePart} onUndo={undoAddToBox} onPutInClosed={putInClosedBox} onTookOut={tookOut} onRemove={removeEmptyBox} jerseys={passedJerseys} reasons={flagReasons} onAddOne={addOneToBox}
@@ -8683,7 +8700,7 @@ export default function App() {
           onFinish={finished ? null : () => { setShowPacking(false); askFinish(); }}
           onFinishLater={finished ? null : () => { setShowPacking(false); setShowPark(true); }}
           onClose={() => closeDialog(() => setShowPacking(false))} />
-      )}
+      </WordsContext.Provider>)}
       {showPark && (
         <div style={modalBg}>
           <div style={{ ...modalCard, position: "relative", maxWidth: 640, width: "92vw" }}>
@@ -8731,8 +8748,8 @@ export default function App() {
           </div>
         </div>
       )}
-      {showStillOut && <StillOutModal orderNumber={orderNumber} groups={stillOut} rowOf={id => roster.find(r => r._id === id)} binOf={binMap ? binOf : null}
-        onPass={id => { if (resultUp) return false; actions.passBack(id, { quiet: true }); return true; }} onClose={() => closeDialog(() => { setShowStillOut(false); backToCount(); })} />}{/* nothing while a result is up: it would be replaced unrecorded */}
+      {showStillOut && <WordsContext.Provider value={orderWords}><StillOutModal orderNumber={orderNumber} groups={stillOut} rowOf={id => roster.find(r => r._id === id)} binOf={binMap ? binOf : null}
+        onPass={id => { if (resultUp) return false; actions.passBack(id, { quiet: true }); return true; }} onClose={() => closeDialog(() => { setShowStillOut(false); backToCount(); })} /></WordsContext.Provider>}{/* nothing while a result is up: it would be replaced unrecorded */}
       {showNotConfirmed && (
         <NotConfirmedModal entries={notConfirmed} rowOf={rowOfId} binOf={binOf} groupOf={groupOf} busy={journalBusy} photoOpen={!!bigPhoto} repaired={repairedRead}
           onPass={passFromJournal} onFlag={flagFromJournal} onDismiss={dismissJournal} onRescanned={rescannedJournal} onPhoto={journalPhoto}
@@ -9150,7 +9167,7 @@ export default function App() {
                             {binSummary.map(b => <option key={b.bin} value={String(b.bin)}>Box {b.bin} · {b.label} · {b.count} in it{b.open ? "" : " · closed"}</option>)}
                           </select>)}
                         {field("DONE OR TO DO",
-                          <select value={doneFilter} onChange={e => { setDoneFilter(e.target.value); e.currentTarget.blur(); }} title="Done = passed or entered by hand, so in a box. To do = unscanned." style={selSt(doneFilter, "var(--k-green-ink-2)", "var(--k-green)")}>
+                          <select value={doneFilter} onChange={e => { setDoneFilter(e.target.value); e.currentTarget.blur(); }} title={`Done = passed or entered by hand, so in a box. To do = ${orderWords.not}.`} style={selSt(doneFilter, "var(--k-green-ink-2)", "var(--k-green)")}>
                             <option value="">Both</option>
                             <option value="done">Done only</option>
                             <option value="todo">To do only</option>

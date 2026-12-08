@@ -1324,6 +1324,17 @@ describe("a non-rostered order", () => {
     expect(screen.queryByTestId("last-flagged")).toBeNull();
   });
 
+  it("an order of garments with no name and no number says to count, not to scan, on Packing and its Summary (floor note 1, 7 Dec 2026)", async () => {
+    await socksOrder("777064");
+    fireEvent.click(screen.getAllByRole("button", { name: /📦 Packing/ })[0]);
+    await waitFor(() => expect(document.body.textContent).toMatch(/3 to count/));
+    expect(document.body.textContent).not.toMatch(/to scan|unscanned/i);
+    fireEvent.click(screen.getByRole("tab", { name: /Summary/ }));
+    await waitFor(() => expect(document.body.textContent).toMatch(/3 not counted/));
+    expect(document.body.textContent).not.toMatch(/not scanned|unscanned/i);
+    expect(document.body.textContent).not.toMatch(/#\?/);   // its lines name the garment, not a bare "#?"
+  });
+
   it("the lock follows the station's setting: 1 s, then the pedal passes again", async () => {
     localStorage.setItem("jerseyqc.settings.own.v1", JSON.stringify({ passLock: 1 }));
     await socksOrder("777063");

@@ -194,6 +194,8 @@ Garments with no name and no number (socks, blanks) cannot be read by the camera
 7. Something wrong with a garment? **🚩 Flag…**: **Damaged** (pick the reason), **Duplicate** (one more of this size than the order has) or **Extra** (a size the order does not have; pick its size).
 8. A garment of the order is not there? **❓ Missing…** beside Flag, then **Mark one missing**: one garment of the size in hand is marked missing (it goes on the MISSING list, and the size's count says "1 missing" and needs one fewer). If it turns up, **↶ Found one** takes the mark back and it is counted as usual. Before 4 Dec 2026 this could only be done from the order list.
 
+On an order whose garments have no name and no number, nothing is scanned, so the screens say so: Packing, its Summary, 🔧 Still out and Finish order say **to count**, **Still to count** and **not counted** (where an order with names and numbers says to scan), and the Summary names each garment by its item and size (**Hockey socks A-L**), not by a number. The supervisor board says the same.
+
 ### Flag a garment
 
 1. On the green screen, press **🚩 Flag**. (For a garment that already passed: **🚩 Flag it** on the "Last passed" bar, or **🕘 History** → Flag it, or the roster row's Mark menu → Flag / damage.)
@@ -487,11 +489,11 @@ The Floor never lists flagged garments: they are on the **Repairs** tab and insi
 
 Tap a tile. A panel opens on the right:
 
-- the order: done of how many, the pace, then **Passed**, **Flagged on this order**, **Marked missing**, **Entered by hand**, **Read, never passed or flagged**, **Still to scan**;
+- the order: done of how many, the pace, then **Passed**, **Flagged on this order**, **Marked missing**, **Entered by hand**, **Read, never passed or flagged**, **Still to scan** (**Still to count** on an order of garments with no name and no number);
 - **Open the order** (the whole order) and **See the flags** (the order, on its problems);
 - **Up next**: the orders waiting for this station (below);
 - **＋ From planned orders · N** and **＋ A new order** (or **Assign next order**);
-- **Today**: how long the station worked and was idle;
+- **Today**: how long the station worked and was idle, and **Last passed**: the last garment and when, a jersey by number and name (**#23 SMITH**), a garment with neither by size and item (**A-L Socks**);
 - **Set the order number** names the order it is running; **Take off the board** removes the station until it reports again.
 
 ✕ or Esc closes the panel.

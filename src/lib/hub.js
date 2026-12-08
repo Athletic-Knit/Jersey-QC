@@ -221,6 +221,12 @@ const p2 = n => String(n).padStart(2, "0");
 const stampOf = ms => { if (!ms) return ""; const d = new Date(ms); return isNaN(d) ? "" : `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; };
 // The camera's read as the ledger keeps it ("#93? BOZZ [not flat]"; replay.js reads it back).
 const readOfDetected = d => (d ? `#${d.number || "?"}${d.number_complete === false ? "?" : ""}${d.name ? " " + d.name : ""}${d.laid_flat === false ? " [not flat]" : ""}` : "");
+// The last pass in words: "#23 SMITH", or "A-L Socks" for a garment with no name and no number.
+const lastText = m => {
+  const number = String(m?.number ?? "").trim(), name = String(m?.name ?? "").trim();
+  if (number || name) return `#${number || "?"}${name ? " " + name : ""}`;
+  return [String(m?.size ?? "").trim(), String(m?.item ?? "").trim() || "garment"].filter(Boolean).join(" ");
+};
 const jerseyText = j => (j ? `#${j.number ?? "?"}${j.name ? " " + j.name : ""}${j.size ? " " + j.size : ""}`.trim() : "");
 // Not confirmed (scanjournal.js isUnsettled, kept here so the hub client has no roster import).
 const unsettledRead = e => !!e && e.ended !== null && e.ended !== undefined && e.ended !== "passed" && e.ended !== "flagged" && !e.settled;
@@ -265,7 +271,9 @@ export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, note
     counts: { total: roster.length, pass: count("pass"), flag: count("flag"), manual: count("manual"), missing: count("missing"), short: count("short"), remaining: roster.filter(r => !r.scanned).length, notConfirmed: open.length },
     // The newest of them in words, for the board's station card (no pictures here: the read events carry them).
     notConfirmed: open.slice(0, 20).map(e => ({ id: e.id, time: stampOf(e.at), read: e.read || readOfDetected(e.detected), screen: e.screen || "", ended: e.ended, jersey: jerseyText(e.number || e.name ? e : null), box: e.box ?? null })),
-    lastScan: lastConfirmed ? { time: lastConfirmed.timestamp, text: `#${lastConfirmed.match?.number ?? "?"}${lastConfirmed.match?.name ? " " + lastConfirmed.match.name : ""}` } : null,
+    // A garment with no name and no number by its size and item (floor note 2, 7 Dec 2026), not a bare "#"; the board
+    // names it again from its row (`rowId`, roster.js lastPassedText) with the size in its short form.
+    lastScan: lastConfirmed ? { time: lastConfirmed.timestamp, rowId: lastConfirmed.match?._id ?? null, text: lastText(lastConfirmed.match) } : null,
     // Every scan event of this order, compact (no images), for the hub's day
     // ledger — the end-of-day sheet is built from these across all stations.
     // All of them: a flag from the start of a 500-jersey order that is
