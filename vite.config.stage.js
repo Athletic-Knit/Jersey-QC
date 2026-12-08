@@ -35,6 +35,10 @@ export default defineConfig(({ mode }) => {
   // orders from the floor's data file, read only: C:\JerseyQC\data\hub.json, or
   // the files named in JQC_REPLAY_FROM (;-separated) in .env.local.
   process.env.VITE_REPLAY = '1'
+  // The demo tools (the co-op, 3 Dec 2026): "✓ Pass it (demo)" in the roster's Mark menu and the ten demo orders
+  // in Replay an order (src/lib/demoorders.js). Development only, never testing or production.
+  const demo = name === 'development'
+  process.env.VITE_DEMO = demo ? '1' : ''
   const dataFile = path.join(here, 'data', stage.data)
   const floor = String(env.JQC_REPLAY_FROM || 'C:\\JerseyQC\\data\\hub.json').split(';').map(s => s.trim()).filter(Boolean)
   const replayFiles = [...floor.map(file => ({ label: 'floor', file })), { label: `this ${name} server`, file: dataFile }]
@@ -48,7 +52,7 @@ export default defineConfig(({ mode }) => {
   return {
     root: here,
     cacheDir: path.join(here, `.vite-${name}`),
-    plugins: [guardPlugin(), react(), basicSsl(), hubPlugin({ file: dataFile, ...printerEnv(env), ...(printOn ? {} : { print: noPrint }) }), replayPlugin({ files: replayFiles }), adminPlugin({ dataFile, stage: name, port: stage.port, env, root: here }), aiProxyPlugin({ env, dataFile, ownKeyFromAnyPc: true }), dbPlugin({ env, dataFile, stage: name, root: here })],
+    plugins: [guardPlugin(), react(), basicSsl(), hubPlugin({ file: dataFile, ...printerEnv(env), ...(printOn ? {} : { print: noPrint }) }), replayPlugin({ files: replayFiles, demo }), adminPlugin({ dataFile, stage: name, port: stage.port, env, root: here }), aiProxyPlugin({ env, dataFile, ownKeyFromAnyPc: true }), dbPlugin({ env, dataFile, stage: name, root: here })],
     server: {
       host: true, port: stage.port, strictPort: true,
     },

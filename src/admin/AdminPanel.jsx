@@ -14,6 +14,7 @@ import { defaultQc, cleanQc, uncovered } from "../lib/construction.js";
 import { APP_BREAKS, cleanBreaks, allowed, SHIFT_MIN } from "../lib/dayclock.js";
 import { checkIdFor, MAX_CHECKS } from "../lib/checks.js";
 import { SIZE_CLASSES, FEATURES, PRIOR, BOXES, WEIGHT_READY } from "../lib/boxmodel.js";
+import LabelsEditor from "./LabelsEditor.jsx";
 
 const api = async (path, opts = {}) => {
   const r = await fetch(`/api/admin${path}`, { credentials: "same-origin", headers: { "Content-Type": "application/json" }, ...opts });
@@ -312,7 +313,7 @@ function Printers() {
       {msg.text && <div role="status" style={{ ...st.card, borderColor: `var(--${msg.tone || "info"})`, background: `var(--${msg.tone || "info"}-bg)`, color: `var(--${msg.tone || "info"}-text)` }}>{msg.text}</div>}
       <section style={st.card}>
         <h2 style={st.h2}>Where each station prints now</h2>
-        <p style={{ margin: "0 0 10px", color: "var(--text-dim)" }}>Stickers are the 1 × ½ in roll; tickets are the flag tickets, box labels and lists (any taller roll). Printing on this server: <strong style={{ color: "var(--text)" }}>{p.printing}</strong>{p.printing === "off" && " (JQC_STAGE_PRINT=1 in .env.local turns it on)"}.</p>
+        <p style={{ margin: "0 0 10px", color: "var(--text-dim)" }}>Stickers are any label on the 1 × ½ in roll (no sticker prints on a pass); tickets are the flag tickets, box labels and lists (any taller roll). Printing on this server: <strong style={{ color: "var(--text)" }}>{p.printing}</strong>{p.printing === "off" && " (JQC_STAGE_PRINT=1 in .env.local turns it on)"}.</p>
         <div style={{ overflowX: "auto" }}>
           <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 15 }}>
             <thead><tr>{["Station", "Stickers", "Tickets and lists"].map(h => <th key={h} style={{ ...cell, textAlign: "left", color: "var(--text-dim)", borderBottom: "2px solid var(--line-strong)" }}>{h}</th>)}</tr></thead>
@@ -394,17 +395,19 @@ const DEFAULT_ROWS = [
   { k: "autoScan", label: "Hands-free on", type: "bool" },
   { k: "autoScanDelay", label: "Wait after a confirm (seconds)", type: "num", min: 0, max: 30 },
   { group: "Label printer" },
-  { k: "stickers", label: "Sticker on every passed garment", type: "bool" },
-  { k: "stickerRoll", label: "Sticker roll", type: "pick", opts: ROLL_OPTS },
   { k: "flagTickets", label: "Flag ticket on every flag", type: "bool" },
   { k: "flagRoll", label: "Flag ticket roll", type: "pick", opts: ROLL_OPTS },
   { k: "binLists", label: "Box lists at Box full and Finish", type: "bool" },
   { k: "boxRoll", label: "Box labels and lists roll", type: "pick", opts: ROLL_OPTS },
   { k: "boxAutoPrint", label: "Box labels print by themselves when an order starts", type: "bool" },
+  { group: "Unrostered orders" },
+  { k: "passLock", label: "Count screen: after a pass, the pedal and Pass pass nothing for (seconds; 0 = off). Set here only, not in a station's Settings", type: "num", min: 0, max: 30 },
   { group: "Packing" },
   { k: "boxWeights", label: "Weight estimate", type: "bool" },
   { k: "boxWeightCap", label: "Weight cap (lb)", type: "num", min: 10, max: 100 },
   { group: "Screens" },
+  { k: "rosterSort", label: "Roster table order", type: "pick", opts: [["status", "Status"], ["size", "Size"], ["name", "Name"], ["number", "Number"], ["team", "Team"], ["bin", "Box"]] },
+  { k: "rosterDoneFirst", label: "Roster table, Status and Box: finished garments first (off: still to do first)", type: "bool" },
   { k: "listSort", label: "Pick list order", type: "pick", opts: [["size", "Size"], ["team", "Team"], ["number", "Number"]] },
   { k: "theme", label: "Light or dark", type: "pick", opts: [["dark", "Dark"], ["light", "Light"], ["system", "Follow the PC"]] },
 ];
@@ -1132,7 +1135,7 @@ function Appearance() {
   return (
     <section style={st.card}>
       <h2 style={st.h2}>Light or dark</h2>
-      <p style={{ margin: "0 0 12px", color: "var(--text-dim)" }}>For this browser. Each station has the same choice in its Settings (Screen), and its default is under Station defaults; on the stations every screen follows it (the camera picture, the photo viewer and the wall view stay dark).</p>
+      <p style={{ margin: "0 0 12px", color: "var(--text-dim)" }}>For this browser. Each station has the same choice in its Settings (Screen), and its default is under Station defaults; on the stations every screen follows it (the camera picture and the photo viewer stay dark).</p>
       <div role="radiogroup" aria-label="Light or dark" style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
         {THEMES.map(t => (
           <button key={t.id} role="radio" aria-checked={choice === t.id} onClick={() => pick(t.id)} style={choice === t.id ? st.pri : st.btn}>{t.label}</button>
@@ -1213,7 +1216,7 @@ function BoxWeights() {
   );
 }
 
-const TABS = [{ id: "health", label: "Health" }, { id: "operators", label: "Operators" }, { id: "printers", label: "Printers" }, { id: "defaults", label: "Station defaults" }, { id: "data", label: "Data" }, { id: "rules", label: "Floor rules" }, { id: "ai", label: "AI reads" }, { id: "weights", label: "Box weights" }, { id: "log", label: "Server log" }, { id: "changes", label: "Change log" }, { id: "look", label: "Light / dark" }];
+const TABS = [{ id: "health", label: "Health" }, { id: "operators", label: "Operators" }, { id: "printers", label: "Printers" }, { id: "defaults", label: "Station defaults" }, { id: "data", label: "Data" }, { id: "rules", label: "Floor rules" }, { id: "ai", label: "AI reads" }, { id: "weights", label: "Box weights" }, { id: "labels", label: "Labels" }, { id: "log", label: "Server log" }, { id: "changes", label: "Change log" }, { id: "look", label: "Light / dark" }];
 
 export default function AdminPanel() {
   const [s, setS] = useState(null);         // the session answer: stage, setup, signedIn …
@@ -1259,6 +1262,7 @@ export default function AdminPanel() {
               {tab === "rules" && <FloorRules />}
               {tab === "ai" && <AiReads />}
               {tab === "weights" && <BoxWeights />}
+              {tab === "labels" && <LabelsEditor api={api} st={st} Pill={Pill} />}
               {tab === "log" && <ServerLog />}
               {tab === "changes" && <ChangeLog />}
               {tab === "look" && <Appearance />}

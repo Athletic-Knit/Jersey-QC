@@ -63,7 +63,7 @@ describe("each station's ticket roll (JERSEY_FLAG_LABEL_SIZE_STATION1 …)", () 
     const { call } = makeHub(f.opts);
     expect((await call("POST", "/print", { kind: "flag", station: "st-station1", labels: [null, 3] })).status).toBe(400);
     expect(f.printed).toHaveLength(0);
-    const r = await call("POST", "/print", { kind: "binticket", station: "st-station1", labels: [null, { bin: "1.1", label: "Navy", by: "team", count: 0, orderNumber: "264247" }] });
+    const r = await call("POST", "/print", { kind: "binticket", station: "st-station1", labels: [null, { bin: "", title: "Navy", label: "", by: "team", count: 0, orderNumber: "264247" }] });
     expect(r.body).toMatchObject({ ok: true, count: 1 });
   });
   it("POST /print lays the ticket roll's labels out on the station's roll; the stickers keep theirs", async () => {
@@ -72,27 +72,27 @@ describe("each station's ticket roll (JERSEY_FLAG_LABEL_SIZE_STATION1 …)", () 
     const ticket = [{ number: "7", name: "SMITH", reason: "Holes", team: "Navy", size: "A-L", orderNumber: "264247", station: "station2", garment: "hockey", spots: SPOTS }];
     await call("POST", "/print", { kind: "flag", station: "st-station2", labels: ticket });
     await call("POST", "/print", { kind: "flag", station: "st-station1", labels: ticket });
-    await call("POST", "/print", { kind: "binticket", station: "st-Station2", labels: [{ bin: "1.1", label: "Navy", by: "team", count: 0, orderNumber: "264247" }] });
+    await call("POST", "/print", { kind: "binticket", station: "st-Station2", labels: [{ bin: "", title: "Navy", label: "", by: "team", count: 0, orderNumber: "264247" }] });
     await call("POST", "/print", { kind: "jersey", station: "st-station2", labels: [{ bin: "1.1", by: "team", value: "Navy", orderNumber: "264247" }] });
     expect(f.printed[0].zpl).toContain("^LL613");      // 3 in at 203 dpi, and the ticket's lift
     expect(f.printed[0].zpl).toMatch(/\^GC/);          // the spots, drawn under the band
     expect(f.printed[1].zpl).toContain("^LL207");      // station 1: the 2 x 1 in roll, no garment
     expect(f.printed[1].zpl).not.toMatch(/\^GC/);
-    expect(f.printed[2].zpl).toContain("^LL609");      // a box label on station 2's tall roll
+    expect(f.printed[2].zpl).toContain("^LL609");      // a team spot label on station 2's tall roll
     expect(f.printed[3].zpl).toContain("^PW203");      // the sticker roll is untouched
   });
   it("POST /print answers with the labels that came out: a list re-paged for a tall roll is fewer", async () => {
     const rows = Array.from({ length: 30 }, (_, i) => ({ _id: i, number: String(i + 1), name: `P${i}`, size: "A-L", team: "Navy", scanned: "pass" }));
-    const lists = binListLabels(rows, { bin: "1.1", label: "Navy", orderNumber: "264247", by: "team", of: 30 });
-    expect(lists.length).toBe(4);                      // 3 pages of 14 and the count label, as the station builds them
+    const lists = binListLabels(rows, { bin: "1.1", label: "Navy", orderNumber: "264247" });
+    expect(lists.length).toBe(3);                      // 3 pages of 14 (the packing list's rows on a roll that is not tall)
     const f = fakes();
     const { call } = makeHub({ ...f.opts, flagLabelSizes: { "st-station2": "2x3" } });
-    expect((await call("POST", "/print", { kind: "binlist", station: "st-station1", labels: lists })).body.count).toBe(4);
+    expect((await call("POST", "/print", { kind: "binlist", station: "st-station1", labels: lists })).body.count).toBe(3);
     const tall = (await call("POST", "/print", { kind: "binlist", station: "st-station2", labels: lists })).body.count;
-    expect(tall).toBeLessThan(4);                       // re-paged onto fewer, longer labels
+    expect(tall).toBeLessThan(3);                       // re-paged onto fewer, longer labels
     expect((f.printed[1].zpl.match(/\^XA/g) || []).length).toBe(tall);
     expect(printJob(lists, labelSize("2x4"), "binlist").count).toBe(1);
-    expect(printJob(lists, labelSize("2x1"), "binlist").count).toBe(4);
+    expect(printJob(lists, labelSize("2x1"), "binlist").count).toBe(3);
   });
 });
 

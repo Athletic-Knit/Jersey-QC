@@ -10,12 +10,12 @@ A web app for checking finished sports jerseys on the finishing floor before the
   - **Green**: exactly one jersey on the roster fits. The operator ticks a short checklist (name and number, size tag, logos and so on) and confirms.
   - **Yellow**: the read is unsure, or more than one jersey fits. The operator picks the right one from a list.
   - **Red**: nothing on the roster fits, or the read failed. The operator scans again or flags the jersey.
-- **Packing.** Passed jerseys wait on the table by team or size (a team label marks each spot). The packer starts a box (small, medium or large) for one or more teams or sizes; the app numbers it (Box 1, 2, 3 …) and prints its label. More teams go in the same box with one tap. **Box done** asks what went in and the weight, then prints the packing list, the customer's count label and the two outside labels. A fill bar shows how full each box is. See [docs/PACKING.md](docs/PACKING.md).
-- Labels print on a Zebra label printer, on the 2 x 3 in roll, most of them sideways (the packing list, the flag ticket and the sign-off print upright). The station prints the box paperwork, the NOT IN BOX lists and one MISSING list (every jersey in no box, and why).
+- **Packing.** Passed jerseys wait on the table by team or size (a team label marks each spot). The packer starts a box (a bag, small, medium or large) for one or more teams or sizes; the app numbers it (Box 1, 2, 3 …); nothing prints yet. More teams go in the same box with one tap. **Box done** asks what went in and the weight, and closes the box. A box's packing list prints when it is closed (**Box done**), so it goes in before it is taped, and its two outside labels with it ("Box 3", the weight, each team as "8/14": in this box / of the team, or each size on an order sorted by size; 4 Dec 2026). **Finish order**, on a complete order, prints the outside labels of a box never closed or changed since. On the count screen of a non-rostered order **❓ Missing…** marks one garment of a size missing. The Packing screen shows the boxes in three lanes: on the table, open, closed (3 Dec 2026). An order still waiting on damaged or missing jerseys prints what it waits for (MISSING, DAMAGED, EXTRAS & DUPLICATES, for the order form) and is put aside with Finish later (2 Dec 2026). A fill bar shows how full each box is. See [docs/PACKING.md](docs/PACKING.md).
+- Labels print on a Zebra label printer, on the 2 x 3 in roll, most of them sideways (the packing list, the flag ticket and the sign-off print upright). The station prints the team spot labels, the box paperwork (the packing list, the two outside labels), the NOT IN BOX lists, the open-items lists (MISSING: every jersey in no box, and why; DAMAGED; EXTRAS & DUPLICATES) and the sign-off ticket. Nothing prints twice because of the order buttons are pressed in: what printed is kept with the order.
 - A jersey with a fault is **flagged**: the operator picks the category (Decoration, Size tag, Fabric damage, Holes, Thread damage, General: the same categories as the green screen's checks, which an admin can rename, add to and rearrange in the admin panel), then the fault in it, and, for damage that can be pointed to, taps where it is on a drawing of the garment (front and back, up to 3 spots); the app prints two black flag tickets with the garment and the spots, and the jersey goes in the DAMAGED box.
 - **Help on the screen.** **❓ Help** in the station's header (and on the supervisor board) opens a cheat sheet: what each screen means and what to do next, step by step, with a search. A **? Help** chip on every result screen and dialog opens Help on that screen's topics only. At the foot of every topic, **🙋 Call the supervisor** puts "Station N needs help" on the supervisor's board, with a sound, until the supervisor taps Done. The topics are in `src/lib/help.js`.
 - **No scan without a record.** Every read is kept until the garment is passed or flagged. A read that was retried, skipped, or left on screen through a reload, sign-out or new order shows under **Not confirmed · N**, with its photo and the box to look in. Finish order lists them first. See [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md).
-- A **supervisor board** on another PC shows every station live: what each one is on, what needs attention, and Excel reports for an order, a day or a range of days. The supervisor prints an order's paperwork on A4: the order summary with signature lines, the Missing list, the DAMAGED list, and the extras and duplicates.
+- A **supervisor board** on another PC, in four tabs: **Floor** (a tile a station: who, which order, how far, one status), **Orders** (every order in one list, and **Planned**: orders set up a week or two ahead and given to the stations day by day; each station's queue put in order by dragging), **Repairs** (every garment flagged and not back yet, which leaves by itself when it passes at a station) and **Reports** (Excel for a day or a range of days). The supervisor prints an order's paperwork on A4: the order summary with signature lines, the Missing list, the DAMAGED list, and the extras and duplicates.
 - An **admin panel** (`?view=admin`, developers only) shows how the server is doing and holds the floor's settings.
 
 How to use it at a station: [docs/OPERATOR-GUIDE.md](docs/OPERATOR-GUIDE.md).
@@ -38,6 +38,7 @@ Read these in order. Each takes a few minutes and makes the next easier.
 4. **Guides to single features**:
    - [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md): every read kept until passed or flagged.
    - [docs/PACKING.md](docs/PACKING.md): boxes and labels, from the table to a sealed box: the flow, what prints where, the state and the functions.
+   - [docs/BOARD.md](docs/BOARD.md): the supervisor board: the four tabs, the queue, planned orders, repairs, the routes and how to try it.
 5. **[CLAUDE.md](CLAUDE.md)**: every rule and the reason for it, section by section. Use it as a reference: search it for the feature you are changing, rather than reading it top to bottom.
 6. **The tests** under `src/lib/__tests__/` and `src/__tests__/`. They are the most exact description of what each part must do.
 
@@ -91,6 +92,16 @@ Run these in the development folder before every commit:
 | `npx vitest run` | Every unit test (over 1,500 of them). The screen tests may wait up to 10 s for something to appear and run up to 30 s each (`src/test-setup.js`), so a busy PC does not make them fail |
 | `$env:SIM_ORDERS=3000; npx vitest run operator-sim` | The operator simulation: thousands of whole orders through the real matching code, with a camera that misreads and an operator who makes mistakes, and is sometimes distracted (`SIM_DISTRACT`). It must report **WRONG GREEN 0** and **LOST 0** |
 
+Label layouts are pinned byte for byte by fixtures in `src/lib/__tests__/fixtures` (`labels-golden-2x3.test.js` and `packlabels.test.js`): a failure means a label the floor prints today has changed, and `WRITE_FIXTURES=1 npx vitest run <file>` rewrites them for a deliberate change.
+
+Every label object the app builds carries a stable `type` (`src/lib/labeltypes.js`: `flagTicket`, `boxLabel`, `packList`, `countLabel` and so on), the id the configurable labels will use. It changes nothing a label prints. The label engine (`labels.js`, `packlabels.js`) takes an optional label set (`printJob(labels, size, kind, cfg)`, phase 4): every layout reads its options through `opt` / `word` / `shows` / `markOf` / `copiesOf` with today's value as the default, so with no set, or an empty one, every label prints byte for byte as before. The hub prints the built-in label, and logs a `[labels]` line, when a set fails. Copies repeat the whole job and the count includes them. The admin file keeps the saved set (`labels`, `labelSets`, `printRules`; `adminstore.js`), `PUT /api/admin/settings/labels/<label>` saves one label's options after `checkLabels` has laid the draft out against sample orders and found nothing unreadable, an order keeps the set it started with (saved whole in its session, `labelsVersion` on its prints and its ledger record), and export, import and a sample print are routes too (phase 5). The Labels tab uses them (phases 6 to 8).
+
+**What no label setting can do** (the audit of 3 Dec 2026): switch off the flag ticket or the packing list (they have no "Prints at all" switch, and their print rule is locked on); stop a station's screen or make its count differ from the hub's (a set the layouts cannot read prints the app's own labels on both, `printJobSafe`); put a ^, a ~ or a control character on a label (a wording is checked at the save and again at the print).
+
+**Print rules** (phase 9, `src/lib/printrules.js`, the Labels tab's Print rules sub-tab): which label prints by itself on which event (a garment is flagged, the set-out screen opens, Box done, Finish order on a complete or an incomplete order). With nothing saved the rules are the ones in the code: the packing list at Box done, the outside labels at Finish on a complete order, EXTRAS at either Finish. The flag ticket and packing list keep their trigger locked on; any other label can be set to "only on request" after a confirm. `PUT /api/admin/settings/printRules` saves them (change log line, read only on production without `JQC_ADMIN_WRITE`); a station reads the rules of its open order, kept with its label set. The station's own switches (flag tickets, box lists, team labels by themselves) still turn printing off.
+
+**Labels retired on 3 Dec 2026** (the owner): the BOX label inside a box, the count label, the short roll's box list, the PASSED list and the order summary label. They are gone from the code, the Admin panel, the print rules and the Print menu; Start packing and a one-tap add print nothing; Box done prints the packing list alone. A label of one of them sent by a station page loaded before the update prints nothing (`RETIRED_TYPES` in labeltypes.js, left out by `printJob`, one `[labels]` line in the server log); a saved label set that still names one loads as before; an order open across the update does not print its boxes again (`sigWithoutCount` in printjobs.js). On the 2 x 1 in roll the packing list still prints as pages of rows. The packing list's team names are black with a thin rule under each (no black band), and the outside detail label shows the teams as tiles like the sizes. Since 4 Dec 2026 its header reads "BOX 1 of 2" and "10 of 20 pcs", and the tiles of what the order is packed by read "in this box / of the team" (of the size on an order sorted by size; an order not sorted has none), a split one white on black.
+
 None of these call the Anthropic API or spend tokens: the camera is simulated.
 
 Other simulations (packing, recognition stress, replay of a real order) are described in `CLAUDE.md` under "Simulations".
@@ -101,15 +112,20 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 
 | Path | What is there |
 |---|---|
-| `src/App.jsx` | Every screen of the station and the supervisor board, in one file, and the open order's state |
-| `src/admin/AdminPanel.jsx` | The developers' admin panel (`?view=admin`): server health, logs, floor settings, box weights |
+| `src/App.jsx` | Every screen of the station, in one file, and the open order's state; also the order view and the old board (`?board=old`) |
+| `src/board/` | The supervisor board: `Board.jsx` (the header and tabs), `FloorTab`, `StationPanel`, `AssignOrderDialog`, `OrdersTab`, `PlannedOrders`, `RepairsTab`, `ReportsTab`, `DayPicker`, its look (`ui.jsx`) and helpers (`util.js`). Loaded only on the supervisor's PC. See [docs/BOARD.md](docs/BOARD.md) |
+| `src/shared.js` | Styles, fonts and small helpers the station and the board both use |
+| `src/admin/AdminPanel.jsx` | The developers' admin panel (`?view=admin`): server health, logs, floor settings, box weights, and the Labels tab |
+| `src/admin/LabelsEditor.jsx` | The Labels tab: every label in four groups, drawn from the sample orders; an admin changes its wording, corner mark, on or off, standing copies and which fields show (and, where the layout allows, in what order: chips with a tick, arrows and a padlock on locked fields), sees the draft beside today's label, the check and the change-log line, saves, goes back to the app's own, restores an earlier set, exports, imports and prints a sample. Read only where the server does not allow changes |
+| `src/lib/printrules.js`, `src/admin/PrintRulesEditor.jsx` | Which label prints by itself on which event: the events, the app's own rules, the locked triggers, `labelsFor` (filters a job by label type), the Print rules grid |
+| `src/lib/zplparse.js`, `src/lib/zplpreview.js`, `src/lib/labelpreview.js` | The offline label preview: the ZPL read into what it draws, drawn as SVG (marked approximate), and the list of labels with their sample previews |
 | `src/config.js` | Floor settings: the model, the checklist, the flag reasons (`REASONS`) and the app's own flag catalogue (`APP_CATALOGUE`: categories, sub-categories, flags; `setFlagCatalogue` puts the admin panel's in use), jersey types, roles, stations, default settings |
 | `src/lib/construction.js` | Construction types (how a garment is made and decorated), the styles from the 2026 catalogue (`catalogue-styles.js`), the checks each type calls for (every garment or full inspections only), which checks catch each damage, and the stop for a type no check names. Edited in the admin panel (Floor rules → Construction and checks). `orderform.js` reads the Paragon order form PDF (`orderpdf.js` loads pdf.js in the browser) |
 | `src/lib/flags.js` | The flag catalogue the admin panel edits: `cleanCatalogue` (the server and the station check it the same way), `checksOf` (the green screen's checks from it), `fromChecks` (a checks list saved before it), `withHistory` (a rename keeps the old wording), `catalogueChanges` (the change log) |
 | `src/main.jsx`, `src/index.css` | Start-up, the two typefaces, and the screen zoom for large monitors |
 | `src/lib/attention.js` | Records when the station's screen was left or sat idle |
 | `src/lib/audio.js` | The sounds (pass, flag, scan, retry) |
-| `src/lib/a4.js` | The supervisor's A4 pages: order summary, Missing list, DAMAGED list, extras and duplicates |
+| `src/lib/a4.js` | The supervisor's Letter pages (8.5 × 11 in; the file keeps its old name): order summary, Missing list, DAMAGED list, extras and duplicates |
 | `src/lib/adminstore.js`, `floorsettings.js`, `checks.js`, `pins.js`, `keydefaults.js` | The admin panel's file, the floor's settings layered over the app's defaults, the inspector's checklist, the PINs, the default keys |
 | `src/lib/boxes.js` | The old flat "N jerseys fill a box" count; only the packing simulation uses it now |
 | `src/lib/boxmodel.js` | How much room and weight jerseys take, which box they fit, and the two models learnt from the floor (box size, weight) |
@@ -121,7 +137,7 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 | `src/lib/garments.js`, `garment-shapes.js` | The garment outlines (hockey by default) the damage is marked on, and the catalogue's style codes; the shapes are generated from `assets/garments/*.svg` |
 | `src/lib/help.js` | The in-app Help's topics (what each screen means, what to do next), its search and What's new; `helpcheck.js` checks every CHANGELOG entry names the Help topics it changed |
 | `src/lib/hub.js` | How a station and the board talk to the server |
-| `src/lib/labels.js` | The label layouts in ZPL (the Zebra printer's own language): sticker, flag ticket, box label, lists, count label; `printJob` turns a request into ZPL for a roll |
+| `src/lib/labels.js` | The label layouts in ZPL (the Zebra printer's own language): flag ticket, team spot and DAMAGED box labels, lists (and the old 1 x 0.5 in sticker, kept only for an old station page); `printJob` turns a request into ZPL for a roll |
 | `src/lib/rolls.js` | The label rolls the app lays labels out for (2 x 3, 2 x 1, 1 x 0.5 in); a retired roll (2 x 4 in, taken out 2 Dec 2026) asked for anywhere is the 2 x 3 in roll |
 | `src/lib/packlabels.js` | The packing list (upright), the outside labels (sideways) and the sign-off, laid out on the tall roll, every field measured as the printer prints it |
 | `src/lib/packing.js` | What the Packing screen tells the operator to do next, and whether a printed list has changed since |
@@ -132,8 +148,11 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 | `src/lib/pace.js` | Jerseys per hour and time left, from working time |
 | `src/lib/persist.js` | Saving the open order and settings in the station's browser |
 | `src/lib/photoset.js` | The pictures of one flag, for the supervisor's lightbox |
+| `src/lib/queue.js` | A station's queue of orders in the supervisor's order, and the planned orders |
+| `src/lib/repairs.js` | The Repairs tab's list: garments flagged and not back, worked out from the server's record |
 | `src/lib/printjobs.js` | Everything an order can print, for the Print menu |
 | `src/lib/replay.js` | Plays a past order back through today's screens (development and testing only) |
+| `src/lib/demoorders.js` | The ten demo orders (0000000 … 9999999) in Replay an order, for trying packing (development only) |
 | `src/lib/roster.js` | Reading roster files (CSV, Excel), boxes, sorting, shortages |
 | `src/lib/scanjournal.js` | The scan journal: one entry per read, kept until the garment is passed or flagged (the Not confirmed list). See [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md) |
 | `src/lib/scanpolicy.js` | Which screen a read leads to |
@@ -143,7 +162,7 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 | `src/lib/vision.js` | The request to the Claude model: one photo in, name and number out |
 | `src/lib/__tests__/`, `src/__tests__/` | The tests |
 | `hub-plugin.js` | **The hub**: the server side. Stations report to it, the board reads from it, rosters, unfinished orders and labels go through it. Its header lists every route |
-| `replay-plugin.js` | Finds a past order for the replay (development and testing only) |
+| `replay-plugin.js` | Finds a past order for the replay (development and testing only), and the demo orders on development |
 | `admin-plugin.js` | The admin panel's server side (`/api/admin/*`) |
 | `ai-proxy.js` | The stations' reads go through here to the model; the API key stays on the server |
 | `guard-plugin.js` | What the server may hand out: blocks the data file, logs and `.env.local` |
@@ -152,7 +171,7 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 | `vite.config.stage.js` | The same for the development and testing settings |
 | `Servers\` | One double-click file per stage |
 | `tools\` | Scripts: promotion between stages, the server's auto-start, printer checks, simulations, stress tests |
-| `docs\` | The operator guide, the deployment guide, and guides to single features (`SCAN-JOURNAL.md`, `PACKING.md`) |
+| `docs\` | The operator guide, the deployment guide, and guides to single features (`SCAN-JOURNAL.md`, `PACKING.md`, `BOARD.md`) |
 | `data\` | (not in git) the hub's data file, unfinished orders, backups and the server log |
 
 ## Documents
@@ -161,6 +180,7 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 - [docs/DEPLOY.md](docs/DEPLOY.md): PCs, folders, promotion, printers, troubleshooting (for IT).
 - [docs/SCAN-JOURNAL.md](docs/SCAN-JOURNAL.md): how every read is kept until it is passed or flagged, for developers.
 - [docs/PACKING.md](docs/PACKING.md): how packing works, for developers: the flow, what prints where, the state and the functions.
+- [docs/BOARD.md](docs/BOARD.md): how the supervisor board works, for developers: the tabs, the data, the routes and how to try it.
 - The database and the order lookup (branch `Noam-Testing`, not on the floor yet):
   - [docs/DATABASE.md](docs/DATABASE.md): the tables, the reporting views, how the hub's data comes in.
   - [docs/API.md](docs/API.md): the routes the database adds.
@@ -210,8 +230,8 @@ Each stage folder has a file called `.env.local` with its settings. It is never 
 | `VITE_PIN_REQUIRED` | `false` turns the PIN off | `true` |
 | `JERSEY_PRINTER_STATION1`, `2`, `3` | The Windows print queue for that station's labels, as seen from the server PC | none |
 | `JERSEY_PRINTER` | The print queue for any station without its own. A Zebra plugged into the server PC wins over a printer shared from another PC | the first Zebra queue on the server PC |
-| `JERSEY_LABEL_SIZE` | The sticker roll, in inches, width x height | `1x0.5` |
-| `JERSEY_FLAG_PRINTER_STATION1`, `2`, `3`, `JERSEY_FLAG_PRINTER` | The queue for the ticket roll (flag tickets, box labels and box lists), per station and for all | the station's label printer |
+| `JERSEY_LABEL_SIZE` | The sticker roll, in inches, width x height (no sticker prints on a pass since 2 Dec 2026; any label on that roll) | `1x0.5` |
+| `JERSEY_FLAG_PRINTER_STATION1`, `2`, `3`, `JERSEY_FLAG_PRINTER` | The queue for the ticket roll (flag tickets, team labels and box lists), per station and for all | the station's label printer |
 | `JERSEY_FLAG_LABEL_SIZE` | The ticket roll, in inches, width x height: `2x1`, or the tall `2x3` (the flag ticket then shows the garment with the damage marked; see `docs/DEPLOY.md`). `2x4` was taken out on 2 Dec 2026: it is read as `2x3`, with a line in the server log (`src/lib/rolls.js`). A station picks its own roll in Settings → Label printer (2 x 3 in by default, the only roll the floor uses since 30 Nov 2026) and sends it with every print; this setting is only for a station page that sends none | `2x1` |
 | `JERSEY_FLAG_LABEL_SIZE_STATION1`, `2`, `3` | That station's ticket roll, so the stations can move to the tall roll one at a time | `JERSEY_FLAG_LABEL_SIZE` |
 | `JQC_STAGE_PRINT` | `1` lets the development or testing server print. Without it they print nothing (production always prints) | off |

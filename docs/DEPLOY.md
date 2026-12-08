@@ -77,7 +77,7 @@ The testing folder then takes it with `pull-testing.bat` (or `Testing server.bat
 - Refuses unless the folder is on the `production` branch with no uncommitted changes (changes made by hand are listed; sort them out first).
 - Lists the commits and the files. It says whether the floor's server will reload (stations show Resume for a few seconds) or only the screens change. A server reload is caused by `hub-plugin.js`, `replay-plugin.js`, the two Vite configs, `src/lib/labels.js`, `roster.js`, `boxmodel.js` and the package files.
 - Asks "Is the floor on a break?" and wants `YES` (unless `-Yes`).
-- **Backs up** `data\hub*.json` and `data\hub*-orders\` into `data\backups\<date_time>\`. The newest 20 backups are kept.
+- **Backs up** `data\hub*.json` and `data\hub*-orders\` into `data\backups\<date_time>\`. The newest 20 backups are kept. `data\hub-admin.json` matches, so the saved label sets (`labels`, `labelSets`, `printRules` in it) are in every backup: restoring it restores the labels, and the sets an order started with are among them.
 - **If the packages changed** (`package.json` or `package-lock.json`): stops the "Jersey QC server" task and whatever listens on 5173, and refuses if it will not stop. After the move it runs `npm ci` and starts the task again. If the install fails, the server stays stopped and the script prints how to recover or go back.
 - Fast-forwards `production` to `origin/testing` and pushes it. If the push fails, production has moved on this PC only; it says so and how to push later.
 - Prints the line that undoes it: `git reset --hard <old>`, then `git push --force-with-lease origin production` (and `npm ci` with the server stopped, if packages changed).
@@ -139,7 +139,7 @@ All in the stage's `data\` folder, never in git:
 
 | Path | What it is |
 |---|---|
-| `data\hub.json` | The hub's state: stations, rosters sent, open boxes, the box model's answers, and the **ledger** (every scan and order, 90 days; photos on the newest 14 days) |
+| `data\hub.json` | The hub's state: stations, rosters sent (and planned), the repairs closed on the board, open boxes, the box model's answers, and the **ledger** (every scan and order, 90 days; photos on the newest 14 days) |
 | `data\hub-orders\<id>.json` | Each unfinished order (Finish later), whole. Kept until the order is finished |
 | `data\backups\<date_time>\` | Copies made by every promotion and testing pull (newest 20) |
 | `data\server.log`, `data\server-previous.log` | The server's log, this run and the last |
@@ -165,7 +165,7 @@ An unfinished order's file that does not parse is kept aside the same way (`<id>
 
 The labels go to a **Zebra ZD411** (203 dpi, ZPL). The server builds the label and sends it raw to a Windows print queue on the **server PC** (`tools\print-raw.ps1`), so the printer is always driven from the server, never from the station's browser.
 
-Two rolls: 1 x 0.5 in stickers (one per passed jersey, off by default per station) and the ticket roll (box labels, box lists, flag tickets): the tall 2 x 3 in roll, the only one the floor uses (see "Switching a station to the tall roll" below), or 2 x 1 in. The 2 x 4 in roll was taken out of the app on 2 Dec 2026: a station, the admin panel or `.env.local` still saying `2x4` is read as `2x3` (the server log says which setting to put right), because labels laid out for 4 in on a 3 in label printed over themselves.
+Two rolls: the 1 x 0.5 in sticker roll (the app no longer prints a sticker per passed jersey since 2 Dec 2026; the sticker printer still takes any label laid out for that roll) and the ticket roll (team labels, box lists, flag tickets): the tall 2 x 3 in roll, the only one the floor uses (see "Switching a station to the tall roll" below), or 2 x 1 in. The 2 x 4 in roll was taken out of the app on 2 Dec 2026: a station, the admin panel or `.env.local` still saying `2x4` is read as `2x3` (the server log says which setting to put right), because labels laid out for 4 in on a 3 in label printed over themselves.
 
 Which queue is used, in order:
 
@@ -174,7 +174,7 @@ Which queue is used, in order:
 3. `JERSEY_PRINTER`.
 4. The first queue on the server PC whose name or driver says Zebra, ZD4 or ZDesigner.
 
-The ticket roll (flag tickets, box labels and box lists) uses `JERSEY_FLAG_PRINTER_STATIONn`, then `JERSEY_FLAG_PRINTER`, then the station's label printer. Roll sizes: `JERSEY_LABEL_SIZE` (default `1x0.5`), `JERSEY_FLAG_LABEL_SIZE_STATIONn`, then `JERSEY_FLAG_LABEL_SIZE` (default `2x1`). See the settings table in `README.md`.
+The ticket roll (flag tickets, team labels and box lists) uses `JERSEY_FLAG_PRINTER_STATIONn`, then `JERSEY_FLAG_PRINTER`, then the station's label printer. Roll sizes: `JERSEY_LABEL_SIZE` (default `1x0.5`), `JERSEY_FLAG_LABEL_SIZE_STATIONn`, then `JERSEY_FLAG_LABEL_SIZE` (default `2x1`). See the settings table in `README.md`.
 
 A print that gets no answer is stopped after 30 seconds and the station shows why, in plain words.
 
@@ -192,7 +192,7 @@ Seen 12 Nov 2026: the printer's PC moved from wired to Wi-Fi and the server PC k
 
 ### Switching a station to the tall roll (2 x 3 in)
 
-On the tall roll a flag ticket prints today's ticket in its top inch and, under it, the garment from the front and the back with the spots the operator tapped. Box labels and the count label keep today's look in a 1.25 in band at the top of the label (BOX 5.1 the same size, the team and footer a little bigger), with blank under it (the owner, 24 Nov 2026). Box lists put three of today's pages on one 2 x 3 in label. Every flag still prints two tickets (the owner, 24 Nov 2026): 6 in of label a flag.
+On the tall roll a flag ticket prints today's ticket in its top inch and, under it, the garment from the front and the back with the spots the operator tapped. The team and DAMAGED box labels print turned, filling the label. (The BOX label and the count label were retired on 3 Dec 2026.) Box lists put three of today's pages on one 2 x 3 in label. Every flag still prints two tickets (the owner, 24 Nov 2026): 6 in of label a flag.
 
 The tall roll goes on the printer the station's **ticket** labels go to (the `flagPrinter` field of `/api/hub/print?station=…`), and it replaces the 2 x 1 in roll there. A station whose tickets go to its sticker printer (no `JERSEY_FLAG_PRINTER…` for it) has one printer for both rolls: load the tall roll there only while that station's stickers are off (Settings → Label printer, off by default). A sticker would be laid out for the 1 x 0.5 in roll and print on a tall label. A station that wants stickers and tall tickets needs a second printer, named by `JERSEY_FLAG_PRINTER_STATIONn`.
 
@@ -206,10 +206,10 @@ Do it on a break: saving `.env.local` reloads the server, and every station show
    (A station page sends its own roll from Settings → Label printer, 2 x 3 in by default; these lines are for a page that sends none.) A per-station value that is not W x H (for example `2by4`) is ignored with a line in `data\server.log`, and that station keeps `JERSEY_FLAG_LABEL_SIZE`. A mistyped `JERSEY_FLAG_LABEL_SIZE` is not caught: the tickets come out laid out for the sticker roll. Step 5 shows it.
 4. **Save.** The server reloads by itself (the log says "server restarted"). Press **Resume** on the stations.
 5. **Check** what the server uses: on the server PC open `https://localhost:5173/api/hub/print?station=st-station1` and read `flagLabelSize` (it should say `2x3`).
-6. **Test print** from that station: **🖨 Print** → a flag ticket (or **Another order** → an order with a flag), then one box's label and its list. Check:
+6. **Test print** from that station: **🖨 Print** → a flag ticket (or **Another order** → an order with a flag), then a team label and one box's packing list. Check:
    - the ticket starts at the top of the label and the black column ends one inch down;
    - the garment is whole: nothing cut off on the left (2 mm) or at the bottom;
-   - the box label sits at the top and the next label starts where it should (no creeping down the roll);
+   - the team label fills its label and the next label starts where it should (no creeping down the roll);
    - **the thin sloped lines** of the garment (shoulders, sleeves, necklines are short sloped lines, 2 to 3 dots, about 0.3 mm). Check they come out unbroken and visible. If they are faint or broken, tell the developers (the line thickness is `OUTLINE_DOTS` / `DETAIL_DOTS` in `src/lib/labels.js`) before raising the printer's darkness, which darkens every label.
 
 **Going back** to the 2 x 1 in roll: load it, calibrate again, and remove the line from `.env.local` (or set `2x1`). On the 2 x 1 in roll every label prints exactly as before.
@@ -248,7 +248,7 @@ A station is a PC with a browser, a camera over the table, a foot pedal (it send
 
 Use the server PC's **name** rather than its IP address: the address changes when a PC moves between Wi-Fi and wired.
 
-The station addresses are `https://<server>:5173/?station=station1` (2, 3). The supervisor uses `https://<server>:5173/`. The wall view is `https://<server>:5173/?view=wall`.
+The station addresses are `https://<server>:5173/?station=station1` (2, 3). The supervisor uses `https://<server>:5173/`.
 
 The open order is saved in the station browser's storage, keyed by station, so a reload or a crash offers Resume.
 

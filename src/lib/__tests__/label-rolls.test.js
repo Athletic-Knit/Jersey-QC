@@ -39,28 +39,29 @@ describe("the rolls", () => {
     expect([...LABEL_ROLLS.map(r => r.id)].sort()).toEqual([...HUB_ROLLS].sort());
     expect(LABEL_ROLLS[0].id).toBe("2x3");                         // the floor's roll first in Settings
     expect(HUB_ROLLS).toEqual(["2x3", "2x1", "1x0.5"]);
-    expect([DEFAULT_SETTINGS.stickerRoll, DEFAULT_SETTINGS.flagRoll, DEFAULT_SETTINGS.boxRoll]).toEqual(["2x3", "2x3", "2x3"]);
+    expect([DEFAULT_SETTINGS.flagRoll, DEFAULT_SETTINGS.boxRoll]).toEqual(["2x3", "2x3"]);
+    expect(DEFAULT_SETTINGS).not.toHaveProperty("stickerRoll");   // no sticker on a pass (2 Dec 2026)
   });
   it("2 x 4 is retired: a station's saved setting, the floor's default and every print say 2 x 3 (order 656565, 2 Dec 2026)", () => {
     expect(currentRoll("2x4")).toBe("2x3"); expect(currentRoll(" 2 × 4 ")).toBe("2x3");
     expect(currentRoll("2x1")).toBe("2x1"); expect(currentRoll("3x5")).toBe("3x5");   // anything else as given
-    expect(withCurrentRolls({ boxRoll: "2x4", flagRoll: "2x4", stickerRoll: "1x0.5", theme: "dark" })).toEqual({ boxRoll: "2x3", flagRoll: "2x3", stickerRoll: "1x0.5", theme: "dark" });
+    expect(withCurrentRolls({ boxRoll: "2x4", flagRoll: "2x4", theme: "dark" })).toEqual({ boxRoll: "2x3", flagRoll: "2x3", theme: "dark" });
     const s = { boxRoll: "2x3" }; expect(withCurrentRolls(s)).toBe(s);   // nothing to change: the same object
     // the station's settings as they are built: saved on this PC, or the floor's defaults
     expect(effectiveSettings({ ...DEFAULT_SETTINGS, boxRoll: "2x4" }, {}, DEFAULT_SETTINGS).boxRoll).toBe("2x3");
     expect(effectiveSettings(DEFAULT_SETTINGS, { flagRoll: "2x4" }, DEFAULT_SETTINGS).flagRoll).toBe("2x3");
-    setPrintRolls({ stickerRoll: "1x0.5", flagRoll: "2x4", boxRoll: "2x4" });
+    setPrintRolls({ flagRoll: "2x4", boxRoll: "2x4" });
     expect(rollFor("flag")).toBe("2x3"); expect(rollFor("binlist")).toBe("2x3");
     // the admin panel: a floor default kept as 2 x 4 is 2 x 3
     expect(cleanDefaults({ boxRoll: "2x4" })).toEqual({ map: { boxRoll: "2x3" }, error: "" });
   });
   it("each kind of print takes its own setting", () => {
-    setPrintRolls({ stickerRoll: "1x0.5", flagRoll: "2x3", boxRoll: "2x1" });
-    expect(rollFor("jersey")).toBe("1x0.5");
+    setPrintRolls({ flagRoll: "2x3", boxRoll: "2x1" });
+    expect(rollFor("jersey")).toBeUndefined();   // no sticker roll since 2 Dec 2026: an old page's sticker takes the hub's
     expect(rollFor("flag")).toBe("2x3");
     expect(rollFor("binlist")).toBe("2x1");
     expect(rollFor("binticket")).toBe("2x1");
-    expect(rollFor("bin")).toBe("1x0.5");
+    expect(rollFor("bin")).toBeUndefined();
   });
 });
 
@@ -74,9 +75,9 @@ describe("POST /print with the station's roll", () => {
     expect(f.printed[1].zpl).toContain("^LL207");
     expect(f.printed[1].zpl).not.toMatch(/\^GC/);
   });
-  it("a station still asking for 2 x 4 gets labels laid out for 2 x 3: the box label of order 656565 is 609 dots long, not 812", async () => {
+  it("a station still asking for 2 x 4 gets labels laid out for 2 x 3: the team label of order 656565 is 609 dots long, not 812", async () => {
     const f = fakes(), call = makeHub(f.opts);
-    const box = [{ bin: "1", label: "U-11 + U-20", by: "team", count: 15, orderNumber: "656565" }];
+    const box = [{ bin: "", title: "U-11", label: "", by: "team", count: 0, orderNumber: "656565" }];
     expect((await call("POST", "/print", { kind: "binticket", station: "st-station1", roll: "2x4", labels: box })).status).toBe(200);
     expect(f.printed[0].printer).toBe("Ticket Zebra");
     expect(f.printed[0].zpl).toContain("^LL609"); expect(f.printed[0].zpl).not.toContain("^LL812");
@@ -85,7 +86,7 @@ describe("POST /print with the station's roll", () => {
     const f = fakes(), call = makeHub({ ...f.opts, flagLabelSize: "2x4", flagLabelSizes: { "st-station2": "2x4" } });
     expect((await call("GET", "/print?station=st-station1")).body.flagLabelSize).toBe("2x3");
     expect((await call("GET", "/print?station=st-station2")).body.flagLabelSize).toBe("2x3");
-    await call("POST", "/print", { kind: "binticket", station: "st-station2", labels: [{ bin: "1", label: "Navy", by: "team", count: 1, orderNumber: "1" }] });
+    await call("POST", "/print", { kind: "binticket", station: "st-station2", labels: [{ bin: "", title: "Navy", label: "", by: "team", count: 0, orderNumber: "1" }] });
     expect(f.printed[0].zpl).toContain("^LL609");
   });
   it("a 1 x 0.5 label goes to the sticker printer, every other roll to the ticket printer", async () => {

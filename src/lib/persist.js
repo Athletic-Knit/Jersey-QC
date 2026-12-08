@@ -7,7 +7,7 @@ import { trimJournal } from "./scanjournal.js";
 const stationSuffix = s => s ? "." + String(s).replace(/[^\w-]/g, "").slice(0, 24) : "";
 const suffix = (() => { try { return stationSuffix(new URLSearchParams(window.location.search).get("station")); } catch { return ""; } })();
 const SESSION_KEY  = "jerseyqc.session.v1" + suffix;
-const SETTINGS_KEY = "jerseyqc.settings.v3";   // v2: Enter selects, R retries; v3: Enter scans too, no stickers (the owner, 17 Nov 2026)
+const SETTINGS_KEY = "jerseyqc.settings.v3";   // v2: Enter selects, R retries; v3: Enter scans too (the owner, 17 Nov 2026)
 const SETTINGS_V2  = "jerseyqc.settings.v2";
 const SIGNIN_KEY   = "jerseyqc.signin.v1" + suffix;
 
@@ -70,6 +70,16 @@ export function sessionBody(s, budget = PHOTO_BUDGET) {
   return body;
 }
 let tier = { run: undefined, at: 0 };
+// The label set an order started with, from its saved session (configurable labels, 3 Dec 2026): { version, set, rules }. The
+// session keeps the whole set, so an order resumed after a reload, or weeks later from the parked pile, prints and counts with
+// the labels it began with. A session saved before labels were configurable (no `labels`) began with none: the app's own.
+export function labelsOfSession(s) {
+  const l = s && typeof s === "object" ? s.labels : null;
+  if (l && typeof l === "object" && typeof l.version === "string" && l.version) {
+    return { version: l.version, set: l.set && typeof l.set === "object" && l.set.types && typeof l.set.types === "object" ? l.set : null, rules: l.rules && typeof l.rules === "object" ? l.rules : null };
+  }
+  return { version: "none", set: null, rules: null };
+}
 // → true when the session is on disk. false: storage is full or blocked, and
 // a reload would lose what was done since the last good save.
 export function saveSession(s)  {
@@ -84,17 +94,21 @@ export function loadSession()   { return quiet(() => { const v = localStorage.ge
 export function clearSession()  { quiet(() => localStorage.removeItem(SESSION_KEY)); }
 export function saveSettings(s) { quiet(() => localStorage.setItem(SETTINGS_KEY, JSON.stringify(s))); }
 // The settings saved in this browser (null when none: the caller uses the defaults).
+// The jersey sticker was taken out (the owner, 2 Dec 2026): a station that saved its
+// switch or its roll loads as before, without them.
+const RETIRED_SETTINGS = ["stickers", "stickerRoll"];
+const withoutRetired = s => { if (!s || typeof s !== "object") return s; const out = { ...s }; for (const k of RETIRED_SETTINGS) delete out[k]; return out; };
 export function loadSettings()  {
   return quiet(() => {
     const v = localStorage.getItem(SETTINGS_KEY);
-    if (v) return JSON.parse(v);
+    if (v) return withoutRetired(JSON.parse(v));
     // A station still on v2 keeps its camera, its rotation and every key it
-    // changed itself, and takes the two new defaults: a scan key left at the old
-    // default B becomes Enter, and the stickers go off (the owner, 17 Nov 2026).
+    // changed itself, and takes the new default: a scan key left at the old
+    // default B becomes Enter (the owner, 17 Nov 2026).
     // Saved as v3 once.
     const old = localStorage.getItem(SETTINGS_V2);
     if (!old) return null;
-    const s = { ...JSON.parse(old), stickers: false };
+    const s = withoutRetired(JSON.parse(old));
     if (s.scanKey === "KeyB") s.scanKey = "Enter";
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
     return s;

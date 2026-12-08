@@ -3,7 +3,7 @@
 // on every line list, and every line of every list at one size, cut with "…" when it is too long.
 import { describe, it, expect } from "vitest";
 import { buildBinMap } from "../roster.js";
-import { missingItems, missingJobs, extraItems, extrasJobs, notInBoxJobs, damagedListJobs, orderSummary, summaryJobs, signoffJobs, damagedItems } from "../printjobs.js";
+import { missingItems, missingJobs, extraItems, extrasJobs, notInBoxJobs, damagedListJobs, orderSummary, signoffJobs, damagedItems } from "../printjobs.js";
 import { labelSize, labelsZPL, binListZPL, listLabels, damagedListLabels, layoutListSideways, repageLists, LIST_TYPE, listLineFit } from "../labels.js";
 import { dotsOf } from "../packlabels.js";
 
@@ -68,10 +68,10 @@ describe("the EXTRAS & DUPLICATES list", () => {
     expect(extrasJobs(p)[0].items.map(i => i.text)).toEqual(["#3 ADAMS Wolves A-M: Duplicate"]);
     expect(extrasJobs({ ...p, flags: [{ ...p.flags[0], resolution: "ok" }] })).toEqual([]);
   });
-  it("the summary carries it apart from the MISSING list; the data functions the board uses still work", () => {
-    expect(summaryJobs(pack).map(l => l.summary ? "count" : l.head)).toEqual(["EXTRAS & DUPLICATES", "MISSING", "count"]);
+  it("it is a list apart from the MISSING list; the data functions the board uses still work", () => {
+    expect([...extrasJobs(pack), ...missingJobs(pack)].map(l => l.head)).toEqual(["EXTRAS & DUPLICATES", "MISSING"]);
     expect(damagedItems(pack)).toHaveLength(4);
-    expect(damagedListJobs(pack)[0]).toMatchObject({ damaged: true, bin: "DAMAGED", count: 4 });
+    expect(damagedListJobs(pack)[0]).toMatchObject({ damaged: true, bin: "DAMAGED", count: damagedItems(pack).filter(x => x.kind === "row").length });   // roster garments only (3 Dec 2026)
     expect(signoffJobs(pack)[0]).toMatchObject({ kind: "signoff", orderNumber: "264247", passed: 2, flagged: 1, missing: 2, total: 5 });
   });
 });
@@ -99,10 +99,13 @@ describe("a black header with white texts, sideways on 2 x 3 in", () => {
       expect(pages.length).toBe(3);                                  // 23 lines, ten a label
       for (const l of pages) {
         const { zpl, page } = layoutListSideways(l, size);
-        const band = page.boxes.find(b => b.kind === "fill");
+        const band = page.boxes.find(b => b.kind === "fill"), mark = page.boxes.find(b => b.kind === "mark");
         expect(band).toMatchObject({ lx: 0, ly: 0, h: S.band });
-        expect(band.w).toBeGreaterThanOrEqual(page.PAGE_W);
-        expect(zpl).toContain(`^GB${S.band},${page.PAGE_W},${S.band}^FS`);   // a box filled by its own border
+        // the AK mark top-right, where every label has its mark (3 Dec 2026); the band ends short of it
+        expect(mark).toMatchObject({ mark: "AK", lx: page.PAGE_W - 20 - mark.w });
+        expect(mark.ly).toBeLessThan(S.band);
+        expect(band.w).toBe(mark.lx - 12);
+        expect(zpl).toContain(`^GB${S.band},${band.w},${S.band}^FS`);   // a box filled by its own border
         const texts = page.boxes.filter(b => b.kind === "text");
         const header = texts.filter(b => b.ly < S.band), lines = texts.filter(b => b.ly >= S.band);
         expect(header).toHaveLength(2);                              // the title (and order), the count (and page)
@@ -155,22 +158,10 @@ describe("one size across the lists", () => {
       const sizes = new Set(), size = labelSize(roll);
       for (const [, labels] of kinds()) {
         const z = labelsZPL(labels, size, "binlist");
-        z.split("\n").filter(x => x.includes("^FD")).forEach(x => sizes.add(`${x.includes("^FR") ? "head" : "line"} ${x.match(/\^A0[NR],(\d+,\d+)/)[1]}`));
+        z.split("\n").filter(x => x.includes("^FD") && !x.endsWith("^FDAK^FS")).forEach(   // the AK mark (2 Dec 2026) is not a line
+x => sizes.add(`${x.includes("^FR") ? "head" : "line"} ${x.match(/\^A0[NR],(\d+,\d+)/)[1]}`));
       }
       expect([...sizes].sort(), roll).toEqual(roll === "2x3" ? ["head 32,24", "line 28,25"] : ["head 22,16", "line 18,15"]);
-    }
-  });
-});
-
-describe("the count label says missing, not failed (review, 30 Nov 2026)", () => {
-  it("on 2 x 3 in and on 2 x 1 in: passed, flagged, marked missing, not scanned, and how many are missing", () => {
-    const counts = orderSummary(pack).counts;
-    for (const roll of ["2x3", "2x1"]) {
-      const z = binListZPL({ summary: true, orderNumber: "264247", counts }, labelSize(roll));
-      const texts = z.split("\n").filter(x => x.includes("^FD")).map(x => x.match(/\^FD(.*)\^FS$/)[1]).join(" | ");
-      expect(texts, roll).not.toMatch(/failed|unscanned/i);
-      expect(texts, roll).toMatch(/3 missing/);
-      for (const w of ["passed", "flagged", "marked missing", "not scanned"]) expect(texts, roll).toContain(w);
     }
   });
 });
@@ -196,7 +187,7 @@ describe("a line too long for its label keeps its reason (review, 30 Nov 2026)",
       if (roll === "2x3") {
         const cut = missing.filter(t => t.includes("…"));
         expect(cut.length).toBeGreaterThan(0);
-        cut.forEach(t => expect(t).toMatch(/^#\d+ .*…: /));                      // the number kept, the garment cut
+        cut.forEach(t => expect(t).toMatch(/^#\d+ .*…( \S+)?: /));                // the number kept, the garment cut, its size kept (3 Dec 2026)
       }
       const notIn = linesOf(notInBoxJobs(p, p.binMap["thunder bay lakehead"], "Thunder Bay Lakehead"), size);
       expect(notIn.map(t => ends.find(e => t.endsWith(`: ${e}`)))).toEqual(["marked missing", "flagged — Stitching or seam"]);

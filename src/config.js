@@ -278,19 +278,21 @@ export const DEFAULT_SETTINGS = {
   cameraId: "",           // "" = browser default
   autoScan: true,         // hands-free: scan when the jersey changes and settles
   autoScanDelay: 3,       // seconds after a confirm before hands-free may scan again
-  stickers: false,        // print a sticker (bin + team or size) on the server's label printer for every passed jersey. Off unless a station turns it on (the owner, 17 Nov 2026)
   flagTickets: true,      // print a flag ticket (2 x 1 in: where it goes and why) for every flagged jersey
   binLists: true,         // print what is in a box (2 x 1 in: a count label, then fourteen jerseys a label) when it is closed: full, or the order finished
   // Which roll each kind of label prints on (Settings → Label printer; the owner, 26 Nov 2026: 2 x 3 for everything,
   // replacing 25 Nov's 2 x 4).
   // The station sends it with every print; the hub lays the label out for that roll and sends a 1 x 0.5 one to the
   // station's sticker printer, the others to its ticket printer (JERSEY_FLAG_PRINTER…, else the sticker printer).
-  stickerRoll: "2x3",     // stickers on passed jerseys
+  // No jersey sticker on a pass any more (the owner, 2 Dec 2026): its switch and its roll are gone.
   flagRoll: "2x3",        // flag tickets
   boxRoll: "2x3",         // box labels, box lists, count labels, the DAMAGED list
   boxAutoPrint: false,    // the set-out screen prints the box labels by itself when an order starts. Off: only its button prints them (the owner, 25 Nov 2026)
   boxWeights: false,      // estimate a bin's weight and warn near the cap. Off: the operator judges the weight until a scale is connected to the station
   boxWeightCap: 45,       // lb: no box heavier than this, when boxWeights is on (src/lib/boxmodel.js)
+  rosterSort: "status",   // the roster table's order when the station opens: an id of ROSTER_SORTS in roster.js (the co-op, 3 Dec 2026: status, to do first)
+  rosterDoneFirst: false, // status and box sorts: finished garments on top (true) or still to do on top (false)
+  passLock: 5,            // seconds after a pass on the count screen (unrostered orders) in which the pedal and Pass pass nothing: a pedal pressed twice passes one garment, not two. 0 = off (the co-op, 4 Dec 2026; set in the admin panel's Station defaults, not in the station's Settings)
   listSort: "size",       // the pick list's order: "size" | "team" | "number" (LIST_SORTS in roster.js; the owner, 19 Nov 2026: by size, the tag is all the operator checks)
   theme: "light",         // "dark" | "light" | "system" (follow the PC). Light is the default (brand-ui, 27 Nov 2026); a station that chose Dark in Settings keeps it
 };

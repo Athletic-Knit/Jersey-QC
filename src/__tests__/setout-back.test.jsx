@@ -18,7 +18,8 @@ vi.mock("../lib/persist.js", async orig => ({
 
 import { createElement } from "react";
 import App from "../App.jsx";
-import { saveSignIn } from "../lib/persist.js";
+import { saveSignIn, saveSettings } from "../lib/persist.js";
+import { DEFAULT_SETTINGS } from "../config.js";
 import { createHub } from "../../hub-plugin.js";
 
 let hubCalls = [];
@@ -74,6 +75,22 @@ describe("the set-out screen as the order starts", () => {
     // and it starts again from there
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Start order/ })); });
     await screen.findByText(/Set out 3 sizes/);
+  });
+  // The owner, 2 Dec 2026: "Team label: why is it printing twice? It should only print in the start." With labels
+  // printing by themselves, ← Back and starting the same order again printed every team label a second time.
+  it("team labels print by themselves once: ← Back and starting the same order again does not print them again", async () => {
+    saveSettings({ ...DEFAULT_SETTINGS, boxAutoPrint: true });
+    await openForm();
+    await startOrder();
+    const teamPrints = () => hubCalls.filter(c => c.url.includes("/api/hub/print") && c.method === "POST" && c.body?.kind === "binticket");
+    await waitFor(() => expect(teamPrints()).toHaveLength(1));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /← Back/ })); });
+    await screen.findByText(/Set up the order/);
+    await startOrder();
+    await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+    expect(teamPrints()).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: /Print them again|Print team labels/ }));   // the operator's own reprint still prints
+    await waitFor(() => expect(teamPrints()).toHaveLength(2));
   });
   it("Esc on the set-out screen does the same as ← Back", async () => {
     await openForm();

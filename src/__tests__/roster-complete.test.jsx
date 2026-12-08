@@ -21,7 +21,7 @@ const show = props => render(createElement(RosterCompleteModal, { roster, canExp
 const stat = (el, key) => el.querySelector(`[data-stat="${key}"]`)?.textContent;
 
 describe("RosterCompleteModal", () => {
-  it("counts each kind apart and says which are with the supervisor", () => {
+  it("counts each kind apart and says which are flagged", () => {
     const el = show({ counts: orderSummary({ roster, flags }).counts });
     expect(stat(el, "passed")).toBe("2Passed");
     expect(stat(el, "damaged")).toBe("2Damaged");
@@ -31,7 +31,7 @@ describe("RosterCompleteModal", () => {
     expect(stat(el, "missing")).toBe("1Missing");
     expect(stat(el, "manual")).toBe("1By hand");
     expect(el.textContent).toContain("6 still open: 2 damaged, 1 duplicate, 1 not on the roster, 1 missing, 1 entered by hand.");
-    expect(el.querySelector("[data-at-supervisor]").textContent).toBe("Damaged, duplicate and not on the roster are with the supervisor, in the DAMAGED box.");
+    expect(el.querySelector("[data-at-supervisor]").textContent).toBe("Damaged, duplicate and not on the roster are flagged, in the DAMAGED box.");
     expect(el.textContent).not.toContain("With supervisor");
   });
   it("every garment passed: no open line", () => {

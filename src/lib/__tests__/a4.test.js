@@ -72,8 +72,8 @@ describe("the A4 sections from an order", () => {
 
 describe("the A4 page", () => {
   const html = a4Html(data, { logoUrl: "/logo.jpg" });
-  it("A4 portrait, a section a page, the head again on every page", () => {
-    expect(html).toContain("@page { size: A4 portrait; margin: 12mm; }");
+  it("Letter portrait (8.5 x 11 in), a section a page, the head again on every page", () => {
+    expect(html).toContain("@page { size: letter portrait; margin: 0.5in; }");
     expect(html).toContain("thead { display: table-header-group; }");
     expect(html.match(/<table class="sec">/g).length).toBe(4);
     expect(html.match(/<thead><tr class="brand">/g).length).toBe(4);

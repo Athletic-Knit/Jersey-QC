@@ -11,7 +11,7 @@
 export const ROLL_IDS = ["2x3", "2x1", "1x0.5"];
 export const RETIRED_ROLLS = { "2x4": "2x3" };
 // The roll settings of a station (Settings → Label printer) and of the floor's defaults.
-export const ROLL_KEYS = ["stickerRoll", "flagRoll", "boxRoll"];
+export const ROLL_KEYS = ["flagRoll", "boxRoll"];   // the sticker roll went with the jersey sticker (2 Dec 2026)
 const key = spec => String(spec ?? "").trim().toLowerCase().replace(/×/g, "x").replace(/\s+/g, "");
 export const isRetiredRoll = spec => Object.prototype.hasOwnProperty.call(RETIRED_ROLLS, key(spec));
 // The roll to lay a label out for: a retired one is replaced; anything else is returned as given.

@@ -27,20 +27,36 @@ export function partUnchanged(printedIds, currentIds, part) {
   return Array.isArray(printedIds) && listUnchanged(partOf(printedIds, part), partOf(currentIds, part));
 }
 
+// Is the order complete, so the boxes' paperwork may print (the owner, 2 Dec 2026: "no labels of the packing list,
+// box detail and box number with customer and weight until the order is 100% complete with all the damages and
+// missing sorted out")? Every garment of the roster has passed (by the camera, by hand, or checked off by the
+// supervisor) and is in a box: nothing flagged, marked missing, still to scan or left on the table. `counts` is
+// orderSummary(pack).counts (printjobs.js). An order with no garments is never complete.
+// A garment the supervisor marked "Ship short" (`counts.short`, the owner, 3 Dec 2026: urgent orders ship what they
+// have) does not hold the order: it ships without it, so the order is complete once everything else has passed and at
+// least one garment ships. A garment merely marked missing still holds it.
+export function orderComplete(counts) {
+  const c = counts || {};
+  return (c.total || 0) > 0 && (c.passed || 0) > 0 && (c.passed || 0) + (c.short || 0) === c.total && !(c.onTable > 0);
+}
+
 // What to do now.
 //   toScan      jerseys still to scan (every row with no status)
-//   openBoxes   [{ count, printed }]: the open boxes, how many jerseys each holds, and
-//               whether its list is printed and unchanged
 //   unboxed     jerseys passed with no box yet ("on the table": Start packing, the owner, 30 Nov 2026)
-// → { step: "scan" | "pack" | "print" | "finish", text }
+//   takenOut    [{ bin, n }]: jerseys taken out of a box that is still open, passed and in no box (packing audit, 3 Dec
+//               2026: the guide said "finish the order" while they were out, and Finish then printed only open items)
+//   waiting     jerseys flagged or marked missing: the order waits for them before its outside labels print
+// → { step: "scan" | "pack" | "wait" | "finish", text }
 //   scan    jerseys are still to scan;
-//   pack    every jersey is accounted for, and some that passed are in no box: start a box for them;
-//   print   every jersey is in a box and an open box with jerseys has no list yet
-//           (a box with none never asks for a list; a changed list counts as not printed);
-//   finish  every list is out (or nothing needs one): finish the order.
-export function nowStep({ toScan = 0, unboxed = 0, openBoxes = [] } = {}) {
+//   pack    every jersey is accounted for, and some that passed are in no box: start a box for them (or put back);
+//   wait    every passed jersey is in a box, but some are damaged or missing: the outside labels wait for them
+//           (Finish order prints what the order waits for; Finish later keeps it until they come back);
+//   finish  the order is complete: Finish order prints the boxes' outside labels and the sign-off.
+export function nowStep({ toScan = 0, unboxed = 0, waiting = 0, takenOut = [] } = {}) {
   if (toScan > 0) return { step: "scan", text: `Now: keep scanning · ${toScan} to go` };
-  if (unboxed > 0) return { step: "pack", text: `Now: put the ${unboxed} ${unboxed === 1 ? "garment" : "garments"} on the table in a box` };
-  if (openBoxes.some(b => b.count > 0 && !b.printed)) return { step: "print", text: "Now: print the box lists and seal the boxes" };
-  return { step: "finish", text: "Now: finish the order" };
+  const out = (takenOut || []).reduce((t, x) => t + (x.n || 0), 0);
+  if (out > 0 && unboxed <= 0) return { step: "pack", text: `Now: ${out} taken out of Box ${takenOut.filter(x => x.n).map(x => x.bin).join(", ")}: put ${out === 1 ? "it" : "them"} back or start a box` };
+  if (unboxed + out > 0) return { step: "pack", text: `Now: put the ${unboxed + out} ${unboxed + out === 1 ? "garment" : "garments"} on the table in a box` };
+  if (waiting > 0) return { step: "wait", text: `Waiting on ${waiting} damaged or missing: the outside labels print when they are sorted out` };
+  return { step: "finish", text: "Now: finish the order · the outside labels print" };
 }

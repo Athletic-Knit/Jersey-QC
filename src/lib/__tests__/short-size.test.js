@@ -3,8 +3,8 @@
 // row keep the file's own spelling.
 import { describe, it, expect } from "vitest";
 import { shortSize, sameSize, lastSizeLetter, binEntries, buildBinMap } from "../roster.js";
-import { jerseyLabel, flagLabel, binListItem, binListLabels } from "../labels.js";
-import { summaryJobs } from "../printjobs.js";
+import { flagLabel, binListItem } from "../labels.js";
+import { missingJobs } from "../printjobs.js";
 
 describe("shortSize", () => {
   it("writes the family as one letter, a dash and the size", () => {
@@ -47,21 +47,14 @@ describe("where a size is printed", () => {
     const map = buildBinMap(roster, {}, "size");
     expect(binEntries(roster, map).map(e => e.label).sort()).toEqual(["L-S", "Y-M"]);
   });
-  it("the sticker, the ticket and the list line carry the short size", () => {
+  it("the ticket and the list line carry the short size", () => {
     const map = buildBinMap(roster, {}, "size");
-    expect(jerseyLabel(roster[0], map).value).toBe("L-S");
-    expect(jerseyLabel(roster[0], buildBinMap(roster, {}, "team")).value).toBe("Navy");   // by team: the team, untouched
     expect(flagLabel({ match: roster[1], reason: "x" }, map).size).toBe("Y-M");
     expect(binListItem(roster[0])).toBe("12-LS");
   });
-  it("the count label's mix counts Ladies-S and L-S together, short", () => {
-    const rows = [{ number: "1", name: "", team: "Navy", size: "Ladies-S" }, { number: "2", name: "", team: "Navy", size: "L-S" }, { number: "3", name: "", team: "Navy", size: "A-M" }];
-    const l = binListLabels(rows, { bin: "1.1", label: "Navy" })[0];
-    expect(l.mix).toBe("A-M 1   L-S 2");
-  });
-  it("the summary's lines carry the short size", () => {
+  it("the MISSING list's lines carry the short size", () => {
     const pack = { orderNumber: "5", roster: [{ _id: 0, number: "7", name: "", team: "Navy", size: "Ladies small", scanned: "flag" }], log: [], binMap: null, closedBins: [] };
-    const items = summaryJobs(pack).flatMap(l => l.items || []).map(i => i.text);
+    const items = missingJobs(pack).flatMap(l => l.items || []).map(i => i.text);
     expect(items.some(t => t.includes("L-S"))).toBe(true);
     expect(items.some(t => /Ladies/i.test(t))).toBe(false);
   });

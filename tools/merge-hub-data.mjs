@@ -26,7 +26,8 @@ const newer = (a, b, field) => ((Number(b?.[field]) || 0) >= (Number(a?.[field])
 // updatedAt, its "at" is when it was left open and takenBy.at when the next
 // order took it.
 const stamp = x => Math.max(Number(x?.updatedAt) || 0, Number(x?.at) || 0, Number(x?.takenBy?.at) || 0);
-const BY_ID = ["unfinished", "openBoxes"];
+// repairsClosed (4 Dec 2026): the garments the supervisor closed on the board's Repairs tab, { key: { how, by, at } }.
+const BY_ID = ["unfinished", "openBoxes", "repairsClosed"];
 const MERGED = ["stations", "rosters", "ledger", "boxAnswers", "boxWeights", ...BY_ID];
 
 export function mergeHub(states) {
@@ -49,6 +50,8 @@ export function mergeHub(states) {
           ...(ev.photo || old.photo ? { photo: ev.photo || old.photo } : {}),
           ...((ev.damagePhotos?.length || 0) >= (old.damagePhotos?.length || 0) ? {} : { damagePhotos: old.damagePhotos }),
           ...(ev.resolution || !old.resolution ? {} : { resolution: old.resolution }),
+          // A check-off or a repair the supervisor closed (keepCheckOff in the hub): a copy without it never reopens it.
+          ...(ev.checkedOff || !old.checkedOff ? {} : { checkedOff: old.checkedOff }),
           // Where the damage is (24 Nov 2026): the spots that are not empty win,
           // with the garment they were marked on, like a photo.
           ...(ev.spots?.length || !old.spots?.length ? {} : { spots: old.spots, ...(old.garment ? { garment: old.garment } : {}) }),
@@ -79,7 +82,7 @@ export const summary = s => {
   const days = Object.keys(s.ledger || {}).sort();
   const events = days.reduce((t, d) => t + Object.keys(s.ledger[d].events || {}).length, 0);
   const orders = days.reduce((t, d) => t + Object.keys(s.ledger[d].orders || {}).length, 0);
-  const more = [["unfinished", "unfinished orders"], ["openBoxes", "open boxes"]].filter(([k]) => s[k] && Object.keys(s[k]).length).map(([k, w]) => `, ${Object.keys(s[k]).length} ${w}`).join("");
+  const more = [["unfinished", "unfinished orders"], ["openBoxes", "open boxes"], ["repairsClosed", "repairs closed"]].filter(([k]) => s[k] && Object.keys(s[k]).length).map(([k, w]) => `, ${Object.keys(s[k]).length} ${w}`).join("");
   return `${days.length} days${days.length ? ` (${days[0]} to ${days[days.length - 1]})` : ""}, ${orders} orders, ${events} scans, ${Object.keys(s.stations || {}).length} stations, ${(s.boxAnswers || []).length} box answers${more}`;
 };
 

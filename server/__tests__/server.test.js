@@ -11,6 +11,7 @@ import { Buffer } from "node:buffer";
 import { createServerApp, mountAt } from "../app.js";
 import { staticFile } from "../static.js";
 import { parseEnv, loadEnv } from "../env.js";
+import { DEMO_ORDERS } from "../../src/lib/demoorders.js";
 
 // A request through the handler, as Node's http server would hand it over.
 const call = (handler, method, url, body, { ip = "127.0.0.1", headers = {} } = {}) => new Promise(resolve => {
@@ -128,6 +129,19 @@ describe("the server", () => {
     expect(prod.dataFile).toBe(path.join(root, "data", "hub.json"));
     expect(prod.port).toBe(5173);
     await prod.close();
+  });
+
+  it("the demo orders on development only, as on Vite (the co-op, 3 Dec 2026)", async () => {
+    const dev = appFor("development");
+    const d = (await call(dev.handler, "GET", "/api/replay?q=0000000")).json;
+    expect(d.demos.length).toBe(DEMO_ORDERS.length);
+    expect(d.runs[0]).toBeTruthy();
+    await dev.close();
+    const test = appFor("testing");
+    const t = (await call(test.handler, "GET", "/api/replay?q=0000000")).json;
+    expect(t.demos).toEqual([]);
+    expect(t.runs).toEqual([]);
+    await test.close();
   });
 
   it("the database routes: off when there is none; production needs DATABASE_URL", async () => {

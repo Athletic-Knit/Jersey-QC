@@ -22,7 +22,12 @@ import path from "node:path";
 import process from "node:process";
 import { Buffer } from "node:buffer";
 import { execFile } from "node:child_process";
-import { adminFileFor, readAdmin, writeAdmin, auditEntry, withAudit, cleanOperators, cleanPrinters, cleanDefaults, printerNameOk, cleanAi, cleanPrices, AI_MODELS, cleanInspection, INSPECTION_RULES, cleanChecks, cleanCatalogue, checksOf, catalogueChanges, cleanQc, checksForOrder, cleanBreaks } from "./src/lib/adminstore.js";
+import { adminFileFor, readAdmin, writeAdmin, auditEntry, withAudit, cleanOperators, cleanPrinters, cleanDefaults, printerNameOk, cleanAi, cleanPrices, AI_MODELS, cleanInspection, INSPECTION_RULES, cleanChecks, cleanCatalogue, checksOf, catalogueChanges, cleanQc, checksForOrder, cleanBreaks, labelSetFor, labelSetId, withLabels, labelChanges, NO_LABELS } from "./src/lib/adminstore.js";
+import { LABEL_OPTIONS, cleanLabelType, cleanLabels } from "./src/lib/labeltypes.js";
+import { checkRuleChange, printRuleChanges } from "./src/lib/printrules.js";
+import { checkLabels } from "./src/lib/labelcheck.js";
+import { SAMPLE_ORDERS, SAMPLE_IDS, sampleLabels, sampleKindOf } from "./src/lib/labelsamples.js";
+import { printJob, labelSize } from "./src/lib/labels.js";
 import { pinFor, PIN_IDS } from "./src/lib/pins.js";
 import { ROLL_IDS, currentRoll } from "./src/lib/rolls.js";
 
@@ -111,9 +116,32 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
     // checks taken from it, so a station from before the catalogue still asks the same checks.
     // The construction settings (2 Dec 2026) when saved: the checks are theirs (every check, with the
     // flags that ask for it; a station from before asks them all), and the station picks an order's own.
-    checks: store.data.settings.qc ? checksForOrder(store.data.settings.qc, []) : store.data.settings.flags ? checksOf(store.data.settings.flags) : store.data.settings.checks || [], flags: store.data.settings.flags || null, qc: store.data.settings.qc || null, breaks: store.data.settings.breaks || null });
-  (globalThis.__jqcAdminConfig ||= new Map()).set(path.resolve(dataFile), { version: () => store.data.configVersion || 0, printers: () => store.data.settings.printers || {}, ai: aiFor });
+    checks: store.data.settings.qc ? checksForOrder(store.data.settings.qc, []) : store.data.settings.flags ? checksOf(store.data.settings.flags) : store.data.settings.checks || [], flags: store.data.settings.flags || null, qc: store.data.settings.qc || null, breaks: store.data.settings.breaks || null,
+    // The labels (3 Dec 2026): the set the floor prints with ({ id, version, hash, types }; null: the app's own) and the print rules (phase 9).
+    ...(store.data.settings.labels ? { labels: labelSetFor(store.data.settings) } : {}), ...(store.data.settings.printRules ? { printRules: store.data.settings.printRules } : {}) });
+  // `labels(version)`: the label set an order started with (its id, `labelsVersion` on the print), else the current one; null when none is saved.
+  (globalThis.__jqcAdminConfig ||= new Map()).set(path.resolve(dataFile), { version: () => store.data.configVersion || 0, printers: () => store.data.settings.printers || {}, ai: aiFor, labels: version => labelSetFor(store.data.settings, version) });
   const hubPrinting = () => hubs?.()?.get?.(path.resolve(dataFile))?.printing || null;
+  // The label sets an order still uses: a station's open order, a parked one, any order of the ledger (a reprint of
+  // "Another order" lays out as it did). id -> how many. Older sets are kept while anything uses them (plan §5).
+  const labelSetsInUse = () => {
+    const used = new Map(), note = v => { if (typeof v === "string" && v && v !== NO_LABELS) used.set(v, (used.get(v) || 0) + 1); };
+    try {
+      const st = hubs?.()?.get?.(path.resolve(dataFile))?.state?.() || {};
+      Object.values(st.stations || {}).forEach(x => note(x?.labelsVersion));
+      Object.values(st.unfinished || {}).forEach(x => note(x?.labelsVersion));
+      Object.values(st.ledger || {}).forEach(d => Object.values(d?.orders || {}).forEach(o => note(o?.labelsVersion)));
+    } catch { /* no hub: nothing is known to be in use, the newest are kept anyway */ }
+    return used;
+  };
+  const labelsView = () => {
+    const cur = store.data.settings.labels || null, id = labelSetId(cur), used = labelSetsInUse();
+    const sets = Object.entries(store.data.settings.labelSets || {}).sort((a, b) => (b[1].version || 0) - (a[1].version || 0)).map(([k, v]) => ({ id: k, version: v.version, hash: v.hash, at: v.at || 0, by: v.by || "", current: k === id, inUse: used.get(k) || 0, types: Object.keys(v.types || {}), data: v.types || {} }));
+    return { configVersion: store.data.configVersion || 0, stage, writable, id, version: cur?.version || 0, hash: cur?.hash || "", types: cur?.types || {}, sets, printRules: store.data.settings.printRules || null,
+      stationRolls: hubPrinting()?.rolls?.() || [],   // the roll each station last printed on: a 2 x 1 in one prints the old layouts (the panel warns)
+      samples: SAMPLE_IDS.map(k => ({ id: k, title: SAMPLE_ORDERS[k].title })), error: store.error || "" };
+  };
+  const problemText = ps => ps.map(p => `${p.message}${p.field ? ` [${p.field}]` : ""}`).join("; ");
   const STATION_IDS = ["st-station1", "st-station2", "st-station3"];
   const hubEntry = () => hubs?.()?.get?.(path.resolve(dataFile)) || null;
   // A request to the hub's own routes, so the hub stays the only one that changes its data
@@ -217,7 +245,11 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
     const route = new URL(req.url, "http://admin").pathname.replace(/\/+$/, "") || "/";
     const me = session(req);
     try {
-      if (route === "/config" && req.method === "GET") return send(res, 200, floorConfig());   // public: what every station reads
+      if (route === "/config" && req.method === "GET") {   // public: what every station reads
+        const want = new URL(req.url, "http://admin").searchParams.get("labels");   // ?labels=<id>: the set an order started with (an order rebuilt from the ledger, a reprint of another order)
+        if (want !== null) return send(res, 200, { labelsVersion: want, labels: labelSetFor(store.data.settings, want.slice(0, 40)) });
+        return send(res, 200, floorConfig());
+      }
       if (route === "/session" && req.method === "GET")
         return send(res, 200, { setup: !!password, signedIn: !!me, name: me?.name || "", stage, port, host: hostname, writable });
       // The sign-in PIN (phase 7): public, before the admin password (a server with no admin
@@ -446,6 +478,158 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
         if (bad) return send(res, bad.code, { error: bad.error });
         return send(res, 200, { qc, configVersion: store.data.configVersion });
       }
+      // ── Labels (configurable labels, plan 3 Dec 2026) ──
+      if (route === "/settings/labels" && req.method === "GET") return send(res, 200, labelsView());
+      // One label's options, or null for the app's own; the whole section back to the app's own with { labels: null }.
+      // Checked against the catalogue (cleanLabelType: a value that is not valid is refused with its reason) and then
+      // printed to memory on the 2 x 3 in roll against the sample orders (checkLabels): a label that would overlap, run off
+      // the label or print over itself is refused, naming the field. A save restarts nothing: the hub reads the set at each print.
+      if ((route === "/settings/labels" || route.startsWith("/settings/labels/")) && req.method === "PUT") {
+        let type = "";
+        if (route !== "/settings/labels") { try { type = decodeURIComponent(route.slice("/settings/labels/".length)); } catch { return send(res, 400, { error: "That is not a label." }); } }
+        const body = await readJson(req);
+        if (Number.isFinite(body.configVersion) && body.configVersion !== (store.data.configVersion || 0)) return send(res, 409, { error: "Someone saved the admin settings since this page loaded them. Reload the page and make your change again." });
+        if (Number.isFinite(body.version) && body.version !== (store.data.settings.labels?.version || 0)) return send(res, 409, { error: "Someone saved the labels since this page loaded them. Reload the page and make your change again." });
+        if (!writable) return send(res, 403, { error: "This server's admin panel is read only (production: JQC_ADMIN_WRITE=1 in .env.local allows changes)." });
+        const before = store.data.settings.labels?.types || {};
+        let types, what, touched = null;
+        if (!type && body.values !== undefined) {
+          // Several labels at once (the editor's Save: a label and the pair it belongs to): { values: { <label>: options | null } }, one version, one audit line.
+          const given = body.values && typeof body.values === "object" && !Array.isArray(body.values) ? Object.entries(body.values) : [];
+          if (!given.length || given.length > 8) return send(res, 400, { error: "values: a map of one to eight labels, each with its options or null." });
+          types = { ...before };
+          for (const [t, v] of given) {
+            if (!Object.prototype.hasOwnProperty.call(LABEL_OPTIONS, t)) return send(res, 400, { error: `"${t}" is not a label.` });
+            const r = cleanLabelType(t, v);
+            if (r.problems.length) return send(res, 400, { error: r.problems.join("; "), problems: r.problems });
+            if (r.value) types[t] = r.value; else delete types[t];
+          }
+          touched = given.map(([t]) => t);
+        } else if (!type) {
+          if (body.labels !== null) return send(res, 400, { error: "Send { labels: null } to put every label back to the app's own, or PUT /settings/labels/<label> for one." });
+          types = {}; what = "every label back to the app's own";
+        } else {
+          if (!Object.prototype.hasOwnProperty.call(LABEL_OPTIONS, type)) return send(res, 400, { error: `"${type}" is not a label.` });
+          if (!("value" in body)) return send(res, 400, { error: "value required: the label's options, or null for the app's own." });
+          const r = cleanLabelType(type, body.value);
+          if (r.problems.length) return send(res, 400, { error: r.problems.join("; "), problems: r.problems });
+          types = { ...before }; if (r.value) types[type] = r.value; else delete types[type];
+        }
+        if (type) touched = [type];   // a save checks the labels it changes: one that was saved before is not checked again
+        if (JSON.stringify(types) === JSON.stringify(before)) return send(res, 200, { ...labelsView(), unchanged: true });
+        if (Object.keys(types).length) {
+          const c = checkLabels({ types }, { types: touched || Object.keys(types) });
+          if (!c.ok) return send(res, 400, { error: problemText(c.problems), problems: c.problems });
+        }
+        const lines = labelChanges(before, types);
+        const settings = withLabels(store.data.settings, types, { by: me.name, at: now(), inUse: [...labelSetsInUse().keys()] });
+        const bad = change(req, me, `labels: ${what || lines.join(" | ")}`.slice(0, 600), settings, lines.length ? lines.map(l => l.split(":")[0] + ": (before)") : [], lines);
+        if (bad) return send(res, bad.code, { error: bad.error });
+        return send(res, 200, labelsView());
+      }
+      // The print rules (src/lib/printrules.js, phase 9): which label prints by itself on which event. { rules: { <label>: { on: [events] } } }
+      // changes the labels named (the others keep what they have), { rules: null } puts every rule back to the app's own. A label the
+      // floor or the customer depends on (flag ticket, packing list) keeps its automatic trigger: refused if taken off.
+      // Another label left with none ("only on request") needs { confirm: [label] }; without it the answer is 409 with needsConfirm.
+      // The station's own switches (flag tickets, box lists, team labels) still turn printing off. Nothing restarts: stations take the
+      // rules when an order starts, and an open order keeps the ones it started with.
+      if (route === "/settings/printRules" && req.method === "PUT") {
+        const body = await readJson(req);
+        if (Number.isFinite(body.configVersion) && body.configVersion !== (store.data.configVersion || 0)) return send(res, 409, { error: "Someone saved the admin settings since this page loaded them. Reload the page and make your change again." });
+        if (!writable) return send(res, 403, { error: "This server's admin panel is read only (production: JQC_ADMIN_WRITE=1 in .env.local allows changes)." });
+        const before = store.data.settings.printRules || null;
+        let rules;
+        if (body.rules === null) rules = {};
+        else {
+          const r = checkRuleChange(before, body.rules, body.confirm);
+          if (r.problems.length) return send(res, 400, { error: r.problems.join(" "), problems: r.problems });
+          if (r.needsConfirm.length) return send(res, 409, { error: `${r.needsConfirm.join(", ")} would print only on request, with no automatic trigger. Confirm it to save.`, needsConfirm: r.needsConfirm });
+          rules = r.rules;
+        }
+        const lines = printRuleChanges(before, rules);
+        if (!lines.length && JSON.stringify(before || {}) === JSON.stringify(rules)) return send(res, 200, { ...labelsView(), unchanged: true });
+        const settings = { ...store.data.settings };
+        if (Object.keys(rules).length) settings.printRules = rules; else delete settings.printRules;
+        const bad = change(req, me, `print rules: ${body.rules === null ? "every rule back to the app's own" : lines.join(" | ")}`.slice(0, 600), settings, lines.map(l => l.split(":")[0] + ": (before)"), lines.length ? lines : ["(back to the app's own)"]);
+        if (bad) return send(res, bad.code, { error: bad.error });
+        return send(res, 200, labelsView());
+      }
+      // A set kept in the history put back as the floor's set (a new version: the history only grows, an order keeps its own). Checked as a save is.
+      if (route === "/labels/restore" && req.method === "POST") {
+        if (!writable) return send(res, 403, { error: "This server's admin panel is read only (production: JQC_ADMIN_WRITE=1 in .env.local allows changes)." });
+        const body = await readJson(req);
+        if (Number.isFinite(body.configVersion) && body.configVersion !== (store.data.configVersion || 0)) return send(res, 409, { error: "Someone saved the admin settings since this page loaded them. Reload the page and try again." });
+        const id = String(body.id || "").slice(0, 40), held = Object.prototype.hasOwnProperty.call(store.data.settings.labelSets || {}, id) ? store.data.settings.labelSets[id] : null;
+        if (!held) return send(res, 404, { error: "That set is no longer kept." });
+        const before = store.data.settings.labels?.types || {}, r = cleanLabels({ types: held.types });
+        if (r.dropped.length) return send(res, 400, { error: r.dropped.join("; "), problems: r.dropped });
+        if (JSON.stringify(r.types) === JSON.stringify(before)) return send(res, 200, { ...labelsView(), unchanged: true });
+        if (Object.keys(r.types).length) { const c = checkLabels({ types: r.types }); if (!c.ok) return send(res, 400, { error: problemText(c.problems), problems: c.problems }); }
+        const lines = labelChanges(before, r.types);
+        const settings = withLabels(store.data.settings, r.types, { by: me.name, at: now(), inUse: [...labelSetsInUse().keys()] });
+        const bad = change(req, me, `labels restored to set ${held.version}: ${lines.join(" | ")}`.slice(0, 600), settings, lines.map(l => l.split(":")[0] + ": (before)"), lines);
+        if (bad) return send(res, bad.code, { error: bad.error });
+        return send(res, 200, labelsView());
+      }
+      // The labels as a file to carry to another server (a set tried on testing, imported on production), and back in.
+      if (route === "/labels/export" && req.method === "GET") {
+        const out = { format: "jersey-qc-labels", formatVersion: 1, exportedAt: now(), from: hostname, stage, id: labelSetId(store.data.settings.labels), types: store.data.settings.labels?.types || {} };
+        const text = JSON.stringify(out);
+        if (text.length > 60 * 1024) return send(res, 413, { error: "The label set is too large to export (64 KB at most)." });
+        return send(res, 200, out);
+      }
+      if (route === "/labels/import" && req.method === "POST") {
+        if (!writable) return send(res, 403, { error: "This server's admin panel is read only (production: JQC_ADMIN_WRITE=1 in .env.local allows changes)." });
+        const body = await readJson(req);
+        const set = body.set && typeof body.set === "object" ? body.set : null;
+        if (!set || set.format !== "jersey-qc-labels" || !set.types || typeof set.types !== "object" || Array.isArray(set.types)) return send(res, 400, { error: "That is not a Jersey QC label set (format jersey-qc-labels)." });
+        const r = cleanLabels(set);
+        if (r.dropped.length) return send(res, 400, { error: r.dropped.join("; "), problems: r.dropped });
+        const before = store.data.settings.labels?.types || {};
+        if (JSON.stringify(r.types) === JSON.stringify(before)) return send(res, 200, { ...labelsView(), unchanged: true });
+        if (Object.keys(r.types).length) { const c = checkLabels({ types: r.types }); if (!c.ok) return send(res, 400, { error: problemText(c.problems), problems: c.problems }); }
+        const lines = labelChanges(before, r.types);
+        const settings = withLabels(store.data.settings, r.types, { by: me.name, at: now(), inUse: [...labelSetsInUse().keys()] });
+        const bad = change(req, me, `labels imported from ${String(set.from || "a file").slice(0, 40)}${set.id ? ` (${String(set.id).slice(0, 20)})` : ""}: ${lines.join(" | ")}`.slice(0, 600), settings, lines.map(l => l.split(":")[0] + ": (before)"), lines);
+        if (bad) return send(res, bad.code, { error: bad.error });
+        return send(res, 200, labelsView());
+      }
+      // A sample of one label on a station's printer (or a queue named): the draft in `value` (or the saved set), on a sample
+      // order, on the 2 x 3 in roll. The queue is chosen as in "printers/test". Prints for real: tests give the hub a fake printer.
+      if (route === "/labels/sample" && req.method === "POST") {
+        if (!writable) return send(res, 403, { error: "This server's admin panel is read only (production: JQC_ADMIN_WRITE=1 in .env.local allows changes)." });
+        const pr = hubPrinting();
+        if (!pr?.sample) return send(res, 503, { error: "No hub is running for this data file." });
+        const body = await readJson(req);
+        const type = String(body.type || ""), order = SAMPLE_IDS.includes(body.order) ? body.order : "656565", roll = currentRoll(String(body.roll || "2x3"));
+        if (!Object.prototype.hasOwnProperty.call(LABEL_OPTIONS, type)) return send(res, 400, { error: `"${type}" is not a label.` });
+        if (!ROLL_IDS.includes(roll)) return send(res, 400, { error: "Pick a roll." });
+        let queue = String(body.queue || "").trim();
+        if (!queue && body.station) queue = (await pr.why(String(body.station), "ticket"))?.name || "";
+        if (!printerNameOk(queue)) return send(res, 400, { error: "Pick a printer or a station (a queue name, without \", <, > or |)." });
+        const held = store.data.settings.labels?.types || {};
+        let types = held;
+        if ("value" in body) { const r = cleanLabelType(type, body.value); if (r.problems.length) return send(res, 400, { error: r.problems.join("; "), problems: r.problems }); types = { ...held }; if (r.value) types[type] = r.value; else delete types[type]; }
+        // `values`: the draft of the label and of the pair it belongs to (the outside labels' on and copies are the pair's), { <label>: options | null }.
+        if (body.values && typeof body.values === "object" && !Array.isArray(body.values)) {
+          types = { ...types };
+          for (const [t, v] of Object.entries(body.values).slice(0, 8)) {
+            if (!Object.prototype.hasOwnProperty.call(LABEL_OPTIONS, t)) return send(res, 400, { error: `"${t}" is not a label.` });
+            const r = cleanLabelType(t, v); if (r.problems.length) return send(res, 400, { error: r.problems.join("; "), problems: r.problems });
+            if (r.value) types[t] = r.value; else delete types[t];
+          }
+        }
+        const cfg = { types }, k = sampleLabels(order).find(x => x.type === sampleKindOf(type));
+        if (!k) return send(res, 404, { error: `The sample order ${order} has no ${LABEL_OPTIONS[type].name} to print.` });
+        let job;
+        try { job = printJob(k.labels, labelSize(roll), k.kind, cfg); }
+        catch (e) { return send(res, 400, { error: `The sample could not be laid out: ${e.message}` }); }
+        if (!job.count) return send(res, 400, { error: `${LABEL_OPTIONS[type].name} is switched off, so there is nothing to print.` });
+        const c = checkLabels(cfg, { types: [type], orders: [order] });
+        const r = await pr.sample(queue, job.zpl, `sample ${type} (${order}, ${roll} in)`, me.name);
+        log(req, me.name, `sample label ${type} on ${queue} (${order}, ${roll} in): ${r.ok ? "sent" : "failed: " + r.error}`);
+        return r.ok ? send(res, 200, { ok: true, count: job.count, queue, order, problems: c.problems, last: pr.last() }) : send(res, 502, { error: r.error, last: pr.last() });
+      }
       if (route === "/settings/prices" && req.method === "PUT") {
         const body = await readJson(req);
         if (Number.isFinite(body.configVersion) && body.configVersion !== (store.data.configVersion || 0)) return send(res, 409, { error: "Someone saved the admin settings since this page loaded them. Reload the page and make your change again." });
@@ -507,7 +691,7 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
       if (route === "/audit" && req.method === "GET") return send(res, 200, { entries: store.data.audit.slice(-300).reverse(), error: store.error || "" });
       return send(res, 404, { error: `no such admin route: ${req.method} ${route}` });
     } catch (e) {
-      return send(res, 500, { error: e.message });
+      return send(res, e.message === "request too large" ? 413 : 500, { error: e.message });
     }
   }
   return { handle, health, adminFile };

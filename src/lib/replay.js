@@ -10,9 +10,12 @@
 // stays out of git: it is a customer's order).
 import { teamKey } from "./roster.js";
 
-// "#93? BOZZ [not flat]" → what the camera would have returned.
+// "#93? BOZZ [not flat]" → what the camera would have returned. "[STOP]" / "[no STOP]" (the demo
+// orders, src/lib/demoorders.js) say whether the STOP patch was seen; without either, as before.
 export function parseRead(read) {
-  const m = String(read || "").trim().match(/^#(\S*?)(\?)?(?:\s+([^[]+?))?(\s+\[not flat\])?$/);
+  const raw = String(read || "").trim();
+  const stop = /\[STOP\]/.test(raw) ? "yes" : /\[no STOP\]/.test(raw) ? "no" : null;
+  const m = raw.replace(/\s*\[(?:no )?STOP\]/g, "").match(/^#(\S*?)(\?)?(?:\s+([^[]+?))?(\s+\[not flat\])?$/);
   if (!m) return null;
   let number = m[1] === "?" ? "" : m[1];
   let name = String(m[3] || "").trim();
@@ -25,6 +28,7 @@ export function parseRead(read) {
     obstruction: numberComplete ? "" : "part of the number is covered",
     laid_flat: !m[4], number_position: "centre",
     name_complete: nameComplete, number_complete: numberComplete,
+    ...(stop ? { stop_sign: stop } : {}),
   };
 }
 
@@ -46,8 +50,11 @@ export function replaySteps(events) {
       if (e.status === "missing") return { kind: "missing", ...row, label: `missing #${row.number} ${row.size} ${row.team}` };
       if (!detected) return { kind: "skip", ...row, label: `${e.status}: ${String(e.reason || "").slice(0, 40)} (no read)` };
       const off = e.status === "flagged" && !!e.offRoster;
-      const dup = e.status === "flagged" && /^duplicate/i.test(String(e.reason || ""));
-      return { kind: "scan", ...row, detected, off, dup, read: e.read, label: `${e.read} → ${off ? "not on the roster" : dup ? "duplicate" : e.status === "pass" ? `#${row.number} ${row.size} ${row.team}` : e.status}` };
+      const dup = e.status === "flagged" && (!!e.dup || /^duplicate/i.test(String(e.reason || "")));
+      // A flag on the garment itself (the co-op, 3 Dec 2026: the demo orders have damaged garments): the replay
+      // flags it with the same reason (`reasonId`, else found by its words), where before it passed it.
+      const flag = e.status === "flagged" && !off && !dup ? { id: String(e.reasonId || ""), label: String(e.reason || "").replace(/ — found after it passed$/, "") } : null;
+      return { kind: "scan", ...row, detected, off, dup, flag, read: e.read, label: `${e.read} → ${off ? "not on the roster" : dup ? "duplicate" : flag ? `flagged: ${flag.label}` : e.status === "pass" ? `#${row.number} ${row.size} ${row.team}` : e.status}` };
     });
 }
 

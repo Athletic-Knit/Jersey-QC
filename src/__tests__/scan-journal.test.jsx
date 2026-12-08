@@ -345,6 +345,8 @@ describe("the scan journal, after the review", () => {
     fireEvent.click(await screen.findByRole("button", { name: /✓ Finish order/ }));
     const before = posted().length;
     fireEvent.click(await screen.findByRole("button", { name: /New order/ }));
+    const again = screen.queryByRole("button", { name: /Tap again: new order/ });   // an order that is waiting takes a second tap
+    if (again) fireEvent.click(again);
     await waitFor(() => expect(loadSession()).toBeNull());
     const last = posted().slice(before).find(c => c.body?.orderNumber === "999200");
     expect(last).toBeTruthy();

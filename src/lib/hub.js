@@ -58,13 +58,14 @@ let printsHeld = "";
 // Holds every print: printLabels fails at once with `reason` (status 423). "" lets prints through again.
 export function holdPrints(reason = "") { printsHeld = String(reason || ""); }
 
-// The roll each kind of label prints on, from the station's Settings (stickerRoll,
-// flagRoll, boxRoll; the owner, 25 Nov 2026). App sets it whenever the settings
-// change; every print sends it as `roll`, unless the caller gave one.
+// The roll each kind of label prints on, from the station's Settings (flagRoll,
+// boxRoll; the owner, 25 Nov 2026). App sets it whenever the settings
+// change; every print sends it as `roll`, unless the caller gave one. Any other
+// kind sends none (the sticker roll went with the jersey sticker, 2 Dec 2026).
 let printRolls = {};
-export function setPrintRolls(s = {}) { printRolls = { stickerRoll: currentRoll(s.stickerRoll), flagRoll: currentRoll(s.flagRoll), boxRoll: currentRoll(s.boxRoll) }; }   // never a retired roll (rolls.js)
+export function setPrintRolls(s = {}) { printRolls = { flagRoll: currentRoll(s.flagRoll), boxRoll: currentRoll(s.boxRoll) }; }   // never a retired roll (rolls.js)
 export function rollFor(kind) {
-  return kind === "flag" ? printRolls.flagRoll : kind === "binlist" || kind === "binticket" ? printRolls.boxRoll : printRolls.stickerRoll;
+  return kind === "flag" ? printRolls.flagRoll : kind === "binlist" || kind === "binticket" ? printRolls.boxRoll : undefined;
 }
 
 // The floor's settings from the admin panel (phase 2, 26 Nov 2026): the operator names for
@@ -75,15 +76,53 @@ const FLOOR_KEY = "jerseyqc.floorconfig";
 export function cachedFloorConfig() {
   try { const c = JSON.parse(localStorage.getItem(FLOOR_KEY) || "null"); return c && typeof c === "object" ? c : null; } catch { return null; }
 }
+// The label set an order started with (configurable labels, phase 5). It is taken when the order starts (the floor settings are
+// fetched again first), saved WHOLE in the session, and used for the rest of the order, also after a reload: the station's own
+// counts of how many labels a job prints (printJob) and the hub's layout then agree, and an order started before a save keeps
+// the labels it began with. `version` is the set's id (`labelsVersion` on every print and on the ledger record), "none" for an
+// order started with no set saved (the app's own labels, whatever is saved later). `set` is { id, version, hash, types } or null;
+// `rules` the print rules (phase 9). A set only known by its id (an order rebuilt from the ledger) is fetched from the hub.
+export const LABELS_NONE = "none";
+let orderLabels = null;   // { version, set, rules } while an order is open, else null: the floor's current set
+export const labelStateOf = (cfg = cachedFloorConfig()) => ({ version: cfg?.labels?.id || LABELS_NONE, set: cfg?.labels?.types ? cfg.labels : null, rules: cfg?.printRules && typeof cfg.printRules === "object" ? cfg.printRules : null });
+export function setOrderLabels(state) {
+  if (!state) { orderLabels = null; return null; }
+  const version = typeof state.version === "string" && state.version ? state.version : LABELS_NONE;
+  orderLabels = { version, set: state.set?.types ? state.set : null, rules: state.rules && typeof state.rules === "object" ? state.rules : null };
+  if (!orderLabels.set && version !== LABELS_NONE) {   // only the id is known: ask the hub for the set, for this order's counts
+    call(`/api/admin/config?labels=${encodeURIComponent(version)}`).then(r => { if (orderLabels && orderLabels.version === version && r?.labels?.types) orderLabels = { ...orderLabels, set: r.labels }; }).catch(() => {});
+  }
+  return orderLabels;
+}
+export const orderLabelState = () => orderLabels;
+export const orderLabelsVersion = () => orderLabels?.version || "";
+// The set the station counts labels with: the open order's own, else the floor's current one; null: the app's own labels.
+export const stationLabelSet = () => (orderLabels ? orderLabels.set : cachedFloorConfig()?.labels ?? null);
+// The print rules the station follows (phase 9; which label prints by itself on which event, src/lib/printrules.js): the open order's own, kept
+// with its label set, else the floor's current ones; null: the app's own (rulesFor reads null as the rules that were in the code).
+export const stationPrintRules = () => (orderLabels ? orderLabels.rules : cachedFloorConfig()?.printRules ?? null);
+// The set a past order (the Print menu's "Another order") was laid out with, for its counts: fetched once per id.
+const pastSets = new Map();
+export function labelSetOf(version) {
+  if (!version || version === LABELS_NONE) return Promise.resolve(null);
+  if (!pastSets.has(version)) pastSets.set(version, call(`/api/admin/config?labels=${encodeURIComponent(version)}`).then(r => (r?.labels?.types ? r.labels : null)).catch(() => { pastSets.delete(version); return null; }));
+  return pastSets.get(version);
+}
 export async function loadFloorConfig() {
   const c = await call("/api/admin/config");
   // Only a real answer replaces what is kept: a server without the admin panel answers the
   // page itself, which would wipe the names and defaults (Fable's review, L4).
   if (!c || !Number.isFinite(c.configVersion)) throw new Error("no admin settings on this server");
-  const kept = { configVersion: c.configVersion || 0, operators: Array.isArray(c.operators) ? c.operators : [], defaults: c.defaults && typeof c.defaults === "object" ? c.defaults : {}, ai: c.ai && typeof c.ai === "object" ? c.ai : {}, inspection: c.inspection && typeof c.inspection === "object" ? c.inspection : {}, checks: Array.isArray(c.checks) ? c.checks : [], flags: c.flags && typeof c.flags === "object" ? c.flags : null, qc: c.qc && typeof c.qc === "object" ? c.qc : null, breaks: Array.isArray(c.breaks) ? c.breaks : null };
+  const kept = { configVersion: c.configVersion || 0, operators: Array.isArray(c.operators) ? c.operators : [], defaults: c.defaults && typeof c.defaults === "object" ? c.defaults : {}, ai: c.ai && typeof c.ai === "object" ? c.ai : {}, inspection: c.inspection && typeof c.inspection === "object" ? c.inspection : {}, checks: Array.isArray(c.checks) ? c.checks : [], flags: c.flags && typeof c.flags === "object" ? c.flags : null, qc: c.qc && typeof c.qc === "object" ? c.qc : null, breaks: Array.isArray(c.breaks) ? c.breaks : null,
+    labels: c.labels && typeof c.labels === "object" && c.labels.types && typeof c.labels.types === "object" && typeof c.labels.id === "string" ? c.labels : null, printRules: c.printRules && typeof c.printRules === "object" ? c.printRules : null };
   try { localStorage.setItem(FLOOR_KEY, JSON.stringify(kept)); } catch { /* private window: this page only */ }
   try { window.dispatchEvent(new CustomEvent("jqc-floorconfig", { detail: kept })); } catch { /* not a browser (tests) */ }   // the station takes the defaults when no order is open (App)
   return c;
+}
+// The floor settings fetched again, waited for at most `ms` (an order's start: an order started right after a save must not
+// take the old label set). The hub being away is no reason to wait or to stop: the settings kept are used.
+export function refreshFloorConfig(ms = 1500) {
+  return Promise.race([loadFloorConfig().catch(() => null), new Promise(done => setTimeout(done, ms))]);
 }
 let fetchingConfig = null;
 export function noteConfigVersion(v) {
@@ -117,16 +156,19 @@ export const hub = {
   signOutStation: id            => call(`/api/hub/stations/${id}/signout`, { method: "POST" }),    // the operator signed out: kept on the board, marked (M8)
   setOrder:      (id, body)     => call(`/api/hub/stations/${id}/order`, { method: "POST", body: JSON.stringify(body) }),   // supervisor names a station's running order
   clearCarried:  (id, key)      => call(`/api/hub/stations/${id}/carried?key=${encodeURIComponent(key)}`, { method: "DELETE" }),
-  rosters:       ()             => call("/api/hub/rosters"),
+  rosters:       all            => call(`/api/hub/rosters${all ? "?all=1" : ""}`),   // all: the planned ones too (the board)
   roster:        id             => call(`/api/hub/rosters/${id}`),
   // The order screen's lookup (db-plugin.js, on the development and testing servers): Paragon's order and the
   // website's roster for an order number. A server without it answers 404.
   orderLookup:   number         => call(`/api/orders/lookup?${new URLSearchParams({ number: String(number || "") })}`),
   sendRoster:    body           => call("/api/hub/rosters", { method: "POST", body: JSON.stringify(body) }),
   takeRoster:    (id, body)     => call(`/api/hub/rosters/${id}/take`, { method: "POST", body: JSON.stringify(body) }),     // a station starts it; throws "already taken" with .takenBy
-  releaseRoster: id             => call(`/api/hub/rosters/${id}/release`, { method: "POST" }),                            // supervisor frees it for another station
+  releaseRoster: id             => call(`/api/hub/rosters/${id}/release`, { method: "POST" }),   // the supervisor frees it for another station
+  orderQueue:    (station, ids, by) => call("/api/hub/rosters/queue", { method: "POST", body: JSON.stringify({ station, ids, by }) }),   // a station's queue in this order
+  assignRoster:  (id, station, first, by) => call(`/api/hub/rosters/${id}/assign`, { method: "POST", body: JSON.stringify({ station, first, by }) }),   // a planned order to a station's queue
+  planRoster:    (id, planFor, by) => call(`/api/hub/rosters/${id}/plan`, { method: "POST", body: JSON.stringify({ planFor, by }) }),   // back to the planned orders, or another day
   printStatus:   station       => call(`/api/hub/print${station ? "?station=" + encodeURIComponent(station) : ""}`),        // { printer, printers } — the label printer for this station
-  printLabels:   (labels, o = {}) => (printsHeld ? Promise.reject(Object.assign(new Error(printsHeld), { status: 423 })) : call("/api/hub/print", { method: "POST", body: JSON.stringify({ labels, ...(rollFor(o.kind) ? { roll: rollFor(o.kind) } : {}), ...o }) })),    // o: { kind: "jersey" | "flag" | "binlist" | "binticket" | "bin", station, roll }; throws 503 "no label printer"
+  printLabels:   (labels, o = {}) => (printsHeld ? Promise.reject(Object.assign(new Error(printsHeld), { status: 423 })) : call("/api/hub/print", { method: "POST", body: JSON.stringify({ labels, ...(rollFor(o.kind) ? { roll: rollFor(o.kind) } : {}), ...(orderLabelsVersion() ? { labelsVersion: orderLabelsVersion() } : {}), ...o }) })),    // o: { kind: "flag" | "binlist" | "binticket" | "bin", station, roll }; throws 503 "no label printer"
   replayRuns:    q              => call(`/api/replay?q=${encodeURIComponent(q)}`),                                        // development and testing only: the runs of a floor order, to replay (replay-plugin.js)
   openBoxes:     orders         => call(`/api/hub/openboxes?orders=${encodeURIComponent([].concat(orders || []).join(","))}`),   // boxes left open for orders that ship together → { boxes }
   leaveBoxesOpen: body          => call("/api/hub/openboxes", { method: "POST", body: JSON.stringify(body) }),          // { boxes, station, order } → { ids }
@@ -142,7 +184,7 @@ export const hub = {
   ledger:        date           => call(`/api/hub/ledger${date ? "?date=" + encodeURIComponent(date) : ""}`),   // every scan event of a day, all stations
   // Unfinished orders (the owner, 19 Nov 2026): parked at a station, listed on the board, kept 90 days.
   unfinished:    ({ q, station, all } = {}) => call(`/api/hub/unfinished${(s => s ? "?" + s : "")(new URLSearchParams({ ...(q ? { q } : {}), ...(station ? { station } : {}), ...(all ? { all: "1" } : {}) }).toString())}`),   // { orders } — open ones, newest first; all: the closed ones too
-  parkOrder:     entry          => call("/api/hub/unfinished", { method: "POST", body: JSON.stringify(entry) }),          // { id?, station, order, run, operator, jerseyType, kind, total, done, flagged, missing, toScan, out, session } → { id, entry }; 507 when the server could not write it
+  parkOrder:     entry          => call("/api/hub/unfinished", { method: "POST", body: JSON.stringify({ labelsVersion: entry?.session?.labels?.version || orderLabelsVersion() || undefined, ...entry }) }),   // the label set the order started with goes with it          // { id?, station, order, run, operator, jerseyType, kind, total, done, flagged, missing, toScan, out, session } → { id, entry }; 507 when the server could not write it
   assignUnfinished:   (id, station, by) => call(`/api/hub/unfinished/${id}/assign`, { method: "POST", body: JSON.stringify({ station, by }) }),   // → { entry }
   releaseUnfinished:  id        => call(`/api/hub/unfinished/${id}/release`, { method: "POST" }),                         // → { entry }
   checkOffUnfinished: (id, { ids = [], all = false, by = "", as = "pass" } = {}) => call(`/api/hub/unfinished/${id}/checkoff`, { method: "POST", body: JSON.stringify({ ids, all, by, as }) }),   // the jerseys still out count as passed → { entry }
@@ -152,6 +194,9 @@ export const hub = {
   callSupervisor: body          => call("/api/hub/help", { method: "POST", body: JSON.stringify(body) }),                // { station, operator, order, screen, topic } → { call }
   helpComing:     (station, by) => call(`/api/hub/help/${encodeURIComponent(station)}/coming`, { method: "POST", body: JSON.stringify({ by }) }),
   endHelpCall:    (station, how = "done") => call(`/api/hub/help/${encodeURIComponent(station)}?how=${how}`, { method: "DELETE" }),   // how: "done" (the supervisor) or "cancelled" (the station)
+  // Garments out for repair, every order (the board's Repairs tab, 2 Dec 2026): { now, repairs }; close: { keys, how, by }.
+  repairs:        ()            => call("/api/hub/repairs"),
+  closeRepairs:   body          => call("/api/hub/repairs/close", { method: "POST", body: JSON.stringify(body) }),
   unfinishedOrder:    id        => call(`/api/hub/unfinished/${id}/order`),                                             // { session, entry } — the whole order, kept on the server's disk; 404 when it is not there
   takeUnfinished:     (id, station, operator) => call(`/api/hub/unfinished/${id}/take`, { method: "POST", body: JSON.stringify({ station, operator }) }),   // a station opens it; 409 { openOn } while another station has it open
 };
@@ -187,7 +232,7 @@ const marksOf = l => ({ ...(l.garment ? { garment: l.garment } : {}), ...(cleanS
 // `journal`: the station's scan journal (scanjournal.js), newest first. Every read in it goes to
 // the ledger as an event with status "read" (id "r-<id>", so it never lands on the log line the
 // read became); the reports count it only where they mean to (export.js `notRead`).
-export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, notes, jerseyType = "", garment = "", customer = "", rosterFile, roster, log, journal = [], lastConfirmed, binMap, closedBins = [], binSummary = [], idleSpells = [], awaySpells = [], finishedAt = null, shift = null, construction = null, inspection = null }, { had = photosHad } = {}) {
+export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, notes, jerseyType = "", garment = "", customer = "", rosterFile, roster, log, journal = [], lastConfirmed, binMap, closedBins = [], binSummary = [], idleSpells = [], awaySpells = [], finishedAt = null, shift = null, construction = null, inspection = null, labelsVersion = orderLabelsVersion() }, { had = photosHad } = {}) {
   const count = s => roster.filter(r => r.scanned === s).length;
   const sum = (xs, f) => xs.reduce((t, x) => t + (f(x) || 0), 0);
   const reads = Array.isArray(journal) ? journal : [];
@@ -210,6 +255,8 @@ export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, note
     // orderRun: when this order was started on this station. The same order
     // number started again is a new run with its own record on the hub.
     operatorName, role, orderNumber, orderRun, notes, jerseyType, garment, customer, rosterFile, browserId: browserId(),
+    // The label set this order started with (its id, or "none"): on the ledger record, so a reprint of the order lays out the same way.
+    ...(labelsVersion ? { labelsVersion } : {}),
     // When Finish order was pressed (null while the order is open): the board shows
     // the order finished even with jerseys not scanned (code review M7).
     finishedAt: finishedAt || null,
