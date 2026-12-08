@@ -231,6 +231,37 @@ export function blankGroups(roster) {
 // non-rostered order, or a blanks file).
 export const allBlank = roster => Array.isArray(roster) && roster.length > 0 && roster.every(isBlankRow);
 
+// What the screens call the garments not done yet (floor note 1, 7 Dec 2026): an order whose
+// garments have no name and no number is counted, not scanned, so it says "Still to count",
+// "to count" and "counted". Worked out from the rows, so an order saved before reads the same.
+export const SCAN_WORDS = Object.freeze({ counted: false, StillTo: "Still to scan", stillTo: "still to scan", to: "to scan", Not: "Unscanned", not: "unscanned", NotYet: "Not scanned", notYet: "not scanned", all: "all scanned" });
+export const COUNT_WORDS = Object.freeze({ counted: true, StillTo: "Still to count", stillTo: "still to count", to: "to count", Not: "Not counted", not: "not counted", NotYet: "Not counted", notYet: "not counted", all: "all counted" });
+export const countWords = rows => (allBlank(rows) ? COUNT_WORDS : SCAN_WORDS);
+
+// A garment as the board's "Last passed" names it (floor note 2, 7 Dec 2026): a jersey by its
+// number and name ("#23 SMITH"), a garment with neither by its size and item ("A-L Socks").
+export function garmentText(r) {
+  if (!r) return "";
+  const number = String(r.number ?? "").trim(), name = String(r.name ?? "").trim();
+  if (number || name) return `#${number || "?"}${name ? " " + name : ""}`;
+  return [shortSize(String(r.size ?? "").trim()), String(r.item ?? "").trim() || "garment"].filter(Boolean).join(" ");
+}
+// The board's "Last passed" text for a station's report. A report from before 8 Dec 2026 carries a bare
+// "#" (or "#?") for a garment with no name and no number: it is named again from its row (`rowId`, or
+// the newest pass among the report's events).
+export function lastPassedText(s) {
+  const ls = s?.lastScan;
+  if (!ls) return "";
+  const rows = Array.isArray(s.rows) ? s.rows : [];
+  const own = ls.rowId !== undefined && ls.rowId !== null ? rows.find(r => r._id === ls.rowId) : null;
+  if (own) return garmentText(own);
+  if (!/^#\??$/.test(String(ls.text ?? "").trim())) return String(ls.text ?? "");
+  const ev = (Array.isArray(s.events) ? s.events : []).filter(e => e.status === "pass" || e.status === "manual").sort((a, b) => String(b.t).localeCompare(String(a.t)))[0];
+  const id = ls.rowId ?? ev?.rowId;
+  const row = (id !== undefined && id !== null && rows.find(r => r._id === id)) || (ev ? { number: ev.number, name: ev.name, size: ev.size } : null);
+  return row ? garmentText(row) : String(ls.text ?? "");
+}
+
 // ── Non-rostered orders (the co-op, 1 Dec 2026) ─────────────────────────────
 // Socks and other garments with no name or number come with an order number
 // and no roster file: the operator types how many of each size. `lines` is

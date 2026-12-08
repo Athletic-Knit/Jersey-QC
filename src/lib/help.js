@@ -355,7 +355,7 @@ export const HELP_TOPICS = [
     words: ["type", "manual", "keyboard", "hand"],
   }),
   T({
-    id: "blanks", group: "howto", screens: ["blanks", "main"], updated: "2026-12-04",
+    id: "blanks", group: "howto", screens: ["blanks", "main"], updated: "2026-12-08",
     title: "Count garments with no name or number (socks, blanks)",
     when: "The count screen: a non-rostered order (socks and the like) opens it by itself; on another order the green **✋ Count garments · N** button beside Start camera opens it.",
     steps: [
@@ -371,6 +371,7 @@ export const HELP_TOPICS = [
       "After a pass the pedal waits a few seconds before it passes again (**⏳ Next pass in 4 s** on the button): a second press passes nothing and says **Already passed**. Checks still tick at once. Tapping another size ends the wait.",
       "The bottom left says what you did last: **Last passed**, or **🚩 Last flagged** with the reason after a flag.",
       "Passed one by mistake? **↶ Undo** beside the count, or on the Last passed line, takes back the last pass.",
+      "On an order of garments with no name and no number, Packing, its Summary, Still out and Finish order say **to count** and **not counted** where a roster order says to scan.",
       "The **Pass** and **Mis · Dup · Flag** pills at the top, and **🕘 History**, **🔧 Still out** and **🖨 Print** at the foot, open their list or menu; closing it brings you back here.",
     ],
     watch: "The top shows the order's Pass and Mis · Dup · Flag counts; the bottom has History, Still out, Print, Packing / Summary and Finish later, so you never need to close it. A size you finish stays on the screen: tap the next size yourself (the pedal does nothing until you do). Switching size clears the ticks: they belong to the garment in your hand. Duplicate and Extra go in the DAMAGED box with their ticket, like any flag.",
@@ -574,13 +575,14 @@ export const HELP_TOPICS = [
     words: ["label", "admin", "print rules", "wording", "corner mark", "copies", "fields", "sample", "labels tab"],
   }),
   T({
-    id: "summary", group: "howto", screens: ["packing", "finish"], updated: "2026-12-02",
+    id: "summary", group: "howto", screens: ["packing", "finish"], updated: "2026-12-08",
     title: "The Summary tab and the open-items lists",
     when: "Packing → **📋 Summary**, or **📋 See the summary first** at Finish order.",
     steps: [
       "The counts: passed, missing, flagged, marked missing, not scanned.",
       "Every garment that passed, with its box.",
       "Every garment in no box, in three parts: flagged (with the reason), marked missing, not scanned. Then the extras and duplicates.",
+      "An order of garments with no name and no number says **not counted** instead of not scanned, and names each garment by its item and size (**Hockey socks A-L**), not by a number.",
       "**🖨 Print open items** (top) prints what the order still waits for on labels: the MISSING, DAMAGED and EXTRAS & DUPLICATES lists. They go with the order form, never in a box.",
     ],
     next: ["finish"],
@@ -930,11 +932,12 @@ export const HELP_TOPICS = [
     words: ["floor", "station", "tile", "card", "live", "home"],
   }),
   T({
-    id: "board-station", board: true, group: "screen", screens: ["board"], added: "2026-12-04", updated: "2026-12-04",
+    id: "board-station", board: true, group: "screen", screens: ["board"], added: "2026-12-04", updated: "2026-12-08",
     title: "A station's panel",
     when: "Tap a station's tile on the Floor: its panel opens on the right.",
     steps: [
-      "The order: done of how many, the pace, then Passed, Flagged on this order, Marked missing, Entered by hand, Read never passed or flagged, Still to scan.",
+      "The order: done of how many, the pace, then Passed, Flagged on this order, Marked missing, Entered by hand, Read never passed or flagged, Still to scan (**Still to count** on an order of garments with no name and no number).",
+      "**Today**'s **Last passed** names the last garment: a jersey by number and name (**#23 SMITH**), a garment with neither by size and item (**A-L Socks**).",
       "**Open the order** shows the whole order; **See the flags** opens it on its problems.",
       "**Up next**: the orders waiting for this station, in the order it takes them (see Change the order of a station's queue).",
       "**＋ From planned orders** adds planned orders to its queue; **＋ A new order** (or **Assign next order**) opens Assign an order for this station.",

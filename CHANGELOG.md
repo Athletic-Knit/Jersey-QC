@@ -1628,3 +1628,14 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** board-assign (a quantity typed on the keypad, ⌫, Add; the order number and the customer typed on their keys, Done closes them).
 - **Help:** board-assign
 - **Not done:** not on testing or the floor.
+
+## 2026-12-08 · An unrostered order says "to count", and the board names its last garment (floor notes 1 and 2 of 7 Dec 2026)
+- **Asked for:** the floor review of 7 Dec 2026, approved 8 Dec 2026: (1) an order of garments with no name and no number says "Still to scan" on the station, the board and the packing screens, but nothing is scanned, it is counted; (2) the board's station panel showed "Last passed: # at 09:26" (a bare #) on such an order.
+- **Changed:**
+  - `countWords(rows)` in roster.js: "Still to count", "to count", "not counted", "all counted" when every row is blank (`allBlank`), the scan words otherwise. From the rows, so old and saved orders change too. Station: Packing (table cards, open boxes' chips, Start packing, moving a size, the Summary tab), Still out, Finish order, the roster's To do filter. Board: the station panel ("Still to count"), the order view (summary and row status), the unfinished lists.
+  - The Summary and Issues lines name a blank garment by its item ("Hockey socks A-L"), not "#?".
+  - The board's Last passed: "A-L Socks at 09:26" (size short form and item; `garmentText`, `lastPassedText`); a jersey still reads "#23 SMITH". The station's report carries the row (`lastScan.rowId`) and the garment in words; a report from before (a bare "#") is named from its newest pass. The board wall's "Now at" too.
+- **Docs:** README, CLAUDE.md (Non-rostered orders), the operator guide (count screen, station panel), Help topics.
+- **Tests:** `src/lib/__tests__/count-wording.test.js` (words for blank, named and empty rosters; `garmentText`; the snapshot's `lastScan`; an old report's bare #), `src/__tests__/board-count-wording.test.jsx` (the station panel: Still to count and A-L Socks; an old report; a jersey order unchanged), app smoke "an order of garments with no name and no number says to count" (Packing and Summary: "3 to count", "3 not counted", no "#?").
+- **Help:** blanks, summary, board-station
+- **Not done:** printed labels keep their own words (the label set's `notScanned`); not on testing or the floor; on `feature/count-order-wording`, not merged into development.
