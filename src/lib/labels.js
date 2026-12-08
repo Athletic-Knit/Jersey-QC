@@ -139,14 +139,21 @@ export function flagLabel(entry, binMap, { orderNumber = "", station = "", tag =
   const row = entry?.match || null, read = entry?.detected || null;
   const bin = row ? binFor(binMap, row) : null;
   const kind = entry?.garment;
+  const number = String(row?.number ?? read?.number ?? "").trim(), name = String(row?.name ?? read?.name ?? "").trim();
+  const size = shortSize(String(row?.size ?? "").trim());
+  // A garment with no name and no number (socks, a blank; floor note 4 of 7 Dec 2026, the owner's answer of 8 Dec 2026):
+  // its SIZE big where the number goes and what it is under it ("A-L" over "SOCKS"), not a "?" with the size small at the
+  // bottom. What it is: the row's item, else the garment's name. With no size either, the "?" stays.
+  const bare = !number && !name;
+  const item = bare ? String(row?.item ?? "").trim() || (typeof kind === "string" && Object.hasOwn(GARMENTS, kind) ? GARMENTS[kind].label : "") : "";
   return {
     type:   "flagTicket",
-    number: String(row?.number ?? read?.number ?? "").trim() || "?",
-    name:   String(row?.name ?? read?.name ?? "").trim(),
+    number: number || (bare && size) || "?",
+    name:   name || item.toUpperCase(),
     tag:    String(tag || "DECIDE"),
     reason: String(entry?.reason || "").replace(/ — found after it passed$/, "").trim(),
     team:   String(row?.team ?? "").trim(),
-    size:   shortSize(String(row?.size ?? "").trim()),
+    size:   bare && size ? "" : size,
     bin:    bin === null ? "" : bin,
     orderNumber: String(orderNumber || ""),
     station: stationShort(station),

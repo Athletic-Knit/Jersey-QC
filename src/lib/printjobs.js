@@ -136,7 +136,8 @@ export function lateRows(pack, b) {
 // count; an order not sorted has no X/Y tile; the header says "X of Y pcs" (`pcs`, `pcsTotal`) on every order. No garment names: the list with the names goes inside. `pack.plan` (the station's box plan: [{ bin, boxes,
 // total }]) says how many boxes the order is still expected to need, for "of N"
 // before Finish; on a finished order (`pack.finished`, `pack.past`, `pack.final`)
-// N is the number of boxes that have garments in them. One object, two labels on a
+// N is the number of boxes that have garments in them, plus the ship-with orders' boxes when `pack.ship` says how many
+// (floor note 30: the outside labels print only once every box of the order is closed, as "Box X of Y"). One object, two labels on a
 // tall roll (packlabels.js: the detail label and the ID label). `boxes`: packBoxes(pack),
 // passed by a caller that has it already (every box of an order would make it again each time).
 export function boxFaceLabel(pack, b, boxes = packBoxes(pack)) {
@@ -173,8 +174,12 @@ export function boxFaceLabel(pack, b, boxes = packBoxes(pack)) {
   const own = rows.filter(r => !r.carried).length, pcs = roster.length >= own && roster.length > 0 ? { pcs: own, pcsTotal: roster.length } : {};
   // The box's place among the order's boxes that have garments, and how many there are (boxSequence).
   const withG = boxSequence(pack, boxes, b?.bin);
-  const boxNo = Math.max(1, withG.findIndex(x => x.bin === b?.bin) + 1);
+  let boxNo = Math.max(1, withG.findIndex(x => x.bin === b?.bin) + 1);
   let total = withG.length;
+  // Box X of Y across the shipment (floor note 30, 8 Dec 2026): `pack.ship` ({ before, others }, shipwith.js shipPlace) puts
+  // this order's boxes after the boxes of the ship-with orders that finished first, and Y counts the whole shipment.
+  const ship = pack?.ship, shipOk = !!ship && Number.isFinite(ship.before) && Number.isFinite(ship.others);
+  if ((pack?.finished || pack?.past || pack?.final) && shipOk) { boxNo += ship.before; total += ship.others; }
   if (!(pack?.finished || pack?.past || pack?.final) && Array.isArray(pack?.plan)) {
     const closed = boxes.filter(x => !x.open && x.count > 0).length;
     const open = pack.plan.filter(e => e.boxes > 0 && (e.total > 0 || (boxes.find(x => x.bin === e.bin)?.count || 0) > 0 || e.bin === b?.bin)).reduce((n, e) => n + e.boxes, 0);
@@ -461,10 +466,6 @@ export const labelSig = labels => JSON.stringify((labels || []).map(l => {
 // it reads without that label: the count label was retired, so a box whose paperwork printed with it still matches the
 // labels it prints now and is not printed again (an order open across the update). Anything that is not such a list is
 // returned as it is.
-// The signature of labels with every outside label's "of N" left out: Box done prints the outside pair as "Box 1" (the
-// number of boxes is not known yet, the co-op, 4 Dec 2026), and Finish order, which knows it, must not print them again
-// for that alone. What is in the box, the weight and the box number still count.
-export const sigWithoutN = labels => labelSig((labels || []).map(l => (l && l.kind === "boxface" ? { ...l, boxes: 0 } : l)));
 export function sigWithoutCount(sig) {
   if (typeof sig !== "string" || !sig.startsWith("[")) return sig;
   try {

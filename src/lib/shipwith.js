@@ -54,6 +54,22 @@ export function shipBoxTotal(own, infos = [], carried = []) {
   return mine + (infos || []).reduce((t, i) => t + (i?.boxes || 0), 0) - twice;
 }
 
+// Where this order's boxes stand in the shipment, for the outside labels' "Box X of Y" (floor note 30, the owner's answer
+// of 8 Dec 2026). → { before, others }:
+//   others  the boxes of the ship-with orders (shipBoxTotal of them alone: a box carried in from one counts as this order's)
+//   before  the boxes of the ship-with orders that are FINISHED already (their outside labels are out): they keep the
+//           numbers they printed with, and this order's boxes come after them
+// So Y = this order's boxes + others, and this order's k-th box (boxSequence) is X = before + k. The orders of a shipment
+// are numbered in the order they finish: the first one finished prints Box 1..n, the next n+1.., and no two boxes of the
+// shipment carry the same X. An order still running when this one finishes counts in Y with the boxes it has so far.
+export function shipPlace(infos = [], carried = []) {
+  const theirs = i => Math.max(0, (i?.boxes || 0) - Math.min(i?.boxes || 0, (carried || []).filter(c => same(c?.from, i?.order)).length));
+  return {
+    before: (infos || []).filter(i => i?.state === "done").reduce((t, i) => t + theirs(i), 0),
+    others: shipBoxTotal(0, infos, carried),
+  };
+}
+
 // The ship-with orders in words for the Packing screen: "3 boxes so far · 12 still to scan", or "not in Jersey QC".
 export function shipWithWords(i, { counted = false } = {}) {
   if (i?.state === "loading") return "asking the server…";

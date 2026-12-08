@@ -128,6 +128,7 @@ describe("the station screen", () => {
   const finishNow = async () => {
     fireEvent.click(screen.getAllByRole("button", { name: /🏁 Finish order/ })[0]);
     fireEvent.click(await screen.findByRole("button", { name: /✓ Finish order/ }));
+    if (screen.queryByTestId("finish-not-in-box")) fireEvent.click(screen.getByTestId("not-in-box-yes"));   // flagged garments out: "Print the not-in-box list?" (note 26)
     await screen.findByText(/Order 999100 (is done|is waiting|ships short)/);
     await act(async () => { await new Promise(r => setTimeout(r, 30)); });
   };
@@ -194,6 +195,12 @@ describe("the station screen", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /🏁 Finish order/ })[0]);
     await screen.findByText(/The order is not complete, so the boxes' outside labels do NOT print yet/);
     fireEvent.click(await screen.findByRole("button", { name: /✓ Finish order/ }));
+    // #7 is flagged and in no box: Finish asks first (floor note 26, 8 Dec 2026). Enter is not an answer (the pedal sends it).
+    await screen.findByText(/Print the not-in-box list\?/);
+    await act(async () => { fireEvent.keyDown(window, { key: "Enter" }); });
+    expect(screen.getByTestId("finish-not-in-box")).toBeTruthy();
+    expect(allPrints()).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: /Yes, print it/ }));
     await screen.findByText(/Order 999100 is waiting/);
     await screen.findByText(/Printed what the order waits for/);
     const lists = printedLabels();
@@ -210,6 +217,23 @@ describe("the station screen", () => {
     await backToOrder();
     await finishNow();
     expect(allPrints()).toHaveLength(n);                                                  // nothing changed: nothing again
+  });
+  it("Finish with a flagged garment out: No leaves the not-in-box list out, Esc goes back to the Finish dialog", async () => {
+    const flagged = { id: 5000, status: "flagged", match: roster[1], detected: null, reason: "Twill peeling", reasonId: "twill", garment: "hockey", spots: [], timestamp: "10:00:00" };
+    await resumeOrder({ roster: [{ ...roster[0], scanned: "pass" }, { ...roster[1], scanned: "flag" }], log: [flagged] });
+    fireEvent.click(screen.getAllByRole("button", { name: /🏁 Finish order/ })[0]);
+    fireEvent.click(await screen.findByRole("button", { name: /✓ Finish order/ }));
+    await screen.findByText(/1 flagged garment is still out, in no box: #7/);
+    await act(async () => { fireEvent.keyDown(window, { key: "Escape" }); });
+    expect(screen.queryByTestId("finish-not-in-box")).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: /✓ Finish order/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^No$/ }));
+    await screen.findByText(/Order 999100 is waiting/);
+    await act(async () => { await new Promise(r => setTimeout(r, 30)); });
+    const lists = printedLabels();
+    expect(lists.some(l => l.head === "MISSING")).toBe(false);                            // the not-in-box list: the operator said No
+    expect(lists.some(l => l.damaged && l.bin === "DAMAGED")).toBe(true);                  // the rest of Finish prints as before
+    expect(lists.at(-1)).toMatchObject({ kind: "signoff" });
   });
   it("Print open items, then Finish: the lists that did not change are not printed again", async () => {
     await resumeOrder({ roster: [{ ...roster[0], scanned: "pass" }, { ...roster[1], scanned: "missing" }] });
@@ -316,11 +340,10 @@ describe("the station screen", () => {
     await countBox();
     for (const k of ["3", "8", ".", "4"]) fireEvent.click(screen.getByRole("button", { name: k === "." ? /^\.$/ : new RegExp(`^${k}$`) }));
     fireEvent.click(screen.getByRole("button", { name: /^Close the box$/ }));
-    await screen.findByText(/Box 1 closed with 2 garments, 38\.4 lb\. Printed its packing list \(put it in the box\) and its outside labels \(stick them on the box\)/);
+    await screen.findByText(/Box 1 closed with 2 garments, 38\.4 lb\. Printed its packing list \(put it in the box\): .* The outside labels print once every box of the order is closed/);
     await settle();
     const closing = prints("binlist").flatMap(c => c.body.labels);
-    expect(closing.map(l => l.kind || (l.title ? "count" : "rows"))).toEqual(["packlist", "boxface"]);   // the packing list and the outside pair at Box done (4 Dec 2026), no count label (3 Dec 2026)
-    expect(closing.find(l => l.kind === "boxface")).toMatchObject({ bin: "1", boxNo: 1, boxes: 0, weight: 38.4 });   // "Box 1", no "of N": nobody knows N yet
+    expect(closing.map(l => l.kind || (l.title ? "count" : "rows"))).toEqual(["packlist"]);   // the packing list alone: no outside pair at Box done any more (note 30, 8 Dec 2026)
     expect(hubCalls.find(c => c.url.includes("/api/hub/boxweights"))?.body).toMatchObject({ size: "large", weight: 38.4, bin: "1", order: "999100" });
     expect(hubCalls.some(c => c.url.includes("/api/hub/boxes") && c.method === "POST")).toBe(false);   // the size was chosen before the box was filled: nothing taught (review, 30 Nov 2026)
     expect(screen.getByText(/On the table · [1-9]/)).toBeTruthy();                         // Red still waits
@@ -329,15 +352,21 @@ describe("the station screen", () => {
     await screen.findByText(/Box 2 started/);
     fireEvent.click(screen.getByRole("button", { name: /^Box done$/ }));
     await countBox();
+    hubCalls.length = 0;
     fireEvent.click(await screen.findByRole("button", { name: /No scale right now/ }));
-    await screen.findByText(/Box 2 closed with 1 garment/);
+    // The last box of a complete order: its packing list, then every box's outside labels as Box X of Y (note 30).
+    await screen.findByText(/Box 2 closed with 1 garment\. Printed its packing list \(put it in the box\) and every box's outside labels, 2 boxes as Box X of Y/);
+    await settle();
+    const last = prints("binlist").flatMap(c => c.body.labels);
+    expect(last.map(l => l.kind)).toEqual(["packlist", "boxface", "boxface"]);
+    expect(last.filter(l => l.kind === "boxface").map(l => [l.bin, l.boxNo, l.boxes, l.weight])).toEqual([["1", 1, 2, 38.4], ["2", 2, 2, undefined]]);
     await act(async () => { fireEvent.keyDown(window, { key: "Escape" }); });
     hubCalls.length = 0;
     fireEvent.click(screen.getAllByRole("button", { name: /🏁 Finish order/ })[0]);
     fireEvent.click(await screen.findByRole("button", { name: /✓ Finish order/ }));
     await screen.findByText(/Order 999100 is done/); await settle();
     const lists = prints("binlist").flatMap(c => c.body.labels);
-    expect(lists.filter(l => l.kind === "boxface")).toEqual([]);   // both printed at their Box done
+    expect(lists.filter(l => l.kind === "boxface")).toEqual([]);   // both printed at the last Box done
     expect(lists.filter(l => l.kind === "packlist")).toHaveLength(0);
   });
   // One way in (note 13): a team's card puts its garments in an open box (Into Box N); Undo takes them out again.
@@ -384,14 +413,15 @@ describe("the station screen", () => {
     return prints("binlist").flatMap(c => c.body.labels);
   };
   const notIn = l => /^NOT IN BOX/.test(l.head || "");
-  it("Box done with a jersey out for repair: its inside labels, its outside pair and its NOT IN BOX print, in that order", async () => {
+  it("Box done with a jersey out for repair: its inside labels and its NOT IN BOX print, in that order; no outside pair (the order is not complete)", async () => {
     const atClose = await navyBox([{ ...roster[0], scanned: "pass" }, { ...roster[1], scanned: "flag" }]);
-    expect(atClose.map(l => (notIn(l) ? "notin" : l.kind))).toEqual(["packlist", "boxface", "notin"]);
+    expect(atClose.map(l => (notIn(l) ? "notin" : l.kind))).toEqual(["packlist", "notin"]);
     await screen.findByText(/what it waits for \(NOT IN BOX, for the order form, not the box\)/);
   });
-  it("Box done on a box that lacks nothing prints its packing list and its outside pair", async () => {
+  it("Box done on the last box of a complete order prints its packing list and its outside pair, Box 1 of 1", async () => {
     const atClose = await navyBox([{ ...roster[0], scanned: "pass" }, { ...roster[1], scanned: "pass" }]);
     expect(atClose.map(l => l.kind || (l.title ? "count" : "rows"))).toEqual(["packlist", "boxface"]);
+    expect(atClose.find(l => l.kind === "boxface")).toMatchObject({ bin: "1", boxNo: 1, boxes: 1 });
   });
   it("the repaired jersey passes after the box was sealed: Finish on the now complete order prints the box's paperwork once", async () => {
     // Box 1 sealed with Smith while Jones was out for repair; Jones is back and passed (a picked-up order): complete.

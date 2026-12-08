@@ -5,9 +5,8 @@
 import { describe, it, expect } from "vitest";
 import { labelSize } from "../labels.js";
 import { packListLabel, layoutPackList, qtyOnly } from "../packlabels.js";
-import { boxFaceLabel, packBoxes, sigWithoutN, labelSig } from "../printjobs.js";
+import { boxFaceLabel, packBoxes } from "../printjobs.js";
 import { buildBinMap, blankGroups } from "../roster.js";
-import { rulesFor } from "../printrules.js";
 
 const size = labelSize("2x3");
 const blanks = (n, sz, item = "Hockey jersey") => Array.from({ length: n }, () => ({ name: "", number: "", team: "", size: sz, item }));
@@ -46,18 +45,6 @@ describe("the outside label of a count-only order", () => {
     const l = boxFaceLabel(pack, b, boxes);
     expect(l.teams).toEqual([]);
     expect(l.sizes.map(s => s.size).join(" ")).not.toMatch(/jersey/i);
-  });
-});
-
-describe("the outside pair at Box done", () => {
-  it("prints at Box done and at Finish by default", () => {
-    expect(rulesFor(null).boxFace).toEqual(["boxDone", "finishComplete"]);
-  });
-  it("is the same labels at Finish but for the number of boxes", () => {
-    const at = { kind: "boxface", bin: "1", boxNo: 1, boxes: 0, teams: [{ team: "Navy", inBox: 2 }], sizes: [], weight: 12 };
-    expect(sigWithoutN([{ ...at, boxes: 3 }])).toBe(labelSig([at]));
-    expect(sigWithoutN([{ ...at, boxes: 3, weight: 13 }])).not.toBe(labelSig([at]));   // the weight changed: it prints again
-    expect(sigWithoutN([{ ...at, boxes: 3, teams: [{ team: "Navy", inBox: 3 }] }])).not.toBe(labelSig([at]));
   });
 });
 
