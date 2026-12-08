@@ -4745,14 +4745,16 @@ function WeightPad({ value, onChange, unit = "lb" }) {
 // it says so and the weight is still kept to learn from. `est`: piecesFromWeight's answer, null when it cannot say.
 function WeightEstimate({ on, est, putIn, count = null }) {
   const big = { fontFamily: FONT_DISPLAY, fontWeight: 900, fontSize: 34, lineHeight: 1.05 };
-  if (!on) return <div data-testid="weight-estimate" style={{ fontSize: 17, color: "var(--k-ink-2)" }}>Not enough weighed boxes yet to estimate the count. The weight is kept: it teaches the app.</div>;
-  if (!est) return <div data-testid="weight-estimate" style={{ fontSize: 17, color: "var(--k-ink-2)" }}>Type the weight to see how many garments it says. (No estimate for a box with no size, or with a garment not weighed enough yet.)</div>;
+  const mine = Number.isInteger(count) && <span style={{ fontSize: 17, color: "var(--k-ink-1)" }}>Packer counted <strong>{count}</strong></span>;
+  const plain = text => <div data-testid="weight-estimate" style={{ display: "grid", gap: 4, fontSize: 17, color: "var(--k-ink-2)" }}><span>{text}</span>{mine}</div>;
+  if (!on) return plain("Not enough weighed boxes yet to estimate the count. The weight is kept: it teaches the app.");
+  if (!est) return plain("Type the weight to see how many garments it says. (No estimate for a box with no size, or with a garment not weighed enough yet.)");
   const off = est.off, more = est.diff > 0;
   return (
     <div data-testid="weight-estimate" role={off ? "alert" : undefined} style={{ display: "grid", gap: 4, padding: "10px 14px", borderRadius: 12, border: `2px solid ${off ? "var(--k-amber)" : "var(--k-rule-3)"}`, background: off ? "var(--k-tint-amber)" : "var(--k-field)" }}>
       <span style={{ ...big, color: off ? "var(--k-amber-ink-2)" : "var(--k-ink-1)" }}>≈ {est.pieces} by weight · {putIn} put in</span>
       {off && <strong style={{ fontSize: 17, color: "var(--k-amber-ink-2)" }}>⚠ {Math.abs(est.diff)} {more ? "more" : "fewer"} than the screen says: count the box, or check the weight.</strong>}
-      {Number.isInteger(count) && <span style={{ fontSize: 17, color: "var(--k-ink-1)" }}>Packer counted <strong>{count}</strong></span>}
+      {mine}
     </div>
   );
 }

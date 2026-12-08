@@ -310,8 +310,8 @@ function invDiag(A, used) {
 // told apart at all (every box the same size and the same count) there is no ± and it is not ready either.
 // The other garment types do not hold `ready` back (a box of laces now and then must not switch the jerseys' estimate
 // off): a type not pinned yet is simply not in `learnt`.
-export const WEIGHT_READY = { min: 40, tol: 2, need: 0.95, maxSe: { tare: 1, jersey: 0.15 } };
-export function fitWeightModel(rows, { min = WEIGHT_READY.min, tol = WEIGHT_READY.tol, need = WEIGHT_READY.need, maxSe = WEIGHT_READY.maxSe, looMax = 200 } = {}) {
+export const WEIGHT_READY = { min: 40, tol: 2, need: 0.95, maxSe: { tare: 1, jersey: 0.15 }, minBoxes: 5 };
+export function fitWeightModel(rows, { min = WEIGHT_READY.min, tol = WEIGHT_READY.tol, need = WEIGHT_READY.need, maxSe = WEIGHT_READY.maxSe, minBoxes = WEIGHT_READY.minBoxes, looMax = 200 } = {}) {
   const ok = (rows || []).filter(r => r && BOXES.some(b => b.id === r.size) && Number.isFinite(Number(r.weight)) && Number(r.weight) > 0 && pieces(r.counts) > 0);
   const full = ok.map(weightRow), y = ok.map(r => Number(r.weight)), n = ok.length;
   const empty = { n, tares: Object.fromEntries(BOXES.map(b => [b.id, null])), weights: Object.fromEntries(ALL_FEATURES.map(f => [f, null])), se: {}, r2: null, rmse: null, loo: { n: 0, mae: null, within: null, tol }, pinned: false, learnt: [], ready: false, min, need };
@@ -341,7 +341,9 @@ export function fitWeightModel(rows, { min = WEIGHT_READY.min, tol = WEIGHT_READ
   const okSe = i => { const e = se[W_PARAMS[i]]; return Number.isFinite(e) && e <= (i < NB ? maxSe.tare : maxSe.jersey); };
   // Every empty box and jersey the boxes reach is pinned down: there is a ± for each, and none is wider than `maxSe`.
   const pinned = !!inv && used.map(j => cols[j]).filter(i => i < NJ).every(okSe);
-  const learnt = inv ? used.map(j => cols[j]).filter(i => i >= NB && okSe(i)).map(i => W_PARAMS[i]) : [];
+  // …and weighed in at least `minBoxes` boxes: one box of laces fits its own weight exactly, with a ± that means nothing.
+  const seenIn = i => full.reduce((t, x) => t + (x[i] ? 1 : 0), 0);
+  const learnt = inv ? used.map(j => cols[j]).filter(i => i >= NB && okSe(i) && seenIn(i) >= minBoxes).map(i => W_PARAMS[i]) : [];
   return {
     n, min, need, pinned, learnt,
     tares: Object.fromEntries(BOXES.map((b, i) => [b.id, val(i)])),
@@ -372,8 +374,8 @@ export const estimateOn = model => !!(model?.weightsLearnt && model?.weightReady
 export function piecesFromWeight(weight, counts, size, model = PRIOR) {
   const lb = Number(weight), n = pieces(counts);
   if (!(lb > 0) || !(n > 0)) return null;
-  const tare = size === "bag" ? 0 : Number(model?.tares?.[size]);
-  if (!Number.isFinite(tare)) return null;
+  const tare = size === "bag" ? 0 : model?.tares?.[size];
+  if (typeof tare !== "number" || !Number.isFinite(tare)) return null;   // null: that box size was never weighed
   if (Array.isArray(model?.learnt) && Object.entries(counts).some(([f, v]) => v > 0 && !model.learnt.includes(f))) return null;
   const perPiece = weightOf(counts, model) / n;
   if (!(perPiece > 0)) return null;

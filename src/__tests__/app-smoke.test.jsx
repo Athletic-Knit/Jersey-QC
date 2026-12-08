@@ -369,6 +369,75 @@ describe("the station screen", () => {
     expect(lists.filter(l => l.kind === "boxface")).toEqual([]);   // both printed at the last Box done
     expect(lists.filter(l => l.kind === "packlist")).toHaveLength(0);
   });
+  // Weight-led boxes (the floor notes of 7 Dec 2026, the owner's answers of 8 Dec 2026): ⚖ Weigh on an open box at any
+  // time, what the weight says against what was put in, and the packer's own count typed over it; all of it to the hub.
+  const keyIn = (dlg, text) => { for (const k of text) fireEvent.click(within(dlg).getByRole("button", { name: k === "." ? /^\.$/ : new RegExp(`^${k}$`) })); };
+  it("⚖ Weigh an open box: the weight's count, amber when off; ✎ It is … the packer's count; Box done carries it and sends it with the weight", async () => {
+    const { PRIOR, FEATURES } = await import("../lib/boxmodel.js");
+    localStorage.setItem("jerseyqc.boxmodel", JSON.stringify({ ...PRIOR, tares: { small: 0.6, medium: 1.1, large: 1.8 }, weightsLearnt: true, weightReady: true, learnt: FEATURES }));
+    await resumeOrder(noBoxes);
+    fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
+    await startBox("Large box", ["Red"]);
+    await screen.findByText(/Box 1 started/);
+    hubCalls.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Weigh Box 1" }));
+    let dlg = screen.getByRole("dialog", { name: "Weigh Box 1" });
+    keyIn(dlg, "7.4");                                                     // 1.8 lb box + 5.6 lb: five garments of this mix, two put in
+    expect(within(dlg).getByTestId("weight-estimate").textContent).toMatch(/≈ 5 by weight · 2 put in/);
+    expect(within(dlg).getByTestId("weight-estimate").textContent).toMatch(/3 more than the screen says/);
+    fireEvent.click(within(dlg).getByRole("button", { name: /It is … \(type the count\)/ }));
+    dlg = screen.getByRole("dialog", { name: "How many are in Box 1?" });
+    keyIn(dlg, "4");
+    fireEvent.click(within(dlg).getByRole("button", { name: /Save: it is 4/ }));
+    await settle();
+    const open = hubCalls.filter(c => c.url.includes("/api/hub/boxweights"));
+    expect(open).toHaveLength(1);
+    expect(open[0].body).toMatchObject({ open: true, weight: 7.4, count: 4, est: 5, size: "large", bin: "1", order: "999100", counts: { "alx|st": 1, "asm|st": 1 } });
+    expect(screen.getByTestId("box-weighed").textContent).toMatch(/7\.4 lb.*≈ 5 garments by weight · 2 put in.*Packer counted 4/);
+    // Weighed again with the same garments in it: a correction of that weighing (the same name), not a new one.
+    fireEvent.click(screen.getByRole("button", { name: "Weigh Box 1" }));
+    keyIn(screen.getByRole("dialog", { name: "Weigh Box 1" }), "4.1");
+    fireEvent.click(screen.getByRole("button", { name: /^Save the weight$/ }));
+    await settle();
+    const again = hubCalls.filter(c => c.url.includes("/api/hub/boxweights"));
+    expect(again[1].body.id).toBe(again[0].body.id);
+    expect(again[1].body).toMatchObject({ weight: 4.1, est: 2 });
+    // Box done: the weight step shows the estimate, and the packer's count goes with the weight.
+    fireEvent.click(screen.getByRole("button", { name: /^Box done$/ }));
+    await countBox();
+    dlg = screen.getByRole("dialog", { name: "Weight of Box 1" });
+    keyIn(dlg, "7.4");
+    expect(within(dlg).getByTestId("weight-estimate").textContent).toMatch(/≈ 5 by weight · 2 put in/);
+    fireEvent.click(within(dlg).getByRole("button", { name: /It is … \(type the count\)/ }));
+    keyIn(screen.getByRole("dialog", { name: "How many are in Box 1?" }), "5");
+    fireEvent.click(screen.getByRole("button", { name: /Use my count: 5/ }));
+    expect(within(screen.getByRole("dialog", { name: "Weight of Box 1" })).getByTestId("weight-estimate").textContent).toMatch(/Packer counted 5/);
+    hubCalls.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: /^Close the box$/ }));
+    await screen.findByText(/Box 1 closed with 2 garments, 7\.4 lb/);
+    await settle();
+    const closed = hubCalls.find(c => c.url.includes("/api/hub/boxweights"))?.body;
+    expect(closed).toMatchObject({ size: "large", weight: 7.4, count: 5, est: 5, bin: "1" });
+    expect(closed.open).toBeUndefined();
+    expect(screen.getByTestId("closed-count").textContent).toMatch(/Packer counted 5 \(2 on its list\): look into it/);
+  });
+  it("⚖ Weigh with the estimate not ready: no count is guessed, the weighing is still sent to learn from", async () => {
+    await resumeOrder(noBoxes);
+    fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
+    await startBox("Medium box", ["Red"]);
+    await screen.findByText(/Box 1 started/);
+    hubCalls.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Weigh Box 1" }));
+    const dlg = screen.getByRole("dialog", { name: "Weigh Box 1" });
+    keyIn(dlg, "5.5");
+    expect(within(dlg).getByTestId("weight-estimate").textContent).toMatch(/Not enough weighed boxes yet to estimate/);
+    fireEvent.click(within(dlg).getByRole("button", { name: /^Save the weight$/ }));
+    await settle();
+    const w = hubCalls.find(c => c.url.includes("/api/hub/boxweights"))?.body;
+    expect(w).toMatchObject({ open: true, weight: 5.5, size: "medium" });
+    expect(w.est).toBeUndefined();
+    expect(screen.getByTestId("box-weighed").textContent).toMatch(/5\.5 lb.*Not enough weighed boxes yet to estimate/);
+  });
   // One way in (note 13): a team's card puts its garments in an open box (Into Box N); Undo takes them out again.
   it("Into Box from a team's card puts another team in the open box, Undo takes it out again; then Box done closes it with no scale", async () => {
     await resumeOrder(noBoxes);
