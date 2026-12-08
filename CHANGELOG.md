@@ -1628,3 +1628,16 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** board-assign (a quantity typed on the keypad, ⌫, Add; the order number and the customer typed on their keys, Done closes them).
 - **Help:** board-assign
 - **Not done:** not on testing or the floor.
+
+## 2026-12-07 · Station defaults from the floor notes of 7 Dec 2026
+- **Asked for:** the floor notes review of 7 Dec 2026, points 14, 15, 16, 17 and 21 (the owner's answers of 8 Dec 2026). Points 18, 19 and 20 were dropped.
+- **Changed:**
+  - **14** An order is sorted by size when nobody chooses: Assign an order and the station's setup forms start on "By size", and the roster table opens by size (`rosterSort` default). A roster sent before without a choice keeps by team.
+  - **15** Hands-free is an option in Settings, off by default (`autoScan: false`). Every station goes off once (`applyOnce` in `floorsettings.js`); ticked again in Settings it is kept. With it off, the camera screen has no Hands-free button and the status reads "Ready — Enter to scan".
+  - **16** A ↻ button beside ■ on the camera screen turns the camera 90° a tap, kept on the PC.
+  - **17** No idle screen while Clean it now, Packing or Still out is open; that time counts as working (`busy` on `IdleWatch`).
+  - **21** No on-screen keys on the supervisor's screens: the keys added to Assign an order on 4 Dec 2026 (6c2d6b1) are taken out, with their test and their lines in the docs.
+- **Docs:** CLAUDE.md, the operator guide, Help topics scan, settings, board-assign.
+- **Tests:** `station-defaults-1207.test.jsx` (new: the defaults, `applyOnce` once and only once, no idle screen while busy and the clock after it); setout-back picks By team for its by-team order.
+- **Help:** scan, settings, board-assign
+- **Not done:** not on testing or the floor.

@@ -45,7 +45,7 @@ import { hub, stationId, snapshotOf, stationUse, holdPrints, setPrintRolls, roll
 import { printsOn, labelsFor } from "./lib/printrules.js";
 // The open-items lists (openItemsParts keys) as the print rules name their labels.
 const OPEN_PART_TYPE = { missing: "missing", damaged: "damagedList", extras: "extras" };
-import { baseSettings, effectiveSettings, recordOwn, loadOwn, saveOwn, loadFloorInUse, saveFloorInUse } from "./lib/floorsettings.js";
+import { baseSettings, effectiveSettings, recordOwn, loadOwn, applyOnce, saveOwn, loadFloorInUse, saveFloorInUse } from "./lib/floorsettings.js";
 import { applyTheme, THEMES } from "./lib/theme.js";
 import { orderDone, doneAt, eventsAsLog, orderOfLedger, isRead, notRead } from "./lib/ledgerview.js";
 import { outOf, outList, outGroups, jerseyWords, dropOrder, listOrders, applyCheckOff, kindOfRole, kindOfSession, kindOfEntry, moveLocalToServer } from "./lib/orderstore.js";
@@ -298,7 +298,11 @@ const IDLE_AFTER_MIN = 3;
 // put aside, asked about after the answer (bring it back to pass it, or leave it under Not confirmed).
 export // `away` ({ kind: "break" | "lunch", since }): the operator said "☕ Going on break" (rolling breaks): the
 // screen is up at once, and the spell is that kind; `onAway` changes the kind (lunch) or ends it (null).
-function IdleWatch({ pulse, onSpell, onIdle = null, left = null, onLeft = null, away = null, onAway = null }) {
+// `busy`: the operator is cleaning (Clean it now), packing or on Still out (floor notes, 7 Dec 2026): the idle
+// screen never comes up then, and that time counts as working.
+function IdleWatch({ pulse, onSpell, onIdle = null, left = null, onLeft = null, away = null, onAway = null, busy = false }) {
+  const busyRef = useRef(busy);
+  useEffect(() => { busyRef.current = busy; }, [busy]);
   const lastScan = useRef(0);
   const lastTouch = useRef(0);
   const shownMin = useRef(0);                                              // minutes on the notice now up, 0 when hidden
@@ -347,6 +351,7 @@ function IdleWatch({ pulse, onSpell, onIdle = null, left = null, onLeft = null, 
     evs.forEach(e => window.addEventListener(e, touch, true));
     const tick = setInterval(() => {
       const now = Date.now();
+      if (busyRef.current && !shownMin.current && !stepRef.current) { lastTouch.current = now; lastScan.current = now; return; }   // cleaning, packing, Still out: working
       if (now - lastTouch.current < IDLE_AFTER_MIN * 60000) return;        // someone is working here
       const min = Math.floor((now - lastScan.current) / 60000);
       if (min !== shownMin.current) {
@@ -1101,7 +1106,9 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
   const [stopSign, setStopSign] = useState(initial?.stopSign === true);   // the garments carry the STOP patch below the collar
   const [garment, setGarment] = useState(initial?.garment || DEFAULT_ORDER_GARMENT);   // the outline of "where is the damage"; a roster of known styles picks it
   const garmentByHand = useRef(!!initial?.garment);   // picked on the screen: a roster file chosen later leaves it alone
-  const [binBy, setBinBy] = useState(initial?.binBy || "team");       // bins by team, by size, or none — the supervisor's roster brings its own
+  // Bins by team, by size, or none — the supervisor's roster brings its own. A new order is by size (floor notes,
+  // 7 Dec 2026); a roster sent before then without a choice keeps by team, as it was sent.
+  const [binBy, setBinBy] = useState(initial ? (initial.binBy || "team") : "size");
   const [file,    setFile]    = useState(initial?.file || null);
   const [error,   setError]   = useState(null);
   const [loading, setLoading] = useState(false);
@@ -1294,7 +1301,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
                 <button key={r.id} onClick={() => { if (takenElsewhere(r)) return; pickRoster(r); setShowAssigned(false); }} disabled={takenElsewhere(r)}
                   title={takenElsewhere(r) ? `${stationLabel(r.takenBy.station)} is working on this order — one station per order` : undefined}
                   style={{ ...btnGhost, textAlign: "left", padding: "8px 12px", borderColor: picked?.id === r.id ? "var(--k-green)" : "var(--k-rule-2)", color: picked?.id === r.id ? "var(--k-strong)" : "var(--k-ink-3)", background: picked?.id === r.id ? "var(--k-tint-green)" : "transparent", opacity: takenElsewhere(r) ? 0.5 : 1, cursor: takenElsewhere(r) ? "not-allowed" : "pointer" }}>
-                  <div style={{ fontSize: 17, fontWeight: 700 }}>Order {r.orderNumber || "—"} <span style={{ fontWeight: 400, color: "var(--k-ink-3)" }}>· {r.rowCount} garments · {r.fileName}{r.jerseyType ? ` · ${jerseyTypeLabel(r.jerseyType)}` : ""}{r.binBy && r.binBy !== "team" ? ` · ${BIN_BY.find(b => b.id === r.binBy)?.label.toLowerCase() || r.binBy}` : ""}</span>{i === 0 && !r.takenBy && <span style={{ fontWeight: 800, color: "var(--k-green-ink)", marginLeft: 8 }}>▶ Next</span>}{r.forStation && !r.takenBy && <span style={{ fontWeight: 700, color: "var(--k-blue-ink)", marginLeft: 8 }}>for this station</span>}</div>
+                  <div style={{ fontSize: 17, fontWeight: 700 }}>Order {r.orderNumber || "—"} <span style={{ fontWeight: 400, color: "var(--k-ink-3)" }}>· {r.rowCount} garments · {r.fileName}{r.jerseyType ? ` · ${jerseyTypeLabel(r.jerseyType)}` : ""}{r.binBy && r.binBy !== "size" ? ` · ${BIN_BY.find(b => b.id === r.binBy)?.label.toLowerCase() || r.binBy}` : ""}</span>{i === 0 && !r.takenBy && <span style={{ fontWeight: 800, color: "var(--k-green-ink)", marginLeft: 8 }}>▶ Next</span>}{r.forStation && !r.takenBy && <span style={{ fontWeight: 700, color: "var(--k-blue-ink)", marginLeft: 8 }}>for this station</span>}</div>
                   <div style={{ fontSize: 14, color: "var(--k-ink-3)" }}>{r.by ? `sent by ${r.by} · ` : ""}{new Date(r.createdAt).toLocaleString()}</div>
                   {r.takenBy && <div style={{ fontSize: 14, fontWeight: 700, color: takenElsewhere(r) ? "var(--k-amber-ink)" : "var(--k-green-ink)" }}>{takenElsewhere(r) ? `⛔ In progress on ${stationLabel(r.takenBy.station)} · ${r.takenBy.operator || "—"} · since ${new Date(r.takenBy.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "↻ Started on this station — pick it to continue"}</div>}
                 </button>
@@ -2016,7 +2023,7 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
   const [counts, setCounts] = useState({});                  // this order's inspection counts (empty: the floor's, from the admin panel)
   const [garment, setGarment] = useState(DEFAULT_ORDER_GARMENT);   // the outline of "where is the damage" at the station
   const garmentByHand = useRef(false);   // picked on the form: a roster file chosen later leaves it alone
-  const [binBy,   setBinBy]   = useState("team");   // how the station sorts the order: a bin per team, per size, or none
+  const [binBy,   setBinBy]   = useState("size");   // how the station sorts the order: a bin per team, per size, or none (by size unless chosen: floor notes, 7 Dec 2026)
   const [file,    setFile]    = useState(null);
   const [target,  setTarget]  = useState("");     // station id to send the roster to; "" = any station may take it
   const [shipText, setShipText] = useState("");   // the orders it ships with, from the order form
@@ -2071,7 +2078,7 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
       await hub.sendRoster({ orderNumber: order.trim(), notes: notes.trim(), customer: customer.trim(), jerseyType, construction, inspection: orderCounts(counts), garment, binBy, fileName: file.name, rows, by: operatorName, forStation: target, shipWith: orderList(shipText || shipWithOf(rows).join(" ")).filter(n => n !== order.trim()) });
       const to = target ? `${stationLabel(target)} only` : "every station";
       setMsg(`Sent ${file.name} — ${rows.length} garments for order ${order.trim()} to ${to}. It shows on the order screen there.`);
-      setFile(null); setOrder(""); setNotes(""); setCustomer(""); setJerseyType(""); setConstruction(null); setCounts({}); setGarment(DEFAULT_ORDER_GARMENT); garmentByHand.current = false; setBinBy("team"); setShipText(""); refresh();
+      setFile(null); setOrder(""); setNotes(""); setCustomer(""); setJerseyType(""); setConstruction(null); setCounts({}); setGarment(DEFAULT_ORDER_GARMENT); garmentByHand.current = false; setBinBy("size"); setShipText(""); refresh();
     } catch (e) { setMsg("Could not send: " + e.message); }
     finally { sending.current = false; }
   };
@@ -3770,7 +3777,7 @@ function SettingsPanel({ settings, cameras, onSave, onClose }) {
           <div style={labelSt}>Roster table</div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
             <div style={{ fontSize: 16, color: "var(--k-ink-2)", width: 150, flexShrink: 0 }}>Opens sorted by</div>
-            <select value={temp.rosterSort || "status"} onChange={e => setTemp(t => ({ ...t, rosterSort: e.target.value }))} style={selSt}>
+            <select value={temp.rosterSort || "size"} onChange={e => setTemp(t => ({ ...t, rosterSort: e.target.value }))} style={selSt}>
               {ROSTER_SORTS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
             </select>
             <select value={temp.rosterDoneFirst ? "done" : "todo"} onChange={e => setTemp(t => ({ ...t, rosterDoneFirst: e.target.value === "done" }))} style={selSt} aria-label="Status and Box: which end first">
@@ -6065,7 +6072,7 @@ export default function App() {
   const [settings, setSettings] = useState(() => {
     const inUse = loadFloorInUse();
     baseRef.current = baseSettings(DEFAULT_SETTINGS, inUse ?? (loadSession() ? {} : cachedFloorConfig()?.defaults));
-    ownRef.current = loadOwn(DEFAULT_SETTINGS, loadSettings());
+    ownRef.current = applyOnce(loadOwn(DEFAULT_SETTINGS, loadSettings()));   // hands-free off and the table by size, once (7 Dec 2026)
     return effectiveSettings(baseRef.current, ownRef.current, DEFAULT_SETTINGS);
   });
   // A change the operator makes (Settings, the hands-free switch): each setting changed is theirs
@@ -6121,9 +6128,9 @@ export default function App() {
   const [rosterFilter,       setRosterFilter]       = useState(null);
   // The roster table's order: what Settings says (Status, to do first, by default; the co-op, 3 Dec 2026: a floor
   // default in the admin panel), changed for the moment from the table's own menu.
-  const [rosterSort,         setRosterSort]         = useState(() => settings.rosterSort || "status");
+  const [rosterSort,         setRosterSort]         = useState(() => settings.rosterSort || "size");
   const [doneFirst,          setDoneFirst]          = useState(() => settings.rosterDoneFirst === true);   // the status and box sorts: done on top, or still-to-do on top
-  useEffect(() => { setRosterSort(settings.rosterSort || "status"); setDoneFirst(settings.rosterDoneFirst === true); }, [settings.rosterSort, settings.rosterDoneFirst]);
+  useEffect(() => { setRosterSort(settings.rosterSort || "size"); setDoneFirst(settings.rosterDoneFirst === true); }, [settings.rosterSort, settings.rosterDoneFirst]);
   const [sizeFilter,         setSizeFilter]         = useState("");       // the table shows one size only ("" = all)
   const [teamFilter,         setTeamFilter]         = useState("");       // … or one team only
   const [boxFilter,          setBoxFilter]          = useState("");       // … or one box only: what is in it, and what is still to go in it
@@ -7735,7 +7742,7 @@ export default function App() {
       // new row landed in the same position (code review M13). The order keeps the way it is sorted
       // into boxes (by size stayed by size; it used to go back to by team).
       const offset = nextRowId(roster, log);
-      applyRoster(parsed.map((r, i) => ({ ...r, _id: offset + i })), file.name, { keepLog: true, binBy: binMap ? binFieldOf(binMap) : "team" });
+      applyRoster(parsed.map((r, i) => ({ ...r, _id: offset + i })), file.name, { keepLog: true, binBy: binMap ? binFieldOf(binMap) : "size" });
     } catch (err) { setError("Failed to parse roster: " + err.message); }
   }, [applyRoster, log, roster, binMap]);
 
@@ -8587,7 +8594,7 @@ export default function App() {
       {sessionStarted && !showSupervisor && <IdleWatch pulse={idlePulse} onSpell={recordIdle}
         onIdle={leaveIdle} left={retried?.idle ? { label: retried.number || retried.name ? `#${retried.number || "?"}${retried.name ? " " + retried.name : ""}` : "The garment" } : null}
         onLeft={bring => { const o = retried?.overlay; if (bring && o) { reopenJ(o.scan?.jid); setRetried(null); setOverlay(o); } }}
-        away={onBreak} onAway={setOnBreak} />}
+        away={onBreak} onAway={setOnBreak} busy={!!showPacking || showStillOut || overlay?.mode === "clean"} />}
 
       {!showResume && signedIn && !sessionStarted && !showSupervisor && (
         <OrderSetupModal operatorName={operatorName} role={role} xlsxReady={xlsxReady} onSignOut={signOut} onPrint={() => setShowPrint(true)} stationLabel={stationLabel} onPickUp={pickUpOrder}
@@ -8599,7 +8606,7 @@ export default function App() {
             try { await refreshFloorConfig(); } finally { startingOrder.current = false; }   // an order started right after a save must not take the old label set
             lastSetup.current = form; setSetupInitial(null);
             setBinMap(null);
-            applyRoster(roster, rosterFile, { binBy: binBy || "team", carried: boxesIn, construction: cleanOrderConstruction(made), inspection: orderCounts(orderInspection) });
+            applyRoster(roster, rosterFile, { binBy: binBy || "size", carried: boxesIn, construction: cleanOrderConstruction(made), inspection: orderCounts(orderInspection) });
             setConstruction(cleanOrderConstruction(made));
             setShipWith(sw); setCarried(boxesIn);
             setOrderNumber(orderNumber); setOrderRun(Date.now()); setHubRosterId(hubRosterId); setNotes(notes); setJerseyType(jerseyType || ""); setStopSign(stop === true); setOrderGarment(orderGarmentOf(garment)); setOrderCustomer(String(customer || "").trim()); setOrderRole(kindOfRole(role));
@@ -8930,7 +8937,7 @@ export default function App() {
                       <>
                         <div style={{ position: "absolute", top: 10, right: 10, display: "flex", alignItems: "center", gap: 9, background: "rgba(0,0,0,0.65)", padding: "8px 16px", borderRadius: 999 }}>
                           <div style={{ width: 12, height: 12, borderRadius: "50%", background: armed && handsFree ? "#FFB547" : handsFreePaused || (waitPedal && handsFree) ? "#A2ADC6" : "#6FD08C", boxShadow: `0 0 5px ${armed && handsFree ? "#FFB547" : handsFreePaused || (waitPedal && handsFree) ? "#A2ADC6" : "#6FD08C"}` }} />
-                          <span style={{ fontSize: 17, fontWeight: 700, color: "#EEF1F8" }}>{armed && handsFree ? "Waiting for the next garment…" : handsFreePaused ? `Hands-free paused — ${keyLabel} to scan` : !settings.autoScan ? `Hands-free off — ${keyLabel} to scan` : roster.length > 0 && remaining === 0 ? "Order done — hands-free off" : waitPedal === "aside" || waitPedal === "idle" ? `Screen put aside — ${keyLabel} scans the next garment` : waitPedal ? `Flagged — press ${keyLabel} to scan the next garment` : "Ready"}</span>
+                          <span style={{ fontSize: 17, fontWeight: 700, color: "#EEF1F8" }}>{armed && handsFree ? "Waiting for the next garment…" : !settings.autoScan ? `Ready — ${keyLabel} to scan` : handsFreePaused ? `Hands-free paused — ${keyLabel} to scan` :roster.length > 0 && remaining === 0 ? "Order done — hands-free off" : waitPedal === "aside" || waitPedal === "idle" ? `Screen put aside — ${keyLabel} scans the next garment` : waitPedal ? `Flagged — press ${keyLabel} to scan the next garment` : "Ready"}</span>
                         </div>
                         {!sorting && checksLeft > 0 && (
                           <div title="After a mistake the next garments are read twice and must agree before a green" style={{ position: "absolute", top: 54, right: 10, display: "flex", alignItems: "center", gap: 9, background: "rgba(0,81,155,0.92)", padding: "8px 16px", borderRadius: 999 }}>
@@ -8948,8 +8955,12 @@ export default function App() {
                       ? <button onClick={startCamera} style={{ ...btnPri, flex: 1, fontSize: 22, padding: "16px" }}>Start camera</button>
                       : <>
                           <button onClick={stopCamera} title="Stop the camera" style={{ ...btnGhost, width: 56, fontSize: 18 }}>■</button>
-                          <button onClick={toggleHandsFree} title={!settings.autoScan ? "Turn hands-free scanning on" : handsFreePaused ? "Resume hands-free scanning" : `Pause hands-free — the camera stays on and ${keyLabel} still scans`}
-                            style={{ ...btnGhost, padding: "0 14px", fontSize: 16, fontWeight: 700, borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)", background: handsFree ? "var(--k-tint-amber)" : "transparent", whiteSpace: "nowrap" }}>{handsFree ? "⏸ Pause scan" : "▶ Hands-free"}</button>
+                          {/* Turn the camera a quarter at a time, kept on this PC (floor notes, 7 Dec 2026: no trip to Settings). */}
+                          <button data-testid="rotate-camera" onClick={e => { e.currentTarget.blur(); changeSettings(s => ({ ...s, rotation: ((Number(s.rotation) || 0) + 90) % 360 })); }}
+                            title={`Turn the camera 90° (now ${Number(settings.rotation) || 0}°)`} aria-label="Turn the camera 90 degrees" style={{ ...btnGhost, width: 56, fontSize: 22 }}>↻</button>
+                          {/* Hands-free is an option in Settings, off by default (floor notes, 7 Dec 2026): the button shows only when it is on. */}
+                          {settings.autoScan && <button onClick={toggleHandsFree} title={handsFreePaused ? "Resume hands-free scanning" : `Pause hands-free — the camera stays on and ${keyLabel} still scans`}
+                            style={{ ...btnGhost, padding: "0 14px", fontSize: 16, fontWeight: 700, borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)", background: handsFree ? "var(--k-tint-amber)" : "transparent", whiteSpace: "nowrap" }}>{handsFree ? "⏸ Pause scan" : "▶ Hands-free"}</button>}
                           <button onClick={() => { gateRef.current.disarm(); setArmed(false); doTriggerScan(); }} disabled={scanning || anyDialogOpen || !!overlay}
                             style={{ ...btnPri, flex: 1, fontFamily: FONT_DISPLAY, fontSize: 30, fontWeight: 900, letterSpacing: 1, padding: "14px", opacity: scanning ? 0.4 : 1 }}>
                             {scanning ? "Reading…" : "⚡ SCAN"}

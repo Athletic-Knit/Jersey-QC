@@ -87,7 +87,9 @@ A label lost or torn: **🖨 Team labels** (or **Size labels**) on the Packing s
 3. Press the **pedal** (or the **⚡ SCAN** button).
 4. The app reads the garment and shows a green, yellow or red screen (below).
 
-**Hands-free.** After the first garment you confirm, the app scans by itself: when you take one garment away and the next lies still under the camera, it scans. After each confirm it waits 3 seconds (set in Settings, "Wait after a confirm") so you can put the garment away. The **⏸ Pause scan** / **▶ Hands-free** button beside SCAN turns it off and on; the pedal always works.
+**Turn the camera.** The **↻** button beside ■ turns the picture a quarter turn each tap. This PC keeps it; no need to go into Settings.
+
+**Hands-free** is off unless you switch it on in **⚙ Settings** → Camera → **Hands-free**. When it is on, after the first garment you confirm, the app scans by itself: when you take one garment away and the next lies still under the camera, it scans. After each confirm it waits 3 seconds (Settings, "Wait after a confirm") so you can put the garment away. With it on, a **⏸ Pause scan** / **▶ Hands-free** button beside SCAN pauses it and starts it again; the pedal always works.
 
 After a **flag**, hands-free waits: the flagged garment is usually still under the camera. Press the pedal to scan the next garment and hands-free comes back.
 
@@ -508,7 +510,7 @@ There is no Rush button: to make an order urgent, put it at the top. When you se
 Press **＋ Assign an order** in the header (or **Assign an order** on an idle station's tile, which picks that station for you). Everything is on one screen:
 
 1. **The order**: drop the roster file on the box, or tap it to choose one. A line shows what is in it ("60 garments · 3 teams · Y-M to A-XL"), and it fills the order number, ships with and the garment when the file has them. Check the **Order number**; fill **Customer** (printed on the box's outside label; empty prints the team name), **Ships with** and **Notes for the station**.
-   **No roster file** (socks and the like)? Tap **✎ No roster: type the sizes** under the drop box. Pick a size, type how many on the number keypad beside the sizes (or the keyboard), and press **Add** (the keypad's Add, or Enter). Every box in this dialog opens its own keys under it when you tap it (numbers for the order, letters for the customer and notes); **Done** closes them; do the same for each size. Tick **Goalie** first for a goalie size ("A-XL Goalie"). A size added again changes its count; ✕ takes it off. The garments are what you pick in step 2 (for example **Hockey socks**), and the order is sorted by size. **📂 A roster file instead** goes back.
+   **No roster file** (socks and the like)? Tap **✎ No roster: type the sizes** under the drop box. Pick a size, type how many, and press **Add** (or Enter); do the same for each size. Tick **Goalie** first for a goalie size ("A-XL Goalie"). A size added again changes its count; ✕ takes it off. The garments are what you pick in step 2 (for example **Hockey socks**), and the order is sorted by size. **📂 A roster file instead** goes back.
 2. **The garment**: the garment type, the garment, the **STOP sign** (**🛑 Has a STOP sign** when the garments carry the STOP patch below the collar: the station then checks each garment has it; the station can still change it), (the outline the station marks damage on; Hockey jersey unless you pick another), **How it is made** (tap **▸ Set it / read the order form** to read the Paragon order PDF; it fills this, the order number and the customer) and how the boxes are sorted.
 3. **Send to**: **Any station**, one station, or **📋 Plan it for later** (below). Tick **First in line** to put it at the top of that station's queue; otherwise it goes at the end.
 

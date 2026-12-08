@@ -57,31 +57,4 @@ describe("Assign an order on the board", () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ orderNumber: "777201", stopSign: true });
   });
-
-  it("every box typed in has on-screen keys: digits for the order, letters for the customer", async () => {
-    open();
-    fireEvent.focus(screen.getByTestId("assign-order"));
-    const dk = within(screen.getByTestId("assign-keys-order"));
-    for (const k of ["2", "6", "4", "⌫", "5"]) fireEvent.click(dk.getByRole("button", { name: k }));
-    expect(screen.getByTestId("assign-order").value).toBe("265");
-    fireEvent.click(dk.getByRole("button", { name: "Done" }));
-    expect(screen.queryByTestId("assign-keys-order")).toBeNull();
-    fireEvent.focus(screen.getByTestId("assign-customer"));
-    const lk = within(screen.getByTestId("assign-keys-customer"));
-    for (const k of ["A", "K", "Space", "C"]) fireEvent.click(lk.getByRole("button", { name: k }));
-    expect(screen.getByTestId("assign-customer").value).toBe("AK C");
-    fireEvent.focus(screen.getByTestId("assign-notes"));
-    expect(screen.getByTestId("assign-keys-notes")).toBeTruthy();
-  });
-
-  it("the quantity can be typed on the number keypad", async () => {
-    open();
-    fireEvent.click(screen.getByTestId("assign-typed-toggle"));
-    const typed = screen.getByTestId("assign-typed"), keys = within(screen.getByTestId("assign-typed-keys"));
-    fireEvent.click(within(typed).getByRole("button", { name: "A-M" }));
-    for (const k of ["1", "5", "7", "⌫"]) fireEvent.click(keys.getByRole("button", { name: k }));
-    expect(screen.getByTestId("assign-typed-qty").value).toBe("15");
-    fireEvent.click(keys.getByRole("button", { name: "Add" }));
-    expect(typed.textContent).toMatch(/1 size · 15 pcs/);
-  });
 });
