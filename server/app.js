@@ -60,7 +60,7 @@ export function createServerApp({ stage = "production", root = process.cwd(), en
   ];
   const replay = floor ? null : createReplay({ files: replayFiles, demo: stage === "development" });
   // The database: development and testing as on Vite (DATABASE_URL, else PGlite in data\pg-<stage>); production only
-  // with DATABASE_URL (Postgres 17 on the server PC). It copies the hub every 2 minutes; hub.json stays the record
+  // with DATABASE_URL (Postgres 18.7 on the server PC). It copies the hub every 2 minutes; hub.json stays the record
   // until the cut-over (plan step 2).
   const db = deps.db === false ? null : createDbService({ env, dataFile, stage, root, needUrl: floor,
     loadReference: async opts => (await import("../db/reference.js")).reference(opts), ...(deps.db || {}) });

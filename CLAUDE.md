@@ -117,7 +117,7 @@ All go in `.env.local` in the project folder (gitignored by `*.local`). The code
 | `JQC_STAGE` | `server/index.js`, `vite.config.stage.js` | `development`, `testing` or `production` (the default); `--stage` does the same. Picks the port and data file. |
 | `JQC_STAGE_PRINT` | `vite.config.stage.js` | `1` lets development or testing print. Otherwise every print there is refused and the station says why (code review, 23 Nov 2026: their `.env.local` is copied from production and test orders printed on the floor's Zebra). |
 | `JQC_TLS_CERT`, `JQC_TLS_KEY` | `server/index.js` | Files (paths from the project folder) of the certificate and key IT issues for the server's name. Not set: the self-signed certificate. |
-| `DATABASE_URL` | `db-plugin.js` | The Postgres 17 database the hub is copied into every 2 minutes (beside `hub.json`, about a week from 2 Dec 2026, then the cut-over). Production copies only when it is set; development and testing use PGlite in `data\pg-<stage>` without it. Never in git. |
+| `DATABASE_URL` | `db-plugin.js` | The Postgres 18.7 database the hub is copied into every 2 minutes (beside `hub.json`, about a week from 2 Dec 2026, then the cut-over). Production copies only when it is set; development and testing use PGlite in `data\pg-<stage>` without it. Never in git. |
 | `JQC_REPLAY_FROM` | `server/app.js`, `vite.config.stage.js` | The floor data file(s) the replay reads, `;`-separated (default `C:\JerseyQC\data\hub.json`). |
 
 The simulations read `SIM_*` variables from the shell (see "Tests and simulations"); `recog-stress.mjs` reads `SHARP_DIR`.
@@ -707,7 +707,8 @@ For trying packing on any kind of order without a camera or a floor order. On de
 ## The database (Noam-Testing, 1–2 Dec 2026; not used by the floor yet)
 
 PostgreSQL beside the hub, as a shadow copy: `db/` and [docs/DATABASE.md](docs/DATABASE.md) (the tables, the reporting views, the commands, what is next). Noam's decisions (1 Dec 2026):
-- **Hosting:** Docker on a desktop server PC first, a VM later (`docker-compose.yml`: Postgres 17 and a nightly backup). Docker Desktop's licence is still open; Docker Engine in WSL2 or Podman are free.
+- **Hosting:** Docker on a desktop server PC first, a VM later (`docker-compose.yml`: Postgres and a nightly backup). Docker Desktop's licence is still open; Docker Engine in WSL2 or Podman are free.
+- **Version: PostgreSQL 18.7** (8 Dec 2026, in place of 17): the server on AK-NB-165 (EDB installer, Windows service `postgresql-x64-18`, local connections only), `postgres:18.7` in docker-compose.yml and PGlite 0.5.17 in the tests are all 18.7. Write SQL that runs on Postgres 18: no Postgres 19 features (`ON CONFLICT DO SELECT`, REPACK and so on). A version change moves the three together, and the Docker volume path with it (18 keeps its data under `/var/lib/postgresql`).
 - **Who owns what:** Paragon owns the order header, due date, styles, decoration and the customer (Paragon wins over the website). The website owns rosters. Jersey QC owns the packing method and the floor's data. 4D-MPC receives the timing data (`reporting.productivity_*`).
 - **No offline mode:** stations stop when the server is down (every read goes through it anyway).
 - **Readers:** managers, Power BI, 4D-MPC and maybe the ERP read the `reporting` views through the read-only `jqc_reader` login.

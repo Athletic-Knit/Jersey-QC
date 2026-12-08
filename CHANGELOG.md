@@ -1879,3 +1879,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tried:** order 278185 on the database test server (5175, Station 2): the green box now says the customer (The Hockey Shop - SDC, from the website: no Paragon pull on this PC), the team and the three colours, and the Customer box is filled in. RUSH now shows without a due date (`lookupNotes`, the green box). Recent rosters with decoration departments are not on an order yet, so the departments were tried in the tests only.
 - **Not done:** ship to, buyer and sales rep are in the answer, not on the screen. No sock-group roster has been seen, so its sizes are the website's words as they come.
 - **Help:** setup
+
+## 2026-12-08 · The database is pinned to PostgreSQL 18.7 (`database`)
+- **Asked for:** the co-op, 8 Dec 2026: Postgres 18.7 in place of 17. The tests already ran on PGlite 0.5.x (Postgres 18) while the docs and Docker said 17, and nothing had run on a real server; 18 is supported until Nov 2030, a year longer than 17.
+- **Changed:** `docker-compose.yml`: `postgres:18.7` for the database and the backup, and the volume at `/var/lib/postgresql` (where 18's image keeps its data). PGlite 0.5.16 → 0.5.17 (Postgres 18.7). docs/DATABASE-SETUP.md: the 18.7 installer, `jqc_reader` made with `jqc` (on a native install `jqc` may not make roles, so `migrate` could not), and how to write a password with `@` in `DATABASE_URL`. The "17" in CLAUDE.md, DATABASE.md, DEPLOY.md, NODE-SERVER.md, db-plugin.js and server/app.js; CLAUDE.md says to write SQL for Postgres 18.
+- **Tried:** PostgreSQL 18.7 installed on AK-NB-165 (local connections only). `migrate` applied 001 to 007; `import-hub` of a copy of the floor's hub.json: 47 orders, 71 runs, 5229 garments, 2126 events, 126 flags, 294 boxes; a second import changed no count; all 21 reporting views ran.
+- **Tests:** eslint and vitest (the database tests on PGlite 0.5.17).
+- **Not done:** `jqc_reader` on AK-NB-165 (made by `postgres`, then the grants); the database tests run on PGlite only, never on the server; the nightly `pg_dump` on Windows. Not on development, testing or the floor.
+- **Help:** none — nothing on a station or the board changed (the database only)

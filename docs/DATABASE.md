@@ -165,7 +165,7 @@ npm run db -- help
 - With `DATABASE_URL` set (in `.env.local` or the environment), a real Postgres server.
 - Without it, **PGlite**: real Postgres compiled to WebAssembly, kept in `data/pg`. That's enough for a trial with no server, one process at a time.
 
-**With Docker (Postgres 17 and a nightly backup):** see the header of `docker-compose.yml`.
+**With Docker (Postgres 18.7 and a nightly backup):** see the header of `docker-compose.yml`.
 1. Set `JQC_DB_PASSWORD` and `DATABASE_URL` in `.env.local`.
 2. Run `docker compose --env-file .env.local up -d`.
 3. Run `npm run db -- migrate`.

@@ -21,7 +21,7 @@ import { adminFileFor } from "./src/lib/adminstore.js";
 
 // The service itself, for the Vite plugin below and the Node server (server/app.js). `loadReference(opts)`: how the
 // reasons and checks are loaded (Vite: ssrLoadModule; Node: a plain import), given the admin panel's flag catalogue. `needUrl`: production copies only to a Postgres
-// server (DATABASE_URL), never to a PGlite folder (Noam, 2 Dec 2026: Postgres 17 on the server PC).
+// server (DATABASE_URL), never to a PGlite folder (Postgres 18.7 on the server PC, 8 Dec 2026).
 export function createDbService({ env = {}, dataFile, stage = "development", root = process.cwd(), loadReference, needUrl = false } = {}) {
   const off = String(env.JQC_DB || "").toLowerCase() === "off" || (needUrl && !env.DATABASE_URL);
   const url = env.DATABASE_URL || "";
