@@ -24,7 +24,8 @@ const ALIASES = {
 export const CORE_COLUMNS = ["name", "number", "team", "size"];
 // checkedBy / checkedAt: a supervisor's check-off (orderstore.js applyCheckOff, the hub's
 // checkOffInLedger) marks the row; app state, not a roster column (30 Nov 2026).
-const STATE_COLUMNS = ["_id", "scanned", "mark", "checkedBy", "checkedAt"];
+// into / intoAt / anyway / outOf: which box a garment is in, since when, put in flagged (packing, 7-8 Dec 2026).
+const STATE_COLUMNS = ["_id", "scanned", "mark", "checkedBy", "checkedAt", "into", "intoAt", "anyway", "outOf"];
 // Columns this app writes into its own Excel export. A re-used export must not
 // bring yesterday's results back as roster data ("Status: PASS" on unscanned rows).
 const APP_COLUMNS = ["status", "bin", "box", "reason", "resolution", "inspected by", "time", "flagged", "flag reason", "flagged at", "flagged by", "came back", "also", ...STATE_COLUMNS];   // also: a row an "Also in this order" line made (note 27), a marker
@@ -1029,12 +1030,12 @@ function hintParts(binMap, roster, bin, rows) {
 export function putInBox(binMap, roster, bin, ids, { anyway = false, closed = [] } = {}) {
   if (!isExplicit(binMap) || !binMap.__boxes.some(b => String(b) === String(bin))) return { binMap, roster };
   const want = new Set((ids || []).map(String)), sealed = new Set((closed || []).flatMap(c => c.ids).map(String));
-  const moved = [];
+  const moved = [], at = Date.now();   // `intoAt`: when it went in, so Take out takes the last ones put in first (8 Dec 2026)
   const out = (roster || []).map(r => {
     if (!want.has(String(r._id)) || sealed.has(String(r._id))) return r;
-    if (anyway && r.scanned === "flag") { moved.push(r); return { ...r, into: String(bin), anyway: true }; }
+    if (anyway && r.scanned === "flag") { moved.push(r); return { ...r, into: String(bin), intoAt: at, anyway: true }; }
     if (!packable(r)) return r;
-    moved.push(r); return { ...r, into: String(bin) };
+    moved.push(r); return { ...r, into: String(bin), intoAt: at };
   });
   return { binMap: hintParts(binMap, out, bin, moved), roster: out };
 }
@@ -1052,7 +1053,7 @@ export function outOfBox(binMap, roster, bin, ids) {
   const want = new Set((ids || []).map(String));
   const out = (roster || []).map(r => {
     if (!want.has(String(r._id)) || String(r.into) !== String(bin)) return r;
-    const { into: _i, anyway: _a, ...rest } = r; return rest;
+    const { into: _i, intoAt: _t, anyway: _a, ...rest } = r; return rest;
   });
   if (!isExplicit(binMap)) return { binMap, roster: out };
   let map = binMap;

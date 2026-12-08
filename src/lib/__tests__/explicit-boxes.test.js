@@ -1,7 +1,7 @@
 // Boxes hold what was put in them (floor notes 3, 6-11 of 7 Dec 2026, approved 8 Dec 2026): explicit membership, the
 // migration of an order saved before, a flagged garment that never joins a box by itself, and extras in a box.
 import { describe, it, expect } from "vitest";
-import { buildBinMap, withBoxes, explicitBins, putInBox, openBoxWith, outOfBox, binOfRow, binContents, closeBin, packCounts, packable, isExplicit, blankGroups } from "../roster.js";
+import { buildBinMap, withBoxes, explicitBins, displayColumns, putInBox, openBoxWith, outOfBox, binOfRow, binContents, closeBin, packCounts, packable, isExplicit, blankGroups } from "../roster.js";
 import { extraRow, extrasIn, markFlaggedIn, isExtraEntry, FLAGGED_IN_BOX } from "../packing.js";
 import { packBoxes } from "../printjobs.js";
 
@@ -112,5 +112,17 @@ describe("extras and duplicates in a box (note 11)", () => {
     expect(extrasIn([{ ...extra, into: "1" }, dup], binMap, [], "1").map(r => r._id)).toEqual(["x50"]);
     expect(extrasIn([extra, dup], binMap, [{ bin: "1", ids: [], extras: [51] }], "1").map(r => r._id)).toEqual(["x51"]);
     expect(extrasIn([extra], binMap, [], "1")).toEqual([]);
+  });
+});
+
+// Put in… / Take out… (8 Dec 2026): when a garment went in (Take out takes the last put in first), and none of the box
+// state shows as a roster column (the review: an IntoAt column of timestamps appeared on the station's table).
+describe("intoAt", () => {
+  it("is set by putInBox, goes with outOfBox, and is no roster column", () => {
+    const rows = order(), { binMap, roster, bin } = openBoxWith(fresh(rows), [], rows, [0]);
+    expect(typeof roster.find(r => r._id === 0).intoAt).toBe("number");
+    expect(displayColumns(roster)).toEqual(["name", "number", "team", "size"]);
+    const out = outOfBox(binMap, roster, bin, [0]).roster.find(r => r._id === 0);
+    expect(out.into).toBeUndefined(); expect(out.intoAt).toBeUndefined();
   });
 });

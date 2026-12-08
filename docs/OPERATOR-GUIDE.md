@@ -290,18 +290,18 @@ Under the sentence: "39 of 41 passed · 2 flagged · 0 unscanned" (and "· 1 mar
 
 #### Start a box
 
-Since 8 Dec 2026 (floor notes of 7 Dec 2026) **a box holds only what you put in it**. A garment that passes later lands **on the table**, never in a box by itself; you put it in with **Into Box N**. There is one way in and one way out: in from the table card, out from the box card.
+Since 8 Dec 2026 (floor notes of 7 Dec 2026) **a box holds only what you put in it**. A garment that passes later lands **on the table**, never in a box by itself; you put it in with **＋ Put in…**. Every move of more than one garment is **one number typed on a keypad** (since 8 Dec 2026, in place of the − n + buttons): the app counts, not you.
 
 1. Take a box off the shelf. Tap **▶ Start packing** (or **▶ Start a box for Hawks** on a team's card).
 2. **What size box did you take?** Tap **Bag**, **Small box**, **Medium box** or **Large box**: the one you really took. A bag is for one or two garments.
-3. **How many of each go in it?** Every team and size on the table has **− n +**, starting at all of it that is on the table (from a team's card: what that card's **− n +** said, the other cards at none). Any mix of sizes and teams can go in one box. Extras and duplicates start at none.
-4. Tap **▶ Start the box · N garments**. The box gets the next number of the order (Box 1, Box 2 …). Nothing prints. What you left out stays on the table.
+3. **What goes in it? Tap to choose.** Tap each team or size that goes in: all of it that is on the table goes in. Nothing is marked to start with (from a team's card: that team's sizes are marked; tap one to take it off). Any mix of sizes and teams can go in one box.
+4. Tap **▶ Start the box · A-L 30**. The box gets the next number of the order (Box 1, Box 2 …). Nothing prints. What you did not tap stays on the table. Too many for the box? **− Take out…** on the box (below).
 
-Each card in **On the table** says where its garments are, a line a size: **"40 A-S · 30 in boxes · 8 on the table · 2 to scan"** ("to count" on an order with no names). Its **− n +** say how many go in, and **Into Box N · 8** puts them in the open box (with two open boxes, one button a box). With fewer than all, the card says which go in ("A-L going in: #2, #5": the lowest numbers first).
+Each card in **On the table** says where its garments are, a line a size: **"40 A-S · 30 in boxes · 8 on the table · 2 to scan"** ("to count" on an order with no names). **＋ Put in Box N… (8)** opens the keypad: type how many go in (with two open boxes, one button a box).
 
 **A flagged garment is never put in a box by itself.** The card says "1 flagged, not in a box: #7 Jones A-L: Twill peeling". If it must ship in that box anyway, **Put it in Box N anyway**: it goes in, its packing list says **(FLAGGED, TICKET STAYS ON)**, and the ticket stays on it until it comes back. A repaired garment that passed after its box was closed shows **Put it in Box N** (the closed box's list prints again).
 
-**Extras & duplicates** (a jersey not on the roster, a duplicate) have their own card on the table, by size, with **− n +** and **Into Box N** on every order: its packing list names them **(EXTRA)** or **(DUPLICATE)**. On an order with no roster (socks counted by size), **Use in place of a damaged one** puts a good duplicate in the box in place of a damaged garment of its size: the list says **IN PLACE OF A DAMAGED ONE**, and the damaged one stays on the DAMAGED list.
+**Extras & duplicates** (a jersey not on the roster, a duplicate) have their own card on the table, by size, with **＋ Put in Box N…** on every order: its packing list names them **(EXTRA)** or **(DUPLICATE)**. On an order with no roster (socks counted by size), **Use in place of a damaged one** puts a good duplicate in the box in place of a damaged garment of its size: the list says **IN PLACE OF A DAMAGED ONE**, and the damaged one stays on the DAMAGED list.
 
 If the label did not print, write BOX and the number on the box, or print it from the 🖨 Print menu.
 
@@ -309,7 +309,10 @@ If the label did not print, write BOX and the number on the box, or print it fro
 
 Each open box is a card in the **Open** lane: **Box 3**, its size (**Medium box ▾**), what is in it, and a **fill bar**: how full the box is, worked out from the sizes of the garments. It is **green**, **amber** from 75% ("nearly full"), and **red** at 100% ("Full by room: close it"; the **Box done** button turns red too). The fill bar never closes a box by itself.
 
-- **Each size in the box** has its line ("40 A-S · 30 in boxes · 8 on the table · 2 to scan") and a **− n +**: how many of it come out. **↩ Back to the table · N** takes them out at once; they show on the table straight away and go back in with **Into Box N**.
+- **Each size in the box** has its line ("40 A-S · 30 in boxes · 8 on the table · 2 to scan").
+- **＋ Put in… (10)** shows only when something is on the table ("Nothing on the table · 10 still to scan" when not). Tap it, pick the size if there are several, **type how many** (or **All**), and **Put 5 in**. It names the ones going in (the lowest numbers first): take those. Tap a name to swap it for another.
+- **− Take out…** works the same way, back to the table: it takes out **the last ones put in** first, and names them. They show on the table straight away.
+- **⚖ Weigh** over the weight limit (45 lb unless your supervisor set another): "51 lb is over the 45 lb limit … take out about 4" with **− Take out 4…**: the weight is kept and Take out opens with 4 filled in. Change it if needed.
 - **▼ Jerseys (N)** lists the garments in the box; **✕ Remove** takes one out: it is on the table at once. A flagged garment put in anyway is marked FLAGGED. Each list shows 30; type the number to find one.
 - **↶ Undo** in the strip takes back the last move.
 - **The box size** ("Medium box ▾") can be changed while the box is open: took a medium and it was too small? Pick **Large box**. The fill bar follows.
