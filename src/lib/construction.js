@@ -225,8 +225,15 @@ export function constructionFromParagon(qc, p) {
     else if (d?.kind === "embroidery" || d?.kind === "screen_print" || d?.kind === "dtf") deco.add(d.kind);
     else if (/HEAT/.test(t)) deco.add("heat_transfer");
   }
-  const stock = garments.length ? garments.every(g => /^STOCK$/i.test(tidy(g?.type))) : null;
-  const out = { build: [...built].filter(has), deco: [...deco].filter(has), stock, style: st ? st.code : styleCode(main), what: st?.what || "" };
+  // The website's decoration departments (Rosters API v1.1) when Paragon gave no lines: Sublimation is how it is made,
+  // the others are decorations; Stock is the stock box. Its main style when Paragon has none.
+  const deps = !garments.length && !decos.length && Array.isArray(p?.website?.departments) ? p.website.departments.map(d => tidy(d).toUpperCase()) : [];
+  const WEB_DECO = { "TACKLE TWILL": "tackle_twill", "PERMA TWILL": "perma_twill", "SUB ON TWILL": "sub_twill", "SUB PERMA TW": "sub_perma_twill", "HEAT TRANSFER": "heat_transfer", "SCREEN PRINT": "screen_print", "EMBROIDERED": "embroidery" };
+  for (const d of deps) { if (d === "SUBLIMATION") built.add("sublimation"); else if (WEB_DECO[d]) deco.add(WEB_DECO[d]); }
+  let st2 = st, main2 = main;
+  if (!main && p?.website?.style) { main2 = p.website.style; st2 = styleInfo(qc, main2); if (!built.size) for (const b of st2?.build || []) built.add(b); }
+  const stock = garments.length ? garments.every(g => /^STOCK$/i.test(tidy(g?.type))) : deps.length ? deps.includes("STOCK") : null;
+  const out = { build: [...built].filter(has), deco: [...deco].filter(has), stock, style: st2 ? st2.code : styleCode(main2), what: st2?.what || "" };
   return out.build.length || out.deco.length || out.style ? out : null;
 }
 // The construction an order carries (`order.construction`), as type ids.

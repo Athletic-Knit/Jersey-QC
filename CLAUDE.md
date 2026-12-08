@@ -716,7 +716,7 @@ PostgreSQL beside the hub, as a shadow copy: `db/` and [docs/DATABASE.md](docs/D
 
 How it is built:
 - **Paragon:** `db/import-paragon.js` follows 4D-MPC's import (AK-MPC `BQ_Pull_Orders` / `BQ_Order_Upsert`): one row per line from `AK-Orders_Detail_Report_STORED`, a content hash, void skipped, temp and on_hold held, and nothing changed on an order Jersey QC has started (a note instead). The pull is `db/paragon/pull.sql`.
-- **Website rosters:** `db/rosters.js` reads the Rosters API (token `AK_ROSTERS_TOKEN` in `.env.local`).
+- **Website rosters:** `db/rosters.js` reads the Rosters API (token `AK_ROSTERS_TOKEN` in `.env.local`, the value alone: no `< >` or quotes). Guide v1.1 (the co-op, 8 Dec 2026): `websiteOrderOf` gives the order's own details (customer, order form due date, rush, decoration departments, colours, repeat, ship to, buyer, sales rep, main style); `lookupOrder` returns them as `website` and fills only what Paragon has not given (Paragon wins); `lookupNotes` / `webColours` put the departments and colours in the notes; `constructionFromParagon` takes the departments when Paragon has no lines; `sizeOf` keeps a sock group's own size. `docs/WEBSITE-ROSTERS.md`.
 - **Reporting views:** `db/gen-reporting.mjs` generates them, and they count what the day sheet's `summarise()` counts. `db/__tests__/reporting.test.js` checks that on random ledgers.
 - **Reference data:** `db/reference.js` loads `src/config.js`, so the db tools run through vite-node: `npm run db -- <command>`.
 - **Schema changes** go in a new migration file. `migrate` refuses an applied file that changed.

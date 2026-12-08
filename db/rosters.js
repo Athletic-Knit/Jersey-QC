@@ -46,8 +46,11 @@ export async function fetchOrderRosters({ magId = "", paragonNumber = "", token 
 // Sleeves), youth_goalie_cut_sizes (Youth Goalie Cut). The letter comes from the group's words: youth → Y,
 // ladies / women / girls → L, adult / men / goalie → A; any goalie group is a goalie size. One size is "OS", as
 // Paragon's O/S is.
+// Socks (sock_intermediate_sizes, guide v1.1, 24 Nov 2026) keep the website's own size: no Adult / Youth letter (no
+// roster with it was seen in 200 recent ones, 8 Dec 2026, so its labels are not known yet).
 export function sizeOf(p) {
   const words = `${S(p?.size_group)} ${S(p?.size_group_label)}`.toLowerCase().replace(/_/g, " ");
+  if (/\bsocks?\b/.test(words)) { const s = S(p?.size_label || p?.size); return /^(OS|O\/S|ONE SIZE)$/i.test(s) ? "OS" : s; }
   const goalie = /goalie/.test(words);
   const g = /youth|boys?\b|kids?\b/.test(words) ? "Y" : /ladies|women|girls?\b/.test(words) ? "L" : /adult|\bmen\b|mens\b|goalie/.test(words) ? "A" : "";
   const sz = S(p?.size_label || p?.size).toUpperCase();
@@ -76,6 +79,33 @@ export function rosterLinesOf(apiOrder, orderNumber = "") {
     }
   }
   return out;
+}
+// The order's own details on the website (guide v1.1, 27 Nov 2026), for the order screen when Paragon has none: the
+// customer (the order's account, else a roster's), the order form's due date, rush, the decoration departments,
+// the fabrics' colours, ship to, buyer, sales rep, a repeat, the main style. From this Paragon order's items and
+// their rosters only. Null when the website has nothing for it.
+export function websiteOrderOf(apiOrders, orderNumber = "") {
+  for (const ao of apiOrders || []) {
+    const items = itemsOf(ao, orderNumber);
+    if (!items.length) continue;
+    const rosters = items.map(i => i?.roster).filter(Boolean);
+    const first = k => rosters.map(r => r?.[k]).find(v => v !== null && v !== undefined && S(v) !== "");
+    const acct = S(ao.account_no) || S(ao.account_name) ? ao : rosters.find(r => S(r?.account_no) || S(r?.account_name)) || {};
+    const departments = [...new Set(rosters.flatMap(r => (Array.isArray(r?.decoration_departments) ? r.decoration_departments : []).map(S).filter(Boolean)))];
+    const colours = [];
+    for (const r of rosters) for (const pi of Array.isArray(r?.product_info) ? r.product_info : []) for (const f of Array.isArray(pi?.fabrics) ? pi.fabrics : []) {
+      const c = { fabric: S(f?.fabric), colour: S(f?.colour_name), code: /^#[0-9a-f]{3,8}$/i.test(S(f?.colour_code)) ? S(f.colour_code) : "" };
+      if (c.colour && !colours.some(x => x.fabric === c.fabric && x.colour === c.colour)) colours.push(c);
+    }
+    const qty = new Map();
+    for (const i of items) if (S(i?.sku)) qty.set(S(i.sku), (qty.get(S(i.sku)) || 0) + (Number(i.qty_ordered) || 0));
+    const rep = S(first("sales_rep_name")), ext = S(first("sales_rep_ext")), due = S(first("order_form_due_date")), rep2 = S(first("repeat_similar")), repNo = S(first("repeat_similar_no"));
+    return { customer: S(acct.account_name), account: S(acct.account_no), due: /^\d{4}-\d{2}-\d{2}/.test(due) ? due.slice(0, 10) : "",
+      rush: rosters.some(r => Number(r?.rush) === 1), departments, colours, shipTo: S(first("ship_to")), buyer: S(first("buyer_name")),
+      salesRep: rep ? `${rep}${ext ? ` (ext ${ext})` : ""}` : "", repeat: rep2 ? `${rep2}${repNo ? ` of ${repNo}` : ""}` : "",
+      team: S(ao.team_name_reference) || S(rosters[0]?.name), webOrder: S(ao.increment_id), style: [...qty].sort((a, b) => b[1] - a[1])[0]?.[0] || "" };
+  }
+  return null;
 }
 // A line as it is compared: case does not count; the item (style) does, so a roster used by two items is two lines a player.
 const lineSig = l => `${S(l.number)}|${S(l.name).toUpperCase()}|${S(l.team).toUpperCase()}|${S(l.size)}|${S(l.style)}`;

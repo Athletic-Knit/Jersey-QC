@@ -8,7 +8,7 @@
 //     database too (db/rosters.js) when there is one.
 // Either may be missing: no database (Paragon unknown), no token (no roster), or an order the website does not
 // have (a socks order). → { found, order, garments, decorations, roster, notes, sources, warnings }.
-import { fetchOrderRosters, importWebsiteRosters, rosterLinesOf } from "./rosters.js";
+import { fetchOrderRosters, importWebsiteRosters, rosterLinesOf, websiteOrderOf } from "./rosters.js";
 
 const S = v => (v === null || v === undefined ? "" : String(v).trim());
 
@@ -94,9 +94,26 @@ export async function lookupOrder({ db = null, number, token = process.env.AK_RO
       if (roster.length) sources.website = true;
     }
   }
+  // The website's own order details (guide v1.1): what Paragon has not given (no database, an order Paragon's pull has
+  // not reached, an empty field). Paragon wins wherever it has a value (Noam, 1 Dec 2026).
+  const website = api ? websiteOrderOf(api, num) : null;
+  if (website) {
+    if (!order) {
+      order = { number: num, customer: website.customer, account: website.account, due: website.due, rush: website.rush, type: "", status: "", team: website.team,
+        garmentType: "", garmentKind: "", stopSign: false, webOrder: website.webOrder, prefilled: {}, fromWebsite: true };
+      if (website.customer || website.due || website.departments.length) sources.website = true;
+    } else {
+      if (!order.customer && website.customer) { order.customer = website.customer; order.account = order.account || website.account; }
+      if (!order.due && website.due) order.due = website.due;
+      if (!order.team && website.team) order.team = website.team;
+      if (!order.webOrder && website.webOrder) order.webOrder = website.webOrder;
+    }
+    // Sublimation alone is a sublimated order (as Paragon's order type "Sublimation…" says it, import-paragon.js).
+    if (!order.garmentType && website.departments.length && website.departments.every(d => /^sublimation$/i.test(d))) order.garmentType = "sublimated";
+  }
   // A roster and Paragon's garments that disagree on the count are worth a look before the order starts.
   const paragonCount = garments.reduce((t, g) => t + g.qty, 0);
   if (roster.length && paragonCount && roster.length !== paragonCount) warnings.push(`The website's roster has ${roster.length} garments; Paragon's order has ${paragonCount}.`);
   const found = sources.paragon || sources.website;
-  return { found, number: num, order, garments, decorations, roster, notes, sources, warnings };
+  return { found, number: num, order, garments, decorations, roster, notes, sources, warnings, website };
 }

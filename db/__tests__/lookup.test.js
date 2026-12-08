@@ -92,7 +92,9 @@ describe("lookupOrder", () => {
   });
   it("works with no database: the website's roster only", async () => {
     const r = await lookupOrder({ db: null, number: "276745", token: "t", fetch: fetchFor({ "276745": website }) });
-    expect(r).toMatchObject({ found: true, order: null, sources: { paragon: false, website: true } });
+    expect(r).toMatchObject({ found: true, sources: { paragon: false, website: true } });
+    // Since the guide v1.1 (8 Dec 2026) the website gives the order its customer when Paragon is not there.
+    expect(r.order).toMatchObject({ customer: "Hockey Club", account: "HOC4C", webOrder: "000505488", fromWebsite: true, type: "" });
     expect(r.roster).toHaveLength(4);
   });
 });

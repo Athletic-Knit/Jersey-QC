@@ -43,7 +43,10 @@ and sizes, customer name, due date, etc)". Built on `Noam-Testing`. It is on the
 3. **Paragon's order from the database:** the order, its garment lines in the station's sizes, its decorations, its
    notepad, and a note if it changed after the start. [PARAGON.md](PARAGON.md). An order only the floor knows (no
    Paragon pull yet) is not treated as Paragon's.
-4. **A count check:** when the website's roster and Paragon's garments disagree on the count, a warning.
+4. **The website's own order details** (guide v1.1, 8 Dec 2026, `websiteOrderOf`): the customer, due date, rush,
+   decoration departments and colours fill what Paragon has not given; Paragon wins wherever it has a value.
+   [WEBSITE-ROSTERS.md](WEBSITE-ROSTERS.md).
+5. **A count check:** when the website's roster and Paragon's garments disagree on the count, a warning.
 
 ## On the server (`db-plugin.js`)
 
@@ -57,6 +60,7 @@ and sizes, customer name, due date, etc)". Built on `Noam-Testing`. It is on the
 
 - **Unit and screen tests:**
   - `db/__tests__/lookup.test.js` (sizes, both sources, socks, warnings, no database);
+  - `db/__tests__/rosters-v11.test.js` (the website's order details, Paragon wins, socks and Coach, construction from the departments);
   - `src/__tests__/order-lookup.test.jsx` (fill, socks, not found, no lookup, switching numbers, a file chosen first, a late answer, No roster by hand);
   - `db/__tests__/review-2.test.js`.
 - **In the browser on real orders**, on this PC's development server:
