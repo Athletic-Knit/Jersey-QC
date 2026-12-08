@@ -1460,10 +1460,10 @@ describe("a non-rostered order", () => {
     fireEvent.click(screen.getByTestId("count-missing"));
     expect(screen.getByTestId("count-missing-ask").textContent).toMatch(/Mark one A-L as missing\?/);
     fireEvent.click(screen.getByRole("button", { name: /❓ Mark one missing/ }));
-    await waitFor(() => expect(big().textContent).toMatch(/1 missing · 2 to go/));
+    await waitFor(() => expect(big().textContent).toMatch(/Missing1.*To count2/));
     expect(screen.getByRole("tab", { name: /A-L/ }).textContent).toMatch(/1 of 3 · 1 missing/);
     fireEvent.click(screen.getByTestId("count-found"));
-    await waitFor(() => expect(big().textContent).toMatch(/3 to go/));
+    await waitFor(() => expect(big().textContent).toMatch(/To count3/));
     expect(screen.queryByTestId("count-found")).toBeNull();
   });
 
@@ -1569,7 +1569,7 @@ describe("a non-rostered order", () => {
     expect(checks).not.toMatch(/Size tag/);
     expect(screen.getByRole("button", { name: /Pass A-L · 3 to check/ })).toBeTruthy();
     for (let i = 0; i < 5; i++) await pressEnter();
-    await waitFor(() => expect(panel().textContent).toMatch(/1 passed/));
+    await waitFor(() => expect(panel().textContent).toMatch(/Passed1/));
     // Switching size clears the ticks and moves the panel.
     fireEvent.click(screen.getByRole("tab", { name: /A-XL Goalie/ }));
     expect(panel().textContent).toMatch(/Working on\s*A-XL Goalie/);

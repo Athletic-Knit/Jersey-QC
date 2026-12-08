@@ -1717,3 +1717,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Review (Fable, 8 Dec 2026):** no path found to two boxes, a closed box or a flagged garment slipping in. Fixed from it: the weigh hint on a box of several sizes, `into` / `intoAt` / `anyway` showing as roster columns (STATE_COLUMNS), a size tapped off in Start a box still named in the box, the hint on a box holding only garments carried in from another order.
 - **Help:** packing, startbox, openbox
 - **Not done:** the weight a garment is the box model's estimate until boxes are weighed, so "about N" is a starting number; on Shiv_feature, not on development, testing or the floor.
+
+## 2026-12-08 · Count screen: three boxes and bigger type
+- **Asked for:** the owner, 8 Dec 2026, from a mock-up: the size in a box on the left, the count with how many are on the table and still to count top right, what to check bottom right; the top bar and size tabs bigger and every text bigger ("this is kind of a waste of space"); the ✓ PASSED flash over the whole right side; no "tick each check on this garment, then pass it" line.
+- **Changed:** `BlanksModal` in App.jsx: the panel is a grid of three boxes (`count-boxes`, `count-size`, `count-big` with `count-stats`, `count-checks`); the order title, still to pass, Close, the size tabs, the count, the checks, Pass, Flag and Missing are bigger (still `cqh` of the card, so 1080p fits); the size shrinks to the width of its box when it is long; the flash covers the count and checks; the Damaged / Duplicate / Extra and Missing steps take the right side. Nothing it does changed.
+- **Docs:** CLAUDE.md (the count screen), docs/OPERATOR-GUIDE.md, Help.
+- **Tests:** app smoke: the count lines read "Passed 1", "Missing 1 · To count 2".
+- **Help:** blanks
+- **Not done:** on Shiv_feature, not on development, testing or the floor.

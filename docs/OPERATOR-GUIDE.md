@@ -191,10 +191,10 @@ Use this when the camera cannot read a garment.
 
 Garments with no name and no number (socks, blanks) cannot be read by the camera: they are counted. A non-rostered order opens the count screen by itself; on another order, the green **✋ Count garments · N** button beside Start camera opens it.
 
-1. Tap the size you are working on in the row at the top. It shows big as **Working on**, and beside it how many of that size have passed, in big numbers: **7 / 24**.
+1. Tap the size you are working on in the row at the top. The screen is three boxes: the size in hand big on the left (**Working on**), the count top right (**7 / 24**, with Passed, On the table, In boxes and To count), and what to check on this garment bottom right.
 2. Inspect the garment in your hand. On Inspect fully, tick every check; on a quick look, just look at what it lists.
 3. Press **✓ Pass** (or the pedal: it ticks the next check first, then passes). One garment a press.
-4. **Every pass shows**: the lower half of the screen turns solid green for about a second with **✓ PASSED** and the size with its place, **A-L · 7 of 24**, and the big count goes up by one. No green flash means nothing passed.
+4. **Every pass shows**: the right side of the screen turns solid green for about a second with **✓ PASSED** and the size with its place, **A-L · 7 of 24**, and the big count goes up by one. No green flash means nothing passed.
 5. **After a pass the pedal waits** (5 seconds unless the admin panel says otherwise) before it passes again. The checks do not wait: if the next garment has checks to tick (for example the check a flag asked for), the pedal ticks them straight away. Once they are ticked, **✓ Pass** shows **⏳ Next pass in 4 s**, and a press in that time passes nothing: you hear two flat blips and see **"Already passed: take the next garment"**, so a pedal pressed twice passes one garment, not two. Tapping another size ends the wait.
 6. The line at the bottom left says what you did last: **Last passed: Hockey socks · A-L**, or after a flag **🚩 Last flagged: Hockey socks · A-L · Duplicate** (with the reason). Passed one by mistake? **↶ Undo** beside the count, or on the Last passed line, takes back the last pass (and ends the wait).
 7. Something wrong with a garment? **🚩 Flag…**: **Damaged** (pick the reason), **Duplicate** (one more of this size than the order has) or **Extra** (a size the order does not have; pick its size).
