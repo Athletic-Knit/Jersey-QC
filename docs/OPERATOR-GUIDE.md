@@ -270,7 +270,7 @@ Tap **📦 Packing / Summary** (bottom left, beside History; it is also the main
 
 - **Now: keep scanning · N to go**: garments are still to scan. Close, and carry on. (You can start boxes and close full ones at any time: **▶ Start packing** is in the On the table lane.)
 - **Now: put the N garments on the table in a box**: everything is scanned, but some passed garments have no box yet. **▶ Start packing**.
-- **Now: N taken out of Box 3: put it back or start a box**: a garment you took out of an open box is on the table.
+- **Now: put the N garments on the table in a box** also counts the garments you took out of a box: they wait on the table.
 - **Now: close Box 3, it is full**: **Box 3 done**.
 - **Waiting on N damaged or missing: the outside labels print when they are sorted out**: every passed garment is in a box, but some are flagged or marked missing. Finish the order to print what it waits for, then **⏸ Finish later**.
 - **Now: finish the order · the outside labels print**: every garment of the roster has passed and is in a box. **🏁 Finish order** opens the confirm.
@@ -282,25 +282,32 @@ Under the sentence: "39 of 41 passed · 2 flagged · 0 unscanned" (and "· 1 mar
 
 #### Start a box
 
-1. Take a box off the shelf. On the team's card in **On the table**, tap the sizes that go in this box (the chips **A-S 8**, **A-L 12 +3**: on the table, and in amber still to scan; tap none for all of them), then **▶ Start a box for Hawks · A-S, A-L** (or **▶ Start packing** for whole teams). The sizes you did not tap stay on the table for the team's next box, with the ones of them still to scan. **Put in Box 2** puts the tapped sizes in a box that is already open. On an order sorted by size the chips are the teams of that size; on an order that is not sorted they are the sizes of the whole order.
+Since 8 Dec 2026 (floor notes of 7 Dec 2026) **a box holds only what you put in it**. A garment that passes later lands **on the table**, never in a box by itself; you put it in with **Into Box N**. There is one way in and one way out: in from the table card, out from the box card.
+
+1. Take a box off the shelf. Tap **▶ Start packing** (or **▶ Start a box for Hawks** on a team's card).
 2. **What size box did you take?** Tap **Bag**, **Small box**, **Medium box** or **Large box**: the one you really took. A bag is for one or two garments.
-3. Started from a team's card with sizes tapped, the screen says what goes in ("Going in it: Hawks · A-S, A-L"). Otherwise, **Which teams go in it?** (**sizes** on an order sorted by size). The team you started from is ticked; tap more if they go in the same box. Each shows how many are on the table and how many are still to scan, and a green **fits** tag once you chose the size: that team still fits in the box with the ones ticked.
-4. Tap **▶ Start the box**. The box gets the next number of the order (Box 1, Box 2 …). Nothing prints. The garments of those teams on the table go in it now; the ones still to scan go in it as they pass (the green screen then shows its BOX number).
+3. **How many of each go in it?** Every team and size on the table has **− n +**, starting at all of it that is on the table (from a team's card: what that card's **− n +** said, the other cards at none). Any mix of sizes and teams can go in one box. Extras and duplicates start at none.
+4. Tap **▶ Start the box · N garments**. The box gets the next number of the order (Box 1, Box 2 …). Nothing prints. What you left out stays on the table.
+
+Each card in **On the table** says where its garments are, a line a size: **"40 A-S · 30 in boxes · 8 on the table · 2 to scan"** ("to count" on an order with no names). Its **− n +** say how many go in, and **Into Box N · 8** puts them in the open box (with two open boxes, one button a box). With fewer than all, the card says which go in ("A-L going in: #2, #5": the lowest numbers first).
+
+**A flagged garment is never put in a box by itself.** The card says "1 flagged, not in a box: #7 Jones A-L: Twill peeling". If it must ship in that box anyway, **Put it in Box N anyway**: it goes in, its packing list says **(FLAGGED, TICKET STAYS ON)**, and the ticket stays on it until it comes back. A repaired garment that passed after its box was closed shows **Put it in Box N** (the closed box's list prints again).
+
+**Extras & duplicates** (a jersey not on the roster, a duplicate) have their own card on the table, by size, with **− n +** and **Into Box N** on every order: its packing list names them **(EXTRA)** or **(DUPLICATE)**. On an order with no roster (socks counted by size), **Use in place of a damaged one** puts a good duplicate in the box in place of a damaged garment of its size: the list says **IN PLACE OF A DAMAGED ONE**, and the damaged one stays on the DAMAGED list.
 
 If the label did not print, write BOX and the number on the box, or print it from the 🖨 Print menu.
 
 #### An open box
 
-Each open box is a card in the **Open** lane: **Box 3**, its size (**Medium box ▾**), the teams or sizes in it, "12 in it · 3 to scan", and a **fill bar**: how full the box is, worked out from the sizes of the garments. It is **green**, **amber** from 75% ("nearly full"), and **red** at 100% ("Full by room: close it"; the **Box done** button turns red too). The fill bar never closes a box by itself.
+Each open box is a card in the **Open** lane: **Box 3**, its size (**Medium box ▾**), what is in it, and a **fill bar**: how full the box is, worked out from the sizes of the garments. It is **green**, **amber** from 75% ("nearly full"), and **red** at 100% ("Full by room: close it"; the **Box done** button turns red too). The fill bar never closes a box by itself.
 
-- **In it**: one chip a size in the box (a team, on an order sorted by size; the team in front when the box holds several), with how many are in it and, in amber, how many are still to scan ("A-XL 5 +2").
-- **✕ on a size** (the box is full, the size does not fit): the app asks **Where does it go?** **▶ A new box** (asks the box size and starts it with that size), **Into Box 4** (another open box) or **Back on the table**. Take its garments out of the cardboard by hand; the ones still to scan go where you chose.
-- **▼ Jerseys (N)** lists the garments in the box (**✕ Remove** takes one out: it waits on the table under **Taken out of this box** with **↩ Put back**; when the team's next box opens, it goes in that one), the ones scanned and in no box (**+ Add**) and the ones in another open box (**→ Move here**). Each list shows 30; type the number to find one. Who is still to come, damaged or missing is at the top. **Take all Red out** takes a whole team or size out of a box that holds another one (a box's only team stays in it).
+- **Each size in the box** has its line ("40 A-S · 30 in boxes · 8 on the table · 2 to scan") and a **− n +**: how many of it come out. **↩ Back to the table · N** takes them out at once; they show on the table straight away and go back in with **Into Box N**.
+- **▼ Jerseys (N)** lists the garments in the box; **✕ Remove** takes one out: it is on the table at once. A flagged garment put in anyway is marked FLAGGED. Each list shows 30; type the number to find one.
+- **↶ Undo** in the strip takes back the last move.
 - **The box size** ("Medium box ▾") can be changed while the box is open: took a medium and it was too small? Pick **Large box**. The fill bar follows.
 - **⚠ Short N: …** means garments of its team or size are flagged or marked missing, so they will not arrive by scanning. Check before you seal.
-- **+ Add** opens what is on the table that can go in this box: one size (**+ A-L 12**) or all of a team (**+ All of Red · 12 on the table · 4 to scan**). Nothing prints. A green **fits** tag means all of it should fit in the room left, and those come first. **↶ Undo** in the strip takes back the last one.
-- A box with nothing in it (started for the wrong team) shows **✕ Remove this empty box** instead of Box done: it is taken away and its number is free again.
-- Un-check a garment that is in an open box (Mark → Un-check) and the question says to take it out of the box.
+- A box with nothing in it shows **✕ Remove this empty box** instead of Box done: it is taken away and its number is free again.
+- Un-check a garment that is in an open box (Mark → Un-check) and it leaves the box.
 
 #### Close a box: Box done
 
