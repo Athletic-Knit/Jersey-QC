@@ -4554,8 +4554,11 @@ function TableCard({ g, by = "team", open = [], onStart, onInto, onAnyway, onPut
       <PackCounts label={by === "all" ? "garments" : g.label} c={g.counts} />
       {tp.map(p => (
         <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 24, minWidth: 64 }}>{p.label}</strong>
-          <PackCounts label={p.label} c={p.counts} />
+          {/* One part with nothing to name it (an unrostered order has no teams): no "No team" line repeating the counts above. */}
+          {!(tp.length === 1 && /^No (team|size)$/.test(p.label)) && <>
+            <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 24, minWidth: 64 }}>{p.label}</strong>
+            <PackCounts label={p.label} c={p.counts} />
+          </>}
           {onInto && <span style={{ marginLeft: "auto" }}><Stepper value={nOf(p)} max={p.onTable} label={`${by === "all" ? "" : `${g.label} `}${p.label}`} onChange={v => setN(x => ({ ...x, [p.id]: v }))} /></span>}
           {/* A box of its own (note 7 of 7 Dec 2026; with the weight estimate on): a suggestion, one tap to start it. */}
           {p.own && (
@@ -4677,7 +4680,7 @@ function SizePicks({ size, onPick }) {
 function StartBoxModal({ groups, extras = [], by = "team", onStart, onBack, preset = null, hint = [], size: presetSize = "" }) {
   const words = useWords();
   const items = useMemo(() => [
-    ...groups.flatMap(g => (g.tableParts || []).map(p => ({ id: p.id, label: by === "all" ? p.label : (g.tableParts.length > 1 || by === "size" ? `${g.label} ${p.label}` : g.label), ids: p.ids, max: p.onTable }))),
+    ...groups.flatMap(g => (g.tableParts || []).map(p => ({ id: p.id, label: by === "all" ? p.label : ((g.tableParts.length > 1 || by === "size") && !/^No (team|size)$/.test(p.label) ? `${g.label} ${p.label}` : g.label), ids: p.ids, max: p.onTable }))),
     ...extras.map(e => ({ id: `x|${e.size}`, label: `Extras ${e.size}`, xids: e.ids, max: e.ids.length })),
   ], [groups, extras, by]);
   const [size, setSize] = useState(presetSize || "");
@@ -6444,7 +6447,8 @@ export default function App() {
     const pf = partFieldOf(binMap), k = keyOfRow(binMap, r), sub = subKeyOfRow(binMap, r);
     const own = pf === "size" ? shortSize(String(r.size ?? "").trim()) || "No size" : String(r.team ?? "").trim() || "No team";
     const key = groupEntries(roster, binMap).find(g => g.key === k)?.label || k;
-    return { id: `${k}|${sub}`, label: withKey && binFieldOf(binMap) !== "all" ? `${key} ${own}` : own };
+    const blankOwn = /^No (team|size)$/.test(own);   // nothing to name the part by (an unrostered order has no teams): the key alone
+    return { id: `${k}|${sub}`, label: blankOwn && binFieldOf(binMap) !== "all" ? key : withKey && binFieldOf(binMap) !== "all" ? `${key} ${own}` : own };
   }, [binMap, roster]);
   // Every open box (floor notes 6-13, 7 Dec 2026): what is in it by size (`sizes`: [{ id, label, ids, extras, n }], each with
   // − n + and Back to the table), its garments (roster rows, a flagged one put in anyway too, and the extras as rows).
