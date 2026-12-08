@@ -571,9 +571,10 @@ export function binListLabels(rows, { bin, label = "", orderNumber = "" } = {}) 
   // with how many, after the named ones: "12x Hockey socks-AL". A list with none prints as before.
   const blank = r => !String(r?.number ?? "").trim() && !String(r?.name ?? "").trim() && String(r?.item ?? "").trim();
   const qty = new Map();
-  (rows || []).filter(blank).forEach(r => { const k = `${String(r.item).trim()}|${shortSize(r.size)}`.toLowerCase(), t = qty.get(k) || { item: String(r.item).trim(), size: r.size, n: 0 }; t.n++; qty.set(k, t); });
+  // An "Also in this order" line (laces, note 27 of 7 Dec 2026) reads as the board wrote it: "24x Laces 84\" White".
+  (rows || []).filter(blank).forEach(r => { const k = `${String(r.item).trim()}|${shortSize(r.size)}|${r.also ? 1 : 0}`.toLowerCase(), t = qty.get(k) || { item: String(r.item).trim(), size: r.size, n: 0, also: !!r.also }; t.n++; qty.set(k, t); });
   const items = [...[...(rows || [])].filter(r => !blank(r)).sort(byNumber).map(binListItem),
-    ...[...qty.values()].sort((a, b) => a.item.localeCompare(b.item) || bySize(a.size, b.size)).map(t => [`${t.n}x ${t.item}`, squash(shortSize(t.size))].filter(Boolean).join("-"))];
+    ...[...qty.values()].sort((a, b) => a.item.localeCompare(b.item) || bySize(a.size, b.size)).map(t => (t.also ? [`${t.n}x ${t.item}`, String(t.size ?? "").trim()].filter(Boolean).join(" ") : [`${t.n}x ${t.item}`, squash(shortSize(t.size))].filter(Boolean).join("-")))];
   if (!items.length) return [];
   const per = (rows || []).some(r => String(r?.name ?? "").trim()) ? BIN_LIST_PER_LABEL : BIN_LIST_PER_LABEL_NUMBERS;
   const cols = per / BIN_LIST_ROWS;                                 // no name on any row: three columns of seven

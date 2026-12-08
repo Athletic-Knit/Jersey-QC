@@ -27,7 +27,7 @@ export const CORE_COLUMNS = ["name", "number", "team", "size"];
 const STATE_COLUMNS = ["_id", "scanned", "mark", "checkedBy", "checkedAt"];
 // Columns this app writes into its own Excel export. A re-used export must not
 // bring yesterday's results back as roster data ("Status: PASS" on unscanned rows).
-const APP_COLUMNS = ["status", "bin", "box", "reason", "resolution", "inspected by", "time", "flagged", "flag reason", "flagged at", "flagged by", "came back", ...STATE_COLUMNS];
+const APP_COLUMNS = ["status", "bin", "box", "reason", "resolution", "inspected by", "time", "flagged", "flag reason", "flagged at", "flagged by", "came back", "also", ...STATE_COLUMNS];   // also: a row an "Also in this order" line made (note 27), a marker
 
 // A header cell → its canonical column ("Player Name" → "name"), else the
 // header as written, lower-cased.

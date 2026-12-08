@@ -95,7 +95,7 @@ describe("the A4 page", () => {
     expect(one.match(/<table class="sec">/g).length).toBe(1);
     expect(one).toContain("DAMAGED list");
     expect(one).not.toContain("Missing list");
-    expect(A4_SECTIONS.map(s => s.id)).toEqual(["summary", "missing", "damaged", "extras"]);
+    expect(A4_SECTIONS.map(s => s.id)).toEqual(["summary", "missing", "damaged", "extras", "jerseys"]);
   });
   it("escapes every text", () => {
     expect(esc(`<b>"Tom" & 'Jo'</b>`)).toBe("&lt;b&gt;&quot;Tom&quot; &amp; &#39;Jo&#39;&lt;/b&gt;");

@@ -101,6 +101,7 @@ const printedOf = (p, s = null) => {
 };
 import { photoSet, photoCaption } from "./lib/photoset.js";
 import { A4_SECTIONS, a4Sections, a4Html } from "./lib/a4.js";
+import { shipWithInfo, shipBoxTotal, shipWithWords } from "./lib/shipwith.js";
 import { packBoxes, teamLabelJobs, boxListJobs, boxListLabels, boxFaceJobs, boxFaceLabel, sigWithoutN, flagJobs, packFromRecord, damagedItems, damagedBoxLabel, orderSummary, missingJobs, notInBox, notInBoxJobs, teamsNotInBoxJobs, extrasJobs, extraItems, damagedListJobs, isLastBox, openParts, openWords } from "./lib/printjobs.js";
 import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, JERSEY_TYPES, jerseyTypeOf, jerseyTypeLabel, reasonGroupsFor, reasonsFor, setFlagCatalogue, flagOf, ROLES, STATIONS, stationOf, PIN_REQUIRED, DEFAULT_SETTINGS, severityOf, reasonCategory, FIXED_AT_STATION, GARMENT_MENU, DEFAULT_ORDER_GARMENT, LABEL_ROLLS } from "./config.js";
 import { garment as garmentShape, garmentOf, garmentView, toView, fromView, spotAt, spotWords, rosterGarment, orderGarmentOf, SIDES, sideLabel, MAX_SPOTS, GARMENT_GROUPS, stopSpot, styleKind } from "./lib/garments.js";
@@ -1109,6 +1110,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
   const [construction, setConstruction] = useState(initial?.construction ?? null);   // how the order is made (construction.js); the PDF or the supervisor's roster fills it
   const [rosterCounts, setRosterCounts] = useState(initial?.inspection ?? null);   // the supervisor's inspection counts for this order, from the roster
   const [stopSign, setStopSign] = useState(initial?.stopSign === true);   // the garments carry the STOP patch below the collar
+  const sortOnly = picked => picked?.noInspection === true;   // the supervisor sent it as "No inspection (sort only)" (note 23)
   const [garment, setGarment] = useState(initial?.garment || DEFAULT_ORDER_GARMENT);   // the outline of "where is the damage"; a roster of known styles picks it
   const garmentByHand = useRef(!!initial?.garment);   // picked on the screen: a roster file chosen later leaves it alone
   // Bins by team, by size, or none — the supervisor's roster brings its own. A new order is by size (floor notes,
@@ -1244,7 +1246,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
         const rows = normaliseRosterRows(picked.rows), num = order.trim(), shipWith = orderList(shipText).filter(n => n !== num);
         // A non-rostered order typed on the board (4 Dec 2026) may go into a jersey order's open box, as one typed here does.
         const carried = await takeOpenBoxes({ order: num, shipWith, rows, binBy, station: stationId(), anyBy: allBlank(rows) });
-        onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, construction, inspection: rosterCounts, stopSign, garment, binBy, rosterFile: `${picked.fileName || "roster"} (from ${picked.by || "supervisor"})`, hubRosterId: picked.id, shipWith, carried, form: { order, notes, customer, jerseyType, construction, stopSign, garment, binBy, shipText, picked } }); return;
+        onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, construction, inspection: rosterCounts, stopSign, garment, binBy, rosterFile: `${picked.fileName || "roster"} (from ${picked.by || "supervisor"})`, hubRosterId: picked.id, shipWith, carried, noInspection: sortOnly(picked), editAt: picked.edit?.at || 0, form: { order, notes, customer, jerseyType, construction, stopSign, garment, binBy, shipText, picked } }); return;
       }
       const isExcel = /\.(xlsx|xls)$/i.test(file.name);
       const parsed  = isExcel ? await parseExcel(file) : parseCSV(await file.text());
@@ -1280,7 +1282,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
         <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
           {picked ? (
             <div style={{ flex: 1, minWidth: 0, padding: "5px 6px 5px 14px", borderRadius: 10, border: "2px solid var(--k-green)", background: "var(--k-tint-green)", display: "flex", alignItems: "center", gap: 10, boxSizing: "border-box" }}>
-              <div style={{ flex: 1, minWidth: 0, fontSize: 18, fontWeight: 800, color: "var(--k-strong)", lineHeight: 1.2 }}>✓ Order {picked.orderNumber || "—"} <span style={{ fontWeight: 400, color: "var(--k-ink-3)" }}>· {picked.rows.length} garments · from {picked.by || "the supervisor"}</span></div>
+              <div style={{ flex: 1, minWidth: 0, fontSize: 18, fontWeight: 800, color: "var(--k-strong)", lineHeight: 1.2 }}>✓ Order {picked.orderNumber || "—"} <span style={{ fontWeight: 400, color: "var(--k-ink-3)" }}>· {picked.rows.length} garments · from {picked.by || "the supervisor"}</span>{sortOnly(picked) && <span data-testid="setup-sort-only" style={{ marginLeft: 10, color: "var(--k-violet)", fontWeight: 900 }}>· Sort only — no inspection</span>}</div>
               <button onClick={() => setShowAssigned(true)} title="The orders the supervisor sent to this station, or to any station" style={{ ...btnGhost, padding: "6px 14px", fontSize: 15, flexShrink: 0 }}>Change</button>
             </div>
           ) : (
@@ -1306,7 +1308,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
                 <button key={r.id} onClick={() => { if (takenElsewhere(r)) return; pickRoster(r); setShowAssigned(false); }} disabled={takenElsewhere(r)}
                   title={takenElsewhere(r) ? `${stationLabel(r.takenBy.station)} is working on this order — one station per order` : undefined}
                   style={{ ...btnGhost, textAlign: "left", padding: "8px 12px", borderColor: picked?.id === r.id ? "var(--k-green)" : "var(--k-rule-2)", color: picked?.id === r.id ? "var(--k-strong)" : "var(--k-ink-3)", background: picked?.id === r.id ? "var(--k-tint-green)" : "transparent", opacity: takenElsewhere(r) ? 0.5 : 1, cursor: takenElsewhere(r) ? "not-allowed" : "pointer" }}>
-                  <div style={{ fontSize: 17, fontWeight: 700 }}>Order {r.orderNumber || "—"} <span style={{ fontWeight: 400, color: "var(--k-ink-3)" }}>· {r.rowCount} garments · {r.fileName}{r.jerseyType ? ` · ${jerseyTypeLabel(r.jerseyType)}` : ""}{r.binBy && r.binBy !== "size" ? ` · ${BIN_BY.find(b => b.id === r.binBy)?.label.toLowerCase() || r.binBy}` : ""}</span>{i === 0 && !r.takenBy && <span style={{ fontWeight: 800, color: "var(--k-green-ink)", marginLeft: 8 }}>▶ Next</span>}{r.forStation && !r.takenBy && <span style={{ fontWeight: 700, color: "var(--k-blue-ink)", marginLeft: 8 }}>for this station</span>}</div>
+                  <div style={{ fontSize: 17, fontWeight: 700 }}>Order {r.orderNumber || "—"} <span style={{ fontWeight: 400, color: "var(--k-ink-3)" }}>· {r.rowCount} garments · {r.fileName}{r.jerseyType ? ` · ${jerseyTypeLabel(r.jerseyType)}` : ""}{r.binBy && r.binBy !== "size" ? ` · ${BIN_BY.find(b => b.id === r.binBy)?.label.toLowerCase() || r.binBy}` : ""}</span>{i === 0 && !r.takenBy && <span style={{ fontWeight: 800, color: "var(--k-green-ink)", marginLeft: 8 }}>▶ Next</span>}{r.forStation && !r.takenBy && <span style={{ fontWeight: 700, color: "var(--k-blue-ink)", marginLeft: 8 }}>for this station</span>}{r.noInspection && <span style={{ fontWeight: 900, color: "var(--k-violet)", marginLeft: 8 }}>Sort only — no inspection</span>}</div>
                   <div style={{ fontSize: 14, color: "var(--k-ink-3)" }}>{r.by ? `sent by ${r.by} · ` : ""}{new Date(r.createdAt).toLocaleString()}</div>
                   {r.takenBy && <div style={{ fontSize: 14, fontWeight: 700, color: takenElsewhere(r) ? "var(--k-amber-ink)" : "var(--k-green-ink)" }}>{takenElsewhere(r) ? `⛔ In progress on ${stationLabel(r.takenBy.station)} · ${r.takenBy.operator || "—"} · since ${new Date(r.takenBy.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "↻ Started on this station — pick it to continue"}</div>}
                 </button>
@@ -1675,10 +1677,10 @@ function printA4Page(html) {
   });
 }
 export function A4PrintDialog({ data, onClose, zIndex = 2000 }) {
-  const [pick, setPick] = useState(() => new Set(A4_SECTIONS.map(s => s.id)));
+  const [pick, setPick] = useState(() => new Set(A4_SECTIONS.filter(s => !s.off).map(s => s.id)));   // "Every garment by box" only when ticked (note 24)
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const many = { summary: null, missing: data.missing.length, damaged: data.damaged.length, extras: data.extras.length };
+  const many = { summary: null, missing: data.missing.length, damaged: data.damaged.length, extras: data.extras.length, jerseys: (data.jerseys || []).reduce((t, g) => t + g.count, 0) };
   const go = () => {
     setBusy(true); setErr("");
     const logoUrl = new URL(akLogo, window.location.href).href;
@@ -4450,6 +4452,8 @@ function PackingRow({ b, sh, inside = false, onInside, onDone, onOut, onSize, on
         {damagedRows.length > 0 && <> · <strong style={{ color: "var(--k-red-ink)" }}>{damagedRows.length}</strong> damaged</>}
         {missingRows.length > 0 && <> · <strong style={{ color: "var(--k-amber-ink)" }}>{missingRows.length}</strong> missing</>}
       </div>
+      {/* Garments carried in from a ship-with order (note 25): in the box, and named so. */}
+      {b.carriedCount > 0 && <div data-testid="box-carried" style={{ fontSize: 16, color: "var(--k-ink-2)" }}>Also in it from order {(b.from || []).join(", ") || "it ships with"}: <strong>{b.carriedCount}</strong>{b.carriedRows?.length ? ` · ${jerseyList(b.carriedRows, 6)}` : ""}</div>}
       {b.count > 0 && <FillBar fill={b.fill} size={b.size} />}
       {full && <div role="alert" style={{ fontSize: 16, fontWeight: 800, color: "var(--k-red-ink)" }}>⚠ Full by {b.fill?.by === "weight" ? "weight" : "room"}: close it</div>}
       {sizes.length > 0 && (
@@ -4882,7 +4886,7 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team" }) {
 // `groups`: every team or size with its box or none (teamPlan); `fitOf(size, keys)`: whether those teams' garments fit
 // a box of that size (Start packing marks the ones that fit).
 function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, damaged = [], toScan = 0, summary, stats, status, openLabels = 0, paperDone = [], finished = false, startTab = "packing",
-  groups = [], extras = [], onStart, onMove, onAnyway, onStandIn, onUndo, onSize, onFull, onReprint, onLabels, onExport, onPrintOpen, onFinish, onFinishLater, onClose, onPutInClosed, onTookOut, onRemove, reasons = {} }) {
+  groups = [], extras = [], onStart, onMove, onAnyway, onStandIn, onUndo, onSize, onFull, onReprint, onLabels, onExport, onPrintOpen, onFinish, onFinishLater, onClose, onPutInClosed, onTookOut, onRemove, reasons = {}, ship = null }) {
   const words = useWords();
   const [inside, setInside]     = useState(null);   // the open box whose Contents panel is open
   const [starting, setStarting] = useState(null);   // the Start a box dialog: null, or { preset ({ part id: n }, null: all on the table), hint }
@@ -4981,6 +4985,23 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
           </div>
           {statusLine}
         </div>
+        {/* Ships with (note 25, 8 Dec 2026): the orders boxed with this one, done in Jersey QC or not, and the boxes of the
+            whole shipment (shipBoxTotal). */}
+        {ship && ship.infos.length > 0 && (
+          <div data-testid="ship-with-panel" style={{ marginTop: 14, padding: "10px 16px", borderRadius: 14, border: "2px solid var(--k-sky)", display: "grid", gap: 6 }}>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 22, fontWeight: 900, color: "var(--k-ink-1)" }}>🚚 Ships with {ship.infos.map(i => i.order).join(", ")}</span>
+              <span style={{ fontSize: 18, color: "var(--k-ink-2)" }}>Boxes in the shipment so far: <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 24, color: "var(--k-ink-1)" }}>{ship.total}</strong> ({ship.own} this order)</span>
+            </div>
+            {ship.infos.map(i => (
+              <div key={i.order} data-testid="ship-with-order" style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap", fontSize: 18 }}>
+                <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 24 }}>Order {i.order}</strong>
+                {i.customer && <span style={{ color: "var(--k-ink-2)" }}>{i.customer}</span>}
+                <span style={{ color: i.inJqc ? "var(--k-ink-1)" : "var(--k-amber-ink)", fontWeight: i.inJqc ? 400 : 800 }}>{shipWithWords(i, { counted: words.counted })}</span>
+              </div>
+            ))}
+          </div>
+        )}
         {/* The Open lane takes half the width, its boxes two across when they fit (4 Dec 2026: four open boxes of a big order
             made one long column). On a narrow screen the lanes stack. */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))", gap: 16, marginTop: 16, alignItems: "start" }}>
@@ -6127,6 +6148,12 @@ export default function App() {
   const [hubOk, setHubOk] = useState(null);       // did the last progress report reach the hub? null = never tried
   const [newRosters, setNewRosters] = useState([]);   // rosters the supervisor sent while this order was running
   const [orderSetBy, setOrderSetBy] = useState(null); // { orderNumber, by } — the supervisor named this order from the board
+  // Note 23 (8 Dec 2026): the supervisor sent this order as "No inspection (sort only)": the sorter's rules, whoever signs in.
+  const [noInspection, setNoInspection] = useState(false);
+  // Note 22: the supervisor changed this order on the board. `rosterEditAt`: the newest edit taken (kept in the session, so a
+  // reload does not take it again); `rosterNotice`: { words, by } for the strip "The supervisor changed this order: …".
+  const [rosterEditAt, setRosterEditAt] = useState(0);
+  const [rosterNotice, setRosterNotice] = useState(null);
   const knownRosterIds = useRef(null);                 // what was already waiting when this order started
   const [handsFreePaused, setHandsFreePaused] = useState(false);   // operator paused hands-free; camera stays on, the scan key still scans
   // After a flag the jersey is usually still on the table, and hands-free read
@@ -6299,7 +6326,7 @@ export default function App() {
     const garments = [...own, ...extras.map(extraRow)];
     // `box`: the box the operator took (Start packing), else the model's pick once it is trusted; `modelBox`: what the model
     // would pick (packing audit, 3 Dec 2026: the record mixed the two under "box" and "boxId", and the Excel showed nothing).
-    return { ...e, label: e.label === "Empty box" && extras.length ? "Extras & duplicates" : e.label, garments, keys, keyOf, keyLabels, sizes: bySz, count: rows.length, box: BOX_CHOICES.find(c => c.id === size)?.label || (show ? b?.label || "" : ""), modelBox: b?.label || "", openedAt: boxInfo[e.bin]?.openedAt || null, boxId: b?.id || "", suggestId: show ? b?.id || "" : "", size, fill: fillOf(rows, size), weight: b?.weight || 0, heavy: b?.heavy || 0, room: b?.room ?? 0, by: b?.by || "", open: true, from, carriedCount: carriedIn(e.bin).length }; }), [roster, binMap, closedBins, inBox, boxOf, carried, carriedIn, suggestFor, boxInfo, fillOf, packFlags, partOf]);
+    return { ...e, label: e.label === "Empty box" && extras.length ? "Extras & duplicates" : e.label, garments, keys, keyOf, keyLabels, sizes: bySz, count: rows.length, box: BOX_CHOICES.find(c => c.id === size)?.label || (show ? b?.label || "" : ""), modelBox: b?.label || "", openedAt: boxInfo[e.bin]?.openedAt || null, boxId: b?.id || "", suggestId: show ? b?.id || "" : "", size, fill: fillOf(rows, size), weight: b?.weight || 0, heavy: b?.heavy || 0, room: b?.room ?? 0, by: b?.by || "", open: true, from, carriedCount: carriedIn(e.bin).length, carriedRows: carriedIn(e.bin) }; }), [roster, binMap, closedBins, inBox, boxOf, carried, carriedIn, suggestFor, boxInfo, fillOf, packFlags, partOf]);
   // `box` is what is shown: the size the operator said at Box full, else the model's only when it is trusted (boxReady).
   const closedList = useMemo(() => closedBins.map(c => { const rows = binContents(roster, binMap, closedBins, c.bin), b = boxOf(rows); return { bin: c.bin, label: c.label, count: rows.length, box: c.box || "", modelBox: b?.label || "", openedAt: c.openedAt || null, size: c.size || "", weighed: Number.isFinite(c.weight) ? c.weight : null, weight: b?.weight || 0, open: false, closedAt: c.closedAt,
     counted: c.countOff && Number.isInteger(c.counted) ? c.counted : null, left: (c.left || []).map(id => roster.find(r => r._id === id)).filter(Boolean) }; }), [roster, binMap, closedBins, boxOf]);
@@ -6308,6 +6335,27 @@ export default function App() {
   const shortList  = useMemo(() => shortages(roster, binMap, closedBins), [roster, binMap, closedBins]);
   const shortByBox = useMemo(() => Object.fromEntries(shortList.map(x => [x.bin, x])), [shortList]);
   const flaggedRows = useMemo(() => roster.filter(r => r.scanned === "flag"), [roster]);   // what is in the DAMAGED box
+  // The orders this one ships with (note 25, 8 Dec 2026): their packing from the hub while the Packing screen is up, every
+  // 20 s. An order the hub has no record or roster of is "not in Jersey QC"; no answer at all says so.
+  const [shipInfo, setShipInfo] = useState([]);
+  useEffect(() => {
+    if (!showPacking || !shipWith.length) return;
+    let on = true;
+    const load = async () => {
+      const rosters = await hub.rosters().then(r => r.rosters || []).catch(() => []);
+      const infos = await Promise.all(shipWith.map(n => hub.orders(n)
+        .then(r => shipWithInfo(n, { records: r.orders || [], rosters }))
+        .catch(() => ({ ...shipWithInfo(n, { rosters }), state: "unknown" }))));
+      if (on) setShipInfo(infos);
+    };
+    load(); const t = setInterval(load, 20000);
+    return () => { on = false; clearInterval(t); };
+  }, [showPacking, shipWith]);
+  const shipPanel = useMemo(() => {
+    const infos = shipWith.map(n => shipInfo.find(i => i.order === String(n)) || { order: String(n), inJqc: false, state: "loading", boxes: 0 });
+    const own = packBoxes({ roster, binMap, closedBins, carried, flags: [] }).filter(b => b.count > 0).length;
+    return { infos, own, total: shipBoxTotal(own, infos, carried) };
+  }, [shipWith, shipInfo, roster, binMap, closedBins, carried]);
   // The reason of each row's newest flag, for the open box's Damaged line.
   const flagReasons = useMemo(() => { const m = {}; for (const l of log) if (l.status === S_FLAGGED && l.match?._id !== undefined && m[l.match._id] === undefined) m[l.match._id] = l.reason || ""; return m; }, [log]);
   // What the matcher sees. A flagged garment is still out from its first flag (the co-op, 26 Nov
@@ -6509,7 +6557,7 @@ export default function App() {
   const manualCount    = roster.filter(r => r.scanned === "manual").length;
   const teamNames      = useMemo(() => [...new Set(roster.map(r => r.team).filter(Boolean))], [roster]);
   const canSupervise   = role === "supervisor";
-  const sorting        = role === "sorter";   // sorts only: no quick look, no full inspection, no double-check (the owner, 19 Nov 2026)
+  const sorting        = role === "sorter" || noInspection;   // sorts only: no quick look, no full inspection, no double-check (the owner, 19 Nov 2026); a sort-only order too, whoever signs in (note 23, 8 Dec 2026)
   useEffect(() => { sortingRef.current = sorting; }, [sorting]);
   const stopSignRef = useRef(false);   // the order has the STOP patch (for the scan's callbacks)
   useEffect(() => { stopSignRef.current = stopSign; }, [stopSign]);
@@ -6581,12 +6629,12 @@ export default function App() {
   // Persist the session after every change; warn before leaving mid-order.
   useEffect(() => {
     if (!sessionStarted) return;
-    const s = { sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, garment: orderGarment, customer: orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole: orderRole || kindOfRole(role), vigil: vigilRef.current.state(), inspect: inspectRef.current.state(), flags: flagsRef.current, construction, labels: orderLabelState() };
+    const s = { sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, garment: orderGarment, customer: orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole: orderRole || kindOfRole(role), vigil: vigilRef.current.state(), inspect: inspectRef.current.state(), flags: flagsRef.current, construction, labels: orderLabelState(), ...(noInspection ? { noInspection: true } : {}), ...(rosterEditAt ? { rosterEditAt } : {}) };
     savedRef.current = s;   // Sign out saves it once more, with the read on screen ended "signout"
     const saved = saveSession(s);
     const t = setTimeout(() => setSaveOk(prev => (prev === saved ? prev : saved)), 0);   // said in the header when it fails
     return () => clearTimeout(t);
-  }, [sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, orderGarment, orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole, checksLeft, inspect, construction]);
+  }, [sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, orderGarment, orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole, checksLeft, inspect, construction, noInspection, rosterEditAt]);
 
   // An order with scans in it asks "Leave site?" before the tab closes or reloads; so does one with a
   // result on screen or reads not confirmed (the scan journal, 30 Nov 2026), though nothing is lost:
@@ -6613,7 +6661,30 @@ export default function App() {
   // What this station tells the hub, sent now. The 5-second report below uses it, and so does
   // New order, which waits for it to arrive before it clears the order (code review M16).
   // `over`: fields to send as they are about to be (New order sends the journal with the read on screen ended "neworder").
-  const reportNow = useCallback((over = {}) => hub.report(stationId(), snapshotOf({ operatorName, role, orderNumber: sessionStarted ? orderNumber : "", orderRun: sessionStarted ? orderRun : 0, notes, jerseyType, garment: orderGarment, customer: orderCustomer, rosterFile: sessionStarted ? rosterFile : null, roster: sessionStarted ? roster : [], log: sessionStarted ? log : [], journal: sessionStarted ? (over.journal || journal) : [], lastConfirmed: sessionStarted ? lastConfirmed : null, binMap, closedBins: sessionStarted ? closedBins : [], binSummary: sessionStarted ? binSummary : [], idleSpells, awaySpells, finishedAt: sessionStarted ? finishedAt : null, shift: shiftNow() })), [sessionStarted, operatorName, role, orderNumber, orderRun, notes, jerseyType, orderGarment, orderCustomer, rosterFile, roster, log, journal, lastConfirmed, binMap, closedBins, binSummary, idleSpells, awaySpells, finishedAt]);
+  // The supervisor changed this order on the board (note 22, 8 Dec 2026): only what a running order may change comes
+  // (rosteredit.js EDIT_WHEN_TAKEN); the garments never change. New inspection counts carry on from where the order is.
+  const rosterEditAtRef = useRef(0);
+  useEffect(() => { rosterEditAtRef.current = rosterEditAt; }, [rosterEditAt]);
+  const applyRosterEdit = useCallback(ed => {
+    const f = ed?.fields || {};
+    if (f.orderNumber) setOrderNumber(String(f.orderNumber));
+    if ("customer" in f) setOrderCustomer(String(f.customer || "").trim());
+    if ("shipWith" in f) setShipWith(Array.isArray(f.shipWith) ? f.shipWith.map(String) : []);
+    if ("notes" in f) setNotes(String(f.notes || ""));
+    if ("stopSign" in f) setStopSign(f.stopSign === true);
+    if ("noInspection" in f) setNoInspection(f.noInspection === true);
+    if ("inspection" in f) {
+      const c = { ...(cachedFloorConfig()?.inspection || {}), ...(orderCounts(f.inspection) || {}) };
+      const st = inspectRef.current.state();
+      inspectRef.current.load({ ...st, full: c.full, every: c.every }); syncInspect();
+      const was = vigilRef.current.state();
+      vigilRef.current = createVigilance({ checks: c.selfCheck, log: m => console.log(m) });
+      vigilRef.current.load({ ...was, remaining: Math.min(was.remaining, vigilRef.current.checks), checks: vigilRef.current.checks }); setChecksLeft(vigilRef.current.remaining);
+    }
+    setRosterEditAt(ed.at || Date.now());
+    setRosterNotice({ words: String(ed.words || ""), by: String(ed.by || ""), at: ed.at || Date.now() });
+  }, [syncInspect]);
+  const reportNow = useCallback((over = {}) => hub.report(stationId(), snapshotOf({ operatorName, role, orderNumber: sessionStarted ? orderNumber : "", orderRun: sessionStarted ? orderRun : 0, notes, jerseyType, garment: orderGarment, customer: orderCustomer, rosterFile: sessionStarted ? rosterFile : null, roster: sessionStarted ? roster : [], log: sessionStarted ? log : [], journal: sessionStarted ? (over.journal || journal) : [], lastConfirmed: sessionStarted ? lastConfirmed : null, binMap, closedBins: sessionStarted ? closedBins : [], binSummary: sessionStarted ? binSummary : [], idleSpells, awaySpells, finishedAt: sessionStarted ? finishedAt : null, shift: shiftNow(), noInspection: sessionStarted && noInspection, shipWith: sessionStarted ? shipWith : [] })), [sessionStarted, operatorName, role, orderNumber, orderRun, notes, jerseyType, orderGarment, orderCustomer, rosterFile, roster, log, journal, lastConfirmed, binMap, closedBins, binSummary, idleSpells, awaySpells, finishedAt, noInspection, shipWith]);
   useEffect(() => {
     if (!signedIn || (role === "supervisor" && !sessionStarted)) return;
     const send = () => reportNow({})
@@ -6621,12 +6692,15 @@ export default function App() {
         setHubOk(true);
         // The supervisor named this order from the board: take the number; the next report confirms it.
         if (sessionStarted && r?.setOrder?.orderNumber && r.setOrder.orderNumber !== orderNumber) { setOrderNumber(r.setOrder.orderNumber); setOrderSetBy(r.setOrder); }
+        // The supervisor changed this order on the board (note 22): its new fields, once, and a strip that says what changed.
+        const ed = sessionStarted && hubRosterId ? (r?.rosterEdits || []).find(e => e.id === hubRosterId) : null;
+        if (ed && ed.at > rosterEditAtRef.current) { rosterEditAtRef.current = ed.at; applyRosterEdit(ed); }
       })
       .catch(() => setHubOk(false));
     send();
     const t = setInterval(send, 5000);
     return () => clearInterval(t);
-  }, [signedIn, sessionStarted, role, orderNumber, reportNow]);
+  }, [signedIn, sessionStarted, role, orderNumber, reportNow, hubRosterId, applyRosterEdit]);
 
   // Open the complete modal once every row is accounted for (after at least one scan).
   useEffect(() => {
@@ -6682,6 +6756,7 @@ export default function App() {
     setRoster(packed.roster); setRosterFile(s.rosterFile || null);
     setShowBlanks(!s.finishedAt && allBlank(s.roster) && blankGroups(s.roster).some(g => g.next));   // a non-rostered order goes back to its count screen
     setOrderNumber(s.orderNumber || ""); setOrderRun(s.orderRun || s.savedAt || 0); setFinishedAt(s.finishedAt || null); setHubRosterId(s.hubRosterId || null); setNotes(s.notes || ""); setJerseyType(s.jerseyType || ""); setConstruction(cleanOrderConstruction(s.construction)); setStopSign(s.stopSign === true);
+    setNoInspection(s.noInspection === true); setRosterEditAt(Number(s.rosterEditAt) || 0); setRosterNotice(null);   // notes 22 and 23
     // A flag left on "where is the damage" (the page reloaded there, or the order was parked)
     // is cleared, unmarked: its ticket never printed, so it prints now, once, wherever it is in
     // the log (the held-ticket effect). Every other flag printed when it happened.
@@ -6754,7 +6829,7 @@ export default function App() {
     gateRef.current.disarm(); setArmed(false); setCameraOn(false);
     rosterVersion.current++;
     setSessionStarted(false); setResumeDecided(true); setPickedUp(null); setOrderRole("");
-    setRoster([]); setRosterFile(null); setOrderNumber(""); setOrderRun(0); setFinishedAt(null); setHubRosterId(null); setNotes(""); setStopSign(false); setOrderGarment(DEFAULT_ORDER_GARMENT); setOrderCustomer(""); setLog([]); setJournal([]); setShowNotConfirmed(false); setShowFinishCheck(false); setMissingAsk(null); setBinMap(null); setClosedBins([]); setBoxInfo({}); setShipWith([]); setCarried([]); keptOpen.current = new Set(); setBoxLabelled([]); setPrinted(NO_PRINTED); setBinPrint(null); setShowPacking(false); setFirstScanTime(null); setIdleSpells([]); setAwaySpells([]); setNewRosters([]); setOrderSetBy(null); setHandsFreePaused(false);
+    setRoster([]); setRosterFile(null); setOrderNumber(""); setOrderRun(0); setFinishedAt(null); setHubRosterId(null); setNotes(""); setStopSign(false); setOrderGarment(DEFAULT_ORDER_GARMENT); setOrderCustomer(""); setLog([]); setJournal([]); setShowNotConfirmed(false); setShowFinishCheck(false); setMissingAsk(null); setBinMap(null); setClosedBins([]); setBoxInfo({}); setShipWith([]); setCarried([]); keptOpen.current = new Set(); setBoxLabelled([]); setPrinted(NO_PRINTED); setBinPrint(null); setShowPacking(false); setFirstScanTime(null); setIdleSpells([]); setAwaySpells([]); setNewRosters([]); setOrderSetBy(null); setHandsFreePaused(false); setNoInspection(false); setRosterEditAt(0); setRosterNotice(null);
     setLastResult(null); setLastConfirmed(null); setOverlay(null); setThumb(null); setShowRosterComplete(false); setRetried(null);
     // the Packing screen, opened on the done screen, must not come back over the next order (review, 24 Nov 2026; setShowPacking above)
     waitPedalRef.current = false; setWaitPedal(false);
@@ -7245,7 +7320,7 @@ export default function App() {
     // open, so no Not confirmed count or report had it); the parked copy keeps only the not-confirmed reads' pictures
     // (trimJournal level 1: the passed and flagged ones are the log's, and the body has a 20 MB cap).
     const parkedJournal = endOpen(journal, "parked");   // not set here: the order is cleared once the server has it, and kept as it is if not
-    const session = { sessionStarted: true, role, orderRole: kind, roster, rosterFile, orderNumber, orderRun, hubRosterId: null, operatorName, notes, jerseyType, stopSign, garment: orderGarment, customer: orderCustomer, log, journal: trimJournal(parkedJournal, 1), binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, vigil: vigilRef.current.state(), inspect: inspectRef.current.state(), flags: flagsRef.current, construction, labels: orderLabelState() };
+    const session = { sessionStarted: true, role, orderRole: kind, roster, rosterFile, orderNumber, orderRun, hubRosterId: null, operatorName, notes, jerseyType, stopSign, garment: orderGarment, customer: orderCustomer, log, journal: trimJournal(parkedJournal, 1), binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, vigil: vigilRef.current.state(), inspect: inspectRef.current.state(), flags: flagsRef.current, construction, labels: orderLabelState(), ...(noInspection ? { noInspection: true } : {}) };
     setParking(true); setParkErr("");
     await Promise.race([reportNow({ journal: parkedJournal }), new Promise((_, no) => setTimeout(() => no(new Error("no answer in 10 s")), 10000))]).catch(() => {});   // the park below says whether the server is there
     try { await hub.parkOrder({ id: pickedUp?.hubId || undefined, station: st, order: orderNumber, run: orderRun, operator: operatorName, jerseyType, kind: kind === "sorter" ? "sorter" : "", ...summary, out: outList(roster, log), session }); }
@@ -7255,7 +7330,7 @@ export default function App() {
     if (hubRosterId) hub.removeRoster(hubRosterId).catch(() => {});
     setShowPark(false); setParkErr("");
     resetOrder();
-  }, [roster, role, orderRole, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, construction, stopSign, orderGarment, orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, resetOrder, reportNow]);
+  }, [roster, role, orderRole, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, construction, stopSign, orderGarment, orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, resetOrder, reportNow, noInspection]);
   // Pick an unfinished order up again, at any station: the server says this station has it
   // now (another station gets "open on Station N"), then sends the whole order. One put
   // aside before the server kept them is taken from this PC, or rebuilt from the order's record.
@@ -8571,7 +8646,7 @@ export default function App() {
         <OrderSetupModal operatorName={operatorName} role={role} xlsxReady={xlsxReady} onSignOut={signOut} onPrint={() => setShowPrint(true)} stationLabel={stationLabel} onPickUp={pickUpOrder}
           onReplay={REPLAY_ON ? startReplay : null}
           initial={setupInitial}
-          onStart={async ({ roster, orderNumber, notes, jerseyType, construction: made = null, inspection: orderInspection = null, stopSign: stop = false, garment, customer = "", binBy, rosterFile, hubRosterId = null, shipWith: sw = [], carried: boxesIn = [], form = null }) => {
+          onStart={async ({ roster, orderNumber, notes, jerseyType, construction: made = null, inspection: orderInspection = null, stopSign: stop = false, garment, customer = "", binBy, rosterFile, hubRosterId = null, shipWith: sw = [], carried: boxesIn = [], form = null, noInspection: sortOnly = false, editAt = 0 }) => {
             if (startingOrder.current) return;
             startingOrder.current = true;
             try { await refreshFloorConfig(); } finally { startingOrder.current = false; }   // an order started right after a save must not take the old label set
@@ -8581,6 +8656,7 @@ export default function App() {
             setConstruction(cleanOrderConstruction(made));
             setShipWith(sw); setCarried(boxesIn);
             setOrderNumber(orderNumber); setOrderRun(Date.now()); setHubRosterId(hubRosterId); setNotes(notes); setJerseyType(jerseyType || ""); setStopSign(stop === true); setOrderGarment(orderGarmentOf(garment)); setOrderCustomer(String(customer || "").trim()); setOrderRole(kindOfRole(role));
+            setNoInspection(sortOnly === true); setRosterEditAt(Number(editAt) || 0); setRosterNotice(null);   // notes 22 and 23
             setSessionStarted(true); setResumeDecided(true);
           }} />
       )}
@@ -8646,7 +8722,7 @@ export default function App() {
         <PackingScreen startTab={showPacking === "summary" ? "summary" : "packing"} orderNumber={orderNumber} by={binFieldOf(binMap)} open={openBins} closed={closedList} cap={boxCap} short={shortByBox} damaged={flaggedRows}
           toScan={summaryNow.counts.notScanned} summary={summaryNow} stats={summaryStats} status={binPrint} openLabels={openLabelCount} paperDone={[...new Set([...Object.keys(printed.paper), ...Object.keys(printed.inside || {})])]} finished={!!finished}
           groups={teamPlan} extras={extrasPlan} onStart={startPacking} onMove={moveGarments} onAnyway={putAnyway} onStandIn={allBlank(roster) ? standIn : null} onUndo={undoMove} onPutInClosed={putInClosedBox} onTookOut={tookOut} onRemove={removeEmptyBox} reasons={flagReasons}
-          onSize={setOpenBoxSize}
+          onSize={setOpenBoxSize} ship={shipWith.length ? shipPanel : null}
           onFull={binFull} onReprint={reprintBinList}
           onLabels={finished ? null : () => { setShowPacking(false); setBoxAuto(false); setShowBinSetup("packing"); }}
           onExport={canSupervise ? () => exportRosterXLSX(roster, log, exportMeta, rosterCols, binOf) : null}
@@ -8819,7 +8895,7 @@ export default function App() {
                 <span style={{ color: "var(--k-amber-ink)" }}>Not confirmed · {notConfirmed.length}</span>
               </Pill>
             )}
-            {sorting && <span title="Signed in as a sorter: sorting only, no inspection"><Pill color="var(--k-violet)">Sorting</Pill></span>}
+            {sorting && <span title={noInspection ? "The supervisor sent this order as sort only: no inspection, whoever signs in" : "Signed in as a sorter: sorting only, no inspection"} data-testid="sorting-pill"><Pill color="var(--k-violet)">{noInspection ? "Sort only — no inspection" : "Sorting"}</Pill></span>}
             {!sorting && checksLeft > 0 && <span title="After a mistake the next garments are read twice and must agree before a green"><Pill color="var(--k-blue-ink)">Checking · {checksLeft}</Pill></span>}
             {!sorting && sessionStarted && <span title={`After a defect, inspect the next ${inspect.full} fully; after ${inspect.every} clean, one spot check`}><Pill color={inspect.phase === "quick" ? "var(--k-ink-3)" : "var(--k-amber)"}>{inspectLabel(inspect, inspect.checks || CHECKS)}</Pill></span>}
             {/* Full inspection by hand (the owner, 2 Dec 2026): 5 more garments a press (5, 10, 15 …), then the quick look; it only adds. */}
@@ -8836,6 +8912,13 @@ export default function App() {
         </div>
       )}
 
+      {/* Note 22: the supervisor changed this order on the board. Big enough to read from the station; ✕ hides it. */}
+      {sessionStarted && rosterNotice && (
+        <div role="status" data-testid="roster-edit-notice" style={{ background: "var(--k-tint-blue)", borderBottom: "2px solid var(--k-blue)", padding: "10px 16px", fontSize: 20, color: "var(--k-ink-1)", flexShrink: 0, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+          <span>✎ <strong>{rosterNotice.by || "The supervisor"} changed this order:</strong> {rosterNotice.words || "see the order"}.</span>
+          <button onClick={() => setRosterNotice(null)} title="Hide" aria-label="Hide the change notice" style={{ background: "transparent", border: 0, color: "var(--k-ink-2)", cursor: "pointer", fontSize: 22, lineHeight: 1, padding: "4px 8px" }}>✕</button>
+        </div>
+      )}
       {sessionStarted && orderSetBy && (
         <div style={{ background: "var(--k-tint-green)", borderBottom: "1px solid var(--k-tint-green-line)", padding: "9px 16px", fontSize: 16, color: "var(--k-green-ink-3)", flexShrink: 0, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
           <span>🔢 <strong>{orderSetBy.by || "The supervisor"} set this order's number to {orderSetBy.orderNumber}.</strong> Reports and the board use it from now on.</span>

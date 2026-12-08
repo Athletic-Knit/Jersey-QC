@@ -163,6 +163,8 @@ export const hub = {
   releaseRoster: id             => call(`/api/hub/rosters/${id}/release`, { method: "POST" }),   // the supervisor frees it for another station
   orderQueue:    (station, ids, by) => call("/api/hub/rosters/queue", { method: "POST", body: JSON.stringify({ station, ids, by }) }),   // a station's queue in this order
   assignRoster:  (id, station, first, by) => call(`/api/hub/rosters/${id}/assign`, { method: "POST", body: JSON.stringify({ station, first, by }) }),   // a planned order to a station's queue
+  editRoster:    (id, body)     => call(`/api/hub/rosters/${id}/edit`, { method: "POST", body: JSON.stringify(body) }),   // the supervisor changes a sent order (note 22); 409 { refused } on a running order's rows, garment or boxes
+  learned:       ()             => call("/api/hub/learned"),                                                             // { length, colour }: values typed on "Also in this order" lines (note 27)
   planRoster:    (id, planFor, by) => call(`/api/hub/rosters/${id}/plan`, { method: "POST", body: JSON.stringify({ planFor, by }) }),   // back to the planned orders, or another day
   printStatus:   station       => call(`/api/hub/print${station ? "?station=" + encodeURIComponent(station) : ""}`),        // { printer, printers } — the label printer for this station
   printLabels:   (labels, o = {}) => (printsHeld ? Promise.reject(Object.assign(new Error(printsHeld), { status: 423 })) : call("/api/hub/print", { method: "POST", body: JSON.stringify({ labels, ...(rollFor(o.kind) ? { roll: rollFor(o.kind) } : {}), ...(orderLabelsVersion() ? { labelsVersion: orderLabelsVersion() } : {}), ...o }) })),    // o: { kind: "flag" | "binlist" | "binticket" | "bin", station, roll }; throws 503 "no label printer"
@@ -235,7 +237,7 @@ const marksOf = l => ({ ...(l.garment ? { garment: l.garment } : {}), ...(cleanS
 // `journal`: the station's scan journal (scanjournal.js), newest first. Every read in it goes to
 // the ledger as an event with status "read" (id "r-<id>", so it never lands on the log line the
 // read became); the reports count it only where they mean to (export.js `notRead`).
-export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, notes, jerseyType = "", garment = "", customer = "", rosterFile, roster, log, journal = [], lastConfirmed, binMap, closedBins = [], binSummary = [], idleSpells = [], awaySpells = [], finishedAt = null, shift = null, labelsVersion = orderLabelsVersion() }, { had = photosHad } = {}) {
+export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, notes, jerseyType = "", garment = "", customer = "", rosterFile, roster, log, journal = [], lastConfirmed, binMap, closedBins = [], binSummary = [], idleSpells = [], awaySpells = [], finishedAt = null, shift = null, labelsVersion = orderLabelsVersion(), noInspection = false, shipWith = [] }, { had = photosHad } = {}) {
   const count = s => roster.filter(r => r.scanned === s).length;
   const sum = (xs, f) => xs.reduce((t, x) => t + (f(x) || 0), 0);
   const reads = Array.isArray(journal) ? journal : [];
@@ -255,6 +257,8 @@ export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, note
     // orderRun: when this order was started on this station. The same order
     // number started again is a new run with its own record on the hub.
     operatorName, role, orderNumber, orderRun, notes, jerseyType, garment, customer, rosterFile, browserId: browserId(),
+    // A sort-only order (note 23, 8 Dec 2026) and the orders it ships with (note 25): on the ledger record for the board.
+    ...(noInspection ? { noInspection: true } : {}), ...(Array.isArray(shipWith) && shipWith.length ? { shipWith: shipWith.map(String) } : {}),
     // The label set this order started with (its id, or "none"): on the ledger record, so a reprint of the order lays out the same way.
     ...(labelsVersion ? { labelsVersion } : {}),
     // When Finish order was pressed (null while the order is open): the board shows

@@ -11,18 +11,23 @@
 //            not scanned);
 //   damaged  every garment flagged right now with its newest reason and when;
 //   extras   the flags with no roster row of their own (not on the roster, a
-//            duplicate, no size tag): what was read and why.
+//            duplicate, no size tag): what was read and why;
+//   jerseys  every garment of the order, box by box, then the ones in no box, with
+//            its status: passed, flagged, missing, not scanned (floor note 24,
+//            the owner, 8 Dec 2026). Garments with no name and no number are one
+//            line a kind ("24x Laces").
 // An empty section prints "None.", so the paper shows it was looked at.
 // Pure functions: a4Sections(pack) reads an order (a pack: packFromRecord of the
 // hub's record), a4Html(sections) builds the page. App.jsx prints it.
 import { orderSummary, damagedItems, packBoxes } from "./printjobs.js";
-import { inBin, shortSize, bySize, teamKey } from "./roster.js";
+import { inBin, shortSize, bySize, teamKey, isBlankRow } from "./roster.js";
 
 export const A4_SECTIONS = [
   { id: "summary", title: "Order summary" },
   { id: "missing", title: "Missing list" },
   { id: "damaged", title: "DAMAGED list" },
   { id: "extras",  title: "Extras & duplicates" },
+  { id: "jerseys", title: "Every garment by box", off: true },   // pages long on a big order: ticked when wanted (note 24)
 ];
 
 // Every text that goes into the page goes through this.
@@ -44,6 +49,36 @@ const numOf = x => { const v = parseInt(String(x?.number ?? "").replace(/\D/g, "
 const byNumber = (a, b) => numOf(a) - numOf(b) || String(a.team ?? "").localeCompare(String(b.team ?? "")) || String(a.name ?? "").localeCompare(String(b.name ?? ""));
 const line = x => ({ number: String(x?.number ?? "").trim(), name: String(x?.name ?? "").trim(), team: String(x?.team ?? "").trim(), size: shortSize(String(x?.size ?? "").trim()) });
 const isCopy = reason => /^Duplicate\b/.test(String(reason || ""));
+
+// A garment's status in words (note 24).
+export function statusWord(r) {
+  if (r?.carried) return "passed (ships-with order)";
+  const s = r?.scanned;
+  return s === "pass" ? "passed" : s === "manual" ? "passed (by hand)" : s === "flag" ? "flagged" : s === "missing" ? "missing" : s === "short" ? "missing (ships later)" : "not scanned";
+}
+// Rows as lines of the Letter list: a named garment one line, in number order; the ones with no name and no number one
+// line a kind, size and status, with how many ("24x Laces").
+function jerseyLines(rows) {
+  const named = [], kinds = new Map();
+  for (const r of rows) {
+    if (!isBlankRow(r)) { named.push({ ...line(r), status: statusWord(r) }); continue; }
+    const item = String(r.item ?? "").trim() || "garment", size = shortSize(String(r.size ?? "").trim()), team = String(r.team ?? "").trim(), status = statusWord(r);
+    const k = [item, size, team, status].map(x => x.toLowerCase()).join("|"), t = kinds.get(k) || { number: "", name: item, team, size, status, n: 0 };
+    t.n++; kinds.set(k, t);
+  }
+  return [...named.sort(byNumber), ...[...kinds.values()].sort((a, b) => a.name.localeCompare(b.name) || bySize(a.size, b.size)).map(({ n, ...t }) => ({ ...t, name: `${n}x ${t.name}` }))];
+}
+// Every garment of the order by box (note 24): [{ title, count, lines }], the boxes in number order (open ones say so),
+// then "Not in a box" with every roster garment no box holds.
+export function jerseysByBox(pack) {
+  const roster = pack?.roster || [];
+  const boxes = packBoxes(pack).filter(b => b.count > 0);
+  const held = new Set(boxes.flatMap(b => b.rows.filter(r => !r.carried && r._id !== undefined).map(r => r._id)));
+  const out = boxes.map(b => ({ title: `Box ${b.bin}${b.label ? ` · ${b.label}` : ""}${b.open ? " (open)" : ""}`, count: b.count, lines: jerseyLines(b.rows) }));
+  const loose = roster.filter(r => !held.has(r._id));
+  if (loose.length || !out.length) out.push({ title: "Not in a box", count: loose.length, lines: jerseyLines(loose) });
+  return out;
+}
 
 // The flags with no roster row of their own: not on the roster, no size tag, a
 // duplicate (a duplicate flagged from ALREADY DONE carries the passed row it was
@@ -111,6 +146,7 @@ export function a4Sections(pack, opts = {}) {
       boxes: packBoxes(pack).filter(b => b.count > 0).length,
     },
     missing, damaged, extras,
+    jerseys: jerseysByBox(pack),
   };
 }
 
@@ -165,6 +201,8 @@ h3 { font-size: 12.5pt; margin: 0 0 2mm; }
 .sign .ln { border-bottom: 0.75pt solid #000; height: 7mm; }
 .sign .cap { font-size: 9pt; padding-top: 0.5mm; }
 .foot { font-size: 9pt; color: #000; }
+.grp td { padding: 3mm 2mm 1.2mm; font-size: 12pt; font-weight: 700; border-bottom: 1.25pt solid #000; }
+.grp .n { font-weight: 400; font-size: 10.5pt; }
 `;
 
 function head(data, logoUrl, title, count, span) {
@@ -203,13 +241,24 @@ function summarySection(data, logoUrl) {
   return `<table class="sec"><thead>${head(data, logoUrl, "Order summary", null, 1)}</thead><tbody>${rows}</tbody></table>`;
 }
 
+// Every garment by box (note 24): one table, a heading row a box, its garments under it.
+function jerseysSection(data, logoUrl) {
+  const cols = [NUM, NAME, TEAM, SIZE, { label: "Status", get: r => r.status }], span = cols.length;
+  const groups = data.jerseys || [];
+  const total = groups.reduce((t, g) => t + g.count, 0);
+  const body = groups.map(g => `<tr class="grp"><td colspan="${span}">${esc(g.title)} <span class="n">· ${esc(g.count)} ${g.count === 1 ? "garment" : "garments"}</span></td></tr>`
+    + (g.lines.length ? g.lines.map(r => `<tr class="data">${cols.map(c => `<td${c.cls ? ` class="${c.cls}"` : ""}>${esc(c.get(r))}</td>`).join("")}</tr>`).join("") : `<tr class="none"><td colspan="${span}">None.</td></tr>`)).join("");
+  return `<table class="sec"><thead>${head(data, logoUrl, "Every garment by box", total, span)}<tr class="cols">${cols.map(c => `<th>${esc(c.label)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
 // The whole page. `pick`: the section ids to print, in A4_SECTIONS order.
-export function a4Html(data, { logoUrl = "", pick = A4_SECTIONS.map(s => s.id) } = {}) {
+export function a4Html(data, { logoUrl = "", pick = A4_SECTIONS.filter(s => !s.off).map(s => s.id) } = {}) {
   const want = new Set(pick);
   const parts = [];
   if (want.has("summary")) parts.push(summarySection(data, logoUrl));
   if (want.has("missing")) parts.push(tableSection(data, logoUrl, "Missing list", [NUM, NAME, TEAM, SIZE, { label: "Why", get: r => r.why }], data.missing));
   if (want.has("damaged")) parts.push(tableSection(data, logoUrl, "DAMAGED list", [NUM, NAME, TEAM, SIZE, { label: "Reason", get: r => r.reason }, { label: "Flagged", cls: "when", get: r => r.when }], data.damaged));
   if (want.has("extras"))  parts.push(tableSection(data, logoUrl, "Extras & duplicates", [{ ...NUM, label: "# read" }, { ...NAME, label: "Name read" }, TEAM, SIZE, { label: "Why", get: r => r.resolution ? `${r.reason} (dealt with: ${r.resolution})` : r.reason }, { label: "Flagged", cls: "when", get: r => r.when }], data.extras));
+  if (want.has("jerseys") && data.jerseys) parts.push(jerseysSection(data, logoUrl));
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(`Order ${data.orderNumber || ""} — Jersey QC`)}</title><style>${CSS}</style></head><body>${parts.join("")}</body></html>`;
 }

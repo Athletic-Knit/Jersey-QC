@@ -10,9 +10,17 @@
 //                   off the floor with a day, assigned from Orders → Planned or a station's panel).
 // The inspection counts are under "More options". Sending is the old board's send(), unchanged:
 // one at a time, the construction check, the counts cleaned, ship-with numbers from the file.
+// Floor notes 22, 23 and 27 (the owner, 8 Dec 2026):
+//   Edit (`edit`: the roster as the hub keeps it) opens this form filled in. Before a station has started the
+//   order everything changes; once a station has it, only the order number, customer, ships with, notes, STOP
+//   sign and the inspection (rosteredit.js EDIT_WHEN_TAKEN): the rest is shown and cannot be touched.
+//   "No inspection (sort only)" (`noInspection`): the station runs the order under the sorter's rules.
+//   "Also in this order": lines of item, length, colour and quantity (Laces 84" White × 24); the length and the
+//   colour offer every value typed before on any PC (`hub.learned`). They go as rows of a counted kind.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { cleanAlso, alsoRows, alsoText, baseRows, EDIT_WHEN_TAKEN } from "../lib/rosteredit.js";
 import { hub } from "../lib/hub.js";
-import { parseCSV, parseExcel, orderNumberOf, shipWithOf, shipNorm, orderList, typedRoster, teamKey, shortSize, bySize, SIZE_GROUPS } from "../lib/roster.js";
+import { parseCSV, parseExcel, orderNumberOf, shipWithOf, shipNorm, orderList, typedRoster, typedLines, allBlank, teamKey, shortSize, bySize, SIZE_GROUPS } from "../lib/roster.js";
 import { rosterGarment, styleKind, garment as garmentShape } from "../lib/garments.js";
 import { STATIONS, DEFAULT_ORDER_GARMENT } from "../config.js";
 import { cleanOrderCounts, typesOf, typeLabel } from "../lib/construction.js";
@@ -76,6 +84,42 @@ function TypedSizes({ lines, item, onChange }) {
   );
 }
 
+// "Also in this order" (note 27): an item, its length and colour (free text, with every value typed before offered),
+// how many. Each line goes to the station as that many garments of a counted kind.
+export function AlsoLines({ lines, onChange, learned = {}, disabled = false }) {
+  const [item, setItem] = useState("Laces"), [length, setLength] = useState(""), [colour, setColour] = useState(""), [qty, setQty] = useState("");
+  const n = parseInt(qty, 10);
+  const add = () => {
+    const l = cleanAlso([{ item, length, colour, qty: n }])[0]; if (!l) return;
+    onChange([...lines, l]); setLength(""); setColour(""); setQty("");
+  };
+  const box = { ...input, padding: "8px 10px", fontSize: 15 };
+  return (
+    <div data-testid="assign-also" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {!disabled && <div style={{ display: "grid", gridTemplateColumns: "1.1fr 0.9fr 1fr 0.7fr auto", gap: 6, alignItems: "center" }}>
+        <input value={item} onChange={e => setItem(e.target.value)} placeholder="Item" aria-label="Item" style={box} data-testid="also-item" />
+        <input value={length} onChange={e => setLength(e.target.value)} placeholder="Length" aria-label="Length" list="also-length-list" style={box} data-testid="also-length" />
+        <input value={colour} onChange={e => setColour(e.target.value)} placeholder="Colour" aria-label="Colour" list="also-colour-list" style={box} data-testid="also-colour" />
+        <input type="number" min={1} max={1000} value={qty} onChange={e => setQty(e.target.value.replace(/\D/g, ""))} placeholder="How many" aria-label="How many" style={box} data-testid="also-qty"
+          onKeyDown={e => { if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); add(); } }} />
+        <Btn size="sm" onClick={add} disabled={!item.trim() || !(n > 0)} data-testid="also-add">Add</Btn>
+        <datalist id="also-length-list">{(learned.length || []).map(v => <option key={v} value={v} />)}</datalist>
+        <datalist id="also-colour-list">{(learned.colour || []).map(v => <option key={v} value={v} />)}</datalist>
+      </div>}
+      {lines.length > 0 && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          {lines.map((l, i) => (
+            <span key={i} data-testid="also-line" style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 6px 4px 10px", borderRadius: 999, border: "1px solid var(--k-rule-3)", fontSize: 15, fontWeight: 700 }}>
+              {alsoText(l)}
+              {!disabled && <button type="button" aria-label={`Remove ${alsoText(l)}`} onClick={() => onChange(lines.filter((_, j) => j !== i))} style={{ border: 0, background: "transparent", cursor: "pointer", color: "var(--k-red-ink)", fontSize: 16, fontWeight: 800 }}>✕</button>}
+            </span>
+          ))}
+        </div>
+      )}
+      {disabled && !lines.length && <span style={{ fontSize: 15, color: "var(--k-ink-4)" }}>None</span>}
+    </div>
+  );
+}
 
 function Step({ n, title, children }) {
   return (
@@ -89,28 +133,50 @@ function Step({ n, title, children }) {
   );
 }
 
-export default function AssignOrderDialog({ stations, age, rosters = [], initialStation = "", plan = false, todayStr = "", by, onClose, onSent }) {
+// Edit from the Orders list (note 22): the order is fetched whole from the hub, then the form opens filled in.
+export function EditOrderDialog({ id, onClose, ...rest }) {
+  const [edit, setEdit] = useState(null), [err, setErr] = useState("");
+  useEffect(() => { let on = true; hub.roster(id).then(r => { if (on) setEdit(r); }).catch(e => { if (on) setErr(e.message || "no answer"); }); return () => { on = false; }; }, [id]);
+  if (edit) return <AssignOrderDialog {...rest} edit={edit} onClose={onClose} />;
+  return (
+    <Dialog title="Edit the order" onClose={onClose} width={520} testId="assign-dialog" foot={<Btn kind="primary" onClick={onClose}>Close</Btn>}>
+      <div style={{ fontSize: 17 }}>{err ? <span role="alert" style={{ color: "var(--k-red-ink)", fontWeight: 700 }}>Could not fetch the order: {err}</span> : "Fetching the order…"}</div>
+    </Dialog>
+  );
+}
+
+export default function AssignOrderDialog({ stations, age, rosters = [], initialStation = "", plan = false, todayStr = "", by, edit = null, onClose, onSent }) {
+  // Edit (note 22): the order as it was sent. Its own rows without the "Also in this order" rows; an order typed by
+  // size comes back as its sizes. Once a station has it (`locked`), only EDIT_WHEN_TAKEN can change.
+  const locked = !!edit?.takenBy;
+  const editBase = edit ? baseRows(edit.rows) : null;
+  const editTyped = !!editBase && allBlank(editBase) && /typed sizes/i.test(edit.fileName || "");
   const [file, setFile] = useState(null);
-  const [rows, setRows] = useState(null);        // the file's rows, read when it is chosen (the preview)
+  const [rows, setRows] = useState(editBase && !editTyped ? editBase : null);        // the file's rows, read when it is chosen (the preview)
   const [fileErr, setFileErr] = useState("");
-  const [order, setOrder] = useState("");
-  const [customer, setCustomer] = useState("");
-  const [shipText, setShipText] = useState("");
-  const [notes, setNotes] = useState("");
-  const [jerseyType, setJerseyType] = useState("");
-  const [stopSign, setStopSign] = useState(false);   // the garments carry the STOP patch below the collar
-  const [typed, setTyped] = useState(false);          // no roster: the sizes typed
-  const [lines, setLines] = useState([]);             // [{ size, qty }] when typed
-  const [garment, setGarment] = useState(DEFAULT_ORDER_GARMENT);
-  const garmentByHand = useRef(false);
-  const [construction, setConstruction] = useState(null);
-  const [binBy, setBinBy] = useState("size");   // by size unless the supervisor chooses (floor notes, 7 Dec 2026)
-  const [counts, setCounts] = useState({});
-  const [more, setMore] = useState(false);
+  const [order, setOrder] = useState(edit?.orderNumber || "");
+  const [customer, setCustomer] = useState(edit?.customer || "");
+  const [shipText, setShipText] = useState(edit ? shipNorm((edit.shipWith || []).join(", ")) : "");
+  const [notes, setNotes] = useState(edit?.notes || "");
+  const [jerseyType, setJerseyType] = useState(edit?.jerseyType || "");
+  const [stopSign, setStopSign] = useState(edit?.stopSign === true);   // the garments carry the STOP patch below the collar
+  const [typed, setTyped] = useState(editTyped);          // no roster: the sizes typed
+  const [lines, setLines] = useState(editTyped ? typedLines(editBase) : []);             // [{ size, qty }] when typed
+  const [garment, setGarment] = useState(edit?.garment || DEFAULT_ORDER_GARMENT);
+  const garmentByHand = useRef(!!edit);
+  const [construction, setConstruction] = useState(edit?.construction || null);
+  const [binBy, setBinBy] = useState(edit ? edit.binBy || "team" : "size");   // by size unless the supervisor chooses (floor notes, 7 Dec 2026)
+  const [counts, setCounts] = useState(edit?.inspection || {});
+  const [noInspection, setNoInspection] = useState(edit?.noInspection === true);   // sort only (note 23)
+  const [also, setAlso] = useState(cleanAlso(edit?.also));                         // "Also in this order" (note 27)
+  const [learned, setLearned] = useState({});
+  useEffect(() => { let on = true; Promise.resolve(hub.learned?.()).then(l => { if (on && l) setLearned(l); }).catch(() => {}); return () => { on = false; }; }, []);
+  const [more, setMore] = useState(!!edit && !!edit.inspection);
   const [firstIt, setFirstIt] = useState(false);     // first in the station's queue, not last
-  const [planFor, setPlanFor] = useState("");        // the day a planned order is for ("" = no day)
+  const [planFor, setPlanFor] = useState(edit?.planFor || "");        // the day a planned order is for ("" = no day)
   const [showMade, setShowMade] = useState(false);   // the construction chips, folded until asked for
-  const [target, setTarget] = useState(plan ? PLAN : initialStation || "");
+  const editTarget = edit ? (edit.planned ? PLAN : edit.forStation || "") : null;
+  const [target, setTarget] = useState(edit ? editTarget : plan ? PLAN : initialStation || "");
   const planning = target === PLAN;
   const [err, setErr] = useState("");
   const [sent, setSent] = useState(null);         // { order, to, n } after a send
@@ -153,10 +219,38 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
   // What the garments are (the count screen, the lists: "Hockey socks"), and the rows a typed order makes.
   const item = garmentShape(garment).label;
   const typedRows = useMemo(() => (typed ? typedRoster(lines, { item }) : null), [typed, lines, item]);
-  const theRows = typed ? typedRows : rows;
+  const ownRows = typed ? typedRows : rows;
+  // The garments sent: the roster's (or the typed sizes'), then a counted row for each piece of the extra lines.
+  const theRows = useMemo(() => (ownRows?.length ? [...ownRows, ...alsoRows(also)] : ownRows), [ownRows, also]);
   const toTyped = on => { setTyped(on); setErr(""); if (on && binBy === "team") setBinBy("size"); };   // a socks order is sorted by size, as at the station
   const ready = !!order.trim() && !!theRows?.length && !stop;
+  // Edit (note 22): what changed goes to the hub; a running order sends only what it may change.
+  const save = async () => {
+    if (sending.current) return;
+    if (!order.trim()) { setErr("The order number cannot be empty: stations list orders by it."); return; }
+    if (!locked && !theRows?.length) { setErr(typed ? "Type the sizes first: a size, how many, Add." : "Choose a roster file, or No roster: type the sizes."); return; }
+    if (!locked && stop) { setErr(stop); return; }
+    sending.current = true; setBusy(true); setErr("");
+    try {
+      const shipWith = orderList(shipText).filter(n => n !== order.trim());
+      const allowed = { orderNumber: order.trim(), customer: customer.trim(), shipWith, notes: notes.trim(), stopSign, inspection: cleanOrderCounts(counts), noInspection };
+      const body = locked ? allowed : { ...allowed, jerseyType, construction, garment, binBy, rows: theRows, also,
+        fileName: typed ? `${item}: typed sizes (${(ownRows || []).length} pcs)` : file ? file.name : edit.fileName };
+      const r = await hub.editRoster(edit.id, { ...body, by });
+      // Not started yet: Send to may move it as well (another station, any station, or back to the planned orders).
+      let moved = "";
+      if (!locked && target !== editTarget) {
+        if (target === PLAN) { await hub.planRoster(edit.id, planFor, by); moved = "back to the planned orders"; }
+        else { await hub.assignRoster(edit.id, target, !!(target && firstIt), by); moved = `sent to ${target ? stationLabel(target) : "any station"}`; }
+      } else if (!locked && planning && planFor !== (edit.planFor || "")) { await hub.planRoster(edit.id, planFor, by); moved = planFor ? `planned for ${planDay(planFor)}` : "no day set"; }
+      setSent({ edited: true, order: order.trim(), words: [r?.words, moved].filter(Boolean).join(" · "), taken: locked, station: edit.takenBy?.station || "" });
+      onSent?.();
+    } catch (e) {
+      setErr(e?.status === 409 ? "A station has started it: only the order number, customer, ships with, notes, STOP sign and inspection can change now." : "Could not save: " + e.message);
+    } finally { sending.current = false; setBusy(false); }
+  };
   const send = async () => {
+    if (edit) return save();
     if (sending.current) return;
     if (!theRows?.length) { setErr(typed ? "Type the sizes first: a size, how many, Add." : "Choose a roster file first, or No roster: type the sizes."); return; }
     if (!order.trim()) { setErr("Type the order number first: stations list orders by it."); return; }
@@ -164,8 +258,8 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
     sending.current = true; setBusy(true); setErr("");
     try {
       const station = planning ? "" : target;
-      await hub.sendRoster({ orderNumber: order.trim(), notes: notes.trim(), customer: customer.trim(), jerseyType, construction, inspection: cleanOrderCounts(counts), garment, binBy, stopSign,
-        fileName: typed ? `${item}: typed sizes (${theRows.length} pcs)` : file.name, rows: theRows, by, forStation: station,
+      await hub.sendRoster({ orderNumber: order.trim(), notes: notes.trim(), customer: customer.trim(), jerseyType, construction, inspection: cleanOrderCounts(counts), garment, binBy, stopSign, noInspection, also,
+        fileName: typed ? `${item}: typed sizes (${ownRows.length} pcs)` : file.name, rows: theRows, by, forStation: station,
         ...(planning ? { plan: true, planFor } : { first: !!(station && firstIt) }), shipWith: orderList(shipText || (typed ? "" : shipWithOf(rows).join(" "))).filter(n => n !== order.trim()) });
       // Its place in the station's queue: first when asked, else after the ones waiting already.
       const ahead = station ? stationQueue(rosters, station).length : 0;
@@ -176,7 +270,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
   };
   const again = () => {
     setFile(null); setRows(null); setTyped(false); setLines([]); setStopSign(false); setOrder(""); setCustomer(""); setShipText(""); setNotes(""); setJerseyType(""); setGarment(DEFAULT_ORDER_GARMENT);
-    garmentByHand.current = false; setConstruction(null); setShowMade(false); setBinBy("size"); setCounts({}); setMore(false); setTarget(sent?.planned ? PLAN : initialStation || ""); setFirstIt(false); setSent(null); setErr("");
+    garmentByHand.current = false; setConstruction(null); setShowMade(false); setBinBy("size"); setCounts({}); setNoInspection(false); setAlso([]); setMore(false); setTarget(sent?.planned ? PLAN : initialStation || ""); setFirstIt(false); setSent(null); setErr("");
   };
   // Enter in a text box does not send by accident; Ctrl+Enter does.
   useEffect(() => {
@@ -184,6 +278,15 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
     window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h);
   });
 
+  if (sent?.edited) return (
+    <Dialog title="Order changed" onClose={onClose} width={560} testId="assign-dialog" foot={<Btn kind="primary" onClick={onClose}>Close</Btn>}>
+      <div style={{ fontSize: 18, lineHeight: 1.5 }} data-testid="edit-saved">
+        <div style={{ fontFamily: FONT_DISPLAY, fontSize: 34, fontWeight: 800, color: "var(--k-green-ink)" }}>✓ Order {sent.order}</div>
+        {sent.words ? <>Changed: <strong>{sent.words}</strong>.</> : "Nothing was different: nothing changed."}
+        {sent.taken && sent.words ? <> {stationLabel(sent.station)} is told on its next report (within a few seconds).</> : null}
+      </div>
+    </Dialog>
+  );
   if (sent?.planned) return (
     <Dialog title="Order planned" onClose={onClose} width={560} testId="assign-dialog"
       foot={<><Btn onClick={again} data-testid="plan-another">Plan another</Btn><Btn kind="primary" onClick={onClose}>Close</Btn></>}>
@@ -207,22 +310,24 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
   );
 
   return (
-    <Dialog title={planning ? "Plan an order" : "Assign an order"} sub={planning ? "Set it up now for a day to come: the roster, the garment, the boxes. It waits under Orders → Planned until you assign it." : "Choose the roster, check the garment, pick a station, Send."} onClose={onClose} width={1340} testId="assign-dialog"
+    <Dialog title={edit ? `Edit order ${edit.orderNumber || ""}` : planning ? "Plan an order" : "Assign an order"} sub={locked ? `Started on ${stationLabel(edit.takenBy.station)}${edit.takenBy.operator ? ` by ${edit.takenBy.operator}` : ""}: the garments, the garment type and the boxes stay as they are. The order number, customer, ships with, notes, STOP sign and inspection can change; the station is told.` : edit ? "Not started yet: everything can change." : planning ? "Set it up now for a day to come: the roster, the garment, the boxes. It waits under Orders → Planned until you assign it." : "Choose the roster, check the garment, pick a station, Send."} onClose={onClose} width={1340} testId="assign-dialog"
       foot={<>
         {err && <span role="alert" style={{ color: "var(--k-red-ink)", fontWeight: 700, fontSize: 15, marginRight: "auto" }}>{err}</span>}
         <Btn kind="quiet" onClick={onClose}>Cancel</Btn>
-        <Btn kind="primary" size="lg" data-testid="assign-send" onClick={send} disabled={busy} style={{ opacity: ready && !busy ? 1 : 0.55 }}>{busy ? "Sending…" : planning ? `Plan${order.trim() ? ` order ${order.trim()}` : " it"}${planFor ? ` for ${planDay(planFor)}` : ""}` : `Send${order.trim() ? ` order ${order.trim()}` : ""} to ${target ? stationLabel(target) : "any station"}`}</Btn>
+        <Btn kind="primary" size="lg" data-testid="assign-send" onClick={send} disabled={busy} style={{ opacity: (edit ? !!order.trim() : ready) && !busy ? 1 : 0.55 }}>{busy ? "Sending…" : edit ? "Save changes" : planning ? `Plan${order.trim() ? ` order ${order.trim()}` : " it"}${planFor ? ` for ${planDay(planFor)}` : ""}` : `Send${order.trim() ? ` order ${order.trim()}` : ""} to ${target ? stationLabel(target) : "any station"}`}</Btn>
       </>}>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: 28, alignItems: "start" }}>
         <Step n={1} title="The order">
-          {typed ? <TypedSizes lines={lines} item={item} onChange={setLines} /> : <div onClick={() => fileRef.current?.click()} onDragOver={e => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+          {/* A running order's garments never change (note 22): the file and the sizes are shown, not offered. */}
+          <fieldset disabled={locked} data-testid="assign-rows" style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: "flex", flexDirection: "column", gap: 12, opacity: locked ? 0.6 : 1 }}>
+          {typed ? <TypedSizes lines={lines} item={item} onChange={setLines} /> : <div onClick={() => { if (!locked) fileRef.current?.click(); }} onDragOver={e => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
             onDrop={e => { e.preventDefault(); setDrag(false); choose(e.dataTransfer.files?.[0]); }} data-testid="assign-drop"
             style={{ border: `2px dashed ${rows ? "var(--k-green)" : drag ? "var(--k-blue)" : "var(--k-rule-3)"}`, background: rows ? "var(--k-tint-green-faint)" : drag ? "var(--k-tint-blue-faint)" : "var(--k-card)", borderRadius: 14, padding: "14px 16px", cursor: "pointer", textAlign: "center" }}>
             {rows ? (
               <>
-                <div style={{ fontSize: 17, fontWeight: 800, color: "var(--k-green-ink)" }}>✓ {file.name}</div>
+                <div style={{ fontSize: 17, fontWeight: 800, color: "var(--k-green-ink)" }}>✓ {file ? file.name : edit?.fileName || "The roster sent"}</div>
                 <div style={{ fontSize: 16, color: "var(--k-ink-2)", marginTop: 4 }}>{rosterPreview(rows)}</div>
-                <div style={{ fontSize: 14, color: "var(--k-ink-4)", marginTop: 4 }}>Click to choose another file</div>
+                {!locked && <div style={{ fontSize: 14, color: "var(--k-ink-4)", marginTop: 4 }}>Click to choose another file</div>}
               </>
             ) : (
               <>
@@ -233,17 +338,22 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
             )}
             {fileErr && <div role="alert" style={{ color: "var(--k-red-ink)", fontSize: 15, fontWeight: 700, marginTop: 6 }}>{fileErr}</div>}
           </div>}
-          <div><Btn size="sm" kind="quiet" onClick={() => toTyped(!typed)} data-testid="assign-typed-toggle" style={{ paddingLeft: 0 }}>{typed ? "📂 A roster file instead" : "✎ No roster: type the sizes (socks and the like)"}</Btn></div>
+          {!locked && <div><Btn size="sm" kind="quiet" onClick={() => toTyped(!typed)} data-testid="assign-typed-toggle" style={{ paddingLeft: 0 }}>{typed ? "📂 A roster file instead" : "✎ No roster: type the sizes (socks and the like)"}</Btn></div>}
           <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.tsv,.txt" style={{ display: "none" }} data-testid="assign-file" onChange={e => { choose(e.target.files?.[0]); e.target.value = ""; }} />
+          <Field label="Also in this order" hint="laces and the like: counted at the station, packed by quantity"><AlsoLines lines={also} onChange={setAlso} learned={learned} disabled={locked} /></Field>
+          </fieldset>
           <Field label="Order number"><input value={order} onChange={e => setOrder(e.target.value)} placeholder="e.g. 264247" style={input} data-testid="assign-order" /></Field>
           <Field label="Customer" hint="on the box's outside label"><input value={customer} onChange={e => setCustomer(e.target.value)} placeholder="e.g. Source for Sports" style={input} /></Field>
           <Field label="Ships with" hint="other order numbers, boxed together"><ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" screenKeys={false} /></Field>
           <Field label="Notes for the station"><textarea value={notes} onChange={e => setNotes(e.target.value)} rows={1} placeholder="remarks from the order paper" style={{ ...input, resize: "vertical" }} /></Field>
         </Step>
         <Step n={2} title="The garment">
+          <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: "flex", flexDirection: "column", gap: 12, opacity: locked ? 0.6 : 1 }}>
           <Field label="Garment type" hint="sets the station's flag menu"><JerseyTypePicker value={jerseyType} onChange={setJerseyType} /></Field>
           <Field label="Garment" hint="the outline the damage is marked on"><GarmentPicker value={garment} onChange={g => { garmentByHand.current = true; setGarment(g); }} /></Field>
+          </fieldset>
           <Field label="STOP sign" hint="the STOP patch below the collar: the station checks each garment has it"><div data-testid="assign-stop"><StopSignPicker value={stopSign} onChange={setStopSign} /></div></Field>
+          <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, opacity: locked ? 0.6 : 1 }}>
           <div>
             <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
               <span style={{ fontSize: 14, fontWeight: 700, color: "var(--k-ink-2)" }}>How it is made</span>
@@ -254,9 +364,13 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
             {showMade && <div style={{ marginTop: 8 }}><ConstructionPicker value={construction} onChange={setConstruction}
               onForm={(f, c) => { if (f.order && !order.trim()) setOrder(f.order); if (f.customer && !customer.trim()) setCustomer(f.customer); const k = c.style && styleKind(c.style); if (k && !garmentByHand.current) setGarment(k); }} /></div>}
           </div>
+          </fieldset>
         </Step>
-        <Step n={3} title="Send to">
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }} role="radiogroup" aria-label="Send to">
+        <Step n={3} title={locked ? "Inspection" : "Send to"}>
+          {locked && <div data-testid="assign-started" style={{ fontSize: 16, padding: "10px 14px", borderRadius: 12, border: "2px solid var(--k-amber)", background: "var(--k-tint-amber, transparent)" }}>
+            <strong>Started on {stationLabel(edit.takenBy.station)}</strong>{edit.takenBy.operator ? ` · ${edit.takenBy.operator}` : ""}. It stays there; Release on the Orders list frees it for another station.
+          </div>}
+          {!locked && <div style={{ display: "flex", flexDirection: "column", gap: 8 }} role="radiogroup" aria-label="Send to">
             {[{ id: PLAN, label: "📋 Plan it for later", what: "no station sees it until you assign it", free: true }, { id: "", label: "Any station", what: "the first station to take it", free: true }, ...targets.map(t => ({ ...t, label: stationLabel(t.id) }))].map(t => {
               const on = target === t.id;
               return (
@@ -271,8 +385,8 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
                 </button>
               );
             })}
-          </div>
-          {planning && (
+          </div>}
+          {planning && !locked && (
             <Field label="Planned for" hint="the day it should be worked; empty: no day">
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <input type="date" value={planFor} min={todayStr || undefined} onChange={e => setPlanFor(e.target.value)} style={{ ...input, width: "auto" }} data-testid="assign-plan-day" />
@@ -280,13 +394,18 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
               </div>
             </Field>
           )}
-          {target && !planning && stationQueue(rosters, target).length > 0 && (
+          {!locked && target && !planning && stationQueue(rosters, target).length > 0 && (
             <label data-testid="assign-first" style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 16, cursor: "pointer", padding: "8px 12px", borderRadius: 10, border: `2px solid ${firstIt ? "var(--k-blue)" : "var(--k-rule-2)"}`, background: firstIt ? "var(--k-tint-blue)" : "transparent" }}>
               <input type="checkbox" checked={firstIt} onChange={e => setFirstIt(e.target.checked)} style={{ width: 20, height: 20 }} />
               <span><strong>First in line</strong> at {stationLabel(target)} ({stationQueue(rosters, target).length} waiting): the station takes it next</span>
             </label>
           )}
-          <Field label="Boxes" hint="how the station sorts it"><BinByPicker value={binBy} onChange={setBinBy} /></Field>
+          {!locked && <Field label="Boxes" hint="how the station sorts it"><BinByPicker value={binBy} onChange={setBinBy} /></Field>}
+          {/* Note 23: a returned order, or any order only to be sorted. The station runs it under the sorter's rules. */}
+          <label data-testid="assign-noinspect" style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 16, cursor: "pointer", padding: "8px 12px", borderRadius: 10, border: `2px solid ${noInspection ? "var(--k-violet, var(--k-blue))" : "var(--k-rule-2)"}`, background: noInspection ? "var(--k-tint-blue)" : "transparent" }}>
+            <input type="checkbox" checked={noInspection} onChange={e => setNoInspection(e.target.checked)} style={{ width: 20, height: 20 }} aria-label="No inspection (sort only)" />
+            <span><strong>No inspection (sort only)</strong>: returned orders and orders only to be sorted. The station sorts and counts it, whoever signs in: no quick look, no full inspection, no damage photo; only the sorter's flags.</span>
+          </label>
           <div>
             <Btn kind="quiet" size="sm" onClick={() => setMore(m => !m)} style={{ paddingLeft: 0 }}>{more ? "▾" : "▸"} More options</Btn>
             {more && <div style={{ marginTop: 8 }}><Field label="Inspection for this order" hint="empty: the floor's counts"><OrderCountsPicker value={counts} onChange={setCounts} /></Field></div>}
