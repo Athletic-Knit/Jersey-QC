@@ -46,6 +46,8 @@
 //   POST   /api/hub/repairs/close       { keys, how, by } — the supervisor closes garments that will not come back through a station
 //   GET    /api/hub/boxes               { model, answers } — the box model (src/lib/boxmodel.js) fitted to every answer so far
 //   POST   /api/hub/boxes               { counts, box, station, order, bin, suggested } — a bin was closed and went in this box; → { model, answers }
+//   GET    /api/hub/boxweights          { n, closed, open, overwrites, fixed, fit, on, estimate } — the weighed boxes and the weight regression
+//   POST   /api/hub/boxweights          { counts, size, weight, id, open, count, est, … } — a box weighed (closed, or open mid-way); the same id replaces
 //   GET    /api/hub/print?station=…     { printer, printers, labelSize, flagPrinter, flagLabelSize } — the label printer for that station (JERSEY_PRINTER_<STATION>), else the hub's (JERSEY_PRINTER, else the first Zebra queue); the flag-ticket printer likewise (JERSEY_FLAG_PRINTER_<STATION>, JERSEY_FLAG_PRINTER), else the label printer; the ticket roll JERSEY_FLAG_LABEL_SIZE_<STATION>, else JERSEY_FLAG_LABEL_SIZE
 //   POST   /api/hub/print               { labels, kind, station } — prints one label per entry (labels.js: kind "jersey" = the sticker a pass used to print (no station sends it since 2 Dec 2026; still answered for an old station page), "flag" = the ticket on a flag, on the flag printer and the station's ticket roll, "bin" = a bin label) → { ok, printer, count } (count: the labels that came out, after a tall roll's lists were re-paged); 503 when there is no label printer
 import fs from "node:fs";
@@ -63,7 +65,7 @@ import { ofRun, pickRun, isDupFlag } from "./src/lib/ledgerview.js";
 import { openRepairs, eventsOfRepair, closeWords, CLOSE_HOW } from "./src/lib/repairs.js";
 import { stationQueue, placeIn } from "./src/lib/queue.js";
 import { cleanAlso, learnAlso, rosterChanges, refusedWhenTaken, changesText, LEARN_FIELDS } from "./src/lib/rosteredit.js";
-import { PRIOR as BOX_PRIOR, FEATURES as BOX_FEATURES, BOXES, MORE, fitBoxModel, boxAccuracy, fitWeightModel, withLearntWeights } from "./src/lib/boxmodel.js";
+import { PRIOR as BOX_PRIOR, FEATURES as BOX_FEATURES, ALL_FEATURES as BOX_ALL_FEATURES, BOXES, MORE, fitBoxModel, boxAccuracy, fitWeightModel, withLearntWeights } from "./src/lib/boxmodel.js";
 
 // The rolls a station may choose for its labels (rolls.js; LABEL_ROLLS in src/config.js, which the hub does not import).
 // 2 x 4 in was taken out on 2 Dec 2026: a request for it is laid out for 2 x 3 in (currentRoll).
@@ -412,6 +414,9 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
   // A box whose construction the station did not know (no jersey type and no construction on the order) or that holds
   // garments that are not jerseys (socks) is kept but not fitted: its jerseys would be counted with the wrong weights
   // (packing audit, 3 Dec 2026). Rows saved before then carry neither field and are fitted as they were.
+  // Since 8 Dec 2026 a station counts every garment by its type (socks, shells …: boxmodel.js garmentType) and sends no
+  // `otherItems`, so those boxes teach too; boxes weighed open mid-way (`open`) teach like closed ones, and a box with
+  // the packer's own count (`count`) teaches that count (countsFor in boxmodel.js).
   const weightFit = () => (weightModel ||= fitWeightModel((state.boxWeights || []).filter(r => r.construction !== "unknown" && !r.otherItems).slice(-600)));
   const boxFit = () => (boxModel ||= (() => { const m = fitBoxModel((state.boxAnswers || []).slice(-600), BOX_PRIOR); return state.weightsOn ? withLearntWeights(m, weightFit()) : m; })());
   // Unfinished orders (the owner, 19 Nov 2026). An operator parks an order
@@ -1122,25 +1127,43 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         }
       }
       // The weight of a closed box (Box done → Close it → the keypad), and the regression fitted to them.
-      //   GET  /boxweights          { n, fit, on } (and every weighed box with ?all=1, for the admin panel's Excel)
-      //   POST /boxweights          { counts, size, weight, station, order, bin, construction, otherItems } from a station
+      //   GET  /boxweights          { n, closed, open, overwrites, fixed, fit, on, estimate } (and every weighing with ?all=1,
+      //                             for the admin panel's Excel). `estimate`: the stations show the weight's count (on and ready).
+      //   POST /boxweights          { counts, size, weight, station, order, bin, construction, id, open, count, est } from a
+      //                             station. Since 8 Dec 2026 (weight-led boxes): `open` a box weighed mid-way (Packing → ⚖ Weigh);
+      //                             `count` the packer's own count typed over the estimate (what the fit learns from:
+      //                             countsFor in boxmodel.js); `est` what the weight said then; `id` the station's name for the
+      //                             weighing: the same id again from the same station replaces it (the weight corrected, or
+      //                             the count typed after the weight), keeping the first weight in `weightWas`.
       //   POST /boxweights/use      { on } from the admin panel only (its own calls come from "admin")
       if (kind === "boxweights") {
         if (req.method === "GET" && !id) {
-          const all = new URL(req.url, "http://hub").searchParams.get("all") === "1";
-          return json(res, 200, { n: (state.boxWeights || []).length, fit: weightFit(), on: !!state.weightsOn, ...(all ? { rows: state.boxWeights || [] } : {}) });
+          const all = new URL(req.url, "http://hub").searchParams.get("all") === "1", rows = state.boxWeights || [], fit = weightFit();
+          return json(res, 200, { n: rows.length, closed: rows.filter(r => !r.open).length, open: rows.filter(r => r.open).length, overwrites: rows.filter(r => Number.isInteger(r.count)).length, fixed: rows.filter(r => r.weightWas !== undefined).length,
+            fit, on: !!state.weightsOn, estimate: !!state.weightsOn && fit.ready === true, ...(all ? { rows } : {}) });
         }
         if (req.method === "POST" && !id) {
           const body = await readBody(req);
-          const counts = Object.fromEntries(BOX_FEATURES.map(f => [f, Math.floor(Number(body.counts?.[f])) || 0]).filter(([, n]) => n > 0 && n < 1000));
+          const counts = Object.fromEntries(BOX_ALL_FEATURES.map(f => [f, Math.floor(Number(body.counts?.[f])) || 0]).filter(([, n]) => n > 0 && n < 1000));
           const weight = Math.round(Number(body.weight) * 10) / 10;
           if (!BOXES.some(b => b.id === body.size) || !Object.keys(counts).length || !(weight > 0 && weight < 200)) return json(res, 400, { error: "counts, a box size and a weight between 0 and 200 lb required" });
           const construction = ["stitched", "sublimated", "unknown"].includes(body.construction) ? body.construction : undefined;
-          (state.boxWeights ||= []).push({ counts, size: body.size, weight, station: String(body.station ?? "").slice(0, 40), order: String(body.order ?? "").slice(0, 40), bin: String(body.bin ?? "").slice(0, 20), at: now_(), ...(construction ? { construction } : {}), ...(body.otherItems ? { otherItems: true } : {}) });
+          const count = Math.floor(Number(body.count)), est = body.est === null || body.est === undefined ? NaN : Math.floor(Number(body.est));
+          const wid = typeof body.id === "string" && /^[\w.:-]{1,60}$/.test(body.id) ? body.id : "";
+          const station = String(body.station ?? "").slice(0, 40);
+          const row = { counts, size: body.size, weight, station, order: String(body.order ?? "").slice(0, 40), bin: String(body.bin ?? "").slice(0, 20), at: now_(),
+            ...(construction ? { construction } : {}), ...(body.otherItems ? { otherItems: true } : {}), ...(wid ? { id: wid } : {}), ...(body.open === true ? { open: true } : {}),
+            ...(count > 0 && count < 1000 ? { count } : {}), ...(est >= 0 && est < 1000 ? { est } : {}) };
+          const list = (state.boxWeights ||= []), at = wid ? list.findIndex(r => r.id === wid) : -1;
+          if (at >= 0 && list[at].station !== station) return json(res, 409, { error: "That weighing is another station's." });
+          if (at >= 0) {
+            const was = list[at], weightWas = was.weightWas !== undefined ? was.weightWas : was.weight !== weight ? was.weight : undefined;
+            list[at] = { ...row, at: was.at, editedAt: now_(), ...(weightWas !== undefined ? { weightWas } : {}) };
+          } else list.push(row);
           if (state.boxWeights.length > 3000) state.boxWeights = state.boxWeights.slice(-3000);
           weightModel = null; if (state.weightsOn) boxModel = null; save();
-          console.log(`[hub] ${new Date().toLocaleTimeString()} ${body.station ? body.station + ": " : ""}box ${body.bin ?? "?"} of order ${body.order || "—"} weighed ${weight} lb (${body.size})`);
-          return json(res, 200, { ok: true, n: state.boxWeights.length });
+          console.log(`[hub] ${new Date().toLocaleTimeString()} ${body.station ? body.station + ": " : ""}box ${body.bin ?? "?"} of order ${body.order || "—"} ${at >= 0 ? "weighing corrected:" : body.open === true ? "weighed open:" : "weighed"} ${weight} lb (${body.size})${row.count ? `, packer counted ${row.count}` : ""}`);
+          return json(res, 200, { ok: true, n: state.boxWeights.length, ...(wid ? { id: wid } : {}) });
         }
         if (req.method === "POST" && id === "use") {
           if (req.socket?.remoteAddress !== "admin") return json(res, 403, { error: "Only the admin panel switches the learnt weights on or off." });

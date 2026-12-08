@@ -53,7 +53,7 @@ import akLogo from "./assets/ak-logo.jpg";
 import { card, FONT_UI, FONT_READ, FONT_DISPLAY, btnPri, btnGhost, btnSm, inputSt, labelSt, titleSt, errSt, bigBtn, STICKY_HEAD, stationLabel, attnIcon, attnColour, attnSeverity, bySeverity, GONE_MS, qcInUse, constructionStop } from "./shared.js";
 import { brandName } from "./lib/brand.js";
 import { replaySteps, findReplayRow, sameReplayRow, placeholderFrame } from "./lib/replay.js";
-import { PRIOR as BOX_PRIOR, BOXES, predictBox, binCounts, blindBox, loadOf, weightOf, otherItem } from "./lib/boxmodel.js";
+import { PRIOR as BOX_PRIOR, BOXES, predictBox, binCounts, blindBox, loadOf, weightOf, piecesFromWeight, estimateOn, ownBox, countOff } from "./lib/boxmodel.js";
 import { duplicateOptions } from "./lib/dupoptions.js";
 import { HELP_GROUPS, HELP_SCREENS, helpFor, helpTopic, searchHelp, whatsNew, helpParts, helpSteps, helpScreenOfOverlay } from "./lib/help.js";
 import { matchRead, screenFor, tapOnly, holdBack } from "./lib/scanpolicy.js";
@@ -4356,6 +4356,8 @@ function flaggedAs(o) {
 const BOX_CHOICES = [{ id: "bag", label: "Bag" }, ...BOXES];
 const BAG_UNITS = 2;   // what a bag holds, in units of one adult 2XL stitched jersey (an estimate)
 const sizeName = id => BOX_CHOICES.find(c => c.id === id)?.label || "";
+// A weighing's name on the hub (8 Dec 2026): the same name again replaces it (a weight corrected, a count typed after it).
+const weighId = bin => `${stationId()}-b${bin}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`.replace(/[^\w.:-]/g, "").slice(-60);
 // The fill bar (the owner, 30 Nov 2026): how much of the box the operator chose the jerseys take, by room, or by
 // weight once weights are on. Green under 75%, amber to 99%, red when full. It never closes a box.
 function FillBar({ fill, size }) {
@@ -4406,7 +4408,7 @@ function PackCounts({ label, c }) {
 // garments in it, each with ✕ Remove (one by one still works). Box done (red when full), or Remove this empty box.
 // `counts`: { part id: packCounts } for the note 3 line of each size.
 const LIST_CAP = 30;
-function PackingRow({ b, sh, inside = false, onInside, onDone, onOut, onSize, onRemove, reasons = {}, counts = {} }) {
+function PackingRow({ b, sh, inside = false, onInside, onDone, onOut, onSize, onRemove, onWeigh, reasons = {}, counts = {} }) {
   const [q, setQ] = useState("");            // the number search in the Jerseys panel
   const [keys, setKeys] = useState(false);   // the screen keys under the search
   const [n, setN] = useState({});            // size id → how many go back to the table
@@ -4459,6 +4461,18 @@ function PackingRow({ b, sh, inside = false, onInside, onDone, onOut, onSize, on
       {b.carriedCount > 0 && <div data-testid="box-carried" style={{ fontSize: 16, color: "var(--k-ink-2)" }}>Also in it from order {(b.from || []).join(", ") || "it ships with"}: <strong>{b.carriedCount}</strong>{b.carriedRows?.length ? ` · ${jerseyList(b.carriedRows, 6)}` : ""}</div>}
       {b.count > 0 && <FillBar fill={b.fill} size={b.size} />}
       {full && <div role="alert" style={{ fontSize: 16, fontWeight: 800, color: "var(--k-red-ink)" }}>⚠ Full by {b.fill?.by === "weight" ? "weight" : "room"}: close it</div>}
+      {/* The last ⚖ Weigh (8 Dec 2026): the weight, what it said against what was put in then, and the packer's count. */}
+      {b.weighed && (() => {
+        const w = b.weighed, off = Number.isInteger(w.est) && countOff(w.est, w.putIn);
+        return (
+          <div data-testid="box-weighed" style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap", fontSize: 17, color: off ? "var(--k-amber-ink-2)" : "var(--k-ink-2)", fontWeight: off ? 800 : 400 }}>
+            <span>⚖ <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 22, color: "var(--k-ink-1)" }}>{w.lb} lb</strong></span>
+            <span>{Number.isInteger(w.est) ? `≈ ${w.est} garments by weight · ${w.putIn} put in` : "Not enough weighed boxes yet to estimate"}{w.putIn !== b.count ? ` (now ${b.count})` : ""}</span>
+            {off && <span>⚠ count it</span>}
+            {Number.isInteger(w.count) && <strong style={{ color: "var(--k-ink-1)" }}>· Packer counted {w.count}</strong>}
+          </div>
+        );
+      })()}
       {sizes.length > 0 && (
         <div style={{ display: "grid", gap: 6 }}>
           {sizes.map(s => (
@@ -4473,6 +4487,8 @@ function PackingRow({ b, sh, inside = false, onInside, onDone, onOut, onSize, on
       )}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         {onOut && sizes.length > 0 && <button onClick={takeBack} disabled={!back} title="What the − n + say comes out of the box now and waits on the table" style={{ ...btnGhost, fontSize: 16, padding: "8px 14px", borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)", opacity: back ? 1 : 0.45 }}>↩ Back to the table{back ? ` · ${back}` : ""}</button>}
+        {onWeigh && !empty && <button onClick={() => onWeigh(b, "weight")} aria-label={`Weigh Box ${b.bin}`} title="Put the box on the scale now and type its weight: it says how many garments are in it" style={{ ...btnGhost, fontSize: 16, padding: "8px 14px" }}>⚖ Weigh</button>}
+        {onWeigh && b.weighed && <button onClick={() => onWeigh(b, "count")} aria-label={`Type the count of Box ${b.bin}`} title="Counted the box? Type what you counted: it is kept with the weight" style={{ ...btnGhost, fontSize: 16, padding: "8px 14px" }}>✎ It is …</button>}
         {onInside && <button onClick={() => onInside(b.bin)} aria-expanded={inside} title="The garments in this box, one by one" style={{ ...btnGhost, fontSize: 15, padding: "6px 12px" }}>{inside ? "▲ Hide jerseys" : "▼ Jerseys"} ({b.count})</button>}
         {empty && onRemove
           ? <button onClick={() => onRemove(b.bin)} title="Nothing is in this box: take it away and free its number" style={{ ...btnGhost, fontSize: 16, padding: "8px 14px", marginLeft: "auto" }}>✕ Remove this empty box</button>
@@ -4541,6 +4557,13 @@ function TableCard({ g, by = "team", open = [], onStart, onInto, onAnyway, onPut
           <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 24, minWidth: 64 }}>{p.label}</strong>
           <PackCounts label={p.label} c={p.counts} />
           {onInto && <span style={{ marginLeft: "auto" }}><Stepper value={nOf(p)} max={p.onTable} label={`${by === "all" ? "" : `${g.label} `}${p.label}`} onChange={v => setN(x => ({ ...x, [p.id]: v }))} /></span>}
+          {/* A box of its own (note 7 of 7 Dec 2026; with the weight estimate on): a suggestion, one tap to start it. */}
+          {p.own && (
+            <div data-testid="own-box" style={{ flexBasis: "100%", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "6px 10px", borderRadius: 10, background: "var(--k-tint-blue)", border: "1px solid var(--k-blue)" }}>
+              <span style={{ fontSize: 17, color: "var(--k-blue-ink)", fontWeight: 700 }}>{p.label}: {p.own.pieces} to go — enough for a box of its own ({p.own.label.replace(/ box$/, "").toLowerCase()})</span>
+              {onStart && p.onTable > 0 && <button onClick={() => onStart(g, { [p.id]: p.onTable }, p.own.id)} style={{ ...btnGhost, fontSize: 16, padding: "6px 14px", borderColor: "var(--k-blue)", color: "var(--k-blue-ink)" }}>▶ Start a box with these</button>}
+            </div>
+          )}
         </div>
       ))}
       {which.map(p => <div key={p.id} style={{ fontSize: 15, color: "var(--k-blue-ink)" }}>{p.label} going in: {p.rows.slice(0, nOf(p)).map(r => `#${r.number || "—"}`).join(", ")}</div>)}
@@ -4650,13 +4673,14 @@ function SizePicks({ size, onPick }) {
 // mix of sizes and teams. Every size on the table starts at all of it; started from a card (`preset`: { part id: n }) only
 // that card's sizes. The extras and duplicates start at none. That many go in now; the rest stay on the table, and what
 // passes later lands on the table too (nothing joins a box by itself). `hint` [{ key, sub }]: what an empty box is for.
-function StartBoxModal({ groups, extras = [], by = "team", onStart, onBack, preset = null, hint = [] }) {
+// `size`: the box the own-box suggestion named (8 Dec 2026), marked to start with; any other size is one tap.
+function StartBoxModal({ groups, extras = [], by = "team", onStart, onBack, preset = null, hint = [], size: presetSize = "" }) {
   const words = useWords();
   const items = useMemo(() => [
     ...groups.flatMap(g => (g.tableParts || []).map(p => ({ id: p.id, label: by === "all" ? p.label : (g.tableParts.length > 1 || by === "size" ? `${g.label} ${p.label}` : g.label), ids: p.ids, max: p.onTable }))),
     ...extras.map(e => ({ id: `x|${e.size}`, label: `Extras ${e.size}`, xids: e.ids, max: e.ids.length })),
   ], [groups, extras, by]);
-  const [size, setSize] = useState("");
+  const [size, setSize] = useState(presetSize || "");
   const [n, setN] = useState(() => Object.fromEntries(items.map(i => [i.id, preset ? Math.min(i.max, preset[i.id] ?? 0) : i.xids ? 0 : i.max])));
   const nOf = i => Math.min(i.max, n[i.id] ?? 0);
   const total = items.reduce((t, i) => t + nOf(i), 0);
@@ -4716,6 +4740,62 @@ function WeightPad({ value, onChange, unit = "lb" }) {
     </div>
   );
 }
+// What the weight says is in the box (weight-led boxes, 8 Dec 2026): "≈ 27 garments by weight · 25 put in", amber when
+// the two differ by more than 2 garments and 5% (countOff). `on`: the estimate is switched on and ready (estimateOn); off,
+// it says so and the weight is still kept to learn from. `est`: piecesFromWeight's answer, null when it cannot say.
+function WeightEstimate({ on, est, putIn, count = null }) {
+  const big = { fontFamily: FONT_DISPLAY, fontWeight: 900, fontSize: 34, lineHeight: 1.05 };
+  if (!on) return <div data-testid="weight-estimate" style={{ fontSize: 17, color: "var(--k-ink-2)" }}>Not enough weighed boxes yet to estimate the count. The weight is kept: it teaches the app.</div>;
+  if (!est) return <div data-testid="weight-estimate" style={{ fontSize: 17, color: "var(--k-ink-2)" }}>Type the weight to see how many garments it says. (No estimate for a box with no size, or with a garment not weighed enough yet.)</div>;
+  const off = est.off, more = est.diff > 0;
+  return (
+    <div data-testid="weight-estimate" role={off ? "alert" : undefined} style={{ display: "grid", gap: 4, padding: "10px 14px", borderRadius: 12, border: `2px solid ${off ? "var(--k-amber)" : "var(--k-rule-3)"}`, background: off ? "var(--k-tint-amber)" : "var(--k-field)" }}>
+      <span style={{ ...big, color: off ? "var(--k-amber-ink-2)" : "var(--k-ink-1)" }}>≈ {est.pieces} by weight · {putIn} put in</span>
+      {off && <strong style={{ fontSize: 17, color: "var(--k-amber-ink-2)" }}>⚠ {Math.abs(est.diff)} {more ? "more" : "fewer"} than the screen says: count the box, or check the weight.</strong>}
+      {Number.isInteger(count) && <span style={{ fontSize: 17, color: "var(--k-ink-1)" }}>Packer counted <strong>{count}</strong></span>}
+    </div>
+  );
+}
+// ⚖ Weigh an open box at any time (8 Dec 2026): the weight on the keypad, what it says, and "✎ It is …" to type the
+// packer's own count over it. Both are kept on the box and sent to the hub to learn from (onSave). `start` "count" opens
+// on the count, with the last weight (the box card's ✎ It is …).
+function WeighModal({ box, on, estimate, onSave, onBack, start = "weight" }) {
+  const last = box.weighed || null, same = !!last && last.putIn === box.count;   // nothing in or out since the last weighing
+  const [step, setStep] = useState(start === "count" && same ? "count" : "weight");
+  const [weight, setWeight] = useState(start === "count" && same ? String(last.lb) : "");
+  const [count, setCount] = useState("");
+  const lb = weightOk(weight) ? Number(weight) : null;
+  const est = lb !== null ? estimate(box.bin, lb) : null;
+  const n = box.count;
+  const pri = ok => ({ ...btnPri, fontSize: 20, padding: "14px 24px", background: "var(--k-green)", color: "var(--k-page)", opacity: ok ? 1 : 0.45, cursor: ok ? "pointer" : "not-allowed" });
+  if (step === "count") return (
+    <PackDialog title={`How many are in Box ${box.bin}?`} onBack={() => (start === "count" && same ? onBack() : setStep("weight"))} wide>
+      <div style={{ display: "flex", gap: 22, flexWrap: "wrap", alignItems: "flex-start" }}>
+        <WeightPad value={count} onChange={setCount} unit="pcs" />
+        <div style={{ display: "grid", gap: 10, flex: 1, minWidth: 240, alignContent: "start" }}>
+          <div style={{ fontSize: 18, color: "var(--k-ink-2)" }}>Count the garments in the box and type how many. Your count is kept with the weight ({lb} lb) and teaches the app; the box still holds what the screen says ({n}).</div>
+          <WeightEstimate on={on} est={est} putIn={n} />
+          <button onClick={() => onSave({ lb, count: Number(count) })} disabled={!(countOk(count) && Number(count) > 0)} style={pri(countOk(count) && Number(count) > 0)}>Save: it is {count || "…"}</button>
+          <button onClick={() => (start === "count" && same ? onBack() : setStep("weight"))} style={{ ...btnGhost, fontSize: 16, padding: "10px 14px", justifySelf: "start" }}>Back <Kbd light>Esc</Kbd></button>
+        </div>
+      </div>
+    </PackDialog>
+  );
+  return (
+    <PackDialog title={`Weigh Box ${box.bin}`} onBack={onBack} wide>
+      <div style={{ display: "flex", gap: 22, flexWrap: "wrap", alignItems: "flex-start" }}>
+        <WeightPad value={weight} onChange={setWeight} />
+        <div style={{ display: "grid", gap: 10, flex: 1, minWidth: 240, alignContent: "start" }}>
+          <div style={{ fontSize: 18, color: "var(--k-ink-2)" }}>Put the box on the scale as it is now and type its weight. {box.size ? sizeName(box.size) : "Size not set"} · {n} {n === 1 ? "garment" : "garments"} in it.{last ? ` Last weighed: ${last.lb} lb.` : ""}</div>
+          <WeightEstimate on={on} est={est} putIn={n} />
+          <button onClick={() => onSave({ lb })} disabled={lb === null} style={pri(lb !== null)}>Save the weight</button>
+          <button onClick={() => setStep("count")} disabled={lb === null} title="The count is not what the screen or the weight says: type what you counted" style={{ ...btnGhost, fontSize: 17, padding: "10px 16px", justifySelf: "start", opacity: lb === null ? 0.45 : 1 }}>✎ It is … (type the count)</button>
+          <button onClick={onBack} style={{ ...btnGhost, fontSize: 16, padding: "10px 14px", justifySelf: "start" }}>Back <Kbd light>Esc</Kbd></button>
+        </div>
+      </div>
+    </PackDialog>
+  );
+}
 // The garments of a box in groups for "What went in?": one a size (on an order sorted by size, one a team), the team
 // in front when the box holds several teams (the size in front when it holds several sizes). [{ key, label, rows }].
 function boxGroups(rows, by) {
@@ -4741,7 +4821,9 @@ function boxGroups(rows, by) {
 // No count step (the co-op, 3 Dec 2026: "counting can take time if a large is being packed, what if they lose count;
 // just weighing is fine": the app knows what is in the box from the scans). It was added on 2 Dec 2026 to catch a
 // garment taken out on the screen (✕) but left in the cardboard; the weight and the packing list are the check now.
-function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team" }) {
+// Weight-led boxes (8 Dec 2026): the weight step shows what the weight says (`estimate`, `on`), and "✎ It is …" takes the
+// packer's own count, kept on the closed box and sent with its weight (what the regression learns from).
+function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team", on = false, estimate = null }) {
   const garments = useMemo(() => box.garments || [], [box.garments]);
   const carriedN = box.carriedCount || 0;
   const first = garments.length ? "what" : !box.size ? "size" : "weight";
@@ -4749,6 +4831,9 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team" }) {
   const [size, setSize] = useState(box.size || "");
   const [sizeBack, setSizeBack] = useState(false);   // the size step opened from the weight step's size chip
   const [weight, setWeight] = useState("");
+  // The packer's count ("" none): the one typed at the box's last ⚖ Weigh while nothing has gone in or out since.
+  const [counted, setCounted] = useState(() => (Number.isInteger(box.weighed?.count) && box.weighed.putIn === box.count ? String(box.weighed.count) : ""));
+  const [countPad, setCountPad] = useState("");
   const [inIds, setInIds] = useState(() => garments.map(r => r._id));
   const [pickKey, setPickKey] = useState(null);
   const ticked = new Set(inIds.map(String)), isIn = r => ticked.has(String(r._id));
@@ -4760,9 +4845,10 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team" }) {
     if (step === "pick") return setStep("what");
     if (step === "size") { if (sizeBack) { setSizeBack(false); return setStep("weight"); } return setStep("what"); }
     if (step === "weight") return setStep(box.size ? "what" : "size");
+    if (step === "count") return setStep("weight");
     setStep("what");
   };
-  const finish = w => onClose(size, w, garments.length ? garments.filter(isIn).map(r => r._id) : null, null);
+  const finish = w => onClose(size, w, garments.length ? garments.filter(isIn).map(r => r._id) : null, counted !== "" && w !== null ? Number(counted) : null);
   const setGroup = (g, all) => setInIds(ids => { const gi = new Set(g.rows.map(r => String(r._id))), rest = ids.filter(id => !gi.has(String(id))); return all ? [...rest, ...g.rows.map(r => r._id)] : rest; });
   const tickSt = state => ({ width: 34, height: 34, borderRadius: 8, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 22, boxSizing: "border-box",
     ...(state === "all" ? { background: "var(--k-blue)", color: "var(--k-on-blue)" } : state === "some" ? { background: "var(--k-amber)", color: "var(--k-page)" } : { border: "2px solid var(--k-ink-4)" }) });
@@ -4870,9 +4956,28 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team" }) {
               style={{ ...btnGhost, fontSize: 17, fontWeight: 800, padding: "6px 12px", color: "var(--k-ink-1)", borderColor: "var(--k-rule-3)" }}>{sizeName(size) || "Size not set"} ▾ <span style={{ fontWeight: 400, fontSize: 14, color: "var(--k-ink-3)" }}>not this size?</span></button>
             <span>{box.label} · {chosen} {chosen === 1 ? "garment" : "garments"}{chosen < box.count ? ` (${box.count - chosen} stay on the table)` : ""}</span>
           </div>
+          {/* What the weight says (8 Dec 2026), and the packer's own count over it. */}
+          <WeightEstimate on={on} est={weightOk(weight) && estimate ? estimate(box.bin, Number(weight), [...garments.filter(isIn), ...(box.carriedRows || [])]) : null} putIn={chosen} count={counted !== "" ? Number(counted) : null} />
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <button onClick={() => { setCountPad(counted); setStep("count"); }} title="The count is not what the screen or the weight says: type what you counted" style={{ ...btnGhost, fontSize: 17, padding: "8px 16px" }}>✎ It is … (type the count)</button>
+            {counted !== "" && <button onClick={() => setCounted("")} style={{ ...btnGhost, fontSize: 15, padding: "6px 12px" }}>✕ Clear my count</button>}
+          </div>
           <button onClick={() => finish(Number(weight))} disabled={!weightOk(weight)}
             style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: "var(--k-green)", color: "var(--k-page)", opacity: weightOk(weight) ? 1 : 0.45, cursor: weightOk(weight) ? "pointer" : "not-allowed" }}>Close the box</button>
           <button onClick={() => finish(null)} style={{ ...btnGhost, fontSize: 16, padding: "10px 14px", justifySelf: "start" }}>No scale right now (the weight is left blank on the outside label, to write in)</button>
+          <button onClick={back} style={{ ...btnGhost, fontSize: 16, padding: "10px 14px", justifySelf: "start" }}>Back <Kbd light>Esc</Kbd></button>
+        </div>
+      </div>
+    </PackDialog>
+  );
+  if (step === "count") return (
+    <PackDialog title={`How many are in Box ${box.bin}?`} onBack={back} wide>
+      <div style={{ display: "flex", gap: 22, flexWrap: "wrap", alignItems: "flex-start" }}>
+        <WeightPad value={countPad} onChange={setCountPad} unit="pcs" />
+        <div style={{ display: "grid", gap: 10, flex: 1, minWidth: 240, alignContent: "start" }}>
+          <div style={{ fontSize: 18, color: "var(--k-ink-2)" }}>Count the garments in the box and type how many. Your count is kept with the box and its weight and teaches the app; the packing list still names the {chosen} the screen has.</div>
+          <button onClick={() => { setCounted(countPad); setStep("weight"); }} disabled={!(countOk(countPad) && Number(countPad) > 0)}
+            style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: "var(--k-green)", color: "var(--k-page)", opacity: countOk(countPad) && Number(countPad) > 0 ? 1 : 0.45 }}>Use my count: {countPad || "…"}</button>
           <button onClick={back} style={{ ...btnGhost, fontSize: 16, padding: "10px 14px", justifySelf: "start" }}>Back <Kbd light>Esc</Kbd></button>
         </div>
       </div>
@@ -4889,14 +4994,16 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team" }) {
 // `groups`: every team or size with its box or none (teamPlan); `fitOf(size, keys)`: whether those teams' garments fit
 // a box of that size (Start packing marks the ones that fit).
 function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, damaged = [], toScan = 0, summary, stats, status, openLabels = 0, paperDone = [], finished = false, startTab = "packing",
-  groups = [], extras = [], onStart, onMove, onAnyway, onStandIn, onUndo, onSize, onFull, onReprint, onLabels, onExport, onPrintOpen, onFinish, onFinishLater, onClose, onPutInClosed, onTookOut, onRemove, reasons = {}, ship = null }) {
+  groups = [], extras = [], onStart, onMove, onAnyway, onStandIn, onUndo, onSize, onFull, onReprint, onLabels, onExport, onPrintOpen, onFinish, onFinishLater, onClose, onPutInClosed, onTookOut, onRemove, reasons = {}, ship = null,
+  onWeigh = null, estimateFor = null, weighOn = false }) {
   const words = useWords();
   const [inside, setInside]     = useState(null);   // the open box whose Contents panel is open
-  const [starting, setStarting] = useState(null);   // the Start a box dialog: null, or { preset ({ part id: n }, null: all on the table), hint }
+  const [starting, setStarting] = useState(null);   // the Start a box dialog: null, or { preset ({ part id: n }, null: all on the table), hint, size }
   const [doneFor, setDoneFor]   = useState(null);   // the open box whose Box done dialog is up
+  const [weighFor, setWeighFor] = useState(null);   // ⚖ Weigh: { bin, start: "weight" | "count" } (8 Dec 2026)
   const [printMenu, setPrintMenu] = useState(false);
   const sub = useRef(false);   // a dialog over this screen has Esc
-  useEffect(() => { sub.current = !!starting || !!doneFor; }, [starting, doneFor]);
+  useEffect(() => { sub.current = !!starting || !!doneFor || !!weighFor; }, [starting, doneFor, weighFor]);
   // Two tabs on one screen, "Packing / Summary" (the co-op, 27 Nov 2026): one place to find both, one Close.
   const [tab, setTab] = useState(startTab === "summary" ? "summary" : "packing");
   useEffect(() => {
@@ -4917,7 +5024,8 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
   const waiting = groups.filter(g => (g.tableParts || []).length > 0);
   const onTableGroups = groups.filter(g => g.onTable > 0 || (g.flaggedOut || []).length > 0 || (g.repaired || []).length > 0 || g.counts?.toScan > 0).sort((x, y) => (y.onTable > 0) - (x.onTable > 0));
   // From a card: its own − n + (the others start at none); `hint` names what an empty box is for.
-  const startFor = (g, preset) => setStarting({ preset, hint: (g.parts || []).filter(p => p.bin === null).map(p => ({ key: g.key, sub: p.sub })) });
+  // `size`: the own-box suggestion's box (8 Dec 2026).
+  const startFor = (g, preset, size = "") => setStarting({ preset, size, hint: (g.parts || []).filter(p => p.bin === null).map(p => ({ key: g.key, sub: p.sub })) });
   const unboxed = waiting.reduce((t, g) => t + g.onTable, 0);
   const fullBox = finished ? null : open.find(b => (b.fill?.frac || 0) >= 1) || null;
   const now = finished ? { step: "done", text: "The order is finished" }
@@ -5024,7 +5132,7 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
             {open.length === 0 && quiet(finished ? "No open box." : "No box open. Start one from the table.")}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: 10, alignItems: "start" }}>
             {open.map(b => (
-              <PackingRow key={b.bin} b={b} sh={short[b.bin]} inside={inside === b.bin} onInside={onInside} onDone={setDoneFor}
+              <PackingRow key={b.bin} b={b} sh={short[b.bin]} inside={inside === b.bin} onInside={onInside} onDone={setDoneFor} onWeigh={!finished && onWeigh ? (box, start) => setWeighFor({ bin: box.bin, start }) : null}
                 onOut={finished ? null : (bin, picks, said) => onMove(null, picks, said)} onSize={finished ? null : onSize} onRemove={finished ? null : onRemove} reasons={reasons} counts={partCounts} />
             ))}
             </div>
@@ -5041,7 +5149,9 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
                     <span style={{ fontFamily: FONT_DISPLAY, fontSize: 28, fontWeight: 900, color: "var(--k-ink-3b)", lineHeight: 1 }}>Box {x.bin}</span>
                     <span style={{ fontSize: 16, color: "var(--k-ink-2)" }}>{x.label} · {pcs(x.count)}{x.box ? ` · ${x.box}` : ""}{x.weighed !== null && x.weighed !== undefined ? ` · ${x.weighed} lb` : ""}</span>
                   </div>
-                  {x.counted !== null && x.counted !== undefined && <div style={{ fontSize: 15, color: "var(--k-amber-ink-2)", fontWeight: 700 }}>Counted {x.counted} when it was sealed: look into it</div>}
+                  {/* The packer's own count (typed over the weight's estimate at Box done, 8 Dec 2026; a count from 2-3 Dec too). */}
+                  {x.counted !== null && x.counted !== undefined && <div data-testid="closed-count" style={{ fontSize: 15, color: x.countOff ? "var(--k-amber-ink-2)" : "var(--k-ink-2)", fontWeight: x.countOff ? 700 : 400 }}>Packer counted {x.counted}{x.countOff ? ` (${x.count} on its list): look into it` : ""}</div>}
+                  {x.byWeight !== null && x.byWeight !== undefined && <div style={{ fontSize: 15, color: countOff(x.byWeight, x.count) ? "var(--k-amber-ink-2)" : "var(--k-ink-2)" }}>≈ {x.byWeight} by weight</div>}
                   {/* Un-checked or flagged after the box was sealed (2 Dec 2026): the box and its list still have it. */}
                   {x.left?.length > 0 && (
                     <div role="alert" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 15, fontWeight: 700, color: "var(--k-red-ink)" }}>
@@ -5072,8 +5182,10 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
         </div>
         </>}
       </div>
-      {starting && <StartBoxModal by={by} groups={waiting} extras={extras} preset={starting.preset} hint={starting.hint || []} onBack={() => setStarting(null)} onStart={(size, picks, hint) => { setStarting(null); onStart(size, picks, hint); }} />}
-      {doneFor && <BoxDoneModal noun={noun} by={by} box={doneFor} onBack={() => setDoneFor(null)}
+      {starting && <StartBoxModal by={by} groups={waiting} extras={extras} preset={starting.preset} hint={starting.hint || []} size={starting.size || ""} onBack={() => setStarting(null)} onStart={(size, picks, hint) => { setStarting(null); onStart(size, picks, hint); }} />}
+      {weighFor && open.some(b => b.bin === weighFor.bin) && <WeighModal box={open.find(b => b.bin === weighFor.bin)} start={weighFor.start} on={weighOn} estimate={(bin, lb) => (estimateFor ? estimateFor(bin, lb) : null)}
+        onBack={() => setWeighFor(null)} onSave={w => { const bin = weighFor.bin; setWeighFor(null); onWeigh(bin, w); }} />}
+      {doneFor && <BoxDoneModal noun={noun} by={by} box={doneFor} on={weighOn} estimate={estimateFor} onBack={() => setDoneFor(null)}
         onClose={(size, weight, ids, counted) => { const b = doneFor.bin; setDoneFor(null); onFull(b, { size, weight, ids, counted }); }} />}
     </div>
   );
@@ -6318,6 +6430,11 @@ export default function App() {
     const wt = boxCap ? lb / boxCap : 0;
     return { frac: Math.max(room, wt), by: wt > room ? "weight" : "room", room, lb };
   }, [stitched, boxModel, boxCap]);
+  // Weight-led boxes (floor notes of 7 Dec 2026, the owner's answers of 8 Dec 2026): a box's weight says how many garments
+  // are in it (piecesFromWeight in boxmodel.js), once the learnt weights are switched on in the admin panel and the fit is
+  // ready (`weighOn`, estimateOn). Until then a weighing is kept and sent, to learn from, and no estimate is shown.
+  const weighOn    = estimateOn(boxModel);
+  const weighEst   = useCallback((rows, sizeId, lb) => (weighOn && rows.length ? piecesFromWeight(lb, binCounts(rows, stitched), sizeId, boxModel) : null), [weighOn, stitched, boxModel]);
   // A garment's size in a box or on the table (its team on an order sorted by size): { id, label }, the team in front when
   // `withKey` (a box holding several teams). Extras and duplicates go by size under their own id (note 11).
   const partOf = useCallback((r, withKey = false) => {
@@ -6349,10 +6466,10 @@ export default function App() {
     const garments = [...own, ...extras.map(extraRow)];
     // `box`: the box the operator took (Start packing), else the model's pick once it is trusted; `modelBox`: what the model
     // would pick (packing audit, 3 Dec 2026: the record mixed the two under "box" and "boxId", and the Excel showed nothing).
-    return { ...e, label: e.label === "Empty box" && extras.length ? "Extras & duplicates" : e.label, garments, keys, keyOf, keyLabels, sizes: bySz, count: rows.length, box: BOX_CHOICES.find(c => c.id === size)?.label || (show ? b?.label || "" : ""), modelBox: b?.label || "", openedAt: boxInfo[e.bin]?.openedAt || null, boxId: b?.id || "", suggestId: show ? b?.id || "" : "", size, fill: fillOf(rows, size), weight: b?.weight || 0, heavy: b?.heavy || 0, room: b?.room ?? 0, by: b?.by || "", open: true, from, carriedCount: carriedIn(e.bin).length, carriedRows: carriedIn(e.bin) }; }), [roster, binMap, closedBins, inBox, boxOf, carried, carriedIn, suggestFor, boxInfo, fillOf, packFlags, partOf]);
+    return { ...e, label: e.label === "Empty box" && extras.length ? "Extras & duplicates" : e.label, garments, keys, keyOf, keyLabels, sizes: bySz, count: rows.length, box: BOX_CHOICES.find(c => c.id === size)?.label || (show ? b?.label || "" : ""), modelBox: b?.label || "", openedAt: boxInfo[e.bin]?.openedAt || null, weighed: boxInfo[e.bin]?.weighed || null, boxId: b?.id || "", suggestId: show ? b?.id || "" : "", size, fill: fillOf(rows, size), weight: b?.weight || 0, heavy: b?.heavy || 0, room: b?.room ?? 0, by: b?.by || "", open: true, from, carriedCount: carriedIn(e.bin).length, carriedRows: carriedIn(e.bin) }; }), [roster, binMap, closedBins, inBox, boxOf, carried, carriedIn, suggestFor, boxInfo, fillOf, packFlags, partOf]);
   // `box` is what is shown: the size the operator said at Box full, else the model's only when it is trusted (boxReady).
   const closedList = useMemo(() => closedBins.map(c => { const rows = binContents(roster, binMap, closedBins, c.bin), b = boxOf(rows); return { bin: c.bin, label: c.label, count: rows.length, box: c.box || "", modelBox: b?.label || "", openedAt: c.openedAt || null, size: c.size || "", weighed: Number.isFinite(c.weight) ? c.weight : null, weight: b?.weight || 0, open: false, closedAt: c.closedAt,
-    counted: c.countOff && Number.isInteger(c.counted) ? c.counted : null, left: (c.left || []).map(id => roster.find(r => r._id === id)).filter(Boolean) }; }), [roster, binMap, closedBins, boxOf]);
+    counted: Number.isInteger(c.counted) ? c.counted : null, countOff: !!c.countOff, byWeight: Number.isInteger(c.byWeight) ? c.byWeight : null, left: (c.left || []).map(id => roster.find(r => r._id === id)).filter(Boolean) }; }), [roster, binMap, closedBins, boxOf]);
   const heavyBin   = openBins.find(b => b.heavy >= 0.95) || null;   // an open bin at the weight limit
   // What each open box lacks before it is sealed (roster.js): for the Packing and Finish screens.
   const shortList  = useMemo(() => shortages(roster, binMap, closedBins), [roster, binMap, closedBins]);
@@ -6438,7 +6555,11 @@ export default function App() {
     const onTableRow = r => inBin(r) && binOfRow(binMap, closedBins, r) === null;
     const parts = subsOf(roster, binMap, g.key).map(s => {
       const table = s.rows.filter(onTableRow).sort((x, y) => numOf(x) - numOf(y));
-      return { sub: s.sub, id: `${g.key}|${s.sub}`, label: s.label, bin: boxOfPart(binMap, g.key, s.sub), ids: table.map(r => r._id), rows: table, onTable: table.length, toScan: s.rows.filter(r => !r.scanned).length, counts: packCounts(s.rows, binMap, closedBins) };
+      // A box of its own (note 7 of 7 Dec 2026): what of this size is on the table and still to come fills a medium or a
+      // large box by itself, by the room and weight of its garment type (ownBox). Only with the weight estimate on.
+      const ahead = [...table, ...s.rows.filter(r => !r.scanned)];
+      const own = weighOn ? ownBox(binCounts(ahead, stitched), { ...boxModel, weightCap: boxCap || Infinity }) : null;
+      return { sub: s.sub, id: `${g.key}|${s.sub}`, label: s.label, bin: boxOfPart(binMap, g.key, s.sub), ids: table.map(r => r._id), rows: table, onTable: table.length, toScan: s.rows.filter(r => !r.scanned).length, counts: packCounts(s.rows, binMap, closedBins), own };
     });
     const tableParts = parts.filter(p => p.onTable > 0);
     const table = mine.filter(onTableRow);
@@ -6450,7 +6571,7 @@ export default function App() {
     const tally = { of: mine.length, passed: mine.filter(r => r.scanned === "pass" || r.scanned === "manual").length, flagged: mine.filter(r => r.scanned === "flag").length, missing: mine.filter(r => r.scanned === "missing" || r.scanned === "short").length };
     return { ...g, parts, tableParts, tally, counts: packCounts(mine, binMap, closedBins), total: parts.reduce((t, p) => t + p.toScan, 0), onTable: table.length, flaggedOut, sealed, repaired, inBoxes: sealed.length ? mine.filter(r => closedBins.some(c => c.ids.includes(r._id))).length : 0,
       boxes: 1, carried: prev.reduce((t, c) => t + (c.items || []).length, 0), from: prev.map(c => c.from).join(", ") };
-  }), [roster, binMap, closedBins, carried, everFlagged, flagReasons]);
+  }), [roster, binMap, closedBins, carried, everFlagged, flagReasons, weighOn, stitched, boxModel, boxCap]);
   // The extras and duplicates on the table (floor note 11, 7 Dec 2026), by size: [{ size, label, ids (log entry ids),
   // dups (duplicates not standing in for anything), standIns }]. On an order with no roster a duplicate can stand in for
   // a damaged garment of its size (`damaged`: flagged rows of the size no extra stands in for yet).
@@ -7164,8 +7285,13 @@ export default function App() {
     const box = BOX_CHOICES.find(c => c.id === sizeId)?.label || "";
     const kg = Number.isFinite(weight) && weight > 0 && r.entry.ids.length + xChosen.length + carriedIn(bin).length > 0 ? Math.round(weight * 10) / 10 : null;   // an empty box (started for the wrong team, or nothing ticked) weighs nothing worth learning
     const leftOut = inBox(bin).length - carriedIn(bin).length - r.entry.ids.length - xChosen.length;   // garments of the box left on the table ("What went in?")
-    const closedNow = r.closed.map(c => c === r.entry ? { ...c, box, size: sizeId, openedAt: boxInfo[bin]?.openedAt || null, ...(xChosen.length ? { extras: xChosen } : {}), ...(kg !== null ? { weight: kg } : {}), ...(Number.isInteger(counted) ? { counted, countOff: counted !== r.entry.ids.length + carriedIn(bin).length } : {}) } : c);   // `counted`: the operator's count at Box done (2 Dec 2026)
+    // `counted`: the packer's own count at Box done (2 Dec 2026; since 8 Dec 2026 typed over the weight's estimate, "It is
+    // 26"), `countOff` when it is not what went in; `byWeight`: what the weight said (only with the estimate on).
+    let mine = null;
+    const closedNow = r.closed.map(c => c === r.entry ? (mine = { ...c, box, size: sizeId, openedAt: boxInfo[bin]?.openedAt || null, ...(xChosen.length ? { extras: xChosen } : {}), ...(kg !== null ? { weight: kg } : {}), ...(Number.isInteger(counted) ? { counted, countOff: counted !== r.entry.ids.length + xChosen.length + carriedIn(bin).length } : {}) }) : c);
     const rows = [...binContents(roster, r.binMap, closedNow, bin), ...carriedIn(bin), ...extrasIn(packFlags, r.binMap, closedNow, bin)];
+    const est = kg !== null ? weighEst(rows, sizeId, kg) : null;
+    if (mine && est) mine.byWeight = est.pieces;   // the entry was made just above: not in the state yet
     setBinMap(r.binMap); setClosedBins(closedNow);
     // What was in the open box and did not go in when it closed is on the table again; what went in is in the closed box
     // (its `ids`), so no garment points at the box any more. A flagged garment put in anyway keeps `anyway` (it is in the box).
@@ -7174,7 +7300,9 @@ export default function App() {
     if (xIn.length) setLog(prev => prev.map(l => { if (String(l.into) !== String(bin)) return l; const { into: _i, ...rest } = l; return rest; }));
     // No room-model answer from a close any more (review, 30 Nov 2026): the size was chosen before the box was filled, so a
     // part-filled last box would teach "8 jerseys need a large". The weighed boxes teach the weights instead.
-    if (kg !== null && rows.length && BOXES.some(x => x.id === sizeId)) hub.boxWeight({ counts: binCounts(rows, stitched), size: sizeId, weight: kg, station: stationId(), order: String(orderNumber || ""), bin, construction: packConstruction || "unknown", ...(rows.some(otherItem) ? { otherItems: true } : {}) }).catch(() => {});
+    // Every garment counts by its type since 8 Dec 2026 (socks as socks), so no `otherItems` any more; the packer's count
+    // goes with it, and is what the regression learns (countsFor in boxmodel.js).
+    if (kg !== null && rows.length && BOXES.some(x => x.id === sizeId)) hub.boxWeight({ counts: binCounts(rows, stitched), size: sizeId, weight: kg, station: stationId(), order: String(orderNumber || ""), bin, construction: packConstruction || "unknown", id: weighId(bin), ...(Number.isInteger(counted) ? { count: counted } : {}), ...(est ? { est: est.pieces } : {}) }).catch(() => {});
     // The box's INSIDE label (the packing list) prints here, so they go in before it is taped (the co-op, 3 Dec
     // 2026, after the packing audit: at Finish the operator had to reopen every taped box). The outside labels do NOT
     // print at every Box done any more (floor note 30, the owner's answer of 8 Dec 2026; from 4 to 8 Dec they printed here
@@ -7224,7 +7352,23 @@ export default function App() {
         setBinPrint({ status: "done", text: `${what}. Printed ${said}: ${res.count} ${res.count === 1 ? "label" : "labels"} on ${res.printer}.${later ? ` ${later}` : ""}` });
       } catch (e) { setBinPrint({ status: "error", text: `${what}. Its labels did not print: ${printProblem(e)} Print again from the box's row on the Packing screen.` }); }
     })();
-  }, [roster, binMap, closedBins, boxInfo, orderNumber, settings.binLists, printOnTicketRoll, carriedIn, inBox, log, stitched, carried, orderCustomer, printed.shipped, tallBoxRoll, packConstruction, extrasInBox, packFlags, shipNumbers]);
+  }, [roster, binMap, closedBins, boxInfo, orderNumber, settings.binLists, printOnTicketRoll, carriedIn, inBox, log, stitched, carried, orderCustomer, printed.shipped, tallBoxRoll, packConstruction, extrasInBox, packFlags, shipNumbers, weighEst]);
+  // ⚖ Weigh on an open box (8 Dec 2026): the weight now, and the packer's count when typed over the estimate. Kept on the
+  // box (`boxInfo[bin].weighed`, saved with the order) and sent to the hub as a weighing of an open box (`open: true`), so
+  // the regression learns from it. Weighed again with the same garments in it, it CORRECTS the last weighing (the same id:
+  // the hub replaces it); with more or fewer garments it is a new weighing. A box with no size cannot teach (no empty box
+  // to take off): kept on the screen only.
+  const weighOpen = useCallback((bin, { lb, count = null }) => {
+    const rows = inBox(bin), sizeId = boxInfo[bin]?.size || "", last = boxInfo[bin]?.weighed || null;
+    if (!(lb > 0) || !rows.length) return;
+    const est = weighEst(rows, sizeId, lb);
+    const id = last && last.putIn === rows.length ? last.id : weighId(bin);
+    const w = { id, lb, at: Date.now(), putIn: rows.length, est: est ? est.pieces : null, ...(Number.isInteger(count) ? { count } : {}) };
+    setBoxInfo(prev => ({ ...prev, [bin]: { ...(prev[bin] || { openedAt: Date.now() }), weighed: w } }));
+    if (BOXES.some(x => x.id === sizeId)) hub.boxWeight({ counts: binCounts(rows, stitched), size: sizeId, weight: lb, station: stationId(), order: String(orderNumber || ""), bin, construction: packConstruction || "unknown", id, open: true, ...(Number.isInteger(count) ? { count } : {}), ...(est ? { est: est.pieces } : {}) }).catch(() => {});
+  }, [inBox, boxInfo, weighEst, stitched, orderNumber, packConstruction]);
+  // The estimate for a box on the screen: its garments now, its size, a weight typed in.
+  const estimateFor = useCallback((bin, lb, rows = null) => weighEst(rows || inBox(bin), boxInfo[bin]?.size || "", lb), [weighEst, inBox, boxInfo]);
   // A box list printed from the Print menu counts as printed (packing audit, 3 Dec 2026: Finish printed it again): its
   // inside labels by what is in the box now, its outside pair as it read (floor note 30, 8 Dec 2026: a copy printed before
   // every box was closed says "Box 3" alone, so Finish still prints the "Box 3 of 4" one; a copy with "of 4" stands for it).
@@ -8786,7 +8930,7 @@ export default function App() {
         <PackingScreen startTab={showPacking === "summary" ? "summary" : "packing"} orderNumber={orderNumber} by={binFieldOf(binMap)} open={openBins} closed={closedList} cap={boxCap} short={shortByBox} damaged={flaggedRows}
           toScan={summaryNow.counts.notScanned} summary={summaryNow} stats={summaryStats} status={binPrint} openLabels={openLabelCount} paperDone={[...new Set([...Object.keys(printed.paper), ...Object.keys(printed.inside || {})])]} finished={!!finished}
           groups={teamPlan} extras={extrasPlan} onStart={startPacking} onMove={moveGarments} onAnyway={putAnyway} onStandIn={allBlank(roster) ? standIn : null} onUndo={undoMove} onPutInClosed={putInClosedBox} onTookOut={tookOut} onRemove={removeEmptyBox} reasons={flagReasons}
-          onSize={setOpenBoxSize} ship={shipWith.length ? shipPanel : null}
+          onSize={setOpenBoxSize} ship={shipWith.length ? shipPanel : null} onWeigh={weighOpen} estimateFor={estimateFor} weighOn={weighOn}
           onFull={binFull} onReprint={reprintBinList}
           onLabels={finished ? null : () => { setShowPacking(false); setBoxAuto(false); setShowBinSetup("packing"); }}
           onExport={canSupervise ? () => exportRosterXLSX(roster, log, exportMeta, rosterCols, binOf) : null}
