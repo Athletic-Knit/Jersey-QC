@@ -40,7 +40,7 @@ The station goes full screen. **Sign out** (top right) ends your shift at this s
 The "Set up the order" screen uses the whole width: the buttons for the order at the top, then two columns, **the order** on the left and **the garment** on the right, and **Start order →** across the bottom.
 
 1. **On a server with the order lookup** (the testing server today): type the **Order number**. A green box appears under it within a second, "✓ Order N found in Paragon and on the website". It shows the customer, team, due date (and RUSH), the order type, Paragon's garments by size, the website's roster by size, and the decoration.
-   - **Filled in for you:** the customer, the garment, the STOP sign and the roster ("Using the website's roster"). The order notes get the due date, the decoration and Paragon's notepad. A socks order with no roster gets its sizes and quantities from Paragon.
+   - **Filled in for you:** the customer, the garment, the STOP sign and the roster ("Using the website's roster"). The order notes get the due date, the decoration and Paragon's notepad. When Paragon has nothing for the order, the website gives the customer, the due date and RUSH, the decoration and the colours ("Colours: Body Royal, Sleeves White"). A socks order with no roster gets its sizes and quantities from Paragon.
    - **Check it:** a ⚠ line in the box means Paragon and the website disagree (for example, a different number of garments), or that the order changed in Paragon after it started.
    - **Your changes win:** anything you change by hand stays, and a roster file or the supervisor's roster always wins over the website's.
    - **Not found:** "Order N is not in Paragon or on the website" means you load the roster file as before.

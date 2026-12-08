@@ -293,7 +293,7 @@ export const HELP_TOPICS = [
     title: "Start an order",
     when: "The \"Set up the order\" screen: the order on the left, the garment on the right.",
     steps: [
-      "Type the **Order number** on the keypad (**Done** puts the keypad away). On a server that has the order lookup, a green box appears under it: **✓ Order found in Paragon and on the website**, with the customer, due date, sizes and decoration. The customer, garment, STOP sign, how it is made and decorated, and the website's roster are filled in for you; a socks order gets its sizes and quantities. Check them.",
+      "Type the **Order number** on the keypad (**Done** puts the keypad away). On a server that has the order lookup, a green box appears under it: **✓ Order found in Paragon and on the website**, with the customer, due date, sizes, decoration and colours (the website gives them when Paragon has none). The customer, garment, STOP sign, how it is made and decorated, and the website's roster are filled in for you; a socks order gets its sizes and quantities. Check them.",
       "No green box (\"not in Paragon or on the website\")? Tap **📥 Assigned orders** and pick the order the supervisor sent (the top one is the one to do next), or tap **Roster file** and pick the file. No roster (socks and the like)? **✎ No roster - type qty for each size**.",
       "An order the supervisor sent comes with what they chose: the garment, the boxes, and whether it has a STOP sign. Check them; you can still change them.",
       "A roster file or the supervisor's roster always wins over the website's. Anything you change by hand stays.",
@@ -308,7 +308,7 @@ export const HELP_TOPICS = [
     ],
     watch: "A red line under How it is made (\"No check is set up for …\") means the order cannot start: call the supervisor, an admin adds a check for it. An order already open on another station is greyed (\"In progress on Station N\"). **⏸ Unfinished orders** picks up an order put aside with Finish later. Started it with a mistake? **← Back** on the next screen (Set out the teams) brings this form back as you filled it in.",
     next: ["setout", "pickup", "typed-order"],
-    words: ["roster", "file", "order number", "customer", "ships with", "garment type", "new order", "lookup", "paragon", "website", "due date", "construction", "made", "decorated", "pdf", "order form", "stock"],
+    words: ["roster", "file", "order number", "customer", "ships with", "garment type", "new order", "lookup", "paragon", "website", "due date", "colours", "rush", "construction", "made", "decorated", "pdf", "order form", "stock"],
   }),
   T({
     id: "scan", group: "howto", screens: ["main"], updated: "2026-12-07",

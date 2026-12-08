@@ -43,7 +43,7 @@ import { readOrderPdf } from "./lib/orderpdf.js";
 import { touchDay, addDaySpell, dayTotals, dayOf, allowed, APP_BREAKS, SHIFT_MIN } from "./lib/dayclock.js";
 import { hub, stationId, snapshotOf, stationUse, holdPrints, setPrintRolls, rollFor, cachedFloorConfig, loadFloorConfig, operatorsFrom, checkPin, stationLabelSet, stationPrintRules, setOrderLabels, orderLabelState, labelStateOf, refreshFloorConfig, labelSetOf, LABELS_NONE } from "./lib/hub.js";
 import { printsOn, labelsFor } from "./lib/printrules.js";
-import { lookupNotes } from "./lib/orderlookup.js";
+import { lookupNotes, webColours } from "./lib/orderlookup.js";
 // The open-items lists (openItemsParts keys) as the print rules name their labels.
 const OPEN_PART_TYPE = { missing: "missing", damaged: "damagedList", extras: "extras" };
 import { baseSettings, effectiveSettings, recordOwn, loadOwn, applyOnce, saveOwn, loadFloorInUse, saveFloorInUse } from "./lib/floorsettings.js";
@@ -1116,16 +1116,20 @@ function OrderLookupNote({ look, r, usingRoster }) {
   const bySize = {};
   for (const x of r.roster || []) bySize[x.size || "?"] = (bySize[x.size || "?"] || 0) + 1;
   const deco = [...new Set((r.decorations || []).map(d => d.words))];
+  if (!deco.length) deco.push(...(r.website?.departments || []));   // the website's decoration departments (v1.1) when Paragon gave none
+  const colours = webColours(r);
   const total = (r.garments || []).reduce((t, g) => t + g.qty, 0);
   return (
     <div data-testid="order-lookup" style={{ marginTop: 8, padding: "10px 14px", borderRadius: 10, border: "2px solid var(--k-green)", background: "var(--k-tint-green)", fontSize: 15, lineHeight: 1.45, color: "var(--k-strong)" }}>
       <div style={{ fontWeight: 800, fontSize: 16 }}>✓ Order {r.number} found{r.sources?.paragon ? " in Paragon" : ""}{r.sources?.paragon && r.sources?.website ? " and" : ""}{r.sources?.website ? " on the website" : ""}</div>
       {o.customer && <div>Customer: <b>{o.customer}</b>{o.team ? ` · team ${o.team}` : ""}</div>}
-      {(o.due || o.type) && <div>{o.due ? <>Due <b>{o.due}</b>{o.rush ? <b style={{ color: "var(--k-red)" }}> · RUSH</b> : null}</> : null}{o.due && o.type ? " · " : ""}{o.type}{o.status && o.status !== "issued" ? ` · ${o.status}` : ""}</div>}
+      {(o.due || o.type || o.rush) && <div>{o.due ? <>Due <b>{o.due}</b>{o.rush ? <b style={{ color: "var(--k-red)" }}> · RUSH</b> : null}</> : o.rush ? <b style={{ color: "var(--k-red)" }}>RUSH</b> : null}{o.due && o.type ? " · " : ""}{o.type}{o.status && o.status !== "issued" ? ` · ${o.status}` : ""}</div>}
       {total > 0 && <div>Paragon: {total} garments — {sizes(r.garments)}</div>}
       {r.roster?.length > 0 && <div>{usingRoster ? "Roster" : "Website roster"}: {r.roster.length} players — {Object.entries(bySize).map(([s, n]) => `${shortSize(s)} × ${n}`).join(" · ")}</div>}
       {!r.roster?.length && total > 0 && <div>No roster on the website: the sizes and quantities are filled in from Paragon.</div>}
       {deco.length > 0 && <div>Decoration: {deco.join(", ")}</div>}
+      {colours && <div>Colours: {colours}</div>}
+      {r.website?.repeat && <div>Website: {r.website.repeat}</div>}
       {(r.warnings || []).map((w, i) => <div key={i} style={{ color: "var(--k-amber-ink-2)", fontWeight: 700 }}>⚠ {w}</div>)}
     </div>
   );

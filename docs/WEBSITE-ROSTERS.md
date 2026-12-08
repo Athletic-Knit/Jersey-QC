@@ -2,7 +2,7 @@
 
 The website (Magento) holds each order's rosters: the players with number, name, team and size. Jersey QC reads them
 through the read-only Rosters REST API; the full guide is
-[Rosters-REST-API-Integration-Guide.pdf](Rosters-REST-API-Integration-Guide.pdf). The code: `db/rosters.js`. The tests:
+[Rosters-REST-API-Integration-Guide.pdf](Rosters-REST-API-Integration-Guide.pdf) (v1.1, 2 Dec 2026). The code: `db/rosters.js`. The tests:
 `db/__tests__/sources.test.js`, `db/__tests__/lookup.test.js` and `db/__tests__/review-2.test.js`.
 
 ## How Jersey QC asks
@@ -40,7 +40,28 @@ sibling's items. `itemsOf(apiOrder, orderNumber)` keeps only the order's own, wh
 | `youth_goalie_cut_sizes` (Youth Goalie Cut) | Y-L Goalie |
 | one size (OS) | OS |
 
+More groups seen on 8 Dec 2026 (200 recent rosters): `echl_pro_cut_adult` (ECHL/Pro Cut Adult, sizes 52-58 → A-52) and
+`echl_pro_cut_goalie` (ECHL/Pro Cut Adult Goalie, 62 → A-62 Goalie), as Paragon writes them. The guide v1.1's
+`sock_intermediate_sizes` keeps the website's own size with no Adult / Youth letter (`sizeOf`); none was seen yet, so
+its labels are not known. A player's `ca` may be `Coach` (v1.1): kept in `extra.ca` like C and A.
+
 `sort_by` (0 or 2 so far) and `ship_with` are on each roster, but their meaning isn't known yet. They're kept, not used.
+
+## The order's own details (guide v1.1, the co-op, 8 Dec 2026)
+
+Since the guide's v1.1 (27 Nov 2026) each roster also carries the order's details. `websiteOrderOf(apiOrders,
+orderNumber)` in `db/rosters.js` reads them from this Paragon order's items and their rosters: the customer (the
+order's `account_name` / `account_no`, else a roster's), `order_form_due_date`, `rush`, `decoration_departments`, the
+fabrics' colours (`product_info`), `ship_to`, `buyer_name`, the sales rep, a repeat (`repeat_similar`,
+`repeat_similar_no`), the team and the main style. `lookupOrder` (db/lookup.js) returns them as `website` and fills
+**only what Paragon has not given** (no database, an order Paragon's pull has not reached, an empty field; Paragon
+wins, Noam 1 Dec 2026): the customer, due date and rush, the team, the web order number; Sublimation as the only
+department makes it a sublimated order. The order screen's green box and the order notes show the departments (when
+Paragon has no decoration lines) and the colours ("Colours: Body Royal, Sleeves White"); a repeat shows as
+"Website: repeat of 000498120". How it is made (`constructionFromParagon`) takes Sublimation as the build and the
+other departments as decorations when Paragon has no lines, and the website's main style. Ship to, buyer and sales
+rep are in the answer, not on the screen. Tests: `db/__tests__/rosters-v11.test.js`. Tried on real order 278185
+(8 Dec 2026).
 
 ## In the database
 
