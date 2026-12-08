@@ -211,13 +211,15 @@ export const isBlankRow = r => !!r && !String(r.name ?? "").trim() && !String(r.
 // when the group is done. `item` is what a typed non-rostered order calls its
 // garments ("Socks"; the co-op, 1 Dec 2026), "" on a roster file. In item and
 // team order, sizes in rack order.
-export function blankGroups(roster) {
+// `binOf` (optional: the box a row is in, null none): `inBoxes` and `onTable` of the passed ones (note 3, 7 Dec 2026).
+export function blankGroups(roster, binOf = null) {
   const groups = new Map();
   (roster || []).filter(isBlankRow).forEach(r => {
     const item = String(r.item ?? "").trim(), team = String(r.team ?? "").trim(), size = String(r.size ?? "").trim(), style = String(r.style ?? "").trim();
     const key = [item, team, size, style].map(x => x.toLowerCase()).join("|");
-    const g = groups.get(key) || { key, item, team, size, style, total: 0, done: 0, flagged: 0, missing: 0, next: null, open: [], gone: [] };
+    const g = groups.get(key) || { key, item, team, size, style, total: 0, done: 0, flagged: 0, missing: 0, inBoxes: 0, onTable: 0, next: null, open: [], gone: [] };
     g.total++;
+    if (binOf && (r.scanned === "pass" || r.scanned === "manual")) { const b = binOf(r); if (b !== null && b !== undefined) g.inBoxes++; else g.onTable++; }
     if (r.scanned === "pass" || r.scanned === "manual") g.done++;
     else if (r.scanned === "flag") g.flagged++;
     else if (r.scanned === "missing" || r.scanned === "short") { g.missing++; g.gone.push(r._id); }
@@ -445,6 +447,7 @@ export const modernBins = binMap => {
     out[key] = out[key] ?? b;
   }
   if (binMap.__parts) out.__parts = binMap.__parts;
+  if (Array.isArray(binMap.__boxes)) out.__boxes = binMap.__boxes;
   return out;
 };
 // The key of a size in a box map: its short form ("A-L", "AL", "a l" and "Adult L" are one key; packing audit, 3 Dec
@@ -484,7 +487,7 @@ export function boxOfPart(binMap, key, sub) {
 }
 // Every open box number in the map, the keys' own and the parts'.
 export const openBins = binMap => [...new Set([...mapEntries(binMap).map(([, b]) => b),
-  ...Object.values(binMap?.__parts || {}).flatMap(o => Object.values(o || {}))].filter(b => b !== null && b !== undefined))];
+  ...Object.values(binMap?.__parts || {}).flatMap(o => Object.values(o || {})), ...(Array.isArray(binMap?.__boxes) ? binMap.__boxes : [])].filter(b => b !== null && b !== undefined))];
 // The subs of a key on the roster: [{ sub, label, rows }], sizes in rack order, teams by name.
 export function subsOf(roster, binMap, key) {
   const pf = partFieldOf(binMap), out = new Map();
@@ -526,6 +529,7 @@ export const keyHasBox = (binMap, key) => (binMap?.[key] ?? null) !== null || Ob
 export function moveBox(binMap, roster, bin, to) {
   const out = Object.fromEntries(Object.entries(binMap || {}).map(([k, v]) => [k, !isMetaKey(k) && v === bin ? to : v]));
   if (binMap?.__parts) out.__parts = Object.fromEntries(Object.entries(binMap.__parts).map(([k, o]) => [k, Object.fromEntries(Object.entries(o).map(([s, v]) => [s, v === bin ? to : v]))]));
+  if (Array.isArray(binMap?.__boxes)) out.__boxes = [...new Set(binMap.__boxes.map(b => (String(b) === String(bin) ? to : b)).filter(b => b !== null && b !== undefined))];
   return normParts(out, roster);
 }
 
@@ -703,7 +707,7 @@ export function buildBinMap(roster, existing = {}, by, taken = [], { open = true
   const whole = () => {
     if (!roster.length) return {};
     let n = 1; while (gone.includes(n)) n++;
-    return { [ALL_KEY]: binFieldOf(existing) === "all" && existing[ALL_KEY] !== undefined ? existing[ALL_KEY] : open ? `${n}` : null, __by: "all", ...(binFieldOf(existing) === "all" && existing.__parts ? { __parts: existing.__parts } : {}) };
+    return { [ALL_KEY]: binFieldOf(existing) === "all" && existing[ALL_KEY] !== undefined ? existing[ALL_KEY] : open ? `${n}` : null, __by: "all", ...(binFieldOf(existing) === "all" && existing.__parts ? { __parts: existing.__parts } : {}), ...(binFieldOf(existing) === "all" && Array.isArray(existing.__boxes) ? { __boxes: existing.__boxes } : {}) };
   };
   if (field === "all") return whole();
   const keep  = binFieldOf(existing) === field ? existing : {};          // switching the field starts the bins over
@@ -722,7 +726,7 @@ export function buildBinMap(roster, existing = {}, by, taken = [], { open = true
     if (!open) map[BLANK_KEY] = null;
     else { while (used.has(next)) next++; map[BLANK_KEY] = `${next}`; }
   }
-  const parts = keep.__parts ? { __parts: keep.__parts } : {};
+  const parts = { ...(keep.__parts ? { __parts: keep.__parts } : {}), ...(Array.isArray(keep.__boxes) ? { __boxes: keep.__boxes } : {}) };
   return field === "size" ? { ...map, __by: "size", ...parts } : { ...map, ...parts };
 }
 
@@ -762,7 +766,9 @@ export function openBoxKeys(b, { field, keys, used = new Set(), anyBy = false })
   return used.has(k) ? null : [k];
 }
 // The keys a box holds: the open box's keys in the map, else the closed entry's (`keys`, or `key` on an older one).
-export function keysOfBin(binMap, closed, bin) {
+export function keysOfBin(binMap, closed, bin, roster = null) {
+  // A box that holds garments by membership (explicit, 8 Dec 2026): its keys are its map keys and the keys of what is in it.
+  if (isExplicit(binMap) && roster && binMap.__boxes.some(b => String(b) === String(bin))) return binEntries(roster, binMap).find(e => String(e.bin) === String(bin))?.keys || [];
   const open = mapEntries(binMap).filter(([k, b]) => b === bin || Object.values(binMap?.__parts?.[k] || {}).includes(bin)).map(([k]) => k);
   if (open.length) return open;
   const c = (closed || []).find(x => x.bin === bin);
@@ -819,6 +825,15 @@ export const inBin = r => !!r && (r.scanned === "pass" || r.scanned === "manual"
 // A passed garment put in an open box by hand (`into`, the co-op, 3 Dec 2026: "+ Add" on the box's jersey list) is in that
 // box whatever its team or size, while that box is open; after the box closes it is in it if it went in at Box done.
 export function binOfRow(binMap, closed, row) {
+  // Explicit membership (floor notes 6-10, 7 Dec 2026): a garment is in a box only when it was put in one (`into`, an open
+  // box) or closed in one (`ids`). Nothing joins a box by its team or size; a garment not packable is in no box.
+  if (isExplicit(binMap)) {
+    if (!packable(row)) return null;
+    const c = (closed || []).find(c => c.ids.includes(row._id)); if (c) return c.bin;
+    if (row.into === undefined || row.into === null) return null;
+    const open = binMap.__boxes.find(v => String(v) === String(row.into));
+    return open === undefined ? null : open;
+  }
   if (inBin(row)) { const c = (closed || []).find(c => c.ids.includes(row._id)); if (c) return c.bin; }
   if (inBin(row) && row?.into !== undefined) {
     const open = openBins(binMap).find(v => String(v) === String(row.into));
@@ -844,7 +859,7 @@ export function nextBinNumber(binMap, closed = [], bin) {
 
 // The rows in `bin` right now, open or closed.
 export function binContents(roster, binMap, closed, bin) {
-  return roster.filter(r => inBin(r) && binOfRow(binMap, closed, r) === bin);
+  return roster.filter(r => packable(r) && binOfRow(binMap, closed, r) === bin);
 }
 
 // Close the open bin `bin`: → { binMap, closed, entry, newBin }, or null when
@@ -855,8 +870,9 @@ export function binContents(roster, binMap, closed, bin) {
 // these of the box's garments are in it; the others stay on the table, in no box, for the team's next box.
 // Without `ids` every garment of its teams that passed and is in no other box is in it, as before.
 export function closeBin(roster, binMap, closed = [], bin, now = Date.now(), { next = true, ids = null } = {}) {
-  const keys = keysOfBin(binMap, [], bin);
-  if (!keys.length) return null;
+  const keys = keysOfBin(binMap, [], bin, roster);
+  const explicitOpen = isExplicit(binMap) && binMap.__boxes.some(b => String(b) === String(bin));
+  if (!keys.length && !explicitOpen) return null;
   const label  = binEntries(roster, binMap).find(e => e.bin === bin)?.label || keys.join(" + ");
   const chosen = Array.isArray(ids) ? new Set(ids.map(String)) : null;
   const inIt   = binContents(roster, binMap, closed, bin).map(r => r._id).filter(id => !chosen || chosen.has(String(id)));
@@ -876,15 +892,17 @@ export function closeBin(roster, binMap, closed = [], bin, now = Date.now(), { n
 // for the boxes that lack anything, in box order.
 // A team or size with no open box (Start packing, 30 Nov 2026) is listed too, as `bin: null` with its `key`
 // (review, 30 Nov 2026: before, every team had an open box and Finish's warning covered it).
-export function shortages(roster, binMap, closed = []) {
+export function shortages(roster, binMap) {   // callers may still pass the closed boxes: what is not in a box goes by binFor
   if (!binMap) return [];
   const one = (bin, label, out, key) => {
     const waiting = out.filter(r => !r.scanned), short = out.filter(r => r.scanned);
     return { bin, label, ...(key !== undefined ? { key } : {}), toScan: waiting.length, flagged: short.filter(r => r.scanned === "flag").length, missing: short.filter(r => r.scanned !== "flag").length, short, waiting };
   };
-  const boxed = binEntries(roster, binMap).map(({ bin, label }) => one(bin, label, roster.filter(r => !inBin(r) && binOfRow(binMap, closed, r) === bin)));
+  // A garment not in a box goes by the box its team or size is packed in (binFor; a flagged one put in a box anyway is in it).
+  const out = r => !inBin(r) && !packable(r);
+  const boxed = binEntries(roster, binMap).map(({ bin, label }) => one(bin, label, roster.filter(r => out(r) && binFor(binMap, r) === bin)));
   // What is in no box, by team or size (a part of a team on the table too, 4 Dec 2026).
-  const loose = groupEntries(roster, binMap).map(g => one(null, g.label, roster.filter(r => !inBin(r) && keyOfRow(binMap, r) === g.key && binOfRow(binMap, closed, r) === null), g.key)).filter(s => s.waiting.length + s.short.length);
+  const loose = groupEntries(roster, binMap).map(g => one(null, g.label, roster.filter(r => out(r) && keyOfRow(binMap, r) === g.key && binFor(binMap, r) === null), g.key)).filter(s => s.waiting.length + s.short.length);
   return [...boxed, ...loose].filter(s => s.toScan + s.short.length > 0);
 }
 // "#5, #12, #40 and 2 more": the jerseys of a shortage, for a screen line. A
@@ -936,6 +954,7 @@ export const listReprinted = (closed, bin) => (closed || []).map(c => {
 // or size. A box holding several teams or sizes is one entry ("Hawks + Tigers", `keys` all of them,
 // `key` the first); a team or size with no box (`null`) is in none.
 export function binEntries(roster, binMap) {
+  if (isExplicit(binMap)) return explicitEntries(roster, binMap);
   const out = new Map();
   for (const g of groupEntries(roster, binMap)) {
     // A team whose sizes are in several boxes (4 Dec 2026) is in each of them.
@@ -947,6 +966,114 @@ export function binEntries(roster, binMap) {
     }
   }
   return [...out.values()].sort((a, b) => binOrder(a.bin, b.bin));
+}
+
+// ── Boxes hold what was put in them (floor notes 6-10, 7 Dec 2026; approved 8 Dec 2026) ──────────
+// Before, a box took whole teams or sizes: everything of a team on the table AND still to scan went in, and a flagged
+// garment of that team that passed later joined the box by itself (note 10). Now a garment is in a box only when it was
+// put in: `into` (the open box's number) on its roster row, or `ids` on a closed box's entry, as before. A garment that
+// passes lands on the table. The bin map lists the open boxes (`__boxes`); its keys and parts still say which box a team or
+// size is being packed in, which only feeds the hints ("to come", "Short N") and the box's name, never what is in it.
+// A map with `__boxes` is explicit; one without (an order saved before, a hub record from before) keeps the old rules,
+// and `explicitBins` turns a saved order into the new form with the same boxes holding the same garments.
+export function isExplicit(binMap) { return Array.isArray(binMap?.__boxes); }
+// What can be in a box: a passed garment, or a flagged one the packer put in anyway (note 10: `anyway`, its ticket stays on).
+export function packable(r) { return inBin(r) || (r?.scanned === "flag" && r?.anyway === true); }
+// The open boxes of an explicit map: [{ bin, key, keys, label }], the keys from the map (what a box was started for, a carried
+// box's own key) and from what is in it, in box order. A box with nothing named yet is "Empty box".
+function explicitEntries(roster, binMap) {
+  const groups = groupEntries(roster, binMap), label = Object.fromEntries(groups.map(g => [g.key, g.label]));
+  const inIt = new Map();
+  for (const r of roster || []) {
+    if (!packable(r) || r.into === undefined || r.into === null) continue;
+    const k = String(r.into); if (!inIt.has(k)) inIt.set(k, new Set()); inIt.get(k).add(keyOfRow(binMap, r));
+  }
+  return binMap.__boxes.map(bin => {
+    const mapped = groups.filter(g => g.bin === bin || Object.values(binMap.__parts?.[g.key] || {}).some(b => String(b) === String(bin))).map(g => g.key);
+    const keys = [...new Set([...mapped, ...(inIt.get(String(bin)) || [])])];
+    const order = k => { const i = groups.findIndex(g => g.key === k); return isCarriedKey(k) ? -1 : i < 0 ? 1e9 : i; };
+    keys.sort((a, b) => order(a) - order(b));
+    return { bin, key: keys[0], keys, label: keys.map(k => label[k] || k).join(" + ") || "Empty box" };
+  }).sort((a, b) => binOrder(a.bin, b.bin));
+}
+// An explicit map from a new one (`buildBinMap`): its open boxes (a box carried in from a ship-with order) listed.
+export const withBoxes = binMap => (!binMap || isExplicit(binMap) ? binMap : { ...binMap, __boxes: openBins(binMap) });
+// A saved order in the new form: every packable garment in an open box under the old rules (its team's box, `into`, not
+// taken out) gets `into`; `outOf` goes. → { roster, binMap } with the same boxes holding the same garments.
+export function explicitBins(roster, binMap, closed = []) {
+  if (!binMap || isExplicit(binMap)) return { roster, binMap };
+  const out = (roster || []).map(r => {
+    const b = inBin(r) && !(closed || []).some(c => c.ids.includes(r._id)) ? binOfRow(binMap, closed, r) : null;
+    const { outOf: _o, into: _i, ...rest } = r;
+    if (b !== null && b !== undefined) return { ...rest, into: String(b) };
+    return r.outOf !== undefined || r.into !== undefined ? rest : r;
+  });
+  return { roster: out, binMap: withBoxes(binMap) };
+}
+// The team or size and its part of each row put in box `bin` whose part has no box yet: they are packed in `bin` now (the
+// hint). → the new map.
+function hintParts(binMap, roster, bin, rows) {
+  const byKey = new Map();
+  for (const r of rows) {
+    const k = keyOfRow(binMap, r), s = subKeyOfRow(binMap, r);
+    if (binMap[k] === undefined || boxOfPart(binMap, k, s) !== null) continue;
+    if (!byKey.has(k)) byKey.set(k, new Set()); byKey.get(k).add(s);
+  }
+  let map = binMap;
+  for (const [k, subs] of byKey) map = setParts(map, roster, k, [...subs], bin);
+  return map;
+}
+// Put garments (row ids) in the open box `bin`, out of the table or another open box. `anyway`: flagged garments put in
+// anyway (note 10). Only packable garments (or, with `anyway`, flagged ones) move; one sealed in a closed box stays.
+// → { binMap, roster }.
+export function putInBox(binMap, roster, bin, ids, { anyway = false, closed = [] } = {}) {
+  if (!isExplicit(binMap) || !binMap.__boxes.some(b => String(b) === String(bin))) return { binMap, roster };
+  const want = new Set((ids || []).map(String)), sealed = new Set((closed || []).flatMap(c => c.ids).map(String));
+  const moved = [];
+  const out = (roster || []).map(r => {
+    if (!want.has(String(r._id)) || sealed.has(String(r._id))) return r;
+    if (anyway && r.scanned === "flag") { moved.push(r); return { ...r, into: String(bin), anyway: true }; }
+    if (!packable(r)) return r;
+    moved.push(r); return { ...r, into: String(bin) };
+  });
+  return { binMap: hintParts(binMap, out, bin, moved), roster: out };
+}
+// Start a box with these garments in it (none: an empty box, `hint` [{ key, sub }] still names what it is for).
+// → { binMap, roster, bin }.
+export function openBoxWith(binMap, closed, roster, ids, hint = []) {
+  const bin = nextBinNumber(binMap, closed, null);
+  let map = { ...withBoxes(binMap), __boxes: [...(withBoxes(binMap)?.__boxes || []), bin] };
+  for (const h of hint) if (map[h.key] !== undefined && boxOfPart(map, h.key, h.sub) === null) map = setParts(map, roster, h.key, [h.sub], bin);
+  return { ...putInBox(map, roster, bin, ids, { closed }), bin };
+}
+// Garments (row ids) out of their open box, back on the table at once (notes 8, 9): `into` and `anyway` go. A team or size
+// with nothing left in `bin` is no longer packed in it (its hint goes). → { binMap, roster }.
+export function outOfBox(binMap, roster, bin, ids) {
+  const want = new Set((ids || []).map(String));
+  const out = (roster || []).map(r => {
+    if (!want.has(String(r._id)) || String(r.into) !== String(bin)) return r;
+    const { into: _i, anyway: _a, ...rest } = r; return rest;
+  });
+  if (!isExplicit(binMap)) return { binMap, roster: out };
+  let map = binMap;
+  for (const g of groupEntries(out, binMap)) {
+    const subs = subsOf(out, binMap, g.key).filter(s => String(boxOfPart(binMap, g.key, s.sub)) === String(bin) && !s.rows.some(r => packable(r) && String(r.into) === String(bin))).map(s => s.sub);
+    if (subs.length) map = setParts(map, out, g.key, subs, null);
+  }
+  return { binMap: map, roster: out };
+}
+// How a group of garments stands (note 3, 7 Dec 2026: "40 A-S · 30 in boxes · 8 on the table · 2 to count"): `total` rows,
+// `inBoxes` in a box (open or closed), `onTable` passed and in no box, `toScan` not scanned yet.
+export function packCounts(rows, binMap, closed = []) {
+  const c = { total: 0, inBoxes: 0, onTable: 0, toScan: 0 };
+  for (const r of rows || []) {
+    c.total++;
+    if (!r.scanned) { c.toScan++; continue; }
+    const b = packable(r) ? binOfRow(binMap, closed, r) : null;
+    if (b !== null && b !== undefined) c.inBoxes++;
+    else if (inBin(r)) c.onTable++;
+  }
+  return c;
 }
 
 // Columns to show in the roster table (everything the file had, minus state).

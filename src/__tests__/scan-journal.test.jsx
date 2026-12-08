@@ -84,7 +84,7 @@ describe("the scan journal at the station", () => {
     await pressEnter(); await pressEnter();
     expect(passCount()).toBe(0);
     fireEvent.click(screen.getByRole("button", { name: /✓ Pass it/ }));
-    const yes = await screen.findByRole("button", { name: /Yes, pass #12 Smith A-L → Box 1.1/ });
+    const yes = await screen.findByRole("button", { name: /Yes, pass #12 Smith A-L → No box yet/   /* a pass lands on the table (floor notes 6-9, 7 Dec 2026) */ });
     await pressEnter();                                                                       // the pedal is not the yes
     expect(passCount()).toBe(0);
     fireEvent.click(yes);
@@ -258,7 +258,7 @@ describe("the scan journal, after the review", () => {
     await openPill();
     fireEvent.click(await screen.findByRole("button", { name: /✓ Pass it/ }));
     await screen.findByText("Which one is it?");
-    fireEvent.click(screen.getByRole("button", { name: /#7 Jones A-M · Box 1.1/ }));
+    fireEvent.click(screen.getByRole("button", { name: /#7 Jones A-M/ }));
     fireEvent.click(await screen.findByRole("button", { name: /Yes, pass #7 Jones A-M/ }));
     await waitFor(() => expect(passCount()).toBe(1));
     expect(loadSession().journal[0]).toMatchObject({ settled: "passed later", settledRow: 1 });
