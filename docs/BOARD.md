@@ -31,8 +31,10 @@ Four tabs, each one job. **Floor** is the home screen: a calm tile a station, on
 | `src/board/Board.jsx` | The shell: header (logo = back to Floor, the tabs with their counts, Assign an order, Help, Unfinished, full screen, Sign out), the help-call strip on every tab, the hub-down banner, the 4 s refresh of stations, rosters, the pile and the calls, the dialogs and the drawer |
 | `src/board/FloorTab.jsx` | The day line (garments today, stations live, out for repair, calling you) and the tiles |
 | `src/board/StationPanel.jsx` | The drawer: the order's numbers, Open the order / See the flags, the queue (drag, ▲ ▼, ↩), From planned orders, the day (worked, idle), Set the order number, Take off the board |
-| `src/board/AssignOrderDialog.jsx` | Assign an order (and Plan an order): the three steps, a roster file or **No roster: type the sizes** (`TypedSizes`, `typedRoster`), the STOP sign, First in line, More options; sending is the old board's `send()` |
-| `src/board/OrdersTab.jsx` | The Orders and Planned views, the orders table merged from three sources, the filters and the day picker |
+| `src/board/AssignOrderDialog.jsx` | Assign an order (and Plan an order): the three steps, a roster file or **No roster: type the sizes** (`TypedSizes`, `typedRoster`), **Also in this order** (`AlsoLines`, note 27), the STOP sign, **No inspection (sort only)** (note 23), First in line, More options; sending is the old board's `send()`. With `edit` (and `EditOrderDialog`, which fetches the roster) it is **Edit** (note 22): filled in, **Save changes**, a started order locked to what may change |
+| `src/lib/rosteredit.js` | Notes 22, 23, 27 for the hub, the board and the station: `EDIT_WHEN_TAKEN`, `rosterChanges`, `refusedWhenTaken`, `changesText`; the extra lines (`cleanAlso`, `alsoRows`, `alsoText`, `baseRows`) and the learnt values (`learnValues`, `learnAlso`) |
+| `src/lib/shipwith.js` | Note 25: `shipWithInfo` (one ship-with order from the hub's record or roster, or "not in Jersey QC"), `shipBoxTotal` (the boxes of the whole shipment), `shipWithWords` |
+| `src/board/OrdersTab.jsx` | The Orders and Planned views, the orders table merged from three sources, the filters and the day picker; **✎ Edit** on a waiting or running order and **Sort only** beside a sort-only one |
 | `src/board/PlannedOrders.jsx` | `PlannedSection` (by day, assign one or several, change a day, Remove) and `PickPlanned` (add planned orders to one station's queue) |
 | `src/board/RepairsTab.jsx` | The route chips, Over 7 days, search, one folded line an order, the garment lines, photos on 📷, Close… |
 | `PrintModal` in `src/App.jsx` (`board`) | The header's **🖨 Print**: find an order by number, print its labels on the station printer picked, or its Letter sheets |
@@ -55,6 +57,11 @@ A roster (`state.rosters[id]`) carries, besides what it always had:
 - `queuePos`: its place in its station's queue. With none, a rushed roster from before (`rushAt`) comes first, then by `createdAt`. A reorder sets 0, 1, 2 …; a new order joins after the last (`placeIn(queue, false)`), or before the first when sent with **First in line**.
 - `planned`, `planFor`: a planned order and its day (`YYYY-MM-DD`, or ""). `assignedAt`, `assignedBy`: when it was given to a station.
 - `GET /rosters` leaves planned rosters out unless `?all=1` (only the board asks that), so a station, an old page included, never sees one; `take` answers 409 for a planned roster.
+- `noInspection` (note 23): sort only; the station runs it under the sorter's rules whoever signs in. On the ledger record too (the station reports it), with `shipWith`.
+- `also` (note 27): the "Also in this order" lines `[{ item, length, colour, qty }]`; their rows are in `rows` already (`also: true`, no name, no number, `item`, `size` = length and colour), so the station needs nothing new to count and box them.
+- `edit` (note 22): the last change, `{ at, by, words, changes, fields }`; `fields` (the new values) only when a station had the order, and kept across edits until the station reports, so two edits between reports both reach it.
+
+`state.learned`: `{ length: [], colour: [] }`, every value typed on an "Also in this order" line, newest first, one of each whatever the case, at most 200 a field (`learnAlso`).
 
 `state.repairsClosed`: `{ [key]: { how, by, at } }`, the repairs the supervisor closed, kept 90 days. A key is `order|run|rowId` (or `station|order|rowId` for an order from before runs), `x<eventId>` in place of the row for a flag with no row. Closing also writes `resolution` and `checkedOff` on the flag's ledger lines, which a station's re-send keeps (`keepCheckOff`), so the order view and the reports say it too. `tools/merge-hub-data.mjs` merges `repairsClosed` and keeps `checkedOff`.
 
@@ -67,6 +74,8 @@ A roster (`state.rosters[id]`) carries, besides what it always had:
 | POST | `/api/hub/rosters/queue` | `{ station, ids, by }`: that station's queue in this order (ids not named keep their place after them; "" = the orders for any station) |
 | POST | `/api/hub/rosters/:id/assign` | `{ station, first, by }` → `{ ok, place }`: a planned or waiting order to a station's queue; 409 once started, 404 none |
 | POST | `/api/hub/rosters/:id/plan` | `{ planFor, by }`: back to the planned orders, or a new day; 409 once started |
+| POST | `/api/hub/rosters/:id/edit` | the send fields and `by` → `{ ok, changes, words, taken }`: before a station takes it, anything (rows checked as on send); once taken only order number, customer, ships with, notes, STOP sign, inspection, noInspection: anything else is refused whole, 409 `{ refused }`. The station that has it gets `rosterEdits: [{ id, at, by, words, fields }]` in the answer to its next report |
+| GET | `/api/hub/learned` | `{ length, colour }`: the values offered on Also in this order |
 | GET | `/api/hub/repairs` | `{ now, repairs }`: every garment out, oldest flag first, no photos |
 | POST | `/api/hub/repairs/close` | `{ keys, how, by }`: `how` one of `short`, `remade`, `scrapped`, `other` |
 
@@ -88,7 +97,8 @@ Its reason, time, operator and station are from its newest flag line; whether it
 2. Every station of `STATIONS` has a tile even when idle, so the layout never jumps; a station silent for 2 hours (`GONE_MS`) is dimmed at the end.
 3. One status a tile, by priority: Needs help (Help on the way once answered) › No one signed in › Signed out › Not reporting › Waiting for an order › Order done › Scanning (`stationStatus`).
 4. The board makes one sound: a station calling from Help (`playTone("call")`, again every minute until On my way). No pop-ups.
-5. A planned order is off the floor until assigned. Only its day can be changed.
+5. A planned order is off the floor until assigned. **✎ Edit** changes anything in it (note 22).
+5b. Rows never change on a running order: Edit of a started order sends only `EDIT_WHEN_TAKEN`, and the hub refuses anything else.
 6. Close is only for a garment that will never be scanned again.
 7. Sending an order is the old board's code, unchanged: one send at a time, the construction check (`constructionStop`), the inspection counts cleaned, ship-with numbers from the file.
 8. Everything uses the brand tokens (`--k-*`): light and dark both work. Body text 16, nothing under 14.

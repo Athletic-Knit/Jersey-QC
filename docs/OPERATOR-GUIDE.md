@@ -64,6 +64,12 @@ The "Set up the order" screen uses the whole width: the buttons for the order at
 
 An order the supervisor sent can only be open on one station at a time. If another station has it, it shows "In progress on Station N".
 
+**Sort only — no inspection** (8 Dec 2026) beside an assigned order: the supervisor sent it only to be sorted (a returned order, for one). Whoever signs in works it the way a sorter does: no inspection checklist, no full inspections, no double-check, no damage photo, and only three flags (No size tag, Duplicate, Not on the roster). The header pill says **Sort only — no inspection**.
+
+**The supervisor changed this order** (8 Dec 2026): a blue strip at the top says what the supervisor changed on the board while you work (the order number, the customer, ships with, the notes, the STOP sign, the inspection, sort only). It takes effect at once; carry on. **✕** hides the strip. The garments of a running order never change.
+
+**Also in this order** lines (laces and the like) come as garments with no name and no number: count them on the count screen (**Blanks**) like socks, and box them by quantity. Their box list reads "24x Laces 84" White".
+
 ### Set out the spots
 
 No box is opened when the order starts. The first screen, **Set out N teams** (**Set out N sizes** on an order sorted by size, **The whole order in one place** when it is not sorted), lists each team or size and how many of its garments are to go. Each one gets a **spot**: a place on the table where its garments wait until you put them in a box.
@@ -277,6 +283,8 @@ Tap **📦 Packing / Summary** (bottom left, beside History; it is also the main
 - **The order is finished**: you opened Packing from the "Order is done" screen.
 
 Under the sentence: "39 of 41 passed · 2 flagged · 0 unscanned" (and "· 1 marked missing", "· 1 extra" when there are any).
+
+**🚚 Ships with** (8 Dec 2026): on an order that ships with other orders, a strip under the Now strip names each of them: its customer, how many boxes it has so far, and what is still to come ("2 boxes so far · 12 still to scan"), or "not in Jersey QC" when that order was not done here; and **Boxes in the shipment so far**, this order's and theirs. A box that came from the other order (left open there) says **Also in it from order N** with what is in it.
 
 **When the box labels print** (3 Dec 2026). A box's **packing list** (it goes **inside** the box) prints when you close the box with **Box done**, so it goes in before it is taped. Nothing prints when a box is started (there is no BOX label or count label since 3 Dec 2026). Its two **outside labels** print at **🏁 Finish order**, once the order is **complete**: every garment of the roster passed (by the camera, by hand, or checked off by the supervisor) and in a box. Nothing prints twice because of the order you press buttons in: what printed is kept with the order, also through a reload and Finish later.
 
@@ -523,6 +531,10 @@ Press **＋ Assign an order** in the header (or **Assign an order** on an idle s
 2. **The garment**: the garment type, the garment, the **STOP sign** (**🛑 Has a STOP sign** when the garments carry the STOP patch below the collar: the station then checks each garment has it; the station can still change it), (the outline the station marks damage on; Hockey jersey unless you pick another), **How it is made** (tap **▸ Set it / read the order form** to read the Paragon order PDF; it fills this, the order number and the customer) and how the boxes are sorted.
 3. **Send to**: **Any station**, one station, or **📋 Plan it for later** (below). Tick **First in line** to put it at the top of that station's queue; otherwise it goes at the end.
 
+**Also in this order** (step 1, 8 Dec 2026): for laces and the like, type the **Item** (Laces to begin with), the **Length** and the **Colour**, how many, and **Add**. Length and colour offer every value any supervisor typed before; type a new one if it is not there, and it is offered next time on every PC. Each line goes to the station as that many garments to count and box ("24x Laces 84" White" on the box list).
+
+**No inspection (sort only)** (step 3, 8 Dec 2026): tick it for a returned order or any order that is only to be sorted. The station then sorts and counts it, whoever signs in, under the sorter's rules. The Orders list shows **Sort only** beside it.
+
 **More options** holds the inspection counts for this order. Press the button at the bottom (**Send order 264247 to Station 2**). "Order sent" says where it went; **Assign another** starts the next one, **Close** goes back. A station busy with an order gets the new one when its order ends.
 
 ### Planned orders
@@ -539,7 +551,7 @@ Set orders up a week or two ahead, then give them to the stations day by day. A 
 - several: tick them (or tick a whole day); a blue bar says how many are ticked; pick the station under **Assign to** and press **Assign**. They join that station's queue in the order they were planned;
 - from a station: its panel's **＋ From planned orders**, then **Add to queue** on each one.
 
-**Remove** takes a planned order off the list. Only a planned order's day can be changed: to change anything else, remove it and plan it again.
+**Remove** takes a planned order off the list. **✎ Edit** changes anything in a planned order (see "Edit an assigned order").
 
 ### The Orders tab
 
@@ -548,10 +560,20 @@ Every order in one table: **Order**, **Customer**, **Station**, **Progress**, **
 - Search by order number or customer. The chips show **All**, **Waiting**, **Running**, **Done** or **Unfinished**.
 - **The day menu** (on the right): **Today**, the five days before it (**Yesterday** first), **📅 Pick a date…** (a date box and **Show**) or **📅 A range of dates…** (From, To and **Show**). **Back to today** resets it. The hub keeps 90 days; photos only for the newest 14.
 - A running or done order: **Open** shows it (Summary, Roster, Problems, Not confirmed, Log); **⬇ Sheet** downloads its Excel workbook.
-- A waiting order: **Release** (when a station holds it, so another can take it), **↩ To planned**, **Remove**.
+- A waiting order: **✎ Edit**, **Release** (when a station holds it, so another can take it), **↩ To planned**, **Remove**. A running order has **✎ Edit** too.
+- **Sort only** beside the order number: it was sent with No inspection.
 - An unfinished order opens the Unfinished orders.
 
 **An open order** starts on its **Summary** tab, the same summary the operator sees: pass rate, flag rate and pace, the boxes, the garments Passed (with their box) and Missing (flagged with the reason, marked missing, not scanned), and the extras and duplicates. **Roster**, **Problems** (each flag with its tag, photos and the marked spots), **Not confirmed** (each read with its picture, how it ended and the box to look in) and **Log** follow. Photos open large: the wheel or a pinch zooms, drag moves the picture, double-click toggles fit / 2x, the arrow keys or ‹ › show the next photo of the same garment, Esc closes. The order sheet's **QC Results** keeps a garment's flag history (**Flagged**, **Flag reason**, **Flagged at**, **Flagged by**, **Came back**) even after it came back from repair and passed; its **Scans** sheet lists every read.
+
+### Edit an assigned order
+
+**✎ Edit** beside an order on the Orders list (or under Planned) opens Assign an order again, filled in as it was sent (8 Dec 2026).
+
+- **Not started yet**: everything can change: the roster file or the sizes, Also in this order, the garment, how it is made, the boxes, No inspection, and where it goes (another station, any station, or back to the planned orders).
+- **Started on a station**: only the **order number**, **customer**, **ships with**, **notes**, **STOP sign**, the **inspection counts** and **No inspection (sort only)**. The garments, the garment type, how it is made and the boxes are greyed out: they never change on a running order. To change those, Release the order and start it again, or send a new one.
+
+Press **Save changes**. "Order changed" says what changed; a station working the order shows "The supervisor changed this order: …" within a few seconds.
 
 ### The Repairs tab
 
@@ -610,11 +632,12 @@ The station prints the box paperwork (only once the order is complete), the NOT 
 
 1. Open the order: **Open the order** in a station's panel, or **Open** on the Orders tab (also an order of a past day). Or use **🖨 Print** in the header, find the order and press **🖨 Print on Letter…** (then go on from step 3).
 2. Press **🖨 Print on Letter** in the order's header.
-3. Tick the parts you want (all four are ticked to begin with; each says how many garments it has):
+3. Tick the parts you want (the first four are ticked to begin with; each says how many garments it has):
    - **Order summary**: the order, customer, teams, station, operator, date and finish time; the counts (on the roster, passed, flagged, marked missing, not scanned, extras and duplicates) with the sum spelt out; the passed garments per size; the boxes; and two lines to sign, **Operator** and **Supervisor** (name, signature, date). This is the sign-off sheet.
    - **Missing list**: every roster garment in no box, by number, with why (flagged with the reason, marked missing, not scanned).
    - **DAMAGED list**: every garment in the DAMAGED box (flagged now), with the reason and the time it was flagged.
    - **Extras & duplicates**: every flag with no roster line of its own (not on the roster, no size tag, duplicates), also the ones already dealt with.
+   - **Every garment by box** (8 Dec 2026; not ticked unless you tick it, as it runs to pages on a big order): every garment of the order, box by box (an open box says so), then **Not in a box**, each with its number, name, team, size and status: passed, flagged, missing or not scanned. Garments with no name and no number are one line a kind ("24x Laces").
 4. Press **🖨 Print** and pick the office printer in the browser's print window.
 
 Each part starts on a new page, with the logo, the order number and the column headings (white on black) repeated on every page. A part with nothing in it prints "None.".
