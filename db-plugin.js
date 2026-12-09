@@ -5,7 +5,10 @@
 //   - answers the station's order screen: GET /api/orders/lookup?number=276752 → Paragon's order from
 //     the database and the website's roster, asked now (db/lookup.js);
 //   - shows what it holds, for whoever tests it: GET /api/db/status, GET /api/db/order?number=…,
-//     POST /api/db/sync (import now).
+//     POST /api/db/sync (import now);
+//   - pulls both outside sources itself (9 Dec 2026, db/pulls.js): Paragon first (PARAGON_SOURCE, off until it is
+//     connected: db/paragon/source.js, docs/PARAGON-CONNECT.md), then the website's rosters of the open orders, every
+//     JQC_PULL_MINUTES (15; 0 = by hand only). POST /api/db/pull?source=paragon|website|all pulls now.
 // The database: DATABASE_URL in .env.local (a Postgres server), else PGlite kept in data/pg-<stage> (one
 // process at a time: stop this server before running `npm run db` on the same folder). The website's
 // token: AK_ROSTERS_TOKEN in .env.local. JQC_DB=off turns all of it off.
@@ -16,6 +19,7 @@ import { openDb } from "./db/client.js";
 import { migrate } from "./db/migrate.js";
 import { importHub } from "./db/import-hub.js";
 import { lookupOrder } from "./db/lookup.js";
+import { createPulls } from "./db/pulls.js";
 import { lockFolder } from "./db/lock.js";
 import { adminFileFor } from "./src/lib/adminstore.js";
 
@@ -28,7 +32,7 @@ export function createDbService({ env = {}, dataFile, stage = "development", roo
   const pgDir = path.join(root, "data", `pg-${stage}`);
   const photosDir = path.join(root, "data", `photos-${stage}`);
   const every = Math.max(10, Number(env.JQC_DB_SYNC_SECONDS) || 120);
-  let db = null, ready = null, reference = null, timer = null, last = null;
+  let db = null, ready = null, reference = null, timer = null, last = null, pulls = null, pullTimer = null;
   // One open database per folder (or server) for the whole process (review, 2 Dec 2026): Vite restarts the server in
   // place when a file it loaded changes, and runs the new plugin before it closes the old one; a second PGlite on the
   // same folder lost the first one's writes. The restarted plugin takes the open one over, as hub-plugin.js does its hub.
@@ -104,10 +108,20 @@ export function createDbService({ env = {}, dataFile, stage = "development", roo
         say(url ? "Postgres ready" : `PGlite ready in ${pgDir}`, `· hub copied every ${every} s · website roster ${env.AK_ROSTERS_TOKEN ? "on" : "off (no AK_ROSTERS_TOKEN)"}`);
         await sync();
         timer = entry.timer = setInterval(sync, every * 1000);
+        // The outside sources (db/pulls.js): a first round a minute after the start, then every JQC_PULL_MINUTES.
+        clearTimeout(entry.pullFirst); clearInterval(entry.pullTimer);
+        pulls = createPulls({ db, env, say });
+        const p = pulls.status();
+        say(`pulls: ${p.every} · Paragon ${p.paragon.ready ? `on (${p.paragon.source}, ${p.paragon.where})` : p.paragon.why} · website ${p.website.ready ? `on (up to ${p.website.max} open orders a round)` : `off (${p.website.why})`}`);
+        if (pulls.settings.minutes > 0 && (p.paragon.ready || p.website.ready)) {
+          const go = () => pulls.round().catch(e => say("pull failed:", e.message));
+          entry.pullFirst = setTimeout(go, 60000);
+          pullTimer = entry.pullTimer = setInterval(go, pulls.settings.minutes * 60000);
+        }
       })().catch(e => { say("could not start:", e.message); db = null; });
   };
-  // The database stays open for the next plugin (a restart); this one only stops its own copying.
-  const stop = () => { clearInterval(timer); };
+  // The database stays open for the next plugin (a restart); this one only stops its own copying and pulling.
+  const stop = () => { clearInterval(timer); clearInterval(pullTimer); clearTimeout(open.get(key)?.pullFirst); };
   // A last copy, then the database closed: the Node server stopping (not a Vite restart, which hands it over).
   const close = async () => {
     stop();
@@ -146,7 +160,16 @@ export function createDbService({ env = {}, dataFile, stage = "development", roo
             counts.station_day = await n("station_day");
             // Each station's day (dayclock.js): today's, and the last week's, newest first.
             const days = (await db.query("SELECT * FROM reporting.station_day WHERE day >= current_date - 7 ORDER BY day DESC, station_id")).rows;
-            return json(res, 200, { kind: db.kind, counts, lastSync: last, stationDays: days });
+            // The last pull of each outside source, from sync_log (it outlives a restart), and the settings.
+            const lastPulls = (await db.query(`SELECT DISTINCT ON (source) source, started_at, finished_at, ok, rows_in, window_from, message FROM sync_log
+              WHERE source IN ('paragon', 'website') ORDER BY source, id DESC`)).rows;
+            return json(res, 200, { kind: db.kind, counts, lastSync: last, stationDays: days, pulls: pulls ? { ...pulls.status(), log: lastPulls } : null });
+          }
+          if (u.pathname === "/api/db/pull" && req.method === "POST") {
+            if (!pulls) return json(res, 503, { error: "the pulls are not running yet" });
+            const which = String(u.searchParams.get("source") || "all");
+            if (!["all", "paragon", "website"].includes(which)) return json(res, 400, { error: "source is paragon, website or all" });
+            return json(res, 200, await pulls.round(which));
           }
           if (u.pathname === "/api/db/order" && req.method === "GET") {
             const num = String(u.searchParams.get("number") || "");

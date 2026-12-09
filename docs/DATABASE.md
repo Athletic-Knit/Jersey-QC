@@ -157,6 +157,7 @@ npm run db -- help
 | `watch-hub [data/hub.json] [--every 120]` | `import-hub` every N seconds, as a shadow copy beside the hub. A `hub.json` caught mid-write is tried again next time |
 | `paragon <dump.json or dump.csv>` | Paragon orders, as `db/paragon/pull.sql` returns them |
 | `roster <order> [--mag 000503393] [--paragon SO-118204]` | fetch the order's rosters from the website (`AK_ROSTERS_TOKEN`) |
+| `pull [paragon|website]` | one round of the server's own pulls: Paragon by `PARAGON_SOURCE` (off, file, bigquery), then the website's rosters of the open orders ([PARAGON-CONNECT.md](PARAGON-CONNECT.md)) |
 | `start-order <order>` | make the order's garments from its rosters |
 | `purge-photos` | delete photo files older than `photo_retention_days` |
 | `status` | row counts and each source's last sync |
@@ -203,7 +204,7 @@ The screen fills in what is still empty and shows a green box. The details are i
 ## What is next
 
 1. **Run it as a shadow on the testing server.** Start `npm run db -- watch-hub` beside the testing hub, and compare `reporting.pace_day_station` with the Excel day sheet for a few days.
-2. **Paragon.** Schedule `db/paragon/pull.sql` (the same service account and table as 4D-MPC), or reuse the 4D-MPC staging pull, and feed it with `npm run db -- paragon`.
+2. **Paragon.** The server pulls it every 15 minutes once it is connected (9 Dec 2026, `db/pulls.js`): the last step, credentials and one check against Paragon, is in [PARAGON-CONNECT.md](PARAGON-CONNECT.md).
 3. **Rosters.** Tried on real orders on 2 Dec 2026 (below). The floor's six-digit order number is the API's `paragonNumber`. Ask for the website's roster by it (`npm run db -- roster 276752`). The token goes in `.env.local` as `AK_ROSTERS_TOKEN`. The order screen uses it (the order lookup, [ORDER-LOOKUP.md](ORDER-LOOKUP.md)).
 4. **4D-MPC.** Decide pull (ODBC on `reporting.productivity_*`) or push, and the level of detail (to discuss with Noam).
 5. **Stations on the database.** Lift the hub out of Vite into its own Node server, make stations send events instead of whole snapshots, and make the database the source of truth. This is the big step.
