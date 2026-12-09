@@ -165,3 +165,16 @@ weight, extras and duplicates in boxes (the station now sends an extra's open bo
 `snapshotOf`; tell Shiv and Arshil), a garment taken out of an open box, the learnt lengths and colours. And
 `db/compare.js`: the hub and the database compared after every copy (DATABASE.md, "Does the database say what the hub
 says?"), so the week side by side can show they agree before the hub goes.
+
+## Noam's review of the 8 Dec features (9 Dec 2026)
+
+Noam's note on `node-server` (`b626446`, "reviewed to 8 Dec 2026", items 12-19) was read, not merged (the co-op, 9 Dec
+2026). What it asked that the work above had not done is built (migration 010, `db/import-hub.js`, `db/compare.js`):
+- 12: `packable` in the box loop (a flagged garment put in anyway is in its box), `box_item.in_at` from `intoAt`;
+- 14: `fit_counts` (`countsFor`) on `box_weight` and in `reporting.box_weights`;
+- 15: a sent roster followed by its id: a number changed before the start moves it, the old number is left with nothing
+  of it; a row taken out before the start loses its waiting garment;
+- 17: `garment.also`, `garment.item`, both in `reporting.productivity_garment`;
+- 18: the order records' `shipWith` linked into ship groups.
+Item 13 was done as `box_item` rows (not `flag.box_id`) and with `into` / `standsFor` sent by the station; item 16 as
+`no_inspection` on the order and the run. Tests: `db/__tests__/floor-notes-dec8.test.js`.

@@ -16,7 +16,7 @@ What was tested on 1–2 Dec 2026, how, what broke, and how to run it again. Eve
 | `db/__tests__/fuzz.test.js` | Broken and odd data: 12 broken hubs, odd Paragon rows, a 1000-player roster, a 1500-garment order |
 | `db/__tests__/round-4.test.js` | A run picked up on another station (handed over), boxes closed at Finish, orders that ship together |
 | `db/__tests__/sim-hubs.test.js` | The hubs the operator simulation drove, each checked in the database. Off unless `SIM_HUB_DUMP` names a folder (below) |
-| `db/__tests__/floor-notes-dec8.test.js` | The floor notes of 7-8 Dec through the real hub: sort only, ships with, Also in this order, the supervisor's edits, weighings by id, a closed box's counts, extras in boxes, a garment taken out (migration 008) |
+| `db/__tests__/floor-notes-dec8.test.js` | The floor notes of 7-8 Dec through the real hub: sort only, ships with, Also in this order, the supervisor's edits, weighings by id, a closed box's counts, extras in boxes, a garment taken out (migration 009); Noam's review items 12, 14, 15, 17, 18 (migration 010) |
 | `db/__tests__/compare.test.js` | `db/compare.js`: random hubs agree after a copy; a wrong status and a hub that moved on are caught; an old file's copies of one scan (`JQC_DB_SEEDS=30` runs 30 seeds) |
 | `src/__tests__/order-lookup.test.jsx` | The order screen fills itself in, socks, not found, no lookup, switching numbers, a file chosen first, a late answer, No roster by hand |
 

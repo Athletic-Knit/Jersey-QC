@@ -1920,3 +1920,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tried:** the test server on 5175 (52 values agree); real data in a scratch database: the development server's data file (1,290 values) and the last floor copy of 9 Nov (536 values), all agree after two fixes the check found (an old file's copies of one scan; rows with no id).
 - **Not done:** the week side by side on the testing server and Postgres on the server PC (Noam / IT); no screen shows the comparison (the server's log and the route do).
 - **Help:** none — nothing an operator or the supervisor sees changed (the station only sends an extra's box in its report)
+
+## 2026-12-09 · The database: what Noam's review of the 8 Dec features asks (`feature/database`)
+- **Asked for:** the co-op, 9 Dec 2026: build what Noam's note on `node-server` (items 12-18, "reviewed to 8 Dec 2026") lists and `feature/database` lacked, without merging his branch.
+- **Changed:** migration `010_review_dec8.sql`: `garment.also`, `garment.item` (and both in `reporting.productivity_garment`), `box_weight.fit_counts` (and in `reporting.box_weights`). `db/import-hub.js`: `packable` in the box loop (a flagged garment put in a box anyway is in it; the status clean-up no longer takes it out), `box_item.in_at` from the row's `intoAt`, `fit_counts` from `countsFor`, a sent roster followed by its id (a number changed before the start moves it; the old number keeps nothing of it and goes when empty; a row taken out before the start loses its waiting garment), the order records' `shipWith` in the ship groups. `db/compare.js` counts a box's garments with `packable` too.
+- **Tests:** `db/__tests__/floor-notes-dec8.test.js`: one test an item (12, 14, 15, 17, 18).
+- **Not done:** the reports themselves do not yet filter sort-only runs or Also lines: the columns are there for them.
+- **Help:** none — nothing an operator or the supervisor sees changed (the database only)

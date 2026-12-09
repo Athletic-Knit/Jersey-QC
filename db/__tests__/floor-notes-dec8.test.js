@@ -134,3 +134,58 @@ describe("the floor notes of 7-8 Dec, through the hub, into the database", () =>
     expect((await one(db, "SELECT box_id FROM garment WHERE number = '10'")).box_id).toBeNull();
   });
 });
+
+describe("Noam's review of the 8 Dec features (items 12, 14, 15, 17, 18), through the hub, into the database", () => {
+  let db, hub;
+  const copy = () => importHub(db, hub.state(), { reference: reference() });
+  beforeEach(async () => { db = await openDb({ pglite: true }); await migrate(db); hub = makeHub(); });
+  afterEach(async () => { hub.close(); await db.close(); });
+  const boxOf = async number => (await one(db, "SELECT b.box_no FROM garment g LEFT JOIN box b ON b.id = g.box_id WHERE g.number = $1 AND g.on_roster", [number]))?.box_no ?? null;
+
+  it("12: a flagged garment put in a box anyway is in it; one not put in is not; when it went in is the row's", async () => {
+    const at = T - 30000;
+    const rows = [{ ...roster(3)[0], scanned: "pass", into: "1", intoAt: at }, { ...roster(3)[1], scanned: "flag", into: "1", anyway: true }, { ...roster(3)[2], scanned: "flag" }];
+    await hub.call("POST", "/stations/st-station1", report("278200", { rows }));
+    await copy();
+    expect(await boxOf("10")).toBe("1");
+    expect(await boxOf("11")).toBe("1");
+    expect(await boxOf("12")).toBeNull();
+    expect(new Date((await one(db, "SELECT bi.in_at FROM box_item bi JOIN garment g ON g.id = bi.garment_id WHERE g.number = '10'")).in_at).getTime()).toBe(at);
+    await copy();   // a copy again keeps the flagged one in its box
+    expect(await boxOf("11")).toBe("1");
+  });
+
+  it("14: the weight model's counts are scaled to the packer's count", async () => {
+    const f = FEATURES[0];
+    await hub.call("POST", "/boxweights", { counts: { [f]: 20 }, size: "large", weight: 30, station: "st-station1", order: "278210", bin: "1", id: "w-9", count: 22 });
+    await copy();
+    expect((await one(db, "SELECT fit_counts FROM reporting.box_weights")).fit_counts).toEqual({ [f]: 22 });
+  });
+
+  it("15: an order number changed and a row taken out before a station took it: the roster moves, the old number goes", async () => {
+    const { body: { id } } = await hub.call("POST", "/rosters", { orderNumber: "278220", rows: roster(3), by: "Sam" });
+    await copy();
+    expect(Number((await one(db, "SELECT count(*) AS n FROM garment g JOIN orders o ON o.id = g.order_id WHERE o.order_number = '278220'")).n)).toBe(3);
+    hub.tick(1000);
+    expect((await hub.call("POST", `/rosters/${id}/edit`, { orderNumber: "278221", rows: roster(3).slice(0, 2), by: "Sam" })).status).toBe(200);
+    await copy();
+    expect(await one(db, "SELECT id FROM orders WHERE order_number = '278220'")).toBeUndefined();
+    expect((await db.query("SELECT g.number FROM garment g JOIN orders o ON o.id = g.order_id WHERE o.order_number = '278221' ORDER BY g.number")).rows.map(r => r.number)).toEqual(["10", "11"]);
+    expect(Number((await one(db, "SELECT count(*) AS n FROM roster_import ri JOIN orders o ON o.id = ri.order_id WHERE o.order_number = '278221' AND ri.source = 'supervisor'")).n)).toBe(1);
+  });
+
+  it("17: the garments of an Also in this order line are marked, with their item", async () => {
+    await hub.call("POST", "/rosters", { orderNumber: "278230", rows: [...roster(1), { _id: 1, name: "", number: "", team: "", size: "84\" White", item: "Laces", also: true }], by: "Sam" });
+    await copy();
+    expect((await db.query("SELECT number, also, item FROM garment g JOIN orders o ON o.id = g.order_id WHERE o.order_number = '278230' ORDER BY also")).rows)
+      .toEqual([{ number: "10", also: false, item: "" }, { number: "", also: true, item: "Laces" }]);
+  });
+
+  it("18: ships with typed at the station puts the two orders in one ship group", async () => {
+    await hub.call("POST", "/stations/st-station1", report("278240", { rows: [{ ...roster(1)[0], scanned: "pass" }], shipWith: ["278241"] }));
+    await hub.call("POST", "/stations/st-station2", report("278241", { rows: [{ ...roster(1)[0], scanned: "pass" }] }));
+    await copy();
+    const g = (await db.query("SELECT order_number, ship_group_id FROM orders WHERE order_number IN ('278240', '278241') ORDER BY order_number")).rows;
+    expect(g[0].ship_group_id).toBe(g[1].ship_group_id);
+  });
+});

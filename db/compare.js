@@ -15,7 +15,7 @@
 // Demo orders are left out on both sides (the views leave them out). Run it right after a copy (db-plugin.js does, at
 // each copy), or by hand: `npm run db -- compare [data/hub.json]`.
 import { summarise, readUnsettled } from "../src/lib/export.js";
-import { binOfRow, inBin } from "../src/lib/roster.js";
+import { binOfRow, packable } from "../src/lib/roster.js";
 import { DEMO_ORDERS } from "../src/lib/demoorders.js";
 import { saneState } from "./import-hub.js";
 
@@ -81,7 +81,7 @@ export async function compareHubWithDb(db, raw) {
       JOIN garment g ON g.order_id = o.id AND g.run_stamp = l.run_stamp AND g.on_roster WHERE NOT o.is_demo GROUP BY o.order_number`)).rows.map(r => [r.order_number, num(r.n)]));
   for (const [n, rec] of latest) {
     if (!rec.rows.length && !inBoxes.has(n)) continue;
-    const boxed = rec.rows.filter(r => inBin(r) && S(binOfRow(rec.bins, rec.closedBins || [], r)) !== "").length;
+    const boxed = rec.rows.filter(r => packable(r) && S(binOfRow(rec.bins, rec.closedBins || [], r)) !== "").length;
     same("order, garments in a box", n, { in_a_box: boxed }, inBoxes.has(n) ? { in_a_box: inBoxes.get(n) } : null);
   }
 

@@ -35,8 +35,8 @@ import { cleanText, dbJson } from "./clean.js";
 import { eventKey } from "../hub-plugin.js";
 import { undidPass } from "../src/lib/export.js";
 import { isDupFlag } from "../src/lib/ledgerview.js";
-import { binOfRow, inBin, binFieldOf, isMetaKey, fieldKey } from "../src/lib/roster.js";
-import { BOXES } from "../src/lib/boxmodel.js";
+import { binOfRow, packable, binFieldOf, isMetaKey, fieldKey } from "../src/lib/roster.js";
+import { BOXES, countsFor } from "../src/lib/boxmodel.js";
 import { eventsOfRepair, CLOSE_HOW } from "../src/lib/repairs.js";
 import { DEMO_ORDERS } from "../src/lib/demoorders.js";
 
@@ -299,6 +299,8 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
     // Only orders already in the database are linked: a mistyped number makes no order.
     const shipPairs = [];
     for (const r of sent) for (const w of Array.isArray(r.shipWith) ? r.shipWith : []) shipPairs.push([S(r.orderNumber).trim(), S(w).trim()]);
+    // The station's own "Ships with" (the order record's shipWith, note 25; Noam's review item 18), typed by the operator too.
+    for (const r of runRecs) for (const w of r.shipWith) shipPairs.push([S(r.order).trim(), S(w).trim()]);
     for (const b of Object.values(state?.openBoxes || {})) {
       if (!b || typeof b !== "object") continue;
       for (const w of Array.isArray(b.orders) ? b.orders : []) shipPairs.push([S(b.from).trim(), S(w).trim()]);
@@ -348,6 +350,24 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
     const runOf = e => runId.get(runKeyOf(e.station, e.order, e.run)) ?? null;
 
     // ── Rosters the supervisor sent ───────────────────────────────────────
+    // A roster is followed by its id (Noam's review item 15): its order number changed on the board before a station took
+    // it moves the roster to the new number, and the old number keeps nothing of that roster (its waiting garments go).
+    // An old number with nothing else at all (no run, no garment, no other roster, no Paragon or website data) goes too.
+    const sentIds = sent.filter(s => oidOf(s.orderNumber)).map(s => S(s.id));
+    if (sentIds.length) {
+      const was = (await t.query("SELECT id, order_id, source_ref FROM roster_import WHERE source = 'supervisor' AND source_ref = ANY($1::text[])", [sentIds])).rows;
+      for (const w of was) {
+        const s = sent.find(x => S(x.id) === w.source_ref), to = s && oidOf(s.orderNumber);
+        if (!to || Number(w.order_id) === to) continue;
+        await t.query(`DELETE FROM garment g WHERE g.order_id = $1 AND g.run_stamp = 0 AND g.row_key LIKE $2
+          AND NOT EXISTS (SELECT 1 FROM garment_event e WHERE e.garment_id = g.id)`, [w.order_id, `s${w.source_ref}|%`]);
+        await t.query("UPDATE roster_import SET order_id = $2 WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM roster_import x WHERE x.order_id = $2 AND x.source = 'supervisor' AND x.source_ref = $3)", [w.id, to, w.source_ref]);
+        await t.query(`DELETE FROM orders o WHERE o.id = $1 AND o.source = 'hub' AND o.content_hash IS NULL AND o.website IS NULL
+          AND NOT EXISTS (SELECT 1 FROM run r WHERE r.order_id = o.id) AND NOT EXISTS (SELECT 1 FROM garment g WHERE g.order_id = o.id)
+          AND NOT EXISTS (SELECT 1 FROM roster_import ri WHERE ri.order_id = o.id) AND NOT EXISTS (SELECT 1 FROM order_edit e WHERE e.order_id = o.id)
+          AND NOT EXISTS (SELECT 1 FROM box b WHERE b.order_id = o.id)`, [w.order_id]);
+      }
+    }
     const imports = await upsert(t, "roster_import", { order_id: "bigint", source: "text", source_ref: "text", line_count: "int", imported_at: "timestamptz" },
       sent.filter(s => oidOf(s.orderNumber)).map(s => ({ order_id: oidOf(s.orderNumber), source: "supervisor", source_ref: S(s.id), line_count: (s.rows || []).length, imported_at: isoOf(s.createdAt) || now.toISOString() })),
       { conflict: ["order_id", "source", "source_ref"], update: ["line_count"], returning: "id, order_id, source_ref" });
@@ -357,7 +377,8 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
     const garments = new Map();   // order id|row_key → row
     const rowOf = (oid, row_key, run_stamp, r, extra = {}) => {
       const rest = Object.fromEntries(Object.entries(r).filter(([k, v]) => !ROW_KEYS.has(k) && !k.startsWith("_") && !isEmpty(v) && typeof v !== "object"));
-      return { order_id: oid, row_key, run_stamp, on_roster: true, number: S(r.number), name: S(r.name), team: S(r.team), size: S(r.size), style: S(r.style), extra: rest, status: statusOfRow(r), roster_import_id: null, shipped_at: null, ...extra };
+      return { order_id: oid, row_key, run_stamp, on_roster: true, number: S(r.number), name: S(r.name), team: S(r.team), size: S(r.size), style: S(r.style), extra: rest, status: statusOfRow(r), roster_import_id: null, shipped_at: null,
+        also: r.also === true, item: S(r.item).slice(0, 60), ...extra };
     };
     // A roster the supervisor sent, while no run of its order has started: its rows wait as garments of no run.
     const started = new Set(garmentRecs.map(r => S(r.order).trim()));
@@ -377,14 +398,21 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
     for (const e of events) {
       const oid = oidOf(e.order); if (!oid) continue;
       if (extraOf(e)) {
-        garments.set(`${oid}|x${e._key}`, { order_id: oid, row_key: `x${e._key}`, run_stamp: runOfStamp(e.run), on_roster: false, number: S(e.number), name: S(e.name), team: S(e.team), size: S(e.size), style: "", shipped_at: null,
+        garments.set(`${oid}|x${e._key}`, { order_id: oid, row_key: `x${e._key}`, run_stamp: runOfStamp(e.run), on_roster: false, number: S(e.number), name: S(e.name), team: S(e.team), size: S(e.size), style: "", shipped_at: null, also: false, item: "",
           extra: { reason: S(e.reason), ...(isDupFlag(e) ? { dup: true } : {}) }, status: own(EXTRA_STATUS, e.status) || "open", roster_import_id: null });
       } else if (!garments.has(`${oid}|${rowKeyOf(e.run, e.rowId)}`)) {
         garments.set(`${oid}|${rowKeyOf(e.run, e.rowId)}`, rowOf(oid, rowKeyOf(e.run, e.rowId), runOfStamp(e.run), { number: e.number, name: e.name, team: e.team, size: e.size }, { status: "open" }));
       }
     }
-    const gRows = await upsert(t, "garment", { order_id: "bigint", roster_import_id: "bigint", row_key: "text", run_stamp: "bigint", on_roster: "boolean", number: "text", name: "text", team: "text", size: "text", style: "text", extra: "jsonb", status: "text", shipped_at: "timestamptz" },
-      [...garments.values()], { conflict: ["order_id", "row_key"], update: ["number", "name", "team", "size", "style", "extra", "status", "shipped_at"], returning: "id, order_id, row_key" });
+    const gRows = await upsert(t, "garment", { order_id: "bigint", roster_import_id: "bigint", row_key: "text", run_stamp: "bigint", on_roster: "boolean", number: "text", name: "text", team: "text", size: "text", style: "text", extra: "jsonb", status: "text", shipped_at: "timestamptz", also: "boolean", item: "text" },
+      [...garments.values()], { conflict: ["order_id", "row_key"], update: ["number", "name", "team", "size", "style", "extra", "status", "shipped_at", "also", "item"], returning: "id, order_id, row_key" });
+    // A row the supervisor took out of a roster before a station took it (Noam's review item 15): its waiting garment goes.
+    for (const s of sent) {
+      const oid = oidOf(s.orderNumber); if (!oid || started.has(S(s.orderNumber).trim())) continue;
+      const keep = (s.rows || []).filter(r => !isEmpty(r?._id)).map(r => `s${s.id}|${S(r._id)}`);
+      await t.query(`DELETE FROM garment g WHERE g.order_id = $1 AND g.run_stamp = 0 AND g.row_key LIKE $2 AND NOT (g.row_key = ANY($3::text[]))
+        AND NOT EXISTS (SELECT 1 FROM garment_event e WHERE e.garment_id = g.id)`, [oid, `s${s.id}|%`, keep]);
+    }
     const garmentId = new Map(gRows.map(g => [`${g.order_id}|${g.row_key}`, Number(g.id)]));
     const garmentOf = e => { const oid = oidOf(e.order); return oid ? garmentId.get(`${oid}|${extraOf(e) ? `x${e._key}` : rowKeyOf(e.run, e.rowId)}`) ?? null : null; };
 
@@ -502,11 +530,12 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
       for (const r of rec.rows || []) { const g = garmentId.get(`${oid}|${rowKeyOf(rec.run, r._id)}`); if (g) considered.add(g); }
       for (const e of extrasOfRun.get(`${S(rec.order).trim()}|${runOfStamp(rec.run)}`) || []) { const g = garmentOf(e); if (g) considered.add(g); }
       for (const r of rec.rows || []) {
-        if (!inBin(r)) continue;
+        // What may be in a box (Noam's review item 12): passed, by hand, or flagged and put in anyway (roster.js packable).
+        if (!packable(r)) continue;
         const bin = binOfRow(bins, rec.closedBins || [], r);
         if (isEmpty(bin)) continue;
         if (!boxes.has(key(bin))) boxes.set(key(bin), blank(bin));
-        items.push({ k: key(bin), gid: garmentId.get(`${oid}|${rowKeyOf(rec.run, r._id)}`) });
+        items.push({ k: key(bin), gid: garmentId.get(`${oid}|${rowKeyOf(rec.run, r._id)}`), at: Number(r.intoAt) > 0 ? isoOf(Number(r.intoAt)) : null });
       }
       // An open box's size, team and label, as the station's Packing screen has them (binSummary: the box started with
       // Start packing, its size chosen; test round 4, 2 Dec 2026: only a closed box had a size).
@@ -534,12 +563,13 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
       [...boxes.values()], { conflict: ["source_key"], update: ["run_id", "group_key", "label", "size", "weight_lb", "opened_at", "closed_at", "counted", "count_off", "by_weight", "model_size"], returning: "id, source_key" });
     const boxId = new Map(bx.map(b => [b.source_key, Number(b.id)]));
     await t.query("UPDATE box b SET ship_group_id = o.ship_group_id FROM orders o WHERE o.id = b.order_id AND b.ship_group_id IS DISTINCT FROM o.ship_group_id");
-    const boxItems = uniqBy(items.filter(i => i.gid && boxId.get(i.k)).map(i => ({ box_id: boxId.get(i.k), garment_id: i.gid })), i => i.garment_id);
+    const boxItems = uniqBy(items.filter(i => i.gid && boxId.get(i.k)).map(i => ({ box_id: boxId.get(i.k), garment_id: i.gid, in_at: i.at || null })), i => i.garment_id);
     // A garment is in one box: where this import puts it. One it has left (un-checked, moved) is marked out.
     if (boxItems.length) {
       await t.query(`UPDATE box_item bi SET out_at = $2 FROM jsonb_to_recordset($1::jsonb) AS x(box_id bigint, garment_id bigint)
         WHERE bi.garment_id = x.garment_id AND bi.box_id <> x.box_id AND bi.out_at IS NULL`, [dbJson(boxItems), now.toISOString()]);
-      await t.query(`INSERT INTO box_item (box_id, garment_id, in_at) SELECT box_id, garment_id, $2 FROM jsonb_to_recordset($1::jsonb) AS x(box_id bigint, garment_id bigint)
+      // When it went in: the row's intoAt (Put in…, 8 Dec 2026) when it has one, else this copy's time.
+      await t.query(`INSERT INTO box_item (box_id, garment_id, in_at) SELECT box_id, garment_id, coalesce(in_at, $2) FROM jsonb_to_recordset($1::jsonb) AS x(box_id bigint, garment_id bigint, in_at timestamptz)
         ON CONFLICT (box_id, garment_id) DO UPDATE SET out_at = NULL WHERE box_item.out_at IS NOT NULL`, [dbJson(boxItems), now.toISOString()]);
     }
     await t.query(`UPDATE garment g SET box_id = bi.box_id, updated_at = now() FROM box_item bi
@@ -548,10 +578,11 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
     const inNow = new Set(boxItems.map(i => i.garment_id)), outNow = [...considered].filter(g => !inNow.has(g));
     if (outNow.length) await t.query(`WITH gone AS (UPDATE box_item bi SET out_at = $2 WHERE bi.garment_id = ANY($1::bigint[]) AND bi.out_at IS NULL RETURNING bi.garment_id)
       UPDATE garment g SET box_id = NULL, updated_at = now() FROM gone WHERE g.id = gone.garment_id`, [outNow, now.toISOString()]);
-    // A roster garment no longer passed is in no box (an extra is flagged and still goes in one: note 11).
+    // A roster garment no longer passed is in no box (an extra is flagged and still goes in one: note 11), unless this
+    // copy put it in one (flagged and put in anyway, item 12).
     await t.query(`WITH gone AS (UPDATE box_item bi SET out_at = $1 FROM garment g
-        WHERE g.id = bi.garment_id AND bi.out_at IS NULL AND g.on_roster AND g.status NOT IN ('pass', 'manual') RETURNING bi.garment_id)
-      UPDATE garment g SET box_id = NULL, updated_at = now() FROM gone WHERE g.id = gone.garment_id`, [now.toISOString()]);
+        WHERE g.id = bi.garment_id AND bi.out_at IS NULL AND g.on_roster AND g.status NOT IN ('pass', 'manual') AND NOT (bi.garment_id = ANY($2::bigint[])) RETURNING bi.garment_id)
+      UPDATE garment g SET box_id = NULL, updated_at = now() FROM gone WHERE g.id = gone.garment_id`, [now.toISOString(), [...inNow]]);
 
     // A start taken back (← Back on the set-out screen) or left at once for a new start of the same order on the same
     // station: a run with no scans and no reads, a later run after it. It stays in the record, marked abandoned, so
@@ -581,12 +612,14 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
     // A weighing with its own id (weight-led boxes, 8 Dec 2026) is keyed by it: a correction replaces it here as on the hub.
     const intOrNull = v => (Number.isInteger(v) ? v : null);
     await upsert(t, "box_weight", { source_key: "text", counts: "jsonb", size: "text", weight_lb: "numeric", at: "timestamptz", construction: "text", other_items: "boolean",
-      weighing_id: "text", station_id: "text", order_number: "text", box_no: "text", open: "boolean", packer_count: "int", estimate: "int", weight_was: "numeric", edited_at: "timestamptz" },
+      weighing_id: "text", station_id: "text", order_number: "text", box_no: "text", open: "boolean", packer_count: "int", estimate: "int", weight_was: "numeric", edited_at: "timestamptz", fit_counts: "jsonb" },
       uniqBy((state?.boxWeights || []).filter(Boolean).map(a => ({ source_key: S(a.id) ? `w:${S(a.station)}|${S(a.id)}` : keyOfObj(a), counts: a.counts || {}, size: S(boxSizeOf(a.box ?? a.size) || ""), weight_lb: Number.isFinite(+(a.weight ?? a.lb)) ? +(a.weight ?? a.lb) : null, at: isoOf(a.at ?? a.t),
         construction: ["stitched", "sublimated", "unknown"].includes(a.construction) ? a.construction : null, other_items: !!a.otherItems,
         weighing_id: S(a.id) || null, station_id: S(a.station) || null, order_number: S(a.order) || null, box_no: S(a.bin) || null, open: a.open === true,
-        packer_count: intOrNull(a.count), estimate: intOrNull(a.est), weight_was: Number.isFinite(+a.weightWas) && a.weightWas !== null && a.weightWas !== undefined ? +a.weightWas : null, edited_at: isoOf(a.editedAt) })), a => a.source_key),
-      { conflict: ["source_key"], update: ["counts", "size", "weight_lb", "construction", "other_items", "station_id", "order_number", "box_no", "open", "packer_count", "estimate", "weight_was", "edited_at"] });
+        packer_count: intOrNull(a.count), estimate: intOrNull(a.est), weight_was: Number.isFinite(+a.weightWas) && a.weightWas !== null && a.weightWas !== undefined ? +a.weightWas : null, edited_at: isoOf(a.editedAt),
+        // The counts as the weight model fits them (Noam's review item 14): scaled to the packer's count when there is one.
+        fit_counts: countsFor(a) })), a => a.source_key),
+      { conflict: ["source_key"], update: ["counts", "size", "weight_lb", "construction", "other_items", "station_id", "order_number", "box_no", "open", "packer_count", "estimate", "weight_was", "edited_at", "fit_counts"] });
     // ── Garments the supervisor closed on the Repairs tab (item 2) ───────────
     // The hub keeps state.repairsClosed for 90 days; here for good. The flag line it closed is the newest the hub still
     // has (eventsOfRepair, the hub's own lookup); a line the hub has pruned keeps the one found before.

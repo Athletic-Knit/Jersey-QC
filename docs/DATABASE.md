@@ -120,6 +120,15 @@ the same state twice changes nothing.
     every packer count is now kept in `box.counted`), extras and duplicates in a box (`box_item`: a closed box's
     `extras`, an open one's from the event's `into`), a garment taken out of an open box (its `box_item` ends), the
     lengths and colours learnt and whether the learnt weights are on (`setting`: `learned_also`, `weights_on`).
+  - **Noam's review of the 8 Dec features** (migration 010; his note on `node-server`, items 12-18, built on
+    `feature/database` on 9 Dec 2026 without merging that branch): a flagged garment put in a box anyway is in its box
+    (`packable` in the box loop, and in the check), `box_item.in_at` from the row's `intoAt`; `box_weight.fit_counts`
+    and `reporting.box_weights.fit_counts`, the counts as the weight model fits them (`countsFor`: scaled to the packer's
+    count); a roster followed by its id, so an order number changed before the start moves the roster and the old
+    number keeps nothing of it (it goes when it has nothing else), and a row taken out before the start loses its
+    waiting garment; `garment.also` and `garment.item` (an Also in this order line: its size is a length and colour,
+    not a garment size; `reporting.productivity_garment` has both so a report by size can leave them out); ships with
+    typed at the station puts the orders in one ship group.
 
 ## Does the database say what the hub says? (`db/compare.js`)
 
@@ -223,7 +232,7 @@ The screen fills in what is still empty and shows a green box. The details are i
 
 ## Changing the schema
 
-- **New migration file for every change.** Add the next `db/migrations/00N_….sql` (009 is the last one); never edit one that has been applied anywhere. `migrate` refuses a file whose checksum changed (line endings don't count, so Windows checkouts are fine).
+- **New migration file for every change.** Add the next `db/migrations/00N_….sql` (010 is the last one); never edit one that has been applied anywhere. `migrate` refuses a file whose checksum changed (line endings don't count, so Windows checkouts are fine).
 - **Views are generated.** Edit the template in `db/gen-reporting.mjs`, not `002_reporting.sql`. Once 002 has been applied on a real server, a view change goes in a new migration (`CREATE OR REPLACE VIEW …`).
 - **Reference data follows the app.** The reasons and checks come from `src/config.js` on every import (`db/reference.js`), so a new reason in the app reaches the database by itself.
 
