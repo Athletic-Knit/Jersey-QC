@@ -34,6 +34,13 @@ and sizes, customer name, due date, etc)". Built on `Noam-Testing`. It is on the
 - **← Back on the set-out screen** brings the form back as it was, without asking again.
 - **Help:** topic "Start an order" (`setup`). The operator guide's "Start an order" also explains it.
 
+## On the board: Assign an order (9 Dec 2026)
+
+Only the supervisor types order numbers, so the board's **Assign an order** looks the order up too, with the same
+answer, card and rules (`AssignOrderDialog`). The website's roster becomes the order's garments while no file is chosen:
+the drop box reads "✓ The website's roster of order N" and the order is sent as "website roster of N (n garments)".
+A file chosen wins; Edit does not look up. Tests: `src/__tests__/board-assign.test.jsx`. Help: `board-assign`.
+
 ## How the answer is made (`db/lookup.js`)
 
 1. **The website,** asked now by the order number (its `paragonNumber`). Only that order's items, sizes in the

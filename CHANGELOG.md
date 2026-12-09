@@ -1887,3 +1887,12 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** eslint and vitest (the database tests on PGlite 0.5.17).
 - **Not done:** `jqc_reader` on AK-NB-165 (made by `postgres`, then the grants); the database tests run on PGlite only, never on the server; the nightly `pg_dump` on Windows. Not on development, testing or the floor.
 - **Help:** none — nothing on a station or the board changed (the database only)
+
+## 2026-12-09 · Assign an order looks the order up by its number (`database`)
+- **Asked for:** the co-op, 9 Dec 2026: only the supervisor types order numbers, and the board's Assign an order filled nothing in for 278185, though the database and the website had its roster and customer.
+- **Changed:** `AssignOrderDialog`: six digits in Order number ask the server (`hub.orderLookup`, db/lookup.js) as the station's setup form does, with its card (`OrderLookupNote`, now exported from App.jsx) and its filling rules. The website's roster is the order's garments while no file is chosen (the drop box: "✓ The website's roster of order N"); it is sent as "website roster of N (n garments)". Customer, garment type, notes (due date, decoration, colours), STOP sign, how it is made and the garment fill where empty; Paragon's sizes alone fill the typed sizes. A file chosen wins; Edit does not look up; a server without the lookup shows nothing.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, docs/ORDER-LOOKUP.md, Help.
+- **Tests:** `board-assign.test.jsx`: the website's roster sent with the customer and colours; a file chosen after it wins; a number not found sends nothing.
+- **Tried:** the development server on AK-NB-165 (5174) with Postgres 18.7: order 278185.
+- **Not done:** not on development, testing or the floor.
+- **Help:** board-assign

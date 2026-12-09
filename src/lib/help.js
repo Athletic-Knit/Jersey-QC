@@ -963,11 +963,12 @@ export const HELP_TOPICS = [
     words: ["station", "panel", "pace", "idle", "order number", "remove"],
   }),
   T({
-    id: "board-assign", board: true, group: "howto", screens: ["board"], added: "2026-12-04", updated: "2026-12-08",
+    id: "board-assign", board: true, group: "howto", screens: ["board"], added: "2026-12-04", updated: "2026-12-09",
     title: "Assign an order",
     when: "**＋ Assign an order** in the header, or **Assign an order** on a station's tile.",
     steps: [
       "**1 · The order**: drop the roster file on the box, or tap it to choose one. It fills the order number, ships with and the garment when the file has them. Check the **Order number**, then **Customer**, **Ships with** and **Notes for the station**.",
+      "On a server with the order lookup, type the **Order number** first: a green box shows what was found (customer, team, colours, the roster by size) and the drop box reads **✓ The website's roster of order N**, so no file is needed. A file chosen after it replaces it.",
       "No roster file (socks and the like)? **✎ No roster: type the sizes**: pick a size, type how many, **Add**; again for each size (**Goalie** for a goalie size, ✕ to take one off). They are the garment you pick in step 2; the order is sorted by size.",
       "**Also in this order** (laces and the like): the item, its length, its colour and how many, then **Add**. Length and colour offer every value typed before; type a new one if it is not there. The station counts them and boxes them by quantity; the box list says **24x Laces 84\" White**.",
       "**2 · The garment**: the garment type, the garment, the **STOP sign** (**🛑 Has a STOP sign** when the garments carry the STOP patch: the station then checks each one), how it is made (**▸ Set it / read the order form** reads the Paragon PDF) and how the boxes are sorted.",
@@ -979,7 +980,7 @@ export const HELP_TOPICS = [
     ],
     watch: "A station busy with an order gets the new one when its order ends. An order with a construction no check covers cannot be sent: an admin adds the check.",
     next: ["board-edit", "board-queue", "board-planned"],
-    words: ["assign", "send", "roster", "order", "station", "socks", "no roster", "unrostered", "sizes", "stop sign", "laces", "also", "no inspection", "sort only", "returned"],
+    words: ["assign", "send", "roster", "order", "station", "socks", "no roster", "unrostered", "sizes", "stop sign", "laces", "also", "no inspection", "sort only", "returned", "lookup", "website", "order number", "paragon"],
   }),
   T({
     id: "board-queue", board: true, group: "howto", screens: ["board"], added: "2026-12-04", updated: "2026-12-04",

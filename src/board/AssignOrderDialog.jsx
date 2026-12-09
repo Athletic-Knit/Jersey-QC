@@ -17,14 +17,21 @@
 //   "No inspection (sort only)" (`noInspection`): the station runs the order under the sorter's rules.
 //   "Also in this order": lines of item, length, colour and quantity (Laces 84" White × 24); the length and the
 //   colour offer every value typed before on any PC (`hub.learned`). They go as rows of a counted kind.
+// The order looked up by its number (the co-op, 9 Dec 2026: only the supervisor types order numbers, so the lookup
+//   belongs here too): as on the station's order screen, six digits ask the server (db/lookup.js: the database,
+//   Paragon, the website's roster). The website's roster becomes the order's garments when no file is chosen and no
+//   sizes are typed; Paragon's sizes alone (a socks order) fill the typed sizes. The customer, garment type, notes,
+//   STOP sign, how it is made and the garment fill only what is still empty or was filled by the last lookup.
+//   A file chosen always wins. Not in Edit. A server without the lookup (404) shows nothing.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cleanAlso, alsoRows, alsoText, baseRows, EDIT_WHEN_TAKEN } from "../lib/rosteredit.js";
 import { hub } from "../lib/hub.js";
-import { parseCSV, parseExcel, orderNumberOf, shipWithOf, shipNorm, orderList, typedRoster, typedLines, allBlank, teamKey, shortSize, bySize, SIZE_GROUPS } from "../lib/roster.js";
-import { rosterGarment, styleKind, garment as garmentShape } from "../lib/garments.js";
+import { parseCSV, parseExcel, orderNumberOf, shipWithOf, shipNorm, orderList, typedRoster, typedLines, allBlank, teamKey, shortSize, bySize, SIZE_GROUPS, normaliseRosterRows } from "../lib/roster.js";
+import { rosterGarment, styleKind, garment as garmentShape, orderGarmentOf } from "../lib/garments.js";
 import { STATIONS, DEFAULT_ORDER_GARMENT } from "../config.js";
-import { cleanOrderCounts, typesOf, typeLabel } from "../lib/construction.js";
-import { JerseyTypePicker, GarmentPicker, ConstructionPicker, OrderCountsPicker, BinByPicker, ShipWithField, StopSignPicker } from "../App.jsx";
+import { cleanOrderCounts, typesOf, typeLabel, constructionFromParagon } from "../lib/construction.js";
+import { lookupNotes } from "../lib/orderlookup.js";
+import { JerseyTypePicker, GarmentPicker, ConstructionPicker, OrderCountsPicker, BinByPicker, ShipWithField, StopSignPicker, OrderLookupNote } from "../App.jsx";
 import { constructionStop, qcInUse, stationLabel, FONT_DISPLAY } from "../shared.js";
 import { Dialog, Btn, Field, Status } from "./ui.jsx";
 import { input, rosterPreview } from "./util.js";
@@ -185,6 +192,61 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
   const fileRef = useRef(null);
   const [drag, setDrag] = useState(false);
 
+  // The lookup by order number (see the header). `look`: { number, state: looking | found | none | error | unavailable };
+  // `filled`: what the last lookup put in each box, so another number replaces it and a value typed since stays.
+  const [looked, setLooked] = useState(null);
+  const [look, setLook] = useState(null);
+  const lookSeq = useRef(0), lookedNumber = useRef(""), filled = useRef({});
+  const typedByHand = useRef(editTyped);
+  const now$ = useRef({ order, file });
+  useEffect(() => { now$.current = { order, file }; });
+  const fillFrom = r => {
+    const o = r?.order || {}, was = filled.current, now = {};
+    const take = (key, setter, value, empty = "") => {
+      now[key] = value ?? empty;
+      setter(cur => (cur === empty || (typeof cur === "string" && !cur.trim()) || (key in was && cur === was[key]) ? now[key] : cur));
+    };
+    take("customer", setCustomer, o.customer || "");
+    take("jerseyType", setJerseyType, o.garmentType || "");
+    take("notes", setNotes, lookupNotes(r));
+    take("stopSign", setStopSign, !!o.stopSign, false);
+    take("construction", setConstruction, r ? constructionFromParagon(qcInUse(), r) : null, null);
+    if (o.garmentKind && !garmentByHand.current) setGarment(orderGarmentOf(o.garmentKind));
+    // No roster on the website but Paragon's sizes (a socks order): the sizes are typed in for the supervisor.
+    const lines0 = !r?.roster?.length && r?.garments?.length ? r.garments.map(g => ({ size: g.size, qty: g.qty })) : null;
+    const sameLines = l => JSON.stringify(l) === JSON.stringify(was.lines || null);
+    if (lines0 && !now$.current.file && !typedByHand.current) { setTyped(true); setBinBy("size"); setLines(l => (!l.length || sameLines(l) ? lines0 : l)); now.lines = lines0; }
+    else if (!lines0) {
+      if (was.lines) { setLines(l => (sameLines(l) ? [] : l)); setTyped(t => (t && was.typed && !typedByHand.current ? false : t)); }
+      if (r?.roster?.length && !typedByHand.current) setTyped(false);
+    }
+    now.typed = !!lines0;
+    filled.current = now;
+  };
+  useEffect(() => {
+    if (edit) return undefined;
+    const num = order.trim();
+    const seq = ++lookSeq.current;   // a newer number makes an answer still on its way stale
+    if (!/^\d{6,}$/.test(num) || lookedNumber.current === num) return undefined;
+    const t = setTimeout(async () => {
+      setLook({ number: num, state: "looking" });
+      try {
+        const r = await hub.orderLookup(num);
+        if (seq !== lookSeq.current || now$.current.order.trim() !== num) return;
+        if (!r?.found) { fillFrom(null); lookedNumber.current = ""; setLooked(null); setLook({ number: num, state: r?.warnings?.length ? "error" : "none", note: (r?.warnings || []).join(" ") }); return; }
+        lookedNumber.current = num;
+        setLooked(r); setLook({ number: num, state: "found" });
+        fillFrom(r);
+      } catch (e) {
+        if (seq === lookSeq.current) setLook({ number: num, state: e.status === 404 ? "unavailable" : "error", note: e.message });
+      }
+    }, 450);
+    return () => clearTimeout(t);
+  }, [order]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const lookedNow = !edit && looked && looked.number === order.trim() ? looked : null;
+  // The website's roster as the order's garments, while no file is chosen.
+  const lookedRows = useMemo(() => (!file && lookedNow?.roster?.length ? normaliseRosterRows(lookedNow.roster) : null), [file, lookedNow]);
+
   const choose = async f => {
     if (!f) return;
     setFile(f); setFileErr(""); setRows(null);
@@ -219,10 +281,10 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
   // What the garments are (the count screen, the lists: "Hockey socks"), and the rows a typed order makes.
   const item = garmentShape(garment).label;
   const typedRows = useMemo(() => (typed ? typedRoster(lines, { item }) : null), [typed, lines, item]);
-  const ownRows = typed ? typedRows : rows;
+  const ownRows = typed ? typedRows : rows || lookedRows;
   // The garments sent: the roster's (or the typed sizes'), then a counted row for each piece of the extra lines.
   const theRows = useMemo(() => (ownRows?.length ? [...ownRows, ...alsoRows(also)] : ownRows), [ownRows, also]);
-  const toTyped = on => { setTyped(on); setErr(""); if (on && binBy === "team") setBinBy("size"); };   // a socks order is sorted by size, as at the station
+  const toTyped = on => { typedByHand.current = true; setTyped(on); setErr(""); if (on && binBy === "team") setBinBy("size"); };   // a socks order is sorted by size, as at the station
   const ready = !!order.trim() && !!theRows?.length && !stop;
   // Edit (note 22): what changed goes to the hub; a running order sends only what it may change.
   const save = async () => {
@@ -259,7 +321,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
     try {
       const station = planning ? "" : target;
       await hub.sendRoster({ orderNumber: order.trim(), notes: notes.trim(), customer: customer.trim(), jerseyType, construction, inspection: cleanOrderCounts(counts), garment, binBy, stopSign, noInspection, also,
-        fileName: typed ? `${item}: typed sizes (${ownRows.length} pcs)` : file.name, rows: theRows, by, forStation: station,
+        fileName: typed ? `${item}: typed sizes (${ownRows.length} pcs)` : file ? file.name : `website roster of ${order.trim()} (${ownRows.length} garments)`, rows: theRows, by, forStation: station,
         ...(planning ? { plan: true, planFor } : { first: !!(station && firstIt) }), shipWith: orderList(shipText || (typed ? "" : shipWithOf(rows).join(" "))).filter(n => n !== order.trim()) });
       // Its place in the station's queue: first when asked, else after the ones waiting already.
       const ahead = station ? stationQueue(rosters, station).length : 0;
@@ -271,6 +333,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
   const again = () => {
     setFile(null); setRows(null); setTyped(false); setLines([]); setStopSign(false); setOrder(""); setCustomer(""); setShipText(""); setNotes(""); setJerseyType(""); setGarment(DEFAULT_ORDER_GARMENT);
     garmentByHand.current = false; setConstruction(null); setShowMade(false); setBinBy("size"); setCounts({}); setNoInspection(false); setAlso([]); setMore(false); setTarget(sent?.planned ? PLAN : initialStation || ""); setFirstIt(false); setSent(null); setErr("");
+    setLooked(null); setLook(null); lookedNumber.current = ""; filled.current = {}; typedByHand.current = false;
   };
   // Enter in a text box does not send by accident; Ctrl+Enter does.
   useEffect(() => {
@@ -322,13 +385,19 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
           <fieldset disabled={locked} data-testid="assign-rows" style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: "flex", flexDirection: "column", gap: 12, opacity: locked ? 0.6 : 1 }}>
           {typed ? <TypedSizes lines={lines} item={item} onChange={setLines} /> : <div onClick={() => { if (!locked) fileRef.current?.click(); }} onDragOver={e => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
             onDrop={e => { e.preventDefault(); setDrag(false); choose(e.dataTransfer.files?.[0]); }} data-testid="assign-drop"
-            style={{ border: `2px dashed ${rows ? "var(--k-green)" : drag ? "var(--k-blue)" : "var(--k-rule-3)"}`, background: rows ? "var(--k-tint-green-faint)" : drag ? "var(--k-tint-blue-faint)" : "var(--k-card)", borderRadius: 14, padding: "14px 16px", cursor: "pointer", textAlign: "center" }}>
+            style={{ border: `2px dashed ${rows || lookedRows ? "var(--k-green)" : drag ? "var(--k-blue)" : "var(--k-rule-3)"}`, background: rows || lookedRows ? "var(--k-tint-green-faint)" : drag ? "var(--k-tint-blue-faint)" : "var(--k-card)", borderRadius: 14, padding: "14px 16px", cursor: "pointer", textAlign: "center" }}>
             {rows ? (
               <>
                 <div style={{ fontSize: 17, fontWeight: 800, color: "var(--k-green-ink)" }}>✓ {file ? file.name : edit?.fileName || "The roster sent"}</div>
                 <div style={{ fontSize: 16, color: "var(--k-ink-2)", marginTop: 4 }}>{rosterPreview(rows)}</div>
                 {!locked && <div style={{ fontSize: 14, color: "var(--k-ink-4)", marginTop: 4 }}>Click to choose another file</div>}
               </>
+            ) : lookedRows ? (
+              <div data-testid="assign-website-roster">
+                <div style={{ fontSize: 17, fontWeight: 800, color: "var(--k-green-ink)" }}>✓ The website's roster of order {lookedNow.number}</div>
+                <div style={{ fontSize: 16, color: "var(--k-ink-2)", marginTop: 4 }}>{rosterPreview(lookedRows)}</div>
+                <div style={{ fontSize: 14, color: "var(--k-ink-4)", marginTop: 4 }}>Click to use a roster file instead</div>
+              </div>
             ) : (
               <>
                 <div style={{ fontSize: 28 }}>📂</div>
@@ -342,7 +411,8 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
           <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.tsv,.txt" style={{ display: "none" }} data-testid="assign-file" onChange={e => { choose(e.target.files?.[0]); e.target.value = ""; }} />
           <Field label="Also in this order" hint="laces and the like: counted at the station, packed by quantity"><AlsoLines lines={also} onChange={setAlso} learned={learned} disabled={locked} /></Field>
           </fieldset>
-          <Field label="Order number"><input value={order} onChange={e => setOrder(e.target.value)} placeholder="e.g. 264247" style={input} data-testid="assign-order" /></Field>
+          <Field label="Order number"><input value={order} onChange={e => setOrder(e.target.value)} placeholder="e.g. 264247" style={input} data-testid="assign-order" />
+            {!edit && <OrderLookupNote look={look?.number === order.trim() ? look : null} r={lookedNow} usingRoster={!file && !typed} />}</Field>
           <Field label="Customer" hint="on the box's outside label"><input value={customer} onChange={e => setCustomer(e.target.value)} placeholder="e.g. Source for Sports" style={input} /></Field>
           <Field label="Ships with" hint="other order numbers, boxed together"><ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" screenKeys={false} /></Field>
           <Field label="Notes for the station"><textarea value={notes} onChange={e => setNotes(e.target.value)} rows={1} placeholder="remarks from the order paper" style={{ ...input, resize: "vertical" }} /></Field>

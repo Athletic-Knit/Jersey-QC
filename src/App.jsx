@@ -1105,7 +1105,7 @@ function TypedSizesModal({ lines, item, onChange, onClose }) {
 // 1 Dec 2026), so nothing has to be typed or picked again. Every start hands the form on as `form`.
 // What the order number found (OrderSetupModal's lookup): a card under the order number, or a line saying it is
 // being looked up, was not found, or could not be asked. Nothing at all on a server without the lookup.
-function OrderLookupNote({ look, r, usingRoster }) {
+export function OrderLookupNote({ look, r, usingRoster }) {
   if (!look || look.state === "unavailable") return null;
   const line = (text, color = "var(--k-ink-3)") => <div data-testid="order-lookup" style={{ marginTop: 6, fontSize: 15, color, lineHeight: 1.35 }}>{text}</div>;
   if (look.state === "looking") return line(`⏳ Looking up order ${look.number} in Paragon and on the website…`);
