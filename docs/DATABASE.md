@@ -112,6 +112,31 @@ the same state twice changes nothing.
   - **Partial shipments** (migration 007; Noam, 8 Dec 2026): an order that shipped short. The station sends what has
     gone (`shipped`), the hub stamps each garment when it went (`shipmentOf`), the database keeps
     `run.shipped_short_at`, `run.shipped_first_count` and `garment.shipped_at`. The reports will be Jersey QC's own.
+  - **The floor notes of 7-8 Dec** (migration 008; the co-op, 9 Dec 2026): sort only (`orders.no_inspection`,
+    `run.no_inspection`), ships with as the station reports it (`orders.ship_with`, `run.ship_with`), Also in this order
+    (`orders.also_lines`), every change the supervisor made to an assigned order (`order_edit`; the hub keeps only the
+    newest), a weighing keyed by its own id with the packer's count, the estimate and the weight before a correction
+    (`box_weight`), a closed box's count by weight and whether the count was off (`box.by_weight`, `box.count_off`;
+    every packer count is now kept in `box.counted`), extras and duplicates in a box (`box_item`: a closed box's
+    `extras`, an open one's from the event's `into`), a garment taken out of an open box (its `box_item` ends), the
+    lengths and colours learnt and whether the learnt weights are on (`setting`: `learned_also`, `weights_on`).
+
+## Does the database say what the hub says? (`db/compare.js`)
+
+The database runs beside the hub until it is shown to agree (the co-op, 9 Dec 2026; Noam's plan: about a week, then
+compare). `compareHubWithDb(db, hubState)` works the hub's side out with the floor's own code (`summarise`,
+`readUnsettled`, `binOfRow`) and compares it with the reporting views: the day sheet station by station and for the
+day (`pace_day_station`, `pace_day`), each order's garments by status (`order_summary`), the garments in a box, the
+reads not confirmed day by day (`not_confirmed`), and how many scans and reads each holds (the database may hold
+more: it keeps what the hub prunes after 90 days). Demo orders and roster rows with no id are left out on both sides.
+- **On the server:** after every copy (`db-plugin.js`), the log says "the hub and the database agree (N values
+  compared …)" or "N of M values differ: …", only when the answer changes. `GET /api/db/compare` gives every
+  difference (`?now=1` copies first); `GET /api/db/status` has the summary. Both on the server's own PC only.
+- **By hand:** `npm run db -- compare [data/hub.json] [--copy]` (stop the server first with PGlite). A raw file is
+  read as the hub reads it (`normaliseLedger`): a file saved before 23 Nov 2026 filed one scan several times.
+- **Tried on real data (9 Dec 2026):** the development server's data file (31 days, 71 orders, 4,372 scans, 150
+  reads: 1,290 values, all agree) and the last floor copy in the OneDrive folder (9 Nov: 15 days, 26 orders, 620
+  scans: 536 values, all agree).
 
 ## The reporting views (for managers, Power BI and 4D-MPC)
 
@@ -133,6 +158,7 @@ Everything outside tools read is in the `reporting` schema. They get the `jqc_re
 | `box_weights` | weighed box: its construction, other items, and whether the hub's weight model uses it |
 | `box_model_accuracy` | week: boxes, how many the box model picked the same size as the operator |
 | `shipments` | run that shipped short: the first shipment, how many garments followed, what is still to go, days to complete |
+| `order_edits` | each change the supervisor made to an assigned order: when, who, in words, the fields, whether a station had it |
 
 Demo orders (`orders.is_demo`) are in no view (migration 006).
 
@@ -196,7 +222,7 @@ The screen fills in what is still empty and shows a green box. The details are i
 
 ## Changing the schema
 
-- **New migration file for every change.** Add the next `db/migrations/00N_….sql` (007 is the last one); never edit one that has been applied anywhere. `migrate` refuses a file whose checksum changed (line endings don't count, so Windows checkouts are fine).
+- **New migration file for every change.** Add the next `db/migrations/00N_….sql` (008 is the last one); never edit one that has been applied anywhere. `migrate` refuses a file whose checksum changed (line endings don't count, so Windows checkouts are fine).
 - **Views are generated.** Edit the template in `db/gen-reporting.mjs`, not `002_reporting.sql`. Once 002 has been applied on a real server, a view change goes in a new migration (`CREATE OR REPLACE VIEW …`).
 - **Reference data follows the app.** The reasons and checks come from `src/config.js` on every import (`db/reference.js`), so a new reason in the app reaches the database by itself.
 

@@ -97,10 +97,11 @@ describe("the station's new data, through the hub, into the database", () => {
     expect((await db.query("SELECT worked_min FROM station_day")).rows).toEqual([{ worked_min: 260 }]);
   });
 
-  it("a count that agreed with the list is not kept", async () => {
+  // Since the weight-led boxes (8 Dec 2026) every packer count is kept, with whether it was off (migration 008).
+  it("a count that agreed with the list is kept, marked not off", async () => {
     await hub.call("POST", "/stations/st-station1", report({ closedBins: [{ bin: "1", key: "*", ids: [1], box: "medium", counted: 1, countOff: false, closedAt: T }] }));
     await importHub(db, hub.state(), { reference: reference() });
-    expect((await db.query("SELECT counted FROM box")).rows[0].counted).toBeNull();
+    expect((await db.query("SELECT counted, count_off FROM box")).rows[0]).toEqual({ counted: 1, count_off: false });
   });
 
   it("a roster the supervisor sent with its construction gives the order its construction", async () => {

@@ -152,7 +152,11 @@ const saneRec = r => ({ ...r, order: scalar(r.order), run: scalar(r.run), statio
   firstSeen: Number.isFinite(r.firstSeen) ? r.firstSeen : null, lastSeen: Number.isFinite(r.lastSeen) ? r.lastSeen : null,
   rows: list(r.rows).filter(plain).map(x => ({ ...x, _id: scalar(x._id), scanned: typeof x.scanned === "string" ? x.scanned : false })),
   bins: plain(r.bins), closedBins: list(r.closedBins).filter(c => plain(c) && Array.isArray(c.ids)), binSummary: list(r.binSummary).filter(plain), counts: plain(r.counts) || {}, idle: saneSpells(r.idle), away: saneSpells(r.away),
-  construction: plain(r.construction), inspection: plain(r.inspection), labelsVersion: typeof r.labelsVersion === "string" ? r.labelsVersion : "", shipped: plain(r.shipped) && plain(r.shipped.went) ? r.shipped : null });
+  construction: plain(r.construction), inspection: plain(r.inspection), labelsVersion: typeof r.labelsVersion === "string" ? r.labelsVersion : "", shipped: plain(r.shipped) && plain(r.shipped.went) ? r.shipped : null,
+  noInspection: r.noInspection === true, shipWith: list(r.shipWith).filter(n => typeof n === "string" || typeof n === "number").map(n => String(n).trim()).filter(Boolean).slice(0, 20) });
+// A sent roster's ships-with numbers and Also in this order lines, as the hub keeps them.
+const shipList = v => [...new Set(list(v).filter(n => typeof n === "string" || typeof n === "number").map(n => String(n).trim()).filter(Boolean))].slice(0, 20);
+const alsoList = v => list(v).filter(plain).map(a => ({ item: S(a.item).slice(0, 60), length: S(a.length).slice(0, 30), colour: S(a.colour).slice(0, 40), qty: Math.max(0, Math.min(1000, Math.floor(Number(a.qty)) || 0)) })).filter(a => a.item && a.qty > 0).slice(0, 20);
 export function saneState(state) {
   const s = plain(state) || {};
   const ledger = Object.fromEntries(Object.entries(plain(s.ledger) || {}).filter(([day, d]) => /^\d{4}-\d{2}-\d{2}$/.test(day) && plain(d))
@@ -251,6 +255,19 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
       WHERE o.order_number = x.n AND (o.planned, o.waiting, o.planned_for, o.assigned_station, o.assigned_at, o.assigned_by, o.queue_pos)
         IS DISTINCT FROM (x.planned, x.waiting, x.planned_for, x.assigned_station, x.assigned_at, x.assigned_by, x.queue_pos)`, [dbJson([...plans.values()])]);
     await t.query(`UPDATE orders SET planned = false, waiting = false, updated_at = now() WHERE (planned OR waiting) AND NOT (order_number = ANY($1::text[]))`, [[...plans.keys()]]);
+    // Sort only, ships with, Also in this order (floor notes of 7-8 Dec 2026; migration 008): the sent roster, then each
+    // run's record, the newest last. Sort only is true when either says so; ships with is every number either named.
+    const notes8 = new Map();
+    const note8 = (n, f) => { const k = S(n).trim(); if (k) notes8.set(k, f(notes8.get(k) || { n: k, no_inspection: false, ship_with: [], also_lines: null })); };
+    for (const s of sent) note8(s.orderNumber, x => ({ ...x, no_inspection: x.no_inspection || s.noInspection === true, ship_with: [...new Set([...x.ship_with, ...shipList(s.shipWith)])],
+      also_lines: alsoList(s.also).length ? alsoList(s.also) : x.also_lines }));
+    for (const r of [...runRecs].sort((a, b) => (a.lastSeen || 0) - (b.lastSeen || 0))) note8(r.order, x => ({ ...x, no_inspection: x.no_inspection || r.noInspection === true, ship_with: [...new Set([...x.ship_with, ...r.shipWith])] }));
+    const n8 = [...notes8.values()].filter(x => x.no_inspection || x.ship_with.length || x.also_lines);
+    if (n8.length) await t.query(`UPDATE orders o SET no_inspection = x.no_inspection, ship_with = coalesce(ARRAY(SELECT jsonb_array_elements_text(x.ship_with)), '{}'),
+        also_lines = coalesce(x.also_lines, o.also_lines), updated_at = now()
+      FROM jsonb_to_recordset($1::jsonb) AS x(n text, no_inspection boolean, ship_with jsonb, also_lines jsonb)
+      WHERE o.order_number = x.n AND (o.no_inspection, o.ship_with, o.also_lines) IS DISTINCT FROM (x.no_inspection, coalesce(ARRAY(SELECT jsonb_array_elements_text(x.ship_with)), '{}'), coalesce(x.also_lines, o.also_lines))`,
+      [dbJson(n8.map(x => ({ ...x, ship_with: x.ship_with.filter(w => w !== x.n) })))]);
     // A demo order (item 9).
     const demos = orderRows.map(o => o.order_number).filter(n => DEMO.has(n));
     if (demos.length) await t.query("UPDATE orders SET is_demo = true WHERE order_number = ANY($1::text[]) AND NOT is_demo", [demos]);
@@ -262,6 +279,14 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
     const ord = orderRows.length ? (await t.query(`SELECT id, order_number FROM orders WHERE order_number = ANY($1::text[])`, [orderRows.map(o => o.order_number)])).rows : [];
     const orderId = new Map(ord.map(o => [o.order_number, Number(o.id)]));
     const oidOf = n => orderId.get(S(n).trim());
+    // The supervisor's changes to an assigned order (note 22): the hub keeps the newest on the roster; each one seen is
+    // kept here, so the database has every change.
+    const edits = uniqBy(sent.filter(s => plain(s.edit) && Number(s.edit.at) > 0 && oidOf(s.orderNumber)).map(s => ({ order_id: oidOf(s.orderNumber), at: isoOf(Number(s.edit.at)),
+      changed_by: S(s.edit.by).slice(0, 80), words: S(s.edit.words).slice(0, 2000), changes: list(s.edit.changes).map(S).slice(0, 40), fields: plain(s.edit.fields), taken: !!s.takenBy })), e => `${e.order_id}|${e.at}`);
+    if (edits.length) await t.query(`INSERT INTO order_edit (order_id, at, changed_by, words, changes, fields, taken)
+      SELECT order_id, at, changed_by, words, changes, fields, taken FROM jsonb_to_recordset($1::jsonb)
+        AS x(order_id bigint, at timestamptz, changed_by text, words text, changes jsonb, fields jsonb, taken boolean)
+      ON CONFLICT (order_id, at) DO NOTHING`, [dbJson(edits)]);
     // Every order is in a ship group (a group of one until it ships with others).
     await t.query(`WITH need AS (SELECT id FROM orders WHERE ship_group_id IS NULL),
       made AS (INSERT INTO ship_group (created_at) SELECT now() FROM need RETURNING id),
@@ -307,17 +332,18 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
         started_at: isoOf(runOfStamp(r.run) > 1e12 ? runOfStamp(r.run) : r.firstSeen), last_seen_at: isoOf(r.lastSeen), finished_at: fin,
         state: fin ? "finished" : holderOf(r) !== S(r.station) ? "handed_over" : parked.has(`${S(r.order).trim()}|${runOfStamp(r.run)}`) ? "parked" : "open",
         roster_file: S(r.rosterFile), notes: S(r.notes), counts: r.counts || {}, construction: r.construction || null, inspection: r.inspection || null, labels_version: S(r.labelsVersion) || null,
-        shipped_short_at: isoOf(r.shipped?.at), shipped_first_count: Number.isInteger(r.shipped?.of) ? r.shipped.of : null });
+        shipped_short_at: isoOf(r.shipped?.at), shipped_first_count: Number.isInteger(r.shipped?.of) ? r.shipped.of : null,
+        no_inspection: r.noInspection === true, ship_with: r.shipWith.filter(w => w !== S(r.order).trim()) });
     }
     for (const e of [...events, ...reads]) {
       const k = runKeyOf(e.station, e.order, e.run);
       if (runRows.has(k) || !oidOf(e.order)) continue;
       runRows.set(k, { run_key: k, order_id: oidOf(e.order), station_id: S(e.station) || null, operator_id: opOf(e.operator), run_stamp: runOfStamp(e.run),
         started_at: isoOf(runOfStamp(e.run) > 1e12 ? runOfStamp(e.run) : null), last_seen_at: null, finished_at: null,
-        state: parked.has(`${S(e.order).trim()}|${runOfStamp(e.run)}`) ? "parked" : "open", roster_file: "", notes: "", counts: {}, construction: null, inspection: null, labels_version: null, shipped_short_at: null, shipped_first_count: null });
+        state: parked.has(`${S(e.order).trim()}|${runOfStamp(e.run)}`) ? "parked" : "open", roster_file: "", notes: "", counts: {}, construction: null, inspection: null, labels_version: null, shipped_short_at: null, shipped_first_count: null, no_inspection: false, ship_with: [] });
     }
-    const runs = await upsert(t, "run", { run_key: "text", order_id: "bigint", station_id: "text", operator_id: "bigint", run_stamp: "bigint", started_at: "timestamptz", last_seen_at: "timestamptz", finished_at: "timestamptz", state: "text", roster_file: "text", notes: "text", counts: "jsonb", construction: "jsonb", inspection: "jsonb", labels_version: "text", shipped_short_at: "timestamptz", shipped_first_count: "int" },
-      [...runRows.values()].filter(r => r.order_id), { conflict: ["run_key"], update: ["operator_id", "started_at", "last_seen_at", "finished_at", "state", "roster_file", "notes", "counts", "construction", "inspection", "labels_version", "shipped_short_at", "shipped_first_count"], returning: "id, run_key" });
+    const runs = await upsert(t, "run", { run_key: "text", order_id: "bigint", station_id: "text", operator_id: "bigint", run_stamp: "bigint", started_at: "timestamptz", last_seen_at: "timestamptz", finished_at: "timestamptz", state: "text", roster_file: "text", notes: "text", counts: "jsonb", construction: "jsonb", inspection: "jsonb", labels_version: "text", shipped_short_at: "timestamptz", shipped_first_count: "int", no_inspection: "boolean", ship_with: "text[]" },
+      [...runRows.values()].filter(r => r.order_id), { conflict: ["run_key"], update: ["operator_id", "started_at", "last_seen_at", "finished_at", "state", "roster_file", "notes", "counts", "construction", "inspection", "labels_version", "shipped_short_at", "shipped_first_count", "no_inspection", "ship_with"], returning: "id, run_key" });
     const runId = new Map(runs.map(r => [r.run_key, Number(r.id)]));
     const runOf = e => runId.get(runKeyOf(e.station, e.order, e.run)) ?? null;
 
@@ -441,6 +467,12 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
     // Each run's newest record: the closed boxes (closedBins) and the open one of every team or size (bins).
     // A box is the run's: a second run of the order numbers its boxes from 1 again.
     const boxes = new Map(), items = [];
+    // The extra garments (no roster row) of each run, and one found by the log entry a closed box names.
+    const extrasOfRun = new Map();
+    for (const e of events) if (extraOf(e)) { const k = `${S(e.order).trim()}|${runOfStamp(e.run)}`; extrasOfRun.set(k, [...(extrasOfRun.get(k) || []), e]); }
+    const extraGid = (oid, rec, id) => { const e = (extrasOfRun.get(`${S(rec.order).trim()}|${runOfStamp(rec.run)}`) || []).find(x => S(x.id) === S(id)); return e ? garmentOf(e) : null; };
+    // Every garment of the runs looked at: one of them in no box now has left whatever box it was in.
+    const considered = new Set();
     for (const rec of garmentRecs) {
       const oid = oidOf(rec.order); if (!oid) continue;
       const rid = runId.get(runKeyOf(rec.station, rec.order, rec.run)) ?? null;
@@ -450,12 +482,25 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
       // size, fieldKey; an older map wrote "Adult L"): a size key through fieldKey, a team key as it is.
       const field = bins ? binFieldOf(bins) : null;
       const groupOf = k => (isEmpty(k) ? "" : field === "size" ? fieldKey("size", S(k)) : S(k));
-      const blank = bin => ({ source_key: key(bin), order_id: oid, run_id: rid, box_no: S(bin), group_key: "", label: "", size: null, weight_lb: null, opened_at: null, closed_at: null, counted: null, model_size: null });
+      const blank = bin => ({ source_key: key(bin), order_id: oid, run_id: rid, box_no: S(bin), group_key: "", label: "", size: null, weight_lb: null, opened_at: null, closed_at: null, counted: null, count_off: null, by_weight: null, model_size: null });
+      const sealedX = new Set();
       for (const c of rec.closedBins || []) {
         boxes.set(key(c.bin), { source_key: key(c.bin), order_id: oid, run_id: rid, box_no: S(c.bin), group_key: groupOf(c.key), label: S(c.label), size: boxSizeOf(c.box),
           weight_lb: Number.isFinite(+c.weight) && !isEmpty(c.weight) ? +c.weight : null, opened_at: isoOf(c.openedAt), closed_at: isoOf(c.closedAt),
-          counted: c.countOff && Number.isInteger(c.counted) ? c.counted : null, model_size: null });
+          counted: Number.isInteger(c.counted) ? c.counted : null, count_off: Number.isInteger(c.counted) ? !!c.countOff : null,
+          by_weight: Number.isInteger(c.byWeight) ? c.byWeight : null, model_size: null });
+        // Extras and duplicates sealed in this box (note 11): the log entries its closing listed.
+        for (const x of list(c.extras)) { const gid = extraGid(oid, rec, x); if (gid) { items.push({ k: key(c.bin), gid }); sealedX.add(gid); } }
       }
+      // Extras and duplicates in an open box (the event's `into`, sent since 9 Dec 2026), unless a closed box has them.
+      for (const e of extrasOfRun.get(`${S(rec.order).trim()}|${runOfStamp(rec.run)}`) || []) {
+        const gid = garmentOf(e);
+        if (!gid || sealedX.has(gid) || isEmpty(e.into)) continue;
+        if (!boxes.has(key(e.into))) boxes.set(key(e.into), blank(e.into));
+        items.push({ k: key(e.into), gid });
+      }
+      for (const r of rec.rows || []) { const g = garmentId.get(`${oid}|${rowKeyOf(rec.run, r._id)}`); if (g) considered.add(g); }
+      for (const e of extrasOfRun.get(`${S(rec.order).trim()}|${runOfStamp(rec.run)}`) || []) { const g = garmentOf(e); if (g) considered.add(g); }
       for (const r of rec.rows || []) {
         if (!inBin(r)) continue;
         const bin = binOfRow(bins, rec.closedBins || [], r);
@@ -485,8 +530,8 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
       const fin = isoOf(rec.finishedAt); if (!fin) continue;
       for (const b of boxes.values()) if (b.source_key.startsWith(`${S(rec.order).trim()}|${runOfStamp(rec.run)}|`) && !b.closed_at && !leftOpen.has(b.source_key)) b.closed_at = fin;
     }
-    const bx = await upsert(t, "box", { source_key: "text", order_id: "bigint", run_id: "bigint", box_no: "text", group_key: "text", label: "text", size: "text", weight_lb: "numeric", opened_at: "timestamptz", closed_at: "timestamptz", counted: "int", model_size: "text" },
-      [...boxes.values()], { conflict: ["source_key"], update: ["run_id", "group_key", "label", "size", "weight_lb", "opened_at", "closed_at", "counted", "model_size"], returning: "id, source_key" });
+    const bx = await upsert(t, "box", { source_key: "text", order_id: "bigint", run_id: "bigint", box_no: "text", group_key: "text", label: "text", size: "text", weight_lb: "numeric", opened_at: "timestamptz", closed_at: "timestamptz", counted: "int", count_off: "boolean", by_weight: "int", model_size: "text" },
+      [...boxes.values()], { conflict: ["source_key"], update: ["run_id", "group_key", "label", "size", "weight_lb", "opened_at", "closed_at", "counted", "count_off", "by_weight", "model_size"], returning: "id, source_key" });
     const boxId = new Map(bx.map(b => [b.source_key, Number(b.id)]));
     await t.query("UPDATE box b SET ship_group_id = o.ship_group_id FROM orders o WHERE o.id = b.order_id AND b.ship_group_id IS DISTINCT FROM o.ship_group_id");
     const boxItems = uniqBy(items.filter(i => i.gid && boxId.get(i.k)).map(i => ({ box_id: boxId.get(i.k), garment_id: i.gid })), i => i.garment_id);
@@ -499,9 +544,13 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
     }
     await t.query(`UPDATE garment g SET box_id = bi.box_id, updated_at = now() FROM box_item bi
       WHERE bi.garment_id = g.id AND bi.out_at IS NULL AND g.box_id IS DISTINCT FROM bi.box_id`);
-    // A garment no longer passed is in no box.
+    // A garment of these runs in no box now (taken out on the Packing screen, 8 Dec 2026, and still passed) has left its box.
+    const inNow = new Set(boxItems.map(i => i.garment_id)), outNow = [...considered].filter(g => !inNow.has(g));
+    if (outNow.length) await t.query(`WITH gone AS (UPDATE box_item bi SET out_at = $2 WHERE bi.garment_id = ANY($1::bigint[]) AND bi.out_at IS NULL RETURNING bi.garment_id)
+      UPDATE garment g SET box_id = NULL, updated_at = now() FROM gone WHERE g.id = gone.garment_id`, [outNow, now.toISOString()]);
+    // A roster garment no longer passed is in no box (an extra is flagged and still goes in one: note 11).
     await t.query(`WITH gone AS (UPDATE box_item bi SET out_at = $1 FROM garment g
-        WHERE g.id = bi.garment_id AND bi.out_at IS NULL AND g.status NOT IN ('pass', 'manual') RETURNING bi.garment_id)
+        WHERE g.id = bi.garment_id AND bi.out_at IS NULL AND g.on_roster AND g.status NOT IN ('pass', 'manual') RETURNING bi.garment_id)
       UPDATE garment g SET box_id = NULL, updated_at = now() FROM gone WHERE g.id = gone.garment_id`, [now.toISOString()]);
 
     // A start taken back (← Back on the set-out screen) or left at once for a new start of the same order on the same
@@ -529,10 +578,15 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
       uniqBy((state?.boxAnswers || []).filter(Boolean).map(a => ({ source_key: keyOfObj(a), counts: a.counts || {}, size: S(boxSizeOf(a.box ?? a.size) || ""), stitched: a.stitched === undefined ? null : !!a.stitched, at: isoOf(a.at ?? a.t) })), a => a.source_key),
       { conflict: ["source_key"] });
     // construction and otherItems (item 4): the hub's weight model leaves out a box of unknown construction or with socks.
-    await upsert(t, "box_weight", { source_key: "text", counts: "jsonb", size: "text", weight_lb: "numeric", at: "timestamptz", construction: "text", other_items: "boolean" },
-      uniqBy((state?.boxWeights || []).filter(Boolean).map(a => ({ source_key: keyOfObj(a), counts: a.counts || {}, size: S(boxSizeOf(a.box ?? a.size) || ""), weight_lb: Number.isFinite(+(a.weight ?? a.lb)) ? +(a.weight ?? a.lb) : null, at: isoOf(a.at ?? a.t),
-        construction: ["stitched", "sublimated", "unknown"].includes(a.construction) ? a.construction : null, other_items: !!a.otherItems })), a => a.source_key),
-      { conflict: ["source_key"], update: ["construction", "other_items"] });
+    // A weighing with its own id (weight-led boxes, 8 Dec 2026) is keyed by it: a correction replaces it here as on the hub.
+    const intOrNull = v => (Number.isInteger(v) ? v : null);
+    await upsert(t, "box_weight", { source_key: "text", counts: "jsonb", size: "text", weight_lb: "numeric", at: "timestamptz", construction: "text", other_items: "boolean",
+      weighing_id: "text", station_id: "text", order_number: "text", box_no: "text", open: "boolean", packer_count: "int", estimate: "int", weight_was: "numeric", edited_at: "timestamptz" },
+      uniqBy((state?.boxWeights || []).filter(Boolean).map(a => ({ source_key: S(a.id) ? `w:${S(a.station)}|${S(a.id)}` : keyOfObj(a), counts: a.counts || {}, size: S(boxSizeOf(a.box ?? a.size) || ""), weight_lb: Number.isFinite(+(a.weight ?? a.lb)) ? +(a.weight ?? a.lb) : null, at: isoOf(a.at ?? a.t),
+        construction: ["stitched", "sublimated", "unknown"].includes(a.construction) ? a.construction : null, other_items: !!a.otherItems,
+        weighing_id: S(a.id) || null, station_id: S(a.station) || null, order_number: S(a.order) || null, box_no: S(a.bin) || null, open: a.open === true,
+        packer_count: intOrNull(a.count), estimate: intOrNull(a.est), weight_was: Number.isFinite(+a.weightWas) && a.weightWas !== null && a.weightWas !== undefined ? +a.weightWas : null, edited_at: isoOf(a.editedAt) })), a => a.source_key),
+      { conflict: ["source_key"], update: ["counts", "size", "weight_lb", "construction", "other_items", "station_id", "order_number", "box_no", "open", "packer_count", "estimate", "weight_was", "edited_at"] });
     // ── Garments the supervisor closed on the Repairs tab (item 2) ───────────
     // The hub keeps state.repairsClosed for 90 days; here for good. The flag line it closed is the newest the hub still
     // has (eventsOfRepair, the hub's own lookup); a line the hub has pruned keeps the one found before.
@@ -580,6 +634,12 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
     // The break times, the flag catalogue and the construction types: kept whole in `setting`, as the panel saved them.
     const settings = plain(admin) || {};
     // The label set and the print rules (configurable labels, 3 Dec 2026; item 3). labelSets is a cache of old sets: not copied.
+    // The hub's own: the lengths and colours learnt from Also in this order, and whether the learnt weights are on.
+    for (const [k, v] of [["learned_also", plain(state.learned) ? state.learned : null], ["weights_on", { on: state.weightsOn === true }]]) {
+      if (!v) continue;
+      await t.query(`INSERT INTO setting (key, value, changed_by) VALUES ($1, $2::jsonb, 'the hub')
+        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, changed_by = EXCLUDED.changed_by, changed_at = now() WHERE setting.value IS DISTINCT FROM EXCLUDED.value`, [k, dbJson(v)]);
+    }
     const keep = [["break_times", settings.breaks], ["flag_catalogue", settings.flags], ["construction_types", settings.qc], ["label_set", settings.labels], ["print_rules", settings.printRules]].filter(([, v]) => v && typeof v === "object");
     for (const [k, v] of keep) {
       await t.query(`INSERT INTO setting (key, value, changed_by) VALUES ($1, $2::jsonb, 'the admin panel')
@@ -587,6 +647,6 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
     }
 
     return { days: days.length, orders: orderId.size, runs: runId.size, garments: garmentId.size, events: eventId.size, reads: readId.size,
-      flags: flags.length, photos: photoId.size, boxes: boxId.size, spells: spells.length, helpCalls: calls.length, stationDays: shifts.length, repairsClosed: closes.length, orphans };
+      flags: flags.length, photos: photoId.size, boxes: boxId.size, spells: spells.length, helpCalls: calls.length, stationDays: shifts.length, repairsClosed: closes.length, edits: edits.length, orphans };
   });
 }

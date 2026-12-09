@@ -5,7 +5,8 @@
 //   - answers the station's order screen: GET /api/orders/lookup?number=276752 → Paragon's order from
 //     the database and the website's roster, asked now (db/lookup.js);
 //   - shows what it holds, for whoever tests it: GET /api/db/status, GET /api/db/order?number=…,
-//     POST /api/db/sync (import now).
+//     POST /api/db/sync (import now), GET /api/db/compare (the hub and the database compared, db/compare.js);
+//   - after every copy, compares the hub with the database and says in the log when the answer changes.
 // The database: DATABASE_URL in .env.local (a Postgres server), else PGlite kept in data/pg-<stage> (one
 // process at a time: stop this server before running `npm run db` on the same folder). The website's
 // token: AK_ROSTERS_TOKEN in .env.local. JQC_DB=off turns all of it off.
@@ -18,6 +19,8 @@ import { importHub } from "./db/import-hub.js";
 import { lookupOrder } from "./db/lookup.js";
 import { lockFolder } from "./db/lock.js";
 import { adminFileFor } from "./src/lib/adminstore.js";
+import { compareHubWithDb, compareWords } from "./db/compare.js";
+import { normaliseLedger } from "./hub-plugin.js";
 
 // The service itself, for the Vite plugin below and the Node server (server/app.js). `loadReference(opts)`: how the
 // reasons and checks are loaded (Vite: ssrLoadModule; Node: a plain import), given the admin panel's flag catalogue. `needUrl`: production copies only to a Postgres
@@ -28,7 +31,7 @@ export function createDbService({ env = {}, dataFile, stage = "development", roo
   const pgDir = path.join(root, "data", `pg-${stage}`);
   const photosDir = path.join(root, "data", `photos-${stage}`);
   const every = Math.max(10, Number(env.JQC_DB_SYNC_SECONDS) || 120);
-  let db = null, ready = null, reference = null, timer = null, last = null;
+  let db = null, ready = null, reference = null, timer = null, last = null, compared = null;
   // One open database per folder (or server) for the whole process (review, 2 Dec 2026): Vite restarts the server in
   // place when a file it loaded changes, and runs the new plugin before it closes the old one; a second PGlite on the
   // same folder lost the first one's writes. The restarted plugin takes the open one over, as hub-plugin.js does its hub.
@@ -45,7 +48,10 @@ export function createDbService({ env = {}, dataFile, stage = "development", roo
   const hubState = () => {
     const h = globalThis.__jerseyQcHubs?.get(path.resolve(dataFile));
     if (h?.state) return h.state();
-    return JSON.parse(fs.readFileSync(dataFile, "utf8"));
+    // No hub in this process: its file, read as the hub reads it (an old ledger put right first).
+    const state = JSON.parse(fs.readFileSync(dataFile, "utf8"));
+    if (state?.ledger) normaliseLedger(state.ledger);
+    return state;
   };
   const sync = async () => {
     const entry = open.get(key);
@@ -58,8 +64,17 @@ export function createDbService({ env = {}, dataFile, stage = "development", roo
         // change in the panel reaches the database without a restart (2 Dec 2026).
         const admin = adminSettings();
         reference = await loadReference({ flags: admin.flags || null });
-        const out = await importHub(db, hubState(), { reference, photosDir, admin });
+        const state = hubState();
+        const out = await importHub(db, state, { reference, photosDir, admin });
         last = { at: started.toISOString(), ok: true, ...out };
+        // The two compared on the same state the copy took (the co-op, 9 Dec 2026): said in the log only when the answer
+        // changes, kept for GET /api/db/compare and the status. A check that fails never stops the copy.
+        try {
+          const r = await compareHubWithDb(db, state);
+          const was = compared;
+          compared = { at: started.toISOString(), ...r };
+          if (!was || was.ok !== r.ok || was.differences.length !== r.differences.length) say(compareWords(r));
+        } catch (e) { compared = { at: started.toISOString(), ok: false, checked: 0, differences: [], error: e.message }; say("compare failed:", e.message); }
         await db.query("INSERT INTO sync_log (source, started_at, finished_at, ok, rows_in, message) VALUES ('hub', $1, now(), true, $2, $3)", [started.toISOString(), out.events + out.reads, JSON.stringify(out)]);
       } catch (e) {
         last = { at: started.toISOString(), ok: false, error: e.message };
@@ -146,7 +161,13 @@ export function createDbService({ env = {}, dataFile, stage = "development", roo
             counts.station_day = await n("station_day");
             // Each station's day (dayclock.js): today's, and the last week's, newest first.
             const days = (await db.query("SELECT * FROM reporting.station_day WHERE day >= current_date - 7 ORDER BY day DESC, station_id")).rows;
-            return json(res, 200, { kind: db.kind, counts, lastSync: last, stationDays: days });
+            return json(res, 200, { kind: db.kind, counts, lastSync: last, stationDays: days,
+              compare: compared ? { at: compared.at, ok: compared.ok, checked: compared.checked, differences: compared.differences.length, words: compareWords(compared), ...(compared.error ? { error: compared.error } : {}) } : null });
+          }
+          if (u.pathname === "/api/db/compare" && req.method === "GET") {
+            // The newest copy's comparison, every difference; ?now=1 copies and compares first.
+            if (u.searchParams.get("now") === "1") await sync();
+            return json(res, 200, compared ? { ...compared, words: compareWords(compared) } : { ok: null, words: compareWords(null) });
           }
           if (u.pathname === "/api/db/order" && req.method === "GET") {
             const num = String(u.searchParams.get("number") || "");

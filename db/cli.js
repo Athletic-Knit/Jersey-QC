@@ -13,6 +13,7 @@
 //   start-order <order>                  make the garments of an order from its rosters
 //   purge-photos                         delete photo files older than photo_retention_days (30)
 //   status                               what is in the database and when each source last synced
+//   compare [data/hub.json] [--copy]     does the database say what the hub says? (db/compare.js; --copy imports first)
 //
 // Options: --photos <dir> (default data/photos), --pglite <dir> (default data/pg).
 import fs from "node:fs";
@@ -26,6 +27,12 @@ import { purgePhotos } from "./photos.js";
 import { reference } from "./reference.js";
 import { adminFileFor } from "../src/lib/adminstore.js";
 import { lockFolder } from "./lock.js";
+import { compareHubWithDb, compareWords } from "./compare.js";
+import { normaliseLedger } from "../hub-plugin.js";
+// A hub data file read as the hub reads it: an old file's ledger put right first (each scan once, under its own key and
+// day), as the hub does when it starts (hub-plugin.js normaliseLedger). A file saved before 23 Nov 2026 filed one scan
+// several times; the database would take them as one scan, the old file's day sheet as several (seen 9 Dec 2026).
+const readHub = file => { const state = JSON.parse(fs.readFileSync(file, "utf8")); if (state?.ledger) normaliseLedger(state.ledger); return state; };
 export { lockFolder };
 
 // .env.local's DATABASE_URL and AK_ROSTERS_TOKEN, when the environment has none (the server's other settings stay where they are).
@@ -65,6 +72,7 @@ export async function main(argv = process.argv.slice(2)) {
   const pgliteDir = opt("pglite", process.env.JQC_PGLITE || "data/pg");
   const every = Number(opt("every", "120"));
   const mag = opt("mag"), paragon = opt("paragon");
+  const copyFirst = (i => (i >= 0 ? (args.splice(i, 1), true) : false))(args.indexOf("--copy"));   // a flag with no value
   const [cmd, a1] = args;
   if (!cmd || cmd === "help") {
     // The comment block at the top of this file.
@@ -91,7 +99,7 @@ export async function main(argv = process.argv.slice(2)) {
         let log = null;
         try {
           log = (await db.query("INSERT INTO sync_log (source, started_at, message) VALUES ('hub', now(), $1) RETURNING id", [file])).rows[0].id;
-          const state = JSON.parse(fs.readFileSync(file, "utf8"));
+          const state = readHub(file);
           // The admin file beside it (data/hub-admin.json): the flag catalogue, the break times, the construction types.
           let admin = {};
           try { admin = JSON.parse(fs.readFileSync(adminFileFor(file), "utf8"))?.settings || {}; } catch { /* none */ }
@@ -110,6 +118,21 @@ export async function main(argv = process.argv.slice(2)) {
       if (cmd === "import-hub") { if (!ok) process.exitCode = 1; return; }
       say(`watching ${file} every ${every} s (Ctrl+C stops)`);
       for (;;) { await new Promise(r => setTimeout(r, every * 1000)); await once(); }
+    }
+    if (cmd === "compare") {
+      const file = a1 || "data/hub.json";
+      const state = readHub(file);
+      if (copyFirst) {
+        let admin = {};
+        try { admin = JSON.parse(fs.readFileSync(adminFileFor(file), "utf8"))?.settings || {}; } catch { /* none */ }
+        say("hub imported:", JSON.stringify(await importHub(db, state, { reference: reference({ flags: admin.flags || null }), photosDir: photos, admin })));
+      }
+      const r = await compareHubWithDb(db, state);
+      say(compareWords(r));
+      for (const d of r.differences.slice(0, 50)) console.log(`  ${d.what} · ${d.key} · ${d.field}: hub ${JSON.stringify(d.hub)}, database ${JSON.stringify(d.db)}`);
+      if (r.differences.length > 50) console.log(`  … and ${r.differences.length - 50} more`);
+      if (!r.ok) process.exitCode = 1;
+      return;
     }
     if (cmd === "paragon") {
       if (!a1) throw new Error("paragon needs the dump file (.json or .csv)");

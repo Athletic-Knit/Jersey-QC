@@ -298,6 +298,9 @@ export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, note
         id: l.ledgerId ?? l.id, t: l.timestamp, status: l.status, order: orderNumber, run: orderRun, jerseyType, operator: l.operator || operatorName, rowId: l.match?._id,
         number: l.match?.number ?? l.detected?.number ?? "", name: l.match?.name ?? l.detected?.name ?? "", size: l.match?.size ?? "", team: l.match?.team ?? "",
         offRoster: !!l.match?.offRoster, reason: l.reason || "", resolution: l.resolution || "",
+        // An extra or a duplicate put in an open box (note 11, 7 Dec 2026), and the damaged one it stands in for: for the
+        // database (a closed box lists its extras itself, `extras` on its entry).
+        ...(l.into !== undefined && l.into !== null && l.into !== "" ? { into: String(l.into) } : {}), ...(l.standsFor ? { standsFor: String(l.standsFor) } : {}),
         ...(l.dup ? { dup: true } : {}),   // a duplicate's flag: a garment of its own, never a flag of the row (ledgerview.js isDupFlag)
         // What the operator typed for a hand entry, beside what the camera read (`read` stays the camera's:
         // the replay re-runs the scan from it).
