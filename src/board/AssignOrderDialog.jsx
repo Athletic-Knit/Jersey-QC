@@ -23,6 +23,11 @@
 //   sizes are typed; Paragon's sizes alone (a socks order) fill the typed sizes. The customer, garment type, notes,
 //   STOP sign, how it is made and the garment fill only what is still empty or was filled by the last lookup.
 //   A file chosen always wins. Not in Edit. A server without the lookup (404) shows nothing.
+// `mode` (the Start an order chooser, StartOrder.jsx; the owner, 9 Dec 2026):
+//   "lookup"  Pull an order from Paragon and the website: the order number first and focused; the drop box and the
+//             typed sizes folded under "or use a roster file" (unfolded by themselves once something is in them);
+//   "manual"  Add an order by hand: the drop box first, as with no mode (the lookup still works on a number typed);
+//   none      Edit and Plan an order: as before.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cleanAlso, alsoRows, alsoText, baseRows, EDIT_WHEN_TAKEN } from "../lib/rosteredit.js";
 import { hub } from "../lib/hub.js";
@@ -152,7 +157,8 @@ export function EditOrderDialog({ id, onClose, ...rest }) {
   );
 }
 
-export default function AssignOrderDialog({ stations, age, rosters = [], initialStation = "", plan = false, todayStr = "", by, edit = null, onClose, onSent }) {
+export default function AssignOrderDialog({ stations, age, rosters = [], initialStation = "", plan = false, todayStr = "", by, edit = null, mode = "", onClose, onSent }) {
+  const lookupFirst = mode === "lookup" && !edit;
   // Edit (note 22): the order as it was sent. Its own rows without the "Also in this order" rows; an order typed by
   // size comes back as its sizes. Once a station has it (`locked`), only EDIT_WHEN_TAKEN can change.
   const locked = !!edit?.takenBy;
@@ -191,6 +197,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
   const sending = useRef(false);
   const fileRef = useRef(null);
   const [drag, setDrag] = useState(false);
+  const [fileOpen, setFileOpen] = useState(false);   // lookup mode: "or use a roster file" unfolded
 
   // The lookup by order number (see the header). `look`: { number, state: looking | found | none | error | unavailable };
   // `filled`: what the last lookup put in each box, so another number replaces it and a value typed since stays.
@@ -333,7 +340,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
   const again = () => {
     setFile(null); setRows(null); setTyped(false); setLines([]); setStopSign(false); setOrder(""); setCustomer(""); setShipText(""); setNotes(""); setJerseyType(""); setGarment(DEFAULT_ORDER_GARMENT);
     garmentByHand.current = false; setConstruction(null); setShowMade(false); setBinBy("size"); setCounts({}); setNoInspection(false); setAlso([]); setMore(false); setTarget(sent?.planned ? PLAN : initialStation || ""); setFirstIt(false); setSent(null); setErr("");
-    setLooked(null); setLook(null); lookedNumber.current = ""; filled.current = {}; typedByHand.current = false;
+    setLooked(null); setLook(null); lookedNumber.current = ""; filled.current = {}; typedByHand.current = false; setFileOpen(false);
   };
   // Enter in a text box does not send by accident; Ctrl+Enter does.
   useEffect(() => {
@@ -372,8 +379,14 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
     </Dialog>
   );
 
+  // The order number (with the lookup's card): under the roster, or first in lookup mode.
+  const orderField = (
+    <Field label="Order number"><input value={order} onChange={e => setOrder(e.target.value)} placeholder="e.g. 264247" data-testid="assign-order"
+      autoFocus={lookupFirst} inputMode={lookupFirst ? "numeric" : undefined} style={lookupFirst ? { ...input, fontSize: 22, fontWeight: 700 } : input} />
+      {!edit && <OrderLookupNote look={look?.number === order.trim() ? look : null} r={lookedNow} usingRoster={!file && !typed} />}</Field>
+  );
   return (
-    <Dialog title={edit ? `Edit order ${edit.orderNumber || ""}` : planning ? "Plan an order" : "Assign an order"} sub={locked ? `Started on ${stationLabel(edit.takenBy.station)}${edit.takenBy.operator ? ` by ${edit.takenBy.operator}` : ""}: the garments, the garment type and the boxes stay as they are. The order number, customer, ships with, notes, STOP sign and inspection can change; the station is told.` : edit ? "Not started yet: everything can change." : planning ? "Set it up now for a day to come: the roster, the garment, the boxes. It waits under Orders → Planned until you assign it." : "Choose the roster, check the garment, pick a station, Send."} onClose={onClose} width={1340} testId="assign-dialog"
+    <Dialog title={edit ? `Edit order ${edit.orderNumber || ""}` : planning ? "Plan an order" : "Assign an order"} sub={locked ? `Started on ${stationLabel(edit.takenBy.station)}${edit.takenBy.operator ? ` by ${edit.takenBy.operator}` : ""}: the garments, the garment type and the boxes stay as they are. The order number, customer, ships with, notes, STOP sign and inspection can change; the station is told.` : edit ? "Not started yet: everything can change." : planning ? "Set it up now for a day to come: the roster, the garment, the boxes. It waits under Orders → Planned until you assign it." : lookupFirst ? "Type the order number: Paragon fills the order, the website the roster. Check it, pick a station, Send." : "Choose the roster, check the garment, pick a station, Send."} onClose={onClose} width={1340} testId="assign-dialog"
       foot={<>
         {err && <span role="alert" style={{ color: "var(--k-red-ink)", fontWeight: 700, fontSize: 15, marginRight: "auto" }}>{err}</span>}
         <Btn kind="quiet" onClick={onClose}>Cancel</Btn>
@@ -381,9 +394,13 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
       </>}>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: 28, alignItems: "start" }}>
         <Step n={1} title="The order">
+          {lookupFirst && orderField}
           {/* A running order's garments never change (note 22): the file and the sizes are shown, not offered. */}
           <fieldset disabled={locked} data-testid="assign-rows" style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: "flex", flexDirection: "column", gap: 12, opacity: locked ? 0.6 : 1 }}>
-          {typed ? <TypedSizes lines={lines} item={item} onChange={setLines} /> : <div onClick={() => { if (!locked) fileRef.current?.click(); }} onDragOver={e => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+          {lookupFirst && !(fileOpen || typed || file || lookedRows) ? (
+            <div><Btn size="sm" kind="quiet" onClick={() => setFileOpen(true)} data-testid="assign-file-open" style={{ paddingLeft: 0 }}>▸ Not found? Or use a roster file, or type the sizes</Btn></div>
+          ) : <>
+          {typed ?<TypedSizes lines={lines} item={item} onChange={setLines} /> : <div onClick={() => { if (!locked) fileRef.current?.click(); }} onDragOver={e => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
             onDrop={e => { e.preventDefault(); setDrag(false); choose(e.dataTransfer.files?.[0]); }} data-testid="assign-drop"
             style={{ border: `2px dashed ${rows || lookedRows ? "var(--k-green)" : drag ? "var(--k-blue)" : "var(--k-rule-3)"}`, background: rows || lookedRows ? "var(--k-tint-green-faint)" : drag ? "var(--k-tint-blue-faint)" : "var(--k-card)", borderRadius: 14, padding: "14px 16px", cursor: "pointer", textAlign: "center" }}>
             {rows ? (
@@ -408,11 +425,11 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
             {fileErr && <div role="alert" style={{ color: "var(--k-red-ink)", fontSize: 15, fontWeight: 700, marginTop: 6 }}>{fileErr}</div>}
           </div>}
           {!locked && <div><Btn size="sm" kind="quiet" onClick={() => toTyped(!typed)} data-testid="assign-typed-toggle" style={{ paddingLeft: 0 }}>{typed ? "📂 A roster file instead" : "✎ No roster: type the sizes (socks and the like)"}</Btn></div>}
+          </>}
           <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.tsv,.txt" style={{ display: "none" }} data-testid="assign-file" onChange={e => { choose(e.target.files?.[0]); e.target.value = ""; }} />
           <Field label="Also in this order" hint="laces and the like: counted at the station, packed by quantity"><AlsoLines lines={also} onChange={setAlso} learned={learned} disabled={locked} /></Field>
           </fieldset>
-          <Field label="Order number"><input value={order} onChange={e => setOrder(e.target.value)} placeholder="e.g. 264247" style={input} data-testid="assign-order" />
-            {!edit && <OrderLookupNote look={look?.number === order.trim() ? look : null} r={lookedNow} usingRoster={!file && !typed} />}</Field>
+          {!lookupFirst && orderField}
           <Field label="Customer" hint="on the box's outside label"><input value={customer} onChange={e => setCustomer(e.target.value)} placeholder="e.g. Source for Sports" style={input} /></Field>
           <Field label="Ships with" hint="other order numbers, boxed together"><ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" screenKeys={false} /></Field>
           <Field label="Notes for the station"><textarea value={notes} onChange={e => setNotes(e.target.value)} rows={1} placeholder="remarks from the order paper" style={{ ...input, resize: "vertical" }} /></Field>

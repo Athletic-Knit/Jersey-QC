@@ -965,8 +965,9 @@ export const HELP_TOPICS = [
   T({
     id: "board-assign", board: true, group: "howto", screens: ["board"], added: "2026-12-04", updated: "2026-12-09",
     title: "Assign an order",
-    when: "**＋ Assign an order** in the header, or **Assign an order** on a station's tile.",
+    when: "**＋ Assign an order** in the header, **Assign an order** on a station's tile, or **＋ A new order** in a station's panel.",
     steps: [
+      "**Start an order** opens first: three rows; point at one (or Tab to it) and it grows and says where it leads. **🔎 Pull an order from Paragon and the website** (most orders): the form opens with the **Order number** first; type it and check what fills in. **📂 Add an order by hand**: not in Paragon or on the website; drop a roster file or type the sizes. **⏳ Orders waiting for a station**: the planned and the unfinished orders, with how many of each; pick one of the two. A station's tile or panel carries its station through.",
       "**1 · The order**: drop the roster file on the box, or tap it to choose one. It fills the order number, ships with and the garment when the file has them. Check the **Order number**, then **Customer**, **Ships with** and **Notes for the station**.",
       "On a server with the order lookup, type the **Order number** first: a green box shows what was found (customer, team, colours, the roster by size) and the drop box reads **✓ The website's roster of order N**, so no file is needed. A file chosen after it replaces it.",
       "No roster file (socks and the like)? **✎ No roster: type the sizes**: pick a size, type how many, **Add**; again for each size (**Goalie** for a goalie size, ✕ to take one off). They are the garment you pick in step 2; the order is sorted by size.",
@@ -980,7 +981,7 @@ export const HELP_TOPICS = [
     ],
     watch: "A station busy with an order gets the new one when its order ends. An order with a construction no check covers cannot be sent: an admin adds the check.",
     next: ["board-edit", "board-queue", "board-planned"],
-    words: ["assign", "send", "roster", "order", "station", "socks", "no roster", "unrostered", "sizes", "stop sign", "laces", "also", "no inspection", "sort only", "returned", "lookup", "website", "order number", "paragon"],
+    words: ["assign", "send", "roster", "order", "station", "socks", "no roster", "unrostered", "sizes", "stop sign", "laces", "also", "no inspection", "sort only", "returned", "lookup", "website", "order number", "paragon", "start an order", "by hand", "waiting", "planned", "unfinished"],
   }),
   T({
     id: "board-queue", board: true, group: "howto", screens: ["board"], added: "2026-12-04", updated: "2026-12-04",

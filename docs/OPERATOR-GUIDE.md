@@ -543,7 +543,15 @@ There is no Rush button: to make an order urgent, put it at the top. When you se
 
 ### Assign an order
 
-Press **＋ Assign an order** in the header (or **Assign an order** on an idle station's tile, which picks that station for you). Everything is on one screen:
+Press **＋ Assign an order** in the header (or **Assign an order** on an idle station's tile, or **＋ A new order** in a station's panel, which pick that station for you).
+
+**Start an order** opens first (9 Dec 2026): three big rows. Point at a row, or Tab to it, and it grows a little and says where it leads.
+
+- **🔎 Pull an order from Paragon and the website** (marked *Most orders*): the form below opens with the **Order number** at the top, ready to type. Type it: Paragon fills the order and the website the roster. Check it, pick a station, send. If the order is not found, **▸ Not found? Or use a roster file, or type the sizes** opens the drop box.
+- **📂 Add an order by hand**: an order that is not in Paragon or on the website. The form opens with the drop box first: drop a roster file, or type the sizes (socks and the like).
+- **⏳ Orders waiting for a station**: shows how many planned and unfinished orders there are. Choose **📋 Planned orders** (for a station: its list of planned orders to add to its queue; from the header: **Orders → Planned**) or **⏸ Unfinished orders** (the pile of orders put aside with Finish later). **← Back** returns to the three rows.
+
+**✎ Edit** and **Orders → Planned → ＋ Plan an order** skip this and open the form straight away. Everything is on one screen:
 
 1. **The order**: drop the roster file on the box, or tap it to choose one. A line shows what is in it ("60 garments · 3 teams · Y-M to A-XL"), and it fills the order number, ships with and the garment when the file has them. Check the **Order number**; fill **Customer** (printed on the box's outside label; empty prints the team name), **Ships with** and **Notes for the station**.
    **On a server with the order lookup** (the database servers; 9 Dec 2026): type the **Order number** first. A green box appears under it, "✓ Order N found on the website" (and in Paragon), with the customer, team, colours and the roster by size; the drop box turns green and reads **✓ The website's roster of order N**, so no file is needed. The customer and the notes fill in where they are empty. A roster file chosen after it still replaces it. "Order N is not in Paragon or on the website" means load its file or type the sizes.
