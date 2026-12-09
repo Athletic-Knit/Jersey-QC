@@ -1995,3 +1995,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `app-smoke.test.jsx`: big tabs for 2 sizes and small for 5, with the checks on screen; Still out asks which box and puts it in the one tapped, Back on the table leaves it out, and nothing is asked with no box open; the old labels in the tests follow the new ones.
 - **Not done:** not on testing or the floor.
 - **Help:** stillout, blanks, packing
+
+## 2026-12-09 · Assign an order: "No inspection (sort only)" without its explanation (`development`)
+- **Asked for:** the owner, 9 Dec 2026: remove the text after the tick box; just "No inspection (sort only)".
+- **Changed:** `AssignOrderDialog`: the tick box reads "No inspection (sort only)" and nothing more. What it does stays in Help (board-assign) and the operator guide.
+- **Tests:** `board-assign.test.jsx` passes unchanged (it finds the tick box by its label).
+- **Not done:** not on testing or the floor.
+- **Help:** board-assign

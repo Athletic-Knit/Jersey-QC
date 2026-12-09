@@ -492,7 +492,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
           {/* Note 23: a returned order, or any order only to be sorted. The station runs it under the sorter's rules. */}
           <label data-testid="assign-noinspect" style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 16, cursor: "pointer", padding: "8px 12px", borderRadius: 10, border: `2px solid ${noInspection ? "var(--k-violet, var(--k-blue))" : "var(--k-rule-2)"}`, background: noInspection ? "var(--k-tint-blue)" : "transparent" }}>
             <input type="checkbox" checked={noInspection} onChange={e => setNoInspection(e.target.checked)} style={{ width: 20, height: 20 }} aria-label="No inspection (sort only)" />
-            <span><strong>No inspection (sort only)</strong>: returned orders and orders only to be sorted. The station sorts and counts it, whoever signs in: no quick look, no full inspection, no damage photo; only the sorter's flags.</span>
+            <strong>No inspection (sort only)</strong>
           </label>
           <div>
             <Btn kind="quiet" size="sm" onClick={() => setMore(m => !m)} style={{ paddingLeft: 0 }}>{more ? "▾" : "▸"} More options</Btn>
