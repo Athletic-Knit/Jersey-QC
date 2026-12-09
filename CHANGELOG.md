@@ -1952,3 +1952,31 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `board-start.test.jsx`: found with no roster, then not found.
 - **Not done:** not merged into `database` (the co-worker's merge of `feature/database` was under way); not on development, testing or the floor.
 - **Help:** none — the link's own words say it
+
+## 2026-12-09 · A past order's box that came from a ship-with order prints again whole, as "Box 2 of 2" (`Shiv_feature`)
+- **Asked for:** the owner, 9 Dec 2026: "fix the reprint of the carried box too". The order record on the hub kept neither the box an order took from a ship-with order nor where its boxes stood in the shipment, so the Print menu's reprint of 278186's Box 2 (found as a past order) left 278185's ten jerseys out of the packing list and the outside label, and said "Box 1 of 1".
+- **Changed:** `snapshotOf` (hub.js) sends `carried` (the boxes taken, with what was in them; an empty list too, so a box given back clears it) and `ship` (`printed.ship`, once the outside labels printed); App.jsx passes both from the live report and from the last report of a saved order. hub-plugin.js keeps them on the ledger record (`carriedBoxes`, cleaned as the open-box pool's items, with `stitched`) and `GET /orders` returns them (`GET /ledger?order=` returns the record whole). `packFromRecord` passes them to the reprint.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
+- **Tests:** `ship-with.test.js` (2 more): the report and the record keep both, a report without them keeps them, an empty list clears them; the reprint from the record lists "900002 (1) + 900001 (2)" and numbers the box "Box 2 of 2" with the other order on its label (before: "Box 1 of 1", the box alone).
+- **Not done:** an order recorded before this change, or whose outside labels never printed, has no shipment numbers on its record: its reprint numbers its boxes among its own. Not on development, testing or the floor.
+- **Help:** none — a reprint looks as it did when it first printed
+
+## 2026-12-09 · Finish later prints the lists; Finish order of a ship-with order prints STILL TO COME (`Shiv_feature`)
+- **Asked for:** the owner, 9 Dec 2026: "Finish order assumes the order is done and everything is good", so the question "Print the not-in-box list?" (floor note 26) belongs to Finish later: an order put aside has something flagged, missing or the like, and its lists print there. And: "when we have a ship-with order and we click Finish order, it must print what is missing from the other ship-with order, because the operator only clicks Finish order when everything of that order has arrived and is complete except the ship-with boxes."
+- **Changed:**
+  - **Finish order** asks nothing more: the not-in-box question and its plumbing (`finishChoice`, `flaggedOut` on `FinishOrderModal`) are gone; the print rules decide the open items, as before note 26.
+  - **Finish later** (`parkPrintGroups`, `parkWithLists` in App.jsx): when there is anything to print, the dialog says what ("what is in no box, and why", "what is in each of the N boxes") and offers "🖨 Print the lists and finish later" (the MISSING list and each box's packing list not printed as it is now; then the order is saved with the print record updated, so a pick-up does not print them again) or "⏸ Finish later, no print". A print that fails saves nothing and says so. `parkOrder` takes the updated print record; its button no longer passes the click event in.
+  - **STILL TO COME** (`shipWaitLines` / `shipWaitCount` / `shipWaitJobs` in shipwith.js): at Finish of a ship-with order (complete or not), a list label in the MISSING list's look and settings: a line a ship-with order with something still to come ("Order 278186: not started, 40 to come"; "12 to scan, 1 flagged, 3 on table"; "not in Jersey QC yet") and a line a box left open for them ("Box 2: left open, 10 in it"); the header counts the garments still to come. `shipNumbers` keeps the hub's answer (`shipInfos`) and now runs at every Finish of a ship-with order. Printed once, again only when it changed (`printed.open.shipwait`). The first layout, with the customer and whole sentences, was cut on the 2 x 3 in roll (seen in the label preview): the lines are short now.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, Help (finish, later).
+- **Tests:** `app-smoke.test.jsx`: Finish of a not-complete order asks nothing; Finish later prints the MISSING list and the box's packing list (no outside label) and parks with the print record, or parks without printing; Finish of a ship-with order prints STILL TO COME ("Order 999101: not in Jersey QC yet", "Box 1.1: left open, 1 in it"). `ship-with.test.js`: the lines, the count, nothing when nothing is to come, the label.
+- **Not done:** the STILL TO COME list was checked by its drawn layout, not on paper. Not on development, testing or the floor.
+- **Help:** finish, later
+
+## 2026-12-09 · Count screen: "1/72 Pass" in place of "71 still to pass" (`Shiv_feature`)
+- **Asked for:** the owner, 9 Dec 2026, on a screenshot of the count screen: "remove the still to pass ... and the Pass thing should be a bit bigger and in X/Y format so you won't need the still to pass line".
+- **Changed:** `BlanksModal`: the "{N} still to pass" after the title is gone; the green pill reads passed/total of the order ("1/72 Pass"; `counts.total` = the roster's length, passed from the station), about twice its old size (`Pill` takes `big`, a font size; the dot grows with it). The Mis · Dup · Flag pill beside it is the same size (the owner: "equal out the font size").
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, Help (blanks).
+- **Tests:** `app-smoke.test.jsx`: the count screen's pill reads X/Y Pass and no "still to pass" shows.
+- **Tried:** a throw-away server (port 5177, no printing) at 1920 x 1080: a socks order of 72 (Y-M 12, A-M 24, A-L 24, A-XL 12), one counted: "1/72 Pass".
+- **Not done:** not on development, testing or the floor.
+- **Help:** blanks

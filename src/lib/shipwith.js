@@ -5,6 +5,7 @@
 // whole shipment, this order's and the others', so a label can say "Box X of Y" across the shipment.
 // Pure functions: the station fetches the hub's records (GET /api/hub/orders?q=) and rosters and passes them in.
 import { packBoxes, packFromRecord } from "./printjobs.js";
+import { listLabels } from "./labels.js";
 
 const same = (a, b) => String(a ?? "").trim() === String(b ?? "").trim();
 
@@ -97,4 +98,38 @@ export function shipWithWords(i, { counted = false } = {}) {
   if (i.flagged) parts.push(`${i.flagged} flagged`);
   if (i.state !== "done" && !i.toScan && !i.onTable && !i.flagged) parts.push("nothing still to come");
   return parts.join(" · ");
+}
+
+// What the shipment still waits for, printed at Finish order of a ship-with order (the owner, 9 Dec 2026: "the operator
+// only clicks Finish order when everything of that order has arrived and is complete, except the ship-with boxes", so
+// Finish prints what is still to come from the other orders). One line per ship-with order with something still to come
+// (not started, still to scan, flagged, on the table, or not in Jersey QC at all), then one per box this order leaves open
+// for them. `infos`: shipWithInfo of each (as Finish asks the hub); `kept`: the boxes left open, [{ bin, label, count }].
+// → the lines for listLabels ({ who, why }); none: nothing to wait for.
+// Short lines: the list label prints one line a row, at the size made for "#23 SMITH A-L: Twill peeling" (the first
+// try, with the customer and whole sentences, was cut on the 2 x 3 in roll).
+export function shipWaitLines(infos = [], kept = [], { counted = false } = {}) {
+  const lines = [];
+  for (const i of infos || []) {
+    const who = `Order ${i?.order ?? "?"}`;
+    if (!i?.inJqc) { lines.push({ who, why: "not in Jersey QC yet" }); continue; }
+    if (i.state === "waiting") { lines.push({ who, why: `not started, ${i.total} to come` }); continue; }
+    const parts = [];
+    if (i.toScan) parts.push(`${i.toScan} to ${counted ? "count" : "scan"}`);
+    if (i.flagged) parts.push(`${i.flagged} flagged`);
+    if (i.onTable) parts.push(`${i.onTable} on table`);
+    if (parts.length) lines.push({ who, why: parts.join(", ") });
+  }
+  for (const b of kept || []) lines.push({ who: `Box ${b.bin}`, why: `left open, ${b.count} in it` });
+  return lines;
+}
+// How many garments the shipment still waits for from the other orders: the header's "N pcs" (an order not in Jersey QC
+// adds none, nobody here knows how many).
+export const shipWaitCount = (infos = []) => (infos || []).reduce((t, i) => t + (!i?.inJqc ? 0 : i.state === "waiting" ? i.total || 0 : (i.toScan || 0) + (i.flagged || 0) + (i.onTable || 0)), 0);
+// Those lines as list labels (the MISSING list's look and settings, on the same roll), headed "STILL TO COME".
+export function shipWaitJobs(orderNumber, infos = [], kept = [], opts = {}) {
+  const lines = shipWaitLines(infos, kept, opts);
+  if (!lines.length) return [];
+  const n = shipWaitCount(infos);
+  return listLabels(lines, { title: "STILL TO COME", orderNumber, type: "missing" }).map(l => ({ ...l, count: n }));
 }

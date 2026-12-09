@@ -357,7 +357,7 @@ export const HELP_TOPICS = [
     words: ["type", "manual", "keyboard", "hand"],
   }),
   T({
-    id: "blanks", group: "howto", screens: ["blanks", "main"], updated: "2026-12-08",
+    id: "blanks", group: "howto", screens: ["blanks", "main"], updated: "2026-12-09",
     title: "Count garments with no name or number (socks, blanks)",
     when: "The count screen: a non-rostered order (socks and the like) opens it by itself; on another order the green **✋ Count garments · N** button beside Start camera opens it.",
     steps: [
@@ -375,7 +375,7 @@ export const HELP_TOPICS = [
       "Passed one by mistake? **↶ Undo** beside the count, or on the Last passed line, takes back the last pass.",
       "Each size says where its garments are: **40 A-S · 30 in boxes · 8 on the table · 2 to count** (under its tab, and in the count box of the size you are working on).",
       "On an order of garments with no name and no number, Packing, its Summary, Still out and Finish order say **to count** and **not counted** where a roster order says to scan.",
-      "The **Pass** and **Mis · Dup · Flag** pills at the top, and **🕘 History**, **🔧 Still out** and **🖨 Print** at the foot, open their list or menu; closing it brings you back here.",
+      "The **Pass** pill at the top says how many of the order passed, of how many (**1/72 Pass**; 9 Dec 2026, in place of \"71 still to pass\"). It and **Mis · Dup · Flag** at the top, and **🕘 History**, **🔧 Still out** and **🖨 Print** at the foot, open their list or menu; closing it brings you back here.",
     ],
     watch: "The top shows the order's Pass and Mis · Dup · Flag counts; the bottom has History, Still out, Print, Packing / Summary and Finish later, so you never need to close it. A size you finish stays on the screen: tap the next size yourself (the pedal does nothing until you do). Switching size clears the ticks: they belong to the garment in your hand. Duplicate and Extra go in the DAMAGED box with their ticket, like any flag.",
     next: ["flagged", "socks-in-box", "later"],
@@ -617,7 +617,7 @@ export const HELP_TOPICS = [
     words: ["reprint", "label", "ticket", "again", "sign-off", "signoff", "order form"],
   }),
   T({
-    id: "finish", group: "howto", screens: ["finish"], updated: "2026-12-08",
+    id: "finish", group: "howto", screens: ["finish"], updated: "2026-12-09",
     title: "Finish the order",
     when: "Every garment is scanned, flagged or marked missing, and the boxes are packed.",
     steps: [
@@ -625,7 +625,8 @@ export const HELP_TOPICS = [
       "Garments read but never passed or flagged come first: **Check them**, or **Finish anyway**.",
       "Read the confirm: the counts; a red block of garments **still on the table** (**📦 Pack them first** opens Packing; finished anyway, they go on the MISSING list as \"passed, in no box\"); an amber block of garments in no box.",
       "Ships with other orders? For each open box: **Leave open** or **Full — close it**.",
-      "Press **✓ Finish order**. Flagged garments still in no box? It asks first: **Print the not-in-box list?** **Yes, print it** prints the list of every garment in no box, and why; **No** finishes without it. Tap one: the pedal does nothing here; **← Back** (Esc) returns to the confirm.",
+      "Press **✓ Finish order** (a tap: the pedal does nothing here). It asks nothing more: Finish order means the order is done and good. The not-in-box list is offered on **⏸ Finish later** instead.",
+      "• Ships with other orders: a **STILL TO COME** list prints too, what the shipment still waits for: a line per other order (not started, to scan, flagged, on table, or not in Jersey QC yet) and a line per box left open for them.",
       "The confirm says what prints:",
       "• Complete order (every garment passed and in a box): every box's outside labels, **Box X of Y** (unless the last Box done printed them), and a packing list that changed since Box done, then the sign-off ticket.",
       "• Shipping short (the supervisor marked garments 📦 Ship short): complete without them. The boxes' labels print, and the MISSING list names what follows. When it comes back: pick the order up, pass it, pack it in a new box, Box done, Finish: only that box prints; the boxes that shipped do not print again.",
@@ -633,7 +634,7 @@ export const HELP_TOPICS = [
     ],
     watch: "Nothing prints twice: a second Finish (after **← Back to this order**), Finish after Print open items, or a reload prints only what changed. After the last scan a screen counts what is still open, each kind apart: Damaged, Duplicate, Not on roster, No size tag (all with the supervisor, in the DAMAGED box), Missing and By hand. The Finish order confirm says the same under Open. A box still open at Finish prints with the weight square blank: close it with Box done first to have its weight printed.",
     next: ["done", "notconfirmed", "summary"],
-    words: ["finish", "end", "close order", "complete", "sign-off", "incomplete", "waiting"],
+    words: ["still to come", "ship with", "finish", "end", "close order", "complete", "sign-off", "incomplete", "waiting"],
   }),
   T({
     id: "notconfirmed", group: "howto", screens: ["notconfirmed", "finish", "later", "main"], picture: "notconfirmed", updated: "2026-12-02",
@@ -652,17 +653,18 @@ export const HELP_TOPICS = [
     words: ["unconfirmed", "not confirmed", "journal", "read"],
   }),
   T({
-    id: "later", group: "howto", screens: ["later", "packing"], updated: "2026-12-02",
+    id: "later", group: "howto", screens: ["later", "packing"], updated: "2026-12-09",
     title: "Finish later",
     when: "The order cannot be finished today (garments out for repair, missing, not scanned), or the done screen reads \"Order N is waiting\".",
     steps: [
       "Tap **⏸ Finish later** in the header, at the bottom of the 📦 Packing screen beside Finish order, or on the \"Order N is waiting\" screen.",
       "Read the summary: how many are done, what is still out, any Not confirmed.",
-      "Confirm. The whole order is saved on the server and the station is free.",
+      "**🖨 Print the lists and finish later** prints what is in no box, and why (the not-in-box list), and what is in each box (its packing list, unless it printed as it is already), then saves the order. **⏸ Finish later, no print** saves it without printing.",
+      "The whole order is saved on the server and the station is free. A printer that fails stops before saving, with the order still open, and says so.",
     ],
     watch: "The boxes' labels have not printed yet: they print when the order is picked up and finished complete. What already printed (the open-items lists, the sign-off) is remembered and prints again only if it changed.",
     next: ["pickup"],
-    words: ["pause", "park", "tomorrow", "set aside", "unfinished"],
+    words: ["pause", "park", "tomorrow", "set aside", "unfinished", "not in box", "print the lists", "missing list"],
   }),
   T({
     id: "pickup", group: "howto", screens: ["setup", "stillout"], updated: "2026-12-02",

@@ -79,6 +79,12 @@ const knownGarment = g => (typeof g === "string" && GARMENT_IDS.includes(g) ? g 
 // sublimated order's box). Give back used to keep only five fields and lost `item`.
 const openBoxItem = x => ({ order: String(x?.order ?? ""), number: String(x?.number ?? ""), name: String(x?.name ?? ""), size: String(x?.size ?? ""), team: String(x?.team ?? ""),
   ...(x?.item ? { item: String(x.item).slice(0, 60) } : {}), ...(typeof x?.stitched === "boolean" ? { stitched: x.stitched } : {}) });
+// The boxes an order took from a ship-with order, as its ledger record keeps them (9 Dec 2026): a reprint of a past
+// order's box then lists the other order's garments too (before, the record had none of them, and the box's packing
+// list and outside label left the other order out). At most 20 boxes of 500 garments, as the open-box pool.
+const carriedBoxes = list => (Array.isArray(list) ? list : []).slice(0, 20).map(c => ({ bin: String(c?.bin ?? ""), from: String(c?.from ?? ""), label: String(c?.label ?? "").slice(0, 200),
+  orders: (Array.isArray(c?.orders) ? c.orders : []).map(String).slice(0, 20), keys: (Array.isArray(c?.keys) ? c.keys : []).map(String).slice(0, 50),
+  items: (Array.isArray(c?.items) ? c.items : []).slice(0, 500).map(openBoxItem) }));
 // Where the damage is on a flag (24 Nov 2026): the garment and up to three
 // spots ride on the flag's event. Like a photo, the newest spots that are not
 // empty win, and a re-send without them never wipes them (an older station, or
@@ -672,6 +678,9 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
             // supervisor can download the order's QC Results sheet at any time.
             const ok = okey(body.orderNumber, body.orderRun); const o = dayLed.orders[ok] || (renamedFrom ? { ...renamedFrom, order: body.orderNumber, run: body.orderRun || 0 } : null) || { station: id, order: body.orderNumber, run: body.orderRun || 0, operator: body.operatorName, firstSeen: now };
             dayLed.orders[ok] = { ...o, operator: body.operatorName || o.operator, lastSeen: now, counts: body.counts || o.counts, rosterFile: body.rosterFile || o.rosterFile, notes: body.notes ?? o.notes ?? "", labelsVersion: o.labelsVersion || labelsVersionOf(body.labelsVersion), jerseyType: body.jerseyType || o.jerseyType || "", garment: knownGarment(body.garment) || o.garment || "", customer: String(body.customer || o.customer || "").slice(0, 80), rows: rows.length ? rows : (o.rows || []), bins: bins || o.bins || null, closedBins: body.closedBins || o.closedBins || null, binSummary: body.binSummary || o.binSummary || null, idle: body.idle || o.idle || null, away: body.away || o.away || null, noInspection: body.noInspection === true, shipWith: Array.isArray(body.shipWith) ? body.shipWith.map(String).slice(0, 20) : (o.shipWith || []),
+              ...(Array.isArray(body.carried) ? { carried: carriedBoxes(body.carried) } : o.carried ? { carried: o.carried } : {}),   // the boxes it took from a ship-with order (9 Dec 2026)
+              // Where its boxes stood in the shipment when the outside labels printed ({ before, others }), for a reprint.
+              ...(body.ship && Number.isFinite(body.ship.before) && Number.isFinite(body.ship.others) ? { ship: { before: Math.max(0, Math.round(body.ship.before)), others: Math.max(0, Math.round(body.ship.others)) } } : o.ship ? { ship: o.ship } : {}),
               // When the station pressed Finish order (code review M7: an order finished with jerseys
               // still unscanned showed "in progress" for ever). The station is the judge: "Back to
               // this order" sends null again. A station from before this change sends nothing: kept.
@@ -746,7 +755,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
               if ((o.run && ev.run ? ev.run !== o.run : (ev.station !== o.station || (ev.run || 0) !== (o.run || 0))) || String(ev.order) !== String(o.order) || ev.status !== "flagged") return;
               const slim = { ...ev }; delete slim.photo; delete slim.damagePhotos; flags[ev.id] = slim;
             });
-            found[k] = { date, exact: n === q, station: o.station, order: o.order, run: o.run || 0, operator: o.operator || "", firstSeen: before?.firstSeen ?? o.firstSeen, lastSeen: o.lastSeen, counts: o.counts || null, jerseyType: o.jerseyType || "", labelsVersion: o.labelsVersion || before?.labelsVersion || "", garment: o.garment || before?.garment || "", customer: o.customer || before?.customer || "", finishedAt: o.finishedAt || before?.finishedAt || null, rows: o.rows || [], bins: o.bins || null, closedBins: o.closedBins || [], shipWith: o.shipWith || [], ...(o.noInspection ? { noInspection: true } : {}), flagsById: flags };
+            found[k] = { date, exact: n === q, station: o.station, order: o.order, run: o.run || 0, operator: o.operator || "", firstSeen: before?.firstSeen ?? o.firstSeen, lastSeen: o.lastSeen, counts: o.counts || null, jerseyType: o.jerseyType || "", labelsVersion: o.labelsVersion || before?.labelsVersion || "", garment: o.garment || before?.garment || "", customer: o.customer || before?.customer || "", finishedAt: o.finishedAt || before?.finishedAt || null, rows: o.rows || [], bins: o.bins || null, closedBins: o.closedBins || [], shipWith: o.shipWith || [], ...(o.carried?.length ? { carried: o.carried } : {}), ...(o.ship ? { ship: o.ship } : {}), ...(o.noInspection ? { noInspection: true } : {}), flagsById: flags };
           }
         }
         const orders = Object.values(found).sort((a, b) => (b.exact - a.exact) || ((b.lastSeen || 0) - (a.lastSeen || 0))).slice(0, 10)
