@@ -589,6 +589,10 @@ export function packFromRecord(rec) {
   return {
     orderNumber: String(rec?.order ?? ""), labelsVersion: rec?.labelsVersion || "", garment: rec?.garment || "", customer: rec?.customer || "", roster, binMap: rec?.bins || null, closedBins: rec?.closedBins || [], station: rec?.station || "",
     ...(Array.isArray(rec?.leftOpen) && rec.leftOpen.length ? { leftOpen: rec.leftOpen } : {}),
+    // The boxes it took from a ship-with order (9 Dec 2026): a reprint of such a box lists that order's garments too.
+    ...(Array.isArray(rec?.carried) && rec.carried.length ? { carried: rec.carried } : {}),
+    // Where its boxes stood in the shipment when they printed: the reprint's "Box X of Y" is the one that went on the box.
+    ...(rec?.ship && Number.isFinite(rec.ship.before) && Number.isFinite(rec.ship.others) ? { ship: rec.ship } : {}),
     flags: (rec?.flags || []).map(ev => ({
       // `resolution` comes along: without it a past order's DAMAGED list kept the
       // off-roster jerseys the supervisor had already dealt with (code review of

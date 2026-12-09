@@ -178,3 +178,46 @@ describe("a box carried on to the next order: what the hub, the screens and the 
     expect(texts).toEqual(expect.arrayContaining(["900002", "+ 900001"]));
   });
 });
+
+// A reprint of a past order's carried box (9 Dec 2026): the record had no carried boxes and no shipment numbers, so the
+// Print menu's reprint of 278186's Box 2 left 278185's ten jerseys out and said "Box 1 of 1".
+describe("a past order's box that came from a ship-with order, printed again from its record", () => {
+  const carried = [{ bin: "2", from: "900001", label: "A-L + A-4XL Goalie", orders: ["900001", "900002"], keys: ["a-l", "a-4xl goalie"],
+    items: [{ order: "900001", number: "4", name: "", size: "A-L", team: "Yukon", stitched: true }, { order: "900001", number: "1", name: "", size: "A-4XL Goalie", team: "Yukon", stitched: true }] }];
+  const snap = (extra = {}) => ({ operatorName: "Sam", role: "inspector", orderNumber: "900002", orderRun: 7, counts: { total: 1, pass: 1, remaining: 0 }, log: [], finishedAt: 1,
+    roster: [{ _id: 0, number: "20", name: "", team: "Yukon", size: "A-L", scanned: "pass" }], binMap: { "a-l": null, __by: "size" }, closedBins: [{ bin: "2", key: "a-l", keys: ["a-l"], label: "A-L", ids: [0], closedAt: 2 }], ...extra });   // Box 2 closed: A-L has no open box
+
+  it("the record keeps the boxes the order took and where its boxes stood in the shipment; an empty list clears them", async () => {
+    const { snapshotOf } = await import("../hub.js");
+    const body = snapshotOf({ ...snap(), carried, ship: { before: 1, others: 1 } }, { had: new Map() });
+    expect(body.carried[0]).toMatchObject({ bin: "2", from: "900001", items: [{ number: "4" }, { number: "1" }] });
+    expect(body.ship).toEqual({ before: 1, others: 1 });
+    expect(snapshotOf({ ...snap() }, { had: new Map() })).not.toHaveProperty("carried");   // not given: the hub keeps what it had
+    const { call } = makeHub();
+    await call("POST", "/stations/st-station1", { ...snap(), carried, ship: { before: 1, others: 1 } });
+    const rec = async () => (await call("GET", "/orders?q=900002")).body.orders[0];
+    expect((await rec()).carried[0].items.map(x => x.number)).toEqual(["4", "1"]);
+    expect((await rec()).carried[0].items[0].stitched).toBe(true);
+    expect((await rec()).ship).toEqual({ before: 1, others: 1 });
+    await call("POST", "/stations/st-station1", snap());   // a report without them: kept
+    expect((await rec()).carried).toHaveLength(1);
+    await call("POST", "/stations/st-station1", { ...snap(), carried: [] });   // the box given back: gone
+    expect((await rec()).carried).toBeUndefined();
+  });
+
+  it("the reprint lists both orders' garments and numbers the box as it went out", async () => {
+    const { call } = makeHub();
+    const { snapshotOf } = await import("../hub.js");
+    await call("POST", "/stations/st-station1", snapshotOf({ ...snap(), carried, ship: { before: 1, others: 1 } }, { had: new Map() }));   // as a station reports
+    const rec = (await call("GET", "/orders?q=900002")).body.orders[0];
+    const { packFromRecord, boxListJobs } = await import("../printjobs.js");
+    const labels = boxListJobs(packFromRecord(rec), "2", { tall: true });
+    const list = labels.find(l => l.kind === "packlist"), face = labels.find(l => l.kind === "boxface");
+    expect(list).toMatchObject({ team: "A-L + A-4XL Goalie", orderNumber: "900002 (1) + 900001 (2)", pcs: 3 });
+    expect(face).toMatchObject({ boxNo: 2, boxes: 2, orderNumber: "900002", withOrders: ["900001"] });
+    // Before (no carried, no ship on the record): the box alone, "Box 1 of 1".
+    const { carried: _c, ship: _s, ...old } = rec;
+    const oldFace = boxListJobs(packFromRecord(old), "2", { tall: true }).find(l => l.kind === "boxface");
+    expect([oldFace.boxNo, oldFace.boxes, oldFace.withOrders]).toEqual([1, 1, undefined]);
+  });
+});
