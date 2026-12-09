@@ -154,7 +154,7 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 | `src/lib/photoset.js` | The pictures of one flag, for the supervisor's lightbox |
 | `src/lib/queue.js` | A station's queue of orders in the supervisor's order, and the planned orders |
 | `src/lib/repairs.js` | The Repairs tab's list: garments flagged and not back, worked out from the server's record |
-| `src/lib/printjobs.js` | Everything an order can print, for the Print menu |
+| `src/lib/printjobs.js` | Everything an order can print, for the Print menu; a box carried in from a ship-with order is named for all it holds and its outside label names both orders |
 | `src/lib/replay.js` | Plays a past order back through today's screens (development and testing only) |
 | `src/lib/demoorders.js` | The ten demo orders (0000000 … 9999999) in Replay an order, for trying packing (development only) |
 | `src/lib/roster.js` | Reading roster files (CSV, Excel), boxes, sorting, shortages |

@@ -25,7 +25,7 @@
 //                                    order start and finish, the station layout
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo, Fragment, lazy, Suspense, createContext, useContext } from "react";
 import { flushSync } from "react-dom";
-import { countWords, lastPassedText, isBlankRow, SCAN_WORDS, COUNT_WORDS, parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, binCount, binFieldOf, binOfRow, binContents, closeBin, bySize, dropFromClosed, listReprinted, putInClosed, clearLeft, inBin, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS, subsOf, boxOfPart, subKeyOfRow, moveBox, mapEntries, partFieldOf, packable, withBoxes, explicitBins, putInBox, openBoxWith, outOfBox, packCounts } from "./lib/roster.js";
+import { countWords, lastPassedText, isBlankRow, SCAN_WORDS, COUNT_WORDS, parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, binCount, binFieldOf, binOfRow, binContents, closeBin, boxNameWithCarried, bySize, dropFromClosed, listReprinted, putInClosed, clearLeft, inBin, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS, subsOf, boxOfPart, subKeyOfRow, moveBox, mapEntries, partFieldOf, packable, withBoxes, explicitBins, putInBox, openBoxWith, outOfBox, packCounts } from "./lib/roster.js";
 import { findMatches, differingFields, isDone } from "./lib/match.js";
 import { stationList } from "./lib/queue.js";
 import { normNum, norm, nameMatches, letterDiff, diffWords } from "./lib/text.js";
@@ -61,7 +61,7 @@ import { journalEntry, openJournal, endJournal, endOpen, reopenJournal, resumeJo
 import { flagLabel, listChunks, cleanSpots, printJobSafe, isTallTicket, labelSize as labelDots, DEFAULT_FLAG_LABEL_SIZE } from "./lib/labels.js";
 // The hub's count of a print includes the copies (printJob), so the status line needs no note about them.
 import { nowStep, orderComplete, listIds, isExtraEntry, extraKind, extraBox, extraRow, extrasIn } from "./lib/packing.js";
-import { openItemsParts, labelSig, sigWithoutCount, signoffJobs, lateRows } from "./lib/printjobs.js";
+import { openItemsParts, labelSig, sigWithoutCount, signoffJobs, lateRows, boxStateWords } from "./lib/printjobs.js";
 // What the end-of-order printing has printed (2 Dec 2026), as saved with the order; an order saved before has none.
 // `paper`: { [box]: what its OUTSIDE labels said when they printed (labelSig; until 3 Dec 2026 every label of the box,
 // the count label too: sigWithoutCount reads such a record without it) };
@@ -1788,7 +1788,7 @@ export function OrderView({ station, order, run = 0, stationLabel, onClose, onDo
             <div style={{ padding: "14px 18px" }}>
               <div style={{ display: "flex" }}><WordsContext.Provider value={words}><SummaryCounts summary={sumView.summary} stats={sumView.stats} /></WordsContext.Provider></div>
               {c.flag > 0 && <div style={{ fontSize: 14, color: "var(--k-red-ink)", marginTop: 4 }}>{c.flag} flagged</div>}
-              <WordsContext.Provider value={words}><OrderSummaryBody summary={sumView.summary} bins={rec.binSummary || []} /></WordsContext.Provider>
+              <WordsContext.Provider value={words}><OrderSummaryBody summary={sumView.summary} bins={(rec.binSummary || []).map(b => { const lo = b.open && (rec.leftOpen || []).find(x => String(x.bin) === String(b.bin)); return lo ? { ...b, leftOpen: lo } : b; })} /></WordsContext.Provider>
             </div>
           )}
           {rec && rows.length > 0 && (tab === "roster" || tab === "problems") && (
@@ -3907,7 +3907,7 @@ function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, o
           {by === "all"
             ? <>This order is <strong style={{ color: "var(--k-ink-1)" }}>not sorted</strong>. </>
             : <>This order is sorted <strong style={{ color: "var(--k-ink-1)" }}>by {by}</strong>. </>}
-          {autoPrint ? `The labels are printing: one a ${by === "size" ? "size" : "team"}, to mark where its jerseys go on the table.` : `Print one label a ${by === "size" ? "size" : "team"}, to mark where its jerseys go on the table.`} When you are ready to pack, open 📦 Packing and Start packing: say the box size and which {by === "size" ? "sizes" : "teams"} go in it.
+          {autoPrint ? `The labels are printing: one a ${by === "size" ? "size" : "team"}, to mark where its garments go on the table.` : `Print one label a ${by === "size" ? "size" : "team"}, to mark where its garments go on the table.`} When you are ready to pack, open 📦 Packing and Start packing: say the box size and which {by === "size" ? "sizes" : "teams"} go in it.
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 22, flex: "1 1 auto", minHeight: 120, overflowY: "auto" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 18, padding: "12px 22px", borderRadius: 12, background: "var(--k-tint-red)", border: "1px solid var(--k-red)", order: 99 }}>
@@ -5378,7 +5378,7 @@ export function OrderSummaryBody({ summary, bins = [] }) {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
           {bins.map(b => (
             <div key={b.bin} style={{ background: "var(--k-field)", border: `1px solid ${b.open ? "var(--k-rule-3)" : "var(--k-green-deep)"}`, borderRadius: 10, padding: "6px 12px", fontSize: 15, color: "var(--k-ink-2)" }}>
-              <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 20, color: "var(--k-blue-ink)" }}>Box {b.bin}</strong> {b.label} · <strong style={{ color: "var(--k-green-ink)" }}>{b.count}</strong>{b.box ? <span style={{ color: "var(--k-amber-ink-2)" }}> · {b.box}</span> : null} · <span style={{ color: b.open ? "var(--k-amber-ink)" : "var(--k-green-ink)" }}>{b.open ? "open" : `closed${b.closedAt ? " " + String(b.closedAt).slice(11, 16) : ""}`}</span>
+              <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 20, color: "var(--k-blue-ink)" }}>Box {b.bin}</strong> {b.label} · <strong style={{ color: "var(--k-green-ink)" }}>{b.count}</strong>{b.box ? <span style={{ color: "var(--k-amber-ink-2)" }}> · {b.box}</span> : null} · <span style={{ color: b.open ? "var(--k-amber-ink)" : "var(--k-green-ink)" }}>{b.open ? boxStateWords(b) : `closed${b.closedAt ? " " + String(b.closedAt).slice(11, 16) : ""}`}</span>
             </div>
           ))}
         </div>
@@ -5994,7 +5994,7 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
               {boxes.map(b => (
                 <div key={b.bin} style={rowSt}>
                   <div style={{ fontFamily: FONT_DISPLAY, fontSize: 28, fontWeight: 900, color: b.open ? "var(--k-blue-ink)" : "var(--k-ink-3b)", minWidth: 110, lineHeight: 1, whiteSpace: "nowrap" }}>{of(b)}</div>
-                  <div style={{ flex: 1, fontSize: 16, color: "var(--k-ink-1)" }}>{b.label} <span style={{ color: "var(--k-ink-3)" }}>· {b.count} {b.count === 1 ? "garment" : "garments"} · {b.open ? "open" : "closed"}</span></div>
+                  <div style={{ flex: 1, fontSize: 16, color: "var(--k-ink-1)" }}>{b.label} <span style={{ color: "var(--k-ink-3)" }}>· {b.count} {b.count === 1 ? "garment" : "garments"} · {boxStateWords(b)}</span></div>
                   <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} onClick={() => send([[forTheBox(boxListJobs(pack, b.bin, { tall })), "binlist"]], `the ${of(b)} packing list`)}>Packing list</button>
                   <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} title={tall ? "The shipping face of the box, two labels: the ID label (order, a blank for the weight, customer, Box 1 of N) and the detail label (the teams and sizes in it)" : "The shipping face of the box: order, customer, Box 1 of N"} onClick={() => send([[boxFaceJobs(pack, b.bin), "binlist"]], `the ${of(b)} outside ${tall ? "labels (ID and detail)" : "label"}`)}>{board && tall ? "Outside, both" : "Outside label"}</button>
                   {board && tall && <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} title="The outside ID label alone: order, a blank for the weight, customer, Box 1 of N" onClick={() => send([[faceOf(b, "id"), "binlist"]], `the ${of(b)} outside ID label`)}>ID</button>}
@@ -6066,7 +6066,7 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
 // ── Finish order: one look at where it stands, then confirm ─────────────────
 // Confirm clears the order and the station goes back to "waiting for an
 // order"; the hub keeps the order's record and sheets. Keep going closes it.
-export function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, counts = null, scans = 0, complete = false, binLists = 0, onRequest = [], bins = [], short = [], shipWith = [], unboxed = [], flaggedOut = [], onConfirm, onCancel, onSummary, onPack }) {
+export function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, counts = null, scans = 0, complete = false, binLists = 0, onRequest = [], bins = [], short = [], shipWith = [], unboxed = [], flaggedOut = [], sortBy = "team", onConfirm, onCancel, onSummary, onPack }) {
   const words = countWords(roster);   // an order of garments with no name and no number is counted, not scanned
   const lacking = short.reduce((t, x) => t + x.toScan + x.short.length, 0);
   // Ships with another order (the owner, 20 Nov 2026): a box that is not full stays open for it
@@ -6160,7 +6160,7 @@ export function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, coun
         {shipWith.length > 0 && openOnes.length > 0 && (
           <div style={{ marginBottom: 12, padding: "12px 14px", borderRadius: 10, border: "2px solid var(--k-sky)", background: "var(--k-tint-sky-faint)", textAlign: "left" }}>
             <div style={{ fontSize: 19, fontWeight: 900, color: "var(--k-sky-ink)", marginBottom: 4 }}>📦 Ships with order {shipWith.join(", ")}</div>
-            <div style={{ fontSize: 15, color: "var(--k-ink-2)", marginBottom: 8 }}>Leave a box open if it is not full: it waits for order {shipWith.join(", ")} of the same {bins[0]?.by === "size" ? "size" : "team"}, and its list prints when it is full. Close it if it is full (45–50 lb).</div>
+            <div style={{ fontSize: 15, color: "var(--k-ink-2)", marginBottom: 8 }}>Leave a box open if it is not full: it waits for order {shipWith.join(", ")}{sortBy === "size" ? " of the same size" : sortBy === "all" ? "" : " of the same team"}, and its list prints when it is full. Close it if it is full (45–50 lb).</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               {openOnes.map(b => {
                 const open = keep.has(b.bin);
@@ -6581,10 +6581,12 @@ export default function App() {
     const garments = [...own, ...extras.map(extraRow)];
     // `box`: the box the operator took (Start packing), else the model's pick once it is trusted; `modelBox`: what the model
     // would pick (packing audit, 3 Dec 2026: the record mixed the two under "box" and "boxId", and the Excel showed nothing).
-    return { ...e, label: e.label === "Empty box" && extras.length ? "Extras & duplicates" : e.label, garments, keys, keyOf, keyLabels, sizes: bySz, count: rows.length, box: BOX_CHOICES.find(c => c.id === size)?.label || (show ? b?.label || "" : ""), modelBox: b?.label || "", openedAt: boxInfo[e.bin]?.openedAt || null, weighed: boxInfo[e.bin]?.weighed || null, boxId: b?.id || "", suggestId: show ? b?.id || "" : "", size, fill: fillOf(rows, size), weight: b?.weight || 0, heavy: b?.heavy || 0, room: b?.room ?? 0, by: b?.by || "", open: true, from, carriedCount: carriedIn(e.bin).length, carriedRows: carriedIn(e.bin) }; }), [roster, binMap, closedBins, inBox, boxOf, carried, carriedIn, suggestFor, boxInfo, fillOf, packFlags, partOf]);
+    return { ...e, label: boxNameWithCarried(e.label === "Empty box" && extras.length ? "Extras & duplicates" : e.label, carried.filter(c => c.bin === e.bin)), garments, keys, keyOf, keyLabels, sizes: bySz, count: rows.length, box: BOX_CHOICES.find(c => c.id === size)?.label || (show ? b?.label || "" : ""), modelBox: b?.label || "", openedAt: boxInfo[e.bin]?.openedAt || null, weighed: boxInfo[e.bin]?.weighed || null, boxId: b?.id || "", suggestId: show ? b?.id || "" : "", size, fill: fillOf(rows, size), weight: b?.weight || 0, heavy: b?.heavy || 0, room: b?.room ?? 0, by: b?.by || "", open: true, from, carriedCount: carriedIn(e.bin).length, carriedRows: carriedIn(e.bin) }; }), [roster, binMap, closedBins, inBox, boxOf, carried, carriedIn, suggestFor, boxInfo, fillOf, packFlags, partOf]);
   // `box` is what is shown: the size the operator said at Box full, else the model's only when it is trusted (boxReady).
-  const closedList = useMemo(() => closedBins.map(c => { const rows = binContents(roster, binMap, closedBins, c.bin), b = boxOf(rows); return { bin: c.bin, label: c.label, count: rows.length, box: c.box || "", modelBox: b?.label || "", openedAt: c.openedAt || null, size: c.size || "", weighed: Number.isFinite(c.weight) ? c.weight : null, weight: b?.weight || 0, open: false, closedAt: c.closedAt,
-    counted: Number.isInteger(c.counted) ? c.counted : null, countOff: !!c.countOff, byWeight: Number.isInteger(c.byWeight) ? c.byWeight : null, left: (c.left || []).map(id => roster.find(r => r._id === id)).filter(Boolean) }; }), [roster, binMap, closedBins, boxOf]);
+  // A box carried in from a ship-with order counts and is named with that order's garments in it (9 Dec 2026: "40 garments"
+  // for a box of 50, named "A-L" with goalie jerseys in it).
+  const closedList = useMemo(() => closedBins.map(c => { const rows = [...binContents(roster, binMap, closedBins, c.bin), ...carriedIn(c.bin)], b = boxOf(rows); return { bin: c.bin, label: boxNameWithCarried(c.label, carried.filter(x => x.bin === c.bin)), count: rows.length, box: c.box || "", modelBox: b?.label || "", openedAt: c.openedAt || null, size: c.size || "", weighed: Number.isFinite(c.weight) ? c.weight : null, weight: b?.weight || 0, open: false, closedAt: c.closedAt,
+    counted: Number.isInteger(c.counted) ? c.counted : null, countOff: !!c.countOff, byWeight: Number.isInteger(c.byWeight) ? c.byWeight : null, left: (c.left || []).map(id => roster.find(r => r._id === id)).filter(Boolean) }; }), [roster, binMap, closedBins, boxOf, carried, carriedIn]);
   const heavyBin   = openBins.find(b => b.heavy >= 0.95) || null;   // an open bin at the weight limit
   // What each open box lacks before it is sealed (roster.js): for the Packing and Finish screens.
   const shortList  = useMemo(() => shortages(roster, binMap, closedBins), [roster, binMap, closedBins]);
@@ -7594,7 +7596,7 @@ export default function App() {
         const prev = carried.filter(c => c.bin === b.bin), own = binContents(roster, binMap, closedBins, b.bin);
         return { orders: [...new Set([...prev.flatMap(c => c.orders || []), String(orderNumber), ...shipWith].map(String).filter(Boolean))], by: binFieldOf(binMap),
           key: b.keys?.[0] || "", keys: b.keys || [], label: b.label, bin: b.bin, size: boxInfo[b.bin]?.size || "",   // a box of several teams: all of them (review, 30 Nov 2026)
-          items: [...prev.flatMap(c => c.items || []), ...own.map(r => ({ order: String(orderNumber), number: r.number, name: r.name, size: r.size, team: r.team, ...(r.item ? { item: r.item } : {}) }))] };
+          items: [...prev.flatMap(c => c.items || []), ...own.map(r => ({ order: String(orderNumber), number: r.number, name: r.name, size: r.size, team: r.team, ...(r.item ? { item: r.item } : {}), stitched }))] };   // stitched: the next order counts their room as this order's construction (9 Dec 2026)
       });
       // run: finished again, the same boxes are replaced on the hub, not added twice (M15).
       try {
@@ -7612,7 +7614,7 @@ export default function App() {
     // Every box is closed now: the outside labels print as "Box X of Y", Y with the ship-with orders' boxes (note 30).
     if (complete) shipNums.current = await shipNumbers();
     printFinishLists(note);
-  }, [printFinishLists, openBins, carried, roster, binMap, closedBins, orderNumber, orderRun, shipWith, boxInfo, complete, shipNumbers]);
+  }, [printFinishLists, openBins, carried, roster, binMap, closedBins, orderNumber, orderRun, shipWith, boxInfo, complete, shipNumbers, stitched]);
   // New order clears the order from this station, so it first sends one last report and waits
   // for the hub to answer: with the hub away the station held the only full copy and New order
   // deleted it (code review M16; Finish later already waited the same way). The hub away, the
@@ -9157,7 +9159,7 @@ export default function App() {
         <PrintModal current={printPack} tagOf={flagTag} onPrinted={recordMenuPrint} onClose={() => closeDialog(() => { setShowPrint(false); backToCount(); })} />
       )}
       {showFinish && (
-        <FinishOrderModal orderNumber={orderNumber} roster={roster} offRosterFlags={summaryNow.counts.extra} counts={summaryNow.counts} scans={log.length} complete={complete} binLists={finishCount} onRequest={finishOnRequest} bins={binSummary.filter(b => b.count > 0)} short={shortList} shipWith={shipWith} flaggedOut={flaggedRows.filter(r => binOfRow(binMap, closedBins, r) === null)} unboxed={[...teamPlan.filter(g => g.onTable > 0), ...openBins.filter(b => (b.takenOut || []).length).map(b => ({ key: `out:${b.bin}`, label: `taken out of Box ${b.bin}`, onTable: b.takenOut.length }))]}
+        <FinishOrderModal orderNumber={orderNumber} roster={roster} offRosterFlags={summaryNow.counts.extra} counts={summaryNow.counts} scans={log.length} complete={complete} binLists={finishCount} onRequest={finishOnRequest} bins={binSummary.filter(b => b.count > 0)} sortBy={binFieldOf(binMap) || "team"} short={shortList} shipWith={shipWith} flaggedOut={flaggedRows.filter(r => binOfRow(binMap, closedBins, r) === null)} unboxed={[...teamPlan.filter(g => g.onTable > 0), ...openBins.filter(b => (b.takenOut || []).length).map(b => ({ key: `out:${b.bin}`, label: `taken out of Box ${b.bin}`, onTable: b.takenOut.length }))]}
           onConfirm={finishOrder} onCancel={() => closeDialog(() => setShowFinish(false))} onSummary={() => { setShowFinish(false); setShowPacking("summary"); }} onPack={() => { setShowFinish(false); setShowPacking(true); }} />
       )}
 

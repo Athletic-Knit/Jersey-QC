@@ -108,3 +108,73 @@ describe("a box taken from another order: this order ships with it", () => {
     expect([now.before + 1, 1 + now.others]).toEqual([2, 2]);
   });
 });
+
+// The rest of the ship-with try-out of 9 Dec 2026 (the jersey order left Box 2 open, the next order filled and closed it).
+describe("a box carried on to the next order: what the hub, the screens and the labels say", () => {
+  const items = [{ order: "900001", number: "4", name: "", size: "A-L", team: "Yukon", stitched: true }, { order: "900001", number: "", name: "", size: "A-L", team: "", item: "Hockey socks", stitched: false }];
+  const box2 = { orders: ["900001", "900002"], by: "size", key: "a-l", keys: ["a-l", "a-4xl goalie"], label: "A-L + A-4XL Goalie", bin: "2", items };
+
+  it("the hub keeps how each garment was made, and give back keeps the item and how it was made too", async () => {
+    const { call } = makeHub();
+    const { ids } = (await call("POST", "/openboxes", { boxes: [box2], station: "st-station1", order: "900001", run: 5 })).body;
+    const took = (await call("POST", `/openboxes/${ids[0]}/take`, { station: "st-station1", order: "900002" })).body.box;
+    expect(took.items).toEqual(items);
+    expect((await call("POST", `/openboxes/${ids[0]}/giveback`, { station: "st-station1", order: "900002", items })).status).toBe(200);
+    expect((await call("GET", "/openboxes?orders=900001")).body.boxes[0].items).toEqual(items);   // before: item and stitched were lost
+  });
+
+  it("the order's record says which box it left open, for whom, and who took it", async () => {
+    const { call } = makeHub();
+    const snap = { operatorName: "Sam", role: "inspector", orderNumber: "900001", orderRun: 5, counts: { total: 1, pass: 1, remaining: 0 }, log: [],
+      roster: [{ _id: 0, number: "4", name: "", team: "Yukon", size: "A-L", scanned: "pass" }], binMap: { "a-l": "2", __by: "size" }, closedBins: [] };
+    expect((await call("POST", "/stations/st-station1", snap)).status).toBe(200);
+    const rec = async () => (await call("GET", "/orders?q=900001")).body.orders[0];
+    expect((await rec()).leftOpen).toBeUndefined();   // nothing left open: no field
+    const { ids } = (await call("POST", "/openboxes", { boxes: [box2], station: "st-station1", order: "900001", run: 5 })).body;
+    expect((await rec()).leftOpen).toEqual([{ bin: "2", for: ["900002"] }]);
+    await call("POST", `/openboxes/${ids[0]}/take`, { station: "st-station2", order: "900002" });
+    expect((await rec()).leftOpen).toEqual([{ bin: "2", for: ["900002"], takenBy: "900002" }]);
+    const one = (await call("GET", "/ledger?station=st-station1&order=900001&run=5")).body.rec;
+    expect(one.leftOpen).toEqual([{ bin: "2", for: ["900002"], takenBy: "900002" }]);
+  });
+
+  it("the Print menu and the order view name such a box for where it went, not \"open\"", async () => {
+    const { boxStateWords, packBoxes, packFromRecord } = await import("../printjobs.js");
+    expect(boxStateWords({ open: false })).toBe("closed");
+    expect(boxStateWords({ open: true })).toBe("open");
+    expect(boxStateWords({ open: true, leftOpen: { bin: "2", for: ["900002"] } })).toBe("left open for order 900002");
+    expect(boxStateWords({ open: true, leftOpen: { bin: "2", for: ["900002"], takenBy: "900002" } })).toBe("went on with order 900002");
+    const rec = { order: "900001", rows: [{ _id: 0, number: "4", team: "Yukon", size: "A-L", scanned: "pass", into: "2" }], bins: { "a-l": "2", __by: "size", __boxes: ["2"] }, closedBins: [], leftOpen: [{ bin: "2", for: ["900002"], takenBy: "900002" }] };
+    const b = packBoxes(packFromRecord(rec)).find(x => x.bin === "2");
+    expect(b && boxStateWords(b)).toBe("went on with order 900002");
+  });
+
+  it("the box is named for everything in it, and the order that took it counts the carried garments by how they were made", async () => {
+    const { boxNameWithCarried } = await import("../roster.js");
+    expect(boxNameWithCarried("A-L", [box2])).toBe("A-L + A-4XL Goalie");
+    expect(boxNameWithCarried("A-S + A-M + A-L + A-XL", [box2])).toBe("A-S + A-M + A-L + A-XL + A-4XL Goalie");
+    expect(boxNameWithCarried("Empty box", [box2])).toBe("A-L + A-4XL Goalie");
+    expect(boxNameWithCarried("Navy", [])).toBe("Navy");
+    const { binCounts } = await import("../boxmodel.js");
+    const jersey = { number: "4", size: "A-L", team: "Yukon" };
+    expect(binCounts([{ ...jersey, stitched: true }], false)).toEqual(binCounts([jersey], true));   // a stitched jersey in a sublimated order's box
+    expect(binCounts([{ ...jersey, stitched: false }], true)).toEqual(binCounts([jersey], false));
+    expect(binCounts([jersey], false)).toEqual(binCounts([jersey], false));   // no word on the garment: the order's
+  });
+
+  it("the outside label names the other order after this one's number; its pieces stay this order's", async () => {
+    const { boxFaceLabel, packBoxes } = await import("../printjobs.js");
+    const roster = [{ _id: 0, number: "", name: "", team: "", size: "A-L", item: "Hockey socks", scanned: "pass", into: "2" }];
+    const pack = { orderNumber: "900002", roster, binMap: { "a-l": "2", __by: "size", __boxes: ["2"] }, closedBins: [], finished: true,
+      carried: [{ bin: "2", label: "A-L + A-4XL Goalie", items: [{ order: "900001", number: "4", size: "A-L", team: "Yukon" }, { order: "900001", number: "10", size: "A-L", team: "Yukon" }] }] };
+    const boxes = packBoxes(pack), b = boxes.find(x => x.bin === "2");
+    expect(b.label).toBe("A-L + A-4XL Goalie");
+    expect(b.count).toBe(3);
+    const face = boxFaceLabel(pack, b, boxes);
+    expect(face).toMatchObject({ orderNumber: "900002", withOrders: ["900001"], pcs: 1, pcsTotal: 1 });
+    const { layoutBoxFace } = await import("../packlabels.js");
+    const { labelSize } = await import("../labels.js");
+    const texts = layoutBoxFace(face, labelSize("2x3")).pages.flatMap(p => p.boxes.filter(x => x.kind === "text").map(x => x.text));
+    expect(texts).toEqual(expect.arrayContaining(["900002", "+ 900001"]));
+  });
+});

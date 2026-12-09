@@ -128,10 +128,11 @@ export const PRIOR = {
 // boxes"), so from 3 to 8 Dec 2026 they were left out of its room and weight. Since 8 Dec 2026 each counts as its
 // garment type (garmentType). A weighed box from those days carries `otherItems` and is still not taught: its counts lack them.
 export const otherItem = r => !String(r?.number ?? "").trim() && !String(r?.name ?? "").trim() && !!String(r?.item ?? "").trim() && !/jersey/i.test(String(r.item));
-// The rows of a bin → { feature: how many }, every garment by its type (garmentType).
+// The rows of a bin → { feature: how many }, every garment by its type (garmentType). `stitched` is the order's; a garment
+// that says how it was made (`r.stitched`: one carried in from a ship-with order, 9 Dec 2026) counts as that.
 export function binCounts(rows, stitched = true) {
   const c = {};
-  (rows || []).forEach(r => { const f = featureOf(r?.size, stitched, garmentType(r)); c[f] = (c[f] || 0) + 1; });
+  (rows || []).forEach(r => { const f = featureOf(r?.size, typeof r?.stitched === "boolean" ? r.stitched : stitched, garmentType(r)); c[f] = (c[f] || 0) + 1; });
   return c;
 }
 // Counts times a per-kind table. A kind the table lacks takes the estimate (a model a station cached before 8 Dec 2026
