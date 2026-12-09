@@ -56,7 +56,7 @@ function Line({ r, now, onPhoto, onClose }) {
       <span style={{ fontSize: 15, fontWeight: 700, minWidth: 70, color: d >= OLD_DAYS ? "var(--k-red-ink)" : "var(--k-ink-3)" }}>{d ? `${d} day${d === 1 ? "" : "s"}` : "today"}</span>
       <span style={{ display: "inline-flex", gap: 6 }}>
         {r.photo && <Btn size="sm" kind="quiet" onClick={() => onPhoto(r)} title="See the photos">📷</Btn>}
-        <Btn size="sm" onClick={() => onClose([r])}>Close…</Btn>
+        <Btn size="sm" onClick={() => onClose([r])}>Close</Btn>
       </span>
     </div>
   );
@@ -130,7 +130,7 @@ export default function RepairsTab({ repairs, by, onReload, onOpenOrder, onPhoto
                   {g.items.map(r => <Line key={r.key} r={r} now={now} onPhoto={showPhoto} onClose={setClosing} />)}
                   <div style={{ display: "flex", gap: 10, paddingTop: 10, borderTop: "1px solid var(--k-rule)" }}>
                     <Btn size="sm" onClick={() => onOpenOrder({ station: g.station, order: g.order, run: g.run || 0, date: g.date || "", tab: "problems" })}>Open the order</Btn>
-                    {g.items.length > 1 && <Btn size="sm" kind="quiet" onClick={() => setClosing(g.items)}>Close all {g.items.length}…</Btn>}
+                    {g.items.length > 1 && <Btn size="sm" kind="quiet" onClick={() => setClosing(g.items)}>Close all {g.items.length}</Btn>}
                   </div>
                 </div>
               )}

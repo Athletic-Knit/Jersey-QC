@@ -1,5 +1,5 @@
 // The day picker of the Orders and Reports tabs (the owner, 4 Dec 2026): Today first, then the
-// five days before it, then "Pick a date…" and "A range of dates…" (each opens its date boxes
+// five days before it, then "Pick a date" and "A range of dates" (each opens its date boxes
 // beside the menu with Show). A date or range picked that is not on the menu shows on it as itself.
 // `days` (optional): the days the hub has scans for; a recent day with none says "no scans".
 import { useState } from "react";
@@ -36,8 +36,8 @@ export default function DayPicker({ day, range, days, todayStr, onDay, onRange }
         {other && <option value={other}>{dayName(other)}</option>}
         {range && <option value="__span">{spanName(range.from, range.to)}</option>}
         <option disabled>──────────</option>
-        <option value="__date">📅 Pick a date…</option>
-        <option value="__range">📅 A range of dates…</option>
+        <option value="__date">📅 Pick a date</option>
+        <option value="__range">📅 A range of dates</option>
       </select>
       {mode === "date" && <>
         <input type="date" aria-label="Date" value={from} min={min} max={todayStr} onChange={e => setFrom(e.target.value)} style={small} />

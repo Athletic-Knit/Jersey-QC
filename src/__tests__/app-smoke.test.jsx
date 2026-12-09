@@ -323,7 +323,7 @@ describe("the station screen", () => {
     pickAll(none);
     fireEvent.click(screen.getByRole("button", { name: /▶ Start the box/ }));
   };
-  // Put in… / Take out… (8 Dec 2026): how many, typed on the keypad (the keyboard's digits), then Put n in / Take n out.
+  // Put in / Take out (8 Dec 2026): how many, typed on the keypad (the keyboard's digits), then Put n in / Take n out.
   // `item`: the size to choose first when the dialog offers several.
   const countIn = async (n, item = null) => {
     if (item) fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${item} · `) }));
@@ -388,7 +388,7 @@ describe("the station screen", () => {
   // Weight-led boxes (the floor notes of 7 Dec 2026, the owner's answers of 8 Dec 2026): ⚖ Weigh on an open box at any
   // time, what the weight says against what was put in, and the packer's own count typed over it; all of it to the hub.
   const keyIn = (dlg, text) => { for (const k of text) fireEvent.click(within(dlg).getByRole("button", { name: k === "." ? /^\.$/ : new RegExp(`^${k}$`) })); };
-  it("⚖ Weigh an open box: the weight's count, amber when off; ✎ It is … the packer's count; Box done carries it and sends it with the weight", async () => {
+  it("⚖ Weigh an open box: the weight's count, amber when off; ✎ Type the count, the packer's count; Box done carries it and sends it with the weight", async () => {
     const { PRIOR, FEATURES } = await import("../lib/boxmodel.js");
     localStorage.setItem("jerseyqc.boxmodel", JSON.stringify({ ...PRIOR, tares: { small: 0.6, medium: 1.1, large: 1.8 }, weightsLearnt: true, weightReady: true, learnt: FEATURES }));
     await resumeOrder(noBoxes);
@@ -401,7 +401,7 @@ describe("the station screen", () => {
     keyIn(dlg, "7.4");                                                     // 1.8 lb box + 5.6 lb: five garments of this mix, two put in
     expect(within(dlg).getByTestId("weight-estimate").textContent).toMatch(/≈ 5 by weight · 2 put in/);
     expect(within(dlg).getByTestId("weight-estimate").textContent).toMatch(/3 more than the screen says/);
-    fireEvent.click(within(dlg).getByRole("button", { name: /It is … \(type the count\)/ }));
+    fireEvent.click(within(dlg).getByRole("button", { name: /Type the count/ }));
     dlg = screen.getByRole("dialog", { name: "How many are in Box 1?" });
     keyIn(dlg, "4");
     fireEvent.click(within(dlg).getByRole("button", { name: /Save: it is 4/ }));
@@ -424,7 +424,7 @@ describe("the station screen", () => {
     dlg = screen.getByRole("dialog", { name: "Weight of Box 1" });
     keyIn(dlg, "7.4");
     expect(within(dlg).getByTestId("weight-estimate").textContent).toMatch(/≈ 5 by weight · 2 put in/);
-    fireEvent.click(within(dlg).getByRole("button", { name: /It is … \(type the count\)/ }));
+    fireEvent.click(within(dlg).getByRole("button", { name: /Type the count/ }));
     keyIn(screen.getByRole("dialog", { name: "How many are in Box 1?" }), "5");
     fireEvent.click(screen.getByRole("button", { name: /Use my count: 5/ }));
     expect(within(screen.getByRole("dialog", { name: "Weight of Box 1" })).getByTestId("weight-estimate").textContent).toMatch(/Packer counted 5/);
@@ -607,8 +607,8 @@ describe("the station screen", () => {
     await screen.findByText(/1 Navy goes in Box 1/);
     expect(screen.getByRole("button", { name: /Hide jerseys \(2\)/ })).toBeTruthy();
   });
-  // Note 7: any mix of sizes and teams in one box; Take out… by size, how many on the keypad (8 Dec 2026).
-  it("a box takes any mix (one size of a team and another team); Take out… takes them out by size, back on the table", async () => {
+  // Note 7: any mix of sizes and teams in one box; Take out by size, how many on the keypad (8 Dec 2026).
+  it("a box takes any mix (one size of a team and another team); Take out takes them out by size, back on the table", async () => {
     await resumeOrder(noBoxes);
     fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
     await startBox("Large box", ["Navy A-L"]);                                                // Navy A-M and Red
@@ -620,7 +620,7 @@ describe("the station screen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Take out of Box 1" }));
     await countIn(1);                                                                           // only Red is left in it
     await screen.findByText(/out of Box 1, back on the table/);
-    expect(screen.queryByRole("button", { name: "Take out of Box 1" })).toBeNull();            // nothing in it: no Take out…
+    expect(screen.queryByRole("button", { name: "Take out of Box 1" })).toBeNull();            // nothing in it: no Take out
     expect(screen.getByRole("button", { name: /Jerseys \(0\)/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Put Navy in Box 1" }).textContent).toMatch(/\(2\)/);      // both Navy on the table now
   });
@@ -677,9 +677,9 @@ describe("the station screen", () => {
     expect(screen.getByRole("button", { name: /Jerseys \(1\)/ })).toBeTruthy();             // #7 (A-M) only
     expect(screen.getByRole("button", { name: "Put Navy in Box 1" }).textContent).toMatch(/\(1\)/);      // A-L still on the table
   });
-  // The owner's case (8 Dec 2026): a size that fills more than a box. Put in… and Take out… take a number typed once.
+  // The owner's case (8 Dec 2026): a size that fills more than a box. Put in and Take out take a number typed once.
   const al = Array.from({ length: 6 }, (_, i) => ({ _id: 10 + i, name: i ? `P${i + 1}` : "Smith", number: String(i + 1), team: "Navy", size: "A-L", scanned: i < 4 ? "pass" : false }));
-  it("Put in… only with something on the table; Take out… takes the last put in, then the highest number; Put in… the lowest", async () => {
+  it("Put in only with something on the table; Take out takes the last put in, then the highest number; Put in the lowest", async () => {
     await resumeOrder({ roster: al, binMap: { navy: null }, boxLabelled: [] });
     fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
     await startBox("Large box");
@@ -702,7 +702,7 @@ describe("the station screen", () => {
     await screen.findByText(/out of Box 1, back on the table: #4 P4 A-L, #3 P3 A-L\./);       // then the highest numbers
     expect(screen.getByRole("button", { name: "Put in Box 1" }).textContent).toMatch(/\(3\)/);
   });
-  it("Put in…: more than is on the table is refused; a tap on a name swaps which garment goes in", async () => {
+  it("Put in: more than is on the table is refused; a tap on a name swaps which garment goes in", async () => {
     await resumeOrder({ roster: al, binMap: { navy: null }, boxLabelled: [] });
     fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
     await startBox("Large box");
@@ -720,7 +720,7 @@ describe("the station screen", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Put 1 in$/ }));
     await screen.findByText(/1 Navy goes in Box 1: #4 P4 A-L\./);
   });
-  it("⚖ Weigh over the limit: it says how many to take out, and − Take out N… saves the weight and opens Take out with N filled in", async () => {
+  it("⚖ Weigh over the limit: it says how many to take out, and − Take out N saves the weight and opens Take out with N filled in", async () => {
     await resumeOrder({ roster: al, binMap: { navy: null }, boxLabelled: [] });
     fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
     await startBox("Large box");
@@ -734,7 +734,7 @@ describe("the station screen", () => {
     const over = within(dlg).getByTestId("over-cap").textContent;
     expect(over).toMatch(/49 lb is over the 45 lb limit\. A garment here weighs about [\d.]+ lb: take out about (\d+)\./);
     const k = over.match(/take out about (\d+)/)[1];
-    fireEvent.click(within(dlg).getByRole("button", { name: new RegExp(`− Take out ${k}…`) }));
+    fireEvent.click(within(dlg).getByRole("button", { name: new RegExp(`^− Take out ${k}$`) }));
     const out = await screen.findByRole("dialog", { name: "Take out of Box 1" });
     expect(within(out).getByRole("button", { name: new RegExp(`^Take ${k} out$`) })).toBeTruthy();
     await settle();
@@ -748,7 +748,7 @@ describe("the station screen", () => {
     await screen.findByText(/Box 1 started/);
     fireEvent.click(screen.getByRole("button", { name: "Weigh Box 1" }));
     keyIn(screen.getByRole("dialog", { name: "Weigh Box 1" }), "49");
-    fireEvent.click(screen.getByRole("button", { name: /− Take out \d+…/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^− Take out \d+$/ }));
     const out = await screen.findByRole("dialog", { name: "Take out of Box 1" });
     const chips = within(out).getAllByRole("button").filter(b => / · \d+$/.test(b.textContent));
     expect(chips.find(b => b.getAttribute("aria-pressed") === "true").textContent).toMatch(/ · 4$/);   // the A-L, not Red's one
@@ -854,11 +854,43 @@ describe("the station screen", () => {
     fireEvent.click(await screen.findByRole("button", { name: /It's back — pass it/ }));
     fireEvent.click(screen.getByRole("button", { name: /Yes, pass #7/ }));
     await screen.findByText(/Passed now · 1/);
+    // A box is open: it asks where #7 goes (the owner, 9 Dec 2026); Back on the table keeps it out of the box.
+    expect(screen.getByText(/#7 A-L passed\. Where does it go\?/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Back on the table/ }));
+    expect(screen.queryByTestId("still-out-where")).toBeNull();
     await act(async () => { fireEvent.keyDown(window, { key: "Escape" }); });
     fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
     await screen.findByRole("button", { name: /Jerseys \(1\)/ });                           // still only #12 in Box 1
     expect(screen.getByRole("button", { name: "Put Navy in Box 1" }).textContent).toMatch(/\(1\)/);      // #7 waits on the table
     expect(screen.queryByText("1 flagged, not in a box")).toBeNull();
+  });
+  // The owner, 9 Dec 2026: passed from Still out while boxes are open, it asks which box (the one with its size first).
+  it("Still out: a garment back from repair asks which open box it goes in, and goes in the one tapped", async () => {
+    await resumeOrder(flaggedNavy());
+    fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
+    await startBox("Large box");
+    await screen.findByText(/Box 1 started/);
+    await act(async () => { fireEvent.keyDown(window, { key: "Escape" }); });
+    fireEvent.click(screen.getByRole("button", { name: /Still out · 1/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /It's back — pass it/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Yes, pass #7/ }));
+    const ask = await screen.findByTestId("still-out-where");
+    const box1 = within(ask).getByRole("button", { name: "Put it in Box 1" });
+    expect(box1.textContent).toMatch(/has A-L/);                                              // the box that holds its size, marked
+    fireEvent.click(box1);
+    expect(screen.queryByTestId("still-out-where")).toBeNull();
+    expect(screen.getByText(/in Box 1/)).toBeTruthy();                                         // under Passed now
+    await act(async () => { fireEvent.keyDown(window, { key: "Escape" }); });
+    fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
+    await screen.findByRole("button", { name: /Jerseys \(2\)/ });                             // #12 and #7
+  });
+  it("Still out: with no box open nothing is asked", async () => {
+    await resumeOrder(flaggedNavy());
+    fireEvent.click(screen.getByRole("button", { name: /Still out · 1/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /It's back — pass it/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Yes, pass #7/ }));
+    await screen.findByText(/Passed now · 1/);
+    expect(screen.queryByTestId("still-out-where")).toBeNull();
   });
   it("note 10: Put it in anyway puts the flagged garment in the box, and its packing list says it is flagged", async () => {
     await resumeOrder(flaggedNavy());
@@ -1382,6 +1414,29 @@ describe("the flag menu's areas in the App", () => {
 // ── Non-rostered orders (the co-op, 1 Dec 2026) ──────────────────────────────
 describe("a non-rostered order", () => {
   const keypad = digits => { for (const d of digits) fireEvent.click(screen.getAllByRole("button", { name: d }).at(-1)); };
+  // The owner, 9 Dec 2026: the big size tabs filled the screen with 5 sizes and hid the checks. Big while they fit
+  // (up to 4 sizes of one garment), a small row with more sizes or a second garment.
+  it("the count screen's size tabs: big for up to 4 sizes, a small row for 5", async () => {
+    const start = async (sizes, order) => {
+      saveSignIn({ role: "inspector", name: "Pat" });
+      const view = render(createElement(App));
+      fireEvent.click(await screen.findByRole("button", { name: /No roster - type qty for each size/ }));
+      for (const s of sizes) { fireEvent.click(await screen.findByRole("button", { name: s })); keypad("1"); fireEvent.click(screen.getByRole("button", { name: new RegExp(`^Add ${s} × 1$`) })); }
+      fireEvent.click(screen.getByRole("button", { name: /^Done/ }));
+      fireEvent.change(screen.getByPlaceholderText(/From the roster file/), { target: { value: order } });
+      fireEvent.click(screen.getByRole("button", { name: /Start order/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /Sizes ready — start scanning/ }));
+      await screen.findByTestId("count-panel");
+      return view;
+    };
+    const two = await start(["A-M", "A-L"], "777061");
+    expect(screen.getByRole("tablist", { name: "Sizes" }).dataset.tabs).toBe("big");
+    two.unmount(); localStorage.clear();
+    await start(["A-S", "A-M", "A-L", "A-XL", "A-2XL"], "777062");
+    expect(screen.getByRole("tablist", { name: "Sizes" }).dataset.tabs).toBe("small");
+    expect(screen.getByRole("tab", { name: /A-XL/ }).textContent).toMatch(/0 of 1/);
+    expect(screen.getByTestId("count-checks")).toBeTruthy();                                   // the checks are on screen
+  });
   it("a size finished stays on screen; the pedal passes nothing of the next size until it is tapped", async () => {
     saveSignIn({ role: "inspector", name: "Pat" });
     render(createElement(App));
@@ -1506,7 +1561,7 @@ describe("a non-rostered order", () => {
     await socksOrder("777064");
     await tickChecks(); await pressEnter();
     await waitFor(() => expect(screen.getByText(/Last passed:/)).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: /Flag…/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^🚩 Flag$/ }));
     fireEvent.click(screen.getByRole("button", { name: /Duplicate/ }));
     await screen.findByText("FLAGGED");
     fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
@@ -1582,12 +1637,12 @@ describe("a non-rostered order", () => {
     expect(panel().textContent).toMatch(/Working on\s*A-XL Goalie/);
     expect(screen.getByRole("button", { name: /Pass A-XL Goalie · 3 to check/ })).toBeTruthy();
     // Duplicate: flagged as the size in hand, with no row; then Extra, its size picked.
-    fireEvent.click(screen.getByRole("button", { name: /Flag…/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^🚩 Flag$/ }));
     fireEvent.click(screen.getByRole("button", { name: /Duplicate/ }));
     await screen.findByText("FLAGGED");
     fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
     await screen.findByText("Count the hockey socks");
-    fireEvent.click(screen.getByRole("button", { name: /Flag…/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^🚩 Flag$/ }));
     fireEvent.click(screen.getByRole("button", { name: /Extra/ }));
     expect(screen.queryAllByRole("button", { name: /^L$/ }).length).toBeGreaterThan(0);   // sizes the order does not have
     fireEvent.click(screen.getAllByRole("button", { name: /^S$/ })[1]);   // Adult S

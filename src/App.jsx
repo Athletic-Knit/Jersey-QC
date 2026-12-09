@@ -1065,7 +1065,7 @@ function TypedSizesModal({ lines, item, onChange, onClose }) {
               {tile("OSFA", "OSFA")}
               {lines.filter(l => !onTiles(l.size)).map(l => tile(l.size, l.size))}
               <button type="button" onClick={() => { setOther(true); setSize(""); setQty(""); }}
-                style={{ ...btnGhost, padding: "8px 12px", fontSize: 16, borderColor: other ? "var(--k-blue-ink)" : "var(--k-rule-3)", background: other ? "var(--k-tint-blue)" : "transparent" }}>Other size…</button>
+                style={{ ...btnGhost, padding: "8px 12px", fontSize: 16, borderColor: other ? "var(--k-blue-ink)" : "var(--k-rule-3)", background: other ? "var(--k-tint-blue)" : "transparent" }}>Other size</button>
             </div>
             <button type="button" aria-pressed={goalie} onClick={() => {
                 // Another size now (A-XL and A-XL Goalie are two): its own quantity, or an empty box (the co-op, 1 Dec 2026).
@@ -1494,7 +1494,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
               <div onClick={() => fileRef.current.click()}
                 style={{ flex: 1, minWidth: 0, padding: "10px 12px", borderRadius: 8, border: `1px solid ${file ? "var(--k-green)" : "var(--k-rule-2)"}`, background: "var(--k-field)", color: file ? "var(--k-green)" : "var(--k-ink-3)", fontSize: 17, cursor: "pointer", display: "flex", alignItems: "center", gap: 10 }}>
                 <span style={{ fontSize: 20 }}>{file ? "✓" : "📂"}</span>
-                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file ? file.name : picked ? `Using the supervisor's roster (${picked.rows.length} garments)` : lookedNow?.roster?.length ? `Using the website's roster (${lookedNow.roster.length} garments) — or choose a file` : `Choose CSV${xlsxReady ? " or Excel" : ""} file…`}</span>
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file ? file.name : picked ? `Using the supervisor's roster (${picked.rows.length} garments)` : lookedNow?.roster?.length ? `Using the website's roster (${lookedNow.roster.length} garments) — or choose a file` : `Choose CSV${xlsxReady ? " or Excel" : ""} file`}</span>
               </div>
             )}
             {!picked && (
@@ -2018,7 +2018,7 @@ export function UnfinishedPile({ by, onClose, initialQ = "" }) {
                       → {s.label}
                     </button>
                   ))}
-                  <button disabled={!!e.openOn && open !== e.id} onClick={() => { setOpen(o => (o === e.id ? null : e.id)); setTicked(new Set()); setConfirm(false); }} title={e.openOn ? `Open on ${stationLabel(e.openOn.station)} now: Free it first (the station may be passing these garments)` : "Settle the garments still out: back and good, or ship short"} style={{ ...btnGhost, fontSize: 14, padding: "6px 12px", borderColor: "var(--k-green)", color: "var(--k-green-ink-2)", opacity: e.openOn && open !== e.id ? 0.4 : 1 }}>{open === e.id ? "▲ Close" : "✓ Settle…"}</button>
+                  <button disabled={!!e.openOn && open !== e.id} onClick={() => { setOpen(o => (o === e.id ? null : e.id)); setTicked(new Set()); setConfirm(false); }} title={e.openOn ? `Open on ${stationLabel(e.openOn.station)} now: Free it first (the station may be passing these garments)` : "Settle the garments still out: back and good, or ship short"} style={{ ...btnGhost, fontSize: 14, padding: "6px 12px", borderColor: "var(--k-green)", color: "var(--k-green-ink-2)", opacity: e.openOn && open !== e.id ? 0.4 : 1 }}>{open === e.id ? "▲ Close" : "✓ Settle"}</button>
                 </span>
               </div>
               {open === e.id && entry && (
@@ -2238,8 +2238,8 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
                   style={{ ...inputSt, width: "auto", fontSize: 12, padding: "3px 8px" }}>
                   <option value="">Today</option>
                   {days.filter(d => d !== todayStr).slice().reverse().map(d => <option key={d} value={d}>{d}</option>)}
-                  <option value="__date">Pick a date…</option>
-                  <option value="__range">A range of dates…</option>
+                  <option value="__date">Pick a date</option>
+                  <option value="__range">A range of dates</option>
                 </select>
                 {pickMode === "date" && (
                   <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
@@ -2408,7 +2408,7 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
           <div style={{ marginBottom: 10 }}><label style={labelSt}>Boxes — how the station sorts it</label><BinByPicker value={binBy} onChange={setBinBy} /></div>
           <div style={{ marginBottom: 12 }}>
             <label style={labelSt}>Roster file</label>
-            <div onClick={() => fileRef.current.click()} style={{ padding: "10px 12px", borderRadius: 8, border: `1px solid ${file ? "var(--k-green)" : "var(--k-rule-2)"}`, background: "var(--k-field)", color: file ? "var(--k-green)" : "var(--k-ink-4)", fontSize: 13, cursor: "pointer" }}>{file ? "✓ " + file.name : "📂 Choose CSV or Excel…"}</div>
+            <div onClick={() => fileRef.current.click()} style={{ padding: "10px 12px", borderRadius: 8, border: `1px solid ${file ? "var(--k-green)" : "var(--k-rule-2)"}`, background: "var(--k-field)", color: file ? "var(--k-green)" : "var(--k-ink-4)", fontSize: 13, cursor: "pointer" }}>{file ? "✓ " + file.name : "📂 Choose CSV or Excel"}</div>
             <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.tsv,.txt" style={{ display: "none" }} onChange={e => {
               const f = e.target.files[0];
               if (f) {
@@ -4329,32 +4329,50 @@ function FinishCheckModal({ closedBins = [], orderNumber, entries, roster, binMa
   );
 }
 
-function StillOutModal({ orderNumber, groups, rowOf, binOf, onPass, onClose }) {
+// openBoxes / partOf / onPutIn: a garment passed here while boxes are open asks which box it goes in, or back on the
+// table (the owner, 9 Dec 2026: it went on the table and nothing asked). The box that already holds its size is first.
+function StillOutModal({ orderNumber, groups, rowOf, binOf, onPass, onClose, openBoxes = [], partOf = null, onPutIn = null }) {
   const words = useWords();
   const [sure, setSure] = useState(null);   // the row whose Pass it was tapped once
   // Passed from this list while it is open: it stays open and they show under "Passed now" (the co-op, 2 Dec 2026:
   // passing one closed the list and, from the count screen, left the roster on screen).
   const [passedNow, setPassedNow] = useState([]);
-  const pass = j => { if (onPass(j.rowId) === false) return; setSure(null); setPassedNow(p => [{ ...j, status: "passed", was: j.status }, ...p]); };
+  const [where, setWhere] = useState(null);   // the garment just passed, waiting for its box
+  const pass = j => {
+    if (onPass(j.rowId) === false) return;
+    setSure(null); setPassedNow(p => [{ ...j, status: "passed", was: j.status }, ...p]);
+    if (onPutIn && openBoxes.length && j.rowId !== undefined && j.rowId !== null) setWhere(j);
+  };
+  const put = bin => { if (where && bin !== null) onPutIn(bin, where.rowId); setWhere(null); };
   useEffect(() => {
-    const h = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } };
+    const h = e => {
+      if (e.key !== "Escape") return;
+      e.preventDefault(); e.stopPropagation();
+      if (where) setWhere(null); else onClose();   // Esc on the question: it stays on the table
+    };
     window.addEventListener("keydown", h, true);
     return () => window.removeEventListener("keydown", h, true);
-  }, [onClose]);
+  }, [onClose, where]);
+  const part = where && partOf ? partOf(rowOf(where.rowId) || {}) : null;
+  const holds = b => !!part?.id && (b.sizes || []).some(s => s.id === part.id);
+  const boxChoices = where ? [...openBoxes].sort((a, b) => (holds(b) ? 1 : 0) - (holds(a) ? 1 : 0)) : [];
   const boxOf = j => { const r = rowOf(j.rowId); return r && binOf ? binOf(r) : null; };
+  // A garment with no number (socks, a count order) is named by its size and item, not "#?" (9 Dec 2026).
+  const itemOf = j => rowOf(j.rowId)?.item || "";
+  const tag = j => (j.number ? `#${j.number} ${shortSize(j.size)}` : [shortSize(j.size), itemOf(j)].filter(Boolean).join(" ") || "It");
   const said = j => j.status === "passed"
     ? <span style={{ color: "var(--k-green-ink)", fontWeight: 800 }}>✓ Passed{j.was === "flag" ? ` · was flagged: ${j.reason || "—"}` : " · was missing"}</span>
     : j.status === "flag" ? `Was flagged: ${j.reason || "—"}` : j.status === "extra" ? j.reason : "Marked missing";
   const row = (j, colour, passLabel) => (
     <div key={j.rowId ?? "x" + j.xid} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderRadius: 10, background: "var(--k-page)", border: `1px solid color-mix(in srgb, ${colour} 33%, transparent)` }}>
-      <div style={{ fontFamily: FONT_DISPLAY, fontSize: 30, fontWeight: 900, minWidth: 64 }}>#{j.number || "?"}</div>
+      <div style={{ fontFamily: FONT_DISPLAY, fontSize: 30, fontWeight: 900, minWidth: 64 }}>{j.number ? `#${j.number}` : shortSize(j.size) || "?"}</div>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 18, fontWeight: 800 }}><span style={{ fontFamily: FONT_READ }}>{j.name || "—"}</span> <span style={{ color: "var(--k-amber-ink)" }}>{shortSize(j.size)}</span> <span style={{ color: "var(--k-ink-3)", fontWeight: 400 }}>{j.team}</span></div>
+        <div style={{ fontSize: 18, fontWeight: 800 }}><span style={{ fontFamily: FONT_READ }}>{j.name || (j.number ? "—" : itemOf(j) || "—")}</span> <span style={{ color: "var(--k-amber-ink)" }}>{j.number ? shortSize(j.size) : ""}</span> <span style={{ color: "var(--k-ink-3)", fontWeight: 400 }}>{j.team}</span></div>
         <div style={{ fontSize: 15, color: "var(--k-ink-2)" }}>{said(j)}{boxOf(j) ? <span style={{ color: "var(--k-blue-ink)", fontWeight: 800 }}> · {j.status === "passed" ? "in" : "goes in"} Box {boxOf(j)}</span> : null}</div>
       </div>
       {passLabel && (sure === j.rowId
         ? <span style={{ display: "flex", gap: 6 }}>
-            <button onClick={() => pass(j)} style={{ ...btnPri, padding: "10px 16px", fontSize: 16, background: "var(--k-green)", color: "var(--k-page)" }}>✓ Yes, pass #{j.number}</button>
+            <button onClick={() => pass(j)} style={{ ...btnPri, padding: "10px 16px", fontSize: 16, background: "var(--k-green)", color: "var(--k-page)" }}>✓ Yes, pass {j.number ? `#${j.number}` : "it"}</button>
             <button onClick={() => setSure(null)} style={{ ...btnGhost, fontSize: 15 }}>No</button>
           </span>
         : <button onClick={() => setSure(j.rowId)} style={{ ...btnGhost, padding: "10px 16px", fontSize: 16, fontWeight: 800, borderColor: "var(--k-green)", color: "var(--k-green-ink-2)" }}>{passLabel}</button>)}
@@ -4375,12 +4393,27 @@ function StillOutModal({ orderNumber, groups, rowOf, binOf, onPass, onClose }) {
           <button onClick={onClose} style={{ ...btnGhost, fontSize: 15 }}>Close <Kbd light>Esc</Kbd></button>
         </div>
         <div style={{ fontSize: 17, color: "var(--k-ink-2)", marginTop: 10, lineHeight: 1.45 }}>
-          When a garment comes back, <strong>scan it</strong>: it goes green and into its box. If the camera cannot read it, tap <strong>Pass it</strong> here.
+          When a garment comes back, <strong>scan it</strong> and it goes green. If the camera cannot read it, tap <strong>Pass it</strong> here.
         </div>
+        {where && (
+          <div role="group" aria-label="Which box does it go in?" data-testid="still-out-where" style={{ marginTop: 16, padding: "16px 18px", borderRadius: 14, border: "3px solid var(--k-blue)", background: "var(--k-tint-blue)" }}>
+            <div style={{ fontSize: 22, fontWeight: 900, color: "var(--k-strong)" }}>{tag(where)} passed. Where does it go?</div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10, marginTop: 12 }}>
+              {boxChoices.map(b => (
+                <button key={b.bin} type="button" onClick={() => put(b.bin)} aria-label={`Put it in Box ${b.bin}`}
+                  style={{ ...btnGhost, textAlign: "left", padding: "12px 16px", borderWidth: holds(b) ? 3 : 2, borderColor: holds(b) ? "var(--k-blue-ink)" : "var(--k-rule-3)", background: "var(--k-card)" }}>
+                  <div style={{ fontFamily: FONT_DISPLAY, fontSize: 30, fontWeight: 900, lineHeight: 1 }}>Box {b.bin}</div>
+                  <div style={{ fontSize: 15, color: "var(--k-ink-2)" }}>{b.label} · {b.count} in it{holds(b) ? ` · has ${part.label}` : ""}</div>
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={() => put(null)} style={{ ...btnGhost, marginTop: 10, fontSize: 17, padding: "10px 16px" }}>Back on the table <Kbd light>Esc</Kbd></button>
+          </div>
+        )}
         {section("Back from repair", groups.flag, "var(--k-red-ink)", "✓ It's back — pass it")}
         {section("Missing", groups.missing, "var(--k-amber-ink)", "✓ Found — pass it")}
         {section("Extra, not on this order", groups.extra, "var(--k-pink-ink)", null, "Flagged: the supervisor decides on the board.")}
-        {section("Passed now", passedNow, "var(--k-green-ink)", null, "Back and passed while this list was open: put each in its box.")}
+        {section("Passed now", passedNow, "var(--k-green-ink)", null, "Back and passed while this list was open.")}
         {!groups.flag.length && !groups.missing.length && passedNow.length > 0 && <div style={{ marginTop: 16, fontSize: 18, fontWeight: 800, color: "var(--k-green-ink)" }}>Nothing is waiting to come back.</div>}
         {groups.todo.length > 0 && <div style={{ marginTop: 16, fontSize: 17, color: "var(--k-ink-2)" }}><strong>{words.Not} · {groups.todo.length}</strong> — {words.counted ? "count them" : "scan them"} as usual.</div>}
         <div style={{ marginTop: 18, fontSize: 15, color: "var(--k-ink-3)", lineHeight: 1.45 }}>A garment that will not come back: the supervisor marks it <strong>Ship short</strong> on the board (Unfinished orders). When nothing is out, finish the order.</div>
@@ -4472,8 +4505,8 @@ function PackCounts({ label, c }) {
   );
 }
 // An open box's card (one way in, one way out: the floor notes of 7 Dec 2026). Its number and size, the counts, the fill bar,
-// then what is in it by size (a team on an order sorted by size; the team in front when it holds several). "＋ Put in… (n)"
-// when something is on the table and "− Take out…" when something is in it (the owner, 8 Dec 2026): each asks how many on
+// then what is in it by size (a team on an order sorted by size; the team in front when it holds several). "＋ Put in (n)"
+// when something is on the table and "− Take out" when something is in it (the owner, 8 Dec 2026): each asks how many on
 // a keypad, so nobody counts taps. "Jerseys" opens the garments in it, each with ✕ Remove (one by one still works). Box
 // done (red when full), or Remove this empty box. `counts`: { part id: packCounts } for the note 3 line of each size.
 // `tableN`: garments on the table; `stillTo`: garments of the order still to scan (nothing on the table: they land there).
@@ -4546,13 +4579,13 @@ function PackingRow({ b, sh, inside = false, onInside, onDone, onOut, onPutIn = 
           ))}
         </div>
       )}
-      {onPutIn && tableN === 0 && stillTo > 0 && <div data-testid="box-still-to" style={{ fontSize: 16, color: "var(--k-ink-2)" }}>Nothing on the table · {stillTo} {words.stillTo}: they land on the table as they pass, then Put in…</div>}
+      {onPutIn && tableN === 0 && stillTo > 0 && <div data-testid="box-still-to" style={{ fontSize: 16, color: "var(--k-ink-2)" }}>Nothing on the table · {stillTo} {words.stillTo}: they land on the table as they pass, then Put in</div>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        {/* Put in… only with something on the table to put in; Take out… only with something in the box (8 Dec 2026). */}
-        {onPutIn && tableN > 0 && <button onClick={() => onPutIn(b.bin)} aria-label={`Put in Box ${b.bin}`} title="Garments from the table into this box: type how many" style={moveBtn("green")}>＋ Put in… ({tableN})</button>}
-        {onTakeOut && sizes.length > 0 && <button onClick={() => onTakeOut(b.bin)} aria-label={`Take out of Box ${b.bin}`} title="Garments out of this box, back on the table: type how many" style={moveBtn("amber")}>− Take out…</button>}
+        {/* Put in only with something on the table to put in; Take out only with something in the box (8 Dec 2026). */}
+        {onPutIn && tableN > 0 && <button onClick={() => onPutIn(b.bin)} aria-label={`Put in Box ${b.bin}`} title="Garments from the table into this box: type how many" style={moveBtn("green")}>＋ Put in ({tableN})</button>}
+        {onTakeOut && sizes.length > 0 && <button onClick={() => onTakeOut(b.bin)} aria-label={`Take out of Box ${b.bin}`} title="Garments out of this box, back on the table: type how many" style={moveBtn("amber")}>− Take out</button>}
         {onWeigh && !empty && <button onClick={() => onWeigh(b, "weight")} aria-label={`Weigh Box ${b.bin}`} title="Put the box on the scale now and type its weight: it says how many garments are in it" style={{ ...btnGhost, fontSize: 16, padding: "8px 14px" }}>⚖ Weigh</button>}
-        {onWeigh && b.weighed && <button onClick={() => onWeigh(b, "count")} aria-label={`Type the count of Box ${b.bin}`} title="Counted the box? Type what you counted: it is kept with the weight" style={{ ...btnGhost, fontSize: 16, padding: "8px 14px" }}>✎ It is …</button>}
+        {onWeigh && b.weighed && <button onClick={() => onWeigh(b, "count")} aria-label={`Type the count of Box ${b.bin}`} title="Counted the box? Type what you counted: it is kept with the weight" style={{ ...btnGhost, fontSize: 16, padding: "8px 14px" }}>✎ Type the count</button>}
         {onInside && <button onClick={() => onInside(b.bin)} aria-expanded={inside} title="The garments in this box, one by one" style={{ ...btnGhost, fontSize: 15, padding: "6px 12px" }}>{inside ? "▲ Hide jerseys" : "▼ Jerseys"} ({b.count})</button>}
         {empty && onRemove
           ? <button onClick={() => onRemove(b.bin)} title="Nothing is in this box: take it away and free its number" style={{ ...btnGhost, fontSize: 16, padding: "8px 14px", marginLeft: "auto" }}>✕ Remove this empty box</button>
@@ -4644,7 +4677,7 @@ function TableCard({ g, by = "team", open = [], onStart, onPutIn, onAnyway, onPu
       ))}
       {onTable > 0 && (onPutIn || onStart) && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {onPutIn && open.map(b => <button key={b.bin} onClick={() => onPutIn(b.bin, g)} aria-label={`Put ${by === "all" ? "garments" : g.label} in Box ${b.bin}`} style={btn}>＋ Put in Box {b.bin}… ({onTable})</button>)}
+          {onPutIn && open.map(b => <button key={b.bin} onClick={() => onPutIn(b.bin, g)} aria-label={`Put ${by === "all" ? "garments" : g.label} in Box ${b.bin}`} style={btn}>＋ Put in Box {b.bin} ({onTable})</button>)}
           {onStart && <button onClick={() => onStart(g, Object.fromEntries(tp.map(p => [p.id, p.onTable])))} style={{ ...btnGhost, fontSize: 17, padding: "8px 14px" }}>▶ Start a box{by === "all" ? "" : ` for ${g.label}`}</button>}
         </div>
       )}
@@ -4669,7 +4702,7 @@ function ExtrasCard({ extras = [], open = [], onPutIn, onStart, onStandIn }) {
       ))}
       {total > 0 && (onPutIn || onStart) && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {onPutIn && open.map(b => <button key={b.bin} onClick={() => onPutIn(b.bin, null)} aria-label={`Put extras in Box ${b.bin}`} style={btn}>＋ Put in Box {b.bin}… ({total})</button>)}
+          {onPutIn && open.map(b => <button key={b.bin} onClick={() => onPutIn(b.bin, null)} aria-label={`Put extras in Box ${b.bin}`} style={btn}>＋ Put in Box {b.bin} ({total})</button>)}
           {onStart && <button onClick={() => onStart(Object.fromEntries(extras.map(e => [`x|${e.size}`, e.ids.length])))} style={{ ...btnGhost, fontSize: 17, padding: "8px 14px" }}>▶ Start a box</button>}
         </div>
       )}
@@ -4678,7 +4711,8 @@ function ExtrasCard({ extras = [], open = [], onPutIn, onStart, onStandIn }) {
 }
 
 // A dialog over the Packing screen: Esc goes back, Enter (the pedal) does nothing.
-function PackDialog({ title, onBack, children, wide = false }) {
+// fit: as wide as what is in it (Put in / Take out with no names to tap: the owner, 9 Dec 2026, saw only white space).
+function PackDialog({ title, onBack, children, wide = false, fit = false }) {
   useEffect(() => {
     const h = e => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onBack(); }
@@ -4689,7 +4723,7 @@ function PackDialog({ title, onBack, children, wide = false }) {
   }, [onBack]);
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 2450, display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <div role="dialog" aria-label={title} style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-sky)", padding: 26, width: "92vw", maxWidth: wide ? 900 : 720, maxHeight: "94%", overflowY: "auto", boxSizing: "border-box", display: "grid", gap: 16 }}>
+      <div role="dialog" aria-label={title} style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-sky)", padding: 26, width: fit ? "fit-content" : "92vw", maxWidth: wide ? 900 : 720, maxHeight: "94%", overflowY: "auto", boxSizing: "border-box", display: "grid", gap: 16 }}>
         <div style={{ ...titleSt, fontSize: 32 }}>{title}</div>
         {children}
       </div>
@@ -4736,8 +4770,8 @@ function SizePicks({ size, onPick }) {
 // Start a box (the owner, 8 Dec 2026: "it selects all the teams and all the jerseys … too much clicking"): the box the
 // operator took, then what goes in it, by a tap on each size (team, on an order sorted by size) or the extras of a size.
 // Nothing is marked to start with; started from a card (`preset`: { part id: n > 0 }) that card's sizes are. A tap puts all
-// of it that is on the table in; what does not fit comes out with Take out… on the box. What passes later lands on the
-// table (nothing joins a box by itself): Put in… on the box. `hint` [{ key, sub }]: what an empty box is for. `size`: the
+// of it that is on the table in; what does not fit comes out with Take out on the box. What passes later lands on the
+// table (nothing joins a box by itself): Put in on the box. `hint` [{ key, sub }]: what an empty box is for. `size`: the
 // box the own-box suggestion named (8 Dec 2026), marked to start with; any other size is one tap.
 function StartBoxModal({ groups, extras = [], by = "team", onStart, onBack, preset = null, hint = [], size: presetSize = "" }) {
   const items = useMemo(() => [
@@ -4781,11 +4815,11 @@ function StartBoxModal({ groups, extras = [], by = "team", onStart, onBack, pres
         </button>
         <button onClick={onBack} style={{ ...btnGhost, fontSize: 17, padding: "12px 18px" }}>Cancel <Kbd light>Esc</Kbd></button>
       </div>
-      <div style={{ fontSize: 15, color: "var(--k-ink-3)" }}>Nothing prints now: its packing list prints at Box done. Too many for the box? Take out… on the box puts some back on the table. What passes later lands on the table: Put in… on the box.</div>
+      <div style={{ fontSize: 15, color: "var(--k-ink-3)" }}>Nothing prints now: its packing list prints at Box done. Too many for the box? Take out on the box puts some back on the table. What passes later lands on the table: Put in on the box.</div>
     </PackDialog>
   );
 }
-// Put in… / Take out… (the owner, 8 Dec 2026: "too much clicking can cause the operator to lose count"): how many, typed
+// Put in / Take out (the owner, 8 Dec 2026: "too much clicking can cause the operator to lose count"): how many, typed
 // once on a keypad, never a tap a garment. `items` [{ id, label, picks: [{ key, kind: "row" | "extra", id, text, named }] }],
 // each in the order they go (Put in: the lowest number first; Take out: the last put in first). The names show, so the
 // packer takes those; a tap on a name swaps it in or out and the count follows. Blank garments (socks) show the count only.
@@ -4805,12 +4839,13 @@ function CountDialog({ mode = "in", bin, items, first = null, start = "", onDone
   const chosen = sel ? item.picks.filter(p => sel.has(p.key)) : over ? [] : item.picks.slice(0, typed);   // more than there are: none, and it says so
   const count = chosen.length;
   const named = item.picks.some(p => p.named);
+  const anyNamed = items.some(i => i.picks.some(p => p.named));   // no names anywhere: the dialog is only the keypad and its buttons
   const pick = id => { setItemId(id); setSel(null); };   // another size keeps the number typed (n follows the taps, so it is the count)
   const toggle = k => { const x = new Set(chosen.map(p => p.key)); if (x.has(k)) x.delete(k); else x.add(k); setSel(x); setNRaw(String(x.size)); };
   const ok = count > 0 && !over;
   const go = () => ok && onDone({ rows: chosen.filter(p => p.kind === "row").map(p => p.id), extras: chosen.filter(p => p.kind === "extra").map(p => p.id) }, chosen, item);
   return (
-    <PackDialog title={into ? `Put in Box ${bin}` : `Take out of Box ${bin}`} onBack={onBack} wide>
+    <PackDialog title={into ? `Put in Box ${bin}` : `Take out of Box ${bin}`} onBack={onBack} wide={anyNamed} fit={!anyNamed}>
       {items.length > 1 && (
         <div role="group" aria-label={into ? "What goes in" : "What comes out"} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {items.map(i => (
@@ -4825,9 +4860,8 @@ function CountDialog({ mode = "in", bin, items, first = null, start = "", onDone
       <div style={{ display: "flex", gap: 22, flexWrap: "wrap", alignItems: "flex-start" }}>
         <div style={{ display: "grid", gap: 8 }}>
           <WeightPad value={sel ? String(count) : n} onChange={setN} unit="pcs" />
-          <button onClick={() => setN(() => String(max))} style={{ ...btnGhost, fontSize: 18, padding: "10px 14px" }}>All {max}</button>
         </div>
-        <div style={{ display: "grid", gap: 10, flex: 1, minWidth: 260, alignContent: "start" }}>
+        <div style={{ display: "grid", gap: 10, flex: anyNamed ? 1 : "none", minWidth: anyNamed ? 260 : 0, alignContent: "start" }}>
           {over && <div role="alert" style={{ fontSize: 18, fontWeight: 800, color: "var(--k-red-ink)" }}>Only {max} {into ? "on the table" : "in the box"}.</div>}
           {named && <>
             <div style={{ fontSize: 17, color: "var(--k-ink-2)" }}>{count ? (into ? `Going in (${count}): take these. Tap a name to swap it.` : `Coming out, back on the table (${count}). Tap a name to swap it.`) : "Type how many, or tap the names."}</div>
@@ -4839,7 +4873,11 @@ function CountDialog({ mode = "in", bin, items, first = null, start = "", onDone
               })}
             </div>
           </>}
-          <button onClick={go} disabled={!ok} style={{ ...btnPri, fontSize: 20, padding: "14px 24px", justifySelf: "start", background: into ? "var(--k-green)" : "var(--k-amber)", color: "var(--k-page)", opacity: ok ? 1 : 0.45, cursor: ok ? "pointer" : "not-allowed" }}>{into ? `Put ${count} in` : `Take ${count} out`}</button>
+          {/* All N right beside the button it fills (the owner, 9 Dec 2026), not under the keypad. */}
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "stretch" }}>
+            <button onClick={go} disabled={!ok} style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: into ? "var(--k-green)" : "var(--k-amber)", color: "var(--k-page)", opacity: ok ? 1 : 0.45, cursor: ok ? "pointer" : "not-allowed" }}>{into ? `Put ${count} in` : `Take ${count} out`}</button>
+            <button onClick={() => setN(() => String(max))} style={{ ...btnGhost, fontSize: 20, padding: "14px 20px" }}>All {max}</button>
+          </div>
           <button onClick={onBack} style={{ ...btnGhost, fontSize: 16, padding: "10px 14px", justifySelf: "start" }}>Cancel <Kbd light>Esc</Kbd></button>
         </div>
       </div>
@@ -4891,9 +4929,9 @@ function WeightEstimate({ on, est, putIn, count = null }) {
     </div>
   );
 }
-// ⚖ Weigh an open box at any time (8 Dec 2026): the weight on the keypad, what it says, and "✎ It is …" to type the
+// ⚖ Weigh an open box at any time (8 Dec 2026): the weight on the keypad, what it says, and "✎ Type the count" to type the
 // packer's own count over it. Both are kept on the box and sent to the hub to learn from (onSave). `start` "count" opens
-// on the count, with the last weight (the box card's ✎ It is …).
+// on the count, with the last weight (the box card's ✎ Type the count).
 // Over the weight limit (`cap` lb; the owner, 8 Dec 2026): "51 lb is over the 45 lb limit … take out about N" with
 // "− Take out N…", which saves the weight and opens Take out with N filled in. `perPiece`: lb a garment of this box weighs
 // (the box model's estimate until boxes are weighed); null says only that it is over. `takeMax`: the garments Take out can
@@ -4932,12 +4970,12 @@ function WeighModal({ box, on, estimate, onSave, onBack, start = "weight", cap =
             return (
               <div role="alert" data-testid="over-cap" style={{ display: "grid", gap: 8, padding: "10px 14px", borderRadius: 12, border: "2px solid var(--k-amber)", background: "var(--k-tint-amber)" }}>
                 <strong style={{ fontSize: 19, color: "var(--k-amber-ink-2)" }}>⚠ {lb} lb is over the {cap} lb limit.{k ? ` A garment here weighs about ${perPiece.toFixed(1)} lb: take out about ${k}.` : ""}</strong>
-                {onTakeOut && takeMax > 0 && <button onClick={() => onTakeOut({ lb }, k || "")} style={{ ...btnGhost, fontSize: 18, padding: "10px 16px", justifySelf: "start", borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }}>− Take out{k ? ` ${k}` : ""}…</button>}
+                {onTakeOut && takeMax > 0 && <button onClick={() => onTakeOut({ lb }, k || "")} style={{ ...btnGhost, fontSize: 18, padding: "10px 16px", justifySelf: "start", borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }}>− Take out{k ? ` ${k}` : ""}</button>}
               </div>
             );
           })()}
           <button onClick={() => onSave({ lb })} disabled={lb === null} style={pri(lb !== null)}>Save the weight</button>
-          <button onClick={() => setStep("count")} disabled={lb === null} title="The count is not what the screen or the weight says: type what you counted" style={{ ...btnGhost, fontSize: 17, padding: "10px 16px", justifySelf: "start", opacity: lb === null ? 0.45 : 1 }}>✎ It is … (type the count)</button>
+          <button onClick={() => setStep("count")} disabled={lb === null} title="The count is not what the screen or the weight says: type what you counted" style={{ ...btnGhost, fontSize: 17, padding: "10px 16px", justifySelf: "start", opacity: lb === null ? 0.45 : 1 }}>✎ Type the count</button>
           <button onClick={onBack} style={{ ...btnGhost, fontSize: 16, padding: "10px 14px", justifySelf: "start" }}>Back <Kbd light>Esc</Kbd></button>
         </div>
       </div>
@@ -4969,7 +5007,7 @@ function boxGroups(rows, by) {
 // No count step (the co-op, 3 Dec 2026: "counting can take time if a large is being packed, what if they lose count;
 // just weighing is fine": the app knows what is in the box from the scans). It was added on 2 Dec 2026 to catch a
 // garment taken out on the screen (✕) but left in the cardboard; the weight and the packing list are the check now.
-// Weight-led boxes (8 Dec 2026): the weight step shows what the weight says (`estimate`, `on`), and "✎ It is …" takes the
+// Weight-led boxes (8 Dec 2026): the weight step shows what the weight says (`estimate`, `on`), and "✎ Type the count" takes the
 // packer's own count, kept on the closed box and sent with its weight (what the regression learns from).
 function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team", on = false, estimate = null }) {
   const garments = useMemo(() => box.garments || [], [box.garments]);
@@ -5107,7 +5145,7 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team", on = f
           {/* What the weight says (8 Dec 2026), and the packer's own count over it. */}
           <WeightEstimate on={on} est={weightOk(weight) && estimate ? estimate(box.bin, Number(weight), [...garments.filter(isIn), ...(box.carriedRows || [])]) : null} putIn={chosen} count={counted !== "" ? Number(counted) : null} />
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-            <button onClick={() => { setCountPad(counted); setStep("count"); }} title="The count is not what the screen or the weight says: type what you counted" style={{ ...btnGhost, fontSize: 17, padding: "8px 16px" }}>✎ It is … (type the count)</button>
+            <button onClick={() => { setCountPad(counted); setStep("count"); }} title="The count is not what the screen or the weight says: type what you counted" style={{ ...btnGhost, fontSize: 17, padding: "8px 16px" }}>✎ Type the count</button>
             {counted !== "" && <button onClick={() => setCounted("")} style={{ ...btnGhost, fontSize: 15, padding: "6px 12px" }}>✕ Clear my count</button>}
           </div>
           <button onClick={() => finish(Number(weight))} disabled={!weightOk(weight)}
@@ -5147,7 +5185,7 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
   const words = useWords();
   const [inside, setInside]     = useState(null);   // the open box whose Contents panel is open
   const [starting, setStarting] = useState(null);   // the Start a box dialog: null, or { preset ({ part id: n }, null: nothing marked), hint, size }
-  const [counting, setCounting] = useState(null);   // Put in… / Take out… (8 Dec 2026): { mode: "in" | "out", bin, items, first, start }
+  const [counting, setCounting] = useState(null);   // Put in / Take out (8 Dec 2026): { mode: "in" | "out", bin, items, first, start }
   const [doneFor, setDoneFor]   = useState(null);   // the open box whose Box done dialog is up
   const [weighFor, setWeighFor] = useState(null);   // ⚖ Weigh: { bin, start: "weight" | "count" } (8 Dec 2026)
   const [printMenu, setPrintMenu] = useState(false);
@@ -5182,7 +5220,7 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
     : nowStep({ toScan, unboxed, waiting: (summary?.counts?.failed || 0) + (summary?.counts?.marked || 0) - (summary?.counts?.short || 0) });   // shipped short: it does not hold the order (3 Dec 2026)
   // The size counts of note 3 on an open box's sizes: { part id: packCounts }.
   const partCounts = Object.fromEntries(groups.flatMap(g => (g.parts || []).map(p => [p.id, p.counts])));
-  // Put in… and Take out… (the owner, 8 Dec 2026): what can move, size by size, in the order it moves. Put in: the garments
+  // Put in and Take out (the owner, 8 Dec 2026): what can move, size by size, in the order it moves. Put in: the garments
   // on the table, the lowest number first (one team's card: that team's; an open box: every one, its own sizes first).
   // Take out: what is in the box, the last put in first (then the highest number).
   const rowPick = r => ({ key: String(r._id), kind: "row", id: r._id, text: pickText(r), named: namedRow(r) });
@@ -5648,6 +5686,7 @@ function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, o
   const bigBtn = (bg, fg) => ({ ...btnPri, fontSize: H(6.1, 48), padding: `${H(1.6, 16)} ${H(5.5, 44)}`, background: bg, color: fg, borderRadius: 16, lineHeight: 1.1 });
   const rest = cur ? cur.total - cur.done - cur.flagged - miss(cur) : 0;
   const footBtn = { ...btnGhost, fontSize: H(2.2, 18), padding: `${H(1, 10)} ${H(1.6, 16)}`, whiteSpace: "nowrap" };
+  const compactTabs = groups.length > 4 || items.size > 1;
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 1500, display: "flex", alignItems: "center", justifyContent: "center" }}>
       {/* The whole screen (the co-op, 1 Dec 2026: on a 27" monitor it sat small in the middle), and never a scroll bar. */}
@@ -5655,7 +5694,7 @@ function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, o
         {/* One line, always (the bigger type wrapped Close onto a row of its own): a long title is cut, never the rest. */}
         <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "nowrap", flexShrink: 0, minWidth: 0 }}>
           <BrandMark height={26} />
-          <div style={{ ...titleBig, fontSize: H(5.8, 46), margin: 0, lineHeight: 1.1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</div>
+          <div style={{ ...titleBig, fontSize: compactTabs ? H(4, 32) : H(5.8, 46), margin: 0, lineHeight: 1.1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</div>
           {/* No "N still to pass" (the owner, 9 Dec 2026): the Pass pill says it as X/Y, bigger. */}
           {counts && (
             <div data-testid="count-totals" style={{ display: "flex", gap: 8, marginLeft: "auto", alignItems: "center", flexShrink: 0, whiteSpace: "nowrap" }}>
@@ -5667,15 +5706,31 @@ function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, o
           )}
           <button onClick={onClose} style={{ ...btnGhost, fontSize: H(3.3, 26), padding: `${H(1, 8)} ${H(2.5, 20)}`, flexShrink: 0, whiteSpace: "nowrap", marginLeft: counts ? 0 : "auto" }}>Close <Kbd light>Esc</Kbd></button>
         </div>
-        <div role="tablist" aria-label="Sizes" style={{ display: "flex", gap: 10, flexWrap: "wrap", flexShrink: 0 }}>
+        {/* The sizes are a row of small tabs (the owner, 9 Dec 2026: with 5 sizes the big tabs of 8 Dec took the whole
+            screen and pushed the checks and the count out of sight). The size in hand is big in the panel below. */}
+        {/* Big tabs while they fit in a row (up to 4 sizes of one garment, as the owner likes them); the small row only
+            with more sizes or a second garment (laces with socks), whose longer names wrapped the big tabs onto 3 rows. */}
+        <div role="tablist" aria-label="Sizes" data-tabs={compactTabs ? "small" : "big"} style={{ display: "flex", gap: 8, flexWrap: "wrap", flexShrink: 0 }}>
           {groups.map(g => {
             const on = cur?.key === g.key, done = !g.next;
-            return (
-              <button key={g.key} type="button" role="tab" aria-selected={on} onClick={() => { setPick(g.key); setFlagStep(null); lockUntil.current = 0; setLockLeft(0); setBlocked(0); }}
+            const sub = on ? "var(--k-on-blue)" : "var(--k-ink-3)";
+            const choose = () => { setPick(g.key); setFlagStep(null); lockUntil.current = 0; setLockLeft(0); setBlocked(0); };
+            if (!compactTabs) return (
+              <button key={g.key} type="button" role="tab" aria-selected={on} onClick={choose}
                 style={{ ...btnGhost, minWidth: 220, padding: `${H(0.8, 6)} 26px`, borderWidth: on ? 5 : 2, borderColor: on ? "var(--k-blue-ink)" : done ? "var(--k-green)" : "var(--k-rule-3)", background: on ? "var(--k-blue)" : done ? "var(--k-tint-green)" : "transparent", color: on ? "var(--k-on-blue)" : "var(--k-strong)", textAlign: "center" }}>
                 <div style={{ fontFamily: FONT_DISPLAY, fontSize: H(8.1, 64), fontWeight: 900, lineHeight: 1 }}>{done ? "✓ " : ""}{name(g)}</div>
-                <div style={{ fontSize: H(3, 24), color: on ? "var(--k-on-blue)" : "var(--k-ink-3)" }}>{g.done + g.flagged + miss(g)} of {g.total}{g.flagged ? ` · ${g.flagged} flagged` : ""}{miss(g) ? ` · ${miss(g)} missing` : ""}</div>
-                <div data-testid="tab-pack" style={{ fontSize: H(2.3, 18), color: on ? "var(--k-on-blue)" : "var(--k-ink-3)" }}>{g.inBoxes || 0} in boxes · {g.onTable || 0} on the table</div>
+                <div style={{ fontSize: H(3, 24), color: sub }}>{g.done + g.flagged + miss(g)} of {g.total}{g.flagged ? ` · ${g.flagged} flagged` : ""}{miss(g) ? ` · ${miss(g)} missing` : ""}</div>
+                <div data-testid="tab-pack" style={{ fontSize: H(2.3, 18), color: sub }}>{g.inBoxes || 0} in boxes · {g.onTable || 0} on the table</div>
+              </button>
+            );
+            return (
+              <button key={g.key} type="button" role="tab" aria-selected={on} onClick={choose}
+                style={{ ...btnGhost, padding: `${H(0.6, 6)} ${H(1.8, 16)}`, borderWidth: on ? 3 : 2, borderColor: on ? "var(--k-blue-ink)" : done ? "var(--k-green)" : "var(--k-rule-3)", background: on ? "var(--k-blue)" : done ? "var(--k-tint-green)" : "transparent", color: on ? "var(--k-on-blue)" : "var(--k-strong)", textAlign: "left", lineHeight: 1.15 }}>
+                <div style={{ whiteSpace: "nowrap" }}>
+                  <span style={{ fontFamily: FONT_DISPLAY, fontSize: H(3.4, 28), fontWeight: 900 }}>{done ? "✓ " : ""}{name(g)}</span>
+                  <span style={{ fontSize: H(2.2, 18), fontWeight: 700, color: sub }}> · {g.done + g.flagged + miss(g)} of {g.total}{g.flagged ? ` · ${g.flagged} flagged` : ""}{miss(g) ? ` · ${miss(g)} missing` : ""}</span>
+                </div>
+                <div data-testid="tab-pack" style={{ fontSize: H(1.8, 15), color: sub, whiteSpace: "nowrap" }}>{g.inBoxes || 0} in boxes · {g.onTable || 0} on the table</div>
               </button>
             );
           })}
@@ -5687,8 +5742,12 @@ function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, o
             <div data-testid="count-boxes" style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 2.2fr)", gridTemplateRows: "auto minmax(0, 1fr)", gap: H(1.4, 14), overflow: "hidden" }}>
               <div data-testid="count-size" style={{ gridColumn: 1, gridRow: "1 / span 2", minHeight: 0, containerType: "size", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", borderRadius: 14, background: "var(--k-blue)", color: "var(--k-on-blue)", overflow: "hidden", textAlign: "center" }}>
                 <span style={{ fontSize: "min(28px, 8cqh)", fontWeight: 800, textTransform: "uppercase", letterSpacing: 3 }}>Working on</span>
-                <span style={{ fontFamily: FONT_DISPLAY, fontSize: `min(200px, 58cqh, ${Math.round(140 / Math.max(3, String(name(cur)).length))}cqw)`, fontWeight: 900, lineHeight: 0.9, whiteSpace: "nowrap" }}>{name(cur)}</span>
-                {items.size === 1 && <span style={{ fontSize: "min(44px, 12cqh, 9cqw)", fontWeight: 700, marginTop: "2cqh", padding: "0 4cqw", lineHeight: 1.1 }}>{[...items][0]}</span>}
+                {/* The size big and the garment under it, also with two garments (socks and laces): their full name in
+                    one line came out small (9 Dec 2026). */}
+                {(() => { const big = items.size > 1 ? ([cur.team, shortSize(cur.size), cur.style].filter(Boolean).join(" · ") || name(cur)) : name(cur), under = items.size > 1 ? cur.item : [...items][0]; return <>
+                  <span style={{ fontFamily: FONT_DISPLAY, fontSize: `min(200px, 58cqh, ${Math.round(140 / Math.max(3, String(big).length))}cqw)`, fontWeight: 900, lineHeight: 0.9, whiteSpace: "nowrap" }}>{big}</span>
+                  {under && <span style={{ fontSize: "min(44px, 12cqh, 9cqw)", fontWeight: 700, marginTop: "2cqh", padding: "0 4cqw", lineHeight: 1.1 }}>{under}</span>}
+                </>; })()}
               </div>
               {flagStep === null ? <>
                 <div data-testid="count-big" style={{ gridColumn: 2, gridRow: 1, display: "flex", alignItems: "center", gap: H(5, 40), padding: `${H(0.6, 6)} ${H(3.5, 28)}`, borderRadius: 14, background: flash ? "var(--k-tint-green)" : "var(--k-card)", border: `3px solid ${flash ? "var(--k-green)" : "var(--k-rule-3)"}`, transition: "background 200ms, border-color 200ms" }}>
@@ -5807,10 +5866,10 @@ function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, o
                 )) : (
                   <div style={{ fontSize: H(3.2, 30), fontWeight: 800, color: "var(--k-green-ink)" }}>✓ Every {name(cur)} is done: tap the next size above.</div>
                 )}
-                <button type="button" onClick={() => setFlagStep("menu")} style={{ ...btnGhost, fontSize: H(5.1, 40), padding: `${H(1.6, 16)} ${H(4.3, 34)}`, borderColor: "var(--k-red)", color: "var(--k-red-ink)", borderWidth: 3 }}>🚩 Flag…</button>
+                <button type="button" onClick={() => setFlagStep("menu")} style={{ ...btnGhost, fontSize: H(5.1, 40), padding: `${H(1.6, 16)} ${H(4.3, 34)}`, borderColor: "var(--k-red)", color: "var(--k-red-ink)", borderWidth: 3 }}>🚩 Flag</button>
                 {/* A garment of the order that is not there (the co-op, 4 Dec 2026: on a non-rostered order the operator had to
                     go to the order list to mark one missing). It goes on the MISSING list; "Found one" takes the mark back. */}
-                <button type="button" data-testid="count-missing" disabled={!cur.next} onClick={() => setFlagStep("missing")} style={{ ...btnGhost, fontSize: H(5.1, 40), padding: `${H(1.6, 16)} ${H(4.3, 34)}`, borderColor: "var(--k-amber)", color: "var(--k-amber-ink)", borderWidth: 3, opacity: cur.next ? 1 : 0.4 }}>❓ Missing…</button>
+                <button type="button" data-testid="count-missing" disabled={!cur.next} onClick={() => setFlagStep("missing")} style={{ ...btnGhost, fontSize: H(5.1, 40), padding: `${H(1.6, 16)} ${H(4.3, 34)}`, borderColor: "var(--k-amber)", color: "var(--k-amber-ink)", borderWidth: 3, opacity: cur.next ? 1 : 0.4 }}>❓ Missing</button>
                 {miss(cur) > 0 && <button type="button" data-testid="count-found" onClick={() => onFound(cur)} title="A garment marked missing turned up: it goes back to the count, to be passed" style={{ ...btnGhost, fontSize: H(2.6, 24), padding: `${H(1.2, 12)} ${H(2, 20)}` }}>↶ Found one ({miss(cur)} missing)</button>}
                 {blockMsg && <div role="alert" data-testid="pass-blocked" style={{ flexBasis: "100%", fontSize: H(2.8, 26), fontWeight: 800, color: "var(--k-red-ink)" }}>{blockMsg}</div>}
               </div>
@@ -5867,7 +5926,7 @@ function FinishedModal({ orderNumber, status, onReprint, onRetry, onPrint, onPac
             : <button data-click-only onClick={onReprint} disabled={busy} style={{ ...btnGhost, fontSize: 18, padding: "14px 22px", opacity: busy ? 0.5 : 1 }} title={status?.waiting ? "The open-items lists and the sign-off ticket, all again" : "Every box's labels and the sign-off ticket, all again"}>🖨 Print the lists again</button>}
           {status?.waiting && onFinishLater && <button onClick={onFinishLater} disabled={busy} title="Put the order aside until the damaged and missing garments are sorted out: its boxes' outside labels print when it is finished complete" style={{ ...btnPri, fontSize: 18, padding: "14px 22px", background: "var(--k-amber)", color: "var(--k-page)", opacity: busy ? 0.5 : 1 }}>⏸ Finish later</button>}
           {onPacking && <button onClick={onPacking} style={{ ...btnGhost, fontSize: 18, padding: "14px 22px", borderColor: "var(--k-green)", color: "var(--k-green-ink-2)" }}>📦 Packing</button>}
-          <button onClick={onPrint} style={{ ...btnGhost, fontSize: 18, padding: "14px 22px" }}>🖨 Print something else…</button>
+          <button onClick={onPrint} style={{ ...btnGhost, fontSize: 18, padding: "14px 22px" }}>🖨 Print something else</button>
         </div>
         <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
           {/* An order that is waiting: New order is not the big button, and takes a second tap (the review of 2 Dec 2026:
@@ -6130,7 +6189,7 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
               <>
                 <div style={secSt}>On Letter paper · the office printer</div>
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-                  <button style={bigBtn} disabled={!pastRec.rows?.length} onClick={() => setA4(true)} title="Order summary with the sign-off lines, Missing list, DAMAGED list, Extras & duplicates, on Letter paper (8.5 x 11 in)">🖨 Print on Letter…</button>
+                  <button style={bigBtn} disabled={!pastRec.rows?.length} onClick={() => setA4(true)} title="Order summary with the sign-off lines, Missing list, DAMAGED list, Extras & duplicates, on Letter paper (8.5 x 11 in)">🖨 Print on Letter</button>
                   <span style={{ fontSize: 14, color: "var(--k-ink-3)" }}>Order summary with the lines to sign, Missing, DAMAGED, Extras & duplicates</span>
                 </div>
               </>
@@ -6622,7 +6681,7 @@ export default function App() {
     return { id: `${k}|${sub}`, label: blankOwn && binFieldOf(binMap) !== "all" ? key : withKey && binFieldOf(binMap) !== "all" ? `${key} ${own}` : own };
   }, [binMap, roster]);
   // Every open box (floor notes 6-13, 7 Dec 2026): what is in it by size (`sizes`: [{ id, label, ids, extras, n }], each with
-  // Put in… and Take out…), its garments (roster rows, a flagged one put in anyway too, and the extras as rows).
+  // Put in and Take out), its garments (roster rows, a flagged one put in anyway too, and the extras as rows).
   const openBins   = useMemo(() => binEntries(roster, binMap).map(e => { const rows = inBox(e.bin), b = boxOf(rows), show = suggestFor(e.bin), size = boxInfo[e.bin]?.size || "", from = [...new Set(carried.filter(c => c.bin === e.bin).map(c => c.from))];
     const keys = e.keys || [];
     const own = binContents(roster, binMap, closedBins, e.bin), keyOf = Object.fromEntries(own.map(r => [r._id, keyOfRow(binMap, r)]));
@@ -7355,7 +7414,7 @@ export default function App() {
   // box is filled, so nothing is taught from it: review, 30 Nov 2026. The weighed boxes teach the weights.)
   // ── Start packing, Box done (the owner, 30 Nov 2026; one way in, one way out since the floor notes of 7 Dec 2026) ──
   // A garment is in a box only when the packer put it in (roster.js explicit boxes): Start a box with the sizes tapped (all of
-  // each on the table), Put in… / Take out… by a number typed once (8 Dec 2026). Nothing prints (the
+  // each on the table), Put in / Take out by a number typed once (8 Dec 2026). Nothing prints (the
   // BOX label inside the box was retired on 3 Dec 2026, the owner): the packing list goes in at Box done.
   // `picks` { rows: row ids, extras: log entry ids }; `hint` [{ key, sub }]: what an empty box is for.
   const startPacking = useCallback((size, picks = {}, hint = []) => {
@@ -9204,7 +9263,8 @@ export default function App() {
         </div>
       )}
       {showStillOut && <WordsContext.Provider value={orderWords}><StillOutModal orderNumber={orderNumber} groups={stillOut} rowOf={id => roster.find(r => r._id === id)} binOf={binMap ? binOf : null}
-        onPass={id => { if (resultUp) return false; actions.passBack(id, { quiet: true }); return true; }} onClose={() => closeDialog(() => { setShowStillOut(false); backToCount(); })} /></WordsContext.Provider>}{/* nothing while a result is up: it would be replaced unrecorded */}
+        onPass={id => { if (resultUp) return false; actions.passBack(id, { quiet: true }); return true; }} onClose={() => closeDialog(() => { setShowStillOut(false); backToCount(); })}
+        openBoxes={binMap ? openBins : []} partOf={partOf} onPutIn={(bin, id) => moveGarments(bin, { rows: [id] })} /></WordsContext.Provider>}{/* nothing while a result is up: it would be replaced unrecorded */}
       {showNotConfirmed && (
         <NotConfirmedModal entries={notConfirmed} rowOf={rowOfId} binOf={binOf} groupOf={groupOf} busy={journalBusy} photoOpen={!!bigPhoto} repaired={repairedRead}
           onPass={passFromJournal} onFlag={flagFromJournal} onDismiss={dismissJournal} onRescanned={rescannedJournal} onPhoto={journalPhoto}

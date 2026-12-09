@@ -131,7 +131,7 @@ export function PlannedSection({ rosters, stations, todayStr, by, onPlan, onEdit
                     </td>
                     <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>
                       <select aria-label={`Assign order ${r.orderNumber} to`} value="" onChange={e => { if (e.target.value !== "") assignOne(r, e.target.value === "*" ? "" : e.target.value); }} style={{ ...sel, fontWeight: 700, color: "var(--k-blue-ink)" }} data-testid={`planned-assign-${r.orderNumber}`}>
-                        <option value="">Assign to…</option>
+                        <option value="">Assign to</option>
                         {ids.map(id => <option key={id} value={id}>{stationLabel(id)}{queueN(id) ? ` · ${queueN(id)} up next` : ""}</option>)}
                         <option value="*">Any station</option>
                       </select>

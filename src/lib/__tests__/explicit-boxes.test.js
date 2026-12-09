@@ -115,7 +115,7 @@ describe("extras and duplicates in a box (note 11)", () => {
   });
 });
 
-// Put in… / Take out… (8 Dec 2026): when a garment went in (Take out takes the last put in first), and none of the box
+// Put in / Take out (8 Dec 2026): when a garment went in (Take out takes the last put in first), and none of the box
 // state shows as a roster column (the review: an IntoAt column of timestamps appeared on the station's table).
 describe("intoAt", () => {
   it("is set by putInBox, goes with outOfBox, and is no roster column", () => {

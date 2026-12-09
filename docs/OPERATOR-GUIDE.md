@@ -202,8 +202,8 @@ Garments with no name and no number (socks, blanks) cannot be read by the camera
 4. **Every pass shows**: the right side of the screen turns solid green for about a second with **✓ PASSED** and the size with its place, **A-L · 7 of 24**, and the big count goes up by one. No green flash means nothing passed.
 5. **After a pass the pedal waits** (5 seconds unless the admin panel says otherwise) before it passes again. The checks do not wait: if the next garment has checks to tick (for example the check a flag asked for), the pedal ticks them straight away. Once they are ticked, **✓ Pass** shows **⏳ Next pass in 4 s**, and a press in that time passes nothing: you hear two flat blips and see **"Already passed: take the next garment"**, so a pedal pressed twice passes one garment, not two. Tapping another size ends the wait.
 6. The line at the bottom left says what you did last: **Last passed: Hockey socks · A-L**, or after a flag **🚩 Last flagged: Hockey socks · A-L · Duplicate** (with the reason). Passed one by mistake? **↶ Undo** beside the count, or on the Last passed line, takes back the last pass (and ends the wait).
-7. Something wrong with a garment? **🚩 Flag…**: **Damaged** (pick the reason), **Duplicate** (one more of this size than the order has) or **Extra** (a size the order does not have; pick its size).
-8. A garment of the order is not there? **❓ Missing…** beside Flag, then **Mark one missing**: one garment of the size in hand is marked missing (it goes on the MISSING list, and the size's count says "1 missing" and needs one fewer). If it turns up, **↶ Found one** takes the mark back and it is counted as usual. Before 4 Dec 2026 this could only be done from the order list.
+7. Something wrong with a garment? **🚩 Flag**: **Damaged** (pick the reason), **Duplicate** (one more of this size than the order has) or **Extra** (a size the order does not have; pick its size).
+8. A garment of the order is not there? **❓ Missing** beside Flag, then **Mark one missing**: one garment of the size in hand is marked missing (it goes on the MISSING list, and the size's count says "1 missing" and needs one fewer). If it turns up, **↶ Found one** takes the mark back and it is counted as usual. Before 4 Dec 2026 this could only be done from the order list.
 
 On an order whose garments have no name and no number, nothing is scanned, so the screens say so: Packing, its Summary, 🔧 Still out and Finish order say **to count**, **Still to count** and **not counted** (where an order with names and numbers says to scan), and the Summary names each garment by its item and size (**Hockey socks A-L**), not by a number. The supervisor board says the same.
 
@@ -295,12 +295,12 @@ Under the sentence: "39 of 41 passed · 2 flagged · 0 unscanned" (and "· 1 mar
 
 #### Start a box
 
-Since 8 Dec 2026 (floor notes of 7 Dec 2026) **a box holds only what you put in it**. A garment that passes later lands **on the table**, never in a box by itself; you put it in with **＋ Put in…**. Every move of more than one garment is **one number typed on a keypad** (since 8 Dec 2026, in place of the − n + buttons): the app counts, not you.
+Since 8 Dec 2026 (floor notes of 7 Dec 2026) **a box holds only what you put in it**. A garment that passes later lands **on the table**, never in a box by itself; you put it in with **＋ Put in**. Every move of more than one garment is **one number typed on a keypad** (since 8 Dec 2026, in place of the − n + buttons): the app counts, not you.
 
 1. Take a box off the shelf. Tap **▶ Start packing** (or **▶ Start a box for Hawks** on a team's card).
 2. **What size box did you take?** Tap **Bag**, **Small box**, **Medium box** or **Large box**: the one you really took. A bag is for one or two garments.
 3. **What goes in it? Tap to choose.** Tap each team or size that goes in: all of it that is on the table goes in. Nothing is marked to start with (from a team's card: that team's sizes are marked; tap one to take it off). Any mix of sizes and teams can go in one box.
-4. Tap **▶ Start the box · A-L 30**. The box gets the next number of the order (Box 1, Box 2 …). Nothing prints. What you did not tap stays on the table. Too many for the box? **− Take out…** on the box (below).
+4. Tap **▶ Start the box · A-L 30**. The box gets the next number of the order (Box 1, Box 2 …). Nothing prints. What you did not tap stays on the table. Too many for the box? **− Take out** on the box (below).
 
 Each card in **On the table** says where its garments are, a line a size: **"40 A-S · 30 in boxes · 8 on the table · 2 to scan"** ("to count" on an order with no names). **＋ Put in Box N… (8)** opens the keypad: type how many go in (with two open boxes, one button a box).
 
@@ -315,8 +315,8 @@ If the label did not print, write BOX and the number on the box, or print it fro
 Each open box is a card in the **Open** lane: **Box 3**, its size (**Medium box ▾**), what is in it, and a **fill bar**: how full the box is, worked out from the sizes of the garments. It is **green**, **amber** from 75% ("nearly full"), and **red** at 100% ("Full by room: close it"; the **Box done** button turns red too). The fill bar never closes a box by itself.
 
 - **Each size in the box** has its line ("40 A-S · 30 in boxes · 8 on the table · 2 to scan").
-- **＋ Put in… (10)** shows only when something is on the table ("Nothing on the table · 10 still to scan" when not). Tap it, pick the size if there are several, **type how many** (or **All**), and **Put 5 in**. It names the ones going in (the lowest numbers first): take those. Tap a name to swap it for another.
-- **− Take out…** works the same way, back to the table: it takes out **the last ones put in** first, and names them. They show on the table straight away.
+- **＋ Put in (10)** shows only when something is on the table ("Nothing on the table · 10 still to scan" when not). Tap it, pick the size if there are several, **type how many** (or **All**), and **Put 5 in**. It names the ones going in (the lowest numbers first): take those. Tap a name to swap it for another.
+- **− Take out** works the same way, back to the table: it takes out **the last ones put in** first, and names them. They show on the table straight away.
 - **⚖ Weigh** over the weight limit (45 lb unless your supervisor set another): "51 lb is over the 45 lb limit … take out about 4" with **− Take out 4…**: the weight is kept and Take out opens with 4 filled in. Change it if needed.
 - **▼ Jerseys (N)** lists the garments in the box; **✕ Remove** takes one out: it is on the table at once. A flagged garment put in anyway is marked FLAGGED. Each list shows 30; type the number to find one.
 - **↶ Undo** in the strip takes back the last move.
@@ -333,7 +333,7 @@ Tap **Box done** on the box's card.
 2. **What size is Box 3?** This is asked only when the station does not know the box's size (a box that came open from another order or another station).
 3. **Weight of Box 3.** Put the box on the scale and type its weight on the keypad (pounds, one decimal), then **Close the box**. **No scale right now** closes it too: the weight is left blank on the outside label, to write in by hand. The box size is shown as a button above (**Medium box ▾ not this size?**): if the box is really another size, tap it and pick the right one, so the weights the app learns are right.
    - **What the weight says** (8 Dec 2026): once the app has learnt enough weighed boxes (and an admin has switched the learnt weights on), the weight shows how many garments it is: "≈ 25 by weight · 25 put in". In amber when they differ by more than 2 garments and more than 5%: count the box, or check the weight. Until then it says "Not enough weighed boxes yet to estimate the count"; the weight is kept anyway and teaches the app.
-   - **✎ It is …**: counted the box and got another number? Tap it, type your count on the keypad, **Use my count**. Your count is kept with the box ("Packer counted 26" on its row under Closed, in amber when it differs from the list) and sent with the weight: it is what the app learns from. It does not change what the packing list names.
+   - **✎ Type the count**: counted the box and got another number? Tap it, type your count on the keypad, **Use my count**. Your count is kept with the box ("Packer counted 26" on its row under Closed, in amber when it differs from the list) and sent with the weight: it is what the app learns from. It does not change what the packing list names.
 4. The box is closed and its **packing list** prints: put it in the box and tape it. Its two **outside labels** (the ID label with the weight you typed, and the detail label) do **not** print with it any more (8 Dec 2026): they print once every box of the order is closed, so they can say **Box 3 of 5**. When this Box done closes the **last** box and the order is complete (nothing to scan, nothing on the table, nothing flagged or missing), every box's outside labels print right after its packing list, one pair a box: stick each pair on its box. Otherwise they print at **🏁 Finish order**.
    - **Box X of Y on a shipment**: when the order ships with other orders, Y counts all their boxes too (a box that came open from one of them counts once). The order finished first has Box 1, 2, 3; the next order's boxes go on from there (Box 4 of 7, …). An order of the shipment that is still being scanned counts with the boxes it has so far.
    - When this is the team's last box (nothing of the team left to scan or on the table) and the team still lacks garments, its **NOT IN BOX** list prints too: every garment of its team or size that is in no box, and why. It is for the **order form**, not the box: the customer must not learn what was missing or damaged. Do not put it in the box.
@@ -350,7 +350,7 @@ The **DAMAGED** box, under Closed, shows what is in it. Its list prints with **�
 
 #### Weigh an open box (8 Dec 2026)
 
-**⚖ Weigh** on an open box's card: put the box on the scale as it is and type the weight. The dialog shows what the weight says ("≈ 27 by weight · 25 put in", amber when off), then **Save the weight**, or **✎ It is … (type the count)** to save your own count with it. The card keeps the last weighing ("⚖ 31.2 lb · ≈ 27 garments by weight · 25 put in · Packer counted 26"); **✎ It is …** on the card types a count for that weighing later. Weighing again with nothing put in or taken out corrects the last weight; after garments went in or out it is a new weighing. Every weighing goes to the server to teach the app, also while it cannot estimate yet. A box with no size cannot teach (there is no empty box to take off): pick its size first.
+**⚖ Weigh** on an open box's card: put the box on the scale as it is and type the weight. The dialog shows what the weight says ("≈ 27 by weight · 25 put in", amber when off), then **Save the weight**, or **✎ Type the count** to save your own count with it. The card keeps the last weighing ("⚖ 31.2 lb · ≈ 27 garments by weight · 25 put in · Packer counted 26"); **✎ Type the count** on the card types a count for that weighing later. Weighing again with nothing put in or taken out corrects the last weight; after garments went in or out it is a new weighing. Every weighing goes to the server to teach the app, also while it cannot estimate yet. A box with no size cannot teach (there is no empty box to take off): pick its size first.
 
 #### A box of its own (8 Dec 2026)
 
@@ -419,7 +419,7 @@ A box still open at Finish order prints its labels with the weight square blank.
    - **🖨 Print the lists again** (everything Finish printed, all again). After a printer error the button is **🖨 Print the rest**: only what did not come out.
    - **⏸ Finish later** (on an order that is waiting): put the order aside until the repairs or the missing garments come back. Picked up again and finished complete, its boxes' labels print then.
    - **📦 Packing** (the boxes and the summary),
-   - **🖨 Print something else…** (the Print menu),
+   - **🖨 Print something else** (the Print menu),
    - **← Back to this order** if you are not finished,
    - **New order →** clears the order and waits for the next one.
 
@@ -442,7 +442,7 @@ To pick it up again, on any station:
 On a picked-up order:
 
 - Scan a garment that came back as usual. The green screen says **🔧 Back from repair — check it is fixed** or **✓ Found — it was marked missing**. Check it and confirm.
-- **🔧 Still out · N** lists what the order still waits for: back from repair, missing, extra garments flagged, unscanned. **Pass it** passes one without the camera (tap twice to be sure).
+- **🔧 Still out · N** lists what the order still waits for: back from repair, missing, extra garments flagged, unscanned. **Pass it** passes one without the camera (tap twice to be sure). With a box open it then asks where it goes: tap the box (the one that already has its size comes first) or **Back on the table**.
 - When every garment has passed and is in a box, **🏁 Finish order** prints every box's outside labels (and any packing list that changed) and the sign-off ticket. What printed before the order was put aside is remembered: the open-items lists do not print again unless they changed.
 
 ### The Print menu
@@ -577,7 +577,7 @@ Set orders up a week or two ahead, then give them to the stations day by day. A 
 
 **Each day, to assign them:**
 
-- one order: its **Assign to…** menu, then the station;
+- one order: its **Assign to** menu, then the station;
 - several: tick them (or tick a whole day); a blue bar says how many are ticked; pick the station under **Assign to** and press **Assign**. They join that station's queue in the order they were planned;
 - from a station: its panel's **＋ From planned orders**, then **Add to queue** on each one.
 
@@ -588,7 +588,7 @@ Set orders up a week or two ahead, then give them to the stations day by day. A 
 Every order in one table: **Order**, **Customer**, **Station**, **Progress**, **Flagged**, **Status**.
 
 - Search by order number or customer. The chips show **All**, **Waiting**, **Running**, **Done** or **Unfinished**.
-- **The day menu** (on the right): **Today**, the five days before it (**Yesterday** first), **📅 Pick a date…** (a date box and **Show**) or **📅 A range of dates…** (From, To and **Show**). **Back to today** resets it. The hub keeps 90 days; photos only for the newest 14.
+- **The day menu** (on the right): **Today**, the five days before it (**Yesterday** first), **📅 Pick a date** (a date box and **Show**) or **📅 A range of dates** (From, To and **Show**). **Back to today** resets it. The hub keeps 90 days; photos only for the newest 14.
 - A running or done order: **Open** shows it (Summary, Roster, Problems, Not confirmed, Log); **⬇ Sheet** downloads its Excel workbook.
 - A waiting order: **✎ Edit**, **Release** (when a station holds it, so another can take it), **↩ To planned**, **Remove**. A running order has **✎ Edit** too.
 - **Sort only** beside the order number: it was sent with No inspection.
@@ -652,7 +652,7 @@ Over a range, each file covers every day in it that has scans.
    - the sign-off ticket and the flag tickets (one, or all).
 
    More than 30 labels asks first.
-4. **🖨 Print on Letter…** at the bottom opens the same Letter dialog as the order view (below): order summary with the lines to sign, Missing list, DAMAGED list, Extras & duplicates, on the office printer.
+4. **🖨 Print on Letter** at the bottom opens the same Letter dialog as the order view (below): order summary with the lines to sign, Missing list, DAMAGED list, Extras & duplicates, on the office printer.
 
 The line under the search says what printed and on which printer, or why it did not ("no label printer for Station 2"). Esc closes the Letter dialog first, then the menu.
 
@@ -660,7 +660,7 @@ The line under the search says what printed and on which printer, or why it did 
 
 The station prints the box paperwork (only once the order is complete), the NOT IN BOX lists, the open-items lists (MISSING, DAMAGED, EXTRAS & DUPLICATES) and the sign-off ticket on labels. The order summary is yours, on the office printer, and the same lists print there on Letter paper when you want them on paper.
 
-1. Open the order: **Open the order** in a station's panel, or **Open** on the Orders tab (also an order of a past day). Or use **🖨 Print** in the header, find the order and press **🖨 Print on Letter…** (then go on from step 3).
+1. Open the order: **Open the order** in a station's panel, or **Open** on the Orders tab (also an order of a past day). Or use **🖨 Print** in the header, find the order and press **🖨 Print on Letter** (then go on from step 3).
 2. Press **🖨 Print on Letter** in the order's header.
 3. Tick the parts you want (the first four are ticked to begin with; each says how many garments it has):
    - **Order summary**: the order, customer, teams, station, operator, date and finish time; the counts (on the roster, passed, flagged, marked missing, not scanned, extras and duplicates) with the sum spelt out; the passed garments per size; the boxes; and two lines to sign, **Operator** and **Supervisor** (name, signature, date). This is the sign-off sheet.
@@ -678,7 +678,7 @@ Each part starts on a new page, with the logo, the order number and the column h
 
 - **Search** by order number.
 - **→ Station 1 / 2 / 3** gives an order to that station (tap again to take it back). **Free it** frees an order a station left open.
-- **✓ Settle…**: tick the garments still out, then:
+- **✓ Settle**: tick the garments still out, then:
   - **✓ Back and good**: they count as passed ("checked off by supervisor");
   - **📦 Ship short**: the order goes without them.
   Extra garments are closed either way. When nothing is left out, the entry closes. Settling is refused while a station has the order open.

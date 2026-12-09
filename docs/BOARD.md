@@ -39,7 +39,7 @@ Four tabs, each one job. **Floor** is the home screen: a calm tile a station, on
 | `src/board/RepairsTab.jsx` | The route chips, Over 7 days, search, one folded line an order, the garment lines, photos on 📷, Close… |
 | `PrintModal` in `src/App.jsx` (`board`) | The header's **🖨 Print**: find an order by number, print its labels on the station printer picked, or its Letter sheets |
 | `src/board/ReportsTab.jsx` | The four downloads for a day or a range |
-| `src/board/DayPicker.jsx` | Today, the five days before it, Pick a date…, A range of dates… (Orders and Reports) |
+| `src/board/DayPicker.jsx` | Today, the five days before it, Pick a date, A range of dates (Orders and Reports) |
 | `src/board/ui.jsx` | The look: `Btn`, `Status`, `Count`, `Chip`, `Panel`, `Heading`, `Bar`, `Dialog`, `Drawer`, `Field` |
 | `src/board/util.js` | Not components: tones, `stationStatus`, `rosterPreview`, the day helpers (`shiftDay`, `lastDays`, `eachDay`, `dayName`, `spanName`, `mergeDays`) |
 | `src/board/sheets.js` | `downloadOrderSheet`: the order's workbook from the ledger |
