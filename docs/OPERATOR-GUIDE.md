@@ -404,7 +404,8 @@ A box still open at Finish order prints its labels with the weight square blank.
 
    **📋 See the summary first** opens the Packing screen on its Summary tab.
 3. If the order **ships with** other orders, choose for each open box **Leave open** (it waits for the next order of the group; its paperwork does not print) or **Full — close it**.
-4. Press **✓ Finish order**. If flagged garments are still out of every box, a question comes first: **Print the not-in-box list?** (8 Dec 2026). **Yes, print it** prints the list of every garment of the order that is in no box, and why (the MISSING list), with the rest; **No** finishes without it (print it later from the Print menu: **Missing list**). Both are taps: the pedal (Enter) does nothing here, and **← Back** (Esc) returns to the confirm. The confirm says what will print and how many labels. What prints:
+4. Press **✓ Finish order** (a tap: the pedal does nothing here). Finish order asks nothing more (9 Dec 2026): it means the order is done and good. The question about the not-in-box list is on **⏸ Finish later** now (below). The confirm says what will print and how many labels. What prints:
+   - **On an order that ships with others** (9 Dec 2026): a **STILL TO COME** list, what the shipment still waits for from the other orders: a line per order ("Order 278186: not started, 40 to come", "12 to scan, 1 flagged, 3 on table", or "not in Jersey QC yet") and a line per box left open for them ("Box 2: left open, 10 in it"). It prints once, and again only if it changed.
    - **On a complete order**: every box's two outside labels, once ("Box 3 of 5", Y with the boxes of the orders it ships with; not again when the last Box done printed them; with the weight typed at Box done, or the square blank for a box closed with No scale right now or still open); a packing list only for a box that changed since Box done or was never closed; the **EXTRAS & DUPLICATES** list when garments not on the roster or duplicates are still open. Then the **sign-off ticket** last (it comes off the printer first): the order, the passed garments per size, the totals, and two lines to sign, **Operator** and **Supervisor**, for the order form.
    - **On an order that is not complete** (damaged, missing, or not scanned): **no outside labels**. What the order waits for prints instead, each list that has anything on it: **EXTRAS & DUPLICATES**, **DAMAGED** and **MISSING**, for the order form, never for a box; then the sign-off ticket.
 
@@ -425,7 +426,8 @@ When an order cannot be finished today (garments out for repair, missing, unscan
 
 1. Tap **⏸ Finish later** in the header, or at the bottom of the 📦 Packing screen (beside 🏁 Finish order).
 2. Read the summary: "N of M garments are done", and what is still out. If some garments are under Not confirmed, it says so, with **Check them**.
-3. Confirm. The whole order is saved on the server, and the station is free.
+3. Print its lists (9 Dec 2026): **🖨 Print the lists and finish later** prints what is in no box, and why (the not-in-box list), and what is in each box (its packing list, unless it already printed as it is), then saves the order. **⏸ Finish later, no print** saves it without printing. A printer that fails stops here with the order still open, and says so.
+4. The whole order is saved on the server, and the station is free.
 
 To pick it up again, on any station:
 

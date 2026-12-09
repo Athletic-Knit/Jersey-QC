@@ -221,3 +221,25 @@ describe("a past order's box that came from a ship-with order, printed again fro
     expect([oldFace.boxNo, oldFace.boxes, oldFace.withOrders]).toEqual([1, 1, undefined]);
   });
 });
+
+// Finish order on a ship-with order prints what the shipment still waits for (the owner, 9 Dec 2026).
+describe("STILL TO COME at Finish order of a ship-with order", () => {
+  it("a line an order with something still to come, a line a box left open; the count is the garments still to come", async () => {
+    const { shipWaitLines, shipWaitJobs, shipWaitCount } = await import("../shipwith.js");
+    const waiting = { order: "900002", inJqc: true, state: "waiting", total: 40, boxes: 0 };
+    const running = { order: "900003", inJqc: true, state: "running", total: 20, toScan: 12, flagged: 1, onTable: 3, boxes: 1 };
+    const doneAll = { order: "900004", inJqc: true, state: "done", total: 8, toScan: 0, flagged: 0, onTable: 0, boxes: 1 };
+    const nowhere = { order: "900005", inJqc: false, state: "none", boxes: 0 };
+    expect(shipWaitLines([waiting, running, doneAll, nowhere], [{ bin: "2", label: "A-L", count: 10 }])).toEqual([
+      { who: "Order 900002", why: "not started, 40 to come" },
+      { who: "Order 900003", why: "12 to scan, 1 flagged, 3 on table" },
+      { who: "Order 900005", why: "not in Jersey QC yet" },
+      { who: "Box 2", why: "left open, 10 in it" },
+    ]);
+    expect(shipWaitCount([waiting, running, doneAll, nowhere])).toBe(56);
+    expect(shipWaitJobs("900001", [doneAll], [])).toEqual([]);   // nothing to wait for: nothing prints
+    const [label] = shipWaitJobs("900001", [waiting], [{ bin: "2", label: "A-L", count: 10 }]);
+    expect(label).toMatchObject({ head: "STILL TO COME", orderNumber: "900001", count: 40, type: "missing" });
+    expect(label.items.map(i => i.text)).toEqual(["Order 900002: not started, 40 to come", "Box 2: left open, 10 in it"]);
+  });
+});
