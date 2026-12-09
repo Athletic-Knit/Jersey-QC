@@ -1944,3 +1944,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `ship-with.test.js` (5 more): the hub keeps `stitched` and `item`, also on give back; the record's `leftOpen` before and after the box is taken, on `/orders` and `/ledger`; `boxStateWords` and a past order's box; the box name; `binCounts` by a garment's own construction; the outside label's `withOrders` and its "+ 900001" on the 2 x 3 roll. `packlabels-fuzz.test.js`: every fourth order's outside labels name one or two more orders, on all three rolls, with the fuzz's checks (on the page, no two texts touching, the WEIGHT box over nothing) and the "+ …" text present.
 - **Not done:** nothing printed on paper; the label was checked by its recorded layout only. Not on development, testing or the floor.
 - **Help:** packing
+
+## 2026-12-09 · Pull from Paragon: "No roster on the website" when the order was found without one (`database-start-order`)
+- **Asked for:** the owner, 9 Dec 2026 ("fix the other ship-with issues too"): in the ship-with try-out, order 278186 was found on the website with no roster, and the link under the order number still read "Not found? Or use a roster file, or type the sizes".
+- **Changed:** `AssignOrderDialog` in lookup mode: the link reads "▸ No roster on the website: use a roster file, or type the sizes" when the lookup found the order, "▸ Not found? …" otherwise.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
+- **Tests:** `board-start.test.jsx`: found with no roster, then not found.
+- **Not done:** not merged into `database` (the co-worker's merge of `feature/database` was under way); not on development, testing or the floor.
+- **Help:** none — the link's own words say it

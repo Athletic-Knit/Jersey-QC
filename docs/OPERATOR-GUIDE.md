@@ -547,7 +547,7 @@ Press **＋ Assign an order** in the header (or **Assign an order** on an idle s
 
 **Start an order** opens first (9 Dec 2026): three big rows. Point at a row, or Tab to it, and it grows a little and says where it leads.
 
-- **🔎 Pull an order from Paragon and the website** (marked *Most orders*): the form below opens with the **Order number** at the top, ready to type. Type it: Paragon fills the order and the website the roster. Check it, pick a station, send. If the order is not found, **▸ Not found? Or use a roster file, or type the sizes** opens the drop box.
+- **🔎 Pull an order from Paragon and the website** (marked *Most orders*): the form below opens with the **Order number** at the top, ready to type. Type it: Paragon fills the order and the website the roster. Check it, pick a station, send. If the order is not found, **▸ Not found? Or use a roster file, or type the sizes** opens the drop box; if it is found but the website has no roster for it, the same link reads **▸ No roster on the website: use a roster file, or type the sizes**.
 - **📂 Add an order by hand**: an order that is not in Paragon or on the website. The form opens with the drop box first: drop a roster file, or type the sizes (socks and the like).
 - **⏳ Orders waiting for a station**: shows how many planned and unfinished orders there are. Choose **📋 Planned orders** (for a station: its list of planned orders to add to its queue; from the header: **Orders → Planned**) or **⏸ Unfinished orders** (the pile of orders put aside with Finish later). **← Back** returns to the three rows.
 
