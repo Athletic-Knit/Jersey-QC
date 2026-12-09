@@ -472,7 +472,7 @@ export const HELP_TOPICS = [
     words: ["search", "filter", "sort", "roster", "table"],
   }),
   T({
-    id: "packing", group: "howto", screens: ["packing"], picture: "packing", updated: "2026-12-08",
+    id: "packing", group: "howto", screens: ["packing"], picture: "packing", updated: "2026-12-09",
     title: "Packing: what to do now",
     when: "**📦 Packing / Summary** (bottom left). The strip at the top says what to do now, with the one button that does it; what just printed shows in the same strip.",
     steps: [
@@ -484,7 +484,7 @@ export const HELP_TOPICS = [
       "\"Now: finish the order · the outside labels print\": press **🏁 Finish order** (it prints the outside labels, **Box X of Y**, unless the last **Box done** printed them already).",
       "Each team's or size's card says how many of it passed, and how many are flagged or missing (**33 of 35 passed · 1 flagged · 1 missing**).",
       "A size with enough garments on the table and still to come to fill a box by itself says so on its card: \"A-L: 40 to go — enough for a box of its own (large)\". **▶ Start a box with these** starts it with that box marked. Only a suggestion, and only once the app has learnt enough weighed boxes.",
-      "An order that ships with others shows **🚚 Ships with**: each other order with its customer, its boxes so far and what is still to come (\"not in Jersey QC\" when it was not done here), and the boxes of the whole shipment. A box that came from that order says **Also in it from order N**.",
+      "An order that ships with others shows **🚚 Ships with**: each other order with its customer, its boxes so far and what is still to come (\"not in Jersey QC\" when it was not done here), and the boxes of the whole shipment. A box that came from that order says **Also in it from order N**. Taking a box another order left open is enough: that order shows here even if nobody typed it in **Ships with**, and the outside labels count its boxes.",
     ],
     watch: "A box's packing list prints when you close it (**Box done**). Its two outside labels print once **every** box of the order is closed, as **Box 2 of 5** (Y counts the boxes of the orders it ships with too): at the Box done that closes the last box of a complete order, or at **🏁 Finish order**. **🖨 Print ▾** (top) has the team labels and the open items (MISSING, DAMAGED, EXTRAS) for the order form. The pedal does nothing on the Packing screen: touch the buttons. **Close** (or Esc) goes back to scanning.",
     next: ["startbox", "openbox", "boxdone", "summary"],

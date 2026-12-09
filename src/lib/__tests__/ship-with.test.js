@@ -7,6 +7,7 @@ import { EventEmitter } from "node:events";
 import { Buffer } from "node:buffer";
 import { rowsToRoster, orderNumberOf, shipWithOf, orderList } from "../roster.js";
 import { createHub } from "../../../hub-plugin.js";
+import { shipWithFromCarried, shipPlace } from "../shipwith.js";
 
 describe("ship-with order numbers from the roster file", () => {
   it("a title row: this order's number and the ones it ships with, apart", () => {
@@ -82,5 +83,28 @@ describe("six-digit order numbers typed with nothing between", () => {
     expect(orderList("264248264249")).toEqual(["264248", "264249"]);
     expect(orderList("264248, 264249")).toEqual(["264248", "264249"]);
     expect(orderList("1234567")).toEqual(["1234567"]);   // not a multiple of six: left as it is
+  });
+});
+
+// The ship-with try-out of 9 Dec 2026: a jersey order said "Ships with" the socks order, the socks order said nothing.
+// The socks took the jersey order's open Box 2 and printed it "Box 1 of 1"; the jersey order's Box 1 said "Box 1 of 2".
+describe("a box taken from another order: this order ships with it", () => {
+  const box2 = { id: "b2", bin: "2", from: "900001", orders: ["900001", "900002"], by: "size", items: [] };
+  it("the order that left the box, and every order it was kept for, join Ships with; typed ones first; never its own number; no repeats", () => {
+    expect(shipWithFromCarried([], [box2], "900002")).toEqual(["900001"]);
+    expect(shipWithFromCarried(["900003"], [box2], "900002")).toEqual(["900003", "900001"]);
+    expect(shipWithFromCarried(["900001"], [box2, { ...box2, id: "b3", bin: "3" }], "900002")).toEqual(["900001"]);
+    expect(shipWithFromCarried([" 900001 ", ""], [{ from: "900004", orders: ["900002", "900005"] }], "900002")).toEqual(["900001", "900004", "900005"]);
+    expect(shipWithFromCarried(["900003"], [], "900002")).toEqual(["900003"]);   // no box taken: as typed
+    expect(shipWithFromCarried(undefined, undefined, "900002")).toEqual([]);
+  });
+  it("the socks order's box is Box 2 of 2, as the jersey order counted it", () => {
+    const jerseyOrder = { order: "900001", inJqc: true, state: "done", boxes: 2 };   // Box 1 closed, Box 2 left open for 900002
+    const infoOf = n => (n === "900001" ? jerseyOrder : { order: n, inJqc: false, state: "none", boxes: 0 });
+    const carried = [box2];
+    const before = shipPlace([].map(infoOf), carried);   // Ships with empty, as on 9 Dec 2026
+    expect([before.before + 1, 1 + before.others]).toEqual([1, 1]);
+    const now = shipPlace(shipWithFromCarried([], carried, "900002").map(infoOf), carried);
+    expect([now.before + 1, 1 + now.others]).toEqual([2, 2]);
   });
 });

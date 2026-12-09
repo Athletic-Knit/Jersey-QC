@@ -82,7 +82,7 @@ Each row shows the team's name big (a long name in smaller letters), or the size
 
 **Something wrong on the order form?** Press **← Back** (or Esc) on this screen, before you scan anything: the order is not started, and the order form comes back as you filled it in (the order number, the sorting, the roster file or the order the supervisor sent). Change what you need and press **Start order** again. Once a garment is scanned or marked, Back is gone.
 
-If this order ships with another one that left a box open, that box shows on the screen with its number: "Already open: N from order X in it. Use that box, no new label."
+If this order ships with another one that left a box open, that box shows on the screen with its number: "Already open: N from order X in it. Use that box, no new label." From then on this order ships with order X, even if nobody typed X in **Ships with** (9 Dec 2026): the 🚚 Ships with strip on the Packing screen names it, and the outside labels count its boxes ("Box 2 of 2", not "Box 1 of 1").
 
 A label lost or torn: **🖨 Team labels** (or **Size labels**) on the Packing screen opens this screen again for the teams or sizes that have no box yet, and the **🖨 Print** menu's **Team labels** section prints the label of any team, one with a box too.
 
