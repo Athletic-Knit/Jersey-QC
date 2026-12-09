@@ -19,7 +19,7 @@ name: jersey-qc
 
 services:
   db:
-    image: postgres:17
+    image: postgres:18.7
     restart: unless-stopped
     environment:
       POSTGRES_DB: jqc
@@ -30,7 +30,8 @@ services:
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
-      - jqc-pgdata:/var/lib/postgresql/data
+      # Postgres 18 images keep their data under /var/lib/postgresql (17 and older: .../data).
+      - jqc-pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U jqc -d jqc"]
       interval: 10s
@@ -39,7 +40,7 @@ services:
 
   # One compressed dump a night into ./data/db-backups, the newest 30 kept.
   backup:
-    image: postgres:17
+    image: postgres:18.7
     restart: unless-stopped
     depends_on:
       db:

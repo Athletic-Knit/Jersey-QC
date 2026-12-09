@@ -4,7 +4,8 @@
 //   Orders   every order in one list: waiting for a station, running, done, put aside;
 //   Repairs  every garment flagged and not back yet, every order (src/lib/repairs.js);
 //   Reports  the Excel downloads.
-// "+ Assign an order" is always in the header and opens one dialog with the whole form.
+// "+ Assign an order" is always in the header. It, an idle station's tile and a station panel's new-order button open
+// Start an order (StartOrder.jsx: from Paragon and the website, by hand, or one waiting), which leads to the dialog.
 // A station calling from Help is a red strip on every tab, with the tone of the old board.
 // App.jsx loads this lazily, so stations never download it.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -24,6 +25,7 @@ import OrdersTab from "./OrdersTab.jsx";
 import RepairsTab from "./RepairsTab.jsx";
 import ReportsTab from "./ReportsTab.jsx";
 import { PickPlanned } from "./PlannedOrders.jsx";
+import StartOrder from "./StartOrder.jsx";
 import { plannedOrders } from "../lib/queue.js";
 import { downloadOrderSheet } from "./sheets.js";
 
@@ -85,7 +87,9 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
   const liveCount = active.filter(s => age(s) <= 30 && !s.signedOut).length;
 
   // Dialogs and panels.
-  const [assign, setAssign] = useState(null);        // { station, plan } while the Assign dialog is open
+  const [assign, setAssign] = useState(null);        // { station, plan, mode } while the Assign dialog is open
+  const [start, setStart] = useState(null);          // { station } while Start an order (the chooser) is open
+  const [ordersKey, setOrdersKey] = useState(0);     // bumped to open the Orders tab afresh on Planned
   const [pick, setPick] = useState(null);            // { station } while its planned orders are offered
   const [panel, setPanel] = useState(null);          // a station id: the station panel
   const [openOrder, setOpenOrder] = useState(null);  // { station, order, run, date, tab }
@@ -97,8 +101,17 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
   const toggleFull = () => { if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); else document.documentElement.requestFullscreen?.()?.catch(() => {}); };
 
   const waitingCount = rosters.filter(r => !r.takenBy && !r.planned).length;
-  // A station's next order: from the planned orders when there are some, else a new one.
-  const assignTo = station => (station && plannedOrders(rosters).length ? setPick({ station }) : setAssign({ station }));
+  // A new order, for a station or for any: Start an order asks where it comes from (the owner, 9 Dec 2026).
+  const assignTo = station => setStart({ station: station || "" });
+  const plannedCount = plannedOrders(rosters).length;
+  // Start an order's choices, carrying the station.
+  const startWith = mode => { setAssign({ station: start.station, mode }); setStart(null); };
+  const startPlanned = () => {
+    if (start.station) setPick({ station: start.station });
+    else { try { sessionStorage.setItem("jerseyqc.board.ordersView", "planned"); } catch { /* a private window */ } setTab("orders"); setOrdersKey(k => k + 1); setPanel(null); }
+    setStart(null);
+  };
+  const startUnfinished = () => { setShowPile(true); setStart(null); };
   const repairCount = repairs ? repairs.length : 0;
   const panelStation = panel ? data.stations.find(s => s.id === panel) : null;
 
@@ -132,7 +145,7 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
           <span style={{ flex: 1 }} />
           {/* The buttons as one group: on a narrow screen (full screen at 1080p) they go to a second line together, right-aligned. */}
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto", flexWrap: "wrap", justifyContent: "flex-end" }}>
-          <Btn kind="primary" data-testid="assign-open" onClick={() => setAssign({ station: "" })} style={{ background: "var(--k-head-accent)", borderColor: "var(--k-head-accent)", color: "#fff" }}>＋ Assign an order</Btn>
+          <Btn kind="primary" data-testid="assign-open" onClick={() => assignTo("")} style={{ background: "var(--k-head-accent)", borderColor: "var(--k-head-accent)", color: "#fff" }}>＋ Assign an order</Btn>
           {onHelp && <Btn kind="quiet" size="sm" onClick={onHelp} data-testid="help-board" title="Help: the board, assigning orders, repairs, reports" style={{ color: "var(--k-head-ink)" }}>❓ Help</Btn>}
           {/* On the bar itself, no ⋯ menu (the owner, 3 Dec 2026). */}
           <Btn kind="quiet" size="sm" data-testid="open-print" onClick={() => setShowPrint(true)} title="Find an order by its number and print its labels again, or its Letter sheets" style={{ color: "var(--k-head-ink)" }}>🖨 Print</Btn>
@@ -164,17 +177,19 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
         <div style={{ maxWidth: 1600, margin: "0 auto", padding: "22px 24px 40px" }}>
           {tab === "floor" && <FloorTab stations={data.stations} rosters={rosters} active={active} parked={parked} age={age} calls={calls} todayTotal={todayTotal} liveCount={liveCount} repairCount={repairs ? repairCount : null}
             onOpen={id => setPanel(id)} onAssign={assignTo} onRepairs={() => setTab("repairs")} />}
-          {tab === "orders" && <OrdersTab rosters={rosters} onPlan={() => setAssign({ station: "", plan: true })} onEdit={r => setAssign({ editId: r.id })} pile={pile} stations={data.stations} todayStr={todayStr} by={operatorName} onOpenOrder={setOpenOrder} onPile={e => setShowPile(e?.order ? String(e.order) : true)} onChanged={() => { refresh(); loadPile(); }} onMsg={setMsg} onSheet={sheet} />}
+          {tab === "orders" && <OrdersTab key={ordersKey} rosters={rosters} onPlan={() => setAssign({ station: "", plan: true })} onEdit={r => setAssign({ editId: r.id })} pile={pile} stations={data.stations} todayStr={todayStr} by={operatorName} onOpenOrder={setOpenOrder} onPile={e => setShowPile(e?.order ? String(e.order) : true)} onChanged={() => { refresh(); loadPile(); }} onMsg={setMsg} onSheet={sheet} />}
           {tab === "repairs" && <RepairsTab repairs={repairs} by={operatorName} onReload={loadRepairs} onOpenOrder={setOpenOrder} onPhoto={setBigPhoto} onMsg={setMsg} />}
           {tab === "reports" && <ReportsTab todayStr={todayStr} onMsg={setMsg} />}
         </div>
       </div>
 
-      {panelStation && <StationPanel s={panelStation} stale={age(panelStation) > 30} call={calls.find(c => c.station === panelStation.id)} todayStr={todayStr} by={operatorName} paused={!!openOrder || !!bigPhoto || !!assign || !!pick} rosters={rosters}
-        onClose={() => setPanel(null)} onOpenOrder={o => setOpenOrder(o)} onAssign={() => setAssign({ station: panelStation.id })} onPickPlanned={() => setPick({ station: panelStation.id })} onChanged={refresh} onMsg={setMsg} />}
+      {panelStation && <StationPanel s={panelStation} stale={age(panelStation) > 30} call={calls.find(c => c.station === panelStation.id)} todayStr={todayStr} by={operatorName} paused={!!openOrder || !!bigPhoto || !!assign || !!pick || !!start || !!showPile} rosters={rosters}
+        onClose={() => setPanel(null)} onOpenOrder={o => setOpenOrder(o)} onAssign={() => assignTo(panelStation.id)} onPickPlanned={() => setPick({ station: panelStation.id })} onChanged={refresh} onMsg={setMsg} />}
       {assign?.editId && <EditOrderDialog id={assign.editId} stations={data.stations} rosters={rosters} age={age} todayStr={todayStr} by={operatorName} onClose={() => setAssign(null)} onSent={() => { refresh(); }} />}
-      {assign && !assign.editId && <AssignOrderDialog stations={data.stations} rosters={rosters} age={age} initialStation={assign.station} plan={!!assign.plan} todayStr={todayStr} by={operatorName} onClose={() => setAssign(null)} onSent={() => { refresh(); }} />}
-      {pick && <PickPlanned station={pick.station} rosters={rosters} todayStr={todayStr} by={operatorName} onClose={() => setPick(null)} onNew={() => { setAssign({ station: pick.station }); setPick(null); }} onChanged={refresh} />}
+      {assign && !assign.editId && <AssignOrderDialog stations={data.stations} rosters={rosters} age={age} initialStation={assign.station} plan={!!assign.plan} mode={assign.mode || ""} todayStr={todayStr} by={operatorName} onClose={() => setAssign(null)} onSent={() => { refresh(); }} />}
+      {start && <StartOrder station={start.station} plannedCount={plannedCount} unfinishedCount={pile.length} onClose={() => setStart(null)}
+        onLookup={() => startWith("lookup")} onManual={() => startWith("manual")} onPlanned={startPlanned} onUnfinished={startUnfinished} />}
+      {pick && <PickPlanned station={pick.station} rosters={rosters} todayStr={todayStr} by={operatorName} onClose={() => setPick(null)} onNew={() => { setStart({ station: pick.station }); setPick(null); }} onChanged={refresh} />}
       {openOrder && <OrderView station={openOrder.station} order={openOrder.order} run={openOrder.run || 0} date={openOrder.date || ""} initialTab={openOrder.tab} zIndex={2080} stationLabel={stationLabel} onClose={() => setOpenOrder(null)} onDownload={sheet} onPhoto={setBigPhoto} />}
       {bigPhoto && <PhotoLightbox photo={bigPhoto} onClose={() => setBigPhoto(null)} />}
       {showPrint && <PrintModal board tagOf={reason => severityOf(reason).tag} onClose={() => setShowPrint(false)} />}

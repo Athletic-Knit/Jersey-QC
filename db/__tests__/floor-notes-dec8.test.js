@@ -1,4 +1,4 @@
-// The floor notes of 7-8 Dec 2026 in the database (migration 008; the co-op, 9 Dec 2026: nothing the hub keeps may be
+// The floor notes of 7-8 Dec 2026 in the database (migration 009; the co-op, 9 Dec 2026: nothing the hub keeps may be
 // missing from the database while the two run side by side): sort only, ships with, Also in this order, the
 // supervisor's edits, weighings with their own id and the packer's count, a closed box's count by weight, extras and
 // duplicates in a box, a garment taken out of a box, the hub's learnt lengths and colours.

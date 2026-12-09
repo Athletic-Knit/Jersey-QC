@@ -55,7 +55,7 @@ the hub writes what is pending), and the stations show Resume for a few seconds.
 working on the code.
 
 **The database beside the hub (about a week):** `hub.json` stays the record. The server copies it into the database
-every 2 minutes (`createDbService` in `db-plugin.js`). On production only when `DATABASE_URL` is set (Postgres 17 on
+every 2 minutes (`createDbService` in `db-plugin.js`). On production only when `DATABASE_URL` is set (Postgres 18.7 on
 the server PC); development and testing use it when set, else PGlite in `data\pg-<stage>`. After the week, the day
 sheet from `hub.json` and from the database are compared, and step 2 makes the database the record.
 
@@ -111,6 +111,6 @@ of orders due soon, so the lookup answers from the database at once.
 ## What it needs from Noam / IT
 
 - **(a)** ~~The go-ahead for steps 1 and 2~~ step 1 approved 2 Dec 2026; step 2 after the week beside `hub.json`.
-- **(b)** Postgres 17 (decided 2 Dec 2026), native Windows first; moving to Docker later is a dump and restore.
+- **(b)** Postgres 17 (decided 2 Dec 2026), native Windows first; moving to Docker later is a dump and restore. Changed to **Postgres 18.7** on 8 Dec 2026: the tests run on PGlite 0.5.x, which is Postgres 18, and 18 is supported until Nov 2030; 18.7 is installed on AK-NB-165.
 - **(c)** A certificate for the server's name, so the stations stop warning.
 - **(d)** Access to BigQuery for the scheduled pull: 4D-MPC's service account, or one of its own.

@@ -1105,7 +1105,7 @@ function TypedSizesModal({ lines, item, onChange, onClose }) {
 // 1 Dec 2026), so nothing has to be typed or picked again. Every start hands the form on as `form`.
 // What the order number found (OrderSetupModal's lookup): a card under the order number, or a line saying it is
 // being looked up, was not found, or could not be asked. Nothing at all on a server without the lookup.
-function OrderLookupNote({ look, r, usingRoster }) {
+export function OrderLookupNote({ look, r, usingRoster }) {
   if (!look || look.state === "unavailable") return null;
   const line = (text, color = "var(--k-ink-3)") => <div data-testid="order-lookup" style={{ marginTop: 6, fontSize: 15, color, lineHeight: 1.35 }}>{text}</div>;
   if (look.state === "looking") return line(`⏳ Looking up order ${look.number} in Paragon and on the website…`);
@@ -5645,96 +5645,157 @@ function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, o
   const left = groups.reduce((t, g) => t + (g.total - g.done - g.flagged - miss(g)), 0);
   const onOrder = new Set(groups.map(g => teamKey(g.size)));
   const H = (cq, px) => `min(${px}px, ${cq}cqh)`;   // a size that follows the card's height, never above its px
-  const bigBtn = (bg, fg) => ({ ...btnPri, fontSize: H(4.6, 36), padding: `${H(1.6, 18)} ${H(3.4, 38)}`, background: bg, color: fg, borderRadius: 16, lineHeight: 1.1 });
+  const bigBtn = (bg, fg) => ({ ...btnPri, fontSize: H(6.1, 48), padding: `${H(1.6, 16)} ${H(5.5, 44)}`, background: bg, color: fg, borderRadius: 16, lineHeight: 1.1 });
   const rest = cur ? cur.total - cur.done - cur.flagged - miss(cur) : 0;
   const footBtn = { ...btnGhost, fontSize: H(2.2, 18), padding: `${H(1, 10)} ${H(1.6, 16)}`, whiteSpace: "nowrap" };
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 1500, display: "flex", alignItems: "center", justifyContent: "center" }}>
       {/* The whole screen (the co-op, 1 Dec 2026: on a 27" monitor it sat small in the middle), and never a scroll bar. */}
       <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-blue)", padding: `${H(1.6, 18)} ${H(2.6, 30)}`, width: "97vw", height: "95%", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: H(1.4, 14), overflow: "hidden", containerType: "size" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap", flexShrink: 0 }}>
+        {/* One line, always (the bigger type wrapped Close onto a row of its own): a long title is cut, never the rest. */}
+        <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "nowrap", flexShrink: 0, minWidth: 0 }}>
           <BrandMark height={26} />
-          <div style={{ ...titleBig, fontSize: H(4.2, 38), margin: 0 }}>{title}</div>
-          <div style={{ fontSize: H(2.2, 20), color: "var(--k-ink-3)" }}>{left} still to pass</div>
+          <div style={{ ...titleBig, fontSize: H(5.8, 46), margin: 0, lineHeight: 1.1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</div>
+          <div style={{ fontSize: H(4, 32), color: "var(--k-ink-3)", whiteSpace: "nowrap", flexShrink: 0 }}>{left} still to pass</div>
           {counts && (
-            <div data-testid="count-totals" style={{ display: "flex", gap: 8, marginLeft: "auto", alignItems: "center" }}>
+            <div data-testid="count-totals" style={{ display: "flex", gap: 8, marginLeft: "auto", alignItems: "center", flexShrink: 0, whiteSpace: "nowrap" }}>
               <Pill color="var(--k-green)" onClick={counts.onPass} title="Every garment passed or flagged, latest first (History); closing it comes back here">{counts.pass} Pass</Pill>
               <Pill color={counts.mis + counts.dup + counts.flag ? "var(--k-amber)" : "var(--k-ink-4)"} onClick={counts.onIssues} title="The lists of what is missing, what came twice and what is flagged">
                 ⚠ Mis <span style={{ color: "var(--k-amber-ink)" }}>{counts.mis}</span> · Dup <span style={{ color: "var(--k-purple)" }}>{counts.dup}</span> · Flag <span style={{ color: "var(--k-red-ink)" }}>{counts.flag}</span>
               </Pill>
             </div>
           )}
-          <button onClick={onClose} style={{ ...btnGhost, fontSize: 15, marginLeft: counts ? 0 : "auto" }}>Close <Kbd light>Esc</Kbd></button>
+          <button onClick={onClose} style={{ ...btnGhost, fontSize: H(3.3, 26), padding: `${H(1, 8)} ${H(2.5, 20)}`, flexShrink: 0, whiteSpace: "nowrap", marginLeft: counts ? 0 : "auto" }}>Close <Kbd light>Esc</Kbd></button>
         </div>
         <div role="tablist" aria-label="Sizes" style={{ display: "flex", gap: 10, flexWrap: "wrap", flexShrink: 0 }}>
           {groups.map(g => {
             const on = cur?.key === g.key, done = !g.next;
             return (
               <button key={g.key} type="button" role="tab" aria-selected={on} onClick={() => { setPick(g.key); setFlagStep(null); lockUntil.current = 0; setLockLeft(0); setBlocked(0); }}
-                style={{ ...btnGhost, minWidth: 120, padding: `${H(0.8, 8)} 18px`, borderWidth: on ? 5 : 2, borderColor: on ? "var(--k-blue-ink)" : done ? "var(--k-green)" : "var(--k-rule-3)", background: on ? "var(--k-blue)" : done ? "var(--k-tint-green)" : "transparent", color: on ? "var(--k-on-blue)" : "var(--k-strong)", textAlign: "center" }}>
-                <div style={{ fontFamily: FONT_DISPLAY, fontSize: H(4, 34), fontWeight: 900, lineHeight: 1.05 }}>{done ? "✓ " : ""}{name(g)}</div>
-                <div style={{ fontSize: H(1.8, 16), color: on ? "var(--k-on-blue)" : "var(--k-ink-3)" }}>{g.done + g.flagged + miss(g)} of {g.total}{g.flagged ? ` · ${g.flagged} flagged` : ""}{miss(g) ? ` · ${miss(g)} missing` : ""}</div>
-                <div data-testid="tab-pack" style={{ fontSize: H(1.6, 14), color: on ? "var(--k-on-blue)" : "var(--k-ink-3)" }}>{g.inBoxes || 0} in boxes · {g.onTable || 0} on the table</div>
+                style={{ ...btnGhost, minWidth: 220, padding: `${H(0.8, 6)} 26px`, borderWidth: on ? 5 : 2, borderColor: on ? "var(--k-blue-ink)" : done ? "var(--k-green)" : "var(--k-rule-3)", background: on ? "var(--k-blue)" : done ? "var(--k-tint-green)" : "transparent", color: on ? "var(--k-on-blue)" : "var(--k-strong)", textAlign: "center" }}>
+                <div style={{ fontFamily: FONT_DISPLAY, fontSize: H(8.1, 64), fontWeight: 900, lineHeight: 1 }}>{done ? "✓ " : ""}{name(g)}</div>
+                <div style={{ fontSize: H(3, 24), color: on ? "var(--k-on-blue)" : "var(--k-ink-3)" }}>{g.done + g.flagged + miss(g)} of {g.total}{g.flagged ? ` · ${g.flagged} flagged` : ""}{miss(g) ? ` · ${miss(g)} missing` : ""}</div>
+                <div data-testid="tab-pack" style={{ fontSize: H(2.3, 18), color: on ? "var(--k-on-blue)" : "var(--k-ink-3)" }}>{g.inBoxes || 0} in boxes · {g.onTable || 0} on the table</div>
               </button>
             );
           })}
         </div>
         {cur && (
-          <div data-testid="count-panel" style={{ flex: 1, minHeight: 0, borderRadius: 16, border: "5px solid var(--k-blue-ink)", padding: `${H(1.6, 18)} ${H(2.4, 26)}`, background: "var(--k-field)", display: "flex", flexDirection: "column", gap: H(1.4, 14), overflow: "hidden" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 22, flexWrap: "wrap", flexShrink: 0 }}>
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: `${H(0.6, 6)} 26px`, borderRadius: 14, background: "var(--k-blue)", color: "var(--k-on-blue)" }}>
-                <span style={{ fontSize: H(1.8, 17), fontWeight: 800, textTransform: "uppercase", letterSpacing: 2 }}>Working on</span>
-                <span style={{ fontFamily: FONT_DISPLAY, fontSize: H(12, 120), fontWeight: 900, lineHeight: 0.95 }}>{name(cur)}</span>
+          <div data-testid="count-panel" style={{ flex: 1, minHeight: 0, borderRadius: 16, border: "5px solid var(--k-blue-ink)", padding: `${H(1.6, 16)} ${H(2.8, 22)}`, background: "var(--k-field)", display: "flex", flexDirection: "column", gap: H(1.4, 14), overflow: "hidden" }}>
+            {/* Three boxes (the co-op, 8 Dec 2026): the size on the left, the count top right, the checks bottom right.
+                The flash of a pass covers the right side; a flag step takes the right side too. Nothing spills on the buttons. */}
+            <div data-testid="count-boxes" style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 2.2fr)", gridTemplateRows: "auto minmax(0, 1fr)", gap: H(1.4, 14), overflow: "hidden" }}>
+              <div data-testid="count-size" style={{ gridColumn: 1, gridRow: "1 / span 2", minHeight: 0, containerType: "size", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", borderRadius: 14, background: "var(--k-blue)", color: "var(--k-on-blue)", overflow: "hidden", textAlign: "center" }}>
+                <span style={{ fontSize: "min(28px, 8cqh)", fontWeight: 800, textTransform: "uppercase", letterSpacing: 3 }}>Working on</span>
+                <span style={{ fontFamily: FONT_DISPLAY, fontSize: `min(200px, 58cqh, ${Math.round(140 / Math.max(3, String(name(cur)).length))}cqw)`, fontWeight: 900, lineHeight: 0.9, whiteSpace: "nowrap" }}>{name(cur)}</span>
+                {items.size === 1 && <span style={{ fontSize: "min(44px, 12cqh, 9cqw)", fontWeight: 700, marginTop: "2cqh", padding: "0 4cqw", lineHeight: 1.1 }}>{[...items][0]}</span>}
               </div>
-              {items.size === 1 && <span style={{ fontSize: H(3.2, 30), fontWeight: 700, color: "var(--k-ink-1)" }}>{[...items][0]}</span>}
-              <div data-testid="count-big" style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 18, padding: `${H(0.6, 6)} ${H(2, 22)}`, borderRadius: 14, border: `4px solid ${flash ? "var(--k-green)" : "transparent"}`, background: flash ? "var(--k-tint-green)" : "transparent", transition: "background 200ms, border-color 200ms" }}>
-                <div>
-                  <div style={{ display: "flex", alignItems: "baseline", gap: 8, lineHeight: 0.95 }}>
-                    <span style={{ fontFamily: FONT_DISPLAY, fontSize: H(10, 100), fontWeight: 900, color: "var(--k-green-ink)" }}>{cur.done}</span>
-                    <span style={{ fontFamily: FONT_DISPLAY, fontSize: H(5, 48), fontWeight: 800, color: "var(--k-ink-3)" }}>/ {cur.total}</span>
+              {flagStep === null ? <>
+                <div data-testid="count-big" style={{ gridColumn: 2, gridRow: 1, display: "flex", alignItems: "center", gap: H(5, 40), padding: `${H(0.6, 6)} ${H(3.5, 28)}`, borderRadius: 14, background: flash ? "var(--k-tint-green)" : "var(--k-card)", border: `3px solid ${flash ? "var(--k-green)" : "var(--k-rule-3)"}`, transition: "background 200ms, border-color 200ms" }}>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: 10, lineHeight: 0.9, flexShrink: 0 }}>
+                    <span style={{ fontFamily: FONT_DISPLAY, fontSize: H(19, 150), fontWeight: 900, color: "var(--k-green-ink)" }}>{cur.done}</span>
+                    <span style={{ fontFamily: FONT_DISPLAY, fontSize: H(8.9, 70), fontWeight: 800, color: "var(--k-ink-3)" }}>/ {cur.total}</span>
                   </div>
-                  <div style={{ fontSize: H(2.4, 22), color: "var(--k-ink-2)" }}>{cur.done} passed{cur.flagged ? ` · ${cur.flagged} flagged` : ""}{miss(cur) ? ` · ${miss(cur)} missing` : ""} · <strong>{rest} to go</strong>{cur.next && boxOf(cur.next) !== null ? ` · Box ${boxOf(cur.next)}` : ""}</div>
-                  {/* Where the garments of the size are (floor note 3, 7 Dec 2026). */}
-                  <div data-testid="count-pack" style={{ fontSize: H(2.2, 20), color: "var(--k-ink-2)" }}>{cur.total} {shortSize(cur.size) || name(cur)} · {cur.inBoxes || 0} in boxes · {cur.onTable || 0} on the table · {(cur.open || []).length} to count</div>
+                  {/* Where the garments of the size are (floor note 3, 7 Dec 2026): a column of four, a second when there are more. */}
+                  <div data-testid="count-stats" style={{ display: "grid", gridTemplateRows: "repeat(4, auto)", gridAutoFlow: "column", columnGap: H(5, 40), fontSize: H(3.8, 30), lineHeight: 1.25, color: "var(--k-ink-2)", minWidth: 0 }}>
+                    {[["Passed", cur.done],
+                      cur.flagged ? ["Flagged", cur.flagged, "var(--k-red-ink)"] : null,
+                      miss(cur) ? ["Missing", miss(cur), "var(--k-amber-ink)"] : null,
+                      ["On the table", cur.onTable || 0],
+                      ["In boxes", cur.inBoxes || 0],
+                      ["To count", rest, "var(--k-amber-ink)"],
+                      cur.next && boxOf(cur.next) !== null ? ["Next in", `Box ${boxOf(cur.next)}`, "var(--k-blue-ink)"] : null,
+                    ].filter(Boolean).map(([k, v, c]) => (
+                      <div key={k} style={{ display: "flex", gap: H(2.5, 20), justifyContent: "space-between", whiteSpace: "nowrap" }}><span>{k}</span><strong style={{ color: c || "var(--k-strong)" }}>{v}</strong></div>
+                    ))}
+                  </div>
+                  {lastHere && <button type="button" onClick={undo} title="Pressed twice, or passed by mistake? Take the last pass back" style={{ ...btnGhost, marginLeft: "auto", fontSize: H(3.8, 30), padding: `${H(1, 10)} ${H(2.2, 18)}`, whiteSpace: "nowrap" }}>↶ Undo</button>}
                 </div>
-                {lastHere && <button type="button" onClick={undo} title="Pressed twice, or passed by mistake? Take the last pass back" style={{ ...btnGhost, fontSize: H(2.4, 22), padding: `${H(1, 10)} ${H(1.8, 18)}`, whiteSpace: "nowrap" }}>↶ Undo</button>}
-              </div>
-            </div>
-            <div style={{ position: "relative", flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: H(1.4, 14) }}>
-            {flash && flagStep === null && (
-              <div key={flash.k} data-testid="pass-flash" aria-live="polite" style={{ position: "absolute", inset: 0, zIndex: 2, pointerEvents: "none", borderRadius: 14, background: "var(--k-green)", color: "var(--k-page)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: H(1, 10), animation: "jqc-pass-pop 160ms ease-out" }}>
-                <div style={{ fontFamily: FONT_DISPLAY, fontSize: H(11, 110), fontWeight: 900, lineHeight: 1 }}>✓ PASSED</div>
-                <div style={{ fontFamily: FONT_DISPLAY, fontSize: H(5, 48), fontWeight: 800, lineHeight: 1 }}>{flash.what} · {flash.n} of {flash.of}</div>
-                {blockMsg && <div style={{ marginTop: H(1, 10), padding: `${H(0.6, 6)} ${H(2, 20)}`, borderRadius: 10, background: "var(--k-page)", color: "var(--k-red-ink)", fontSize: H(2.8, 26), fontWeight: 800 }}>Pressed again: nothing passed</div>}
-              </div>
-            )}
-            {flagStep === null && cur.next && inspect && (
-              <div data-testid="count-checks" style={{ flexShrink: 0, padding: `${H(1.2, 14)} 20px`, borderRadius: 14, border: `3px solid ${mustTick.length ? "var(--k-amber)" : "var(--k-amber-ink-2)"}`, background: "var(--k-tint-amber)" }}>
-                <div style={{ fontWeight: 900, fontSize: H(2.8, 26), color: "var(--k-strong)" }}>🔍 {inspectLabel(inspect, checkList)}{mustTick.length ? <span style={{ fontWeight: 500, fontSize: H(2.2, 20), color: "var(--k-ink-2)" }}> — tick each check on this garment, then pass it</span> : null}</div>
-                {mustTick.length > 0 && (
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: H(1.2, 12) }}>
-                    {mustTick.map(c => {
-                      const on = ticked.includes(c.id), next = !on && toTick[0]?.id === c.id;
+
+              {flagStep === null && cur.next && inspect && (
+                <div data-testid="count-checks" style={{ gridColumn: 2, gridRow: 2, minHeight: 0, overflow: "hidden", padding: `${H(1.6, 16)} ${H(3, 24)}`, borderRadius: 14, border: `3px solid ${mustTick.length ? "var(--k-amber)" : "var(--k-amber-ink-2)"}`, background: "var(--k-tint-amber)" }}>
+                  <div style={{ fontWeight: 900, fontSize: H(4.6, 36), color: "var(--k-strong)" }}>🔍 {inspectLabel(inspect, checkList)}</div>
+                  {mustTick.length > 0 && (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: H(1.2, 12) }}>
+                      {mustTick.map(c => {
+                        const on = ticked.includes(c.id), next = !on && toTick[0]?.id === c.id;
+                        return (
+                          <button key={c.id} type="button" onClick={() => tick(c.id)} aria-pressed={on}
+                            style={{ padding: `${H(1.3, 10)} ${H(2.8, 22)}`, borderRadius: 999, cursor: "pointer", border: `4px solid ${on ? "var(--k-green)" : next ? "var(--k-amber-ink-2)" : "var(--k-tint-green-line)"}`, background: on ? "var(--k-green)" : "var(--k-tint-green)", color: on ? "var(--k-page)" : "var(--k-strong)", fontWeight: 800, fontSize: H(3.8, 30), whiteSpace: "nowrap", fontFamily: "inherit" }}>
+                            {on ? "☑" : "☐"} {c.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {lookAt.length > 0 && (
+                    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: H(1.2, 12) }}>
+                      <span style={{ fontSize: H(3.8, 30), fontWeight: 800, color: "var(--k-strong)" }}>Look at</span>
+                      {lookAt.map(c => <span key={c.id} style={{ padding: `${H(1, 10)} ${H(2.6, 28)}`, borderRadius: 999, border: "4px solid var(--k-amber-ink-2)", background: "var(--k-card)", color: "var(--k-strong)", fontWeight: 900, fontSize: H(4.6, 36) }}>{c.label}</span>)}
+                    </div>
+                  )}
+                  {alsoLook.length > 0 && <div style={{ marginTop: H(1, 10), fontSize: H(3.3, 26), color: "var(--k-ink-2)" }}>Also look for: <strong>{alsoLook.map(c => c.label).join(" · ")}</strong></div>}
+                </div>
+              )}
+              {flash && flagStep === null && (
+                <div key={flash.k} data-testid="pass-flash" aria-live="polite" style={{ gridColumn: 2, gridRow: "1 / span 2", zIndex: 2, pointerEvents: "none", borderRadius: 14, background: "var(--k-green)", color: "var(--k-page)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: H(1, 10), animation: "jqc-pass-pop 160ms ease-out" }}>
+                  <div style={{ fontFamily: FONT_DISPLAY, fontSize: H(19, 150), fontWeight: 900, lineHeight: 1 }}>✓ PASSED</div>
+                  <div style={{ fontFamily: FONT_DISPLAY, fontSize: H(8.1, 64), fontWeight: 800, lineHeight: 1 }}>{flash.what} · {flash.n} of {flash.of}</div>
+                  {blockMsg && <div style={{ marginTop: H(1, 10), padding: `${H(0.6, 6)} ${H(2, 20)}`, borderRadius: 10, background: "var(--k-page)", color: "var(--k-red-ink)", fontSize: H(2.8, 26), fontWeight: 800 }}>Pressed again: nothing passed</div>}
+                </div>
+              )}
+              </> : (
+                <div style={{ gridColumn: 2, gridRow: "1 / span 2", minHeight: 0, overflowY: "auto" }}>
+                {flagStep === "menu" && (
+                  <div style={{ minHeight: 0, overflowY: "auto" }}>
+                    <div style={{ fontSize: H(2.6, 24), fontWeight: 800, color: "var(--k-strong)", marginBottom: 10 }}>What is wrong with this garment?</div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
+                      <button type="button" disabled={!cur.next} onClick={() => { setFlagStep(null); onFlag(cur); }} style={{ ...btnGhost, padding: "16px 18px", fontSize: H(2.8, 26), textAlign: "left", borderColor: "var(--k-red)", borderWidth: 2, opacity: cur.next ? 1 : 0.4 }}>
+                        🩹 Damaged<div style={{ fontSize: H(1.8, 16), color: "var(--k-ink-3)" }}>pick the reason; it is one of the {shortSize(cur.size)} on this order</div></button>
+                      <button type="button" onClick={() => { setFlagStep(null); onDuplicate(cur); }} style={{ ...btnGhost, padding: "16px 18px", fontSize: H(2.8, 26), textAlign: "left", borderColor: "var(--k-amber)", borderWidth: 2 }}>
+                        🔁 Duplicate<div style={{ fontSize: H(1.8, 16), color: "var(--k-ink-3)" }}>one more {shortSize(cur.size)} than the order has</div></button>
+                      <button type="button" onClick={() => { setGoalie(false); setFlagStep("extra"); }} style={{ ...btnGhost, padding: "16px 18px", fontSize: H(2.8, 26), textAlign: "left", borderColor: "var(--k-amber)", borderWidth: 2 }}>
+                        ➕ Extra<div style={{ fontSize: H(1.8, 16), color: "var(--k-ink-3)" }}>a size this order does not have: pick its size</div></button>
+                    </div>
+                    <button type="button" onClick={() => setFlagStep(null)} style={{ ...btnGhost, marginTop: 12, fontSize: 18 }}>← Back <Kbd light>Esc</Kbd></button>
+                  </div>
+                )}
+                {flagStep === "missing" && (
+                  <div data-testid="count-missing-ask" style={{ minHeight: 0, display: "flex", flexDirection: "column", gap: 14 }}>
+                    <div style={{ fontSize: H(3.4, 30), fontWeight: 800, color: "var(--k-strong)" }}>Mark one {name(cur)} as missing?</div>
+                    <div style={{ fontSize: H(2.4, 22), color: "var(--k-ink-2)" }}>It is not here: it goes on the MISSING list, and the {name(cur)} count needs one fewer. {rest} to go now; {Math.max(0, rest - 1)} after.</div>
+                    <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+                      <button type="button" onClick={() => { setFlagStep(null); onMissing(cur); }} style={bigBtn("var(--k-amber)", "var(--k-strong)")}>❓ Mark one missing</button>
+                      <button type="button" onClick={() => setFlagStep(null)} style={{ ...btnGhost, fontSize: 18 }}>← Back <Kbd light>Esc</Kbd></button>
+                    </div>
+                  </div>
+                )}
+                {flagStep === "extra" && (
+                  <div style={{ minHeight: 0, overflowY: "auto" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 10 }}>
+                      <span style={{ fontSize: H(2.6, 24), fontWeight: 800, color: "var(--k-strong)" }}>Extra: what size is it?</span>
+                      <button type="button" aria-pressed={goalie} onClick={() => setGoalie(v => !v)} style={{ ...btnGhost, fontSize: 18, padding: "8px 14px", borderColor: goalie ? "var(--k-blue-ink)" : "var(--k-rule-3)", background: goalie ? "var(--k-tint-blue)" : "transparent" }}>{goalie ? "☑" : "☐"} Goalie</button>
+                    </div>
+                    {[...SIZE_GROUPS.map(g => ({ label: g.label, sizes: g.sizes.map(x => ({ value: `${g.key}-${x}`, short: x })) })), { label: "", sizes: [{ value: "OSFA", short: "OSFA" }] }].map(g => {
+                      const sizes = g.sizes.filter(x => !onOrder.has(teamKey(goalie ? `${x.value} Goalie` : x.value)));
+                      if (!sizes.length) return null;
                       return (
-                        <button key={c.id} type="button" onClick={() => tick(c.id)} aria-pressed={on}
-                          style={{ padding: `${H(1.1, 12)} ${H(2.4, 26)}`, borderRadius: 999, cursor: "pointer", border: `4px solid ${on ? "var(--k-green)" : next ? "var(--k-amber-ink-2)" : "var(--k-tint-green-line)"}`, background: on ? "var(--k-green)" : "var(--k-tint-green)", color: on ? "var(--k-page)" : "var(--k-strong)", fontWeight: 800, fontSize: H(3.4, 30), whiteSpace: "nowrap", fontFamily: "inherit" }}>
-                          {on ? "☑" : "☐"} {c.label}
-                        </button>
+                        <div key={g.label || "other"} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+                          <span style={{ width: 70, fontSize: 16, fontWeight: 700, color: "var(--k-ink-3)" }}>{g.label}</span>
+                          {sizes.map(x => (
+                            <button key={x.value} type="button" onClick={() => { setFlagStep(null); onExtra(cur, goalie ? `${x.value} Goalie` : x.value); }} style={{ ...btnGhost, minWidth: 70, padding: "10px 12px", fontSize: 22, fontWeight: 800 }}>{x.short}</button>
+                          ))}
+                        </div>
                       );
                     })}
+                    <button type="button" onClick={() => setFlagStep("menu")} style={{ ...btnGhost, marginTop: 8, fontSize: 18 }}>← Back <Kbd light>Esc</Kbd></button>
                   </div>
                 )}
-                {lookAt.length > 0 && (
-                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: H(1.2, 12) }}>
-                    <span style={{ fontSize: H(2.6, 24), fontWeight: 800, color: "var(--k-strong)" }}>Look at</span>
-                    {lookAt.map(c => <span key={c.id} style={{ padding: `${H(1, 10)} ${H(2.6, 28)}`, borderRadius: 999, border: "4px solid var(--k-amber-ink-2)", background: "var(--k-card)", color: "var(--k-strong)", fontWeight: 900, fontSize: H(4, 36) }}>{c.label}</span>)}
-                  </div>
-                )}
-                {alsoLook.length > 0 && <div style={{ marginTop: H(1, 10), fontSize: H(2.6, 24), color: "var(--k-ink-2)" }}>Also look for: <strong>{alsoLook.map(c => c.label).join(" · ")}</strong></div>}
-              </div>
-            )}
+                </div>
+              )}
+            </div>
             {flagStep === null && (
-              <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginTop: "auto", alignItems: "center", flexShrink: 0 }}>
+              <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center", flexShrink: 0 }}>
                 {cur.next ? (lockLeft && !toTick.length ? (
                   <button type="button" onClick={pass} data-testid="pass-locked" title="A pass was just made: the pedal passes nothing until the count ends (Station defaults in the admin panel)" style={bigBtn("var(--k-green-locked)", "var(--k-page)")}>
                     ⏳ Next pass in {lockLeft} s
@@ -5746,60 +5807,14 @@ function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, o
                 )) : (
                   <div style={{ fontSize: H(3.2, 30), fontWeight: 800, color: "var(--k-green-ink)" }}>✓ Every {name(cur)} is done: tap the next size above.</div>
                 )}
-                <button type="button" onClick={() => setFlagStep("menu")} style={{ ...btnGhost, fontSize: H(3.4, 30), padding: `${H(1.6, 18)} ${H(2.6, 30)}`, borderColor: "var(--k-red)", color: "var(--k-red-ink)", borderWidth: 3 }}>🚩 Flag…</button>
+                <button type="button" onClick={() => setFlagStep("menu")} style={{ ...btnGhost, fontSize: H(5.1, 40), padding: `${H(1.6, 16)} ${H(4.3, 34)}`, borderColor: "var(--k-red)", color: "var(--k-red-ink)", borderWidth: 3 }}>🚩 Flag…</button>
                 {/* A garment of the order that is not there (the co-op, 4 Dec 2026: on a non-rostered order the operator had to
                     go to the order list to mark one missing). It goes on the MISSING list; "Found one" takes the mark back. */}
-                <button type="button" data-testid="count-missing" disabled={!cur.next} onClick={() => setFlagStep("missing")} style={{ ...btnGhost, fontSize: H(3.4, 30), padding: `${H(1.6, 18)} ${H(2.6, 30)}`, borderColor: "var(--k-amber)", color: "var(--k-amber-ink)", borderWidth: 3, opacity: cur.next ? 1 : 0.4 }}>❓ Missing…</button>
+                <button type="button" data-testid="count-missing" disabled={!cur.next} onClick={() => setFlagStep("missing")} style={{ ...btnGhost, fontSize: H(5.1, 40), padding: `${H(1.6, 16)} ${H(4.3, 34)}`, borderColor: "var(--k-amber)", color: "var(--k-amber-ink)", borderWidth: 3, opacity: cur.next ? 1 : 0.4 }}>❓ Missing…</button>
                 {miss(cur) > 0 && <button type="button" data-testid="count-found" onClick={() => onFound(cur)} title="A garment marked missing turned up: it goes back to the count, to be passed" style={{ ...btnGhost, fontSize: H(2.6, 24), padding: `${H(1.2, 12)} ${H(2, 20)}` }}>↶ Found one ({miss(cur)} missing)</button>}
                 {blockMsg && <div role="alert" data-testid="pass-blocked" style={{ flexBasis: "100%", fontSize: H(2.8, 26), fontWeight: 800, color: "var(--k-red-ink)" }}>{blockMsg}</div>}
               </div>
             )}
-            {flagStep === "menu" && (
-              <div style={{ minHeight: 0, overflowY: "auto" }}>
-                <div style={{ fontSize: H(2.6, 24), fontWeight: 800, color: "var(--k-strong)", marginBottom: 10 }}>What is wrong with this garment?</div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
-                  <button type="button" disabled={!cur.next} onClick={() => { setFlagStep(null); onFlag(cur); }} style={{ ...btnGhost, padding: "16px 18px", fontSize: H(2.8, 26), textAlign: "left", borderColor: "var(--k-red)", borderWidth: 2, opacity: cur.next ? 1 : 0.4 }}>
-                    🩹 Damaged<div style={{ fontSize: H(1.8, 16), color: "var(--k-ink-3)" }}>pick the reason; it is one of the {shortSize(cur.size)} on this order</div></button>
-                  <button type="button" onClick={() => { setFlagStep(null); onDuplicate(cur); }} style={{ ...btnGhost, padding: "16px 18px", fontSize: H(2.8, 26), textAlign: "left", borderColor: "var(--k-amber)", borderWidth: 2 }}>
-                    🔁 Duplicate<div style={{ fontSize: H(1.8, 16), color: "var(--k-ink-3)" }}>one more {shortSize(cur.size)} than the order has</div></button>
-                  <button type="button" onClick={() => { setGoalie(false); setFlagStep("extra"); }} style={{ ...btnGhost, padding: "16px 18px", fontSize: H(2.8, 26), textAlign: "left", borderColor: "var(--k-amber)", borderWidth: 2 }}>
-                    ➕ Extra<div style={{ fontSize: H(1.8, 16), color: "var(--k-ink-3)" }}>a size this order does not have: pick its size</div></button>
-                </div>
-                <button type="button" onClick={() => setFlagStep(null)} style={{ ...btnGhost, marginTop: 12, fontSize: 18 }}>← Back <Kbd light>Esc</Kbd></button>
-              </div>
-            )}
-            {flagStep === "missing" && (
-              <div data-testid="count-missing-ask" style={{ minHeight: 0, display: "flex", flexDirection: "column", gap: 14 }}>
-                <div style={{ fontSize: H(3.4, 30), fontWeight: 800, color: "var(--k-strong)" }}>Mark one {name(cur)} as missing?</div>
-                <div style={{ fontSize: H(2.4, 22), color: "var(--k-ink-2)" }}>It is not here: it goes on the MISSING list, and the {name(cur)} count needs one fewer. {rest} to go now; {Math.max(0, rest - 1)} after.</div>
-                <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
-                  <button type="button" onClick={() => { setFlagStep(null); onMissing(cur); }} style={bigBtn("var(--k-amber)", "var(--k-strong)")}>❓ Mark one missing</button>
-                  <button type="button" onClick={() => setFlagStep(null)} style={{ ...btnGhost, fontSize: 18 }}>← Back <Kbd light>Esc</Kbd></button>
-                </div>
-              </div>
-            )}
-            {flagStep === "extra" && (
-              <div style={{ minHeight: 0, overflowY: "auto" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 10 }}>
-                  <span style={{ fontSize: H(2.6, 24), fontWeight: 800, color: "var(--k-strong)" }}>Extra: what size is it?</span>
-                  <button type="button" aria-pressed={goalie} onClick={() => setGoalie(v => !v)} style={{ ...btnGhost, fontSize: 18, padding: "8px 14px", borderColor: goalie ? "var(--k-blue-ink)" : "var(--k-rule-3)", background: goalie ? "var(--k-tint-blue)" : "transparent" }}>{goalie ? "☑" : "☐"} Goalie</button>
-                </div>
-                {[...SIZE_GROUPS.map(g => ({ label: g.label, sizes: g.sizes.map(x => ({ value: `${g.key}-${x}`, short: x })) })), { label: "", sizes: [{ value: "OSFA", short: "OSFA" }] }].map(g => {
-                  const sizes = g.sizes.filter(x => !onOrder.has(teamKey(goalie ? `${x.value} Goalie` : x.value)));
-                  if (!sizes.length) return null;
-                  return (
-                    <div key={g.label || "other"} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
-                      <span style={{ width: 70, fontSize: 16, fontWeight: 700, color: "var(--k-ink-3)" }}>{g.label}</span>
-                      {sizes.map(x => (
-                        <button key={x.value} type="button" onClick={() => { setFlagStep(null); onExtra(cur, goalie ? `${x.value} Goalie` : x.value); }} style={{ ...btnGhost, minWidth: 70, padding: "10px 12px", fontSize: 22, fontWeight: 800 }}>{x.short}</button>
-                      ))}
-                    </div>
-                  );
-                })}
-                <button type="button" onClick={() => setFlagStep("menu")} style={{ ...btnGhost, marginTop: 8, fontSize: 18 }}>← Back <Kbd light>Esc</Kbd></button>
-              </div>
-            )}
-            </div>
           </div>
         )}
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", flexShrink: 0, paddingTop: H(1, 10), borderTop: "1px solid var(--k-rule-3)" }}>

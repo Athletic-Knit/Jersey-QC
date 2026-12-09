@@ -117,16 +117,35 @@ function changes(was, is) {
   return { added, removed: left.map(x => x.l) };
 }
 
+// The website's own order details kept on the order (migration 008, 9 Dec 2026): `website` whole, and the due date,
+// rush and team in the order's own columns only while Paragon has not reached the order (no content_hash) and the
+// column is empty. Paragon is the first choice; its first pull writes its own values over these.
+async function keepWebsiteDetails(t, orderId, w, now) {
+  if (!w) return;
+  await t.query(`UPDATE orders SET website = $2, website_at = $3,
+      due_date = CASE WHEN content_hash IS NULL AND due_date IS NULL THEN $4::date ELSE due_date END,
+      rush = CASE WHEN content_hash IS NULL AND $5 THEN true ELSE rush END,
+      team_reference = CASE WHEN content_hash IS NULL AND coalesce(team_reference, '') = '' THEN $6 ELSE team_reference END
+    WHERE id = $1`, [orderId, dbJson(w), now.toISOString(), w.due || null, !!w.rush, S(w.team)]);
+}
+
 export async function importWebsiteRosters(db, orderNumber, apiOrders, { now = new Date() } = {}) {
   const num = S(orderNumber);
   if (!num) throw new Error("an order number is required");
+  const website = websiteOrderOf(apiOrders, num);
   // Nothing to keep (the website has no roster for it, or no such order): no row is made (review, 2 Dec 2026: every
-  // number typed made an order, typos too).
-  if (!(apiOrders || []).some(ao => rosterLinesOf(ao, num).length)) return { imports: 0, lines: 0, warning: null, started: false };
+  // number typed made an order, typos too). An order already in the database (Paragon's, a socks order with no
+  // roster) still keeps the website's details.
+  if (!(apiOrders || []).some(ao => rosterLinesOf(ao, num).length)) {
+    const have = website ? (await db.query("SELECT id FROM orders WHERE order_number = $1", [num])).rows[0] : null;
+    if (have) await keepWebsiteDetails(db, Number(have.id), website, now);
+    return { imports: 0, lines: 0, warning: null, started: false, details: !!have };
+  }
   return db.tx(async t => {
     const o = (await t.query(`INSERT INTO orders (order_number, source) VALUES ($1, 'website')
       ON CONFLICT (order_number) DO UPDATE SET updated_at = now() RETURNING id, customer_id`, [num])).rows[0];
     const orderId = Number(o.id);
+    await keepWebsiteDetails(t, orderId, website, now);
     const started = (await t.query("SELECT EXISTS (SELECT 1 FROM run WHERE order_id = $1) OR EXISTS (SELECT 1 FROM garment WHERE order_id = $1 AND on_roster) AS s", [orderId])).rows[0].s;
     let imports = 0, lines = 0, warning = null;
     for (const ao of apiOrders || []) {
@@ -176,7 +195,7 @@ export async function importWebsiteRosters(db, orderNumber, apiOrders, { now = n
         imports++; lines += mine.length;
       }
     }
-    return { imports, lines, warning, started };
+    return { imports, lines, warning, started, details: !!website };
   });
 }
 

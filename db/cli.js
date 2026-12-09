@@ -10,6 +10,8 @@
 //   watch-hub [data/hub.json] [--every 120]   import-hub every N seconds, as a shadow copy beside the hub
 //   paragon <dump.json|dump.csv>         Paragon orders, as db/paragon/pull.sql returns them
 //   roster <order> [--mag 000503393] [--paragon SO-118204]   fetch the order's rosters from the website (AK_ROSTERS_TOKEN)
+//   pull [paragon|website]               one round of the server's own pulls (db/pulls.js): Paragon by PARAGON_SOURCE
+//                                        (off, file, bigquery), then the website's rosters of the open orders
 //   start-order <order>                  make the garments of an order from its rosters
 //   purge-photos                         delete photo files older than photo_retention_days (30)
 //   status                               what is in the database and when each source last synced
@@ -22,6 +24,9 @@ import { openDb } from "./client.js";
 import { migrate } from "./migrate.js";
 import { importHub } from "./import-hub.js";
 import { importParagonRows } from "./import-paragon.js";
+import { createPulls } from "./pulls.js";
+import { PARAGON_LIMIT } from "./paragon/source.js";
+import { parseCsv } from "./csv.js";
 import { fetchOrderRosters, importWebsiteRosters, startOrderFromRoster } from "./rosters.js";
 import { purgePhotos } from "./photos.js";
 import { reference } from "./reference.js";
@@ -33,36 +38,19 @@ import { normaliseLedger } from "../hub-plugin.js";
 // day), as the hub does when it starts (hub-plugin.js normaliseLedger). A file saved before 23 Nov 2026 filed one scan
 // several times; the database would take them as one scan, the old file's day sheet as several (seen 9 Dec 2026).
 const readHub = file => { const state = JSON.parse(fs.readFileSync(file, "utf8")); if (state?.ledger) normaliseLedger(state.ledger); return state; };
-export { lockFolder };
+export { lockFolder, parseCsv, PARAGON_LIMIT };
 
-// .env.local's DATABASE_URL and AK_ROSTERS_TOKEN, when the environment has none (the server's other settings stay where they are).
+// .env.local's database, website and Paragon settings, when the environment has none (the server's other settings stay where they are).
 function loadEnvLocal(file = ".env.local") {
   if (!fs.existsSync(file)) return;
   for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
-    const m = /^\s*(DATABASE_URL|AK_ROSTERS_TOKEN|JQC_PGLITE)\s*=\s*(.*?)\s*$/.exec(line);
+    const m = /^\s*(DATABASE_URL|AK_ROSTERS_TOKEN|JQC_PGLITE|PARAGON_[A-Z_]+|GOOGLE_APPLICATION_CREDENTIALS|JQC_WEBSITE_PULL_[A-Z]+)\s*=\s*(.*?)\s*$/.exec(line);
     if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
   }
 }
 
 // The arguments after the script's name (npm's own "--" left out).
 const takeArgs = argv => argv.filter(a => a !== "--");
-
-// A plain CSV reader for a Paragon dump: quoted cells, doubled quotes, line breaks inside quotes.
-export function parseCsv(text) {
-  const rows = []; let row = [], cell = "", q = false;
-  const raw = String(text), s = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;   // a byte-order mark from Excel
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (q) { if (c === '"' && s[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; continue; }
-    if (c === '"') q = true;
-    else if (c === ",") { row.push(cell); cell = ""; }
-    else if (c === "\n" || c === "\r") { if (c === "\r" && s[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
-    else cell += c;
-  }
-  if (cell || row.length) { row.push(cell); rows.push(row); }
-  const [head, ...body] = rows.filter(r => r.some(x => x !== ""));
-  return (body || []).map(r => Object.fromEntries((head || []).map((h, i) => [h.trim(), r[i] === undefined ? "" : r[i]])));
-}
 
 export async function main(argv = process.argv.slice(2)) {
   const args = takeArgs(argv);
@@ -151,6 +139,17 @@ export async function main(argv = process.argv.slice(2)) {
       say("roster:", JSON.stringify(await importWebsiteRosters(db, a1, orders)));
       return;
     }
+    if (cmd === "pull") {
+      const which = a1 || "all";
+      if (!["all", "paragon", "website"].includes(which)) throw new Error("pull takes paragon, website or nothing (both)");
+      const pulls = createPulls({ db, env: process.env, say });
+      const p = pulls.status();
+      say(`Paragon: ${p.paragon.ready ? `${p.paragon.source} (${p.paragon.where})` : p.paragon.why} · website: ${p.website.ready ? `up to ${p.website.max} open orders` : p.website.why}`);
+      const out = await pulls.round(which);
+      for (const [k, v] of Object.entries(out)) say(`${k}:`, JSON.stringify(v));
+      if (Object.values(out).some(v => v?.ok === false)) process.exitCode = 1;
+      return;
+    }
     if (cmd === "start-order") { say(`garments made: ${await startOrderFromRoster(db, a1)}`); return; }
     if (cmd === "purge-photos") { say("photos:", JSON.stringify(await purgePhotos(db, photos))); return; }
     if (cmd === "status") {
@@ -166,6 +165,3 @@ export async function main(argv = process.argv.slice(2)) {
     release();
   }
 }
-
-// The LIMIT in db/paragon/pull.sql.
-export const PARAGON_LIMIT = 500000;

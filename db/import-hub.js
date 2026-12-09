@@ -255,7 +255,7 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
       WHERE o.order_number = x.n AND (o.planned, o.waiting, o.planned_for, o.assigned_station, o.assigned_at, o.assigned_by, o.queue_pos)
         IS DISTINCT FROM (x.planned, x.waiting, x.planned_for, x.assigned_station, x.assigned_at, x.assigned_by, x.queue_pos)`, [dbJson([...plans.values()])]);
     await t.query(`UPDATE orders SET planned = false, waiting = false, updated_at = now() WHERE (planned OR waiting) AND NOT (order_number = ANY($1::text[]))`, [[...plans.keys()]]);
-    // Sort only, ships with, Also in this order (floor notes of 7-8 Dec 2026; migration 008): the sent roster, then each
+    // Sort only, ships with, Also in this order (floor notes of 7-8 Dec 2026; migration 009): the sent roster, then each
     // run's record, the newest last. Sort only is true when either says so; ships with is every number either named.
     const notes8 = new Map();
     const note8 = (n, f) => { const k = S(n).trim(); if (k) notes8.set(k, f(notes8.get(k) || { n: k, no_inspection: false, ship_with: [], also_lines: null })); };

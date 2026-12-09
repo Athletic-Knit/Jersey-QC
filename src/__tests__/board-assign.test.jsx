@@ -5,10 +5,12 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, waitFor, fireEvent, within } from "@testing-library/react";
 import { createElement } from "react";
 
-const sent = [], edits = [], moves = [];
+const sent = [], edits = [], moves = [], asked = [];
+let lookupAnswer = { found: false };
 vi.mock("../lib/hub.js", async orig => {
   const m = await orig();
   return { ...m, hub: { ...m.hub,
+    orderLookup: async number => { asked.push(number); return lookupAnswer; },
     sendRoster: async body => { sent.push(body); return { ok: true, id: "r1" }; },
     editRoster: async (id, body) => { edits.push({ id, body }); return { ok: true, words: "changed", changes: Object.keys(body) }; },
     assignRoster: async (id, station) => { moves.push({ id, station }); return { ok: true, place: 1 }; },
@@ -21,7 +23,7 @@ import AssignOrderDialog from "../board/AssignOrderDialog.jsx";
 import { alsoRows } from "../lib/rosteredit.js";
 import OrdersTab from "../board/OrdersTab.jsx";
 
-beforeEach(() => { sent.length = 0; edits.length = 0; moves.length = 0; });
+beforeEach(() => { sent.length = 0; edits.length = 0; moves.length = 0; asked.length = 0; lookupAnswer = { found: false }; });
 afterEach(() => { cleanup(); });
 const open = () => render(createElement(AssignOrderDialog, { stations: [], age: () => 0, rosters: [], by: "Sam", initialStation: "st-station2", onClose: () => {} }));
 
@@ -89,6 +91,54 @@ describe("Assign an order on the board", () => {
     expect(sent[0].rows).toHaveLength(28);
     expect(sent[0].rows.filter(r => r.also && r.item === "Laces" && r.size === '84" White')).toHaveLength(24);
     expect(sent[0].fileName).toMatch(/typed sizes \(4 pcs\)/);
+  });
+});
+
+// The lookup by order number (the co-op, 9 Dec 2026): the supervisor types the number on the board, the server's
+// answer (db/lookup.js) fills the form and its website roster becomes the garments; a file chosen still wins.
+const website = (n = "278185") => ({ found: true, number: n, sources: { website: true },
+  order: { number: n, customer: "The Hockey Shop", team: "YUKON", due: "", rush: false, garmentType: "", garmentKind: "", stopSign: false },
+  website: { colours: [{ fabric: "AK-KNIT", colour: "PURPLE" }], departments: [] },
+  roster: [{ number: "2", name: "", team: "Yukon", size: "A-S" }, { number: "3", name: "", team: "Yukon", size: "A-M" }, { number: "6", name: "", team: "Yukon", size: "A-M" }],
+  garments: [], decorations: [], warnings: [] });
+
+describe("Assign an order: the lookup by order number", () => {
+  it("six digits look the order up; its website roster is sent, with the customer and the colours", async () => {
+    lookupAnswer = website();
+    open();
+    fireEvent.change(screen.getByTestId("assign-order"), { target: { value: "278185" } });
+    expect(await screen.findByTestId("assign-website-roster", {}, { timeout: 2000 })).toBeTruthy();
+    expect(asked).toEqual(["278185"]);
+    expect(screen.getByTestId("order-lookup").textContent).toMatch(/Order 278185 found on the website/);
+    expect(screen.getByDisplayValue("The Hockey Shop")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("assign-send"));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ orderNumber: "278185", customer: "The Hockey Shop", fileName: "website roster of 278185 (3 garments)" });
+    expect(sent[0].notes).toMatch(/Colours: AK-KNIT PURPLE/);
+    expect(sent[0].rows.map(r => r.number)).toEqual(["2", "3", "6"]);
+  });
+
+  it("a roster file chosen wins over the website's roster; a number not found says so and sends nothing", async () => {
+    lookupAnswer = website();
+    open();
+    fireEvent.change(screen.getByTestId("assign-order"), { target: { value: "278185" } });
+    await screen.findByTestId("assign-website-roster", {}, { timeout: 2000 });
+    const csv = new File(["name,number,size\nSMITH,7,A-L\n"], "roster.csv", { type: "text/csv" });
+    Object.defineProperty(csv, "text", { value: async () => "name,number,size\nSMITH,7,A-L\n" });
+    fireEvent.change(screen.getByTestId("assign-file"), { target: { files: [csv] } });
+    await waitFor(() => expect(screen.queryByTestId("assign-website-roster")).toBeNull());
+    fireEvent.click(screen.getByTestId("assign-send"));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].fileName).toBe("roster.csv");
+    expect(sent[0].rows.map(r => r.name)).toEqual(["SMITH"]);
+
+    cleanup(); sent.length = 0; lookupAnswer = { found: false };
+    open();
+    fireEvent.change(screen.getByTestId("assign-order"), { target: { value: "999999" } });
+    expect(await screen.findByText(/Order 999999 is not in Paragon or on the website/, {}, { timeout: 2000 })).toBeTruthy();
+    fireEvent.click(screen.getByTestId("assign-send"));
+    expect(await screen.findByText(/Choose a roster file first, or No roster/)).toBeTruthy();
+    expect(sent).toHaveLength(0);
   });
 });
 

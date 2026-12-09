@@ -39,18 +39,23 @@ Postgres in `data\pg-development`, and `npm run db` keeps one in `data\pg` (or t
 Only one process can open a PGlite folder at a time: **stop the server before running `npm run db -- ... --pglite
 data\pg-development`**.
 
-**B. Postgres 17 on Windows (what the server PC will run).**
-1. Install PostgreSQL 17 from postgresql.org (the EDB installer). Keep port 5432, set a password for `postgres`,
+**B. Postgres 18.7 on Windows (what the server PC runs).**
+1. Install PostgreSQL 18.7 from postgresql.org (the EDB installer, `postgresql-18.7-2-windows-x64.exe`). Keep port 5432, set a password for `postgres`,
    and skip Stack Builder.
 2. Make the app's login and database. Open "SQL Shell (psql)" and sign in as `postgres`:
    ```sql
    CREATE ROLE jqc LOGIN PASSWORD 'pick-a-long-password';
    CREATE DATABASE jqc OWNER jqc;
+   CREATE ROLE jqc_reader NOLOGIN;
    ```
+   `jqc_reader` is the read-only login for Power BI and managers (docs/DATABASE.md). `jqc` may not make roles, so it is
+   made here; `migrate` then gives it the reporting views. A database migrated before it existed: make it as `postgres`,
+   then as `jqc` run the four GRANT lines at the end of `db/migrations/002_reporting.sql`.
 3. In `.env.local` (never in git):
    ```
    DATABASE_URL=postgres://jqc:pick-a-long-password@localhost:5432/jqc
    ```
+   A password with `@`, `:`, `/` or `#` in it must be written with `%40`, `%3A`, `%2F` or `%23` in this line.
 
 **C. Docker** (if you already have it): set `JQC_DB_PASSWORD` and `DATABASE_URL` in `.env.local`, then
 `docker compose --env-file .env.local up -d` (see the header of `docker-compose.yml`). It also makes a nightly backup.

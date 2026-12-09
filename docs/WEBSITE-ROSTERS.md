@@ -74,6 +74,21 @@ rep are in the answer, not on the screen. Tests: `db/__tests__/rosters-v11.test.
   - the lookup answers with the roster the order started with.
 - **Customer:** the website's (the order's `account_no`, `account_name`) is used only when Paragon hasn't given one.
 - **Unknown numbers:** a number the website doesn't know leaves nothing behind.
+- **The order's own details are kept** (migration 008, 9 Dec 2026): `orders.website` holds what `websiteOrderOf` gave
+  (due date, rush, team, departments, colours, ship to, buyer, sales rep, repeat) and `website_at` when. The order's
+  `due_date`, `rush` and `team_reference` take the website's value only while Paragon has not reached the order and the
+  column is empty: Paragon is the first choice, the website the second. An order with no roster (socks) that is
+  already in the database keeps the details too.
+
+## The server's own pull (9 Dec 2026)
+
+The API answers one order at a time; it has no list of new orders. So every `JQC_PULL_MINUTES` (15), after Paragon's
+pull, the server asks the website for the open orders the database already knows (Paragon's, the floor's, every
+number looked up): six or seven digits, not void or complete, no finished run, due no more than 3 days ago, made in
+the last `JQC_WEBSITE_PULL_DAYS` (21) days; `JQC_WEBSITE_PULL_MAX` (25) a round, the ones fetched longest ago first,
+one after another. An order already started keeps its roster (a change is a warning, as above). Each round is a row
+in `sync_log` (source `website`). By hand: `npm run db -- pull website`. Code: `db/pulls.js`; tests:
+`db/__tests__/pulls.test.js`.
 
 ## What real data showed (2 Dec 2026, 109 recent production web orders)
 

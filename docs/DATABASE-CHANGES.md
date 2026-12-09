@@ -158,8 +158,8 @@ Item 8 done the same day (Noam's yes, migration 007). Still open: step 7 (mergin
 
 ## The floor notes of 7-8 Dec, and the check (9 Dec 2026)
 
-After development was merged in again (8 Dec), the database did not keep what the floor notes added. Migration 008
-(`db/migrations/008_floor_notes_dec8.sql`, `db/import-hub.js`) adds: sort only, ships with, Also in this order, the
+After development was merged in again (8 Dec), the database did not keep what the floor notes added. Migration 009
+(`db/migrations/009_floor_notes_dec8.sql`, `db/import-hub.js`) adds: sort only, ships with, Also in this order, the
 supervisor's edits (`order_edit`), weighings by their id with the packer's count and estimate, a closed box's count by
 weight, extras and duplicates in boxes (the station now sends an extra's open box, `into`, with its event:
 `snapshotOf`; tell Shiv and Arshil), a garment taken out of an open box, the learnt lengths and colours. And

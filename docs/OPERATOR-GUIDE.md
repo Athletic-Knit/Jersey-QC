@@ -196,10 +196,10 @@ Use this when the camera cannot read a garment.
 
 Garments with no name and no number (socks, blanks) cannot be read by the camera: they are counted. A non-rostered order opens the count screen by itself; on another order, the green **✋ Count garments · N** button beside Start camera opens it.
 
-1. Tap the size you are working on in the row at the top. It shows big as **Working on**, and beside it how many of that size have passed, in big numbers: **7 / 24**.
+1. Tap the size you are working on in the row at the top. The screen is three boxes: the size in hand big on the left (**Working on**), the count top right (**7 / 24**, with Passed, On the table, In boxes and To count), and what to check on this garment bottom right.
 2. Inspect the garment in your hand. On Inspect fully, tick every check; on a quick look, just look at what it lists.
 3. Press **✓ Pass** (or the pedal: it ticks the next check first, then passes). One garment a press.
-4. **Every pass shows**: the lower half of the screen turns solid green for about a second with **✓ PASSED** and the size with its place, **A-L · 7 of 24**, and the big count goes up by one. No green flash means nothing passed.
+4. **Every pass shows**: the right side of the screen turns solid green for about a second with **✓ PASSED** and the size with its place, **A-L · 7 of 24**, and the big count goes up by one. No green flash means nothing passed.
 5. **After a pass the pedal waits** (5 seconds unless the admin panel says otherwise) before it passes again. The checks do not wait: if the next garment has checks to tick (for example the check a flag asked for), the pedal ticks them straight away. Once they are ticked, **✓ Pass** shows **⏳ Next pass in 4 s**, and a press in that time passes nothing: you hear two flat blips and see **"Already passed: take the next garment"**, so a pedal pressed twice passes one garment, not two. Tapping another size ends the wait.
 6. The line at the bottom left says what you did last: **Last passed: Hockey socks · A-L**, or after a flag **🚩 Last flagged: Hockey socks · A-L · Duplicate** (with the reason). Passed one by mistake? **↶ Undo** beside the count, or on the Last passed line, takes back the last pass (and ends the wait).
 7. Something wrong with a garment? **🚩 Flag…**: **Damaged** (pick the reason), **Duplicate** (one more of this size than the order has) or **Extra** (a size the order does not have; pick its size).
@@ -543,9 +543,18 @@ There is no Rush button: to make an order urgent, put it at the top. When you se
 
 ### Assign an order
 
-Press **＋ Assign an order** in the header (or **Assign an order** on an idle station's tile, which picks that station for you). Everything is on one screen:
+Press **＋ Assign an order** in the header (or **Assign an order** on an idle station's tile, or **＋ A new order** in a station's panel, which pick that station for you).
+
+**Start an order** opens first (9 Dec 2026): three big rows. Point at a row, or Tab to it, and it grows a little and says where it leads.
+
+- **🔎 Pull an order from Paragon and the website** (marked *Most orders*): the form below opens with the **Order number** at the top, ready to type. Type it: Paragon fills the order and the website the roster. Check it, pick a station, send. If the order is not found, **▸ Not found? Or use a roster file, or type the sizes** opens the drop box.
+- **📂 Add an order by hand**: an order that is not in Paragon or on the website. The form opens with the drop box first: drop a roster file, or type the sizes (socks and the like).
+- **⏳ Orders waiting for a station**: shows how many planned and unfinished orders there are. Choose **📋 Planned orders** (for a station: its list of planned orders to add to its queue; from the header: **Orders → Planned**) or **⏸ Unfinished orders** (the pile of orders put aside with Finish later). **← Back** returns to the three rows.
+
+**✎ Edit** and **Orders → Planned → ＋ Plan an order** skip this and open the form straight away. Everything is on one screen:
 
 1. **The order**: drop the roster file on the box, or tap it to choose one. A line shows what is in it ("60 garments · 3 teams · Y-M to A-XL"), and it fills the order number, ships with and the garment when the file has them. Check the **Order number**; fill **Customer** (printed on the box's outside label; empty prints the team name), **Ships with** and **Notes for the station**.
+   **On a server with the order lookup** (the database servers; 9 Dec 2026): type the **Order number** first. A green box appears under it, "✓ Order N found on the website" (and in Paragon), with the customer, team, colours and the roster by size; the drop box turns green and reads **✓ The website's roster of order N**, so no file is needed. The customer and the notes fill in where they are empty. A roster file chosen after it still replaces it. "Order N is not in Paragon or on the website" means load its file or type the sizes.
    **No roster file** (socks and the like)? Tap **✎ No roster: type the sizes** under the drop box. Pick a size, type how many, and press **Add** (or Enter); do the same for each size. Tick **Goalie** first for a goalie size ("A-XL Goalie"). A size added again changes its count; ✕ takes it off. The garments are what you pick in step 2 (for example **Hockey socks**), and the order is sorted by size. **📂 A roster file instead** goes back.
 2. **The garment**: the garment type, the garment, the **STOP sign** (**🛑 Has a STOP sign** when the garments carry the STOP patch below the collar: the station then checks each garment has it; the station can still change it), (the outline the station marks damage on; Hockey jersey unless you pick another), **How it is made** (tap **▸ Set it / read the order form** to read the Paragon order PDF; it fills this, the order number and the customer) and how the boxes are sorted.
 3. **Send to**: **Any station**, one station, or **📋 Plan it for later** (below). Tick **First in line** to put it at the top of that station's queue; otherwise it goes at the end.
