@@ -1912,3 +1912,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tried:** a throw-away Vite server on port 5176 (its own data file, no printers) at 1920 × 1080: the chooser for Station 2 fits without scrolling, the first row opens focused, hover grows a row and shows its help, Pull from Paragon opens the form with the order number focused and Station 2 picked, the waiting rows grey out with none waiting. The order lookup itself was not tried (no database on that server). Reduced motion was not tried in a browser.
 - **Not done:** the Unfinished pile has its own station choice; the chooser's station does not carry into it. Merged into `database` (9 Dec 2026, the owner); not on development, testing or the floor.
 - **Help:** board-assign
+
+## 2026-12-09 · Pull from Paragon: "No roster on the website" when the order was found without one (`database-start-order`)
+- **Asked for:** the owner, 9 Dec 2026 ("fix the other ship-with issues too"): in the ship-with try-out, order 278186 was found on the website with no roster, and the link under the order number still read "Not found? Or use a roster file, or type the sizes".
+- **Changed:** `AssignOrderDialog` in lookup mode: the link reads "▸ No roster on the website: use a roster file, or type the sizes" when the lookup found the order, "▸ Not found? …" otherwise.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
+- **Tests:** `board-start.test.jsx`: found with no roster, then not found.
+- **Not done:** not merged into `database` (the co-worker's merge of `feature/database` was under way); not on development, testing or the floor.
+- **Help:** none — the link's own words say it

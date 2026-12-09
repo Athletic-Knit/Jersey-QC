@@ -398,7 +398,8 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
           {/* A running order's garments never change (note 22): the file and the sizes are shown, not offered. */}
           <fieldset disabled={locked} data-testid="assign-rows" style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: "flex", flexDirection: "column", gap: 12, opacity: locked ? 0.6 : 1 }}>
           {lookupFirst && !(fileOpen || typed || file || lookedRows) ? (
-            <div><Btn size="sm" kind="quiet" onClick={() => setFileOpen(true)} data-testid="assign-file-open" style={{ paddingLeft: 0 }}>▸ Not found? Or use a roster file, or type the sizes</Btn></div>
+            // An order found with no roster on the website (278186 in the ship-with try-out, 9 Dec 2026) was offered "Not found?".
+            <div><Btn size="sm" kind="quiet" onClick={() => setFileOpen(true)} data-testid="assign-file-open" style={{ paddingLeft: 0 }}>{lookedNow ? "▸ No roster on the website: use a roster file, or type the sizes" : "▸ Not found? Or use a roster file, or type the sizes"}</Btn></div>
           ) : <>
           {typed ?<TypedSizes lines={lines} item={item} onChange={setLines} /> : <div onClick={() => { if (!locked) fileRef.current?.click(); }} onDragOver={e => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
             onDrop={e => { e.preventDefault(); setDrag(false); choose(e.dataTransfer.files?.[0]); }} data-testid="assign-drop"
