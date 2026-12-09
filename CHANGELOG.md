@@ -1768,3 +1768,12 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `app-smoke.test.jsx`: Finish of a not-complete order asks nothing; Finish later prints the MISSING list and the box's packing list (no outside label) and parks with the print record, or parks without printing; Finish of a ship-with order prints STILL TO COME ("Order 999101: not in Jersey QC yet", "Box 1.1: left open, 1 in it"). `ship-with.test.js`: the lines, the count, nothing when nothing is to come, the label.
 - **Not done:** the STILL TO COME list was checked by its drawn layout, not on paper. Not on development, testing or the floor.
 - **Help:** finish, later
+
+## 2026-12-09 · Count screen: "1/72 Pass" in place of "71 still to pass" (`Shiv_feature`)
+- **Asked for:** the owner, 9 Dec 2026, on a screenshot of the count screen: "remove the still to pass ... and the Pass thing should be a bit bigger and in X/Y format so you won't need the still to pass line".
+- **Changed:** `BlanksModal`: the "{N} still to pass" after the title is gone; the green pill reads passed/total of the order ("1/72 Pass"; `counts.total` = the roster's length, passed from the station), about twice its old size (`Pill` takes `big`, a font size; the dot grows with it). The Mis · Dup · Flag pill beside it is the same size (the owner: "equal out the font size").
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, Help (blanks).
+- **Tests:** `app-smoke.test.jsx`: the count screen's pill reads X/Y Pass and no "still to pass" shows.
+- **Tried:** a throw-away server (port 5177, no printing) at 1920 x 1080: a socks order of 72 (Y-M 12, A-M 24, A-L 24, A-XL 12), one counted: "1/72 Pass".
+- **Not done:** not on development, testing or the floor.
+- **Help:** blanks

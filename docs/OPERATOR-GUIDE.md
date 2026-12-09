@@ -189,7 +189,7 @@ Use this when the camera cannot read a garment.
 
 ### Blank garments and non-rostered orders (the count screen)
 
-Garments with no name and no number (socks, blanks) cannot be read by the camera: they are counted. A non-rostered order opens the count screen by itself; on another order, the green **✋ Count garments · N** button beside Start camera opens it.
+Garments with no name and no number (socks, blanks) cannot be read by the camera: they are counted. A non-rostered order opens the count screen by itself; on another order, the green **✋ Count garments · N** button beside Start camera opens it. The green pill at the top says how many of the whole order passed, of how many: **1/72 Pass** (9 Dec 2026; the title no longer says "71 still to pass").
 
 1. Tap the size you are working on in the row at the top. The screen is three boxes: the size in hand big on the left (**Working on**), the count top right (**7 / 24**, with Passed, On the table, In boxes and To count), and what to check on this garment bottom right.
 2. Inspect the garment in your hand. On Inspect fully, tick every check; on a quick look, just look at what it lists.

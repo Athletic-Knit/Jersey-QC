@@ -155,12 +155,13 @@ function statusColor(s) {
 }
 
 // A small rounded count in the header ("3 By hand"); `active` fills it, when it is the filter shown.
-export function Pill({ color, children, onClick, active = false, alert = false, title }) {
+export function Pill({ color, children, onClick, active = false, alert = false, title, big = false }) {
   // The brand's status tag: a coloured dot and a word, never the colour alone. The selected
   // filter is outlined and tinted in its own colour.
   return (
-    <span onClick={onClick} title={title} style={{ display: "inline-flex", alignItems: "center", gap: 6, background: active || alert ? `color-mix(in srgb, ${color} 16%, var(--k-card))` : "var(--k-card)", color: alert ? "var(--k-red-ink)" : "var(--k-ink-1)", fontFamily: FONT_DISPLAY, fontSize: 15, fontWeight: 700, padding: "3px 11px", borderRadius: 20, border: active || alert ? `2px solid ${color}` : "1px solid var(--k-rule)", margin: active || alert ? -1 : 0, whiteSpace: "nowrap", cursor: onClick ? "pointer" : "default", userSelect: "none" }}>
-      <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: "50%", background: color, flexShrink: 0 }} />
+    <span onClick={onClick} title={title} style={{ display: "inline-flex", alignItems: "center", gap: 6, background: active || alert ? `color-mix(in srgb, ${color} 16%, var(--k-card))` : "var(--k-card)", color: alert ? "var(--k-red-ink)" : "var(--k-ink-1)", fontFamily: FONT_DISPLAY, fontSize: big || 15, fontWeight: 700, padding: big ? "0.2em 0.7em" : "3px 11px", borderRadius: big ? 999 : 20, border: active || alert ? `2px solid ${color}` : "1px solid var(--k-rule)", margin: active || alert ? -1 : 0, whiteSpace: "nowrap", cursor: onClick ? "pointer" : "default", userSelect: "none" }}>
+      {/* `big`: a font size (the count screen's X/Y Pass, 9 Dec 2026); the dot grows with it. */}
+      <span aria-hidden="true" style={{ width: big ? "0.5em" : 10, height: big ? "0.5em" : 10, borderRadius: "50%", background: color, flexShrink: 0 }} />
       {children}
     </span>
   );
@@ -5562,7 +5563,6 @@ function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, o
     return () => window.removeEventListener("keydown", h, true);
   });
   const miss = g => g.missing || 0;   // rows marked missing: not to go any more (the co-op, 4 Dec 2026)
-  const left = groups.reduce((t, g) => t + (g.total - g.done - g.flagged - miss(g)), 0);
   const onOrder = new Set(groups.map(g => teamKey(g.size)));
   const H = (cq, px) => `min(${px}px, ${cq}cqh)`;   // a size that follows the card's height, never above its px
   const bigBtn = (bg, fg) => ({ ...btnPri, fontSize: H(6.1, 48), padding: `${H(1.6, 16)} ${H(5.5, 44)}`, background: bg, color: fg, borderRadius: 16, lineHeight: 1.1 });
@@ -5576,11 +5576,11 @@ function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, o
         <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "nowrap", flexShrink: 0, minWidth: 0 }}>
           <BrandMark height={26} />
           <div style={{ ...titleBig, fontSize: H(5.8, 46), margin: 0, lineHeight: 1.1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</div>
-          <div style={{ fontSize: H(4, 32), color: "var(--k-ink-3)", whiteSpace: "nowrap", flexShrink: 0 }}>{left} still to pass</div>
+          {/* No "N still to pass" (the owner, 9 Dec 2026): the Pass pill says it as X/Y, bigger. */}
           {counts && (
             <div data-testid="count-totals" style={{ display: "flex", gap: 8, marginLeft: "auto", alignItems: "center", flexShrink: 0, whiteSpace: "nowrap" }}>
-              <Pill color="var(--k-green)" onClick={counts.onPass} title="Every garment passed or flagged, latest first (History); closing it comes back here">{counts.pass} Pass</Pill>
-              <Pill color={counts.mis + counts.dup + counts.flag ? "var(--k-amber)" : "var(--k-ink-4)"} onClick={counts.onIssues} title="The lists of what is missing, what came twice and what is flagged">
+              <Pill color="var(--k-green)" onClick={counts.onPass} title="Every garment passed or flagged, latest first (History); closing it comes back here" big={H(3.8, 30)}>{counts.pass}{Number.isFinite(counts.total) ? `/${counts.total}` : ""} Pass</Pill>
+              <Pill color={counts.mis + counts.dup + counts.flag ? "var(--k-amber)" : "var(--k-ink-4)"} onClick={counts.onIssues} title="The lists of what is missing, what came twice and what is flagged" big={H(3.8, 30)}>
                 ⚠ Mis <span style={{ color: "var(--k-amber-ink)" }}>{counts.mis}</span> · Dup <span style={{ color: "var(--k-purple)" }}>{counts.dup}</span> · Flag <span style={{ color: "var(--k-red-ink)" }}>{counts.flag}</span>
               </Pill>
             </div>
@@ -9170,7 +9170,7 @@ export default function App() {
       {showBlanks && blanks.length > 0 && !overlay && (
         <BlanksModal groups={blanks} boxOf={binOf} scanKey={scanKey} passLock={settings.passLock} lastFlag={blankLastFlag} last={lastConfirmed && isBlank(lastConfirmed.match) ? lastConfirmed : null}
           onCount={countBlank} title={typedOrder ? `Count the ${typedItem.toLowerCase()}` : "Count garments (no name or number)"} inspect={sorting ? null : inspect}
-          counts={{ pass: passCount, mis: issues.missing.length, dup: issues.dups.length, flag: issues.flagged.length,
+          counts={{ pass: passCount, total: roster.length, mis: issues.missing.length, dup: issues.dups.length, flag: issues.flagged.length,
             onPass: fromCount(() => setShowHistory(true)), onIssues: fromCount(() => setShowIssues(true)) }}
           onHistory={{ count: historyCount, open: fromCount(() => setShowHistory(true)) }}
           onStillOut={stillOut.total > 0 ? { count: stillOut.total, open: fromCount(() => setShowStillOut(true)) } : null}

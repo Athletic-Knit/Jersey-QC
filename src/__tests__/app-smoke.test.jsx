@@ -1405,6 +1405,9 @@ describe("a non-rostered order", () => {
     expect(panel().textContent).toMatch(/Working on\s*A-L/);
     // The head's pills open their lists, and closing a list comes back to the count screen, on the same size.
     const totals = () => screen.getByTestId("count-totals");
+    // No "N still to pass" (the owner, 9 Dec 2026): the Pass pill says passed of the order, X/Y.
+    expect(totals().textContent).toMatch(/\b\d+\/\d+ Pass\b/);
+    expect(screen.queryByText(/still to pass/)).toBeNull();
     fireEvent.click(within(totals()).getByText(/Mis/));
     await screen.findByText("Missing · Duplicate · Flagged");
     expect(screen.queryByTestId("count-panel")).toBeNull();
