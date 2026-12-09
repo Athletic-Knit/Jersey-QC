@@ -8,6 +8,20 @@ import { packBoxes, packFromRecord } from "./printjobs.js";
 
 const same = (a, b) => String(a ?? "").trim() === String(b ?? "").trim();
 
+// The orders this one ships with, once it has taken the boxes another order left open (the ship-with try-out of
+// 9 Dec 2026): a box is left open only for an order of the same shipment, so taking one says this order ships with
+// the order that left it, and with every order that box was kept for, also when nobody typed it in Ships with here.
+// Without it, a socks order sent with Ships with empty filled the jersey order's Box 2 and printed it "Box 1 of 1"
+// while the jersey order's Box 1 said "Box 1 of 2", and its Packing screen showed no ship-with panel. The numbers
+// typed come first, in their order; then each box's `from` and `orders`; never this order's own number, no repeats.
+export function shipWithFromCarried(shipWith = [], carried = [], order = "") {
+  const own = String(order ?? "").trim(), out = [];
+  const add = n => { const s = String(n ?? "").trim(); if (s && s !== own && !out.includes(s)) out.push(s); };
+  (shipWith || []).forEach(add);
+  for (const b of carried || []) { add(b?.from); (b?.orders || []).forEach(add); }
+  return out;
+}
+
 // One ship-with order from what the hub has: its newest run on the ledger, else a roster sent and not started.
 //   { order, inJqc, state: "done" | "running" | "waiting" | "none", customer, boxes, closed, open, total, packed,
 //     toScan, flagged, onTable }

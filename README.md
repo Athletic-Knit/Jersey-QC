@@ -131,7 +131,7 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 | `src/lib/audio.js` | The sounds (pass, flag, scan, retry) |
 | `src/lib/a4.js` | The supervisor's Letter pages (8.5 × 11 in; the file keeps its old name): order summary, Missing list, DAMAGED list, extras and duplicates, every garment by box (`jerseysByBox`) |
 | `src/lib/rosteredit.js` | What the supervisor may change on a sent order (Edit), the "Also in this order" lines and the values the hub learns from them |
-| `src/lib/shipwith.js` | The orders an order ships with, for the Packing screen, and `shipBoxTotal` (the boxes of the whole shipment) |
+| `src/lib/shipwith.js` | The orders an order ships with, for the Packing screen, `shipBoxTotal` (the boxes of the whole shipment), and `shipWithFromCarried` (an order that takes a box left open by another ships with it) |
 | `src/lib/adminstore.js`, `floorsettings.js`, `checks.js`, `pins.js`, `keydefaults.js` | The admin panel's file, the floor's settings layered over the app's defaults, the inspector's checklist, the PINs, the default keys |
 | `src/lib/boxes.js` | The old flat "N jerseys fill a box" count; only the packing simulation uses it now |
 | `src/lib/boxmodel.js` | How much room and weight jerseys take, which box they fit, and the two models learnt from the floor (box size, weight) |
@@ -156,7 +156,7 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 | `src/lib/photoset.js` | The pictures of one flag, for the supervisor's lightbox |
 | `src/lib/queue.js` | A station's queue of orders in the supervisor's order, and the planned orders |
 | `src/lib/repairs.js` | The Repairs tab's list: garments flagged and not back, worked out from the server's record |
-| `src/lib/printjobs.js` | Everything an order can print, for the Print menu |
+| `src/lib/printjobs.js` | Everything an order can print, for the Print menu; a box carried in from a ship-with order is named for all it holds and its outside label names both orders |
 | `src/lib/replay.js` | Plays a past order back through today's screens (development and testing only) |
 | `src/lib/demoorders.js` | The ten demo orders (0000000 … 9999999) in Replay an order, for trying packing (development only) |
 | `src/lib/roster.js` | Reading roster files (CSV, Excel), boxes, sorting, shortages |
