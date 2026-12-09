@@ -487,7 +487,19 @@ function idLabel(l, LW, cfg) {
   // box starts under it, and the order number keeps clear of it.
   const mk = P.mark(markOf(cfg, T, "O"), R - markSize("O").w, 8), MK = mk.ly + mk.h + 6, roomR = mk.lx - 16;
   P.place(W_("order", "ORDER"), M, 8, 22, 20);
-  const num = P.place(String(l.orderNumber ?? ""), M, 38, 110, 92, { maxW: roomR - M, floor: 40 });
+  // A box that holds a ship-with order's garments too (`withOrders`, 9 Dec 2026) names that order after this one's
+  // number, smaller, on the number's baseline: "278186 + 278185". The big number gives up only the room the rest takes,
+  // and both leave the WEIGHT box its place beside them, ALSO_WEIGHT wide (the first try let it fall to the bottom row,
+  // where the weight came out 14 dots high).
+  const also = (l.withOrders || []).map(o => String(o ?? "").trim()).filter(Boolean), alsoText = also.length ? `+ ${also.join(" + ")}` : "";
+  const ALSO_WEIGHT = 160, end = alsoText && !noWeight ? Math.min(roomR, R - 24 - ALSO_WEIGHT) : roomR;
+  const alsoW = alsoText ? dotsOf(alsoText, 30) + 12 : 0;
+  let num = P.place(String(l.orderNumber ?? ""), M, 38, 110, 92, { maxW: end - M - alsoW, floor: 40 });
+  if (alsoText) {
+    const x = (num ? num.lx + num.w : M) + 12;
+    const a = P.place(alsoText, x, 38 + 110 - 44, 44, 34, { maxW: end - x, floor: 18 });
+    if (a) { const lx = num ? num.lx : M; num = { ...(num || {}), lx, w: a.lx + a.w - lx }; }   // the WEIGHT box keeps clear of both
+  }
   // The WEIGHT box takes the room the order number leaves (its edge + 24 to the margin, 220 at most: the owner's
   // paper sample, 25 Nov 2026); with under 120 dots left it goes on the bottom row, right of "Box 1 of 2", which
   // then leaves it at least 120 (WEIGHT_MIN), never over anything.

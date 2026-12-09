@@ -240,7 +240,7 @@ const marksOf = l => ({ ...(l.garment ? { garment: l.garment } : {}), ...(cleanS
 // `journal`: the station's scan journal (scanjournal.js), newest first. Every read in it goes to
 // the ledger as an event with status "read" (id "r-<id>", so it never lands on the log line the
 // read became); the reports count it only where they mean to (export.js `notRead`).
-export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, notes, jerseyType = "", garment = "", customer = "", rosterFile, roster, log, journal = [], lastConfirmed, binMap, closedBins = [], binSummary = [], idleSpells = [], awaySpells = [], finishedAt = null, shift = null, construction = null, inspection = null, labelsVersion = orderLabelsVersion(), shipped = null, noInspection = false, shipWith = [] }, { had = photosHad } = {}) {
+export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, notes, jerseyType = "", garment = "", customer = "", rosterFile, roster, log, journal = [], lastConfirmed, binMap, closedBins = [], binSummary = [], idleSpells = [], awaySpells = [], finishedAt = null, shift = null, construction = null, inspection = null, labelsVersion = orderLabelsVersion(), shipped = null, noInspection = false, shipWith = [], carried, ship = null }, { had = photosHad } = {}) {
   const count = s => roster.filter(r => r.scanned === s).length;
   const sum = (xs, f) => xs.reduce((t, x) => t + (f(x) || 0), 0);
   const reads = Array.isArray(journal) ? journal : [];
@@ -268,6 +268,13 @@ export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, note
     operatorName, role, orderNumber, orderRun, notes, jerseyType, garment, customer, rosterFile, browserId: browserId(),
     // A sort-only order (note 23, 8 Dec 2026) and the orders it ships with (note 25): on the ledger record for the board.
     ...(noInspection ? { noInspection: true } : {}), ...(Array.isArray(shipWith) && shipWith.length ? { shipWith: shipWith.map(String) } : {}),
+    // The boxes this order took from a ship-with order, with what was in them (9 Dec 2026): on the ledger record, so a
+    // reprint of a past order's box lists the other order's garments too. Sent whenever given, an empty list as well
+    // (a box given back clears it); left out, the hub keeps what it had.
+    // Where this order's boxes stood in the shipment when their outside labels printed ("Box 2 of 2": shipwith.js shipPlace),
+    // so a reprint from the record numbers them the same.
+    ...(ship && Number.isFinite(ship.before) && Number.isFinite(ship.others) ? { ship: { before: ship.before, others: ship.others } } : {}),
+    ...(Array.isArray(carried) ? { carried: carried.map(c => ({ bin: String(c?.bin ?? ""), from: String(c?.from ?? ""), label: String(c?.label ?? ""), orders: (c?.orders || []).map(String), keys: (c?.keys || []).map(String), items: c?.items || [] })) } : {}),
     // The label set this order started with (its id, or "none"): on the ledger record, so a reprint of the order lays out the same way.
     ...(labelsVersion ? { labelsVersion } : {}),
     // When Finish order was pressed (null while the order is open): the board shows

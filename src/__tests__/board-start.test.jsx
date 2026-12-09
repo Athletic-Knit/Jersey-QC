@@ -20,7 +20,8 @@ vi.mock("../lib/hub.js", async orig => {
     unfinished: async () => ({ orders: [{ id: "u1", order: "264247", station: "st-station1", out: [], counts: {} }] }),
     repairs: async () => ({ repairs: [] }),
     learned: async () => ({}),
-    orderLookup: async () => ({ found: false }),
+    // 900186: on the website with no roster (278186 in the ship-with try-out, 9 Dec 2026); any other number: not found.
+    orderLookup: async n => (n === "900186" ? { found: true, number: n, sources: { website: true }, order: { number: n, customer: "The Shop" }, roster: [], garments: [], decorations: [], warnings: [] } : { found: false }),
     ledger: async () => ({ orders: [], days: [] }),
   } };
 });
@@ -109,5 +110,18 @@ describe("Start an order on the board", () => {
     fireEvent.click(screen.getByTestId("start-planned"));
     expect(await screen.findByTestId("planned-section")).toBeTruthy();
     expect(screen.getByTestId("tab-orders").getAttribute("aria-selected")).toBe("true");
+  });
+});
+
+describe("Pull from Paragon: the fold under the order number", () => {
+  it("says the website has no roster when the order was found without one, and Not found? when it was not found", async () => {
+    board();
+    fireEvent.click(screen.getByTestId("assign-open"));
+    fireEvent.click(screen.getByTestId("start-lookup"));
+    expect(screen.getByTestId("assign-file-open").textContent).toMatch(/Not found\?/);
+    fireEvent.change(screen.getByTestId("assign-order"), { target: { value: "900186" } });
+    await waitFor(() => expect(screen.getByTestId("assign-file-open").textContent).toMatch(/No roster on the website/), { timeout: 2000 });
+    fireEvent.change(screen.getByTestId("assign-order"), { target: { value: "900187" } });
+    await waitFor(() => expect(screen.getByTestId("assign-file-open").textContent).toMatch(/Not found\?/), { timeout: 2000 });
   });
 });

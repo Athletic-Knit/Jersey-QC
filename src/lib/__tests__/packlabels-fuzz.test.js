@@ -185,7 +185,9 @@ describe("packing labels: random orders", () => {
       const packed = packBoxes(pk), boxes = packed.filter(b => b.count > 0), by = o.by;
       expect(boxes.length).toBeGreaterThan(0);
       // The sign-off's totals add up.
-      const so = signoffLabel(pk, meta), faces = boxes.map(b => boxFaceLabel(pk, b, packed));
+      // Every fourth order's boxes also hold a ship-with order's garments (9 Dec 2026): the ID label names one or two more orders.
+      const also = k % 4 === 1 ? [String(900000 + k), ...(k % 8 === 1 ? [String(800000 + k)] : [])] : null;
+      const so = signoffLabel(pk, meta), faces = boxes.map(b => boxFaceLabel(pk, b, packed)).map(f => (also ? { ...f, withOrders: also } : f));
       const hubJobs = k % 10 === 0 ? boxListJobs(pk, undefined, { tall: true }) : null;
       expect(so.bySize.reduce((n, s) => n + s.passed, 0), `seed ${seed} sign-off per size`).toBe(so.passed);
       expect(so.passed + so.flagged + so.missing, `seed ${seed} sign-off totals`).toBe(so.total);
@@ -245,6 +247,7 @@ describe("packing labels: random orders", () => {
             for (const z of face.sizes) expect(detail.includes(String(z.size).trim()) || detail.some(t => t.endsWith("…")), `${ctx} box ${b.bin} size ${z.size}`).toBe(true);
             // the ID label: the order number (squeezed, cut only when absurd), the customer in capitals (a cut keeps its start), on one or two lines
             expect(id.some(t => t === String(face.orderNumber) || (t.endsWith("…") && String(face.orderNumber).startsWith(t.slice(0, -1)))), `${ctx} order number`).toBe(true);
+            if (face.withOrders) expect(id.some(t => t === `+ ${face.withOrders.join(" + ")}`), `${ctx} the ship-with orders after the number`).toBe(true);
             const nm = idPage.boxes.filter(t => t.kind === "text" && (t.h === 100 || t.h === 80)).map(t => t.text), want = String(face.customer).toUpperCase().replace(/\s+/g, "");
             if (want) { const got = nm.join("").replace(/\s+/g, ""); expect(got === want || (got.endsWith("…") && want.startsWith(got.slice(0, -1))), `${ctx} customer ${got}`).toBe(true); }
             saw(face, fl.pages);

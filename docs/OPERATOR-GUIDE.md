@@ -87,7 +87,7 @@ Each row shows the team's name big (a long name in smaller letters), or the size
 
 **Something wrong on the order form?** Press **← Back** (or Esc) on this screen, before you scan anything: the order is not started, and the order form comes back as you filled it in (the order number, the sorting, the roster file or the order the supervisor sent). Change what you need and press **Start order** again. Once a garment is scanned or marked, Back is gone.
 
-If this order ships with another one that left a box open, that box shows on the screen with its number: "Already open: N from order X in it. Use that box, no new label."
+If this order ships with another one that left a box open, that box shows on the screen with its number: "Already open: N from order X in it. Use that box, no new label." From then on this order ships with order X, even if nobody typed X in **Ships with** (9 Dec 2026): the 🚚 Ships with strip on the Packing screen names it, and the outside labels count its boxes ("Box 2 of 2", not "Box 1 of 1").
 
 A label lost or torn: **🖨 Team labels** (or **Size labels**) on the Packing screen opens this screen again for the teams or sizes that have no box yet, and the **🖨 Print** menu's **Team labels** section prints the label of any team, one with a box too.
 
@@ -194,7 +194,7 @@ Use this when the camera cannot read a garment.
 
 ### Blank garments and non-rostered orders (the count screen)
 
-Garments with no name and no number (socks, blanks) cannot be read by the camera: they are counted. A non-rostered order opens the count screen by itself; on another order, the green **✋ Count garments · N** button beside Start camera opens it.
+Garments with no name and no number (socks, blanks) cannot be read by the camera: they are counted. A non-rostered order opens the count screen by itself; on another order, the green **✋ Count garments · N** button beside Start camera opens it. The green pill at the top says how many of the whole order passed, of how many: **1/72 Pass** (9 Dec 2026; the title no longer says "71 still to pass").
 
 1. Tap the size you are working on in the row at the top. The screen is three boxes: the size in hand big on the left (**Working on**), the count top right (**7 / 24**, with Passed, On the table, In boxes and To count), and what to check on this garment bottom right.
 2. Inspect the garment in your hand. On Inspect fully, tick every check; on a quick look, just look at what it lists.
@@ -289,7 +289,7 @@ Tap **📦 Packing / Summary** (bottom left, beside History; it is also the main
 
 Under the sentence: "39 of 41 passed · 2 flagged · 0 unscanned" (and "· 1 marked missing", "· 1 extra" when there are any).
 
-**🚚 Ships with** (8 Dec 2026): on an order that ships with other orders, a strip under the Now strip names each of them: its customer, how many boxes it has so far, and what is still to come ("2 boxes so far · 12 still to scan"), or "not in Jersey QC" when that order was not done here; and **Boxes in the shipment so far**, this order's and theirs. A box that came from the other order (left open there) says **Also in it from order N** with what is in it.
+**🚚 Ships with** (8 Dec 2026): on an order that ships with other orders, a strip under the Now strip names each of them: its customer, how many boxes it has so far, and what is still to come ("2 boxes so far · 12 still to scan"), or "not in Jersey QC" when that order was not done here; and **Boxes in the shipment so far**, this order's and theirs. A box that came from the other order (left open there) says **Also in it from order N** with what is in it. Its name lists everything in it, its count includes the other order's garments, and its fill bar counts them as they were made (9 Dec 2026). Its outside label shows both order numbers, this order's big and the other one beside it ("278186 + 278185"); the pieces count ("40 of 40 pcs") is still this order's garments. On the order that left the box open, the Print menu and the supervisor's order view say **left open for order N**, then **went on with order N** once the next order takes it. Found later in the Print menu (**Another order**), the box that came from the other order prints again with both orders' garments and the "Box X of Y" it went out with.
 
 **When the box labels print** (3 Dec 2026). A box's **packing list** (it goes **inside** the box) prints when you close the box with **Box done**, so it goes in before it is taped. Nothing prints when a box is started (there is no BOX label or count label since 3 Dec 2026). Its two **outside labels** print once **every box of the order is closed** and the order is **complete** (every garment of the roster passed, by the camera, by hand, or checked off by the supervisor, and in a box): at the **Box done** that closes the last box, or else at **🏁 Finish order**. Each says **Box X of Y** (8 Dec 2026), and Y counts the boxes of the orders it ships with too. Nothing prints twice because of the order you press buttons in: what printed is kept with the order, also through a reload and Finish later.
 
@@ -409,7 +409,8 @@ A box still open at Finish order prints its labels with the weight square blank.
 
    **📋 See the summary first** opens the Packing screen on its Summary tab.
 3. If the order **ships with** other orders, choose for each open box **Leave open** (it waits for the next order of the group; its paperwork does not print) or **Full — close it**.
-4. Press **✓ Finish order**. If flagged garments are still out of every box, a question comes first: **Print the not-in-box list?** (8 Dec 2026). **Yes, print it** prints the list of every garment of the order that is in no box, and why (the MISSING list), with the rest; **No** finishes without it (print it later from the Print menu: **Missing list**). Both are taps: the pedal (Enter) does nothing here, and **← Back** (Esc) returns to the confirm. The confirm says what will print and how many labels. What prints:
+4. Press **✓ Finish order** (a tap: the pedal does nothing here). Finish order asks nothing more (9 Dec 2026): it means the order is done and good. The question about the not-in-box list is on **⏸ Finish later** now (below). The confirm says what will print and how many labels. What prints:
+   - **On an order that ships with others** (9 Dec 2026): a **STILL TO COME** list, what the shipment still waits for from the other orders: a line per order ("Order 278186: not started, 40 to come", "12 to scan, 1 flagged, 3 on table", or "not in Jersey QC yet") and a line per box left open for them ("Box 2: left open, 10 in it"). It prints once, and again only if it changed.
    - **On a complete order**: every box's two outside labels, once ("Box 3 of 5", Y with the boxes of the orders it ships with; not again when the last Box done printed them; with the weight typed at Box done, or the square blank for a box closed with No scale right now or still open); a packing list only for a box that changed since Box done or was never closed; the **EXTRAS & DUPLICATES** list when garments not on the roster or duplicates are still open. Then the **sign-off ticket** last (it comes off the printer first): the order, the passed garments per size, the totals, and two lines to sign, **Operator** and **Supervisor**, for the order form.
    - **On an order that is not complete** (damaged, missing, or not scanned): **no outside labels**. What the order waits for prints instead, each list that has anything on it: **EXTRAS & DUPLICATES**, **DAMAGED** and **MISSING**, for the order form, never for a box; then the sign-off ticket.
 
@@ -430,7 +431,8 @@ When an order cannot be finished today (garments out for repair, missing, unscan
 
 1. Tap **⏸ Finish later** in the header, or at the bottom of the 📦 Packing screen (beside 🏁 Finish order).
 2. Read the summary: "N of M garments are done", and what is still out. If some garments are under Not confirmed, it says so, with **Check them**.
-3. Confirm. The whole order is saved on the server, and the station is free.
+3. Print its lists (9 Dec 2026): **🖨 Print the lists and finish later** prints what is in no box, and why (the not-in-box list), and what is in each box (its packing list, unless it already printed as it is), then saves the order. **⏸ Finish later, no print** saves it without printing. A printer that fails stops here with the order still open, and says so.
+4. The whole order is saved on the server, and the station is free.
 
 To pick it up again, on any station:
 
@@ -547,7 +549,7 @@ Press **＋ Assign an order** in the header (or **Assign an order** on an idle s
 
 **Start an order** opens first (9 Dec 2026): three big rows. Point at a row, or Tab to it, and it grows a little and says where it leads.
 
-- **🔎 Pull an order from Paragon and the website** (marked *Most orders*): the form below opens with the **Order number** at the top, ready to type. Type it: Paragon fills the order and the website the roster. Check it, pick a station, send. If the order is not found, **▸ Not found? Or use a roster file, or type the sizes** opens the drop box.
+- **🔎 Pull an order from Paragon and the website** (marked *Most orders*): the form below opens with the **Order number** at the top, ready to type. Type it: Paragon fills the order and the website the roster. Check it, pick a station, send. If the order is not found, **▸ Not found? Or use a roster file, or type the sizes** opens the drop box; if it is found but the website has no roster for it, the same link reads **▸ No roster on the website: use a roster file, or type the sizes**.
 - **📂 Add an order by hand**: an order that is not in Paragon or on the website. The form opens with the drop box first: drop a roster file, or type the sizes (socks and the like).
 - **⏳ Orders waiting for a station**: shows how many planned and unfinished orders there are. Choose **📋 Planned orders** (for a station: its list of planned orders to add to its queue; from the header: **Orders → Planned**) or **⏸ Unfinished orders** (the pile of orders put aside with Finish later). **← Back** returns to the three rows.
 

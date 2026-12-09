@@ -7,7 +7,7 @@
 // done in the past, found by its number). `flags` are log entries (or the
 // hub's flag events turned into the same shape).
 // Nothing here prints: each function returns the labels for hub.printLabels.
-import { binContents, binEntries, binFieldOf, binOfRow, binFor, binOrder, inBin, shortSize, bySize, teamKey, keysOfBin, keyOfRow, groupEntries, twoPartBox, mapEntries, keyHasBox } from "./roster.js";
+import { binContents, binEntries, binFieldOf, binOfRow, binFor, binOrder, inBin, shortSize, bySize, teamKey, keysOfBin, keyOfRow, groupEntries, twoPartBox, mapEntries, keyHasBox, boxNameWithCarried } from "./roster.js";
 import { extrasIn, markFlaggedIn } from "./packing.js";
 import { flagLabel, damagedListLabels, listLabels } from "./labels.js";
 import { packListLabel } from "./packlabels.js";
@@ -39,11 +39,23 @@ export function packBoxes(pack) {
   // `at`: when the box stopped taking garments (its close; an open box: now), for which box is a team's LAST (lastKeysOf):
   // with Keep it open a team can go into an older, lower-numbered box (review, 30 Nov 2026), so not by number.
   const closed = closedBins.map((c, i) => { const keys = Array.isArray(c.keys) && c.keys.length ? c.keys : c.key !== undefined ? [c.key] : []; return { bin: c.bin, key: keys[0], keys, label: c.label, open: false, at: Number.isFinite(c.closedAt) ? c.closedAt : i, ...(Number.isFinite(c.weight) ? { weight: c.weight } : {}), ...(c.size ? { size: c.size } : {}) }; });
-  const open   = binEntries(roster, binMap).map(e => ({ bin: e.bin, key: e.key, keys: e.keys, label: e.label, open: true, at: Infinity }));
+  // An open box of a finished order that was left open for a ship-with order (`pack.leftOpen`, from the hub) says so.
+  const leftFor = bin => (pack?.leftOpen || []).find(x => String(x?.bin) === String(bin));
+  const open   = binEntries(roster, binMap).map(e => ({ bin: e.bin, key: e.key, keys: e.keys, label: e.label, open: true, at: Infinity, ...(leftFor(e.bin) ? { leftOpen: leftFor(e.bin) } : {}) }));
   return [...closed, ...open]
     // A flagged garment put in anyway is named so on the list, and so is an extra or a duplicate put in by hand (notes 10, 11).
-    .map(b => { const rows = [...binContents(roster, binMap, closedBins, b.bin).map(markFlaggedIn), ...carriedRows(pack, b.bin), ...extrasIn(pack?.flags, binMap, closedBins, b.bin)]; return { ...b, rows, count: rows.length }; })
+    .map(b => { const rows = [...binContents(roster, binMap, closedBins, b.bin).map(markFlaggedIn), ...carriedRows(pack, b.bin), ...extrasIn(pack?.flags, binMap, closedBins, b.bin)];
+      const into = (pack?.carried || []).filter(c => c.bin === b.bin);   // named for what the ship-with order left in it too (9 Dec 2026)
+      return { ...b, ...(into.length ? { label: boxNameWithCarried(b.label, into) } : {}), rows, count: rows.length }; })
     .sort((a, b) => binOrder(a.bin, b.bin));
+}
+// How an open box of a finished order is named (the ship-with try-out, 9 Dec 2026): one left open at Finish for a
+// ship-with order is not "open" at that order any more. `lo`: the hub's { bin, for, takenBy? } (leftOpenOf in hub-plugin.js).
+export function boxStateWords(b) {
+  if (!b?.open) return "closed";
+  const lo = b.leftOpen; if (!lo) return "open";
+  if (lo.takenBy) return `went on with order ${lo.takenBy}`;
+  return (lo.for || []).length ? `left open for order ${lo.for.join(", ")}` : "left open";
 }
 
 // The team spot labels (kind "binticket"; Start packing, the owner, 30 Nov 2026): one a team or size of the
@@ -172,6 +184,10 @@ export function boxFaceLabel(pack, b, boxes = packBoxes(pack)) {
   // The header's "X of Y pcs": this order's garments in the box of its garments in the order (every roster row, the
   // base of the team totals). A garment of a ship-with order in the box is not this order's and is not counted.
   const own = rows.filter(r => !r.carried).length, pcs = roster.length >= own && roster.length > 0 ? { pcs: own, pcsTotal: roster.length } : {};
+  // The other orders whose garments are in the box (carried in from a ship-with order): the ID label names them after this
+  // order's number, "278186 + 278185" (the ship-with try-out, 9 Dec 2026: the box held the jersey order's 10 and said only
+  // the socks order). The pieces stay this order's, as above.
+  const me = String(pack?.orderNumber || ""), withOrders = [...new Set(rows.filter(r => r.carried).map(r => String(r.order ?? "").trim()).filter(o => o && o !== me))];
   // The box's place among the order's boxes that have garments, and how many there are (boxSequence).
   const withG = boxSequence(pack, boxes, b?.bin);
   let boxNo = Math.max(1, withG.findIndex(x => x.bin === b?.bin) + 1);
@@ -190,7 +206,7 @@ export function boxFaceLabel(pack, b, boxes = packBoxes(pack)) {
   // Nothing about flagged or missing garments on the outside (the owner, 25 Nov 2026): the NOT IN BOX list says that.
   // The weight typed at Box done (the owner, 30 Nov 2026) goes in the WEIGHT square; none: the square is left to write in.
   const weight = Number.isFinite(b?.weight) ? b.weight : (pack?.closedBins || []).find(c => c.bin === b?.bin)?.weight;
-  return { type: "boxFace", kind: "boxface", bin: b?.bin, boxNo, boxes: total, orderNumber: String(pack?.orderNumber || ""), customer: String(pack?.customer || "").trim() || teams.map(t => t.team).join(", ") || label, teams, sizes, ...(Number.isFinite(weight) ? { weight } : {}), by, ...pcs };
+  return { type: "boxFace", kind: "boxface", bin: b?.bin, boxNo, boxes: total, orderNumber: String(pack?.orderNumber || ""), customer: String(pack?.customer || "").trim() || teams.map(t => t.team).join(", ") || label, teams, sizes, ...(Number.isFinite(weight) ? { weight } : {}), by, ...pcs, ...(withOrders.length ? { withOrders } : {}) };
 }
 // The outside label of one box, or of every box with something in it (the Print menu).
 export function boxFaceJobs(pack, bin) {
@@ -572,6 +588,11 @@ export function packFromRecord(rec) {
   const roster = rec?.rows || [];
   return {
     orderNumber: String(rec?.order ?? ""), labelsVersion: rec?.labelsVersion || "", garment: rec?.garment || "", customer: rec?.customer || "", roster, binMap: rec?.bins || null, closedBins: rec?.closedBins || [], station: rec?.station || "",
+    ...(Array.isArray(rec?.leftOpen) && rec.leftOpen.length ? { leftOpen: rec.leftOpen } : {}),
+    // The boxes it took from a ship-with order (9 Dec 2026): a reprint of such a box lists that order's garments too.
+    ...(Array.isArray(rec?.carried) && rec.carried.length ? { carried: rec.carried } : {}),
+    // Where its boxes stood in the shipment when they printed: the reprint's "Box X of Y" is the one that went on the box.
+    ...(rec?.ship && Number.isFinite(rec.ship.before) && Number.isFinite(rec.ship.others) ? { ship: rec.ship } : {}),
     flags: (rec?.flags || []).map(ev => ({
       // `resolution` comes along: without it a past order's DAMAGED list kept the
       // off-roster jerseys the supervisor had already dealt with (code review of

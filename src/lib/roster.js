@@ -863,6 +863,18 @@ export function binContents(roster, binMap, closed, bin) {
   return roster.filter(r => packable(r) && binOfRow(binMap, closed, r) === bin);
 }
 
+// The name of a box that holds garments carried in from a ship-with order (the ship-with try-out, 9 Dec 2026): this
+// order's teams or sizes in it, then those the carried boxes were named for, each once. The socks order's Box 2 read
+// "A-L" while the jersey order had left it as "A-L + A-4XL Goalie" with the goalie jerseys in it. "Empty box" (nothing of
+// this order's in it yet) gives way to the carried names. `carried`: the boxes of this bin taken from other orders.
+export function boxNameWithCarried(label = "", carried = []) {
+  const parts = [];
+  const add = s => String(s ?? "").split(" + ").map(x => x.trim()).filter(Boolean).forEach(x => { if (!parts.some(p => p.toLowerCase() === x.toLowerCase())) parts.push(x); });
+  if (label !== "Empty box") add(label);
+  (carried || []).forEach(c => add(c?.label));
+  return parts.join(" + ") || String(label ?? "");
+}
+
 // Close the open bin `bin`: → { binMap, closed, entry, newBin }, or null when
 // `bin` is not an open bin. `now` stamps the closing. Every team or size in the box is closed with it
 // (`keys` on the entry; `key` is the first, for older readers). `next: false` (Start packing, the
