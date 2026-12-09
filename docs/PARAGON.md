@@ -99,11 +99,11 @@ with goalie cut-down sleeves. Those are a normal stock size in Paragon and "Goal
    - A pull that reached the 500,000-row limit is refused, because its last order may be cut short.
    - Every pull is written to `sync_log`.
 
-Not done yet: running the pull on a schedule. Options:
-- the same 4D-MPC scheduler;
-- a Windows scheduled task on the server PC;
-- once the server is a Node.js server ([NODE-SERVER.md](NODE-SERVER.md)), the server itself, every 15 minutes, with
-  the service account. That's the cleanest.
+**The server's own pull (9 Dec 2026, `database` branch):** the server pulls Paragon itself every `JQC_PULL_MINUTES` (15),
+by the road `PARAGON_SOURCE` picks: `off` (the default), `file` (a dump another program writes) or `bigquery` (`pull.sql`
+run on BigQuery from the last good pull minus 30 minutes). The BigQuery call is written (`db/paragon/source.js`, the
+block THE CONNECTION) and tested against a stand-in only: there was no access. **To finish it:
+[PARAGON-CONNECT.md](PARAGON-CONNECT.md).** By hand: `npm run db -- pull paragon`.
 
 ## What can go wrong
 
