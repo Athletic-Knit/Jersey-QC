@@ -2088,3 +2088,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tried:** a private test server with the real lookups from the dev server on AK-NB-164: 278144 (20 garments: A-L 1, A-XL 17, A-2XL 1, A-4XL Goalie 1) in two boxes (11 + 9) → "Packed 20 of 20"; then 278185 typed: each box's columns became A-S, A-M, A-L, A-4XL Goalie and the A-XL and A-2XL moved to Extras with the amber line; 278144 again: the boxes were back as typed.
 - **Not done:** not on testing or the floor.
 - **Help:** board-outside
+
+## 2026-12-10 · Assign an order no longer closes on a click beside it
+- **Asked for:** the user, 10 Dec 2026: a click anywhere outside Assign an order (or the packed-outside form) closed it and lost what was typed; it should close only with its close button.
+- **Changed:** `keepOpen` on the Assign an order form's `Dialog` (AssignOrderDialog.jsx), as the outside-order form already had since earlier the same day. Cancel, ✕ and Esc still close it.
+- **Tests:** `board-assign.test.jsx`: a click on the background does nothing, Cancel closes.
+- **Not done:** Esc still closes the Assign form without asking (the outside-order form asks first when something is typed).
+- **Help:** board-assign

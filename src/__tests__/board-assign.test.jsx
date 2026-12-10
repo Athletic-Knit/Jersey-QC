@@ -192,3 +192,16 @@ describe("Edit an assigned order (note 22)", () => {
     expect(screen.getByText("Remove")).toBeTruthy();
   });
 });
+
+// The user, 10 Dec 2026: a click beside Assign an order closed it and what was typed was lost.
+describe("Assign an order keeps what was typed", () => {
+  it("a click on the background beside it does nothing; Cancel closes it", async () => {
+    let closed = 0;
+    render(createElement(AssignOrderDialog, { stations: [], age: () => 0, rosters: [], by: "Sam", onClose() { closed++; } }));
+    fireEvent.click(screen.getByTestId("assign-dialog-backdrop"));
+    expect(closed).toBe(0);
+    expect(screen.getByTestId("assign-dialog")).toBeTruthy();
+    fireEvent.click(screen.getByText("Cancel"));
+    expect(closed).toBe(1);
+  });
+});

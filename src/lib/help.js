@@ -997,7 +997,7 @@ export const HELP_TOPICS = [
       "**More options**: the inspection counts for this order.",
       "Press the button at the bottom (**Send order 264247 to Station 2**, or **Plan order … for …**). **Assign another** starts a new one; **Close** goes back.",
     ],
-    watch: "A station busy with an order gets the new one when its order ends. An order with a construction no check covers cannot be sent: an admin adds the check.",
+    watch: "A click beside the form does not close it: only **Cancel**, **✕** or Esc do, so nothing typed is lost. A station busy with an order gets the new one when its order ends. An order with a construction no check covers cannot be sent: an admin adds the check.",
     next: ["board-edit", "board-queue", "board-planned"],
     words: ["assign", "send", "roster", "order", "station", "socks", "no roster", "unrostered", "sizes", "stop sign", "laces", "also", "no inspection", "sort only", "returned", "lookup", "website", "order number", "paragon", "start an order", "by hand", "waiting", "planned", "unfinished"],
   }),
