@@ -35,7 +35,7 @@ export function cleanOutside(body) {
   const binBy = SORTS.includes(body?.binBy) ? body.binBy : "";
   const boxes = raw.map(b => ({
     team: S(b?.team), style: S(b?.style),
-    sizes: (Array.isArray(b?.sizes) ? b.sizes : []).map(x => ({ size: S(x?.size, 30), qty: Math.max(0, Math.min(OUTSIDE_MAX, Math.round(Number(x?.qty) || 0))) })).filter(x => x.size && x.qty > 0),
+    sizes: (Array.isArray(b?.sizes) ? b.sizes : []).map(x => ({ size: S(x?.size, 30), qty: Math.max(0, Math.min(OUTSIDE_MAX, Math.round(Number(x?.qty) || 0))), ...(x?.extra === true ? { extra: true } : {}) })).filter(x => x.size && x.qty > 0),
     open: b?.open === true, into: S(b?.into, 40),   // an Into box can be left open again for the next order (fix 5, 10 Dec 2026)
     bin: /^\d{1,4}$/.test(S(b?.bin, 6)) ? S(b?.bin, 6) : "",
   })).filter(b => b.sizes.length);
@@ -74,10 +74,10 @@ export function outsideRecord(o, { at = Date.now(), taken = {} } = {}) {
     const pool = b.into ? taken[b.into] : null;
     const bin = bins[i] || free();
     const ids = [];
-    for (const { size, qty } of b.sizes) for (let k = 0; k < qty; k++) {
+    for (const { size, qty, extra } of b.sizes) for (let k = 0; k < qty; k++) {
       const id = n++;
       ids.push(id);
-      rows.push({ _id: id, name: "", number: "", size, team: b.team, ...(b.style ? { style: b.style } : {}), scanned: "pass", outside: true });
+      rows.push({ _id: id, name: "", number: "", size, team: b.team, ...(b.style ? { style: b.style } : {}), scanned: "pass", outside: true, ...(extra ? { extra: true } : {}) });
     }
     const label = boxLabel(b);
     const keys = outsideBoxKeys(b, by);
@@ -114,9 +114,10 @@ export function outsidePoolBoxes(o, rec) {
 
 // What the form shows under the boxes: packed by size against the order's sizes (from the lookup's roster, when found).
 // → [{ size, want, packed }] with every size of either, the order's own sizes first.
+// Extras (`extra`, 10 Dec 2026: garments beyond the order's roster, typed apart) are not counted against the order.
 export function packedBySize(boxes, wanted = {}) {
   const packed = {};
-  for (const b of boxes || []) for (const x of b.sizes || []) if (x.size) packed[x.size] = (packed[x.size] || 0) + (Number(x.qty) || 0);
+  for (const b of boxes || []) for (const x of b.sizes || []) if (x.size && !x.extra) packed[x.size] = (packed[x.size] || 0) + (Number(x.qty) || 0);
   const sizes = [...new Set([...Object.keys(wanted), ...Object.keys(packed)])];
   return sizes.map(size => ({ size, want: wanted[size] ?? null, packed: packed[size] || 0 }));
 }
@@ -174,11 +175,11 @@ export function boxesOfRecord(rec) {
   if (!rec?.closedBins) return [];
   const byId = new Map((rec.rows || []).map(r => [r._id, r]));
   return rec.closedBins.map(c => {
-    const rs = c.ids.map(id => byId.get(id)).filter(Boolean), counts = new Map();
-    for (const r of rs) counts.set(r.size, (counts.get(r.size) || 0) + 1);
+    const rs = c.ids.map(id => byId.get(id)).filter(Boolean), counts = new Map(), extras = new Map();
+    for (const r of rs) { const m = r.extra ? extras : counts; m.set(r.size, (m.get(r.size) || 0) + 1); }
     const into = (rec.carried || []).find(x => x.bin === c.bin)?.poolId || "";
     const lo = (rec.leftOpen || []).find(x => x.bin === c.bin);
-    return { bin: c.bin, team: rs[0]?.team || "", style: rs[0]?.style || "", sizes: [...counts].map(([size, qty]) => ({ size, qty: String(qty) })),
+    return { bin: c.bin, team: rs[0]?.team || "", style: rs[0]?.style || "", sizes: [...counts].map(([size, qty]) => ({ size, qty: String(qty) })), extras: [...extras].map(([size, qty]) => ({ size, qty: String(qty) })),
       open: !!c.leftOpen, into, ...(lo?.takenBy ? { takenBy: lo.takenBy, takenStation: lo.takenStation || "" } : {}) };
   });
 }

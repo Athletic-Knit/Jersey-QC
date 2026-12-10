@@ -10,13 +10,15 @@ export function inHub(number, { rosters = [], records = [] } = {}) {
   const n = String(number || "");
   const r = rosters.find(x => String(x.orderNumber || "") === n);
   if (r) return { customer: r.customer || "" };
-  const rec = records.find(x => String(x.order || x.orderNumber || "") === n);
-  if (rec) return { customer: rec.customer || "" };
+  // Recorded only as packed outside Jersey QC (the board's form): said so, not "in Jersey QC" (the user's test, 10 Dec 2026).
+  const recs = records.filter(x => String(x.order || x.orderNumber || "") === n);
+  if (recs.length) return { customer: recs.find(x => x.customer)?.customer || "", ...(recs.every(x => x.station === "outside" || x.outside === true) ? { hand: true } : {}) };
   return null;
 }
 
 // The lookup's answer (or its error) as a verdict: { state, customer, note }.
-//   state "jqc" in Jersey QC · "found" in Paragon or on the website, not in Jersey QC · "missing" in neither
+//   state "jqc" in Jersey QC (`hand`: recorded as packed by hand) · "found" in Paragon or on the website, not sent to a
+//         station yet · "missing" in neither
 //         "unchecked" the lookup could not say (no lookup on this server, or it failed) · "looking"
 export function verdictOf(answer, error) {
   if (error) return { state: "unchecked", note: error.status === 404 ? "no order lookup on this server" : "the lookup did not answer" };
@@ -30,8 +32,9 @@ export function verdictOf(answer, error) {
 export function chipOf(number, v) {
   const s = v?.state || "looking";
   const who = v?.customer ? ` · ${v.customer}` : "";
+  if (s === "jqc" && v.hand) return { tone: "ok", words: `✓ ${number}${who} · packed by hand` };
   if (s === "jqc") return { tone: "ok", words: `✓ ${number}${who} · in Jersey QC` };
-  if (s === "found") return { tone: "found", words: `✓ ${number}${who} · not in Jersey QC` };
+  if (s === "found") return { tone: "found", words: `✓ ${number}${who} · not sent to a station yet` };
   if (s === "missing") return { tone: "missing", words: `✗ ${number} · no such order` };
   if (s === "unchecked") return { tone: "unchecked", words: `${number} · not checked` };
   return { tone: "looking", words: `${number} · checking…` };

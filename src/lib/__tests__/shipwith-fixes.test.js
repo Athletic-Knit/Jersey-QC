@@ -184,3 +184,26 @@ describe("an order packed outside Jersey QC gets box labels like every box (10 D
     expect(boxFaceJobs(p).map(l => `Box ${l.boxNo} of ${l.boxes}`)).toEqual(["Box 1 of 2"]);
   });
 });
+
+// The user, 10 Dec 2026: a size is capped at what the roster has; more go under Extras, typed apart; the Ships with chips
+// say "packed by hand" and "not sent to a station yet".
+import { inHub, chipOf } from "../shipcheck.js";
+describe("extras on an order packed outside Jersey QC, and the Ships with words", () => {
+  it("extras are saved as garments marked extra, and come back apart", () => {
+    const o = cleanOutside({ order: "262598", boxes: [{ team: "Red Devils", sizes: [{ size: "A-M", qty: 3 }, { size: "A-M", qty: 2, extra: true }, { size: "A-XS", qty: 1, extra: true }] }] });
+    expect(o.ok).toBe(true);
+    const rec = outsideRecord(o, { at: 1 });
+    expect(rec.rows.length).toBe(6);
+    expect(rec.rows.filter(r => r.extra).map(r => r.size)).toEqual(["A-M", "A-M", "A-XS"]);
+    const [b] = boxesOfRecord(rec);
+    expect(b.sizes).toEqual([{ size: "A-M", qty: "3" }]);
+    expect(b.extras).toEqual([{ size: "A-M", qty: "2" }, { size: "A-XS", qty: "1" }]);
+  });
+  it("a number recorded only as packed by hand says so; one only on the website is not sent yet", () => {
+    const hand = inHub("278144", { records: [{ order: "278144", station: "outside", customer: "Ernies" }] });
+    expect(chipOf("278144", { state: "jqc", ...hand }).words).toBe("✓ 278144 · Ernies · packed by hand");
+    const both = inHub("278145", { records: [{ order: "278145", station: "outside" }, { order: "278145", station: "st-station1", customer: "Ernies" }] });
+    expect(chipOf("278145", { state: "jqc", ...both }).words).toBe("✓ 278145 · Ernies · in Jersey QC");
+    expect(chipOf("278146", { state: "found", customer: "Ernies" }).words).toBe("✓ 278146 · Ernies · not sent to a station yet");
+  });
+});

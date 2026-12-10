@@ -42,7 +42,7 @@ describe("Ships with: only orders that exist", () => {
     await waitFor(() => expect(screen.getByTestId("ship-chip-123456").dataset.tone).toBe("missing"));
     expect(screen.getByTestId("ship-chip-278001").textContent).toMatch(/278001 · Done Before Ltd · in Jersey QC/);
     expect(screen.getByTestId("ship-chip-278002").textContent).toMatch(/Waiting Ltd · in Jersey QC/);
-    expect(screen.getByTestId("ship-chip-278003").textContent).toMatch(/Eagle Beaver · not in Jersey QC/);
+    expect(screen.getByTestId("ship-chip-278003").textContent).toMatch(/Eagle Beaver · not sent to a station yet/);
     expect(screen.getByTestId("ship-missing").textContent).toMatch(/Order 123456 is not in Paragon/);
     fireEvent.click(screen.getByTestId("assign-send"));
     await new Promise(r => setTimeout(r, 30));

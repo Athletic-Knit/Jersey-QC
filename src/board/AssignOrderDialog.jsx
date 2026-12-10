@@ -31,7 +31,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cleanAlso, alsoRows, alsoText, baseRows, EDIT_WHEN_TAKEN } from "../lib/rosteredit.js";
 import { hub } from "../lib/hub.js";
-import { parseCSV, parseExcel, orderNumberOf, shipWithOf, shipNorm, orderList, typedRoster, typedLines, allBlank, teamKey, shortSize, bySize, SIZE_GROUPS, normaliseRosterRows } from "../lib/roster.js";
+import { parseCSV, parseExcel, orderNumberOf, shipWithOf, shipNorm, orderList, typedRoster, typedLines, allBlank, teamKey, fieldKey, shortSize, bySize, SIZE_GROUPS, normaliseRosterRows } from "../lib/roster.js";
 import { rosterGarment, styleKind, garment as garmentShape, orderGarmentOf } from "../lib/garments.js";
 import { STATIONS, DEFAULT_ORDER_GARMENT } from "../config.js";
 import { cleanOrderCounts, typesOf, typeLabel, constructionFromParagon } from "../lib/construction.js";
@@ -296,6 +296,26 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
   // order record in its ledger) is good at once; any other is asked of the order lookup. A number neither knows stops the send.
   const shipNums = useMemo(() => orderList(shipText || (typed || edit ? "" : shipWithOf(rows).join(" "))).filter(n => n !== order.trim()), [shipText, typed, edit, rows, order]);
   const { checks: shipChecks, stop: shipStop, chips: shipChips } = useShipCheck(shipNums, rosters);
+  // Boxes another order of the shipment left open for this one (the user's test, 10 Dec 2026: a box packed by hand was
+  // left open for this order by team while this order was sent by size, and its station never took it). Named here, and
+  // the sort follows the box's unless the supervisor picked one by hand, so the station takes the box at the start.
+  const [waitFound, setWaitFound] = useState({ key: "", boxes: [] });
+  const sortByHand = useRef(!!edit);
+  const ordNum = order.trim(), waitKey = [ordNum, ...shipNums].join(",");
+  useEffect(() => {
+    if (!/^\d{6,7}$/.test(ordNum) || locked) return undefined;
+    let on = true;
+    hub.openBoxes(waitKey.split(",")).then(r => {
+      if (!on) return;
+      const boxes = (r?.boxes || []).filter(b => !b.takenBy && String(b.from) !== ordNum && (b.orders || []).map(String).includes(ordNum));
+      setWaitFound({ key: waitKey, boxes });
+      const by = boxes.find(b => ["team", "size", "all"].includes(b.by))?.by;
+      if (by && !sortByHand.current) setBinBy(by);
+    }, () => {});
+    return () => { on = false; };
+  }, [waitKey, ordNum, locked]);
+  const waitBoxes = waitFound.key === waitKey && /^\d{6,7}$/.test(ordNum) && !locked ? waitFound.boxes : [];
+  const SORT_NAME = { team: "by team", size: "by size", all: "not sorted" };
   const toTyped = on => { typedByHand.current = true; setTyped(on); setErr(""); if (on && binBy === "team") setBinBy("size"); };   // a socks order is sorted by size, as at the station
   const ready = !!order.trim() && !!theRows?.length && !stop;
   // Edit (note 22): what changed goes to the hub; a running order sends only what it may change.
@@ -495,7 +515,19 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
               <span><strong>First in line</strong> at {stationLabel(target)} ({stationQueue(rosters, target).length} waiting): the station takes it next</span>
             </label>
           )}
-          {!locked && <Field label="Boxes" hint="how the station sorts it"><BinByPicker value={binBy} onChange={setBinBy} /></Field>}
+          {!locked && <Field label="Boxes" hint="how the station sorts it"><BinByPicker value={binBy} onChange={v => { sortByHand.current = true; setBinBy(v); }} />
+            {waitBoxes.map(b => {
+              const other = SORT_NAME[b.by] && b.by !== binBy;
+              const noTeam = !other && b.by === "team" && rows?.length > 0 && !rows.some(r => fieldKey("team", r.team) === b.key);
+              return (
+                <div key={b.id} data-testid={`assign-waiting-${b.id}`} style={{ marginTop: 8, padding: "8px 12px", borderRadius: 10, background: "var(--k-tint-blue)", border: "1px solid var(--k-blue)", fontSize: 15, lineHeight: 1.4 }}>
+                  📦 <b>Order {b.from} left Box {b.bin} open for this order:</b> {b.label || "its box"}, {(b.items || []).length} pcs{b.manual ? ", packed by hand" : ""}.{!other && !noTeam && " The station takes it at the start."}
+                  {other && <div style={{ color: "var(--k-amber-ink-2)", fontWeight: 700, marginTop: 4 }}>⚠ That box is sorted {SORT_NAME[b.by]}, this order {SORT_NAME[binBy]}: the station can't fit it in at the start and asks the operator. <Btn size="sm" onClick={() => setBinBy(b.by)} data-testid={`assign-waiting-sort-${b.id}`}>Sort {SORT_NAME[b.by]}</Btn></div>}
+                  {noTeam && <div style={{ color: "var(--k-amber-ink-2)", fontWeight: 700, marginTop: 4 }}>⚠ Its team, {b.label}, is not a team of this order: the station asks the operator before using that box.</div>}
+                </div>
+              );
+            })}
+          </Field>}
           {/* Note 23: a returned order, or any order only to be sorted. The station runs it under the sorter's rules. */}
           <label data-testid="assign-noinspect" style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 16, cursor: "pointer", padding: "8px 12px", borderRadius: 10, border: `2px solid ${noInspection ? "var(--k-violet, var(--k-blue))" : "var(--k-rule-2)"}`, background: noInspection ? "var(--k-tint-blue)" : "transparent" }}>
             <input type="checkbox" checked={noInspection} onChange={e => setNoInspection(e.target.checked)} style={{ width: 20, height: 20 }} aria-label="No inspection (sort only)" />

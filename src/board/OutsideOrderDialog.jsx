@@ -16,7 +16,10 @@ import { useShipCheck } from "./useShipCheck.js";
 
 const input = { fontSize: 17, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--k-rule-2)", background: "var(--k-card)", color: "var(--k-ink-1)", width: "100%", boxSizing: "border-box" };
 const qtyBox = { ...input, width: 70, padding: "5px 8px", textAlign: "right" };
-const newBox = (sizes, team = "") => ({ team, style: "", sizes: sizes.map(size => ({ size, qty: "" })), open: false, into: "", bin: "" });
+// `extras` (the user, 10 Dec 2026): garments beyond the order's roster, each with its size and how many. A size the roster
+// has is capped at what it has (`capOf`); more of it, or a size it does not have, goes under Extras.
+const newBox = (sizes, team = "") => ({ team, style: "", sizes: sizes.map(size => ({ size, qty: "" })), extras: [], open: false, into: "", bin: "" });
+const qtyOf = v => Math.max(0, Math.round(Number(v) || 0));
 const SORT_WORDS = { team: "by team", size: "by size", all: "not sorted (one box for the whole order)" };
 const TYPE_OWN = "\u0000type";
 // A team or style box (10 Dec 2026: the type-in box with a suggestion list showed an arrow that opened an empty list when
@@ -110,9 +113,22 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
   }, [shipKey, num]);
 
   const set = (i, patch) => setBoxes(bs => bs.map((b, k) => (k === i ? { ...b, ...patch } : b)));
-  const setQty = (i, size, qty) => { sizesSet.current = true; setBoxes(bs => bs.map((b, k) => (k === i ? { ...b, sizes: b.sizes.map(x => (x.size === size ? { ...x, qty } : x)) } : b))); };
-  const addSize = (i, size) => { if (size) setBoxes(bs => bs.map((b, k) => (k === i && !b.sizes.some(x => x.size === size) ? { ...b, sizes: [...b.sizes, { size, qty: "" }].sort((a, c) => bySize(a.size, c.size)) } : b))); };
   const sizesNow = Object.keys(wanted.sizes);
+  const rosterKnown = sizesNow.length > 0;
+  // How many more of a size box i may hold: what the roster has, less what the other boxes hold (null: no roster, no cap).
+  const capOf = (i, size) => (wanted.sizes[size] === undefined ? null
+    : Math.max(0, wanted.sizes[size] - boxes.reduce((t, b, k) => t + (k === i ? 0 : qtyOf(b.sizes.find(x => x.size === size)?.qty)), 0)));
+  const [capNote, setCapNote] = useState(null);   // { i, size, cap }: the last number cut down to the roster's
+  const setQty = (i, size, qty) => {
+    sizesSet.current = true;
+    const cap = capOf(i, size);
+    const v = qty === "" || cap === null || qtyOf(qty) <= cap ? qty : String(cap);
+    setCapNote(v !== qty ? { i, size, cap } : null);
+    setBoxes(bs => bs.map((b, k) => (k === i ? { ...b, sizes: b.sizes.map(x => (x.size === size ? { ...x, qty: v } : x)) } : b)));
+  };
+  const addSize = (i, size) => { if (size) setBoxes(bs => bs.map((b, k) => (k === i && !b.sizes.some(x => x.size === size) ? { ...b, sizes: [...b.sizes, { size, qty: "" }].sort((a, c) => bySize(a.size, c.size)) } : b))); };
+  const setExtras = (i, fn) => { sizesSet.current = true; setBoxes(bs => bs.map((b, k) => (k === i ? { ...b, extras: fn(b.extras || []) } : b))); };
+  const extraSizes = [...new Set([...sizesNow, ...DEFAULT_SIZES])].sort(bySize);
   const addBox = into => setBoxes(bs => [...bs, { ...newBox(sizesNow, poolBoxTeam(into)), into: into?.id || "" }]);
   const remove = i => setBoxes(bs => bs.filter((_, k) => k !== i));
   // Will the Jersey QC order's station take each box left open, and under what (in order: a station takes one box a key).
@@ -120,21 +136,23 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
     const used = new Set();
     return boxes.map(b => {
       if (!b.open || !shipNums.length || !target) return null;
-      const f = boxFit(b, { ...target, binBy }, used);
+      const f = boxFit({ ...b, sizes: [...b.sizes, ...(b.extras || []).filter(x => x.size && qtyOf(x.qty))] }, { ...target, binBy }, used);
       f.keys.forEach(k => used.add(k));
       return f;
     });
   })();
 
-  const clean = boxes.map(b => ({ ...b, sizes: b.sizes.map(x => ({ size: x.size, qty: Math.max(0, Math.round(Number(x.qty) || 0)) })) }));
+  const clean = boxes.map(b => ({ ...b, sizes: b.sizes.map(x => ({ size: x.size, qty: qtyOf(x.qty) })),
+    extras: (b.extras || []).map(x => ({ size: x.size, qty: qtyOf(x.qty) })).filter(x => x.qty > 0) }));
   const rows = packedBySize(clean, wanted.sizes);
-  const total = rows.reduce((t, x) => t + x.packed, 0), want = rows.reduce((t, x) => t + (x.want || 0), 0);
-  const boxCount = clean.filter(b => b.sizes.some(x => x.qty > 0)).length;
+  const extrasN = clean.reduce((t, b) => t + b.extras.reduce((u, x) => u + x.qty, 0), 0);
+  const total = rows.reduce((t, x) => t + x.packed, 0) + extrasN, want = rows.reduce((t, x) => t + (x.want || 0), 0);
+  const boxCount = clean.filter(b => b.sizes.some(x => x.qty > 0) || b.extras.length).length;
   const intoIds = new Set(boxes.map(b => b.into).filter(Boolean));
 
   // Closing with something typed asks first (10 Dec 2026: a click beside the form threw the boxes away; that click now does
   // nothing, and ✕, Cancel and Esc ask).
-  const typed = !!num || !!customer.trim() || boxes.some(b => b.team || b.style || b.sizes.some(x => String(x.qty) !== ""));
+  const typed = !!num || !!customer.trim() || boxes.some(b => b.team || b.style || b.sizes.some(x => String(x.qty) !== "") || (b.extras || []).length);
   const askClose = () => { if (!typed || window.confirm("Close without saving? What you typed here is lost.")) onClose(); };
   // The teams and styles to pick from: the Jersey QC order's teams (what its station looks for) and the paper order's own.
   const teamsKnown = [...new Map([...(target?.teams || []), ...wanted.teams].map(t => [String(t).trim().toLowerCase(), String(t).trim()])).values()].filter(Boolean);
@@ -144,10 +162,16 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
     if (looked?.number === num && looked.state === "none") { setErr(`Order ${num} is not in Paragon or on the website.`); return; }
     if (shipStop) { setErr(shipStop); return; }
     if (!total) { setErr("Type how many of each size went in each box."); return; }
+    const noSize = boxes.findIndex(b => (b.extras || []).some(x => !x.size && qtyOf(x.qty)));
+    if (noSize >= 0) { setErr(`Box ${noSize + 1}: pick the size of its extras.`); return; }
+    // A box left open that the Jersey QC order's station would never take is a stop, not a note (the user's test of
+    // 10 Dec 2026: it was saved anyway and stayed open with nobody to close it).
+    const lost = fits.findIndex(f => f && !f.ok);
+    if (lost >= 0) { setErr(`Box ${lost + 1}: ${fits[lost].words} Or untick "Left open".`); return; }
     setBusy(true); setErr("");
     try {
       const r = await hub.outside({ order: num, customer: customer.trim(), shipWith: shipNums, by, ...(binBy ? { binBy } : {}),
-        boxes: clean.map(b => ({ team: b.team.trim(), style: b.style.trim(), sizes: b.sizes.filter(x => x.qty > 0), open: !!b.open, into: b.into, bin: b.bin || "" })) });
+        boxes: clean.map(b => ({ team: b.team.trim(), style: b.style.trim(), sizes: [...b.sizes.filter(x => x.qty > 0), ...b.extras.map(x => ({ ...x, extra: true }))], open: !!b.open, into: b.into, bin: b.bin || "" })) });
       setDone(r); onSaved?.(r);
     } catch (e) { setErr("Could not save: " + (e?.message || "no answer")); }
     finally { setBusy(false); }
@@ -166,7 +190,25 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
 
   const lookLine = looked?.number !== num ? null
     : looked.state === "looking" ? <span>⏳ Looking up order {num}…</span>
-    : looked.state === "found" ? <span style={{ color: "var(--k-green-ink)" }}>✓ Found: {[looked.r.order?.customer, `${want} garments`, Object.entries(wanted.sizes).map(([s, n]) => `${s} ${n}`).join(", "), wanted.teams.length ? `teams ${wanted.teams.join(", ")}` : ""].filter(Boolean).join(" · ")}</span>
+    : looked.state === "found" ? (
+      <div>
+        <span style={{ color: "var(--k-green-ink)" }}>✓ Found: {[looked.r.order?.customer, `${want} garments`, wanted.teams.length ? `${wanted.teams.length === 1 ? "team" : "teams"} ${wanted.teams.join(", ")}` : ""].filter(Boolean).join(" · ")}</span>
+        {/* The order's sizes as a table (the user, 10 Dec 2026): a row of sizes over a row of how many. */}
+        {rosterKnown && (
+          <table data-testid="outside-sizes" style={{ borderCollapse: "collapse", marginTop: 6, fontSize: 15 }}>
+            <tbody>
+              {[["Size", s => s, "Total"], ["Quantity", s => wanted.sizes[s], want]].map(([head, cell, end], r) => (
+                <tr key={head}>
+                  <th scope="row" style={{ textAlign: "left", padding: "4px 12px 4px 0", color: "var(--k-ink-3)", fontWeight: 700 }}>{head}</th>
+                  {sizesNow.map(s => <td key={s} style={{ textAlign: "center", padding: "4px 12px", minWidth: 44, border: "1px solid var(--k-rule-2)", fontWeight: r ? 400 : 800, background: r ? "var(--k-card)" : "var(--k-field)" }}>{cell(s)}</td>)}
+                  <td style={{ textAlign: "center", padding: "4px 12px", border: "1px solid var(--k-rule-2)", fontWeight: 800, background: r ? "var(--k-card)" : "var(--k-field)" }}>{end}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    )
     : looked.state === "none" ? <span style={{ color: "var(--k-red-ink)", fontWeight: 700 }}>✗ Order {num} is not in Paragon or on the website.</span>
     : null;
   return (
@@ -197,7 +239,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
       <div style={{ fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: 800, margin: "18px 0 8px" }}>Boxes</div>
       {boxes.map((b, i) => {
         const p = b.into ? pool.find(x => x.id === b.into) : null;
-        const n = b.sizes.reduce((t, x) => t + (Number(x.qty) || 0), 0);
+        const n = [...b.sizes, ...(b.extras || [])].reduce((t, x) => t + qtyOf(x.qty), 0);
         const ownNo = boxes.slice(0, i + 1).filter(x => !x.into).length;
         const locked = !!b.takenBy, fit = fits[i];
         // The team is picked from the Jersey QC order's teams when the box is for an order sorted by team (fix 2): a team
@@ -212,7 +254,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
               {!teamButtons && <PickOrType value={b.team} options={teamsKnown} onChange={v => set(i, { team: v })} word="Team" label={`Box ${i + 1} team`} width={170} />}
               <PickOrType value={b.style} options={wanted.styles} onChange={v => set(i, { style: v })} word="Style" label={`Box ${i + 1} style`} width={150} />
               <span style={{ flex: 1 }} />
-              {shipNums.length > 0 && <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 15, cursor: "pointer" }}>
+              {shipNums.length > 0 && <label title={`Tick only if order ${shipNums.join(", ")}'s jerseys go into this same box`} style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 15, cursor: "pointer" }}>
                 <input type="checkbox" checked={!!b.open} onChange={e => set(i, { open: e.target.checked })} data-testid={`outside-open-${i}`} /> {b.into ? "Still not full: leave it open for" : "Left open for"} {shipNums.join(", ")}</label>}
               <span style={{ fontSize: 15, color: "var(--k-ink-3)" }}>{n} pcs</span>
               {boxes.length > 1 && !locked && <Btn size="sm" kind="quiet" onClick={() => remove(i)} aria-label={`Remove box ${i + 1}`}>✕</Btn>}
@@ -224,18 +266,39 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
               </div>
             )}
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
-              {b.sizes.map(x => (
-                <label key={x.size} style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 15, fontWeight: 700 }}>{x.size}
-                  <input type="number" min={0} max={2000} value={x.qty} onChange={e => setQty(i, x.size, e.target.value)} aria-label={`Box ${i + 1} ${x.size}`} style={qtyBox} /></label>
-              ))}
-              <select value="" onChange={e => addSize(i, e.target.value)} aria-label={`Box ${i + 1} add a size`} style={{ ...input, width: 120, padding: "5px 8px", fontSize: 15 }}>
-                <option value="">＋ size</option>
-                {DEFAULT_SIZES.filter(s => !b.sizes.some(x => x.size === s)).map(s => <option key={s} value={s}>{s}</option>)}
-              </select>
+              {b.sizes.map(x => {
+                const cap = capOf(i, x.size);
+                return (
+                  <label key={x.size} style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 15, fontWeight: 700 }}>{x.size}
+                    <input type="number" min={0} max={cap ?? 2000} value={x.qty} onChange={e => setQty(i, x.size, e.target.value)} aria-label={`Box ${i + 1} ${x.size}`} placeholder={cap === null ? "" : `≤ ${cap}`} title={cap === null ? undefined : `The order has ${wanted.sizes[x.size]} of ${x.size}: up to ${cap} more in this box`} style={qtyBox} /></label>
+                );
+              })}
+              {/* With the order's roster known, a size beyond it (or more of one than it has) is an extra; without it, any size. */}
+              {rosterKnown
+                ? <Btn size="sm" onClick={() => setExtras(i, xs => [...xs, { size: "", qty: "" }])} data-testid={`outside-extra-add-${i}`}>＋ Extras</Btn>
+                : (
+                  <select value="" onChange={e => addSize(i, e.target.value)} aria-label={`Box ${i + 1} add a size`} style={{ ...input, width: 120, padding: "5px 8px", fontSize: 15 }}>
+                    <option value="">＋ size</option>
+                    {DEFAULT_SIZES.filter(s => !b.sizes.some(x => x.size === s)).map(s => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                )}
             </div>
+            {capNote?.i === i && <div data-testid={`outside-cap-${i}`} style={{ marginTop: 6, fontSize: 14, color: "var(--k-amber-ink-2)", fontWeight: 700 }}>The order has {wanted.sizes[capNote.size]} of {capNote.size}{capNote.cap < wanted.sizes[capNote.size] ? `, and ${wanted.sizes[capNote.size] - capNote.cap} are in other boxes` : ""}: at most {capNote.cap} here. More of it go under ＋ Extras.</div>}
+            {(b.extras || []).map((x, e) => (
+              <div key={e} data-testid={`outside-extra-${i}-${e}`} style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 8, fontSize: 15 }}>
+                <span style={{ fontWeight: 800, color: "var(--k-violet, var(--k-blue-ink))" }}>Extras</span>
+                <select value={x.size} onChange={ev => setExtras(i, xs => xs.map((y, k) => (k === e ? { ...y, size: ev.target.value } : y)))} aria-label={`Box ${i + 1} extras ${e + 1} size`} style={{ ...input, width: 140, padding: "5px 8px", fontSize: 15 }}>
+                  <option value="">Size…</option>
+                  {extraSizes.map(s => <option key={s} value={s}>{s}</option>)}
+                </select>
+                <input type="number" min={0} max={2000} value={x.qty} onChange={ev => setExtras(i, xs => xs.map((y, k) => (k === e ? { ...y, qty: ev.target.value } : y)))} aria-label={`Box ${i + 1} extras ${e + 1} quantity`} placeholder="How many" style={{ ...qtyBox, width: 100 }} />
+                <Btn size="sm" kind="quiet" onClick={() => setExtras(i, xs => xs.filter((_, k) => k !== e))} aria-label={`Box ${i + 1} remove extras ${e + 1}`}>✕</Btn>
+              </div>
+            ))}
             </fieldset>
             {locked && <div data-testid={`outside-taken-${i}`} style={{ marginTop: 8, fontSize: 15, fontWeight: 700, color: "var(--k-ink-2)" }}>🔒 Taken by {stationName(b.takenStation)} (order {b.takenBy}): it is in that station's hands now, so it can't change here.</div>}
-            {!locked && fit && <div data-testid={`outside-fit-${i}`} style={{ marginTop: 8, fontSize: 15, fontWeight: 700, color: fit.ok ? "var(--k-green-ink)" : "var(--k-amber-ink-2)" }}>{fit.ok ? `✓ ${shipNums[0]}'s station will take this box ${fit.words}.` : `⚠ ${fit.words}`}</div>}
+            {!locked && b.open && shipNums.length > 0 && <div style={{ marginTop: 8, fontSize: 14, color: "var(--k-ink-3)" }}>Left open: order {shipNums.join(", ")}'s jerseys go into this same box, and its station closes and labels it. Not the same jerseys? Untick it.</div>}
+            {!locked && fit && <div data-testid={`outside-fit-${i}`} style={{ marginTop: 6, fontSize: 15, fontWeight: 700, color: fit.ok ? "var(--k-green-ink)" : "var(--k-red-ink)" }}>{fit.ok ? `✓ ${shipNums[0]}'s station will take this box ${fit.words}.` : `✗ ${fit.words} Or untick "Left open". It can't be saved like this.`}</div>}
           </div>
         );
       })}
@@ -245,7 +308,8 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
       </div>
 
       <div data-testid="outside-total" style={{ display: "flex", gap: 16, flexWrap: "wrap", marginTop: 14, padding: "10px 14px", background: "var(--k-tint-blue-faint)", borderRadius: 10, fontSize: 16 }}>
-        <span>Packed <strong>{total}</strong>{want ? ` of ${want}` : ""}</span>
+        <span>Packed <strong>{total - extrasN}</strong>{want ? ` of ${want}` : ""}</span>
+        {extrasN > 0 && <span data-testid="outside-extras-total">+ <strong>{extrasN}</strong> extra{extrasN === 1 ? "" : "s"}</span>}
         <span>{boxCount} box{boxCount === 1 ? "" : "es"}</span>
         {rows.filter(x => x.want !== null && x.packed !== x.want).map(x => (
           <span key={x.size} style={{ color: "var(--k-amber-ink-2)", fontWeight: 700 }}>{x.size}: {x.packed} of {x.want}, {x.packed < x.want ? `${x.want - x.packed} short` : `${x.packed - x.want} over`}</span>

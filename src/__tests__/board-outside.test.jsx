@@ -29,7 +29,8 @@ describe("Packed outside Jersey QC", () => {
     lookup = { 278190: { found: true, order: { customer: "Eagle Beaver Sports" }, roster } };
     render(createElement(OutsideOrderDialog, { rosters, by: "Sam", onClose() {} }));
     fireEvent.change(screen.getByTestId("outside-order"), { target: { value: "278190" } });
-    await waitFor(() => expect(screen.getByTestId("outside-lookup").textContent).toMatch(/Found: Eagle Beaver Sports · 17 garments · A-M 10, A-L 7 · teams Navy, Red/), { timeout: 2000 });
+    await waitFor(() => expect(screen.getByTestId("outside-lookup").textContent).toMatch(/Found: Eagle Beaver Sports · 17 garments · teams Navy, Red/), { timeout: 2000 });
+    expect([...screen.getByTestId("outside-sizes").querySelectorAll("tr")].map(r => r.textContent)).toEqual(["SizeA-MA-LTotal", "Quantity10717"]);
     expect(screen.getByTestId("outside-customer").value).toBe("Eagle Beaver Sports");
     fireEvent.change(screen.getByPlaceholderText("e.g. 278185"), { target: { value: "278185, " } });
     fireEvent.change(screen.getByLabelText("Box 1 team"), { target: { value: "Navy" } });
@@ -114,5 +115,43 @@ describe("the form keeps what was typed, and its Team box is a list", () => {
     expect(screen.getByLabelText("Box 1 team").value).toBe("Navy Juniors");
     fireEvent.click(screen.getByLabelText("Box 1 team: back to the list"));
     expect(screen.getByLabelText("Box 1 team").tagName).toBe("SELECT");
+  });
+});
+
+describe("a size is capped at what the order has; more go under Extras", () => {
+  it("A-M is cut down to the roster's 10 over all boxes, Extras are typed apart and saved as extras", async () => {
+    lookup = { 278190: { found: true, order: { customer: "Eagle Beaver Sports" }, roster } };
+    render(createElement(OutsideOrderDialog, { rosters, by: "Sam", onClose() {} }));
+    fireEvent.change(screen.getByTestId("outside-order"), { target: { value: "278190" } });
+    await waitFor(() => expect(screen.getByLabelText("Box 1 A-M")).toBeTruthy(), { timeout: 2000 });
+    fireEvent.change(screen.getByLabelText("Box 1 A-M"), { target: { value: "15" } });
+    expect(screen.getByLabelText("Box 1 A-M").value).toBe("10");
+    expect(screen.getByTestId("outside-cap-0").textContent).toMatch(/The order has 10 of A-M: at most 10 here\. More of it go under ＋ Extras/);
+    fireEvent.click(screen.getByTestId("outside-add"));
+    fireEvent.change(screen.getByLabelText("Box 2 A-M"), { target: { value: "3" } });
+    expect(screen.getByLabelText("Box 2 A-M").value).toBe("0");
+    expect(screen.getByTestId("outside-cap-1").textContent).toMatch(/The order has 10 of A-M, and 10 are in other boxes: at most 0 here/);
+    // No "+ size" with the roster known: Extras instead.
+    expect(screen.queryByLabelText("Box 1 add a size")).toBeNull();
+    fireEvent.click(screen.getByTestId("outside-extra-add-0"));
+    fireEvent.change(screen.getByLabelText("Box 1 extras 1 size"), { target: { value: "A-XS" } });
+    fireEvent.change(screen.getByLabelText("Box 1 extras 1 quantity"), { target: { value: "2" } });
+    expect(screen.getByTestId("outside-total").textContent).toMatch(/Packed 10 of 17.*\+ 2 extras/);
+    fireEvent.click(screen.getByTestId("outside-save"));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0].boxes[0].sizes).toEqual([{ size: "A-M", qty: 10 }, { size: "A-XS", qty: 2, extra: true }]);
+  });
+
+  it("extras with a number and no size are not saved", async () => {
+    lookup = { 278190: { found: true, order: { customer: "Eagle Beaver Sports" }, roster } };
+    render(createElement(OutsideOrderDialog, { rosters, by: "Sam", onClose() {} }));
+    fireEvent.change(screen.getByTestId("outside-order"), { target: { value: "278190" } });
+    await waitFor(() => expect(screen.getByLabelText("Box 1 A-M")).toBeTruthy(), { timeout: 2000 });
+    fireEvent.change(screen.getByLabelText("Box 1 A-M"), { target: { value: "2" } });
+    fireEvent.click(screen.getByTestId("outside-extra-add-0"));
+    fireEvent.change(screen.getByLabelText("Box 1 extras 1 quantity"), { target: { value: "2" } });
+    fireEvent.click(screen.getByTestId("outside-save"));
+    expect(await screen.findByText("Box 1: pick the size of its extras.")).toBeTruthy();
+    expect(saved).toHaveLength(0);
   });
 });

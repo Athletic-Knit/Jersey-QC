@@ -6231,7 +6231,7 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
 // ── Finish order: one look at where it stands, then confirm ─────────────────
 // Confirm clears the order and the station goes back to "waiting for an
 // order"; the hub keeps the order's record and sheets. Keep going closes it.
-export function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, counts = null, scans = 0, complete = false, binLists = 0, onRequest = [], bins = [], short = [], shipWith = [], unboxed = [], sortBy = "team", onConfirm, onCancel, onSummary, onPack }) {
+export function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, counts = null, scans = 0, complete = false, binLists = 0, onRequest = [], bins = [], short = [], shipWith = [], unboxed = [], sortBy = "team", waiting = [], onTakeWaiting, onSkipWaiting, onConfirm, onCancel, onSummary, onPack }) {
   const words = countWords(roster);   // an order of garments with no name and no number is counted, not scanned
   const lacking = short.reduce((t, x) => t + x.toScan + x.short.length, 0);
   // Ships with another order (the owner, 20 Nov 2026): a box that is not full stays open for it
@@ -6269,6 +6269,22 @@ export function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, coun
       <div style={{ background: "var(--k-card)", borderRadius: 16, border: `2px solid ${remaining ? "var(--k-amber)" : "var(--k-green)"}`, padding: "24px 32px", maxWidth: 760, width: "92vw", maxHeight: "94%", display: "flex", flexDirection: "column", textAlign: "center", boxSizing: "border-box" }}>
         <div style={{ flexShrink: 0 }}>
         <div style={{ ...titleBig, fontSize: 38, marginBottom: 8 }}>🏁 Finish order {orderNumber || "—"}?</div>
+        {/* A box another order of the shipment left open for this one (the user's test, 10 Dec 2026: the order finished
+            with it untouched, and nobody would ever close or label it). Finish waits until it is taken or turned down. */}
+        {waiting.length > 0 && (
+          <div data-testid="finish-waiting" role="alert" style={{ background: "var(--k-tint-blue)", border: "2px solid var(--k-blue)", borderRadius: 12, padding: "10px 14px", marginBottom: 12, textAlign: "left", fontSize: 18 }}>
+            <div style={{ fontWeight: 800, marginBottom: 6 }}>First: {waiting.length === 1 ? "a box is" : `${waiting.length} boxes are`} still waiting for this order</div>
+            {waiting.map(w => (
+              <div key={w.id} style={{ display: "flex", gap: 10, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", padding: "4px 0" }}>
+                <span>📦 From order {w.from}: {w.label || `Box ${w.bin}`}, {w.count} {w.count === 1 ? "piece" : "pcs"}{w.manual ? ", packed by hand" : ""}</span>
+                <span style={{ display: "flex", gap: 8 }}>
+                  <button data-click-only onClick={() => onTakeWaiting?.(w)} data-testid="finish-waiting-take" style={{ padding: "6px 14px", borderRadius: 8, border: "none", background: "var(--k-blue)", color: "var(--k-on-blue)", fontWeight: 700, fontSize: 16, cursor: "pointer" }}>Take it</button>
+                  <button data-click-only onClick={() => onSkipWaiting?.(w)} data-testid="finish-waiting-skip" style={{ padding: "6px 12px", borderRadius: 8, border: "1px solid var(--k-ink-5)", background: "var(--k-field)", color: "var(--k-ink-1)", fontWeight: 700, fontSize: 16, cursor: "pointer" }}>Not for this order</button>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
         <div style={{ fontSize: 18, color: "var(--k-ink-2)", marginBottom: 14, lineHeight: 1.4 }}>
           {remaining
             ? `${remaining} ${remaining === 1 ? "garment is" : "garments are"} ${words.not}. You can finish anyway; the supervisor keeps this order's record and sheets.`
@@ -6346,7 +6362,7 @@ export function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, coun
         </div>
         {open > 0 && openLine && <div data-open-line="1" style={{ fontSize: 16, color: "var(--k-ink-2)", marginBottom: 16 }}>Open: {openLine}</div>}
         <div style={{ display: "flex", gap: 12, justifyContent: "center" }}>
-          <button onClick={confirm} style={{ ...btnPri, fontSize: 19, padding: "14px 32px", background: remaining ? "var(--k-amber)" : "var(--k-green)", color: "var(--k-page)" }}>✓ Finish order</button>
+          <button onClick={confirm} disabled={waiting.length > 0} title={waiting.length ? "First take the box waiting for this order, or say it is not for this order" : undefined} data-testid="finish-confirm" style={{ ...btnPri, fontSize: 19, padding: "14px 32px", background: remaining ? "var(--k-amber)" : "var(--k-green)", color: "var(--k-page)", ...(waiting.length ? { opacity: 0.45, cursor: "not-allowed" } : {}) }}>✓ Finish order</button>
           {onSummary && <button onClick={onSummary} title="The Packing screen: the boxes, their lists and the summary, on screen before anything prints (the owner, 24 and 25 Nov 2026)" style={{ ...btnGhost, fontSize: 17, padding: "14px 22px", borderColor: "var(--k-blue)", color: "var(--k-blue-ink-2)" }}>📋 See the summary first</button>}
           <button onClick={onCancel} style={{ ...btnGhost, fontSize: 17, padding: "14px 22px" }}>← Keep going <Kbd light>Esc</Kbd></button>
         </div>
@@ -9377,7 +9393,7 @@ export default function App() {
         <PrintModal current={printPack} tagOf={flagTag} onPrinted={recordMenuPrint} onClose={() => closeDialog(() => { setShowPrint(false); backToCount(); })} />
       )}
       {showFinish && (
-        <FinishOrderModal orderNumber={orderNumber} roster={roster} offRosterFlags={summaryNow.counts.extra} counts={summaryNow.counts} scans={log.length} complete={complete} binLists={finishCount} onRequest={finishOnRequest} bins={binSummary.filter(b => b.count > 0)} sortBy={binFieldOf(binMap) || "team"} short={shortList} shipWith={shipWith} unboxed={[...teamPlan.filter(g => g.onTable > 0), ...openBins.filter(b => (b.takenOut || []).length).map(b => ({ key: `out:${b.bin}`, label: `taken out of Box ${b.bin}`, onTable: b.takenOut.length }))]}
+        <FinishOrderModal orderNumber={orderNumber} roster={roster} offRosterFlags={summaryNow.counts.extra} counts={summaryNow.counts} scans={log.length} complete={complete} binLists={finishCount} onRequest={finishOnRequest} bins={binSummary.filter(b => b.count > 0)} sortBy={binFieldOf(binMap) || "team"} short={shortList} shipWith={shipWith} waiting={waitingBoxes} onTakeWaiting={takeWaitingBox} onSkipWaiting={skipWaitingBox} unboxed={[...teamPlan.filter(g => g.onTable > 0), ...openBins.filter(b => (b.takenOut || []).length).map(b => ({ key: `out:${b.bin}`, label: `taken out of Box ${b.bin}`, onTable: b.takenOut.length }))]}
           onConfirm={finishOrder} onCancel={() => closeDialog(() => setShowFinish(false))} onSummary={() => { setShowFinish(false); setShowPacking("summary"); }} onPack={() => { setShowFinish(false); setShowPacking(true); }} />
       )}
 
@@ -9469,10 +9485,10 @@ export default function App() {
       {/* Fix 1 (10 Dec 2026): a box another order of the shipment left open after this order started. */}
       {sessionStarted && waitingBoxes.map(w => (
         <div key={w.id} role="status" data-testid="waiting-box" style={{ background: "var(--k-tint-blue)", borderBottom: "2px solid var(--k-blue)", padding: "10px 16px", fontSize: 20, color: "var(--k-ink-1)", flexShrink: 0, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <span>📦 <strong>A box from order {w.from} is waiting for this order:</strong> {w.label || `Box ${w.bin}`}, {w.count} {w.count === 1 ? "piece" : "pcs"}{w.manual ? " (packed by hand)" : ""}.</span>
+          <span>📦 <strong>Order {w.from} left a box open for this order:</strong> {w.label || `Box ${w.bin}`}, {w.count} {w.count === 1 ? "piece" : "pcs"}{w.manual ? ", packed by hand" : ""}. Do this order's jerseys go into that same box? Take it. If not, Not for this order.</span>
           <span style={{ display: "flex", gap: 8 }}>
             <button data-click-only onClick={() => takeWaitingBox(w)} data-testid="waiting-box-take" style={{ padding: "8px 16px", borderRadius: 8, border: "none", background: "var(--k-blue)", color: "var(--k-on-blue)", fontWeight: 700, fontSize: 18, cursor: "pointer" }}>Take it as a box of this order</button>
-            <button data-click-only onClick={() => skipWaitingBox(w)} data-testid="waiting-box-skip" style={{ padding: "8px 14px", borderRadius: 8, border: "1px solid var(--k-ink-5)", background: "var(--k-field)", color: "var(--k-ink-1)", fontWeight: 700, fontSize: 18, cursor: "pointer" }}>Not this order</button>
+            <button data-click-only onClick={() => skipWaitingBox(w)} data-testid="waiting-box-skip" style={{ padding: "8px 14px", borderRadius: 8, border: "1px solid var(--k-ink-5)", background: "var(--k-field)", color: "var(--k-ink-1)", fontWeight: 700, fontSize: 18, cursor: "pointer" }}>Not for this order</button>
           </span>
         </div>
       ))}
