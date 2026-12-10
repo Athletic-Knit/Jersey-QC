@@ -77,7 +77,7 @@ export function teamLabelJobs(pack, { noBoxOnly = false } = {}) {
 export function boxListLabels(pack, b, { tall = false, boxes } = {}) {
   if (!b || !b.rows?.length) return [];
   const by = binFieldOf(pack?.binMap), orderNumber = ordersInBox(pack, b.bin, b.rows);
-  const list = packListLabel(b.rows, { bin: b.bin, label: b.label, orderNumber, by, rest: restOf(pack, b, boxes) });
+  const list = packListLabel(b.rows, { bin: b.bin, label: b.label, orderNumber, by, rest: restOf(pack, b, boxes), me: String(pack?.orderNumber ?? "") });
   return tall ? [list, boxFaceLabel(pack, b, boxes)] : [list];
 }
 

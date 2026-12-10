@@ -17,7 +17,7 @@
 // every label it needs (the list: every page, last page first).
 // The tall rolls are the flag ticket's (`isTallTicket` in labels.js: 2 in wide, 2.5 in or more high).
 import { textUnits, byNumber, isTallTicket, FB_ROOM } from "./labels.js";
-import { bySize, shortSize } from "./roster.js";
+import { bySize, shortSize, handPacked, handPackedGroups } from "./roster.js";
 import { intOpt, opt, word, shows, markOf, fieldOrder } from "./labeltypes.js";
 
 // Every page of a packing list comes out this many times: once. It was 4 from 25 Nov to 2 Dec 2026,
@@ -130,9 +130,19 @@ export function markZPL(mark, lx, ly, { turned = false, S = ROLL_W } = {}) {
 const qtyRows = s => (s.rows.length > 0 && s.rows.every(x => !x.number && !x.name) ? { ...s, rows: [{ number: `×${s.rows.length}`, name: "", qty: s.rows.length }] } : s);
 // `rest`: { <team (or size) in lower case>: "4 more in Box 2" } for a team whose garments are in more than one box (the
 // co-op, 3 Dec 2026): its team line says where the rest is, so the customer does not read the team as short.
-export function packListLabel(rows, { bin, label = "", orderNumber = "", by = "team", copies, rest = {} } = {}) {   // copies: only when the caller asks for them (a reprint says 1); else the label's standing setting, else LIST_COPIES
-  const list = Array.isArray(rows) ? rows : [];
-  if (!list.length) return null;
+// The garments of an order packed outside Jersey QC (`handPacked`, roster.js; 10 Dec 2026) carried in a box have no number
+// and no name: in a size section beside this order's named jerseys they printed as blank lines. They are a team line
+// of their own instead, one a style ("7190-H · 278185 BY HAND · 12 pcs"), with a section a size and one "×N" row in each,
+// after this order's teams. They are marked `outside`, so a by-size box keeps them apart when it merges its sizes.
+export function packListLabel(rows, { bin, label = "", orderNumber = "", by = "team", copies, rest = {}, me = "" } = {}) {   // copies: only when the caller asks for them (a reprint says 1); else the label's standing setting, else LIST_COPIES
+  const all = Array.isArray(rows) ? rows : [];
+  if (!all.length) return null;
+  const outside = handPackedGroups(all, me).flatMap(o => o.styles.map(s => {
+    const team = [s.style, `${o.order} by hand`].filter(Boolean).join(" · "), pcs = s.sizes.reduce((t, z) => t + z.n, 0);
+    return { team, pcs, outside: true, sizes: s.sizes.map(z => ({ size: z.size, rows: [{ number: `×${z.n}`, name: "", qty: z.n }] })) };
+  }));
+  const list = outside.length ? all.filter(r => !handPacked(r, me)) : all;
+  if (!list.length) return { type: "packList", kind: "packlist", bin, team: String(label || outside[0].team), orderNumber: String(orderNumber ?? ""), pcs: all.length, ...(copies === undefined ? {} : { copies }), groups: outside, ...(by === "size" ? { by: "size" } : {}) };
   const sizeBox = by === "size", groups = new Map();
   // A box of one kind of non-rostered garment and nothing else ("Hockey jersey" on every row): the customer knows what
   // they ordered, so the list does not say it (the co-op, 4 Dec 2026, order 266666: "A-S Hockey jersey" squeezed the
@@ -156,7 +166,7 @@ export function packListLabel(rows, { bin, label = "", orderNumber = "", by = "t
   const order = sizeBox ? (a, b) => a.size.localeCompare(b.size, undefined, { sensitivity: "base" }) : (a, b) => bySize(a.size, b.size);
   const gs = [...groups.values()].sort((a, b) => (sizeBox ? bySize(a.team, b.team) : a.team.localeCompare(b.team, undefined, { sensitivity: "base" })))
     .map(g => { const sizes = [...g.sections.values()].sort(order), more = rest?.[g.team.toLowerCase()]; return { team: g.team, pcs: sizes.reduce((n, s) => n + s.rows.length, 0), sizes: sizes.map(qtyRows), ...(more ? { rest: String(more) } : {}) }; });
-  return { type: "packList", kind: "packlist", bin, team: String(label || gs[0].team), orderNumber: String(orderNumber ?? ""), pcs: list.length, ...(copies === undefined ? {} : { copies }), groups: gs, ...(sizeBox ? { by: "size" } : {}) };
+  return { type: "packList", kind: "packlist", bin, team: String(label || gs[0].team), orderNumber: String(orderNumber ?? ""), pcs: all.length, ...(copies === undefined ? {} : { copies }), groups: [...gs, ...outside], ...(sizeBox ? { by: "size" } : {}) };
 }
 
 // The packing list prints UPRIGHT on the tall rolls (the co-op, 1 Dec 2026: "change the packing list to
@@ -222,8 +232,10 @@ function packListLayoutWith(l, size, COLS) {
   // A box of several sizes on an order sorted by size: no band a size (a band takes a line and every size started a new
   // label: 90 garments of 13 sizes were 12 labels; packing audit, 3 Dec 2026). The columns are headed "A-S LAKERS",
   // the size and the team, so small sizes share a label. Not when a size is split over boxes (its band says where).
-  if (l.by === "size" && groups.length > 1 && !groups.some(g => g.rest)) {
-    groups = [{ team: l.team, pcs: groups.reduce((t, g) => t + g.pcs, 0), sizes: groups.flatMap(g => g.sizes.map(s => ({ ...s, size: s.size === g.team ? g.team : `${g.team} ${s.size}` }))) }];
+  // The garments of an order packed outside Jersey QC (`outside`, 10 Dec 2026) keep their own team line.
+  const own = groups.filter(g => !g.outside), handPackedOnes = groups.filter(g => g.outside);
+  if (l.by === "size" && own.length > 1 && !own.some(g => g.rest)) {
+    groups = [{ team: l.team, pcs: own.reduce((t, g) => t + g.pcs, 0), sizes: own.flatMap(g => g.sizes.map(s => ({ ...s, size: s.size === g.team ? g.team : `${g.team} ${s.size}` }))) }, ...handPackedOnes];
   }
   const band = groups.length > 1 || groups.some(g => g.rest);   // a team split over boxes keeps its band, for where the rest is
   const R = Math.max(1, perCol - 1 - (band ? 1 : 0));   // the rows a column holds under its heading
@@ -317,7 +329,8 @@ function packListBuild(l, size, cfg) {
   const T = "packList", W_ = (k, d) => word(cfg, T, k, d), shrink = opt(cfg, T, "names", "cut") === "shrink";
   const copies = Math.max(1, Math.min(99, Math.round(Number(l.copies) || LIST_COPIES)));
   const groups = (l.groups || []).filter(g => (g.sizes || []).some(s => s.rows?.length));
-  const title = groups.length > 1 ? `${groups.length} ${l.by === "size" ? W_("sizes", "SIZES") : W_("teams", "TEAMS")}` : upper(l.team ?? groups[0]?.team ?? "");
+  const mine = groups.filter(g => !g.outside);   // an order packed outside Jersey QC is not one of this order's teams (10 Dec 2026)
+  const title = mine.length > 1 ? `${mine.length} ${l.by === "size" ? W_("sizes", "SIZES") : W_("teams", "TEAMS")}` : upper(l.team ?? (mine[0] || groups[0])?.team ?? "");
   // The header: the team and the box; a setting may hide either, never both (the box stays).
   const showBox = shows(cfg, T, "box") || !shows(cfg, T, "team"), showTeam = shows(cfg, T, "team");
   const headName = showTeam ? title : `${W_("box", "BOX")} ${l.bin ?? ""}`, headTail = showTeam && showBox ? ` · ${W_("box", "BOX")} ${l.bin ?? ""}` : "";

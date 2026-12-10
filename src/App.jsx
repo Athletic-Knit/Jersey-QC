@@ -25,7 +25,7 @@
 //                                    order start and finish, the station layout
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo, Fragment, lazy, Suspense, createContext, useContext } from "react";
 import { flushSync } from "react-dom";
-import { countWords, lastPassedText, isBlankRow, SCAN_WORDS, COUNT_WORDS, parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, binCount, binFieldOf, binOfRow, binContents, closeBin, boxNameWithCarried, bySize, dropFromClosed, listReprinted, putInClosed, clearLeft, inBin, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS, subsOf, boxOfPart, subKeyOfRow, moveBox, mapEntries, partFieldOf, packable, withBoxes, explicitBins, putInBox, openBoxWith, outOfBox, packCounts } from "./lib/roster.js";
+import { countWords, lastPassedText, isBlankRow, SCAN_WORDS, COUNT_WORDS, parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, binCount, binFieldOf, binOfRow, binContents, closeBin, boxNameWithCarried, bySize, dropFromClosed, listReprinted, putInClosed, clearLeft, inBin, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, carriedParts, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS, subsOf, boxOfPart, subKeyOfRow, moveBox, mapEntries, partFieldOf, packable, withBoxes, explicitBins, putInBox, openBoxWith, outOfBox, packCounts } from "./lib/roster.js";
 import { findMatches, differingFields, isDone } from "./lib/match.js";
 import { stationList } from "./lib/queue.js";
 import { normNum, norm, nameMatches, letterDiff, diffWords } from "./lib/text.js";
@@ -4559,7 +4559,15 @@ function PackingRow({ b, sh, inside = false, onInside, onDone, onOut, onPutIn = 
         {missingRows.length > 0 && <> · <strong style={{ color: "var(--k-amber-ink)" }}>{missingRows.length}</strong> missing</>}
       </div>
       {/* Garments carried in from a ship-with order (note 25): in the box, and named so. */}
-      {b.carriedCount > 0 && <div data-testid="box-carried" style={{ fontSize: 16, color: "var(--k-ink-2)" }}>Also in it from order {(b.from || []).join(", ") || "it ships with"}: <strong>{b.carriedCount}</strong>{b.carriedRows?.length ? ` · ${jerseyList(b.carriedRows, 6)}` : ""}</div>}
+      {/* An order packed outside Jersey QC (10 Dec 2026): its garments have no names, only sizes and the order form's style,
+          so its line counts them by style and size ("7190-H A-M ×4 · A-L ×8"). */}
+      {b.carriedCount > 0 && (() => {
+        const parts = carriedParts(b.carriedRows || []);
+        if (!parts.some(p => p.manual)) return <div data-testid="box-carried" style={{ fontSize: 16, color: "var(--k-ink-2)" }}>Also in it from order {(b.from || []).join(", ") || "it ships with"}: <strong>{b.carriedCount}</strong>{b.carriedRows?.length ? ` · ${jerseyList(b.carriedRows, 6)}` : ""}</div>;
+        return <div data-testid="box-carried" style={{ fontSize: 16, color: "var(--k-ink-2)", display: "grid", gap: 2 }}>
+          {parts.map(p => <div key={p.order + (p.manual ? "|hand" : "")} data-testid={p.manual ? "box-carried-hand" : undefined}>Also in it from order {p.order || "it ships with"}{p.manual ? " (packed by hand)" : ""}: <strong>{p.n}</strong>{p.text ? ` · ${p.text}` : ""}</div>)}
+        </div>;
+      })()}
       {b.count > 0 && <FillBar fill={b.fill} size={b.size} />}
       {full && <div role="alert" style={{ fontSize: 16, fontWeight: 800, color: "var(--k-red-ink)" }}>⚠ Full by {b.fill?.by === "weight" ? "weight" : "room"}: close it</div>}
       {/* The last ⚖ Weigh (8 Dec 2026): the weight, what it said against what was put in then, and the packer's count. */}
@@ -6728,13 +6736,13 @@ export default function App() {
     const load = async () => {
       const rosters = await hub.rosters().then(r => r.rosters || []).catch(() => []);
       const infos = await Promise.all(shipWith.map(n => hub.orders(n)
-        .then(r => shipWithInfo(n, { records: r.orders || [], rosters }))
-        .catch(() => ({ ...shipWithInfo(n, { rosters }), state: "unknown" }))));
+        .then(r => shipWithInfo(n, { records: r.orders || [], rosters, manual: carried }))
+        .catch(() => ({ ...shipWithInfo(n, { rosters, manual: carried }), state: "unknown" }))));
       if (on) setShipInfo(infos);
     };
     load(); const t = setInterval(load, 20000);
     return () => { on = false; clearInterval(t); };
-  }, [showPacking, shipWith]);
+  }, [showPacking, shipWith, carried]);
   const shipPanel = useMemo(() => {
     const infos = shipWith.map(n => shipInfo.find(i => i.order === String(n)) || { order: String(n), inJqc: false, state: "loading", boxes: 0 });
     const own = packBoxes({ roster, binMap, closedBins, carried, flags: [] }).filter(b => b.count > 0).length;
@@ -6751,10 +6759,10 @@ export default function App() {
     const cached = n => shipInfo.find(i => i.order === String(n)) || null;
     const ask = (async () => {
       const rosters = await hub.rosters().then(r => r.rosters || []).catch(() => []);
-      return Promise.all(shipWith.map(n => hub.orders(n).then(r => shipWithInfo(n, { records: r.orders || [], rosters })).catch(() => cached(n) || shipWithInfo(n, { rosters }))));
+      return Promise.all(shipWith.map(n => hub.orders(n).then(r => shipWithInfo(n, { records: r.orders || [], rosters, manual: carried })).catch(() => cached(n) || shipWithInfo(n, { rosters, manual: carried }))));
     })();
     const infos = await Promise.race([ask, new Promise(ok => setTimeout(() => ok(null), 5000))]).catch(() => null)
-      || shipWith.map(n => cached(n) || shipWithInfo(n));
+      || shipWith.map(n => cached(n) || shipWithInfo(n, { manual: carried }));
     shipInfos.current = infos;
     return shipPlace(infos, carried);
   }, [shipWith, shipInfo, carried]);

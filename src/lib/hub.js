@@ -274,7 +274,7 @@ export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, note
     // Where this order's boxes stood in the shipment when their outside labels printed ("Box 2 of 2": shipwith.js shipPlace),
     // so a reprint from the record numbers them the same.
     ...(ship && Number.isFinite(ship.before) && Number.isFinite(ship.others) ? { ship: { before: ship.before, others: ship.others } } : {}),
-    ...(Array.isArray(carried) ? { carried: carried.map(c => ({ bin: String(c?.bin ?? ""), from: String(c?.from ?? ""), label: String(c?.label ?? ""), orders: (c?.orders || []).map(String), keys: (c?.keys || []).map(String), items: c?.items || [] })) } : {}),
+    ...(Array.isArray(carried) ? { carried: carried.map(c => ({ bin: String(c?.bin ?? ""), from: String(c?.from ?? ""), label: String(c?.label ?? ""), orders: (c?.orders || []).map(String), keys: (c?.keys || []).map(String), items: c?.items || [], ...(c?.manual ? { manual: true, ...(c.boxesTotal ? { boxesTotal: c.boxesTotal } : {}) } : {}) })) } : {}),   // manual: packed outside Jersey QC (10 Dec 2026)
     // The label set this order started with (its id, or "none"): on the ledger record, so a reprint of the order lays out the same way.
     ...(labelsVersion ? { labelsVersion } : {}),
     // When Finish order was pressed (null while the order is open): the board shows

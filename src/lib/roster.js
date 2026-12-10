@@ -925,6 +925,39 @@ export const jerseyList = (rows, max = 6) => {
   return rows.slice(0, max).map(one).join(", ") + (rows.length > max ? ` and ${rows.length - max} more` : "");
 };
 
+// A garment of an order packed outside Jersey QC (on paper, 10 Dec 2026): it came in a box that order left open, with no
+// number and no name, only its size and the order form's style. `manual` is set by the hub on every garment of such a
+// box (`manualBox`, hub-plugin.js); a nameless garment with a style from another order is taken as one too (a box
+// entered before the hub stamped its garments). A Jersey QC order's socks carried in (no style, not manual) are not.
+export const handPacked = (r, me = "") => !!r && !String(r.number ?? "").trim() && !String(r.name ?? "").trim()
+  && (r.manual === true || (!!String(r.style ?? "").trim() && !!String(r.order ?? "").trim() && String(r.order).trim() !== String(me ?? "").trim()));
+// The hand-packed garments by order, then style, then size: [{ order, styles: [{ style, sizes: [{ size, n }] }], n }],
+// orders and styles in the order first seen, sizes in rack order.
+export function handPackedGroups(rows, me = "") {
+  const orders = new Map();
+  for (const r of rows || []) {
+    if (!handPacked(r, me)) continue;
+    const o = String(r.order ?? "").trim(), st = String(r.style ?? "").trim(), sz = shortSize(String(r.size ?? "").trim()) || "No size";
+    const og = orders.get(o) || { order: o, styles: new Map(), n: 0 }; og.n++;
+    const sg = og.styles.get(st) || new Map(); sg.set(sz, (sg.get(sz) || 0) + 1);
+    og.styles.set(st, sg); orders.set(o, og);
+  }
+  return [...orders.values()].map(og => ({ order: og.order, n: og.n,
+    styles: [...og.styles.entries()].map(([style, m]) => ({ style, sizes: [...m.entries()].sort((a, b) => bySize(a[0], b[0])).map(([size, n]) => ({ size, n })) })) }));
+}
+// "7190-H A-M ×4 · A-L ×8 · 7190-A A-L ×2": one order's hand-packed garments in a line (the Packing screen).
+export const handPackedText = g => (g?.styles || []).map(s => [s.style, s.sizes.map(z => `${z.size} ×${z.n}`).join(" · ")].filter(Boolean).join(" ")).join(" · ");
+// What a box carried in from ship-with orders holds, for the Packing screen's "Also in it" line: one part an order,
+// "278185 (packed by hand): 7190-H A-M ×4 · A-L ×8" for an order packed outside Jersey QC, else the garments as
+// `jerseyList` names them. [{ order, n, manual, text }].
+export function carriedParts(rows, me = "") {
+  const list = rows || [], out = handPackedGroups(list, me).map(g => ({ order: g.order, n: g.n, manual: true, text: handPackedText(g) }));
+  const byOrder = new Map();
+  for (const r of list.filter(x => !handPacked(x, me))) { const o = String(r.order ?? "").trim(); byOrder.set(o, [...(byOrder.get(o) || []), r]); }
+  for (const [order, rs] of byOrder) out.push({ order, n: rs.length, manual: false, text: jerseyList(rs, 6) });
+  return out;
+}
+
 // How many jerseys the team (or size) of a box has on the roster in all, for
 // the box list's "36/50 pcs" (the owner, 19 Nov 2026). `rows`: what is in the
 // box; an order that is not sorted is the whole roster.

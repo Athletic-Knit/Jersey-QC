@@ -78,13 +78,19 @@ const knownGarment = g => (typeof g === "string" && GARMENT_IDS.includes(g) ? g 
 // order that takes the box counts the room of these garments as theirs, not as its own garments' (a stitched jersey in a
 // sublimated order's box). Give back used to keep only five fields and lost `item`.
 const openBoxItem = x => ({ order: String(x?.order ?? ""), number: String(x?.number ?? ""), name: String(x?.name ?? ""), size: String(x?.size ?? ""), team: String(x?.team ?? ""),
-  ...(x?.item ? { item: String(x.item).slice(0, 60) } : {}), ...(typeof x?.stitched === "boolean" ? { stitched: x.stitched } : {}) });
+  ...(x?.item ? { item: String(x.item).slice(0, 60) } : {}), ...(typeof x?.stitched === "boolean" ? { stitched: x.stitched } : {}),
+  ...(x?.style ? { style: String(x.style).slice(0, 60) } : {}), ...(x?.manual === true ? { manual: true } : {}) });   // the order form's style; manual: packed by hand (a box packed outside Jersey QC, 10 Dec 2026)
+// A box of an order packed outside Jersey QC (on paper, 10 Dec 2026): posted to the open-box pool like a box a Jersey QC
+// order left open, its garments one item each with no name or number and the order form's `style`. `manual` marks it
+// (the Packing screen and the packing list say "packed by hand"); `boxesTotal`, how many boxes that order filled in all,
+// so the shipment's "Box X of Y" counts them (shipwith.js).
+export const manualBox = b => (b?.manual ? { manual: true, ...(Number(b.boxesTotal) >= 1 && Number(b.boxesTotal) <= 500 ? { boxesTotal: Math.floor(Number(b.boxesTotal)) } : {}) } : {});
 // The boxes an order took from a ship-with order, as its ledger record keeps them (9 Dec 2026): a reprint of a past
 // order's box then lists the other order's garments too (before, the record had none of them, and the box's packing
 // list and outside label left the other order out). At most 20 boxes of 500 garments, as the open-box pool.
 const carriedBoxes = list => (Array.isArray(list) ? list : []).slice(0, 20).map(c => ({ bin: String(c?.bin ?? ""), from: String(c?.from ?? ""), label: String(c?.label ?? "").slice(0, 200),
   orders: (Array.isArray(c?.orders) ? c.orders : []).map(String).slice(0, 20), keys: (Array.isArray(c?.keys) ? c.keys : []).map(String).slice(0, 50),
-  items: (Array.isArray(c?.items) ? c.items : []).slice(0, 500).map(openBoxItem) }));
+  items: (Array.isArray(c?.items) ? c.items : []).slice(0, 500).map(openBoxItem), ...manualBox(c) }));
 // Where the damage is on a flag (24 Nov 2026): the garment and up to three
 // spots ride on the flag's event. Like a photo, the newest spots that are not
 // empty win, and a re-send without them never wipes them (an older station, or
@@ -1137,7 +1143,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
             if (same?.takenBy) { taken.push({ bin: same.bin, order: same.takenBy.order, station: same.takenBy.station }); return null; }
             const bid = same?.id || now_().toString(36) + i.toString(36) + Math.random().toString(36).slice(2, 5);
             pool[bid] = { run, id: bid, orders: [...new Set((b.orders || []).map(String).filter(Boolean))].slice(0, 20), by: String(b.by ?? "team"), key: String(b.key ?? ""), keys: (Array.isArray(b.keys) ? b.keys : []).slice(0, 50).map(String), size: ["small", "medium", "large"].includes(b.size) ? b.size : "", label: String(b.label ?? ""), bin: String(b.bin ?? ""),
-              items: (Array.isArray(b.items) ? b.items : []).slice(0, 500).map(openBoxItem),
+              items: (Array.isArray(b.items) ? b.items : []).slice(0, 500).map(x => openBoxItem(b.manual ? { ...x, manual: true } : x)), ...manualBox(b),
               station: String(body.station ?? ""), from: String(body.order ?? ""), at: now_() };
             return bid;
           }).filter(Boolean);
