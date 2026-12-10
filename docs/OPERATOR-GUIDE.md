@@ -445,7 +445,7 @@ On a picked-up order:
 
 - Scan a garment that came back as usual. The green screen says **🔧 Back from repair — check it is fixed** or **✓ Found — it was marked missing**. Check it and confirm.
 - **🔧 Still out · N** lists what the order still waits for: back from repair, missing, extra garments flagged, unscanned. **Pass it** passes one without the camera (tap twice to be sure). With a box open it then asks where it goes: tap the box (the one that already has its size comes first) or **Back on the table**.
-- When every garment has passed and is in a box, **🏁 Finish order** prints every box's outside labels (and any packing list that changed) and the sign-off ticket. What printed before the order was put aside is remembered: the open-items lists do not print again unless they changed.
+- When every garment has passed and is in a box, **🏁 Finish order** prints every box's outside labels (and any packing list that changed) and the sign-off ticket; the done screen names what really printed (a box left open for a ship-with order prints nothing then). What printed before the order was put aside is remembered: the open-items lists do not print again unless they changed.
 
 ### The Print menu
 
@@ -615,7 +615,7 @@ Two orders ship together and one of them was done, or will be done, without Jers
 2. **Customer** and **Ships with** (the Jersey QC order it ships with).
 3. One card a box: **Team**, **Style** if any, and how many of each size (**＋ size** adds a size). **＋ Add a box** for the next one.
    - Packed first, outside: tick **Left open for …** on a box the Jersey QC order is to fill. That order's station takes it at its start, like a box another station left open.
-   - Packed after the Jersey QC order: **＋ Into Box N of …** is a box that order left open; type what went into it.
+   - Packed after the Jersey QC order: **＋ Into Box N of …** is a box that order left open; its team fills in as that box's team is written. Type what went into it.
 4. The line under the boxes says how many are packed against the order and which size is short or over. **Save order …**.
 
 Saved, it counts like a finished order: the shipment's "Box X of Y" includes its boxes, the STILL TO COME list leaves it out, and it shows in the Orders list and the day sheet under **Outside Jersey QC**. Only its counts are kept, no scans or flags. Saving the same order again replaces it.

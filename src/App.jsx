@@ -62,7 +62,7 @@ import { journalEntry, openJournal, endJournal, endOpen, reopenJournal, resumeJo
 import { flagLabel, listChunks, cleanSpots, printJobSafe, isTallTicket, labelSize as labelDots, DEFAULT_FLAG_LABEL_SIZE } from "./lib/labels.js";
 // The hub's count of a print includes the copies (printJob), so the status line needs no note about them.
 import { nowStep, orderComplete, listIds, isExtraEntry, extraKind, extraBox, extraRow, extrasIn } from "./lib/packing.js";
-import { openItemsParts, labelSig, sigWithoutCount, signoffJobs, lateRows, boxStateWords } from "./lib/printjobs.js";
+import { openItemsParts, labelSig, sigWithoutCount, signoffJobs, lateRows, boxStateWords, finishPrintWords } from "./lib/printjobs.js";
 // What the end-of-order printing has printed (2 Dec 2026), as saved with the order; an order saved before has none.
 // `paper`: { [box]: what its OUTSIDE labels said when they printed (labelSig; until 3 Dec 2026 every label of the box,
 // the count label too: sigWithoutCount reads such a record without it) };
@@ -7718,7 +7718,7 @@ export default function App() {
     const words = waiting ? "what the order waits for (missing, damaged, extras) and the sign-off ticket"
       : shortN ? "the labels of every box that ships, the MISSING list and the sign-off ticket"
       : lateShip ? "the late garments' packing list (the boxes that shipped before do not print again) and the sign-off ticket"
-      : "every box's outside labels (and any packing list that changed) and the sign-off ticket";
+      : finishPrintWords(groups.map(g => g.key));   // what really printed: a box left open for a ship-with order prints nothing
     setFinished({ status: "printing", ...st, text: `${pre}Printing ${words}…` });
     printGroups(groups)
       .then(r => setFinished({ status: "done", ...st, text: `${pre}Printed ${words}: ${r.count} ${r.count === 1 ? "label" : "labels"} on ${r.printer}.${waitWords}` }))

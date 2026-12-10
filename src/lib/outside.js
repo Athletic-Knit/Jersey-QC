@@ -84,6 +84,17 @@ export function packedBySize(boxes, wanted = {}) {
   return sizes.map(size => ({ size, want: wanted[size] ?? null, packed: packed[size] || 0 }));
 }
 
+// The team of a box another order left open, as it is written (10 Dec 2026): a pool box's `key` is the team in small
+// letters (fieldKey, so a station finds it), and "Into Box 1 of 278190" filled the team in as "wolves". The team comes
+// from the box's own garments, else its label, else the key. "" for a box not sorted by team.
+export function poolBoxTeam(p) {
+  if (!p || p.by !== "team" || !p.key) return "";
+  const same = t => fieldKey("team", t) === p.key;
+  const fromItems = (p.items || []).map(x => S(x?.team)).find(t => t && same(t));
+  if (fromItems) return fromItems;
+  return same(p.label) ? S(p.label) : p.key;
+}
+
 // What the order should hold, from the lookup: the website's roster by size and team, else Paragon's garments by size.
 export function wantedOf(r) {
   const sizes = {}, teams = new Set(), styles = new Set();

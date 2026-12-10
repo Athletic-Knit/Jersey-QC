@@ -581,6 +581,21 @@ export function damagedListJobs(pack) { return damagedListLabels(damagedItems(pa
 // The DAMAGED box's label: printed with the order's first flag, once an order.
 export const damagedBoxLabel = pack => ({ type: "damagedBox", bin: "DAMAGED", title: "DAMAGED", label: "Flagged garments", by: "", count: 0, orderNumber: String(pack?.orderNumber || "") });
 
+// What Finish order printed on a complete order, in words for the done screen, from the keys of the print groups it
+// sent (finishGroupsOf in App.jsx: "box:<bin>", "extras", "shipwait", "signoff"). Before 10 Dec 2026 the screen always
+// said "every box's outside labels", also when the order's only box was left open for a ship-with order and printed
+// nothing (the walkthrough of 10 Dec 2026: STILL TO COME and the sign-off ticket were all that came out).
+export function finishPrintWords(keys = []) {
+  const ks = (keys || []).map(String), boxes = ks.filter(k => k.startsWith("box:")).length;
+  const parts = [];
+  if (boxes) parts.push(`${boxes === 1 ? "1 box's" : `${boxes} boxes'`} outside labels (and any packing list that changed)`);
+  if (ks.includes("extras")) parts.push("the EXTRAS & DUPLICATES list");
+  if (ks.includes("shipwait")) parts.push("the STILL TO COME list");
+  if (ks.includes("signoff")) parts.push("the sign-off ticket");
+  if (!parts.length) return "nothing";
+  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
 // One of the hub's order records (GET /api/hub/orders) → a pack. Its box
 // names are left as they were recorded: an order from before the boxes had
 // two numbers prints the numbers its boxes carry.

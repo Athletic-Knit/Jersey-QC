@@ -2025,3 +2025,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tried:** a server from the worktree (port 5177, prints captured to files): the board's order 278185 with a box left open (keys put in lower case by hand, before 9de55c1), Jersey QC order 278186 started at Station 1: "Already open: 14 from order 278185 in it", the Packing card line, and the packing list's ZPL with "7190-H · 278185 BY HAND · 12 pcs", A-M 4 pcs, A-L 8 pcs.
 - **Not done:** not merged into `Shiv_feature` or `development`, not on testing or the floor.
 - **Help:** hand-packed-box
+
+## 2026-12-10 · Two fixes found by the ship-with walkthrough: the team of a box left open, and the done screen's printed line
+- **Found:** running both ship-with cases on a test server for the walkthrough page (10 Dec 2026). (1) On the board's Packed outside Jersey QC form, **＋ Into Box 1 of 278190** filled the box's team in as "wolves": a box left open is keyed by its team in small letters (`fieldKey`, so a station finds it), and the form took the key. (2) Finish order on an order whose only box was left open for a ship-with order said "Printed every box's outside labels (and any packing list that changed) and the sign-off ticket: 2 labels", when the two labels were STILL TO COME and the sign-off ticket.
+- **Changed:** `src/lib/outside.js` `poolBoxTeam`: the team as written on the box's garments, else its label, else the key; `OutsideOrderDialog.jsx` uses it. `src/lib/printjobs.js` `finishPrintWords`: what Finish order printed, from the keys of the print groups it sent (boxes' outside labels, the EXTRAS & DUPLICATES list, STILL TO COME, the sign-off ticket); `printFinishLists` in App.jsx uses it on a complete order. The other cases (an order not complete, shipping short, late garments) keep their words.
+- **Docs:** docs/OPERATOR-GUIDE.md (the done screen names what printed).
+- **Tests:** `outside.test.js` (`poolBoxTeam`: garments, label, key, not by team), `printjobs.test.js` (`finishPrintWords`: only STILL TO COME and the ticket, two boxes, all four, nothing).
+- **Not done:** not clicked through again on a test server. Not on testing or the floor.
+- **Help:** none — the Help topics describe what Finish order prints, which did not change; only the done screen's sentence did.

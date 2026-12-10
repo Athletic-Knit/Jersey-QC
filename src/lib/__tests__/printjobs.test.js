@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 import { buildBinMap, closeBin } from "../roster.js";
-import { packBoxes, keyOfBox, boxListJobs, boxListLabels, flagJobs, packFromRecord, labelSig, sigWithoutCount } from "../printjobs.js";
+import { packBoxes, keyOfBox, boxListJobs, boxListLabels, flagJobs, packFromRecord, labelSig, sigWithoutCount, finishPrintWords } from "../printjobs.js";
 import { createHub } from "../../../hub-plugin.js";
 
 const row = (i, o = {}) => ({ _id: i, name: `P${i}`, number: String(i + 1), team: i < 4 ? "Navy" : "Red", size: "A-L", scanned: "pass", ...o });
@@ -357,5 +357,17 @@ describe("third check, 24 Nov 2026", () => {
     expect(s.failed.map(x => x.reason)).toEqual(["Hole or snag"]);
     expect(s.extra.map(x => x.reason)).toEqual(["Duplicate — scanned again after passing"]);
     expect(s.counts).toMatchObject({ failed: 1, extra: 1 });
+  });
+});
+
+// The done screen said "Printed every box's outside labels" when the only box was left open for a ship-with order and
+// printed nothing (the walkthrough of 10 Dec 2026): it now names what printed.
+describe("finishPrintWords", () => {
+  it("names only what printed", () => {
+    expect(finishPrintWords(["shipwait", "signoff"])).toBe("the STILL TO COME list and the sign-off ticket");
+    expect(finishPrintWords(["box:1", "box:2", "signoff"])).toBe("2 boxes' outside labels (and any packing list that changed) and the sign-off ticket");
+    expect(finishPrintWords(["box:1", "extras", "shipwait", "signoff"])).toBe("1 box's outside labels (and any packing list that changed), the EXTRAS & DUPLICATES list, the STILL TO COME list and the sign-off ticket");
+    expect(finishPrintWords(["signoff"])).toBe("the sign-off ticket");
+    expect(finishPrintWords([])).toBe("nothing");
   });
 });

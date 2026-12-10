@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 import { createHub } from "../../../hub-plugin.js";
-import { cleanOutside, outsideRecord, outsidePoolBoxes, packedBySize } from "../outside.js";
+import { cleanOutside, outsideRecord, outsidePoolBoxes, packedBySize, poolBoxTeam } from "../outside.js";
 import { shipWithInfo, shipPlace } from "../shipwith.js";
 import { packFromRecord, packBoxes } from "../printjobs.js";
 import { openBoxKeys, fieldKey } from "../roster.js";
@@ -97,5 +97,22 @@ describe("POST /api/hub/outside", () => {
     expect(box2.label).toMatch(/Navy/);
     // Another outside order cannot take the same box.
     expect((await call("POST", "/outside", { order: "278191", boxes: [{ team: "Navy", sizes: [{ size: "A-S", qty: 1 }], into: id }] })).status).toBe(409);
+  });
+});
+// "Into Box 1 of 278190" filled the team in as "wolves" (the walkthrough of 10 Dec 2026): the box's key is in small letters.
+describe("poolBoxTeam", () => {
+  it("takes the team as written on the box's garments, then its label, then the key", () => {
+    expect(poolBoxTeam({ by: "team", key: "wolves", label: "Wolves", items: [{ team: "Wolves", size: "A-M" }] })).toBe("Wolves");
+    expect(poolBoxTeam({ by: "team", key: "red wings", label: "Box 3", items: [{ team: "Red Wings" }] })).toBe("Red Wings");
+    expect(poolBoxTeam({ by: "team", key: "wolves", label: "Wolves", items: [] })).toBe("Wolves");
+    expect(poolBoxTeam({ by: "team", key: "wolves", label: "Wolves + Hawks" })).toBe("wolves");
+  });
+  it("is empty for a box not sorted by team, or no box", () => {
+    expect(poolBoxTeam({ by: "size", key: "a-m", label: "A-M" })).toBe("");
+    expect(poolBoxTeam(null)).toBe("");
+  });
+  it("gives the team a station's own left-open box was keyed by", () => {
+    const key = fieldKey("team", "Wolves");
+    expect(poolBoxTeam({ by: "team", key, label: "Wolves", items: [{ team: "Wolves" }] })).toBe("Wolves");
   });
 });

@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hub } from "../lib/hub.js";
 import { shipNorm, orderList, DEFAULT_SIZES, bySize } from "../lib/roster.js";
-import { packedBySize, wantedOf } from "../lib/outside.js";
+import { packedBySize, wantedOf, poolBoxTeam } from "../lib/outside.js";
 import { ShipWithField } from "../App.jsx";
 import { FONT_DISPLAY } from "../shared.js";
 import { Dialog, Btn, Field } from "./ui.jsx";
@@ -63,7 +63,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
   const setQty = (i, size, qty) => { sizesSet.current = true; setBoxes(bs => bs.map((b, k) => (k === i ? { ...b, sizes: b.sizes.map(x => (x.size === size ? { ...x, qty } : x)) } : b))); };
   const addSize = (i, size) => { if (size) setBoxes(bs => bs.map((b, k) => (k === i && !b.sizes.some(x => x.size === size) ? { ...b, sizes: [...b.sizes, { size, qty: "" }].sort((a, c) => bySize(a.size, c.size)) } : b))); };
   const sizesNow = Object.keys(wanted.sizes);
-  const addBox = into => setBoxes(bs => [...bs, { ...newBox(sizesNow, into?.key && into.by === "team" ? into.key : ""), into: into?.id || "" }]);
+  const addBox = into => setBoxes(bs => [...bs, { ...newBox(sizesNow, poolBoxTeam(into)), into: into?.id || "" }]);
   const remove = i => setBoxes(bs => bs.filter((_, k) => k !== i));
 
   const clean = boxes.map(b => ({ ...b, sizes: b.sizes.map(x => ({ size: x.size, qty: Math.max(0, Math.round(Number(x.qty) || 0)) })) }));
