@@ -9,6 +9,7 @@
 //   DELETE /api/hub/stations/:id/carried?key=…   supervisor marks an item from an earlier order done
 //   GET    /api/hub/orders?q=264247         an order by its number, any day in the ledger: rows, boxes, flags — the station's Print menu
 //   GET    /api/hub/ledger?from=&to=         several days, slim (no photos, no rosters) — the board's "Compare days" workbook
+//   POST   /api/hub/ledger/ship             { station, order, run, ship: { before, others } } — a finished order's outside labels were printed again with the shipment's new box count (10 Dec 2026)
 //   GET    /api/hub/ledger?station=&order=&run=&date=   { rec, events } — one run of an order, its events from every day — the board's order view, order sheet, damage report
 //                                            (events include the scan journal's reads, status "read": every read, how it ended, whether it was confirmed)
 //   GET    /api/hub/ledger?date=YYYY-MM-DD   every scan event and order of that day (default today) — the day sheet;
@@ -82,12 +83,22 @@ const knownGarment = g => (typeof g === "string" && GARMENT_IDS.includes(g) ? g 
 const openBoxItem = x => ({ order: String(x?.order ?? ""), number: String(x?.number ?? ""), name: String(x?.name ?? ""), size: String(x?.size ?? ""), team: String(x?.team ?? ""),
   ...(x?.item ? { item: String(x.item).slice(0, 60) } : {}), ...(typeof x?.stitched === "boolean" ? { stitched: x.stitched } : {}),
   ...(x?.style ? { style: String(x.style).slice(0, 60) } : {}), ...(x?.outside === true ? { outside: true } : {}) });   // style: the order form's; outside: packed outside Jersey QC (10 Dec 2026), kept through take, give back and leave open again
+// How much the open-box pool and an order's carried boxes hold (10 Dec 2026, the user: a 500-jersey shipment must never
+// lose a box or what is in it). Far above a real shipment; past them the list is cut AND the server log says so, never
+// silently (they were 20 boxes and 500 pieces a box, cut without a word).
+const OPEN_BOX_ITEMS = 5000, CARRIED_BOXES = 500, BOX_ORDERS = 50, BOX_KEYS = 500;
+const capped = (list, max, what) => { const a = Array.isArray(list) ? list : []; if (a.length > max) console.error(`[hub] ${what}: ${a.length}, only ${max} kept`); return a.slice(0, max); };
+// "st-station1" → "Station 1", for messages a supervisor reads.
+const stationWords = s => { const m = /^(?:st-)?station(\d+)$/i.exec(String(s || "")); return m ? `Station ${m[1]}` : String(s || "a station"); };
 // The boxes an order took from a ship-with order, as its ledger record keeps them (9 Dec 2026): a reprint of a past
 // order's box then lists the other order's garments too (before, the record had none of them, and the box's packing
-// list and outside label left the other order out). At most 20 boxes of 500 garments, as the open-box pool.
-const carriedBoxes = list => (Array.isArray(list) ? list : []).slice(0, 20).map(c => ({ bin: String(c?.bin ?? ""), from: String(c?.from ?? ""), label: String(c?.label ?? "").slice(0, 200),
-  orders: (Array.isArray(c?.orders) ? c.orders : []).map(String).slice(0, 20), keys: (Array.isArray(c?.keys) ? c.keys : []).map(String).slice(0, 50),
-  items: (Array.isArray(c?.items) ? c.items : []).slice(0, 500).map(openBoxItem) }));
+// list and outside label left the other order out).
+// `fromBin` / `fromRun`: the box's number and the run in the order it came from (10 Dec 2026), so the database can say the
+// two orders' boxes are one box (db/import-hub.js); a box taken at an order's start keeps its number (fromBin = bin).
+const carriedBoxes = list => capped(list, CARRIED_BOXES, "boxes taken from ship-with orders").map(c => ({ bin: String(c?.bin ?? ""), from: String(c?.from ?? ""), label: String(c?.label ?? "").slice(0, 200),
+  fromBin: String(c?.fromBin ?? c?.bin ?? ""), fromRun: Number(c?.fromRun ?? c?.run) || 0,
+  orders: capped(c?.orders, BOX_ORDERS, "orders of a carried box").map(String), keys: capped(c?.keys, BOX_KEYS, "keys of a carried box").map(String),
+  items: capped(c?.items, OPEN_BOX_ITEMS, `pieces in carried box ${c?.bin}`).map(openBoxItem) }));
 // Where the damage is on a flag (24 Nov 2026): the garment and up to three
 // spots ride on the flag's event. Like a photo, the newest spots that are not
 // empty win, and a re-send without them never wipes them (an older station, or
@@ -321,8 +332,20 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
   // them. → [{ bin, for: [the other orders], takenBy? }], `takenBy` the order that took it. Empty: no such box.
   const leftOpenOf = o => Object.values(state.openBoxes || {})
     .filter(b => o && String(b.from) === String(o.order) && b.station === o.station && (Number(b.run) || 0) === (Number(o.run) || 0))
-    .map(b => ({ bin: String(b.bin), for: (b.orders || []).map(String).filter(x => x !== String(o.order)), ...(b.takenBy ? { takenBy: String(b.takenBy.order ?? "") } : {}) }));
+    .map(b => ({ bin: String(b.bin), for: (b.orders || []).map(String).filter(x => x !== String(o.order)), ...(b.takenBy ? { takenBy: String(b.takenBy.order ?? ""), takenStation: String(b.takenBy.station ?? "") } : {}) }));
   const withLeftOpen = o => { const lo = leftOpenOf(o); return lo.length ? { ...o, leftOpen: lo } : o; };
+  // The open boxes an order still running could take (fix 1, 10 Dec 2026): not taken, not left by this order itself, and
+  // for this order or one it ships with (as takeOpenBoxes asks at an order's start). → [{ id, from, bin, label, by, key,
+  // keys, count, manual }], oldest first. None for no order, or one finished.
+  const waitingBoxesFor = (orderNumber, shipWith, finishedAt) => {
+    const ord = String(orderNumber || "").trim();
+    if (!ord || finishedAt) return [];
+    const want = new Set([ord, ...(Array.isArray(shipWith) ? shipWith : []).map(s => String(s).trim())].filter(Boolean));
+    return Object.values(state.openBoxes || {})
+      .filter(b => !b.takenBy && String(b.from) !== ord && (b.orders || []).some(o => want.has(String(o))))
+      .sort((a, b) => (a.at || 0) - (b.at || 0))
+      .map(b => ({ id: b.id, from: String(b.from || ""), bin: String(b.bin || ""), label: String(b.label || ""), by: b.by, key: b.key, keys: b.keys || [], count: (b.items || []).length, ...(b.manual ? { manual: true } : {}) }));
+  };
   // One exit listener for every hub: a pending write is flushed when the dev server stops.
   if (!globalThis.__jerseyQcExit) { globalThis.__jerseyQcExit = true; globalThis.process?.on?.("exit", () => hubs.forEach(h => h.flush())); }
   // Closing: what is pending is written now, and nothing more is saved from this hub (the newest
@@ -710,7 +733,11 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           // The supervisor changed an order this station has taken (note 22): what changed and the new values. The station
           // applies the edit once (it keeps the newest `at` it took).
           const rosterEdits = Object.values(state.rosters).filter(r => r.takenBy?.station === id && r.edit?.fields).map(r => ({ id: r.id, at: r.edit.at, by: r.edit.by, words: r.edit.words, fields: r.edit.fields }));
-          return json(res, 200, { ok: true, ...(setOrder ? { setOrder } : {}), ...(rosterEdits.length ? { rosterEdits } : {}), ...(admin ? { configVersion: admin.version?.() || 0 } : {}) });   // 0 too, so a reset admin file is noticed (Fable's review, L9)
+          // Boxes waiting for the order this station runs (fix 1, 10 Dec 2026): a box another order of the shipment left
+          // open after this one started (a box packed outside Jersey QC typed in late, most often). The station only looked
+          // at the start, so such a box waited for ever. Slim (no pieces): the station takes it whole when the operator says.
+          const waitingBoxes = waitingBoxesFor(body.orderNumber, body.shipWith, body.finishedAt);
+          return json(res, 200, { ok: true, ...(setOrder ? { setOrder } : {}), ...(rosterEdits.length ? { rosterEdits } : {}), ...(waitingBoxes.length ? { waitingBoxes } : {}), ...(admin ? { configVersion: admin.version?.() || 0 } : {}) });   // 0 too, so a reset admin file is noticed (Fable's review, L9)
         }
         // The supervisor gives a station's running order its number from the board.
         if (req.method === "POST" && id && parts[2] === "order") {
@@ -769,6 +796,22 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
       // order sheet and order damage report read one day only, so an order repaired on a later day
       // lost its earlier flags there): ?station=&order=&run=[&date=]. `rec` is the run's NEWEST record
       // (the run is the one on `date` when no run is asked); `events` are the run's, any day, photos kept.
+      // A finished order's outside labels printed again with the shipment's new box count (fix 6, 10 Dec 2026): the board
+      // reprinted them after another order of the shipment was recorded. The record keeps where its boxes stand now, so
+      // "Box labels out of date" goes away and a later reprint numbers the same. Only `ship` changes; every run of it.
+      if (kind === "ledger" && req.method === "POST" && id === "ship") {
+        const body = await readBody(req);
+        const before = Number(body?.ship?.before), others = Number(body?.ship?.others);
+        if (!String(body?.order || "").trim() || !Number.isFinite(before) || !Number.isFinite(others)) return json(res, 400, { error: "order and ship { before, others } required" });
+        const ship = { before: Math.max(0, Math.round(before)), others: Math.max(0, Math.round(others)) };
+        let n = 0;
+        for (const d of Object.values(state.ledger || {})) for (const o of Object.values(d.orders || {}))
+          if (String(o.order) === String(body.order) && o.station === String(body.station ?? o.station) && (Number(o.run) || 0) === (Number(body.run) || 0)) { o.ship = ship; n++; }
+        if (!n) return json(res, 404, { error: "no such order run" });
+        save();
+        console.log(`[hub] ${new Date(now_()).toLocaleTimeString()} board: order ${body.order} outside labels printed again as Box ${ship.before + 1}… of ${"+" + ship.others} other boxes`);
+        return json(res, 200, { ok: true, ship });
+      }
       if (kind === "ledger" && req.method === "GET" && new URL(req.url, "http://hub").searchParams.get("order")) {
         const q = new URL(req.url, "http://hub").searchParams;
         const station = String(q.get("station") || ""), order = String(q.get("order")), run = Number(q.get("run")) || 0, date = String(q.get("date") || "");
@@ -1122,27 +1165,47 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           if (!p || (p.takenBy && !(p.takenBy.station === OUTSIDE_STATION && String(p.takenBy.order) === o.order))) return json(res, 409, { error: "That open box is gone: another order took it, or it was given up." });
           taken[b.into] = p;
         }
-        // Saved before: its record and the boxes it left open (not taken yet) go; boxes it took and no longer names are given back.
         const led = (state.ledger ||= {});
-        for (const d of Object.values(led)) for (const [k, rec] of Object.entries(d.orders || {})) if (rec.station === OUTSIDE_STATION && String(rec.order) === o.order) delete d.orders[k];
-        for (const [k, p] of Object.entries(pool)) {
-          if (p.station === OUTSIDE_STATION && String(p.from) === o.order && !p.takenBy) delete pool[k];
-          else if (p.takenBy?.station === OUTSIDE_STATION && String(p.takenBy.order) === o.order && !taken[k]) delete p.takenBy;
-        }
+        const prevRecs = [];
+        for (const d of Object.values(led)) for (const [k, rec] of Object.entries(d.orders || {})) if (rec.station === OUTSIDE_STATION && String(rec.order) === o.order) prevRecs.push([d, k, rec]);
+        const prev = prevRecs.map(x => x[2]).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0))[0] || null;
         const rec = outsideRecord(o, { at, taken });
+        const open = outsidePoolBoxes(o, rec);
+        const tooFull = open.find(b => b.items.length > OPEN_BOX_ITEMS);
+        if (tooFull) return json(res, 400, { error: `Box ${tooFull.bin} would hold ${tooFull.items.length} pieces: at most ${OPEN_BOX_ITEMS} in one box.` });
+        // Saved again after a station took one of its open boxes (fix 4, 10 Dec 2026): that box is in the station's hands.
+        // It stays taken and is never offered again; a save that changes what is in it, or drops it, is refused, because
+        // the station holds those garments now. Checked before anything is changed.
+        const mine = Object.values(pool).filter(p => p.station === OUTSIDE_STATION && String(p.from) === o.order);
+        const sigOf = (r, bin) => { const c = r?.closedBins?.find(x => x.bin === bin); if (!c) return null; const ids = new Set(c.ids); const n = {}; for (const row of r.rows || []) if (ids.has(row._id)) { const k = `${row.size}|${row.team || ""}|${row.style || ""}`; n[k] = (n[k] || 0) + 1; } return JSON.stringify(Object.entries(n).sort()); };
+        for (const p of mine.filter(x => x.takenBy)) {
+          const now = rec.closedBins.find(c => c.bin === p.bin && c.leftOpen);
+          if (!now || (prev && sigOf(prev, p.bin) !== sigOf(rec, p.bin))) return json(res, 409, { error: `Box ${p.bin} is already at ${stationWords(p.takenBy.station)} for order ${p.takenBy.order}: its contents can't change here.`, taken: [{ bin: p.bin, order: p.takenBy.order, station: p.takenBy.station }] });
+        }
+        // Saved before: its record goes; the boxes it left open and nobody took are replaced; boxes it went into and no
+        // longer names are given back.
+        for (const [d, k] of prevRecs) delete d.orders[k];
+        const openBins = new Set(open.map(b => b.bin));
+        for (const p of mine) if (!p.takenBy && !openBins.has(p.bin)) delete pool[p.id];
+        for (const [k, p] of Object.entries(pool)) if (p.takenBy?.station === OUTSIDE_STATION && String(p.takenBy.order) === o.order && !taken[k]) delete p.takenBy;
         const today = new Date(at).toLocaleDateString("en-CA");
         const day = (led[today] ||= { events: {}, orders: {} });
         day.orders[`${OUTSIDE_STATION}|${o.order}`] = rec;
         for (const id of Object.keys(taken)) pool[id].takenBy = { station: OUTSIDE_STATION, order: o.order, at };
-        const ids = outsidePoolBoxes(o, rec).map((b, i) => {
-          const bid = at.toString(36) + "o" + i.toString(36) + Math.random().toString(36).slice(2, 5);
-          pool[bid] = { run: 0, id: bid, orders: b.orders.slice(0, 20), by: b.by, key: b.key, keys: b.keys.slice(0, 50), size: "", label: b.label, bin: b.bin, manual: true,
-            items: b.items.slice(0, 500).map(x => ({ ...openBoxItem(x), ...(x.style ? { style: String(x.style).slice(0, 60) } : {}), outside: true })), station: OUTSIDE_STATION, from: o.order, at };
+        const keptTaken = [];
+        const ids = open.map((b, i) => {
+          const same = mine.find(x => x.bin === b.bin);
+          if (same?.takenBy) { keptTaken.push({ bin: same.bin, order: same.takenBy.order, station: same.takenBy.station }); return null; }
+          const bid = same?.id || at.toString(36) + "o" + i.toString(36) + Math.random().toString(36).slice(2, 5);
+          // Each item keeps its own marks: this order's pieces are `outside` (outsidePoolBoxes), a Jersey QC jersey carried
+          // on in an Into box is not (fix 5: it used to be marked packed by hand with the rest).
+          pool[bid] = { run: 0, id: bid, orders: b.orders, by: b.by, key: b.key, keys: b.keys, size: "", label: b.label, bin: b.bin, manual: true,
+            items: b.items.map(openBoxItem), station: OUTSIDE_STATION, from: o.order, at };
           return bid;
-        });
+        }).filter(Boolean);
         save();
-        console.log(`[hub] ${new Date(at).toLocaleTimeString()} board: order ${o.order} packed outside Jersey QC, ${rec.rows.length} garments in ${rec.closedBins.length} box${rec.closedBins.length === 1 ? "" : "es"}${ids.length ? `, ${ids.length} left open` : ""}`);
-        return json(res, 200, { ok: true, garments: rec.rows.length, boxes: rec.closedBins.length, open: ids });
+        console.log(`[hub] ${new Date(at).toLocaleTimeString()} board: order ${o.order} packed outside Jersey QC, ${rec.rows.length} garments in ${rec.closedBins.length} box${rec.closedBins.length === 1 ? "" : "es"}${ids.length ? `, ${ids.length} left open` : ""}${keptTaken.length ? `, ${keptTaken.length} already taken` : ""}`);
+        return json(res, 200, { ok: true, garments: rec.rows.length, boxes: rec.closedBins.length, open: ids, taken: keptTaken });
       }
       // Boxes left open for an order that ships with this one (the owner, 20 Nov 2026: a
       // half-full box waits for the ship-with order, of the same team or customer, and is
@@ -1158,7 +1221,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         }
         if (req.method === "POST" && !id) {
           const body = await readBody(req);
-          const list = Array.isArray(body.boxes) ? body.boxes.slice(0, 200) : [];
+          const list = capped(body.boxes, CARRIED_BOXES, `boxes left open by order ${body.order}`);
           const station = String(body.station ?? ""), from = String(body.order ?? ""), run = Number(body.run) || 0;
           if (!list.length && !run) return json(res, 400, { error: "boxes required" });
           // Each Finish order of a ship-with order sends the WHOLE set of boxes it leaves open, also
@@ -1175,8 +1238,8 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
             const same = mine.find(x => x.bin === String(b.bin ?? ""));
             if (same?.takenBy) { taken.push({ bin: same.bin, order: same.takenBy.order, station: same.takenBy.station }); return null; }
             const bid = same?.id || now_().toString(36) + i.toString(36) + Math.random().toString(36).slice(2, 5);
-            pool[bid] = { run, id: bid, orders: [...new Set((b.orders || []).map(String).filter(Boolean))].slice(0, 20), by: String(b.by ?? "team"), key: String(b.key ?? ""), keys: (Array.isArray(b.keys) ? b.keys : []).slice(0, 50).map(String), size: ["small", "medium", "large"].includes(b.size) ? b.size : "", label: String(b.label ?? ""), bin: String(b.bin ?? ""),
-              items: (Array.isArray(b.items) ? b.items : []).slice(0, 500).map(openBoxItem),
+            pool[bid] = { run, id: bid, orders: capped([...new Set((b.orders || []).map(String).filter(Boolean))], BOX_ORDERS, "orders of an open box"), by: String(b.by ?? "team"), key: String(b.key ?? ""), keys: capped(b.keys, BOX_KEYS, "keys of an open box").map(String), size: ["small", "medium", "large"].includes(b.size) ? b.size : "", label: String(b.label ?? ""), bin: String(b.bin ?? ""),
+              items: capped(b.items, OPEN_BOX_ITEMS, `pieces in open box ${b.bin} of order ${body.order}`).map(openBoxItem),
               station: String(body.station ?? ""), from: String(body.order ?? ""), at: now_() };
             return bid;
           }).filter(Boolean);
@@ -1192,7 +1255,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           const body = await readBody(req);
           if (!b.takenBy || b.takenBy.station !== String(body.station ?? "")) return json(res, 409, { error: "this box is not taken by this station" });
           delete b.takenBy;
-          b.items = (Array.isArray(body.items) ? body.items : []).slice(0, 500).map(openBoxItem);
+          b.items = capped(body.items, OPEN_BOX_ITEMS, `pieces given back in open box ${b.bin}`).map(openBoxItem);
           save();
           console.log(`[hub] ${time} ${body.station || "?"}: gave back open box ${b.bin} (${b.label}, ${b.items.length} in it) for order ${b.from}`);
           return json(res, 200, { ok: true });

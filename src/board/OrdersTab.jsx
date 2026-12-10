@@ -14,6 +14,7 @@ import { orderDone, doneAt } from "../lib/ledgerview.js";
 import { stationLabel, FONT_DISPLAY } from "../shared.js";
 import { Btn, Chip, Panel, Status, Bar } from "./ui.jsx";
 import { input, hm, useNow } from "./util.js";
+import { useWaitingBoxes, useStaleLabels } from "./useShipBoard.js";
 
 const FILTERS = [["all", "All"], ["waiting", "Waiting"], ["running", "Running"], ["done", "Done"], ["aside", "Unfinished"]];
 
@@ -40,7 +41,7 @@ function useLedgerOrders(day, range) {
 
 const VIEW_KEY = "jerseyqc.board.ordersView";
 
-export default function OrdersTab({ rosters, pile, stations, todayStr, by, onOpenOrder, onPile, onChanged, onMsg, onSheet, onPlan, onEdit, onOutside }) {
+export default function OrdersTab({ rosters, pile, stations, todayStr, by, onOpenOrder, onPile, onChanged, onMsg, onSheet, onPlan, onEdit, onOutside, onReprint }) {
   const [view, setViewState] = useState(() => { try { return sessionStorage.getItem(VIEW_KEY) || "orders"; } catch { return "orders"; } });
   const setView = v => { setViewState(v); try { sessionStorage.setItem(VIEW_KEY, v); } catch { /* a private window */ } };
   const plannedN = plannedOrders(rosters).length;
@@ -50,6 +51,12 @@ export default function OrdersTab({ rosters, pile, stations, todayStr, by, onOpe
   const [range, setRange] = useState(null);
   const { orders, days } = useLedgerOrders(day, range);
   const now = useNow(60000);
+  // Ship-with (10 Dec 2026): a running order's box still waiting for it (fix 1), a finished order's Box X of Y out of date (fix 6).
+  // A running order, or an order packed outside Jersey QC (no station will take a box left open for it: the supervisor
+  // saves it again with "Into Box …"; case 10 of the scenarios of 10 Dec 2026).
+  const runningNums = useMemo(() => orders.filter(o => !orderDone(o) || o.station === "outside").map(o => o.order), [orders]);
+  const waitingFor = useWaitingBoxes(runningNums);
+  const stale = useStaleLabels(range ? [] : orders);   // a range is slim (no boxes): one day at a time
 
   const lines = useMemo(() => {
     const aside = new Map(pile.map(p => [`${p.order}|${p.run || 0}`, p]));
@@ -134,7 +141,12 @@ export default function OrdersTab({ rosters, pile, stations, todayStr, by, onOpe
                   {l.total ? <div style={{ display: "flex", alignItems: "center", gap: 10 }}><div style={{ flex: 1 }}><Bar value={(l.done / l.total) * 100} tone={l.kind === "done" ? "green" : "blue"} height={8} /></div><span style={{ fontSize: 15, color: "var(--k-ink-2)", whiteSpace: "nowrap" }}><strong>{l.done}</strong> / {l.total}</span></div> : <span style={{ color: "var(--k-ink-4)" }}>—</span>}
                 </td>
                 <td style={{ ...td, fontWeight: 700, color: l.flags ? "var(--k-red-ink)" : "var(--k-ink-4)" }}>{l.flags || "—"}</td>
-                <td style={td}><Status tone={l.status.tone}>{l.status.text}</Status></td>
+                <td style={td}><Status tone={l.status.tone}>{l.status.text}</Status>
+                  {(l.kind === "running" || l.rec?.station === "outside") && waitingFor[l.order]?.length > 0 && <div data-testid={`box-waiting-${l.order}`} style={{ marginTop: 6, fontSize: 14, fontWeight: 700, color: "var(--k-amber-ink-2)" }}>{waitingFor[l.order].map(f => `${f}'s box`).join(" and ")} {waitingFor[l.order].length === 1 ? "is" : "are"} left open for {l.order}.{l.rec?.station === "outside" && onOutside && <> <Btn size="sm" onClick={e => { e.stopPropagation(); onOutside({ order: l.order }); }}>Put pieces in it</Btn></>}</div>}
+                  {l.rec && (s => s && <div data-testid={`labels-stale-${l.order}`} style={{ marginTop: 6, fontSize: 14, fontWeight: 700, color: "var(--k-amber-ink-2)" }} onClick={e => e.stopPropagation()}>
+                    Box labels out of date: printed as of {s.printedY}, the shipment is now {s.nowY} boxes.{onReprint && <> <Btn size="sm" onClick={() => onReprint(l.rec, s.ship)} data-testid={`reprint-${l.order}`}>🖨 Print them again</Btn></>}
+                  </div>)(stale[`${l.rec.station}|${l.rec.order}|${l.rec.run || 0}`])}
+                </td>
                 <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }} onClick={e => e.stopPropagation()}>
                   {l.roster && !l.rec && <span style={{ display: "inline-flex", gap: 8 }}>{onEdit && <Btn size="sm" onClick={() => onEdit(l.roster)} data-testid={`edit-${l.roster.orderNumber}`} title={l.roster.takenBy ? "Started: change the order number, customer, ships with, notes, STOP sign or inspection" : "Change anything: it has not started"}>✎ Edit</Btn>}{l.roster.takenBy && <Btn size="sm" onClick={() => release(l.roster)}>Release</Btn>}{!l.roster.takenBy && <Btn size="sm" onClick={() => toPlan(l.roster)} title="Off the floor: back to the planned orders">↩ To planned</Btn>}<Btn size="sm" kind="quiet" onClick={() => remove(l.roster)}>Remove</Btn></span>}
                   {l.rec && <span style={{ display: "inline-flex", gap: 8 }}>{l.roster && onEdit && !orderDone(l.rec) && <Btn size="sm" onClick={() => onEdit(l.roster)} data-testid={`edit-${l.roster.orderNumber}`} title="Running: change the order number, customer, ships with, notes, STOP sign or inspection">✎ Edit</Btn>}<Btn size="sm" kind="quiet" onClick={() => onSheet({ station: l.rec.station, order: l.rec.order, run: l.rec.run || 0, date: l.rec.date || "" })} title="The QC Results workbook for this order">⬇ Sheet</Btn><Btn size="sm" onClick={() => open(l)}>Open</Btn></span>}

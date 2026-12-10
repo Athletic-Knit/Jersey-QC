@@ -9,41 +9,70 @@
 //     the pool box is taken by the outside order (case: the outside order came after).
 // Pure: the hub (hub-plugin.js), the board and the tests share it.
 
-import { normaliseRosterRows, bySize, fieldKey } from "./roster.js";
+import { normaliseRosterRows, bySize, fieldKey, ALL_KEY } from "./roster.js";
 
 export const OUTSIDE_STATION = "outside";
-export const OUTSIDE_MAX = 2000;   // garments in one outside order
+export const OUTSIDE_MAX = 2000;     // garments in one outside order
+export const OUTSIDE_BOXES = 300;    // boxes in one outside order (a 2000-piece order in small boxes fits)
+export const SHIP_WITH_MAX = 20;     // orders in one shipment
+// Never cut a list without saying so (the user, 10 Dec 2026: a 500-jersey shipment must never lose a box or what is in
+// it): a body past these limits is refused with the reason, not trimmed.
 const S = (v, n = 80) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+export const SORTS = ["team", "size", "all"];
 
-// The body the board sends, cleaned. → { ok, order, customer, shipWith, by, boxes } or { error }.
-// boxes: [{ team, style, sizes: [{ size, qty }], open, into }]
+// The body the board sends, cleaned. → { ok, order, customer, shipWith, by, binBy, boxes } or { error }.
+// by: who saved it (the operator's name). binBy: how the Jersey QC order it ships with is sorted ("team", "size", "all";
+// 10 Dec 2026), so a box left open is keyed the way that order's station looks for it; "" keeps the old rule.
+// boxes: [{ team, style, sizes: [{ size, qty }], open, into, bin }]; bin: the number it had when saved before, so a
+// save again matches each box to its earlier self (and to the station that may have taken it) whatever the order typed.
 export function cleanOutside(body) {
   const order = S(body?.order, 12);
   if (!/^\d{6,7}$/.test(order)) return { error: "The order number is six or seven digits." };
-  const shipWith = [...new Set((Array.isArray(body?.shipWith) ? body.shipWith : []).map(n => S(n, 12)).filter(n => /^\d{3,7}$/.test(n) && n !== order))].slice(0, 20);
-  const boxes = (Array.isArray(body?.boxes) ? body.boxes : []).slice(0, 100).map(b => ({
+  const shipAll = [...new Set((Array.isArray(body?.shipWith) ? body.shipWith : []).map(n => S(n, 12)).filter(n => /^\d{3,7}$/.test(n) && n !== order))];
+  if (shipAll.length > SHIP_WITH_MAX) return { error: `At most ${SHIP_WITH_MAX} orders in one shipment.` };
+  const raw = Array.isArray(body?.boxes) ? body.boxes : [];
+  if (raw.length > OUTSIDE_BOXES) return { error: `At most ${OUTSIDE_BOXES} boxes in one order.` };
+  const binBy = SORTS.includes(body?.binBy) ? body.binBy : "";
+  const boxes = raw.map(b => ({
     team: S(b?.team), style: S(b?.style),
     sizes: (Array.isArray(b?.sizes) ? b.sizes : []).map(x => ({ size: S(x?.size, 30), qty: Math.max(0, Math.min(OUTSIDE_MAX, Math.round(Number(x?.qty) || 0))) })).filter(x => x.size && x.qty > 0),
-    open: b?.open === true && !b?.into, into: S(b?.into, 40),
+    open: b?.open === true, into: S(b?.into, 40),   // an Into box can be left open again for the next order (fix 5, 10 Dec 2026)
+    bin: /^\d{1,4}$/.test(S(b?.bin, 6)) ? S(b?.bin, 6) : "",
   })).filter(b => b.sizes.length);
   if (!boxes.length) return { error: "Type at least one box with a size and how many." };
   const total = boxes.reduce((t, b) => t + b.sizes.reduce((u, x) => u + x.qty, 0), 0);
   if (total > OUTSIDE_MAX) return { error: `At most ${OUTSIDE_MAX} garments in one order.` };
-  return { ok: true, order, customer: S(body?.customer), shipWith, by: S(body?.by, 40), boxes };
+  // A box left open for an order sorted by team must say which team: without it no station would ever take it.
+  const noTeam = binBy === "team" ? boxes.findIndex(b => b.open && !b.team) : -1;
+  if (noTeam >= 0) return { error: `Box ${noTeam + 1} is left open for an order sorted by team: pick its team.` };
+  return { ok: true, order, customer: S(body?.customer), shipWith: shipAll, by: S(body?.by, 40), binBy, boxes };
 }
 
 const boxLabel = b => b.team || [...new Set(b.sizes.map(x => x.size))].join(" + ");
 
+// The keys a box is found by, the way a station of the Jersey QC order looks for it (takeOpenBoxes, openBoxKeys):
+// by team its team; by size every size in it (a box of A-M and A-L is taken under both); not sorted, the whole order.
+export function outsideBoxKeys(b, by) {
+  if (by === "all") return [ALL_KEY];
+  if (by === "team" && b.team) return [fieldKey("team", b.team)];
+  return [...new Set(b.sizes.map(x => fieldKey("size", x.size)))];
+}
+
 // The order record the hub keeps. `taken`: { [poolId]: the pool box } for the boxes it went into (carried in).
-// Own boxes are numbered 1, 2 … in the order typed; a box it went into comes after them, named for both orders.
+// Own boxes come first, then the boxes it went into, each named for both orders. A box keeps the number it was saved
+// with before (`bin`), so a save again finds it; a new box takes the lowest number free.
 export function outsideRecord(o, { at = Date.now(), taken = {} } = {}) {
   const rows = [], closedBins = [], carried = [];
-  let n = 0, own = 0;
-  const by = o.boxes.some(b => b.team) ? "team" : "size";
+  let n = 0;
+  const by = SORTS.includes(o.binBy) ? o.binBy : o.boxes.some(b => b.team) ? "team" : "size";
   const ownBoxes = o.boxes.filter(b => !b.into), intoBoxes = o.boxes.filter(b => b.into);
-  [...ownBoxes, ...intoBoxes].forEach((b, i) => {
+  const ordered = [...ownBoxes, ...intoBoxes];
+  const claimed = new Set(), bins = ordered.map(b => (b.bin && !claimed.has(b.bin) ? (claimed.add(b.bin), b.bin) : ""));
+  let next = 0;
+  const free = () => { do next++; while (claimed.has(String(next))); claimed.add(String(next)); return String(next); };
+  ordered.forEach((b, i) => {
     const pool = b.into ? taken[b.into] : null;
-    const bin = String(++own);
+    const bin = bins[i] || free();
     const ids = [];
     for (const { size, qty } of b.sizes) for (let k = 0; k < qty; k++) {
       const id = n++;
@@ -51,10 +80,10 @@ export function outsideRecord(o, { at = Date.now(), taken = {} } = {}) {
       rows.push({ _id: id, name: "", number: "", size, team: b.team, ...(b.style ? { style: b.style } : {}), scanned: "pass", outside: true });
     }
     const label = boxLabel(b);
-    const key = by === "team" && b.team ? fieldKey("team", b.team) : fieldKey("size", b.sizes[0].size);   // keyed as a station keys its boxes (teamKey, sizeKey): openBoxKeys finds it
-    closedBins.push({ bin, key, keys: [key], label: pool ? `${label} + ${pool.label || "order " + pool.from}` : label, ids, closedAt: at + i,
+    const keys = outsideBoxKeys(b, by);
+    closedBins.push({ bin, key: keys[0], keys, label: pool ? `${label} + ${pool.label || "order " + pool.from}` : label, ids, closedAt: at + i,
       ...(b.open ? { leftOpen: true } : {}) });
-    if (pool) carried.push({ bin, from: String(pool.from || ""), label: String(pool.label || ""), orders: (pool.orders || []).map(String), keys: (pool.keys || []).map(String), items: pool.items || [] });
+    if (pool) carried.push({ bin, poolId: String(b.into), from: String(pool.from || ""), fromBin: String(pool.bin ?? ""), fromRun: Number(pool.run) || 0, label: String(pool.label || ""), orders: (pool.orders || []).map(String), keys: (pool.keys || []).map(String), items: pool.items || [] });
   });
   const total = rows.length;
   return {
@@ -67,12 +96,20 @@ export function outsideRecord(o, { at = Date.now(), taken = {} } = {}) {
 }
 
 // The boxes it leaves open for the Jersey QC order it ships with, as the open-box pool keeps them (POST /openboxes).
+// A box it went into (another order left it open) and leaves open again carries on whole, as a station's Finish does
+// (App.jsx finishOrder): what was in it first, then this order's pieces, and every order that has been in it. Only this
+// order's pieces are marked packed by hand (`outside`); a Jersey QC order's jerseys in it keep their names.
 export function outsidePoolBoxes(o, rec) {
-  const rowsOf = ids => rec.rows.filter(r => ids.includes(r._id));
-  return rec.closedBins.filter(c => c.leftOpen).map(c => ({
-    orders: [o.order, ...o.shipWith], by: rec.bins.__by, key: c.key, keys: c.keys, label: c.label, bin: c.bin, manual: true,
-    items: rowsOf(c.ids).map(r => ({ order: o.order, number: "", name: "", size: r.size, team: r.team, ...(r.style ? { style: r.style } : {}), outside: true })),
-  }));
+  const set = new Set();
+  return rec.closedBins.filter(c => c.leftOpen).map(c => {
+    set.clear(); c.ids.forEach(id => set.add(id));
+    const prev = (rec.carried || []).find(x => x.bin === c.bin);
+    const own = rec.rows.filter(r => set.has(r._id)).map(r => ({ order: o.order, number: "", name: "", size: r.size, team: r.team, ...(r.style ? { style: r.style } : {}), outside: true }));
+    return {
+      orders: [...new Set([...(prev?.orders || []), o.order, ...o.shipWith].map(String).filter(Boolean))], by: rec.bins.__by, key: c.key, keys: c.keys, label: c.label, bin: c.bin, manual: true,
+      items: [...(prev?.items || []), ...own],
+    };
+  });
 }
 
 // What the form shows under the boxes: packed by size against the order's sizes (from the lookup's roster, when found).
@@ -93,6 +130,57 @@ export function poolBoxTeam(p) {
   const fromItems = (p.items || []).map(x => S(x?.team)).find(t => t && same(t));
   if (fromItems) return fromItems;
   return same(p.label) ? S(p.label) : p.key;
+}
+
+// The Jersey QC order a box is left open for, as the form needs it (fixes 2 and 3, 10 Dec 2026): how it is sorted
+// ("team", "size", "all"; null when nobody knows yet, as for an order only the website or Paragon has) and its teams and
+// sizes as written, so the box is picked from them and never typed differently ("U-13" for "U13" was never taken).
+export function targetOf(rows, binBy = null) {
+  const teams = [], sizes = [], seenT = new Set(), seenS = new Set();
+  for (const r of rows || []) {
+    const t = S(r?.team), s = S(r?.size, 30);
+    if (t && !seenT.has(fieldKey("team", t))) { seenT.add(fieldKey("team", t)); teams.push(t); }
+    if (s && !seenS.has(fieldKey("size", s))) { seenS.add(fieldKey("size", s)); sizes.push(s); }
+  }
+  return { binBy: SORTS.includes(binBy) ? binBy : null, teams, sizes: sizes.sort(bySize) };
+}
+
+// Will the Jersey QC order's station take this box, and under what? → { ok, keys, words }. `used`: the keys earlier boxes
+// left open for it already hold (a station takes one box a team, size or whole order: openBoxKeys' `used`).
+export function boxFit(box, target, used = new Set()) {
+  if (!target?.binBy) return { ok: false, keys: [], words: "Pick how the order is sorted first." };
+  const keys = outsideBoxKeys({ team: S(box?.team), sizes: (box?.sizes || []).filter(x => Number(x.qty) > 0) }, target.binBy);
+  if (target.binBy === "team") {
+    if (!S(box?.team)) return { ok: false, keys: [], words: "Pick the team this box is for." };
+    if (target.teams.length && !target.teams.some(t => fieldKey("team", t) === keys[0])) return { ok: false, keys, words: `${S(box.team)} is not a team of that order: its station would never take this box.` };
+  }
+  if (target.binBy === "size") {
+    const mine = keys.filter(k => !target.sizes.length || target.sizes.some(s => fieldKey("size", s) === k));
+    if (!mine.length) return { ok: false, keys, words: "None of this box's sizes is in that order: its station would never take it." };
+  }
+  const free = keys.filter(k => !used.has(k));
+  if (!free.length) return { ok: false, keys, words: "Another box left open for that order is already for the same " + (target.binBy === "all" ? "order" : target.binBy) + ": its station takes only one of them." };
+  const what = target.binBy === "all" ? "as its box for the whole order" : target.binBy === "team" ? `for ${S(box.team)}` : `for ${target.sizes.filter(s => free.includes(fieldKey("size", s))).join(", ") || free.join(", ")}`;
+  return { ok: true, keys: free, words: what };
+}
+
+// "st-station1" → "Station 1", for the words a supervisor reads.
+export const stationName = s => { const m = /^(?:st-)?station(\d+)$/i.exec(String(s || "")); return m ? `Station ${m[1]}` : String(s || "a station"); };
+
+// The form's boxes again from an earlier save (fix 4): each box with the number it was saved under, its team, style and
+// sizes, open as it was, an Into box with the pool box it went into, and a box a station has taken since locked
+// (`takenBy`, `takenStation`; leftOpen comes from the hub's GET /orders).
+export function boxesOfRecord(rec) {
+  if (!rec?.closedBins) return [];
+  const byId = new Map((rec.rows || []).map(r => [r._id, r]));
+  return rec.closedBins.map(c => {
+    const rs = c.ids.map(id => byId.get(id)).filter(Boolean), counts = new Map();
+    for (const r of rs) counts.set(r.size, (counts.get(r.size) || 0) + 1);
+    const into = (rec.carried || []).find(x => x.bin === c.bin)?.poolId || "";
+    const lo = (rec.leftOpen || []).find(x => x.bin === c.bin);
+    return { bin: c.bin, team: rs[0]?.team || "", style: rs[0]?.style || "", sizes: [...counts].map(([size, qty]) => ({ size, qty: String(qty) })),
+      open: !!c.leftOpen, into, ...(lo?.takenBy ? { takenBy: lo.takenBy, takenStation: lo.takenStation || "" } : {}) };
+  });
 }
 
 // What the order should hold, from the lookup: the website's roster by size and team, else Paragon's garments by size.

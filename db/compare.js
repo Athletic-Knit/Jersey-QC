@@ -85,6 +85,18 @@ export async function compareHubWithDb(db, raw) {
     same("order, garments in a box", n, { in_a_box: boxed }, inBoxes.has(n) ? { in_a_box: inBoxes.get(n) } : null);
   }
 
+  // ── A box shared by two orders (ship-with, 10 Dec 2026): everything in it, this order's and the other's ──
+  const shared = [];
+  for (const rec of latest.values()) for (const c of Array.isArray(rec.carried) ? rec.carried : []) {
+    const own = rec.rows.filter(r => packable(r) && S(binOfRow(rec.bins, rec.closedBins || [], r)) === S(c.bin)).length;
+    shared.push({ key: `${S(rec.order).trim()}|${Number(rec.run) || 0}|${S(c.bin)}`, n: own + (Array.isArray(c.items) ? c.items.length : 0) });
+  }
+  if (shared.length) {
+    const dbn = new Map((await db.query(`SELECT b.source_key, count(bi.garment_id) AS n FROM box b LEFT JOIN box_item bi ON bi.box_id = b.id AND bi.out_at IS NULL
+      WHERE b.source_key = ANY($1::text[]) GROUP BY b.source_key`, [shared.map(s => s.key)])).rows.map(r => [r.source_key, num(r.n)]));
+    for (const s of shared) same("shared box, garments in it", s.key, { pieces: s.n }, dbn.has(s.key) ? { pieces: dbn.get(s.key) } : null);
+  }
+
   // ── Reads never passed or flagged, day by day ─────────────────────────────
   const open = group(reads.filter(readUnsettled), e => e._day);
   const openDb = new Map((await db.query("SELECT day::text AS day, count(*) AS n FROM reporting.not_confirmed GROUP BY day")).rows.map(r => [S(r.day).slice(0, 10), num(r.n)]));

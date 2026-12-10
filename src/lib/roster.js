@@ -1084,6 +1084,20 @@ export function putInBox(binMap, roster, bin, ids, { anyway = false, closed = []
   });
   return { binMap: hintParts(binMap, out, bin, moved), roster: out };
 }
+// A box another order of the shipment left open, taken by an order already running (fix 1, 10 Dec 2026: the box was
+// typed in after the order started, and the station only looked at the start). It keeps its number when this order has
+// no box of that number, open or closed, else it takes the next free one (two "Box 1"s would mix their lists). Its keys
+// (openBoxKeys) point at it where they have no box yet. Never rebuilds the map: what is packed stays where it is.
+// → { binMap, bin }.
+export function addCarriedBox(binMap, closed = [], box, keys = []) {
+  const map = binMap ? withBoxes(binMap) : { __boxes: [] };
+  const taken = new Set([...openBins(map), ...(closed || []).map(c => String(c.bin))]);
+  const want = String(box?.bin ?? "");
+  const bin = want && !taken.has(want) ? want : nextBinNumber(map, closed, null);
+  const out = { ...map, __boxes: [...(map.__boxes || []), bin] };
+  for (const k of keys) if (out[k] === undefined || out[k] === null) out[k] = bin;
+  return { binMap: out, bin };
+}
 // Start a box with these garments in it (none: an empty box, `hint` [{ key, sub }] still names what it is for).
 // → { binMap, roster, bin }.
 export function openBoxWith(binMap, closed, roster, ids, hint = []) {

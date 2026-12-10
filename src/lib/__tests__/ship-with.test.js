@@ -133,9 +133,9 @@ describe("a box carried on to the next order: what the hub, the screens and the 
     const { ids } = (await call("POST", "/openboxes", { boxes: [box2], station: "st-station1", order: "900001", run: 5 })).body;
     expect((await rec()).leftOpen).toEqual([{ bin: "2", for: ["900002"] }]);
     await call("POST", `/openboxes/${ids[0]}/take`, { station: "st-station2", order: "900002" });
-    expect((await rec()).leftOpen).toEqual([{ bin: "2", for: ["900002"], takenBy: "900002" }]);
+    expect((await rec()).leftOpen).toEqual([{ bin: "2", for: ["900002"], takenBy: "900002", takenStation: "st-station2" }]);
     const one = (await call("GET", "/ledger?station=st-station1&order=900001&run=5")).body.rec;
-    expect(one.leftOpen).toEqual([{ bin: "2", for: ["900002"], takenBy: "900002" }]);
+    expect(one.leftOpen).toEqual([{ bin: "2", for: ["900002"], takenBy: "900002", takenStation: "st-station2" }]);
   });
 
   it("the Print menu and the order view name such a box for where it went, not \"open\"", async () => {

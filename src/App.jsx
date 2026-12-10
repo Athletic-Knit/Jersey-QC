@@ -25,7 +25,7 @@
 //                                    order start and finish, the station layout
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo, Fragment, lazy, Suspense, createContext, useContext } from "react";
 import { flushSync } from "react-dom";
-import { countWords, lastPassedText, isBlankRow, SCAN_WORDS, COUNT_WORDS, parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, binCount, binFieldOf, binOfRow, binContents, closeBin, boxNameWithCarried, bySize, dropFromClosed, listReprinted, putInClosed, clearLeft, inBin, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, carriedParts, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS, subsOf, boxOfPart, subKeyOfRow, moveBox, mapEntries, partFieldOf, packable, withBoxes, explicitBins, putInBox, openBoxWith, outOfBox, packCounts } from "./lib/roster.js";
+import { countWords, lastPassedText, isBlankRow, SCAN_WORDS, COUNT_WORDS, parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, binCount, binFieldOf, binOfRow, binContents, closeBin, boxNameWithCarried, bySize, dropFromClosed, listReprinted, putInClosed, clearLeft, inBin, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, carriedParts, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS, subsOf, boxOfPart, subKeyOfRow, moveBox, mapEntries, partFieldOf, packable, withBoxes, explicitBins, putInBox, openBoxWith, outOfBox, packCounts, addCarriedBox } from "./lib/roster.js";
 import { findMatches, differingFields, isDone } from "./lib/match.js";
 import { stationList } from "./lib/queue.js";
 import { normNum, norm, nameMatches, letterDiff, diffWords } from "./lib/text.js";
@@ -5975,9 +5975,11 @@ function FinishedModal({ orderNumber, status, onReprint, onRetry, onPrint, onPac
 // labels go to (`at`, kept in localStorage, the queue shown from GET /print), and the found order also prints on Letter paper (the
 // order view's four parts: summary with the sign-off lines, Missing, DAMAGED, Extras & duplicates). No on-screen keys there.
 const BOARD_PRINT_AT = "jerseyqc.board.printAt";
-export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = false }) {
-  const [past,   setPast]   = useState(null);
-  const [pastRec, setPastRec] = useState(null);   // the hub's record of the past order, for A4
+// initialRec (the board, fix 6 of 10 Dec 2026): open already on this order record, e.g. a finished order whose Box X of Y
+// is out of date, with the shipment's new count in its `ship`; onPastPrinted runs after a print from it went out.
+export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = false, initialRec = null, onPastPrinted }) {
+  const [past,   setPast]   = useState(() => (initialRec ? packFromRecord(initialRec) : null));
+  const [pastRec, setPastRec] = useState(initialRec);   // the hub's record of the past order, for A4
   const [a4, setA4] = useState(false);
   // Which station's printer: at a station its own; on the board the one picked (the first station to start with).
   const [boardAt, setBoardAt] = useState(() => { try { return localStorage.getItem(BOARD_PRINT_AT) || `st-${STATIONS[0]?.id || "station1"}`; } catch { return `st-${STATIONS[0]?.id || "station1"}`; } });
@@ -6037,6 +6039,7 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
       .then(r => {
         if (r.count === 0) { setStatus({ kind: "error", text: `${what} NOT printed: this label is switched off under Admin → Labels` }); return; }   // the hub sent nothing (every label of the job is off): never "Printed … 0 labels"
         if (!past) onPrinted?.(parts.flatMap(([labels, kind]) => (kind === "binlist" ? labels : [])));
+        else onPastPrinted?.(what);
         setStatus({ kind: "done", text: `Printed ${what}: ${r.count} ${r.count === 1 ? "label" : "labels"} on ${r.printer}` });
       })
       .catch(e => setStatus({ kind: "error", text: `${what} NOT printed: ${e.status === 503 ? (board ? `no label printer for ${stationLabel(at)}` : "no label printer for this station") : e.status ? e.message : "could not reach the server"}` }));
@@ -6538,6 +6541,12 @@ export default function App() {
   // reload does not take it again); `rosterNotice`: { words, by } for the strip "The supervisor changed this order: …".
   const [rosterEditAt, setRosterEditAt] = useState(0);
   const [rosterNotice, setRosterNotice] = useState(null);
+  // Fix 1 (10 Dec 2026): a box another order of the shipment left open after this order started (most often a box packed
+  // outside Jersey QC, typed in on the board late). The hub names it on every report (`waitingBoxes`); the operator takes
+  // it here, or says it is not for this order. `boxNote`: what came of the last take.
+  const [waitingBoxes, setWaitingBoxes] = useState([]);
+  const [boxNote, setBoxNote] = useState("");
+  const notThisOrder = useRef(new Set());              // ids the operator said are not for this order
   const knownRosterIds = useRef(null);                 // what was already waiting when this order started
   const [handsFreePaused, setHandsFreePaused] = useState(false);   // operator paused hands-free; camera stays on, the scan key still scans
   // After a flag the jersey is usually still on the table, and hands-free read
@@ -6746,8 +6755,8 @@ export default function App() {
   const shipPanel = useMemo(() => {
     const infos = shipWith.map(n => shipInfo.find(i => i.order === String(n)) || { order: String(n), inJqc: false, state: "loading", boxes: 0 });
     const own = packBoxes({ roster, binMap, closedBins, carried, flags: [] }).filter(b => b.count > 0).length;
-    return { infos, own, total: shipBoxTotal(own, infos, carried) };
-  }, [shipWith, shipInfo, roster, binMap, closedBins, carried]);
+    return { infos, own, total: shipBoxTotal(own, infos, carried, orderNumber) };
+  }, [shipWith, shipInfo, roster, binMap, closedBins, carried, orderNumber]);
   // Box X of Y across the shipment (floor note 30, 8 Dec 2026): when the outside labels print (every box of the order closed),
   // the ship-with orders' boxes are asked of the hub then (shipwith.js shipPlace: { before, others }); no answer in 5 s, what
   // the Packing screen last had. No ship-with order: { before: 0, others: 0 }. `shipNums` keeps the answer for Finish's
@@ -6764,8 +6773,8 @@ export default function App() {
     const infos = await Promise.race([ask, new Promise(ok => setTimeout(() => ok(null), 5000))]).catch(() => null)
       || shipWith.map(n => cached(n) || shipWithInfo(n));
     shipInfos.current = infos;
-    return shipPlace(infos, carried);
-  }, [shipWith, shipInfo, carried]);
+    return shipPlace(infos, carried, orderNumber);
+  }, [shipWith, shipInfo, carried, orderNumber]);
   // The reason of each row's newest flag, for the open box's Damaged line.
   const flagReasons = useMemo(() => { const m = {}; for (const l of log) if (l.status === S_FLAGGED && l.match?._id !== undefined && m[l.match._id] === undefined) m[l.match._id] = l.reason || ""; return m; }, [log]);
   // What the matcher sees. A flagged garment is still out from its first flag (the co-op, 26 Nov
@@ -7104,6 +7113,33 @@ export default function App() {
     setRosterEditAt(ed.at || Date.now());
     setRosterNotice({ words: String(ed.words || ""), by: String(ed.by || ""), at: ed.at || Date.now() });
   }, [syncInspect]);
+  // Take a waiting box into this running order (fix 1): it becomes one of its open boxes, as a box taken at the start does,
+  // without rebuilding anything already packed (addCarriedBox). Its number changes only if this order has that number.
+  const takeWaitingBox = useCallback(async w => {
+    setBoxNote("");
+    let box;
+    try { box = (await hub.takeOpenBox(w.id, { station: stationId(), order: orderNumber }))?.box; }
+    catch (e) {
+      setWaitingBoxes(list => list.filter(x => x.id !== w.id));
+      setBoxNote(e?.status === 404 ? `The box from order ${w.from} is gone: another station took it, or it was given up.` : `Could not take the box from order ${w.from}: ${e?.message || "no answer from the server"}. Try again.`);
+      return;
+    }
+    if (!box) return;
+    const field = binFieldOf(binMap);
+    const keys = new Set(field === "all" ? [ALL_KEY] : roster.map(r => teamKey(r[field]) || BLANK_KEY));
+    const used = new Set(mapEntries(binMap || {}).filter(([, b]) => b !== null && b !== undefined).map(([k]) => k));
+    const bk = openBoxKeys(box, { field, keys, used, anyBy: true }) || [];
+    const { binMap: m, bin } = addCarriedBox(binMap, closedBins, box, bk);
+    const entry = { ...box, bin, keys: bk, fromBin: String(box.bin ?? ""), fromRun: Number(box.run) || 0 };   // where it came from: the database joins the two orders' boxes
+    setBinMap(m);
+    setCarried(prev => [...prev, entry]);
+    setShipWith(sw => shipWithFromCarried(sw, [...carried, entry], orderNumber));
+    if (box.size) setBoxInfo(prev => ({ ...prev, [bin]: { size: box.size, openedAt: box.at || Date.now() } }));
+    setBoxLabelled(prev => (prev.includes(bin) ? prev : [...prev, bin]));
+    setWaitingBoxes(list => list.filter(x => x.id !== w.id));
+    setBoxNote(`📦 Box ${bin} is the box from order ${box.from}: ${(box.items || []).length} in it${String(box.bin) !== bin ? ` (it was Box ${box.bin} there)` : ""}. Use that box, no new label.`);
+  }, [orderNumber, binMap, closedBins, roster, carried]);
+  const skipWaitingBox = useCallback(w => { notThisOrder.current.add(w.id); setWaitingBoxes(list => list.filter(x => x.id !== w.id)); }, []);
   const reportNow = useCallback((over = {}) => hub.report(stationId(), snapshotOf({ operatorName, role, orderNumber: sessionStarted ? orderNumber : "", orderRun: sessionStarted ? orderRun : 0, notes, jerseyType, garment: orderGarment, customer: orderCustomer, rosterFile: sessionStarted ? rosterFile : null, roster: sessionStarted ? roster : [], log: sessionStarted ? log : [], journal: sessionStarted ? (over.journal || journal) : [], lastConfirmed: sessionStarted ? lastConfirmed : null, binMap, closedBins: sessionStarted ? closedBins : [], binSummary: sessionStarted ? binSummary : [], idleSpells, awaySpells, finishedAt: sessionStarted ? finishedAt : null, shift: shiftNow(), noInspection: sessionStarted && noInspection, shipWith: sessionStarted ? shipWith : [], construction: sessionStarted ? construction : null, inspection: sessionStarted ? inspectionInUse() : null, shipped: sessionStarted ? printed.shipped || null : null, ...(sessionStarted ? { carried, ship: printed.ship || null } : {}) })), [printed.shipped, sessionStarted, operatorName, role, orderNumber, orderRun, notes, jerseyType, orderGarment, orderCustomer, rosterFile, roster, log, journal, lastConfirmed, binMap, closedBins, binSummary, idleSpells, awaySpells, finishedAt, construction, noInspection, shipWith, carried, printed.ship]);
   useEffect(() => {
     if (!signedIn || (role === "supervisor" && !sessionStarted)) return;
@@ -7115,6 +7151,9 @@ export default function App() {
         // The supervisor changed this order on the board (note 22): its new fields, once, and a strip that says what changed.
         const ed = sessionStarted && hubRosterId ? (r?.rosterEdits || []).find(e => e.id === hubRosterId) : null;
         if (ed && ed.at > rosterEditAtRef.current) { rosterEditAtRef.current = ed.at; applyRosterEdit(ed); }
+        // Boxes waiting for this order (fix 1): set only when the list changed, so the screen does not redraw every 5 s.
+        const wait = sessionStarted ? (r?.waitingBoxes || []).filter(w => !notThisOrder.current.has(w.id)) : [];
+        setWaitingBoxes(prev => (prev.map(w => `${w.id}:${w.count}`).join() === wait.map(w => `${w.id}:${w.count}`).join() ? prev : wait));
       })
       .catch(() => setHubOk(false));
     send();
@@ -7249,7 +7288,7 @@ export default function App() {
     gateRef.current.disarm(); setArmed(false); setCameraOn(false);
     rosterVersion.current++;
     setSessionStarted(false); setResumeDecided(true); setPickedUp(null); setOrderRole("");
-    setRoster([]); setRosterFile(null); setOrderNumber(""); setOrderRun(0); setFinishedAt(null); setHubRosterId(null); setNotes(""); setStopSign(false); setOrderGarment(DEFAULT_ORDER_GARMENT); setOrderCustomer(""); setLog([]); setJournal([]); setShowNotConfirmed(false); setShowFinishCheck(false); setMissingAsk(null); setBinMap(null); setClosedBins([]); setBoxInfo({}); setShipWith([]); setCarried([]); keptOpen.current = new Set(); shipNums.current = null; shipInfos.current = null; setBoxLabelled([]); setPrinted(NO_PRINTED); setBinPrint(null); setShowPacking(false); setFirstScanTime(null); setIdleSpells([]); setAwaySpells([]); setNewRosters([]); setOrderSetBy(null); setHandsFreePaused(false); setNoInspection(false); setRosterEditAt(0); setRosterNotice(null);
+    setRoster([]); setRosterFile(null); setOrderNumber(""); setOrderRun(0); setFinishedAt(null); setHubRosterId(null); setNotes(""); setStopSign(false); setOrderGarment(DEFAULT_ORDER_GARMENT); setOrderCustomer(""); setLog([]); setJournal([]); setShowNotConfirmed(false); setShowFinishCheck(false); setMissingAsk(null); setBinMap(null); setClosedBins([]); setBoxInfo({}); setShipWith([]); setCarried([]); keptOpen.current = new Set(); shipNums.current = null; shipInfos.current = null; setBoxLabelled([]); setPrinted(NO_PRINTED); setBinPrint(null); setShowPacking(false); setFirstScanTime(null); setIdleSpells([]); setAwaySpells([]); setNewRosters([]); setOrderSetBy(null); setHandsFreePaused(false); setNoInspection(false); setRosterEditAt(0); setRosterNotice(null); setWaitingBoxes([]); setBoxNote(""); notThisOrder.current = new Set();
     setLastResult(null); setLastConfirmed(null); setOverlay(null); setThumb(null); setShowRosterComplete(false); setRetried(null);
     // the Packing screen, opened on the done screen, must not come back over the next order (review, 24 Nov 2026; setShowPacking above)
     waitPedalRef.current = false; setWaitPedal(false);
@@ -9416,6 +9455,22 @@ export default function App() {
         <div role="status" data-testid="roster-edit-notice" style={{ background: "var(--k-tint-blue)", borderBottom: "2px solid var(--k-blue)", padding: "10px 16px", fontSize: 20, color: "var(--k-ink-1)", flexShrink: 0, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
           <span>✎ <strong>{rosterNotice.by || "The supervisor"} changed this order:</strong> {rosterNotice.words || "see the order"}.</span>
           <button onClick={() => setRosterNotice(null)} title="Hide" aria-label="Hide the change notice" style={{ background: "transparent", border: 0, color: "var(--k-ink-2)", cursor: "pointer", fontSize: 22, lineHeight: 1, padding: "4px 8px" }}>✕</button>
+        </div>
+      )}
+      {/* Fix 1 (10 Dec 2026): a box another order of the shipment left open after this order started. */}
+      {sessionStarted && waitingBoxes.map(w => (
+        <div key={w.id} role="status" data-testid="waiting-box" style={{ background: "var(--k-tint-blue)", borderBottom: "2px solid var(--k-blue)", padding: "10px 16px", fontSize: 20, color: "var(--k-ink-1)", flexShrink: 0, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <span>📦 <strong>A box from order {w.from} is waiting for this order:</strong> {w.label || `Box ${w.bin}`}, {w.count} {w.count === 1 ? "piece" : "pcs"}{w.manual ? " (packed by hand)" : ""}.</span>
+          <span style={{ display: "flex", gap: 8 }}>
+            <button data-click-only onClick={() => takeWaitingBox(w)} data-testid="waiting-box-take" style={{ padding: "8px 16px", borderRadius: 8, border: "none", background: "var(--k-blue)", color: "var(--k-on-blue)", fontWeight: 700, fontSize: 18, cursor: "pointer" }}>Take it as a box of this order</button>
+            <button data-click-only onClick={() => skipWaitingBox(w)} data-testid="waiting-box-skip" style={{ padding: "8px 14px", borderRadius: 8, border: "1px solid var(--k-ink-5)", background: "var(--k-field)", color: "var(--k-ink-1)", fontWeight: 700, fontSize: 18, cursor: "pointer" }}>Not this order</button>
+          </span>
+        </div>
+      ))}
+      {sessionStarted && boxNote && (
+        <div role="status" data-testid="waiting-box-note" style={{ background: "var(--k-tint-green)", borderBottom: "1px solid var(--k-tint-green-line)", padding: "9px 16px", fontSize: 18, color: "var(--k-green-ink-3)", flexShrink: 0, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+          <span>{boxNote}</span>
+          <button onClick={() => setBoxNote("")} title="Hide" aria-label="Hide" style={{ background: "transparent", border: 0, color: "var(--k-ink-2)", cursor: "pointer", fontSize: 22, lineHeight: 1, padding: "4px 8px" }}>✕</button>
         </div>
       )}
       {sessionStarted && orderSetBy && (

@@ -185,6 +185,7 @@ export const hub = {
   orders:        q              => call(`/api/hub/orders?q=${encodeURIComponent(q)}`),                                    // { orders } — an order by its number, any day the ledger has: rows, boxes, flags
   ledgerRange:   (from, to)     => call(`/api/hub/ledger?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),      // { days: [{ date, events, orders }] } — slim, for comparing days
   ledger:        date           => call(`/api/hub/ledger${date ? "?date=" + encodeURIComponent(date) : ""}`),   // every scan event of a day, all stations
+  setShip:       (rec, ship)    => call("/api/hub/ledger/ship", { method: "POST", body: JSON.stringify({ station: rec.station, order: rec.order, run: rec.run || 0, ship }) }),   // fix 6: a finished order's outside labels printed again with the shipment's new box count
   // Unfinished orders (the owner, 19 Nov 2026): parked at a station, listed on the board, kept 90 days.
   unfinished:    ({ q, station, all } = {}) => call(`/api/hub/unfinished${(s => s ? "?" + s : "")(new URLSearchParams({ ...(q ? { q } : {}), ...(station ? { station } : {}), ...(all ? { all: "1" } : {}) }).toString())}`),   // { orders } — open ones, newest first; all: the closed ones too
   parkOrder:     entry          => call("/api/hub/unfinished", { method: "POST", body: JSON.stringify({ labelsVersion: entry?.session?.labels?.version || orderLabelsVersion() || undefined, ...entry }) }),   // the label set the order started with goes with it          // { id?, station, order, run, operator, jerseyType, kind, total, done, flagged, missing, toScan, out, session } → { id, entry }; 507 when the server could not write it
@@ -275,7 +276,7 @@ export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, note
     // Where this order's boxes stood in the shipment when their outside labels printed ("Box 2 of 2": shipwith.js shipPlace),
     // so a reprint from the record numbers them the same.
     ...(ship && Number.isFinite(ship.before) && Number.isFinite(ship.others) ? { ship: { before: ship.before, others: ship.others } } : {}),
-    ...(Array.isArray(carried) ? { carried: carried.map(c => ({ bin: String(c?.bin ?? ""), from: String(c?.from ?? ""), label: String(c?.label ?? ""), orders: (c?.orders || []).map(String), keys: (c?.keys || []).map(String), items: c?.items || [] })) } : {}),
+    ...(Array.isArray(carried) ? { carried: carried.map(c => ({ bin: String(c?.bin ?? ""), from: String(c?.from ?? ""), fromBin: String(c?.fromBin ?? c?.bin ?? ""), fromRun: Number(c?.fromRun ?? c?.run) || 0, label: String(c?.label ?? ""), orders: (c?.orders || []).map(String), keys: (c?.keys || []).map(String), items: c?.items || [] })) } : {}),
     // The label set this order started with (its id, or "none"): on the ledger record, so a reprint of the order lays out the same way.
     ...(labelsVersion ? { labelsVersion } : {}),
     // When Finish order was pressed (null while the order is open): the board shows

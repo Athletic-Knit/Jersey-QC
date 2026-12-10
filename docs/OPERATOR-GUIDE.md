@@ -91,6 +91,8 @@ If this order ships with another one that left a box open, that box shows on the
 
 **A box from an order packed by hand** (10 Dec 2026): an order packed on paper, outside Jersey QC, can leave a box open for this order too (the supervisor types it in on the board: **📦 Packed outside Jersey QC**, with **Left open for …** ticked). It shows here like any box left open: "Already open: 14 from order 278185 in it". On the Packing screen its card says **Also in it from order 278185 (packed by hand)** with each style and its sizes ("7190-H A-M ×4 · A-L ×8"), and its packing list has a line for each of that order's styles ("7190-H · 278185 BY HAND") with how many of each size.
 
+**A box that shows up after the order started** (10 Dec 2026): a blue strip says **"📦 A box from order 278185 is waiting for this order: Hawks, 20 pcs (packed by hand)."** Press **Take it as a box of this order**: it becomes one of this order's open boxes (with a free box number if this order already has that one), and a green line says which. **Not this order** hides it at this station.
+
 A label lost or torn: **🖨 Team labels** (or **Size labels**) on the Packing screen opens this screen again for the teams or sizes that have no box yet, and the **🖨 Print** menu's **Team labels** section prints the label of any team, one with a box too.
 
 ### Scan a garment
@@ -614,11 +616,14 @@ Two orders ship together and one of them was done, or will be done, without Jers
 1. **Order number**: Paragon and the website fill the customer and the order's sizes and teams, where the server has the order lookup. An order found in neither cannot be saved.
 2. **Customer** and **Ships with** (the Jersey QC order it ships with).
 3. One card a box: **Team**, **Style** if any, and how many of each size (**＋ size** adds a size). **＋ Add a box** for the next one.
-   - Packed first, outside: tick **Left open for …** on a box the Jersey QC order is to fill. That order's station takes it at its start, like a box another station left open.
-   - Packed after the Jersey QC order: **＋ Into Box N of …** is a box that order left open; its team fills in as that box's team is written. Type what went into it.
+   - Packed first, outside: tick **Left open for …** on a box the Jersey QC order is to fill. The form says how that order is sorted (by team, by size, not sorted; when nobody knows yet, pick it) and, on an order sorted by team, offers **its own teams as buttons**: pick one, never type it. A green line says "✓ 278186's station will take this box for Hawks"; an amber one says why it would not (a team that order does not have, none of its sizes, two boxes for one team). That order's station takes the box at its start, or, if it is running already, is told and takes it then.
+   - Packed after the Jersey QC order: **＋ Into Box N of …** is a box that order left open; its team fills in as that box's team is written. Type what went into it. Still not full? Tick **Still not full: leave it open for …**: the next order of the shipment takes it, with everything in it.
 4. The line under the boxes says how many are packed against the order and which size is short or over. **Save order …**.
+5. **Saved before?** Type its number: its boxes come back as they were saved. A box a station has taken since shows **🔒 Taken by Station 1 (order 278186)** and cannot change here (the station holds those garments now); a save that would change it is refused.
 
 Saved, it counts like a finished order: the shipment's "Box X of Y" includes its boxes, the STILL TO COME list leaves it out, and it shows in the Orders list and the day sheet under **Outside Jersey QC**. Only its counts are kept, no scans or flags. Saving the same order again replaces it.
+
+**On the Orders tab** (10 Dec 2026): a running order with a box left open for it that its station has not taken yet says **"278185's box is left open for 278186."**; an order packed outside Jersey QC with a box left open for it says the same, with **Put pieces in it**. A finished order whose outside labels say "Box X of Y" with a Y the shipment no longer has (another order of it was recorded after they printed) says **"Box labels out of date: printed as of 2, the shipment is now 4 boxes."** with **🖨 Print them again**: the Print menu opens on that order, its outside labels print with the new count on the printer picked, and the line goes.
 
 ### The Repairs tab
 

@@ -1,0 +1,156 @@
+// The six ship-with fixes of 10 Dec 2026, board and hub side (fixes 2 to 5): a box packed outside Jersey QC is keyed the
+// way the Jersey QC order is sorted, a save again keeps a box a station took, and a box the outside order went into can be
+// left open again for a third order. Found by running 11 ship-with cases through the real hub (the user: "is there a way
+// it breaks?").
+import { describe, it, expect } from "vitest";
+import os from "node:os";
+import path from "node:path";
+import { EventEmitter } from "node:events";
+import { createHub } from "../../../hub-plugin.js";
+import { cleanOutside, outsideRecord, outsidePoolBoxes, outsideBoxKeys, boxFit, targetOf, boxesOfRecord, stationName } from "../outside.js";
+import { openBoxKeys, fieldKey, ALL_KEY } from "../roster.js";
+
+function makeHub() {
+  let t = 1_765_000_000_000;
+  const hub = createHub({ file: path.join(os.tmpdir(), `hub-fixes-${Math.random().toString(36).slice(2)}.json`), now: () => t });
+  const call = (method, url, body) => new Promise(resolve => {
+    const req = new EventEmitter(); req.method = method; req.url = url;
+    const res = { statusCode: 200, setHeader() {}, end(s) { resolve({ status: res.statusCode, body: JSON.parse(s) }); } };
+    hub.handle(req, res);
+    if (body !== undefined) req.emit("data", JSON.stringify(body));
+    req.emit("end");
+  });
+  return { call, tick: ms => { t += ms; } };
+}
+// A station starting an order takes what it can (takeOpenBoxes in App.jsx).
+async function take(call, order, shipWith, field, values) {
+  const boxes = (await call("GET", `/openboxes?orders=${[order, ...shipWith].join(",")}`)).body.boxes;
+  const keys = new Set(field === "all" ? [ALL_KEY] : values.map(v => fieldKey(field, v))), used = new Set(), got = [];
+  for (const b of boxes) {
+    const bk = openBoxKeys(b, { field, keys, used }); if (!bk) continue;
+    const r = await call("POST", `/openboxes/${b.id}/take`, { station: "st-station1", order });
+    if (r.status === 200) { got.push({ ...r.body.box, keys: bk }); bk.forEach(k => used.add(k)); }
+  }
+  return got;
+}
+
+describe("fixes 2 and 3: a box is keyed the way the Jersey QC order is sorted", () => {
+  it("by team, by size (every size in the box), not sorted (the whole order)", () => {
+    expect(outsideBoxKeys({ team: "U13", sizes: [{ size: "A-S" }] }, "team")).toEqual(["u13"]);
+    expect(outsideBoxKeys({ team: "Yukon", sizes: [{ size: "A-M" }, { size: "A-L" }] }, "size")).toEqual([fieldKey("size", "A-M"), fieldKey("size", "A-L")]);
+    expect(outsideBoxKeys({ team: "Yukon", sizes: [{ size: "A-M" }] }, "all")).toEqual([ALL_KEY]);
+  });
+  it("an order sorted by size, or not sorted, now takes the box (both were skipped before)", async () => {
+    const { call } = makeHub();
+    await call("POST", "/outside", { order: "278186", shipWith: ["278185"], binBy: "size", boxes: [{ team: "Yukon", sizes: [{ size: "A-M", qty: 6 }, { size: "A-L", qty: 4 }], open: true }] });
+    const got = await take(call, "278185", ["278186"], "size", ["A-S", "A-M", "A-L"]);
+    expect(got).toHaveLength(1);
+    expect(got[0].keys.sort()).toEqual([fieldKey("size", "A-L"), fieldKey("size", "A-M")].sort());
+    const { call: c2 } = makeHub();
+    await c2("POST", "/outside", { order: "278186", shipWith: ["278185"], binBy: "all", boxes: [{ sizes: [{ size: "A-M", qty: 6 }], open: true }] });
+    expect(await take(c2, "278185", ["278186"], "all", [])).toHaveLength(1);
+  });
+  it("refuses a box left open for an order sorted by team with no team picked", () => {
+    expect(cleanOutside({ order: "278186", binBy: "team", boxes: [{ sizes: [{ size: "A-M", qty: 6 }], open: true }] }).error).toMatch(/pick its team/);
+  });
+  it("the form's check: a team the order has, a team it has not, two boxes for one team", () => {
+    const target = targetOf([{ team: "U13", size: "A-S" }, { team: "U11", size: "Y-L" }, { team: "u13", size: "A-M" }], "team");
+    expect(target.teams).toEqual(["U13", "U11"]);
+    expect(boxFit({ team: "U13", sizes: [{ size: "A-S", qty: 3 }] }, target)).toMatchObject({ ok: true, words: "for U13" });
+    expect(boxFit({ team: "U-13", sizes: [{ size: "A-S", qty: 3 }] }, target)).toMatchObject({ ok: false });
+    expect(boxFit({ team: "U13", sizes: [{ size: "A-S", qty: 3 }] }, target, new Set(["u13"])).words).toMatch(/takes only one/);
+    expect(boxFit({ team: "X", sizes: [] }, { ...target, binBy: null }).ok).toBe(false);
+  });
+});
+
+describe("fix 4: a save again keeps a box a station took", () => {
+  const body = { order: "278186", shipWith: ["278185"], binBy: "team", customer: "The Hockey Shop", boxes: [{ team: "Yukon", style: "SOCK", sizes: [{ size: "A-M", qty: 20 }], open: true }, { team: "Yukon", sizes: [{ size: "A-L", qty: 28 }] }] };
+  it("taken, then saved again unchanged: kept taken, not offered a second time", async () => {
+    const { call } = makeHub();
+    await call("POST", "/outside", body);
+    expect(await take(call, "278185", ["278186"], "team", ["Yukon"])).toHaveLength(1);
+    const again = await call("POST", "/outside", { ...body, customer: "The Hockey Shop - SDC", boxes: body.boxes.map((b, i) => ({ ...b, bin: String(i + 1) })) });
+    expect(again.status).toBe(200);
+    expect(again.body.taken).toEqual([{ bin: "1", order: "278185", station: "st-station1" }]);
+    expect((await call("GET", "/openboxes?orders=278185")).body.boxes).toHaveLength(0);
+  });
+  it("a change to what is in the taken box, or dropping it, is refused and changes nothing", async () => {
+    const { call } = makeHub();
+    await call("POST", "/outside", body);
+    await take(call, "278185", ["278186"], "team", ["Yukon"]);
+    const changed = await call("POST", "/outside", { ...body, boxes: [{ ...body.boxes[0], bin: "1", sizes: [{ size: "A-M", qty: 19 }] }, { ...body.boxes[1], bin: "2" }] });
+    expect(changed.status).toBe(409);
+    expect(changed.body.error).toMatch(/already at Station 1 for order 278185/);
+    const dropped = await call("POST", "/outside", { ...body, boxes: [{ ...body.boxes[1], bin: "2" }] });
+    expect(dropped.status).toBe(409);
+    expect((await call("GET", "/orders?q=278186")).body.orders[0].rows).toHaveLength(48);   // the first save stands
+  });
+  it("the form gets its boxes back, numbered as saved, the taken one locked", async () => {
+    const { call } = makeHub();
+    await call("POST", "/outside", body);
+    await take(call, "278185", ["278186"], "team", ["Yukon"]);
+    const rec = (await call("GET", "/orders?q=278186")).body.orders.find(o => o.station === "outside");
+    const boxes = boxesOfRecord(rec);
+    expect(boxes.map(b => [b.bin, b.team, b.style, b.sizes, b.open])).toEqual([["1", "Yukon", "SOCK", [{ size: "A-M", qty: "20" }], true], ["2", "Yukon", "", [{ size: "A-L", qty: "28" }], false]]);
+    expect(boxes[0]).toMatchObject({ takenBy: "278185", takenStation: "st-station1" });
+    expect(stationName(boxes[0].takenStation)).toBe("Station 1");
+  });
+  it("a box nobody took yet is replaced in place (same id), not added again", async () => {
+    const { call } = makeHub();
+    await call("POST", "/outside", body);
+    const before = (await call("GET", "/openboxes?orders=278185")).body.boxes;
+    await call("POST", "/outside", { ...body, boxes: body.boxes.map((b, i) => ({ ...b, bin: String(i + 1) })) });
+    const after = (await call("GET", "/openboxes?orders=278185")).body.boxes;
+    expect(after.map(b => b.id)).toEqual(before.map(b => b.id));
+  });
+});
+
+describe("fix 5: a box the outside order went into can be left open again", () => {
+  it("Jersey QC -> paper -> Jersey QC: the third order gets the box whole, the jerseys keep their names", async () => {
+    const { call } = makeHub();
+    await call("POST", "/openboxes", { station: "st-station1", order: "278190", run: 1, boxes: [{ orders: ["278190", "278191", "278192"], by: "team", key: "wolves", keys: ["wolves"], label: "Wolves", bin: "1",
+      items: [{ order: "278190", number: "2", name: "QUINN", size: "A-M", team: "Wolves" }, { order: "278190", number: "6", name: "RAMOS", size: "A-M", team: "Wolves" }] }] });
+    const pid = (await call("GET", "/openboxes?orders=278191")).body.boxes[0].id;
+    const r = await call("POST", "/outside", { order: "278191", shipWith: ["278190", "278192"], binBy: "team", boxes: [{ team: "Wolves", style: "5510-S", sizes: [{ size: "A-L", qty: 4 }], into: pid, open: true }] });
+    expect(r.status).toBe(200);
+    const got = await take(call, "278192", ["278191"], "team", ["Wolves"]);
+    expect(got).toHaveLength(1);
+    expect(got[0].items).toHaveLength(6);
+    expect(got[0].items.filter(x => x.outside)).toHaveLength(4);
+    expect(got[0].items.filter(x => x.name).map(x => x.name)).toEqual(["QUINN", "RAMOS"]);
+    expect(got[0].orders).toEqual(expect.arrayContaining(["278190", "278191", "278192"]));
+  });
+  it("the pool box keeps the earlier items first, then this order's pieces", () => {
+    const o = cleanOutside({ order: "278191", shipWith: ["278192"], binBy: "team", boxes: [{ team: "Wolves", sizes: [{ size: "A-L", qty: 2 }], into: "p1", open: true }] });
+    const rec = outsideRecord(o, { at: 5, taken: { p1: { from: "278190", label: "Wolves", orders: ["278190"], keys: ["wolves"], items: [{ order: "278190", number: "2", name: "QUINN", size: "A-M", team: "Wolves" }] } } });
+    const [pb] = outsidePoolBoxes(o, rec);
+    expect(pb.items.map(x => x.name || "-")).toEqual(["QUINN", "-", "-"]);
+    expect(pb.orders).toEqual(["278190", "278191", "278192"]);
+    expect(rec.carried[0].poolId).toBe("p1");
+  });
+});
+
+describe("no silent limits", () => {
+  it("a body past a limit is refused with the reason, never cut", () => {
+    const boxes = Array.from({ length: 301 }, () => ({ sizes: [{ size: "A-M", qty: 1 }] }));
+    expect(cleanOutside({ order: "278186", boxes }).error).toMatch(/300 boxes/);
+    expect(cleanOutside({ order: "278186", shipWith: Array.from({ length: 21 }, (_, i) => String(278000 + i)), boxes: [{ sizes: [{ size: "A-M", qty: 1 }] }] }).error).toMatch(/20 orders/);
+    expect(cleanOutside({ order: "278186", boxes: Array.from({ length: 300 }, () => ({ sizes: [{ size: "A-M", qty: 1 }] })) }).ok).toBe(true);
+  });
+});
+
+describe("Box X of Y counts a box shared along a chain once (found by the 520-jersey test, 10 Dec 2026)", () => {
+  it("paper -> QC -> QC: the first order's taken boxes and the middle order's are not counted twice", async () => {
+    const { shipPlace, shipBoxTotal } = await import("../shipwith.js");
+    // P1 has 32 boxes, 4 taken by Q1; Q1 has 21 boxes (the 4 among them), 1 taken by Q3; Q3 has 2 boxes (that 1 among them).
+    const P1 = { order: "278185", state: "done", boxes: 32, took: {} }, Q1 = { order: "278186", state: "done", boxes: 21, took: { "278185": 4 } };
+    expect(shipBoxTotal(2, [P1, Q1], [{ from: "278186" }], "278187")).toBe(28 + 20 + 2);
+    // Q1 reprinted after Q3: its own box Q3 took counts at Q3 (gave), so Y is the 50 boxes on the floor.
+    const Q3 = { order: "278187", state: "done", boxes: 2, took: { "278186": 1 } };
+    const p = shipPlace([P1, Q3], [{ from: "278185" }, { from: "278185" }, { from: "278185" }, { from: "278185" }], "278186");
+    expect(p).toMatchObject({ others: 28 + 2, gave: 1 });
+    expect(21 - p.gave + p.others).toBe(50);
+    // Without its number the old rule holds: only this order's own takes are taken off.
+    expect(shipBoxTotal(5, [{ order: "1", boxes: 3 }], [{ from: "1" }])).toBe(5 + 2);
+  });
+});

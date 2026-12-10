@@ -37,8 +37,12 @@ export function shipWithInfo(order, { records = [], rosters = [] } = {}) {
     const boxes = packBoxes(pack).filter(b => b.count > 0);
     const held = new Set(boxes.flatMap(b => b.rows.filter(r => !r.carried).map(r => r._id)));
     const passed = r => r.scanned === "pass" || r.scanned === "manual";
+    // took: the boxes it took from other orders, by order ({ "278185": 4 }); they are in its `boxes` and in the other
+    // order's too, so the shipment's count takes each once (shipPlace; the 520-jersey chain test of 10 Dec 2026).
+    const took = {};
+    for (const c of Array.isArray(rec.carried) ? rec.carried : []) { const f = String(c?.from ?? "").trim(); if (f) took[f] = (took[f] || 0) + 1; }
     return {
-      order: num, inJqc: true, state: rec.finishedAt ? "done" : "running", customer: String(rec.customer || ""),
+      order: num, inJqc: true, state: rec.finishedAt ? "done" : "running", customer: String(rec.customer || ""), took,
       boxes: boxes.length, closed: boxes.filter(b => !b.open).length, open: boxes.filter(b => b.open).length,
       total: roster.length, packed: boxes.reduce((t, b) => t + b.count, 0),
       toScan: roster.filter(r => !r.scanned).length, flagged: roster.filter(r => r.scanned === "flag").length,
@@ -59,14 +63,24 @@ export function ownBoxCount({ roster = [], binMap = null, closedBins = [], carri
   return packBoxes({ roster, binMap, closedBins, carried }).filter(b => b.count > 0).length;
 }
 
+// A box one order left open and another took is ONE box, named in both records. Each such box is counted once, at the
+// order that holds it now (the taker labels it), so its first order counts it no more. `given(o)`: how many of order o's
+// boxes another order of the shipment took: this order's carried boxes (`carried`, each `from` an order) and each ship-with
+// order's (`took`). `self`: this order's number, so a box it left open and a later order took is not counted twice either
+// (before 10 Dec 2026 only this order's own takes were known: in a chain paper -> QC -> QC the first order's taken boxes
+// and the middle order's were counted twice, and Box X of Y came out too high).
+function givenBy(infos = [], carried = [], self = "") {
+  const inShip = o => (self && same(o, self)) || (infos || []).some(i => same(i?.order, o));
+  const takes = [...(carried || []).map(c => [self || "\u0000self", c?.from, 1]), ...(infos || []).flatMap(i => Object.entries(i?.took || {}).map(([f, n]) => [i?.order, f, Number(n) || 0]))];
+  return o => takes.filter(([taker, from]) => same(from, o) && !same(taker, from) && (same(taker, self || "\u0000self") || inShip(taker))).reduce((t, [, , n]) => t + n, 0);
+}
+
 // The boxes of the whole shipment: this order's (`own`, a number, or the pack to count them from) and every ship-with
-// order's so far (`infos`: shipWithInfo results). A box this order carried in from a ship-with order (left open there at
-// its Finish order) is still in that order's record too: it is counted once (`carried`: the station's carried boxes,
-// each with `from`, the order it came from).
-export function shipBoxTotal(own, infos = [], carried = []) {
+// order's so far (`infos`: shipWithInfo results), each box once (givenBy).
+export function shipBoxTotal(own, infos = [], carried = [], self = "") {
   const mine = typeof own === "number" ? own : ownBoxCount(own || {});
-  const twice = (infos || []).reduce((t, i) => t + Math.min(i?.boxes || 0, (carried || []).filter(c => same(c?.from, i?.order)).length), 0);
-  return mine + (infos || []).reduce((t, i) => t + (i?.boxes || 0), 0) - twice;
+  const given = givenBy(infos, carried, self);
+  return Math.max(0, mine - (self ? given(self) : 0)) + (infos || []).reduce((t, i) => t + Math.max(0, (i?.boxes || 0) - given(i?.order)), 0);
 }
 
 // Where this order's boxes stand in the shipment, for the outside labels' "Box X of Y" (floor note 30, the owner's answer
@@ -77,11 +91,15 @@ export function shipBoxTotal(own, infos = [], carried = []) {
 // So Y = this order's boxes + others, and this order's k-th box (boxSequence) is X = before + k. The orders of a shipment
 // are numbered in the order they finish: the first one finished prints Box 1..n, the next n+1.., and no two boxes of the
 // shipment carry the same X. An order still running when this one finishes counts in Y with the boxes it has so far.
-export function shipPlace(infos = [], carried = []) {
-  const theirs = i => Math.max(0, (i?.boxes || 0) - Math.min(i?.boxes || 0, (carried || []).filter(c => same(c?.from, i?.order)).length));
+// `gave`: this order's own boxes a later order of the shipment has taken since (they count at the taker): for a reprint
+// after the shipment grew, Y = this order's boxes - gave + others. `self` as in shipBoxTotal.
+export function shipPlace(infos = [], carried = [], self = "") {
+  const given = givenBy(infos, carried, self);
+  const theirs = i => Math.max(0, (i?.boxes || 0) - given(i?.order));
   return {
     before: (infos || []).filter(i => i?.state === "done").reduce((t, i) => t + theirs(i), 0),
-    others: shipBoxTotal(0, infos, carried),
+    others: (infos || []).reduce((t, i) => t + theirs(i), 0),
+    ...(self && given(self) ? { gave: given(self) } : {}),
   };
 }
 

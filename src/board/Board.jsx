@@ -98,6 +98,7 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
   const [bigPhoto, setBigPhoto] = useState(null);
   const [showPile, setShowPile] = useState(false);
   const [showPrint, setShowPrint] = useState(false);   // 🖨 Print: any order's labels again, or its Letter sheets (the owner, 4 Dec 2026)
+  const [reprint, setReprint] = useState(null);        // { rec, ship }: a finished order's outside labels again with the shipment's new box count (fix 6, 10 Dec 2026)
   const sheet = o => downloadOrderSheet(o, setMsg);
   const goHome = () => { setTab("floor"); setPanel(null); setPick(null); };
   const toggleFull = () => { if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); else document.documentElement.requestFullscreen?.()?.catch(() => {}); };
@@ -179,7 +180,7 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
         <div style={{ maxWidth: 1600, margin: "0 auto", padding: "22px 24px 40px" }}>
           {tab === "floor" && <FloorTab stations={data.stations} rosters={rosters} active={active} parked={parked} age={age} calls={calls} todayTotal={todayTotal} liveCount={liveCount} repairCount={repairs ? repairCount : null}
             onOpen={id => setPanel(id)} onAssign={assignTo} onRepairs={() => setTab("repairs")} />}
-          {tab === "orders" && <OrdersTab key={ordersKey} rosters={rosters} onPlan={() => setAssign({ station: "", plan: true })} onEdit={r => setAssign({ editId: r.id })} onOutside={o => setOutside(o || {})} pile={pile} stations={data.stations} todayStr={todayStr} by={operatorName} onOpenOrder={setOpenOrder} onPile={e => setShowPile(e?.order ? String(e.order) : true)} onChanged={() => { refresh(); loadPile(); }} onMsg={setMsg} onSheet={sheet} />}
+          {tab === "orders" && <OrdersTab key={ordersKey} rosters={rosters} onPlan={() => setAssign({ station: "", plan: true })} onEdit={r => setAssign({ editId: r.id })} onOutside={o => setOutside(o || {})} onReprint={(rec, ship) => setReprint({ rec, ship })} pile={pile} stations={data.stations} todayStr={todayStr} by={operatorName} onOpenOrder={setOpenOrder} onPile={e => setShowPile(e?.order ? String(e.order) : true)} onChanged={() => { refresh(); loadPile(); }} onMsg={setMsg} onSheet={sheet} />}
           {tab === "repairs" && <RepairsTab repairs={repairs} by={operatorName} onReload={loadRepairs} onOpenOrder={setOpenOrder} onPhoto={setBigPhoto} onMsg={setMsg} />}
           {tab === "reports" && <ReportsTab todayStr={todayStr} onMsg={setMsg} />}
         </div>
@@ -196,6 +197,8 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
       {openOrder && <OrderView station={openOrder.station} order={openOrder.order} run={openOrder.run || 0} date={openOrder.date || ""} initialTab={openOrder.tab} zIndex={2080} stationLabel={stationLabel} onClose={() => setOpenOrder(null)} onDownload={sheet} onPhoto={setBigPhoto} />}
       {bigPhoto && <PhotoLightbox photo={bigPhoto} onClose={() => setBigPhoto(null)} />}
       {showPrint && <PrintModal board tagOf={reason => severityOf(reason).tag} onClose={() => setShowPrint(false)} />}
+      {reprint && <PrintModal board tagOf={reason => severityOf(reason).tag} initialRec={{ ...reprint.rec, ship: reprint.ship }} onClose={() => setReprint(null)}
+        onPastPrinted={() => hub.setShip(reprint.rec, reprint.ship).then(() => setMsg(`Order ${reprint.rec.order}: its box labels now count the whole shipment.`)).catch(() => setMsg("Printed, but the hub did not note it: the warning may stay."))} />}
       {showPile && <UnfinishedPile by={operatorName} initialQ={typeof showPile === "string" ? showPile : ""} onClose={() => { setShowPile(false); loadPile(); }} />}
     </div>
   );

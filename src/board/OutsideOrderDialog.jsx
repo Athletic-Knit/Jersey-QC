@@ -7,7 +7,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hub } from "../lib/hub.js";
 import { shipNorm, orderList, DEFAULT_SIZES, bySize } from "../lib/roster.js";
-import { packedBySize, wantedOf, poolBoxTeam } from "../lib/outside.js";
+import { packedBySize, wantedOf, poolBoxTeam, boxFit, boxesOfRecord, stationName, OUTSIDE_STATION } from "../lib/outside.js";
+import { useTargetOrder } from "./useTargetOrder.js";
 import { ShipWithField } from "../App.jsx";
 import { FONT_DISPLAY } from "../shared.js";
 import { Dialog, Btn, Field } from "./ui.jsx";
@@ -15,7 +16,9 @@ import { useShipCheck } from "./useShipCheck.js";
 
 const input = { fontSize: 17, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--k-rule-2)", background: "var(--k-card)", color: "var(--k-ink-1)", width: "100%", boxSizing: "border-box" };
 const qtyBox = { ...input, width: 70, padding: "5px 8px", textAlign: "right" };
-const newBox = (sizes, team = "") => ({ team, style: "", sizes: sizes.map(size => ({ size, qty: "" })), open: false, into: "" });
+const newBox = (sizes, team = "") => ({ team, style: "", sizes: sizes.map(size => ({ size, qty: "" })), open: false, into: "", bin: "" });
+const SORT_WORDS = { team: "by team", size: "by size", all: "not sorted (one box for the whole order)" };
+const chip = on => ({ padding: "5px 12px", borderRadius: 999, border: `1px solid ${on ? "var(--k-blue)" : "var(--k-rule-3)"}`, background: on ? "var(--k-blue)" : "var(--k-card)", color: on ? "var(--k-on-blue)" : "var(--k-ink-1)", fontWeight: 700, fontSize: 15, cursor: "pointer" });
 
 export default function OutsideOrderDialog({ rosters = [], by, initialOrder = "", initialShipWith = [], onClose, onSaved }) {
   const [order, setOrder] = useState(initialOrder);
@@ -31,6 +34,29 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
   const shipNums = useMemo(() => orderList(shipText).filter(n => n !== num), [shipText, num]);
   const { stop: shipStop, chips } = useShipCheck(shipNums, rosters);
   const wanted = looked?.number === num && looked.r ? wantedOf(looked.r) : { sizes: {}, teams: [], styles: [] };
+  // The Jersey QC order the boxes left open are for (the first of Ships with): its teams, sizes and how it is sorted.
+  const target = useTargetOrder(shipNums[0] || "", rosters);
+  const [sortPick, setSortPick] = useState("size");   // asked only when nobody knows how that order is sorted (lookup only): the station's own default
+  const binBy = target ? target.binBy || sortPick : null;
+  const [prevSave, setPrevSave] = useState(null);     // { at } when this order was saved before: its boxes are loaded (fix 4)
+
+  // Saved before (fix 4, 10 Dec 2026): its boxes come back as they were saved, each with its number, and a box a station
+  // has taken since is locked. A save again then matches them, and never offers a taken box a second time.
+  useEffect(() => {
+    if (!/^\d{6,7}$/.test(num)) { setPrevSave(null); return undefined; }
+    let on = true;
+    hub.orders(num).then(r => {
+      if (!on) return;
+      const rec = (r?.orders || []).filter(o => o.station === OUTSIDE_STATION && String(o.order) === num).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0))[0];
+      if (!rec) { setPrevSave(null); return; }
+      setPrevSave({ at: rec.lastSeen || rec.finishedAt || 0 });
+      sizesSet.current = true;
+      setBoxes(boxesOfRecord(rec));
+      if (!customerTyped.current && rec.customer) setCustomer(rec.customer);
+      setShipText(t => t || shipNorm((rec.shipWith || []).join(", ")));
+    }, () => {});
+    return () => { on = false; };
+  }, [num]);
 
   // The order number looked up 450 ms after typing: the customer and the order's sizes fill in.
   useEffect(() => {
@@ -65,6 +91,16 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
   const sizesNow = Object.keys(wanted.sizes);
   const addBox = into => setBoxes(bs => [...bs, { ...newBox(sizesNow, poolBoxTeam(into)), into: into?.id || "" }]);
   const remove = i => setBoxes(bs => bs.filter((_, k) => k !== i));
+  // Will the Jersey QC order's station take each box left open, and under what (in order: a station takes one box a key).
+  const fits = (() => {
+    const used = new Set();
+    return boxes.map(b => {
+      if (!b.open || !shipNums.length || !target) return null;
+      const f = boxFit(b, { ...target, binBy }, used);
+      f.keys.forEach(k => used.add(k));
+      return f;
+    });
+  })();
 
   const clean = boxes.map(b => ({ ...b, sizes: b.sizes.map(x => ({ size: x.size, qty: Math.max(0, Math.round(Number(x.qty) || 0)) })) }));
   const rows = packedBySize(clean, wanted.sizes);
@@ -79,8 +115,8 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
     if (!total) { setErr("Type how many of each size went in each box."); return; }
     setBusy(true); setErr("");
     try {
-      const r = await hub.outside({ order: num, customer: customer.trim(), shipWith: shipNums, by,
-        boxes: clean.map(b => ({ team: b.team.trim(), style: b.style.trim(), sizes: b.sizes.filter(x => x.qty > 0), open: !b.into && b.open, into: b.into })) });
+      const r = await hub.outside({ order: num, customer: customer.trim(), shipWith: shipNums, by, ...(binBy ? { binBy } : {}),
+        boxes: clean.map(b => ({ team: b.team.trim(), style: b.style.trim(), sizes: b.sizes.filter(x => x.qty > 0), open: !!b.open, into: b.into, bin: b.bin || "" })) });
       setDone(r); onSaved?.(r);
     } catch (e) { setErr("Could not save: " + (e?.message || "no answer")); }
     finally { setBusy(false); }
@@ -90,7 +126,8 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
     <Dialog title={`Order ${num} saved`} onClose={onClose} width={560} testId="outside-dialog" foot={<Btn kind="primary" onClick={onClose}>Close</Btn>}>
       <div data-testid="outside-done" style={{ fontSize: 18, lineHeight: 1.5 }}>
         {done.garments} garments in {done.boxes} box{done.boxes === 1 ? "" : "es"}, packed outside Jersey QC.
-        {done.open?.length ? <div>{done.open.length} box{done.open.length === 1 ? " is" : "es are"} left open for order {shipNums.join(", ")}: that order's station takes {done.open.length === 1 ? "it" : "them"} at its start.</div> : null}
+        {done.open?.length ? <div>{done.open.length} box{done.open.length === 1 ? " is" : "es are"} left open for order {shipNums.join(", ")}: that order's station takes {done.open.length === 1 ? "it" : "them"}, at its start or, if it is running already, when the box shows up there.</div> : null}
+        {done.taken?.length ? <div data-testid="outside-done-taken">{done.taken.map(t => `Box ${t.bin} is already at ${stationName(t.station)} for order ${t.order}`).join(". ")}: kept as it is.</div> : null}
         <div style={{ color: "var(--k-ink-3)", fontSize: 15, marginTop: 8 }}>The shipment's Box X of Y counts these boxes. Saved again, the order replaces this.</div>
       </div>
     </Dialog>
@@ -115,6 +152,15 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
         <Field label="Ships with" hint="the Jersey QC order"><ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 278185" screenKeys={false} chips={chips} /></Field>
       </div>
       {lookLine && <div data-testid="outside-lookup" style={{ fontSize: 15, marginTop: 8 }}>{lookLine}</div>}
+      {prevSave && <div data-testid="outside-prev" style={{ fontSize: 15, marginTop: 6, color: "var(--k-ink-2)" }}>Saved before{prevSave.at ? ` on ${new Date(prevSave.at).toLocaleString()}` : ""}: its boxes are below as they were saved. Saving again replaces it.</div>}
+      {target && shipNums[0] && (
+        <div data-testid="outside-target" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: 15, marginTop: 8 }}>
+          <span>Order <b>{shipNums[0]}</b> is sorted</span>
+          {target.binBy ? <b>{SORT_WORDS[target.binBy]}</b>
+            : ["team", "size", "all"].map(s => <button key={s} type="button" onClick={() => setSortPick(s)} style={chip(sortPick === s)} data-testid={`outside-sort-${s}`}>{SORT_WORDS[s]}</button>)}
+          {!target.binBy && <span style={{ color: "var(--k-ink-3)" }}>(not known yet: pick how its station will sort it)</span>}
+        </div>
+      )}
       {shipNums.length > 0 && shipStop && !shipStop.startsWith("Checking") && <div role="alert" style={{ color: "var(--k-red-ink)", fontWeight: 700, fontSize: 15, marginTop: 6 }}>{shipStop}</div>}
 
       <div style={{ fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: 800, margin: "18px 0 8px" }}>Boxes</div>
@@ -124,19 +170,30 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
         const p = b.into ? pool.find(x => x.id === b.into) : null;
         const n = b.sizes.reduce((t, x) => t + (Number(x.qty) || 0), 0);
         const ownNo = boxes.slice(0, i + 1).filter(x => !x.into).length;
+        const locked = !!b.takenBy, fit = fits[i];
+        // The team is picked from the Jersey QC order's teams when the box is for an order sorted by team (fix 2): a team
+        // typed differently ("U-13" for "U13") was never taken. Otherwise a team may still be typed, for the box's label.
+        const teamButtons = b.open && binBy === "team" && target?.teams.length > 0;
         return (
-          <div key={i} data-testid={`outside-box-${i}`} style={{ border: `1px ${p ? "dashed" : "solid"} var(--k-rule-2)`, borderRadius: 12, padding: "10px 14px", marginBottom: 10, background: "var(--k-card)" }}>
+          <div key={i} data-testid={`outside-box-${i}`} style={{ border: `1px ${p ? "dashed" : "solid"} var(--k-rule-2)`, borderRadius: 12, padding: "10px 14px", marginBottom: 10, background: locked ? "var(--k-field)" : "var(--k-card)" }}>
+            <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
-              <span style={{ fontFamily: FONT_DISPLAY, fontSize: 20, fontWeight: 800 }}>{p ? `Into Box ${p.bin} of ${p.from}` : `Box ${ownNo}`}</span>
+              <span style={{ fontFamily: FONT_DISPLAY, fontSize: 20, fontWeight: 800 }}>{p || (b.into && !p) ? `Into Box ${p?.bin ?? b.bin} of ${p?.from ?? "another order"}` : `Box ${b.bin || ownNo}`}</span>
               {p && <span style={{ fontSize: 14, color: "var(--k-ink-3)" }}>left open there · {p.label} · {(p.items || []).length} in it</span>}
-              <input list="outside-teams" value={b.team} onChange={e => set(i, { team: e.target.value })} placeholder="Team" aria-label={`Box ${i + 1} team`} style={{ ...input, width: 170, padding: "5px 8px" }} />
+              {!teamButtons && <input list="outside-teams" value={b.team} onChange={e => set(i, { team: e.target.value })} placeholder="Team" aria-label={`Box ${i + 1} team`} style={{ ...input, width: 170, padding: "5px 8px" }} />}
               <input list="outside-styles" value={b.style} onChange={e => set(i, { style: e.target.value })} placeholder="Style" aria-label={`Box ${i + 1} style`} style={{ ...input, width: 130, padding: "5px 8px" }} />
               <span style={{ flex: 1 }} />
-              {!p && shipNums.length > 0 && <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 15, cursor: "pointer" }}>
-                <input type="checkbox" checked={b.open} onChange={e => set(i, { open: e.target.checked })} data-testid={`outside-open-${i}`} /> Left open for {shipNums.join(", ")}</label>}
+              {shipNums.length > 0 && <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 15, cursor: "pointer" }}>
+                <input type="checkbox" checked={!!b.open} onChange={e => set(i, { open: e.target.checked })} data-testid={`outside-open-${i}`} /> {b.into ? "Still not full: leave it open for" : "Left open for"} {shipNums.join(", ")}</label>}
               <span style={{ fontSize: 15, color: "var(--k-ink-3)" }}>{n} pcs</span>
-              {boxes.length > 1 && <Btn size="sm" kind="quiet" onClick={() => remove(i)} aria-label={`Remove box ${i + 1}`}>✕</Btn>}
+              {boxes.length > 1 && !locked && <Btn size="sm" kind="quiet" onClick={() => remove(i)} aria-label={`Remove box ${i + 1}`}>✕</Btn>}
             </div>
+            {teamButtons && (
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }} role="group" aria-label={`Box ${i + 1} team for ${shipNums[0]}`}>
+                <span style={{ fontSize: 14, color: "var(--k-ink-3)" }}>Team for {shipNums[0]}:</span>
+                {target.teams.map(t => <button key={t} type="button" onClick={() => set(i, { team: t })} style={chip(b.team === t)} data-testid={`outside-team-${i}-${t}`}>{t}</button>)}
+              </div>
+            )}
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
               {b.sizes.map(x => (
                 <label key={x.size} style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 15, fontWeight: 700 }}>{x.size}
@@ -147,6 +204,9 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
                 {DEFAULT_SIZES.filter(s => !b.sizes.some(x => x.size === s)).map(s => <option key={s} value={s}>{s}</option>)}
               </select>
             </div>
+            </fieldset>
+            {locked && <div data-testid={`outside-taken-${i}`} style={{ marginTop: 8, fontSize: 15, fontWeight: 700, color: "var(--k-ink-2)" }}>🔒 Taken by {stationName(b.takenStation)} (order {b.takenBy}): it is in that station's hands now, so it can't change here.</div>}
+            {!locked && fit && <div data-testid={`outside-fit-${i}`} style={{ marginTop: 8, fontSize: 15, fontWeight: 700, color: fit.ok ? "var(--k-green-ink)" : "var(--k-amber-ink-2)" }}>{fit.ok ? `✓ ${shipNums[0]}'s station will take this box ${fit.words}.` : `⚠ ${fit.words}`}</div>}
           </div>
         );
       })}

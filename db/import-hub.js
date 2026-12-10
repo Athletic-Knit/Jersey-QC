@@ -550,6 +550,25 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
         boxes.set(k, have.closed_at ? seen : { ...seen, group_key: have.group_key || groupOf(b.key), label: have.label || S(b.label), size: have.size || boxSizeOf(b.size) });
       }
     }
+    // One box, two orders (ship-with, 10 Dec 2026; the user: a 500-jersey shipment must never lose what is in a box). A box
+    // one order left open and the next took is ONE box on the floor, but each order's record names it as its own (the
+    // first under its number there, `fromBin` in run `fromRun`; the second under its own `bin`). The first order's
+    // garments are moved to the box they are really in, the taker's, in the order the runs began, so a box carried on
+    // twice (QC -> paper -> QC) ends with everything in its last box. The box they left is closed then, empty.
+    const carriedRecs = garmentRecs.filter(r => list(r.carried).length).sort((a, b) => (a.firstSeen || 0) - (b.firstSeen || 0));
+    for (const rec of carriedRecs) {
+      const oid = oidOf(rec.order); if (!oid) continue;
+      for (const c of list(rec.carried).filter(plain)) {
+        const fromKey = `${S(c.from).trim()}|${runOfStamp(c.fromRun)}|${S(c.fromBin ?? c.bin)}`, toKey = `${S(rec.order).trim()}|${runOfStamp(rec.run)}|${S(c.bin)}`;
+        if (!S(c.from).trim() || fromKey === toKey) continue;
+        let moved = 0;
+        for (const it of items) if (it.k === fromKey) { it.k = toKey; moved++; }
+        if (!moved) continue;
+        if (!boxes.has(toKey)) boxes.set(toKey, { source_key: toKey, order_id: oid, run_id: runId.get(runKeyOf(rec.station, rec.order, rec.run)) ?? null, box_no: S(c.bin), group_key: "", label: S(c.label), size: null, weight_lb: null, opened_at: null, closed_at: null, counted: null, count_off: null, by_weight: null, model_size: null });
+        const was = boxes.get(fromKey);
+        if (was && !was.closed_at) was.closed_at = isoOf(rec.firstSeen) || now.toISOString();
+      }
+    }
     // Finish order seals every open box with garments, except those left open for an order it ships with (they go
     // to the hub's open boxes). The hub's record keeps them "open"; here they close when the run finished
     // (test round 4, 2 Dec 2026).
