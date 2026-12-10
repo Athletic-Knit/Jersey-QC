@@ -184,7 +184,7 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
       </div>
 
       {panelStation && <StationPanel s={panelStation} stale={age(panelStation) > 30} call={calls.find(c => c.station === panelStation.id)} todayStr={todayStr} by={operatorName} paused={!!openOrder || !!bigPhoto || !!assign || !!pick || !!start || !!showPile} rosters={rosters}
-        onClose={() => setPanel(null)} onOpenOrder={o => setOpenOrder(o)} onAssign={() => assignTo(panelStation.id)} onPickPlanned={() => setPick({ station: panelStation.id })} onChanged={refresh} onMsg={setMsg} />}
+        onClose={() => setPanel(null)} onOpenOrder={o => setOpenOrder(o)} onAssign={() => assignTo(panelStation.id)} onPickPlanned={() => setPick({ station: panelStation.id })} onEdit={r => setAssign({ editId: r.id })} onChanged={refresh} onMsg={setMsg} />}
       {assign?.editId && <EditOrderDialog id={assign.editId} stations={data.stations} rosters={rosters} age={age} todayStr={todayStr} by={operatorName} onClose={() => setAssign(null)} onSent={() => { refresh(); }} />}
       {assign && !assign.editId && <AssignOrderDialog stations={data.stations} rosters={rosters} age={age} initialStation={assign.station} plan={!!assign.plan} mode={assign.mode || ""} todayStr={todayStr} by={operatorName} onClose={() => setAssign(null)} onSent={() => { refresh(); }} />}
       {start && <StartOrder station={start.station} plannedCount={plannedCount} unfinishedCount={pile.length} onClose={() => setStart(null)}

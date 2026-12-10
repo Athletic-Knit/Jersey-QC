@@ -19,7 +19,7 @@ function Row({ label, children, tone }) {
   );
 }
 
-export default function StationPanel({ s, stale, call, todayStr, by, paused, rosters = [], onClose, onOpenOrder, onAssign, onPickPlanned, onChanged, onMsg }) {
+export default function StationPanel({ s, stale, call, todayStr, by, paused, rosters = [], onClose, onOpenOrder, onAssign, onPickPlanned, onEdit, onChanged, onMsg }) {
   const c = s.counts || {};
   const words = countWords(s.rows);   // an order of garments with no name and no number is counted, not scanned
   const total = c.total || 0, done = total - (c.remaining ?? 0);
@@ -121,6 +121,7 @@ export default function StationPanel({ s, stale, call, todayStr, by, paused, ros
                   <Btn size="sm" onClick={() => move(i, i - 1)} disabled={i === 0} title="Earlier in the queue" aria-label={`Move order ${r.orderNumber} up`} style={{ ...arrow, opacity: i === 0 ? 0.35 : 1 }}>▲</Btn>
                   <Btn size="sm" onClick={() => move(i, i + 1)} disabled={i === queue.length - 1} title="Later in the queue" aria-label={`Move order ${r.orderNumber} down`} style={{ ...arrow, opacity: i === queue.length - 1 ? 0.35 : 1 }}>▼</Btn>
                 </span>}
+                {onEdit && <Btn size="sm" onClick={() => onEdit(r)} data-testid={`queue-edit-${r.orderNumber}`} title="Change anything: it has not started" style={{ padding: "2px 10px" }}>✎ Edit</Btn>}
                 <Btn size="sm" kind="quiet" onClick={() => toPlan(r)} title="Take it off this station: back to the planned orders" aria-label={`Order ${r.orderNumber} back to the planned orders`} style={{ padding: "2px 8px" }}>↩</Btn>
               </div>
             );
