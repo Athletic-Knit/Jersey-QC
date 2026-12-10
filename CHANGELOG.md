@@ -2052,3 +2052,12 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tried:** the private test server (port 5179, labels to files): order 278185 saved again with a second box (its taken box kept taken), Orders → 🖨 Box labels: Box 1 greyed "went on with order 278186: labelled there", Box 2 "Box 1 of 2 of the shipment"; Outside, both printed "BOX 1 of 2 · 6 of 26 pcs" and "ORDER 278185 · RIVERSIDE HOCKEY CLUB · Box 1 of 2 · WEIGHT"; the packing list "HAWKS · BOX 2 · 7190-H · 278185 BY HAND · 6 pcs · A-L 2 · A-XL 4" (the style line was missing on the first try, fixed in packlabels.js); the Saved message's button opened the same menu.
 - **Not done:** not on testing or the floor.
 - **Help:** board-outside
+
+## 2026-12-10 · Outside-order form: a stray click keeps it open; the Team box is a drop-down
+- **Asked for:** the user, 10 Dec 2026: a click outside the Order packed outside Jersey QC form closed it and lost the boxes typed; the Team drop-down beside Box 1 did not work.
+- **Changed:** `src/board/ui.jsx` (`Dialog` `keepOpen`: the background click does nothing), `src/board/OutsideOrderDialog.jsx` (`askClose`: ✕, Cancel and Esc ask "Close without saving?" when something is typed; `PickOrType` for Team and Style: a drop-down of the teams of both orders with Type another…, a plain box when none are known).
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, Help.
+- **Tests:** `board-outside.test.jsx` (+3): the background click keeps it, Cancel asks and Esc closes on yes; nothing typed closes at once; the team list, Type another…, ↩ back.
+- **Tried:** the private test server: a background click left the form open; Ships with 278186 gave Team… · Hawks · Eagles · Type another…; Cancel with Hawks picked asked first.
+- **Not done:** not on testing or the floor.
+- **Help:** board-outside

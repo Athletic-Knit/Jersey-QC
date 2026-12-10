@@ -77,13 +77,15 @@ export function Bar({ value = 0, tone = "blue", height = 10 }) {
 }
 
 // A dialog over the board: title, body, foot. Esc and the backdrop close it.
-export function Dialog({ title, sub, onClose, children, foot, width = 720, testId }) {
+// `keepOpen` (a form with typing in it, 10 Dec 2026): a click on the dark background beside it does nothing, so a stray click
+// never throws away what was typed; ✕, Cancel and Esc still close it (through onClose, which may ask first).
+export function Dialog({ title, sub, onClose, children, foot, width = 720, testId, keepOpen = false }) {
   useEffect(() => {
     const h = e => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
     window.addEventListener("keydown", h, true); return () => window.removeEventListener("keydown", h, true);
   }, [onClose]);
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 2100, background: "var(--k-scrim)", display: "flex", padding: 20, boxSizing: "border-box", overflowY: "auto" }}>
+    <div onClick={keepOpen ? undefined : onClose} data-testid={testId ? `${testId}-backdrop` : undefined} style={{ position: "fixed", inset: 0, zIndex: 2100, background: "var(--k-scrim)", display: "flex", padding: 20, boxSizing: "border-box", overflowY: "auto" }}>
       <div data-testid={testId} onClick={e => e.stopPropagation()} style={{ margin: "auto", width: `min(${width}px, 100%)`, maxHeight: "100%", display: "flex", flexDirection: "column", background: "var(--k-page)", borderRadius: 16, border: "1px solid var(--k-rule-2)", boxShadow: "0 20px 60px rgba(0,0,0,0.25)", color: "var(--k-ink-1)", fontFamily: FONT_UI, overflow: "hidden" }}>
         <div style={{ display: "flex", alignItems: "flex-start", gap: 16, padding: "14px 24px", borderBottom: "1px solid var(--k-rule)", background: "var(--k-card)" }}>
           <div style={{ flex: 1, minWidth: 0 }}>

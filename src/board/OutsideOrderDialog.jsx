@@ -18,6 +18,30 @@ const input = { fontSize: 17, padding: "8px 10px", borderRadius: 8, border: "1px
 const qtyBox = { ...input, width: 70, padding: "5px 8px", textAlign: "right" };
 const newBox = (sizes, team = "") => ({ team, style: "", sizes: sizes.map(size => ({ size, qty: "" })), open: false, into: "", bin: "" });
 const SORT_WORDS = { team: "by team", size: "by size", all: "not sorted (one box for the whole order)" };
+const TYPE_OWN = "\u0000type";
+// A team or style box (10 Dec 2026: the type-in box with a suggestion list showed an arrow that opened an empty list when
+// the order form had no teams, and looked broken). With choices: a real drop-down, its last line "Type another…" for one
+// that is not listed. With none, or a value typed that is not a choice: a plain box (a ↩ goes back to the list).
+function PickOrType({ value, options = [], onChange, word, label, width }) {
+  const [typing, setTyping] = useState(false);
+  const st = { ...input, width, padding: "5px 8px" };
+  const listed = options.some(o => o === value);
+  if (!options.length || typing || (value && !listed)) {
+    return (
+      <span style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+        <input value={value} onChange={e => onChange(e.target.value)} placeholder={word} aria-label={label} style={st} autoFocus={typing} />
+        {options.length > 0 && <button type="button" onClick={() => { setTyping(false); onChange(""); }} title={`Pick the ${word.toLowerCase()} from the list`} aria-label={`${label}: back to the list`} style={{ border: 0, background: "transparent", color: "var(--k-blue-ink)", cursor: "pointer", fontSize: 18 }}>↩</button>}
+      </span>
+    );
+  }
+  return (
+    <select value={listed ? value : ""} onChange={e => (e.target.value === TYPE_OWN ? setTyping(true) : onChange(e.target.value))} aria-label={label} style={{ ...st, fontSize: 16 }}>
+      <option value="">{word}…</option>
+      {options.map(o => <option key={o} value={o}>{o}</option>)}
+      <option value={TYPE_OWN}>Type another…</option>
+    </select>
+  );
+}
 const chip = on => ({ padding: "5px 12px", borderRadius: 999, border: `1px solid ${on ? "var(--k-blue)" : "var(--k-rule-3)"}`, background: on ? "var(--k-blue)" : "var(--k-card)", color: on ? "var(--k-on-blue)" : "var(--k-ink-1)", fontWeight: 700, fontSize: 15, cursor: "pointer" });
 
 export default function OutsideOrderDialog({ rosters = [], by, initialOrder = "", initialShipWith = [], onClose, onSaved, onPrint }) {
@@ -108,6 +132,13 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
   const boxCount = clean.filter(b => b.sizes.some(x => x.qty > 0)).length;
   const intoIds = new Set(boxes.map(b => b.into).filter(Boolean));
 
+  // Closing with something typed asks first (10 Dec 2026: a click beside the form threw the boxes away; that click now does
+  // nothing, and ✕, Cancel and Esc ask).
+  const typed = !!num || !!customer.trim() || boxes.some(b => b.team || b.style || b.sizes.some(x => String(x.qty) !== ""));
+  const askClose = () => { if (!typed || window.confirm("Close without saving? What you typed here is lost.")) onClose(); };
+  // The teams and styles to pick from: the Jersey QC order's teams (what its station looks for) and the paper order's own.
+  const teamsKnown = [...new Map([...(target?.teams || []), ...wanted.teams].map(t => [String(t).trim().toLowerCase(), String(t).trim()])).values()].filter(Boolean);
+
   const save = async () => {
     if (!/^\d{6,7}$/.test(num)) { setErr("Type the order number: six or seven digits."); return; }
     if (looked?.number === num && looked.state === "none") { setErr(`Order ${num} is not in Paragon or on the website.`); return; }
@@ -140,10 +171,10 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
     : null;
   return (
     <Dialog title="Order packed outside Jersey QC" sub="Ships together with an order done in Jersey QC. Type its boxes: the shipment's box count includes them."
-      onClose={onClose} width={980} testId="outside-dialog"
+      onClose={askClose} keepOpen width={980} testId="outside-dialog"
       foot={<>
         {err && <span role="alert" style={{ color: "var(--k-red-ink)", fontWeight: 700, fontSize: 15, marginRight: "auto" }}>{err}</span>}
-        <Btn onClick={onClose}>Cancel</Btn>
+        <Btn onClick={askClose}>Cancel</Btn>
         <Btn kind="primary" size="lg" onClick={save} disabled={busy} data-testid="outside-save">{busy ? "Saving…" : `Save${num ? ` order ${num}` : ""}`}</Btn>
       </>}>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1.4fr 1.4fr", gap: 14 }}>
@@ -164,8 +195,6 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
       {shipNums.length > 0 && shipStop && !shipStop.startsWith("Checking") && <div role="alert" style={{ color: "var(--k-red-ink)", fontWeight: 700, fontSize: 15, marginTop: 6 }}>{shipStop}</div>}
 
       <div style={{ fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: 800, margin: "18px 0 8px" }}>Boxes</div>
-      <datalist id="outside-teams">{wanted.teams.map(t => <option key={t} value={t} />)}</datalist>
-      <datalist id="outside-styles">{wanted.styles.map(t => <option key={t} value={t} />)}</datalist>
       {boxes.map((b, i) => {
         const p = b.into ? pool.find(x => x.id === b.into) : null;
         const n = b.sizes.reduce((t, x) => t + (Number(x.qty) || 0), 0);
@@ -180,8 +209,8 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
               <span style={{ fontFamily: FONT_DISPLAY, fontSize: 20, fontWeight: 800 }}>{p || (b.into && !p) ? `Into Box ${p?.bin ?? b.bin} of ${p?.from ?? "another order"}` : `Box ${b.bin || ownNo}`}</span>
               {p && <span style={{ fontSize: 14, color: "var(--k-ink-3)" }}>left open there · {p.label} · {(p.items || []).length} in it</span>}
-              {!teamButtons && <input list="outside-teams" value={b.team} onChange={e => set(i, { team: e.target.value })} placeholder="Team" aria-label={`Box ${i + 1} team`} style={{ ...input, width: 170, padding: "5px 8px" }} />}
-              <input list="outside-styles" value={b.style} onChange={e => set(i, { style: e.target.value })} placeholder="Style" aria-label={`Box ${i + 1} style`} style={{ ...input, width: 130, padding: "5px 8px" }} />
+              {!teamButtons && <PickOrType value={b.team} options={teamsKnown} onChange={v => set(i, { team: v })} word="Team" label={`Box ${i + 1} team`} width={170} />}
+              <PickOrType value={b.style} options={wanted.styles} onChange={v => set(i, { style: v })} word="Style" label={`Box ${i + 1} style`} width={150} />
               <span style={{ flex: 1 }} />
               {shipNums.length > 0 && <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 15, cursor: "pointer" }}>
                 <input type="checkbox" checked={!!b.open} onChange={e => set(i, { open: e.target.checked })} data-testid={`outside-open-${i}`} /> {b.into ? "Still not full: leave it open for" : "Left open for"} {shipNums.join(", ")}</label>}

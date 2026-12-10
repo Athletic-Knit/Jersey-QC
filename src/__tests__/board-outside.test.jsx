@@ -65,3 +65,54 @@ describe("Packed outside Jersey QC", () => {
     expect(wantedOf({ garments: [{ style: "J1", size: "A-L", qty: 3 }, { style: "J1", size: "A-M", qty: 2 }] })).toEqual({ sizes: { "A-M": 2, "A-L": 3 }, teams: [], styles: ["J1"] });
   });
 });
+
+// The user, 10 Dec 2026: a click beside the form closed it and the boxes typed were lost; the Team box beside Box 1 did not
+// work (a type-in box whose arrow opened an empty list).
+describe("the form keeps what was typed, and its Team box is a list", () => {
+  it("a click on the background beside it does nothing; Cancel with something typed asks first", async () => {
+    let closed = 0;
+    render(createElement(OutsideOrderDialog, { rosters, by: "Sam", onClose() { closed++; } }));
+    fireEvent.click(screen.getByTestId("outside-dialog-backdrop"));
+    expect(closed).toBe(0);
+    expect(screen.getByTestId("outside-dialog")).toBeTruthy();
+    fireEvent.change(screen.getByTestId("outside-order"), { target: { value: "278190" } });
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    fireEvent.click(screen.getByText("Cancel"));
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(closed).toBe(0);
+    ask.mockReturnValue(true);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(closed).toBe(1);
+    ask.mockRestore();
+  });
+
+  it("nothing typed: Cancel closes at once", () => {
+    let closed = 0;
+    const ask = vi.spyOn(window, "confirm");
+    render(createElement(OutsideOrderDialog, { rosters, by: "Sam", onClose() { closed++; } }));
+    fireEvent.click(screen.getByText("Cancel"));
+    expect(closed).toBe(1);
+    expect(ask).not.toHaveBeenCalled();
+    ask.mockRestore();
+  });
+
+  it("the order's teams are a drop-down; Type another… gives a box for one not listed, ↩ goes back", async () => {
+    lookup = { 278190: { found: true, order: { customer: "Eagle Beaver Sports" }, roster } };
+    render(createElement(OutsideOrderDialog, { rosters, by: "Sam", onClose() {} }));
+    // No order yet: nothing to pick from, a plain box to type in.
+    expect(screen.getByLabelText("Box 1 team").tagName).toBe("INPUT");
+    fireEvent.change(screen.getByTestId("outside-order"), { target: { value: "278190" } });
+    await waitFor(() => expect(screen.getByLabelText("Box 1 team").tagName).toBe("SELECT"), { timeout: 2000 });
+    const sel = screen.getByLabelText("Box 1 team");
+    expect([...sel.options].map(o => o.textContent)).toEqual(["Team…", "Navy", "Red", "Type another…"]);
+    fireEvent.change(sel, { target: { value: "Red" } });
+    expect(screen.getByLabelText("Box 1 team").value).toBe("Red");
+    fireEvent.change(screen.getByLabelText("Box 1 team"), { target: { value: "\u0000type" } });
+    const box = screen.getByLabelText("Box 1 team");
+    expect(box.tagName).toBe("INPUT");
+    fireEvent.change(box, { target: { value: "Navy Juniors" } });
+    expect(screen.getByLabelText("Box 1 team").value).toBe("Navy Juniors");
+    fireEvent.click(screen.getByLabelText("Box 1 team: back to the list"));
+    expect(screen.getByLabelText("Box 1 team").tagName).toBe("SELECT");
+  });
+});
