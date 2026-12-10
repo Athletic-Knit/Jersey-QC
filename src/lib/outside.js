@@ -9,7 +9,7 @@
 //     the pool box is taken by the outside order (case: the outside order came after).
 // Pure: the hub (hub-plugin.js), the board and the tests share it.
 
-import { normaliseRosterRows, bySize } from "./roster.js";
+import { normaliseRosterRows, bySize, fieldKey } from "./roster.js";
 
 export const OUTSIDE_STATION = "outside";
 export const OUTSIDE_MAX = 2000;   // garments in one outside order
@@ -51,7 +51,8 @@ export function outsideRecord(o, { at = Date.now(), taken = {} } = {}) {
       rows.push({ _id: id, name: "", number: "", size, team: b.team, ...(b.style ? { style: b.style } : {}), scanned: "pass", outside: true });
     }
     const label = boxLabel(b);
-    closedBins.push({ bin, key: b.team || b.sizes[0].size, keys: [b.team || b.sizes[0].size], label: pool ? `${label} + ${pool.label || "order " + pool.from}` : label, ids, closedAt: at + i,
+    const key = by === "team" && b.team ? fieldKey("team", b.team) : fieldKey("size", b.sizes[0].size);   // keyed as a station keys its boxes (teamKey, sizeKey): openBoxKeys finds it
+    closedBins.push({ bin, key, keys: [key], label: pool ? `${label} + ${pool.label || "order " + pool.from}` : label, ids, closedAt: at + i,
       ...(b.open ? { leftOpen: true } : {}) });
     if (pool) carried.push({ bin, from: String(pool.from || ""), label: String(pool.label || ""), orders: (pool.orders || []).map(String), keys: (pool.keys || []).map(String), items: pool.items || [] });
   });

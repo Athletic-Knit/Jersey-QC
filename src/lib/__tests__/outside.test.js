@@ -8,6 +8,7 @@ import { createHub } from "../../../hub-plugin.js";
 import { cleanOutside, outsideRecord, outsidePoolBoxes, packedBySize } from "../outside.js";
 import { shipWithInfo, shipPlace } from "../shipwith.js";
 import { packFromRecord, packBoxes } from "../printjobs.js";
+import { openBoxKeys, fieldKey } from "../roster.js";
 
 function makeHub() {
   let t = 1_700_000_000_000;
@@ -42,6 +43,14 @@ describe("cleanOutside / outsideRecord", () => {
     expect(boxes.map(b => b.count)).toEqual([30, 5]);
     expect(shipWithInfo("278190", { records: [rec] })).toMatchObject({ state: "done", boxes: 2, packed: 35, toScan: 0, customer: "Eagle Beaver" });
     expect(outsidePoolBoxes(o, rec)).toEqual([]);
+  });
+  it("a box left open is keyed as a station keys its boxes, so the Jersey QC order's station takes it (by team and by size)", () => {
+    const byTeam = cleanOutside({ order: "278190", shipWith: ["278185"], boxes: [{ team: "Hawks", sizes: [{ size: "A-L", qty: 3 }], open: true }] });
+    const [pt] = outsidePoolBoxes(byTeam, outsideRecord(byTeam));
+    expect(openBoxKeys(pt, { field: "team", keys: new Set([fieldKey("team", "Hawks")]) })).toEqual(["hawks"]);
+    const bySz = cleanOutside({ order: "278190", shipWith: ["278185"], boxes: [{ sizes: [{ size: "A-L", qty: 3 }], open: true }] });
+    const [ps] = outsidePoolBoxes(bySz, outsideRecord(bySz));
+    expect(openBoxKeys(ps, { field: "size", keys: new Set([fieldKey("size", "A-L")]) })).toEqual([fieldKey("size", "A-L")]);
   });
   it("packed by size against the order's sizes", () => {
     expect(packedBySize([navy, red], { "A-M": 17, "A-L": 20, "A-XL": 2 })).toEqual([
