@@ -70,7 +70,7 @@ export function outsidePoolBoxes(o, rec) {
   const rowsOf = ids => rec.rows.filter(r => ids.includes(r._id));
   return rec.closedBins.filter(c => c.leftOpen).map(c => ({
     orders: [o.order, ...o.shipWith], by: rec.bins.__by, key: c.key, keys: c.keys, label: c.label, bin: c.bin, manual: true,
-    items: rowsOf(c.ids).map(r => ({ order: o.order, number: "", name: "", size: r.size, team: r.team, ...(r.style ? { style: r.style } : {}) })),
+    items: rowsOf(c.ids).map(r => ({ order: o.order, number: "", name: "", size: r.size, team: r.team, ...(r.style ? { style: r.style } : {}), outside: true })),
   }));
 }
 

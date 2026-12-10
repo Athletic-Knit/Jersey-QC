@@ -1136,7 +1136,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         const ids = outsidePoolBoxes(o, rec).map((b, i) => {
           const bid = at.toString(36) + "o" + i.toString(36) + Math.random().toString(36).slice(2, 5);
           pool[bid] = { run: 0, id: bid, orders: b.orders.slice(0, 20), by: b.by, key: b.key, keys: b.keys.slice(0, 50), size: "", label: b.label, bin: b.bin, manual: true,
-            items: b.items.slice(0, 500).map(x => ({ ...openBoxItem(x), ...(x.style ? { style: String(x.style).slice(0, 60) } : {}) })), station: OUTSIDE_STATION, from: o.order, at };
+            items: b.items.slice(0, 500).map(x => ({ ...openBoxItem(x), ...(x.style ? { style: String(x.style).slice(0, 60) } : {}), outside: true })), station: OUTSIDE_STATION, from: o.order, at };
           return bid;
         });
         save();

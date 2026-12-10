@@ -65,7 +65,7 @@ describe("POST /api/hub/outside", () => {
     expect(pool).toHaveLength(1);
     expect(pool[0]).toMatchObject({ from: "278190", bin: "2", label: "Red", manual: true, station: "outside" });
     expect(pool[0].items).toHaveLength(5);
-    expect(pool[0].items[0]).toMatchObject({ order: "278190", size: "A-M", team: "Red", style: "Home" });
+    expect(pool[0].items[0]).toMatchObject({ order: "278190", size: "A-M", team: "Red", style: "Home", outside: true });
     // The Jersey QC order took the box: the outside order counts it once (shipPlace takes the carried box off its own).
     expect(shipPlace([shipWithInfo("278190", { records: recs })], [{ from: "278190", bin: "1" }])).toEqual({ before: 1, others: 1 });
     // Saved again: replaces the record and the untaken open box.
