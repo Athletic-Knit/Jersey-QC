@@ -966,7 +966,7 @@ export const HELP_TOPICS = [
     words: ["station", "panel", "pace", "idle", "order number", "remove"],
   }),
   T({
-    id: "board-assign", board: true, group: "howto", screens: ["board"], added: "2026-12-04", updated: "2026-12-09",
+    id: "board-assign", board: true, group: "howto", screens: ["board"], added: "2026-12-04", updated: "2026-12-10",
     title: "Assign an order",
     when: "**＋ Assign an order** in the header, **Assign an order** on a station's tile, or **＋ A new order** in a station's panel.",
     steps: [
