@@ -1030,6 +1030,22 @@ export const HELP_TOPICS = [
     words: ["orders", "list", "day", "date", "range", "order sheet", "excel"],
   }),
   T({
+    id: "board-outside", board: true, group: "howto", screens: ["board"], added: "2026-12-10", updated: "2026-12-10",
+    title: "An order packed outside Jersey QC",
+    when: "Two orders ship together and one of them was done, or will be done, without Jersey QC. Orders tab → **📦 Packed outside Jersey QC**.",
+    steps: [
+      "Type the **Order number**. Paragon and the website fill the customer and the order's sizes and teams (on a server with the order lookup); an order found in neither cannot be saved.",
+      "**Ships with**: the Jersey QC order it ships with.",
+      "One card a box: its **Team**, its **Style** if any, and how many of each size (**＋ size** adds one). **＋ Add a box** for the next.",
+      "Packed first, outside? Tick **Left open for …** on a box the Jersey QC order is to fill: its station takes that box at its start.",
+      "Packed after the Jersey QC order? **＋ Into Box N of …** is a box that order left open: type what went into it.",
+      "The line under the boxes says how many are packed against the order, and which size is short. Press **Save order …**.",
+    ],
+    watch: "Saved, it counts like a finished order: the shipment's Box X of Y includes its boxes, STILL TO COME leaves it out, it is in the Orders list and the day sheet as Outside Jersey QC. Only the counts are kept: no scans, no flags. Saving the same order again replaces it.",
+    next: ["board-assign", "board-orders"],
+    words: ["outside", "not in jersey qc", "ships with", "ship with", "packed by hand", "boxes", "shipment", "paper"],
+  }),
+  T({
     id: "board-edit", board: true, group: "howto", screens: ["board"], added: "2026-12-08", updated: "2026-12-10",
     title: "Edit an assigned order",
     when: "**✎ Edit** beside an order on the Orders tab (or under Planned), or on an order in a station panel's **Up next**: an order sent to the stations, waiting or running.",

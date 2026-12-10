@@ -605,6 +605,19 @@ Every order in one table: **Order**, **Customer**, **Station**, **Progress**, **
 
 Press **Save changes**. "Order changed" says what changed; a station working the order shows "The supervisor changed this order: …" within a few seconds.
 
+### An order packed outside Jersey QC
+
+Two orders ship together and one of them was done, or will be done, without Jersey QC (10 Dec 2026). Orders tab → **📦 Packed outside Jersey QC**:
+
+1. **Order number**: Paragon and the website fill the customer and the order's sizes and teams, where the server has the order lookup. An order found in neither cannot be saved.
+2. **Customer** and **Ships with** (the Jersey QC order it ships with).
+3. One card a box: **Team**, **Style** if any, and how many of each size (**＋ size** adds a size). **＋ Add a box** for the next one.
+   - Packed first, outside: tick **Left open for …** on a box the Jersey QC order is to fill. That order's station takes it at its start, like a box another station left open.
+   - Packed after the Jersey QC order: **＋ Into Box N of …** is a box that order left open; type what went into it.
+4. The line under the boxes says how many are packed against the order and which size is short or over. **Save order …**.
+
+Saved, it counts like a finished order: the shipment's "Box X of Y" includes its boxes, the STILL TO COME list leaves it out, and it shows in the Orders list and the day sheet under **Outside Jersey QC**. Only its counts are kept, no scans or flags. Saving the same order again replaces it.
+
 ### The Repairs tab
 
 Every garment flagged and not back yet, from every order of the last 90 days.

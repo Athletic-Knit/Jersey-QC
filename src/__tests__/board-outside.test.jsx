@@ -1,0 +1,67 @@
+// @vitest-environment jsdom
+// "Packed outside Jersey QC" on the board (the owner, 10 Dec 2026): the order is looked up and its sizes fill the box;
+// each box has a team and how many of each size; a box can be left open, or be one the Jersey QC order left open.
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
+import { createElement } from "react";
+
+const saved = [];
+let lookup = {};
+vi.mock("../lib/hub.js", async orig => {
+  const m = await orig();
+  return { ...m, hub: { ...m.hub,
+    orderLookup: async n => lookup[n] || { found: false },
+    orders: async () => ({ orders: [] }),
+    openBoxes: async () => ({ boxes: [{ id: "pb1", from: "278185", bin: "3", label: "Navy", by: "team", key: "Navy", items: [{ size: "A-L" }] }] }),
+    outside: async body => { saved.push(body); return { ok: true, garments: 34, boxes: 2, open: [] }; },
+  } };
+});
+import OutsideOrderDialog from "../board/OutsideOrderDialog.jsx";
+import { wantedOf } from "../lib/outside.js";
+
+beforeEach(() => { saved.length = 0; lookup = {}; });
+afterEach(() => { cleanup(); });
+const rosters = [{ id: "x", orderNumber: "278185", customer: "Eagle Beaver" }];
+const roster = [...Array(17)].map((_, i) => ({ name: "P" + i, number: String(i), team: i < 12 ? "Navy" : "Red", size: i < 10 ? "A-M" : "A-L" }));
+
+describe("Packed outside Jersey QC", () => {
+  it("the lookup fills the customer and the sizes; boxes by team and size, one into the box 278185 left open; Save sends them", async () => {
+    lookup = { 278190: { found: true, order: { customer: "Eagle Beaver Sports" }, roster } };
+    render(createElement(OutsideOrderDialog, { rosters, by: "Sam", onClose() {} }));
+    fireEvent.change(screen.getByTestId("outside-order"), { target: { value: "278190" } });
+    await waitFor(() => expect(screen.getByTestId("outside-lookup").textContent).toMatch(/Found: Eagle Beaver Sports · 17 garments · A-M 10, A-L 7 · teams Navy, Red/), { timeout: 2000 });
+    expect(screen.getByTestId("outside-customer").value).toBe("Eagle Beaver Sports");
+    fireEvent.change(screen.getByPlaceholderText("e.g. 278185"), { target: { value: "278185, " } });
+    fireEvent.change(screen.getByLabelText("Box 1 team"), { target: { value: "Navy" } });
+    fireEvent.change(screen.getByLabelText("Box 1 A-M"), { target: { value: "10" } });
+    fireEvent.click(screen.getByTestId("outside-add"));
+    fireEvent.change(screen.getByLabelText("Box 2 team"), { target: { value: "Red" } });
+    fireEvent.change(screen.getByLabelText("Box 2 A-L"), { target: { value: "4" } });
+    fireEvent.click(await screen.findByTestId("outside-into-pb1"));
+    expect(screen.getByTestId("outside-box-2").textContent).toMatch(/Into Box 3 of 278185/);
+    fireEvent.change(screen.getByLabelText("Box 3 A-L"), { target: { value: "2" } });
+    expect(screen.getByTestId("outside-total").textContent).toMatch(/Packed 16 of 17.*3 boxes.*A-L: 6 of 7, 1 short/);
+    fireEvent.click(screen.getByTestId("outside-save"));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]).toMatchObject({ order: "278190", customer: "Eagle Beaver Sports", shipWith: ["278185"], by: "Sam" });
+    expect(saved[0].boxes).toEqual([
+      { team: "Navy", style: "", sizes: [{ size: "A-M", qty: 10 }], open: false, into: "" },
+      { team: "Red", style: "", sizes: [{ size: "A-L", qty: 4 }], open: false, into: "" },
+      { team: "Navy", style: "", sizes: [{ size: "A-L", qty: 2 }], open: false, into: "pb1" },
+    ]);
+    expect(await screen.findByTestId("outside-done")).toBeTruthy();
+  });
+
+  it("an order found nowhere is not saved", async () => {
+    render(createElement(OutsideOrderDialog, { rosters, by: "Sam", onClose() {} }));
+    fireEvent.change(screen.getByTestId("outside-order"), { target: { value: "123456" } });
+    await waitFor(() => expect(screen.getByTestId("outside-lookup").textContent).toMatch(/not in Paragon/), { timeout: 2000 });
+    fireEvent.click(screen.getByTestId("outside-save"));
+    expect(await screen.findByText(/Order 123456 is not in Paragon or on the website/, { selector: "[role=alert]" })).toBeTruthy();
+    expect(saved).toHaveLength(0);
+  });
+
+  it("wantedOf: Paragon's garments when the website has no roster", () => {
+    expect(wantedOf({ garments: [{ style: "J1", size: "A-L", qty: 3 }, { style: "J1", size: "A-M", qty: 2 }] })).toEqual({ sizes: { "A-M": 2, "A-L": 3 }, teams: [], styles: ["J1"] });
+  });
+});

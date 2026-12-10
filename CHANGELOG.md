@@ -2009,3 +2009,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `board-shipcheck.test.jsx` (new): the four states, a red number stops the send and its ✕ lets it go, a server without the lookup sends it unchecked.
 - **Not done:** the station's own order setup form does not check. Not on testing or the floor.
 - **Help:** board-assign
+
+## 2026-12-10 · An order packed outside Jersey QC (`development`)
+- **Asked for:** the owner, 10 Dec 2026: two orders ship together and share boxes; one was done without Jersey QC, before or after the other. Its information must be typed in: the order number, the customer, the quantity by size in each box, and the teams. Built from the approved mock-up.
+- **Changed:** Orders tab → **📦 Packed outside Jersey QC** (`OutsideOrderDialog`): the order number is looked up (customer, sizes, teams and styles fill in; an order found nowhere is refused), Ships with is checked as on Assign (`useShipCheck`, shared now), and one card a box with team, style and how many of each size; a box can be **Left open for** the Jersey QC order, or be **Into Box N of …**, one that order left open. A line totals what is packed against the order and names a size short or over. `src/lib/outside.js` (new) and `POST /api/hub/outside` keep it as a finished order record of station "outside" ("Outside Jersey QC"), so Box X of Y, STILL TO COME, the Orders list, the Print menu and the day sheet count it; a box left open goes to the open-box pool, a box it went into is taken by it. Saved again, it replaces itself.
+- **Tests:** `src/lib/__tests__/outside.test.js` (new: the record, the hub route, outside first with a box left open, outside after into a box left open, a box taken twice is refused, Box X of Y), `board-outside.test.jsx` (new: the lookup fills the form, boxes with a box left open, the total and the short size, an order found nowhere).
+- **Not done:** not checked in a browser (the check server was not set up). The station's side of a hand-packed box (its style on the Packing screen and lists) is another session's branch. Not on testing or the floor.
+- **Help:** board-outside

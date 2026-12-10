@@ -36,7 +36,7 @@ import { rosterGarment, styleKind, garment as garmentShape, orderGarmentOf } fro
 import { STATIONS, DEFAULT_ORDER_GARMENT } from "../config.js";
 import { cleanOrderCounts, typesOf, typeLabel, constructionFromParagon } from "../lib/construction.js";
 import { lookupNotes } from "../lib/orderlookup.js";
-import { inHub, verdictOf, chipOf, shipBlock } from "../lib/shipcheck.js";
+import { useShipCheck } from "./useShipCheck.js";
 import { JerseyTypePicker, GarmentPicker, ConstructionPicker, OrderCountsPicker, BinByPicker, ShipWithField, StopSignPicker, OrderLookupNote } from "../App.jsx";
 import { constructionStop, qcInUse, stationLabel, FONT_DISPLAY } from "../shared.js";
 import { Dialog, Btn, Field, Status } from "./ui.jsx";
@@ -171,7 +171,6 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
   const [order, setOrder] = useState(edit?.orderNumber || "");
   const [customer, setCustomer] = useState(edit?.customer || "");
   const [shipText, setShipText] = useState(edit ? shipNorm((edit.shipWith || []).join(", ")) : "");
-  const [shipChecks, setShipChecks] = useState({});   // number -> verdict (lib/shipcheck.js): only orders that exist ship with this one
   const [notes, setNotes] = useState(edit?.notes || "");
   const [jerseyType, setJerseyType] = useState(edit?.jerseyType || "");
   const [stopSign, setStopSign] = useState(edit?.stopSign === true);   // the garments carry the STOP patch below the collar
@@ -296,24 +295,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
   // Ships with (the owner, 10 Dec 2026): the numbers that will be sent, each checked. In Jersey QC (a roster on the hub, or an
   // order record in its ledger) is good at once; any other is asked of the order lookup. A number neither knows stops the send.
   const shipNums = useMemo(() => orderList(shipText || (typed || edit ? "" : shipWithOf(rows).join(" "))).filter(n => n !== order.trim()), [shipText, typed, edit, rows, order]);
-  const shipKey = shipNums.join(",");
-  const shipAsked = useRef(new Set());   // numbers asked already: each answer stands for that number, whatever changed since
-  useEffect(() => {
-    for (const n of shipNums) {
-      if (shipChecks[n] && shipChecks[n].state !== "looking") continue;
-      const hubHas = inHub(n, { rosters });
-      if (hubHas) { setShipChecks(c => ({ ...c, [n]: { state: "jqc", ...hubHas } })); continue; }
-      if (shipAsked.current.has(n)) continue;
-      shipAsked.current.add(n);
-      setShipChecks(c => ({ ...c, [n]: { state: "looking" } }));
-      (async () => {
-        const rec = await hub.orders(n).then(r => inHub(n, { records: r?.orders || [] })).catch(() => null);
-        if (rec) return { state: "jqc", ...rec };
-        return hub.orderLookup(n).then(r => verdictOf(r), e => verdictOf(null, e));
-      })().then(v => setShipChecks(c => (c[n]?.state === "jqc" ? c : { ...c, [n]: v })));
-    }
-  }, [shipKey, rosters]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const shipStop = shipBlock(shipNums, shipChecks);
+  const { checks: shipChecks, stop: shipStop, chips: shipChips } = useShipCheck(shipNums, rosters);
   const toTyped = on => { typedByHand.current = true; setTyped(on); setErr(""); if (on && binBy === "team") setBinBy("size"); };   // a socks order is sorted by size, as at the station
   const ready = !!order.trim() && !!theRows?.length && !stop;
   // Edit (note 22): what changed goes to the hub; a running order sends only what it may change.
@@ -457,7 +439,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
           </fieldset>
           {!lookupFirst && orderField}
           <Field label="Customer" hint="on the box's outside label"><input value={customer} onChange={e => setCustomer(e.target.value)} placeholder="e.g. Source for Sports" style={input} /></Field>
-          <Field label="Ships with" hint="other order numbers, boxed together"><ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" screenKeys={false} chips={Object.fromEntries(shipNums.map(n => [n, chipOf(n, shipChecks[n])]))} />{shipNums.some(n => shipChecks[n]?.state === "missing") && <div role="alert" data-testid="ship-missing" style={{ color: "var(--k-red-ink)", fontWeight: 700, fontSize: 15, marginTop: 6 }}>{shipBlock(shipNums, shipChecks)}</div>}</Field>
+          <Field label="Ships with" hint="other order numbers, boxed together"><ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" screenKeys={false} chips={shipChips} />{shipNums.some(n => shipChecks[n]?.state === "missing") && <div role="alert" data-testid="ship-missing" style={{ color: "var(--k-red-ink)", fontWeight: 700, fontSize: 15, marginTop: 6 }}>{shipStop}</div>}</Field>
           <Field label="Notes for the station"><textarea value={notes} onChange={e => setNotes(e.target.value)} rows={1} placeholder="remarks from the order paper" style={{ ...input, resize: "vertical" }} /></Field>
         </Step>
         <Step n={2} title="The garment">

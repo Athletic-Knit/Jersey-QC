@@ -40,7 +40,7 @@ function useLedgerOrders(day, range) {
 
 const VIEW_KEY = "jerseyqc.board.ordersView";
 
-export default function OrdersTab({ rosters, pile, stations, todayStr, by, onOpenOrder, onPile, onChanged, onMsg, onSheet, onPlan, onEdit }) {
+export default function OrdersTab({ rosters, pile, stations, todayStr, by, onOpenOrder, onPile, onChanged, onMsg, onSheet, onPlan, onEdit, onOutside }) {
   const [view, setViewState] = useState(() => { try { return sessionStorage.getItem(VIEW_KEY) || "orders"; } catch { return "orders"; } });
   const setView = v => { setViewState(v); try { sessionStorage.setItem(VIEW_KEY, v); } catch { /* a private window */ } };
   const plannedN = plannedOrders(rosters).length;
@@ -117,6 +117,7 @@ export default function OrdersTab({ rosters, pile, stations, todayStr, by, onOpe
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {FILTERS.map(([id, label]) => <Chip key={id} on={filter === id} onClick={() => setFilter(id)} n={counts[id]}>{label}</Chip>)}
         </div>
+        {onOutside && <Btn onClick={() => onOutside()} data-testid="outside-open" title="An order of a shipment that was packed without Jersey QC: type its boxes">📦 Packed outside Jersey QC</Btn>}
         <span style={{ flex: 1 }} />
         <DayPicker day={day} range={range} days={days} todayStr={todayStr} onDay={setDay} onRange={setRange} />
       </div>

@@ -21,6 +21,7 @@ import { useNow } from "./util.js";
 import FloorTab from "./FloorTab.jsx";
 import StationPanel from "./StationPanel.jsx";
 import AssignOrderDialog, { EditOrderDialog } from "./AssignOrderDialog.jsx";
+import OutsideOrderDialog from "./OutsideOrderDialog.jsx";
 import OrdersTab from "./OrdersTab.jsx";
 import RepairsTab from "./RepairsTab.jsx";
 import ReportsTab from "./ReportsTab.jsx";
@@ -88,6 +89,7 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
 
   // Dialogs and panels.
   const [assign, setAssign] = useState(null);        // { station, plan, mode } while the Assign dialog is open
+  const [outside, setOutside] = useState(null);      // { order, shipWith } while "Packed outside Jersey QC" is open (10 Dec 2026)
   const [start, setStart] = useState(null);          // { station } while Start an order (the chooser) is open
   const [ordersKey, setOrdersKey] = useState(0);     // bumped to open the Orders tab afresh on Planned
   const [pick, setPick] = useState(null);            // { station } while its planned orders are offered
@@ -177,7 +179,7 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
         <div style={{ maxWidth: 1600, margin: "0 auto", padding: "22px 24px 40px" }}>
           {tab === "floor" && <FloorTab stations={data.stations} rosters={rosters} active={active} parked={parked} age={age} calls={calls} todayTotal={todayTotal} liveCount={liveCount} repairCount={repairs ? repairCount : null}
             onOpen={id => setPanel(id)} onAssign={assignTo} onRepairs={() => setTab("repairs")} />}
-          {tab === "orders" && <OrdersTab key={ordersKey} rosters={rosters} onPlan={() => setAssign({ station: "", plan: true })} onEdit={r => setAssign({ editId: r.id })} pile={pile} stations={data.stations} todayStr={todayStr} by={operatorName} onOpenOrder={setOpenOrder} onPile={e => setShowPile(e?.order ? String(e.order) : true)} onChanged={() => { refresh(); loadPile(); }} onMsg={setMsg} onSheet={sheet} />}
+          {tab === "orders" && <OrdersTab key={ordersKey} rosters={rosters} onPlan={() => setAssign({ station: "", plan: true })} onEdit={r => setAssign({ editId: r.id })} onOutside={o => setOutside(o || {})} pile={pile} stations={data.stations} todayStr={todayStr} by={operatorName} onOpenOrder={setOpenOrder} onPile={e => setShowPile(e?.order ? String(e.order) : true)} onChanged={() => { refresh(); loadPile(); }} onMsg={setMsg} onSheet={sheet} />}
           {tab === "repairs" && <RepairsTab repairs={repairs} by={operatorName} onReload={loadRepairs} onOpenOrder={setOpenOrder} onPhoto={setBigPhoto} onMsg={setMsg} />}
           {tab === "reports" && <ReportsTab todayStr={todayStr} onMsg={setMsg} />}
         </div>
@@ -185,6 +187,7 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
 
       {panelStation && <StationPanel s={panelStation} stale={age(panelStation) > 30} call={calls.find(c => c.station === panelStation.id)} todayStr={todayStr} by={operatorName} paused={!!openOrder || !!bigPhoto || !!assign || !!pick || !!start || !!showPile} rosters={rosters}
         onClose={() => setPanel(null)} onOpenOrder={o => setOpenOrder(o)} onAssign={() => assignTo(panelStation.id)} onPickPlanned={() => setPick({ station: panelStation.id })} onEdit={r => setAssign({ editId: r.id })} onChanged={refresh} onMsg={setMsg} />}
+      {outside && <OutsideOrderDialog rosters={rosters} by={operatorName} initialOrder={outside.order || ""} initialShipWith={outside.shipWith || []} onClose={() => setOutside(null)} onSaved={() => refresh()} />}
       {assign?.editId && <EditOrderDialog id={assign.editId} stations={data.stations} rosters={rosters} age={age} todayStr={todayStr} by={operatorName} onClose={() => setAssign(null)} onSent={() => { refresh(); }} />}
       {assign && !assign.editId && <AssignOrderDialog stations={data.stations} rosters={rosters} age={age} initialStation={assign.station} plan={!!assign.plan} mode={assign.mode || ""} todayStr={todayStr} by={operatorName} onClose={() => setAssign(null)} onSent={() => { refresh(); }} />}
       {start && <StartOrder station={start.station} plannedCount={plannedCount} unfinishedCount={pile.length} onClose={() => setStart(null)}

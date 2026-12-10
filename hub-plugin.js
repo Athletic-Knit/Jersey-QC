@@ -37,6 +37,7 @@
 //   POST   /api/hub/openboxes           { boxes: [{ orders, by, key, label, bin, items }], station, order, run } — a station finishes an order and leaves these boxes open (the same order, run and box again replaces its entry) → { ids }
 //   POST   /api/hub/openboxes/:id/take  { station, order } — the next order takes the box (it is then that order's); 404 when another station took it first → { box }
 //   DELETE /api/hub/openboxes/:id       the supervisor (or a station) gives the box up
+//   POST   /api/hub/outside             { order, customer, shipWith, by, boxes: [{ team, style, sizes: [{ size, qty }], open, into }] } — an order packed outside Jersey QC (src/lib/outside.js) → { garments, boxes, open }
 //   POST   /api/hub/openboxes/:id/giveback { station, order, items } — the station that took the box gives it back as it was (Back on the set-out screen, 1 Dec 2026); 409 when another station has it
 //   GET    /api/hub/help                { now, calls } — the stations calling the supervisor from Help (the owner, 1 Dec 2026), oldest first
 //   POST   /api/hub/help                { station, operator, order, screen, topic } — a station calls the supervisor (one call a station: calling again keeps the first time)
@@ -64,6 +65,7 @@ import { cleanOrderConstruction, cleanOrderCounts } from "./src/lib/construction
 import { ofRun, pickRun, isDupFlag } from "./src/lib/ledgerview.js";
 import { openRepairs, eventsOfRepair, closeWords, CLOSE_HOW } from "./src/lib/repairs.js";
 import { stationQueue, placeIn } from "./src/lib/queue.js";
+import { cleanOutside, outsideRecord, outsidePoolBoxes, OUTSIDE_STATION } from "./src/lib/outside.js";
 import { cleanAlso, learnAlso, rosterChanges, refusedWhenTaken, changesText, LEARN_FIELDS } from "./src/lib/rosteredit.js";
 import { PRIOR as BOX_PRIOR, FEATURES as BOX_FEATURES, ALL_FEATURES as BOX_ALL_FEATURES, BOXES, MORE, fitBoxModel, boxAccuracy, fitWeightModel, withLearntWeights } from "./src/lib/boxmodel.js";
 
@@ -755,7 +757,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
               if ((o.run && ev.run ? ev.run !== o.run : (ev.station !== o.station || (ev.run || 0) !== (o.run || 0))) || String(ev.order) !== String(o.order) || ev.status !== "flagged") return;
               const slim = { ...ev }; delete slim.photo; delete slim.damagePhotos; flags[ev.id] = slim;
             });
-            found[k] = { date, exact: n === q, station: o.station, order: o.order, run: o.run || 0, operator: o.operator || "", firstSeen: before?.firstSeen ?? o.firstSeen, lastSeen: o.lastSeen, counts: o.counts || null, jerseyType: o.jerseyType || "", labelsVersion: o.labelsVersion || before?.labelsVersion || "", garment: o.garment || before?.garment || "", customer: o.customer || before?.customer || "", finishedAt: o.finishedAt || before?.finishedAt || null, rows: o.rows || [], bins: o.bins || null, closedBins: o.closedBins || [], shipWith: o.shipWith || [], ...(o.carried?.length ? { carried: o.carried } : {}), ...(o.ship ? { ship: o.ship } : {}), ...(o.noInspection ? { noInspection: true } : {}), flagsById: flags };
+            found[k] = { date, exact: n === q, station: o.station, order: o.order, run: o.run || 0, operator: o.operator || "", firstSeen: before?.firstSeen ?? o.firstSeen, lastSeen: o.lastSeen, counts: o.counts || null, jerseyType: o.jerseyType || "", labelsVersion: o.labelsVersion || before?.labelsVersion || "", garment: o.garment || before?.garment || "", customer: o.customer || before?.customer || "", finishedAt: o.finishedAt || before?.finishedAt || null, rows: o.rows || [], bins: o.bins || null, closedBins: o.closedBins || [], shipWith: o.shipWith || [], ...(o.carried?.length ? { carried: o.carried } : {}), ...(o.ship ? { ship: o.ship } : {}), ...(o.noInspection ? { noInspection: true } : {}), ...(o.outside ? { outside: true } : {}), flagsById: flags };
           }
         }
         const orders = Object.values(found).sort((a, b) => (b.exact - a.exact) || ((b.lastSeen || 0) - (a.lastSeen || 0))).slice(0, 10)
@@ -1104,6 +1106,42 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           console.log(`[hub] ${new Date(at).toLocaleTimeString()} repairs: ${by || "the supervisor"} closed ${keys.length} (${CLOSE_HOW[how]})`);
           return json(res, 200, { ok: true, closed: keys.length, lines });
         }
+      }
+      // An order packed outside Jersey QC (the owner, 10 Dec 2026; src/lib/outside.js): the supervisor types its boxes on the
+      // board. Kept as a finished order record of station "outside" under today, so Box X of Y, STILL TO COME, the Print menu
+      // and the day sheet count it. Saved again, it replaces itself (any day). A box left open goes to the open-box pool for
+      // the order it ships with; a box it went into (a pool box another order left open) is taken by it.
+      if (kind === "outside" && req.method === "POST") {
+        const o = cleanOutside(await readBody(req));
+        if (o.error) return json(res, 400, { error: o.error });
+        const pool = (state.openBoxes ||= {}), at = now_();
+        const taken = {};
+        for (const b of o.boxes.filter(b => b.into)) {
+          const p = pool[b.into];
+          if (!p || (p.takenBy && !(p.takenBy.station === OUTSIDE_STATION && String(p.takenBy.order) === o.order))) return json(res, 409, { error: "That open box is gone: another order took it, or it was given up." });
+          taken[b.into] = p;
+        }
+        // Saved before: its record and the boxes it left open (not taken yet) go; boxes it took and no longer names are given back.
+        const led = (state.ledger ||= {});
+        for (const d of Object.values(led)) for (const [k, rec] of Object.entries(d.orders || {})) if (rec.station === OUTSIDE_STATION && String(rec.order) === o.order) delete d.orders[k];
+        for (const [k, p] of Object.entries(pool)) {
+          if (p.station === OUTSIDE_STATION && String(p.from) === o.order && !p.takenBy) delete pool[k];
+          else if (p.takenBy?.station === OUTSIDE_STATION && String(p.takenBy.order) === o.order && !taken[k]) delete p.takenBy;
+        }
+        const rec = outsideRecord(o, { at, taken });
+        const today = new Date(at).toLocaleDateString("en-CA");
+        const day = (led[today] ||= { events: {}, orders: {} });
+        day.orders[`${OUTSIDE_STATION}|${o.order}`] = rec;
+        for (const id of Object.keys(taken)) pool[id].takenBy = { station: OUTSIDE_STATION, order: o.order, at };
+        const ids = outsidePoolBoxes(o, rec).map((b, i) => {
+          const bid = at.toString(36) + "o" + i.toString(36) + Math.random().toString(36).slice(2, 5);
+          pool[bid] = { run: 0, id: bid, orders: b.orders.slice(0, 20), by: b.by, key: b.key, keys: b.keys.slice(0, 50), size: "", label: b.label, bin: b.bin, manual: true,
+            items: b.items.slice(0, 500).map(x => ({ ...openBoxItem(x), ...(x.style ? { style: String(x.style).slice(0, 60) } : {}) })), station: OUTSIDE_STATION, from: o.order, at };
+          return bid;
+        });
+        save();
+        console.log(`[hub] ${new Date(at).toLocaleTimeString()} board: order ${o.order} packed outside Jersey QC, ${rec.rows.length} garments in ${rec.closedBins.length} box${rec.closedBins.length === 1 ? "" : "es"}${ids.length ? `, ${ids.length} left open` : ""}`);
+        return json(res, 200, { ok: true, garments: rec.rows.length, boxes: rec.closedBins.length, open: ids });
       }
       // Boxes left open for an order that ships with this one (the owner, 20 Nov 2026: a
       // half-full box waits for the ship-with order, of the same team or customer, and is
