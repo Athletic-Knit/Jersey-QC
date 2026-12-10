@@ -120,8 +120,11 @@ export function restOf(pack, b, boxes = packBoxes(pack)) {
 // Box numbers only go up (nextBinNumber), so a box opened later never moves a sealed box's place. An order saved
 // while boxes had two numbers ("2.1", before 25 Nov 2026) keeps the close order it was printed with: there 2.1,
 // closed as "Box 2", became "Box 3" once 1.2 had garments (the co-op, 25 Nov 2026).
+// `pack.gone` ({ bin: words }, shipwith.js outsidePack): boxes this order left open for another order, labelled where they
+// are closed: not numbered, not printed here (10 Dec 2026).
+const isGone = (pack, bin) => !!pack?.gone && Object.hasOwn(pack.gone, String(bin));
 export function boxSequence(pack, boxes = packBoxes(pack), bin) {
-  const have = boxes.filter(x => x.count > 0 || x.bin === bin);
+  const have = boxes.filter(x => (x.count > 0 || x.bin === bin) && !isGone(pack, x.bin));
   if (!have.some(x => twoPartBox(x.bin))) return have.sort((x, y) => binOrder(x.bin, y.bin));
   const closedAt = new Map((pack?.closedBins || []).map((c, i) => [c.bin, i]));
   return have.sort((x, y) => (closedAt.get(x.bin) ?? Infinity) - (closedAt.get(y.bin) ?? Infinity) || binOrder(x.bin, y.bin));
@@ -211,7 +214,7 @@ export function boxFaceLabel(pack, b, boxes = packBoxes(pack)) {
 // The outside label of one box, or of every box with something in it (the Print menu).
 export function boxFaceJobs(pack, bin) {
   const boxes = packBoxes(pack);
-  return boxes.filter(b => b.count > 0 && (bin === undefined || b.bin === bin)).map(b => boxFaceLabel(pack, b, boxes));
+  return boxes.filter(b => b.count > 0 && !isGone(pack, b.bin) && (bin === undefined || b.bin === bin)).map(b => boxFaceLabel(pack, b, boxes));
 }
 
 // The list of what is in a box (kind "binlist"): one box, or every box with
@@ -225,7 +228,7 @@ export function boxListJobs(pack, bin, { tall = false } = {}) {
   // menu did not). An empty box AFTER a closed one is where a jersey that comes back would go; its
   // group's last box is the closed one, which carries the NOT IN BOX list.
   const alone = b => b.open && b.count === 0 && !boxes.some(x => !x.open && (x.keys || []).some(k => (b.keys || []).includes(k)));
-  return [...boxes.filter(b => (b.count > 0 || alone(b)) && (bin === undefined || b.bin === bin))
+  return [...boxes.filter(b => (b.count > 0 || alone(b)) && !isGone(pack, b.bin) && (bin === undefined || b.bin === bin))
     .flatMap(b => [
       ...(isLastBox(pack, b.bin) ? notInBoxJobs(pack, b.bin, b.label) : []),
       ...(b.count > 0 ? boxListLabels(pack, b, { tall, boxes }) : []),

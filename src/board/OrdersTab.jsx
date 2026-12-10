@@ -41,7 +41,7 @@ function useLedgerOrders(day, range) {
 
 const VIEW_KEY = "jerseyqc.board.ordersView";
 
-export default function OrdersTab({ rosters, pile, stations, todayStr, by, onOpenOrder, onPile, onChanged, onMsg, onSheet, onPlan, onEdit, onOutside, onReprint }) {
+export default function OrdersTab({ rosters, pile, stations, todayStr, by, onOpenOrder, onPile, onChanged, onMsg, onSheet, onPlan, onEdit, onOutside, onReprint, onPrintOutside }) {
   const [view, setViewState] = useState(() => { try { return sessionStorage.getItem(VIEW_KEY) || "orders"; } catch { return "orders"; } });
   const setView = v => { setViewState(v); try { sessionStorage.setItem(VIEW_KEY, v); } catch { /* a private window */ } };
   const plannedN = plannedOrders(rosters).length;
@@ -149,7 +149,7 @@ export default function OrdersTab({ rosters, pile, stations, todayStr, by, onOpe
                 </td>
                 <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }} onClick={e => e.stopPropagation()}>
                   {l.roster && !l.rec && <span style={{ display: "inline-flex", gap: 8 }}>{onEdit && <Btn size="sm" onClick={() => onEdit(l.roster)} data-testid={`edit-${l.roster.orderNumber}`} title={l.roster.takenBy ? "Started: change the order number, customer, ships with, notes, STOP sign or inspection" : "Change anything: it has not started"}>✎ Edit</Btn>}{l.roster.takenBy && <Btn size="sm" onClick={() => release(l.roster)}>Release</Btn>}{!l.roster.takenBy && <Btn size="sm" onClick={() => toPlan(l.roster)} title="Off the floor: back to the planned orders">↩ To planned</Btn>}<Btn size="sm" kind="quiet" onClick={() => remove(l.roster)}>Remove</Btn></span>}
-                  {l.rec && <span style={{ display: "inline-flex", gap: 8 }}>{l.roster && onEdit && !orderDone(l.rec) && <Btn size="sm" onClick={() => onEdit(l.roster)} data-testid={`edit-${l.roster.orderNumber}`} title="Running: change the order number, customer, ships with, notes, STOP sign or inspection">✎ Edit</Btn>}<Btn size="sm" kind="quiet" onClick={() => onSheet({ station: l.rec.station, order: l.rec.order, run: l.rec.run || 0, date: l.rec.date || "" })} title="The QC Results workbook for this order">⬇ Sheet</Btn><Btn size="sm" onClick={() => open(l)}>Open</Btn></span>}
+                  {l.rec && <span style={{ display: "inline-flex", gap: 8 }}>{l.rec.station === "outside" && onPrintOutside && <Btn size="sm" kind="primary" onClick={() => onPrintOutside(l.order)} data-testid={`outside-labels-${l.order}`} title="This order's box labels, as every box's: numbered across the shipment">🖨 Box labels</Btn>}{l.roster && onEdit && !orderDone(l.rec) && <Btn size="sm" onClick={() => onEdit(l.roster)} data-testid={`edit-${l.roster.orderNumber}`} title="Running: change the order number, customer, ships with, notes, STOP sign or inspection">✎ Edit</Btn>}<Btn size="sm" kind="quiet" onClick={() => onSheet({ station: l.rec.station, order: l.rec.order, run: l.rec.run || 0, date: l.rec.date || "" })} title="The QC Results workbook for this order">⬇ Sheet</Btn><Btn size="sm" onClick={() => open(l)}>Open</Btn></span>}
                   {l.entry && <Btn size="sm" onClick={() => open(l)}>Manage</Btn>}
                 </td>
               </tr>

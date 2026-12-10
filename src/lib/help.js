@@ -1054,10 +1054,11 @@ export const HELP_TOPICS = [
       "Packed first, outside? Tick **Left open for …** on a box the Jersey QC order is to fill. On an order sorted by team, pick the team from that order's own team buttons. The green line says its station will take the box; an amber one says why it would not.",
       "Packed after the Jersey QC order? **＋ Into Box N of …** is a box that order left open: type what went into it. Still not full? Tick **Still not full: leave it open for …** and the next order of the shipment takes it.",
       "The line under the boxes says how many are packed against the order, and which size is short. Press **Save order …**.",
+      "Its boxes' labels: **🖨 Print its box labels** on the Saved message, or **🖨 Box labels** on its row of the Orders tab. The Print menu opens on the order: each box it still holds is numbered across the shipment (\"Box 1 of 3\"), with the outside labels (ID and detail) and the packing list every box gets. A box it left open for another order is greyed: the order that closes it labels it.",
     ],
     watch: "Saved, it counts like a finished order: the shipment's Box X of Y includes its boxes, STILL TO COME leaves it out, it is in the Orders list and the day sheet as Outside Jersey QC. Only the counts are kept: no scans, no flags. Saving the same order again replaces it, but a box a station has taken shows 🔒 and stays as it is: change it at that station. A box left open after the Jersey QC order started still reaches it: its station is told and takes it. A finished order whose Box X of Y is out of date (the shipment grew after its labels printed) says so on the Orders tab, with **🖨 Print them again**.",
     next: ["board-assign", "board-orders"],
-    words: ["outside", "not in jersey qc", "ships with", "ship with", "packed by hand", "boxes", "shipment", "paper", "box labels out of date", "left open", "taken", "print them again"],
+    words: ["outside", "not in jersey qc", "ships with", "ship with", "packed by hand", "boxes", "shipment", "paper", "box labels out of date", "left open", "taken", "print them again", "box labels", "outside label", "packing list"],
   }),
   T({
     id: "board-edit", board: true, group: "howto", screens: ["board"], added: "2026-12-08", updated: "2026-12-10",

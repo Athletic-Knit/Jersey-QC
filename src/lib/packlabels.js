@@ -237,7 +237,9 @@ function packListLayoutWith(l, size, COLS) {
   if (l.by === "size" && own.length > 1 && !own.some(g => g.rest)) {
     groups = [{ team: l.team, pcs: own.reduce((t, g) => t + g.pcs, 0), sizes: own.flatMap(g => g.sizes.map(s => ({ ...s, size: s.size === g.team ? g.team : `${g.team} ${s.size}` }))) }, ...handPackedOnes];
   }
-  const band = groups.length > 1 || groups.some(g => g.rest);   // a team split over boxes keeps its band, for where the rest is
+  // A team split over boxes keeps its band, for where the rest is; a hand-packed block always does, also alone in a box of an
+  // order packed outside Jersey QC (its labels from the board, 10 Dec 2026): its band is the style, "7190-H · 278185 by hand".
+  const band = groups.length > 1 || groups.some(g => g.rest || g.outside);
   const R = Math.max(1, perCol - 1 - (band ? 1 : 0));   // the rows a column holds under its heading
   const LABEL = COLS * R;   // the rows a whole label holds of one size
   // A size as pieces: a size longer than a whole label is whole labels of it (`full`), then the rest as a size of its own.

@@ -5,7 +5,8 @@
 //                    (another order of it was recorded after they printed): its row offers to print them again.
 import { useEffect, useMemo, useState } from "react";
 import { hub } from "../lib/hub.js";
-import { shipWithInfo, shipPlace } from "../lib/shipwith.js";
+import { shipWithInfo, shipPlace, shipmentOf } from "../lib/shipwith.js";
+export { shipmentOf };
 import { packBoxes, packFromRecord } from "../lib/printjobs.js";
 
 // → { [order]: [the orders whose box waits for it] }
@@ -27,15 +28,6 @@ export function useWaitingBoxes(orders) {
     return () => { on = false; clearInterval(t); };
   }, [key]);
   return key ? waiting : {};
-}
-
-// The orders of a record's shipment: its own Ships with, the orders it took boxes from, and any record of the list that
-// names it (the link is one-way: a paper order typed in later names the Jersey QC order, not the other way round).
-export function shipmentOf(rec, records = []) {
-  const me = String(rec?.order || "");
-  const out = new Set([...(rec?.shipWith || []), ...(rec?.carried || []).map(c => c.from)].map(String).filter(n => n && n !== me));
-  for (const o of records || []) if (String(o.order) !== me && (o.shipWith || []).map(String).includes(me)) out.add(String(o.order));
-  return [...out];
 }
 
 // Is a finished record's printed Box X of Y out of date? `records`: the hub's records of its shipment's orders.

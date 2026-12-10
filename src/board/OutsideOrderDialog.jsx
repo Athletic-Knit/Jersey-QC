@@ -20,7 +20,7 @@ const newBox = (sizes, team = "") => ({ team, style: "", sizes: sizes.map(size =
 const SORT_WORDS = { team: "by team", size: "by size", all: "not sorted (one box for the whole order)" };
 const chip = on => ({ padding: "5px 12px", borderRadius: 999, border: `1px solid ${on ? "var(--k-blue)" : "var(--k-rule-3)"}`, background: on ? "var(--k-blue)" : "var(--k-card)", color: on ? "var(--k-on-blue)" : "var(--k-ink-1)", fontWeight: 700, fontSize: 15, cursor: "pointer" });
 
-export default function OutsideOrderDialog({ rosters = [], by, initialOrder = "", initialShipWith = [], onClose, onSaved }) {
+export default function OutsideOrderDialog({ rosters = [], by, initialOrder = "", initialShipWith = [], onClose, onSaved, onPrint }) {
   const [order, setOrder] = useState(initialOrder);
   const [customer, setCustomer] = useState("");
   const [shipText, setShipText] = useState(shipNorm(initialShipWith.join(", ")));
@@ -123,7 +123,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
   };
 
   if (done) return (
-    <Dialog title={`Order ${num} saved`} onClose={onClose} width={560} testId="outside-dialog" foot={<Btn kind="primary" onClick={onClose}>Close</Btn>}>
+    <Dialog title={`Order ${num} saved`} onClose={onClose} width={560} testId="outside-dialog" foot={<>{onPrint && <Btn kind="primary" onClick={() => onPrint(num)} data-testid="outside-print">🖨 Print its box labels</Btn>}<Btn onClick={onClose}>Close</Btn></>}>
       <div data-testid="outside-done" style={{ fontSize: 18, lineHeight: 1.5 }}>
         {done.garments} garments in {done.boxes} box{done.boxes === 1 ? "" : "es"}, packed outside Jersey QC.
         {done.open?.length ? <div>{done.open.length} box{done.open.length === 1 ? " is" : "es are"} left open for order {shipNums.join(", ")}: that order's station takes {done.open.length === 1 ? "it" : "them"}, at its start or, if it is running already, when the box shows up there.</div> : null}

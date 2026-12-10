@@ -42,7 +42,7 @@ export function shipWithInfo(order, { records = [], rosters = [] } = {}) {
     const took = {};
     for (const c of Array.isArray(rec.carried) ? rec.carried : []) { const f = String(c?.from ?? "").trim(); if (f) took[f] = (took[f] || 0) + 1; }
     return {
-      order: num, inJqc: true, state: rec.finishedAt ? "done" : "running", customer: String(rec.customer || ""), took,
+      order: num, inJqc: true, state: rec.finishedAt ? "done" : "running", customer: String(rec.customer || ""), took, finishedAt: rec.finishedAt || null,
       boxes: boxes.length, closed: boxes.filter(b => !b.open).length, open: boxes.filter(b => b.open).length,
       total: roster.length, packed: boxes.reduce((t, b) => t + b.count, 0),
       toScan: roster.filter(r => !r.scanned).length, flagged: roster.filter(r => r.scanned === "flag").length,
@@ -93,14 +93,47 @@ export function shipBoxTotal(own, infos = [], carried = [], self = "") {
 // shipment carry the same X. An order still running when this one finishes counts in Y with the boxes it has so far.
 // `gave`: this order's own boxes a later order of the shipment has taken since (they count at the taker): for a reprint
 // after the shipment grew, Y = this order's boxes - gave + others. `self` as in shipBoxTotal.
-export function shipPlace(infos = [], carried = [], self = "") {
+// `finishedAt`: when this order finished, for an order labelled after the fact (a reprint, an order packed outside Jersey
+// QC): only the orders that finished BEFORE it come before its boxes. Without it, every finished ship-with order does (a
+// station at its own Finish: the others finished before it).
+export function shipPlace(infos = [], carried = [], self = "", { finishedAt = null } = {}) {
   const given = givenBy(infos, carried, self);
   const theirs = i => Math.max(0, (i?.boxes || 0) - given(i?.order));
   return {
-    before: (infos || []).filter(i => i?.state === "done").reduce((t, i) => t + theirs(i), 0),
+    before: (infos || []).filter(i => i?.state === "done" && (!finishedAt || (Number(i?.finishedAt) || 0) < finishedAt)).reduce((t, i) => t + theirs(i), 0),
     others: (infos || []).reduce((t, i) => t + theirs(i), 0),
     ...(self && given(self) ? { gave: given(self) } : {}),
   };
+}
+
+// The orders of a record's shipment: its own Ships with, the orders it took boxes from, and any record of the list that
+// names it (the link is one-way: a paper order typed in later names the Jersey QC order, not the other way round).
+export function shipmentOf(rec, records = []) {
+  const me = String(rec?.order || "");
+  const out = new Set([...(rec?.shipWith || []), ...(rec?.carried || []).map(c => c?.from)].map(String).filter(n => n && n !== "undefined" && n !== me));
+  for (const o of records || []) if (String(o?.order) !== me && (o?.shipWith || []).map(String).includes(me)) out.add(String(o.order));
+  return [...out];
+}
+
+// The print pack of an order packed outside Jersey QC (its box labels from the board, 10 Dec 2026): the labels a box of a
+// Jersey QC order gets, from the same code. `rec`: its record from GET /api/hub/orders (with `leftOpen`); `records`: the
+// records of its shipment's orders. Its pieces carry the order, so its packing list puts them under their style as a
+// hand-packed block does ("7190-H · 278185 by hand"). A box it left open for another order is not its to label (`gone`:
+// the words the Print menu shows instead): the order that closes it labels it. Box X of Y counts the whole shipment once
+// (shipPlace), its boxes after the orders that finished before it; a box left open nobody has taken yet still counts.
+export function outsidePack(rec, records = []) {
+  const pack = packFromRecord(rec), me = String(rec?.order ?? "").trim();
+  const roster = pack.roster.map(r => (r?.outside === true && !String(r.order ?? "").trim() ? { ...r, order: me } : r));
+  const lo = new Map((Array.isArray(rec?.leftOpen) ? rec.leftOpen : []).map(l => [String(l.bin), l]));
+  const goneBins = (rec?.closedBins || []).filter(c => c?.leftOpen).map(c => String(c.bin));
+  const gone = Object.fromEntries(goneBins.map(b => {
+    const l = lo.get(b);
+    return [b, l?.takenBy ? `went on with order ${l.takenBy}: labelled there` : `left open for order ${(l?.for?.length ? l.for : rec?.shipWith || []).join(", ")}: labelled where it is closed`];
+  }));
+  const mates = shipmentOf(rec, records);
+  const place = shipPlace(mates.map(n => shipWithInfo(n, { records })), rec?.carried || [], me, { finishedAt: Number(rec?.finishedAt || rec?.lastSeen) || null });
+  const waiting = goneBins.filter(b => !lo.get(b)?.takenBy).length;
+  return { ...pack, roster, gone, final: true, ship: { before: place.before, others: place.others + waiting } };
 }
 
 // The ship-with orders in words for the Packing screen: "3 boxes so far · 12 still to scan", or "not in Jersey QC".

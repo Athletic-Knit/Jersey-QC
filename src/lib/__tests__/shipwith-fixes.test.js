@@ -154,3 +154,33 @@ describe("Box X of Y counts a box shared along a chain once (found by the 520-je
     expect(shipBoxTotal(5, [{ order: "1", boxes: 3 }], [{ from: "1" }])).toBe(5 + 2);
   });
 });
+
+describe("an order packed outside Jersey QC gets box labels like every box (10 Dec 2026)", () => {
+  const load = async () => ({ ...(await import("../shipwith.js")), ...(await import("../printjobs.js")) });
+  const paper = (extra = {}) => cleanOutside({ order: "278185", customer: "Riverside Hockey Club", shipWith: ["278186"], binBy: "team",
+    boxes: [{ team: "Hawks", style: "7190-H", sizes: [{ size: "A-M", qty: 6 }, { size: "A-L", qty: 8 }], open: true }, { team: "Hawks", style: "7190-H", sizes: [{ size: "A-L", qty: 2 }, { size: "A-XL", qty: 4 }] }], ...extra });
+  const qc = (at, carried = []) => ({ ...outsideRecord(cleanOutside({ order: "278186", boxes: [{ team: "Hawks", sizes: [{ size: "A-L", qty: 8 }] }, { team: "Eagles", sizes: [{ size: "A-L", qty: 8 }] }] }), { at }), station: "st-station1", carried });
+  it("paper first, its open box went on: only its own box prints, Box 1 of 3, 6 of 20, the style block on the list", async () => {
+    const { outsidePack, boxFaceJobs, boxListJobs } = await load();
+    const rec = { ...outsideRecord(paper(), { at: 1000 }), leftOpen: [{ bin: "1", for: ["278186"], takenBy: "278186" }] };
+    const p = outsidePack(rec, [rec, qc(2000, [{ bin: "1", from: "278185", items: [] }])]);
+    expect(p.gone).toEqual({ 1: "went on with order 278186: labelled there" });
+    const faces = boxFaceJobs(p);
+    expect(faces.map(l => [l.bin, l.boxNo, l.boxes, l.pcs, l.pcsTotal])).toEqual([["2", 1, 3, 6, 20]]);
+    const lists = boxListJobs(p);
+    expect(lists.filter(l => l.type === "packList").map(l => l.groups.map(g => `${g.team}:${g.pcs}`))).toEqual([["7190-H · 278185 by hand:6"]]);
+  });
+  it("paper after the Jersey QC order finished: its boxes come after that order's", async () => {
+    const { outsidePack, boxFaceJobs } = await load();
+    const rec = outsideRecord(paper({ boxes: [{ team: "Hawks", sizes: [{ size: "A-L", qty: 5 }] }] }), { at: 3000 });
+    const p = outsidePack(rec, [rec, qc(2000)]);
+    expect(boxFaceJobs(p).map(l => `Box ${l.boxNo} of ${l.boxes}`)).toEqual(["Box 3 of 3"]);
+  });
+  it("a box left open that nobody took yet is not printed here but still counts in Y", async () => {
+    const { outsidePack, boxFaceJobs } = await load();
+    const rec = { ...outsideRecord(paper(), { at: 1000 }), leftOpen: [{ bin: "1", for: ["278186"] }] };
+    const p = outsidePack(rec, [rec]);
+    expect(p.gone[1]).toMatch(/left open for order 278186: labelled where it is closed/);
+    expect(boxFaceJobs(p).map(l => `Box ${l.boxNo} of ${l.boxes}`)).toEqual(["Box 1 of 2"]);
+  });
+});

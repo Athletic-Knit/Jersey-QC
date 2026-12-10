@@ -5977,8 +5977,9 @@ function FinishedModal({ orderNumber, status, onReprint, onRetry, onPrint, onPac
 const BOARD_PRINT_AT = "jerseyqc.board.printAt";
 // initialRec (the board, fix 6 of 10 Dec 2026): open already on this order record, e.g. a finished order whose Box X of Y
 // is out of date, with the shipment's new count in its `ship`; onPastPrinted runs after a print from it went out.
-export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = false, initialRec = null, onPastPrinted }) {
-  const [past,   setPast]   = useState(() => (initialRec ? packFromRecord(initialRec) : null));
+// initialPack: open on a pack made already, e.g. an order packed outside Jersey QC (shipwith.js outsidePack, 10 Dec 2026).
+export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = false, initialRec = null, initialPack = null, onPastPrinted }) {
+  const [past,   setPast]   = useState(() => initialPack || (initialRec ? packFromRecord(initialRec) : null));
   const [pastRec, setPastRec] = useState(initialRec);   // the hub's record of the past order, for A4
   const [a4, setA4] = useState(false);
   // Which station's printer: at a station its own; on the board the one picked (the first station to start with).
@@ -6085,6 +6086,8 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
   const bigBtn = { ...btnGhost, fontSize: 17, padding: "12px 18px", borderColor: "var(--k-blue)", color: "var(--k-blue-ink-2)" };
   const smBtn  = { ...btnGhost, fontSize: 15, padding: "6px 12px", whiteSpace: "nowrap" };
   const of = b => `Box ${b.bin}`;
+  // An order packed outside Jersey QC (pack.gone, outsidePack): each box's place in the shipment, as its labels say it.
+  const shipNo = useMemo(() => (pack?.gone ? new Map(boxFaceJobs(pack).map(l => [String(l.bin), l])) : null), [pack]);
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 2500, display: "flex", alignItems: "center", justifyContent: "center" }}>
       <div data-click-only style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-blue)", padding: 30, maxWidth: 860, width: "94vw", maxHeight: "94%", overflowY: "auto", boxSizing: "border-box" }}>
@@ -6147,10 +6150,16 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
             </div>
             <div style={secSt}>One box</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              {boxes.map(b => (
+              {boxes.map(b => pack?.gone?.[String(b.bin)] ? (
+                // A box this order left open for another order (outsidePack): the order that closes it labels it.
+                <div key={b.bin} style={{ ...rowSt, opacity: 0.6 }} data-testid={`print-gone-${b.bin}`}>
+                  <div style={{ fontFamily: FONT_DISPLAY, fontSize: 28, fontWeight: 900, color: "var(--k-ink-3b)", minWidth: 110, lineHeight: 1, whiteSpace: "nowrap" }}>Box {b.bin}</div>
+                  <div style={{ flex: 1, fontSize: 16, color: "var(--k-ink-2)" }}>{b.label} · {b.count} {b.count === 1 ? "garment" : "garments"} · {pack.gone[String(b.bin)]}</div>
+                </div>
+              ) : (
                 <div key={b.bin} style={rowSt}>
                   <div style={{ fontFamily: FONT_DISPLAY, fontSize: 28, fontWeight: 900, color: b.open ? "var(--k-blue-ink)" : "var(--k-ink-3b)", minWidth: 110, lineHeight: 1, whiteSpace: "nowrap" }}>{of(b)}</div>
-                  <div style={{ flex: 1, fontSize: 16, color: "var(--k-ink-1)" }}>{b.label} <span style={{ color: "var(--k-ink-3)" }}>· {b.count} {b.count === 1 ? "garment" : "garments"} · {boxStateWords(b)}</span></div>
+                  <div style={{ flex: 1, fontSize: 16, color: "var(--k-ink-1)" }}>{b.label} <span style={{ color: "var(--k-ink-3)" }}>· {b.count} {b.count === 1 ? "garment" : "garments"} · {shipNo?.get(String(b.bin)) ? <strong data-testid={`print-shipno-${b.bin}`} style={{ color: "var(--k-blue-ink)" }}>Box {shipNo.get(String(b.bin)).boxNo} of {shipNo.get(String(b.bin)).boxes} of the shipment</strong> : boxStateWords(b)}</span></div>
                   <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} onClick={() => send([[forTheBox(boxListJobs(pack, b.bin, { tall })), "binlist"]], `the ${of(b)} packing list`)}>Packing list</button>
                   <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} title={tall ? "The shipping face of the box, two labels: the ID label (order, a blank for the weight, customer, Box 1 of N) and the detail label (the teams and sizes in it)" : "The shipping face of the box: order, customer, Box 1 of N"} onClick={() => send([[boxFaceJobs(pack, b.bin), "binlist"]], `the ${of(b)} outside ${tall ? "labels (ID and detail)" : "label"}`)}>{board && tall ? "Outside, both" : "Outside label"}</button>
                   {board && tall && <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} title="The outside ID label alone: order, a blank for the weight, customer, Box 1 of N" onClick={() => send([[faceOf(b, "id"), "binlist"]], `the ${of(b)} outside ID label`)}>ID</button>}
