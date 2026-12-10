@@ -89,9 +89,9 @@ describe("the station takes the box by its team or size", () => {
     expect(openBoxKeys({ by: "team", key: "hawks", keys: ["hawks"] }, { field: "team", keys: new Set([teamKey("Hawks")]) })).toEqual(["hawks"]);
     expect(openBoxKeys({ by: "size", key: "a-l", keys: ["a-l"] }, { field: "size", keys: new Set([teamKey("A-L")]) })).toEqual(["a-l"]);
   });
-  // Found while testing (10 Dec 2026): outsidePoolBoxes keys a box by the team or size as typed ("Hawks"), so a station's
-  // lower-case keys never match it. Left to the board form's owner (src/lib/outside.js); this test says what it does today.
-  it.fails("the board's pool box is keyed as the station looks for it (outside.js keys it as typed)", () => {
+  // Found while testing (10 Dec 2026): outsidePoolBoxes keyed a box by the team as typed ("Hawks"), which a station's lower-case
+  // keys never matched; fixed on Shiv_feature (9de55c1).
+  it("the board's pool box is keyed as the station looks for it", () => {
     expect(openBoxKeys(pool[0], { field: "team", keys: new Set([teamKey("Hawks")]) })).toEqual(["hawks"]);
   });
 });
