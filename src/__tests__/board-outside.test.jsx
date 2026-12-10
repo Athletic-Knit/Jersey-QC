@@ -176,3 +176,21 @@ describe("the order number changed after sizes were typed", () => {
     expect(screen.getByTestId("outside-moved-0").textContent).toBe("Moved to Extras: A-XL 6 (order 278185 has no A-XL). Check them, or remove them with ✕.");
   });
 });
+
+// The user, 10 Dec 2026: each box's sizes are a table like the order's at the top: a row of sizes over a row of
+// boxes to type in, with the box's total at the end.
+describe("a box's sizes are a table like the order's", () => {
+  it("has the order's sizes in the order's columns, a quantity box under each and the box's total", async () => {
+    lookup = { 278190: { found: true, order: { customer: "Eagle Beaver Sports" }, roster } };
+    render(createElement(OutsideOrderDialog, { rosters, by: "Sam", onClose() {} }));
+    fireEvent.change(screen.getByTestId("outside-order"), { target: { value: "278190" } });
+    await waitFor(() => expect(screen.getByTestId("outside-box-sizes-0")).toBeTruthy(), { timeout: 2000 });
+    const heads = t => [...screen.getByTestId(t).querySelectorAll("tr")[0].children].map(c => c.textContent);
+    expect(heads("outside-box-sizes-0")).toEqual(heads("outside-sizes"));
+    const row = screen.getByTestId("outside-box-sizes-0").querySelectorAll("tr")[1];
+    expect(row.querySelectorAll("input")).toHaveLength(2);
+    fireEvent.change(screen.getByLabelText("Box 1 A-M"), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText("Box 1 A-L"), { target: { value: "3" } });
+    expect(screen.getByTestId("outside-box-total-0").textContent).toBe("7");
+  });
+});

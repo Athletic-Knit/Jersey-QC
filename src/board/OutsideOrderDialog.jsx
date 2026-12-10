@@ -16,6 +16,8 @@ import { useShipCheck } from "./useShipCheck.js";
 
 const input = { fontSize: 17, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--k-rule-2)", background: "var(--k-card)", color: "var(--k-ink-1)", width: "100%", boxSizing: "border-box" };
 const qtyBox = { ...input, width: 70, padding: "5px 8px", textAlign: "right" };
+const sizeHead = { textAlign: "left", padding: "4px 12px 4px 0", color: "var(--k-ink-3)", fontWeight: 700 };
+const sizeCell = { textAlign: "center", padding: "4px 12px", minWidth: 44, border: "1px solid var(--k-rule-2)", background: "var(--k-card)" };
 // `extras` (the user, 10 Dec 2026): garments beyond the order's roster, each with its size and how many. A size the roster
 // has is capped at what it has (`capOf`); more of it, or a size it does not have, goes under Extras.
 const newBox = (sizes, team = "") => ({ team, style: "", sizes: sizes.map(size => ({ size, qty: "" })), extras: [], open: false, into: "", bin: "" });
@@ -269,14 +271,31 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
                 {target.teams.map(t => <button key={t} type="button" onClick={() => set(i, { team: t })} style={chip(b.team === t)} data-testid={`outside-team-${i}-${t}`}>{t}</button>)}
               </div>
             )}
-            <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
-              {b.sizes.map(x => {
-                const cap = capOf(i, x.size);
-                return (
-                  <label key={x.size} style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 15, fontWeight: 700 }}>{x.size}
-                    <input type="number" min={0} max={cap ?? 2000} value={x.qty} onChange={e => setQty(i, x.size, e.target.value)} aria-label={`Box ${i + 1} ${x.size}`} placeholder={cap === null ? "" : `≤ ${cap}`} title={cap === null ? undefined : `The order has ${wanted.sizes[x.size]} of ${x.size}: up to ${cap} more in this box`} style={qtyBox} /></label>
-                );
-              })}
+            {/* The box's sizes as a table like the order's (the user, 10 Dec 2026): a row of sizes over a row of boxes to type in. */}
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
+              {b.sizes.length > 0 && (
+                <table data-testid={`outside-box-sizes-${i}`} style={{ borderCollapse: "collapse", fontSize: 15 }}>
+                  <tbody>
+                    <tr>
+                      <th scope="row" style={sizeHead}>Size</th>
+                      {b.sizes.map(x => <td key={x.size} style={{ ...sizeCell, fontWeight: 800, background: "var(--k-field)" }}>{x.size}</td>)}
+                      <td style={{ ...sizeCell, fontWeight: 800, background: "var(--k-field)" }}>Total</td>
+                    </tr>
+                    <tr>
+                      <th scope="row" style={sizeHead}>Quantity</th>
+                      {b.sizes.map(x => {
+                        const cap = capOf(i, x.size);
+                        return (
+                          <td key={x.size} style={{ ...sizeCell, padding: 3 }}>
+                            <input type="number" min={0} max={cap ?? 2000} value={x.qty} onChange={e => setQty(i, x.size, e.target.value)} aria-label={`Box ${i + 1} ${x.size}`} placeholder={cap === null ? "" : `≤ ${cap}`} title={cap === null ? undefined : `The order has ${wanted.sizes[x.size]} of ${x.size}: up to ${cap} more in this box`} style={{ ...qtyBox, width: 64, textAlign: "center" }} />
+                          </td>
+                        );
+                      })}
+                      <td data-testid={`outside-box-total-${i}`} style={{ ...sizeCell, fontWeight: 800 }}>{b.sizes.reduce((t, x) => t + qtyOf(x.qty), 0)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              )}
               {/* With the order's roster known, a size beyond it (or more of one than it has) is an extra; without it, any size. */}
               {rosterKnown
                 ? <Btn size="sm" onClick={() => setExtras(i, xs => [...xs, { size: "", qty: "" }])} data-testid={`outside-extra-add-${i}`}>＋ Extras</Btn>

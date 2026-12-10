@@ -2079,3 +2079,12 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tried:** the private test server with stand-in lookups for 278144 and 278185: sizes typed under 278144, then 278185 typed: the saved 278185 loaded, its Box 1 (taken by Station 1) unchanged, Box 2 on 278185's sizes with "Moved to Extras: A-L 2 (over the 6 the order has) · A-XL 4 (order 278185 has no A-XL)". On the first try the saved order was fitted to 278144's sizes first and the second fit could not undo it; fixed (a save is fitted only to its own order's sizes, refits start from what was typed).
 - **Not done:** not on testing or the floor.
 - **Help:** board-outside
+
+## 2026-12-10 · Outside-order form: each box's sizes are a table
+- **Asked for:** the user, 10 Dec 2026 (approved from a mock-up): the box's quantity boxes laid out as a table like the order's sizes table at the top.
+- **Changed:** `src/board/OutsideOrderDialog.jsx`: each box's sizes are a table with a Size row, a Quantity row (one box to type in per size, the cap as before) and the box's Total. ＋ Extras sits beside it. Nothing else changed: the cap, Extras and the refit to the order found work as before.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, Help.
+- **Tests:** `board-outside.test.jsx` (+1: the box's columns are the order's, one input per size, the box's total). 2,699 pass; lint clean.
+- **Tried:** a private test server with the real lookups from the dev server on AK-NB-164: 278144 (20 garments: A-L 1, A-XL 17, A-2XL 1, A-4XL Goalie 1) in two boxes (11 + 9) → "Packed 20 of 20"; then 278185 typed: each box's columns became A-S, A-M, A-L, A-4XL Goalie and the A-XL and A-2XL moved to Extras with the amber line; 278144 again: the boxes were back as typed.
+- **Not done:** not on testing or the floor.
+- **Help:** board-outside
