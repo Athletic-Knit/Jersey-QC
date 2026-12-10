@@ -21,7 +21,7 @@ export const bigBtn    = { width: "100%", padding: "15px", borderRadius: 8, bord
 export const STICKY_HEAD = { display: "flex", alignItems: "baseline", gap: 14, flexWrap: "wrap", position: "sticky", top: -30, zIndex: 3, background: "var(--k-card)", margin: "-30px -30px 0", padding: "30px 30px 12px", borderBottom: "1px solid var(--k-rule)" };
 
 // ── Stations and the weight of a flag ────────────────────────────────────────
-export const stationLabel = id => { const n = String(id || "").replace(/^st-/, ""); const st = stationOf(n); if (st) return st.label; if (n === "packing") return "Packing"; const m = n.match(/^line[-_ ]?(\d+)$/i); return m ? `Line ${m[1]}` : n || "station"; };
+export const stationLabel = id => { const n = String(id || "").replace(/^st-/, ""); const st = stationOf(n); if (st) return st.label; if (n === "packing") return "Packing"; if (n === "outside") return "Outside Jersey QC"; const m = n.match(/^line[-_ ]?(\d+)$/i); return m ? `Line ${m[1]}` : n || "station"; };
 export const attnIcon   = s => s === "manual" ? "✍" : s === "missing" ? "❓" : s === "short" ? "📦" : "🛑";
 export const attnColour = s => (s === "manual" || s === "missing" || s === "short") ? "var(--k-amber)" : "var(--k-red)";
 export const attnSeverity = a => a.status === "flagged" ? severityOf(a.reason) : { tag: a.status === "manual" ? "SIGN OFF" : a.status === "missing" ? "MISSING" : "SHORT", weight: 1, colour: "var(--k-amber-ink)" };

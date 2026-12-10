@@ -1,0 +1,92 @@
+// An order packed outside Jersey QC (the owner, 10 Dec 2026): typed on the board, kept as a finished order record, so
+// the shipment's Box X of Y counts its boxes; a box can be left open for the Jersey QC order, or be one that order left open.
+import { describe, it, expect } from "vitest";
+import os from "node:os";
+import path from "node:path";
+import { EventEmitter } from "node:events";
+import { createHub } from "../../../hub-plugin.js";
+import { cleanOutside, outsideRecord, outsidePoolBoxes, packedBySize } from "../outside.js";
+import { shipWithInfo, shipPlace } from "../shipwith.js";
+import { packFromRecord, packBoxes } from "../printjobs.js";
+
+function makeHub() {
+  let t = 1_700_000_000_000;
+  const hub = createHub({ file: path.join(os.tmpdir(), `hub-outside-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}.json`), now: () => t });
+  const call = (method, url, body) => new Promise(resolve => {
+    const req = new EventEmitter(); req.method = method; req.url = url;
+    const res = { statusCode: 200, setHeader() {}, end(s) { resolve({ status: res.statusCode, body: JSON.parse(s) }); } };
+    hub.handle(req, res);
+    if (body !== undefined) req.emit("data", JSON.stringify(body));
+    req.emit("end");
+  });
+  return { call, tick: ms => { t += ms; } };
+}
+const navy = { team: "Navy", sizes: [{ size: "A-M", qty: 12 }, { size: "A-L", qty: 18 }] };
+const red = { team: "Red", style: "Home", sizes: [{ size: "A-M", qty: 5 }] };
+
+describe("cleanOutside / outsideRecord", () => {
+  it("refuses a bad number or no boxes; drops empty sizes and its own number from Ships with", () => {
+    expect(cleanOutside({ order: "12", boxes: [navy] }).error).toMatch(/six or seven/);
+    expect(cleanOutside({ order: "278190", boxes: [{ team: "X", sizes: [{ size: "A-M", qty: 0 }] }] }).error).toMatch(/at least one box/);
+    const o = cleanOutside({ order: "278190", shipWith: ["278185", "278190"], boxes: [navy, { sizes: [] }] });
+    expect(o.shipWith).toEqual(["278185"]);
+    expect(o.boxes).toHaveLength(1);
+  });
+  it("one passed row a garment, one closed box a box; the record reads as a finished order of 2 boxes", () => {
+    const o = cleanOutside({ order: "278190", customer: "Eagle Beaver", boxes: [navy, red] });
+    const rec = outsideRecord(o, { at: 5 });
+    expect(rec.rows).toHaveLength(35);
+    expect(rec.rows.every(r => r.scanned === "pass")).toBe(true);
+    expect(rec.closedBins.map(c => [c.bin, c.label, c.ids.length])).toEqual([["1", "Navy", 30], ["2", "Red", 5]]);
+    const boxes = packBoxes(packFromRecord(rec));
+    expect(boxes.map(b => b.count)).toEqual([30, 5]);
+    expect(shipWithInfo("278190", { records: [rec] })).toMatchObject({ state: "done", boxes: 2, packed: 35, toScan: 0, customer: "Eagle Beaver" });
+    expect(outsidePoolBoxes(o, rec)).toEqual([]);
+  });
+  it("packed by size against the order's sizes", () => {
+    expect(packedBySize([navy, red], { "A-M": 17, "A-L": 20, "A-XL": 2 })).toEqual([
+      { size: "A-M", want: 17, packed: 17 }, { size: "A-L", want: 20, packed: 18 }, { size: "A-XL", want: 2, packed: 0 }]);
+  });
+});
+
+describe("POST /api/hub/outside", () => {
+  it("the outside order came first: its boxes count in the shipment, and the box left open is offered to the Jersey QC order", async () => {
+    const { call } = makeHub();
+    expect((await call("POST", "/outside", { order: "1" })).status).toBe(400);
+    const r = await call("POST", "/outside", { order: "278190", customer: "Eagle Beaver", shipWith: ["278185"], by: "Sam", boxes: [navy, { ...red, open: true }] });
+    expect(r.body).toMatchObject({ ok: true, garments: 35, boxes: 2 });
+    expect(r.body.open).toHaveLength(1);
+    const recs = (await call("GET", "/orders?q=278190")).body.orders;
+    expect(recs).toHaveLength(1);
+    expect(recs[0]).toMatchObject({ station: "outside", outside: true, customer: "Eagle Beaver" });
+    expect(shipWithInfo("278190", { records: recs })).toMatchObject({ state: "done", boxes: 2 });
+    expect(shipPlace([shipWithInfo("278190", { records: recs })])).toEqual({ before: 2, others: 2 });
+    const pool = (await call("GET", "/openboxes?orders=278185")).body.boxes;
+    expect(pool).toHaveLength(1);
+    expect(pool[0]).toMatchObject({ from: "278190", bin: "2", label: "Red", manual: true, station: "outside" });
+    expect(pool[0].items).toHaveLength(5);
+    expect(pool[0].items[0]).toMatchObject({ order: "278190", size: "A-M", team: "Red", style: "Home", outside: true });
+    // The Jersey QC order took the box: the outside order counts it once (shipPlace takes the carried box off its own).
+    expect(shipPlace([shipWithInfo("278190", { records: recs })], [{ from: "278190", bin: "1" }])).toEqual({ before: 1, others: 1 });
+    // Saved again: replaces the record and the untaken open box.
+    await call("POST", "/outside", { order: "278190", boxes: [navy] });
+    expect((await call("GET", "/orders?q=278190")).body.orders[0].rows).toHaveLength(30);
+    expect((await call("GET", "/openboxes?orders=278185")).body.boxes).toHaveLength(0);
+  });
+
+  it("the outside order came after: it went into the box the Jersey QC order left open, which is then taken", async () => {
+    const { call } = makeHub();
+    const left = await call("POST", "/openboxes", { station: "st-station1", order: "278185", run: 1, boxes: [{ orders: ["278185", "278190"], by: "team", key: "Navy", label: "Navy", bin: "3", items: [{ order: "278185", number: "7", name: "SMITH", size: "A-L", team: "Navy" }] }] });
+    const id = left.body.ids[0];
+    const r = await call("POST", "/outside", { order: "278190", shipWith: ["278185"], boxes: [navy, { team: "Navy", sizes: [{ size: "A-XL", qty: 4 }], into: id }] });
+    expect(r.body).toMatchObject({ ok: true, garments: 34, boxes: 2 });
+    expect((await call("GET", "/openboxes?orders=278190")).body.boxes).toHaveLength(0);   // taken, not offered again
+    const rec = (await call("GET", "/orders?q=278190")).body.orders[0];
+    expect(rec.carried).toEqual([expect.objectContaining({ bin: "2", from: "278185" })]);
+    const box2 = packBoxes(packFromRecord(rec)).find(b => b.bin === "2");
+    expect(box2.count).toBe(5);   // its 4 and the SMITH the Jersey QC order left in it
+    expect(box2.label).toMatch(/Navy/);
+    // Another outside order cannot take the same box.
+    expect((await call("POST", "/outside", { order: "278191", boxes: [{ team: "Navy", sizes: [{ size: "A-S", qty: 1 }], into: id }] })).status).toBe(409);
+  });
+});

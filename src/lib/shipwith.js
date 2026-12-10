@@ -28,19 +28,8 @@ export function shipWithFromCarried(shipWith = [], carried = [], order = "") {
 //     toScan, flagged, onTable }
 // boxes: the boxes with garments in them so far (closed and open); packed: the garments in them; toScan: still to
 // scan or count; onTable: passed and in no box yet; flagged: flagged and not back.
-// An order packed outside Jersey QC (on paper, 10 Dec 2026) has neither: `manual`, the boxes it left open that the station
-// knows of (its carried boxes, each { manual: true, from, boxesTotal?, items }), makes it { inJqc: false, outside: true,
-// state: "done" }, its boxes the number the packer said it filled (`boxesTotal`), else the boxes seen, so the
-// shipment's "Box X of Y" counts them. It is finished: nothing is still to come from it.
-export function shipWithInfo(order, { records = [], rosters = [], manual = [] } = {}) {
+export function shipWithInfo(order, { records = [], rosters = [] } = {}) {
   const num = String(order ?? "").trim();
-  const outsideOf = () => {
-    const mine = (manual || []).filter(b => b?.manual && same(b.from, num));
-    if (!mine.length) return null;
-    const seen = new Set(mine.map(b => String(b.bin ?? ""))).size, said = Math.max(0, ...mine.map(b => Number(b.boxesTotal) || 0));
-    const packed = mine.reduce((t, b) => t + (b.items || []).length, 0);
-    return { order: num, inJqc: false, outside: true, state: "done", customer: "", boxes: Math.max(seen, said), closed: Math.max(seen, said) - seen, open: seen, total: packed, packed, toScan: 0, flagged: 0, onTable: 0 };
-  };
   const recs = (records || []).filter(r => same(r?.order, num)).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
   const rec = recs[0];
   if (rec) {
@@ -61,7 +50,7 @@ export function shipWithInfo(order, { records = [], rosters = [], manual = [] } 
     const total = Number(ros.rowCount ?? ros.rows?.length) || 0;
     return { order: num, inJqc: true, state: "waiting", customer: String(ros.customer || ""), boxes: 0, closed: 0, open: 0, total, packed: 0, toScan: total, flagged: 0, onTable: 0 };
   }
-  return outsideOf() || { order: num, inJqc: false, state: "none", customer: "", boxes: 0, closed: 0, open: 0, total: 0, packed: 0, toScan: 0, flagged: 0, onTable: 0 };
+  return { order: num, inJqc: false, state: "none", customer: "", boxes: 0, closed: 0, open: 0, total: 0, packed: 0, toScan: 0, flagged: 0, onTable: 0 };
 }
 
 // The boxes of this order with garments in them (closed and open), from the station's own state.
@@ -100,7 +89,6 @@ export function shipPlace(infos = [], carried = []) {
 export function shipWithWords(i, { counted = false } = {}) {
   if (i?.state === "loading") return "asking the server…";
   if (i?.state === "unknown") return "the server did not answer";
-  if (i?.outside) return `packed outside Jersey QC · ${i.boxes} ${i.boxes === 1 ? "box" : "boxes"}`;
   if (!i?.inJqc) return "not in Jersey QC";
   if (i.state === "waiting") return `not started · ${i.total} ${i.total === 1 ? "garment" : "garments"} to come`;
   const parts = [`${i.boxes} ${i.boxes === 1 ? "box" : "boxes"} so far`];
@@ -124,7 +112,6 @@ export function shipWaitLines(infos = [], kept = [], { counted = false } = {}) {
   const lines = [];
   for (const i of infos || []) {
     const who = `Order ${i?.order ?? "?"}`;
-    if (i?.outside) continue;   // packed outside Jersey QC: its boxes are here, nothing to come
     if (!i?.inJqc) { lines.push({ who, why: "not in Jersey QC yet" }); continue; }
     if (i.state === "waiting") { lines.push({ who, why: `not started, ${i.total} to come` }); continue; }
     const parts = [];

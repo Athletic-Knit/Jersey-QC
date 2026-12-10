@@ -4563,9 +4563,9 @@ function PackingRow({ b, sh, inside = false, onInside, onDone, onOut, onPutIn = 
           so its line counts them by style and size ("7190-H A-M ×4 · A-L ×8"). */}
       {b.carriedCount > 0 && (() => {
         const parts = carriedParts(b.carriedRows || []);
-        if (!parts.some(p => p.manual)) return <div data-testid="box-carried" style={{ fontSize: 16, color: "var(--k-ink-2)" }}>Also in it from order {(b.from || []).join(", ") || "it ships with"}: <strong>{b.carriedCount}</strong>{b.carriedRows?.length ? ` · ${jerseyList(b.carriedRows, 6)}` : ""}</div>;
+        if (!parts.some(p => p.outside)) return <div data-testid="box-carried" style={{ fontSize: 16, color: "var(--k-ink-2)" }}>Also in it from order {(b.from || []).join(", ") || "it ships with"}: <strong>{b.carriedCount}</strong>{b.carriedRows?.length ? ` · ${jerseyList(b.carriedRows, 6)}` : ""}</div>;
         return <div data-testid="box-carried" style={{ fontSize: 16, color: "var(--k-ink-2)", display: "grid", gap: 2 }}>
-          {parts.map(p => <div key={p.order + (p.manual ? "|hand" : "")} data-testid={p.manual ? "box-carried-hand" : undefined}>Also in it from order {p.order || "it ships with"}{p.manual ? " (packed by hand)" : ""}: <strong>{p.n}</strong>{p.text ? ` · ${p.text}` : ""}</div>)}
+          {parts.map(p => <div key={p.order + (p.outside ? "|hand" : "")} data-testid={p.outside ? "box-carried-hand" : undefined}>Also in it from order {p.order || "it ships with"}{p.outside ? " (packed by hand)" : ""}: <strong>{p.n}</strong>{p.text ? ` · ${p.text}` : ""}</div>)}
         </div>;
       })()}
       {b.count > 0 && <FillBar fill={b.fill} size={b.size} />}
@@ -6736,13 +6736,13 @@ export default function App() {
     const load = async () => {
       const rosters = await hub.rosters().then(r => r.rosters || []).catch(() => []);
       const infos = await Promise.all(shipWith.map(n => hub.orders(n)
-        .then(r => shipWithInfo(n, { records: r.orders || [], rosters, manual: carried }))
-        .catch(() => ({ ...shipWithInfo(n, { rosters, manual: carried }), state: "unknown" }))));
+        .then(r => shipWithInfo(n, { records: r.orders || [], rosters }))
+        .catch(() => ({ ...shipWithInfo(n, { rosters }), state: "unknown" }))));
       if (on) setShipInfo(infos);
     };
     load(); const t = setInterval(load, 20000);
     return () => { on = false; clearInterval(t); };
-  }, [showPacking, shipWith, carried]);
+  }, [showPacking, shipWith]);
   const shipPanel = useMemo(() => {
     const infos = shipWith.map(n => shipInfo.find(i => i.order === String(n)) || { order: String(n), inJqc: false, state: "loading", boxes: 0 });
     const own = packBoxes({ roster, binMap, closedBins, carried, flags: [] }).filter(b => b.count > 0).length;
@@ -6759,10 +6759,10 @@ export default function App() {
     const cached = n => shipInfo.find(i => i.order === String(n)) || null;
     const ask = (async () => {
       const rosters = await hub.rosters().then(r => r.rosters || []).catch(() => []);
-      return Promise.all(shipWith.map(n => hub.orders(n).then(r => shipWithInfo(n, { records: r.orders || [], rosters, manual: carried })).catch(() => cached(n) || shipWithInfo(n, { rosters, manual: carried }))));
+      return Promise.all(shipWith.map(n => hub.orders(n).then(r => shipWithInfo(n, { records: r.orders || [], rosters })).catch(() => cached(n) || shipWithInfo(n, { rosters }))));
     })();
     const infos = await Promise.race([ask, new Promise(ok => setTimeout(() => ok(null), 5000))]).catch(() => null)
-      || shipWith.map(n => cached(n) || shipWithInfo(n, { manual: carried }));
+      || shipWith.map(n => cached(n) || shipWithInfo(n));
     shipInfos.current = infos;
     return shipPlace(infos, carried);
   }, [shipWith, shipInfo, carried]);

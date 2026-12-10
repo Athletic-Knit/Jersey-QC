@@ -89,7 +89,7 @@ Each row shows the team's name big (a long name in smaller letters), or the size
 
 If this order ships with another one that left a box open, that box shows on the screen with its number: "Already open: N from order X in it. Use that box, no new label." From then on this order ships with order X, even if nobody typed X in **Ships with** (9 Dec 2026): the 🚚 Ships with strip on the Packing screen names it, and the outside labels count its boxes ("Box 2 of 2", not "Box 1 of 1").
 
-**A box from an order packed by hand** (10 Dec 2026): an order packed on paper, outside Jersey QC, can leave a box open for this order too. The supervisor enters it (the other order's number, the number written on the box, the team or size it is for, and how many of each size and style are in it). It then shows here like any box left open: "Already open: 14 from order 278185 in it". On the Packing screen its card says **Also in it from order 278185 (packed by hand)** with each style and its sizes ("7190-H A-M ×4 · A-L ×8"), and its packing list has a line for each of that order's styles with how many of each size. The outside labels count that order's boxes in **Box X of Y**.
+**A box from an order packed by hand** (10 Dec 2026): an order packed on paper, outside Jersey QC, can leave a box open for this order too (the supervisor types it in on the board: **📦 Packed outside Jersey QC**, with **Left open for …** ticked). It shows here like any box left open: "Already open: 14 from order 278185 in it". On the Packing screen its card says **Also in it from order 278185 (packed by hand)** with each style and its sizes ("7190-H A-M ×4 · A-L ×8"), and its packing list has a line for each of that order's styles ("7190-H · 278185 BY HAND") with how many of each size.
 
 A label lost or torn: **🖨 Team labels** (or **Size labels**) on the Packing screen opens this screen again for the teams or sizes that have no box yet, and the **🖨 Print** menu's **Team labels** section prints the label of any team, one with a box too.
 
@@ -606,6 +606,19 @@ Every order in one table: **Order**, **Customer**, **Station**, **Progress**, **
 - **Started on a station**: only the **order number**, **customer**, **ships with**, **notes**, **STOP sign**, the **inspection counts** and **No inspection (sort only)**. The garments, the garment type, how it is made and the boxes are greyed out: they never change on a running order. To change those, Release the order and start it again, or send a new one.
 
 Press **Save changes**. "Order changed" says what changed; a station working the order shows "The supervisor changed this order: …" within a few seconds.
+
+### An order packed outside Jersey QC
+
+Two orders ship together and one of them was done, or will be done, without Jersey QC (10 Dec 2026). Orders tab → **📦 Packed outside Jersey QC**:
+
+1. **Order number**: Paragon and the website fill the customer and the order's sizes and teams, where the server has the order lookup. An order found in neither cannot be saved.
+2. **Customer** and **Ships with** (the Jersey QC order it ships with).
+3. One card a box: **Team**, **Style** if any, and how many of each size (**＋ size** adds a size). **＋ Add a box** for the next one.
+   - Packed first, outside: tick **Left open for …** on a box the Jersey QC order is to fill. That order's station takes it at its start, like a box another station left open.
+   - Packed after the Jersey QC order: **＋ Into Box N of …** is a box that order left open; type what went into it.
+4. The line under the boxes says how many are packed against the order and which size is short or over. **Save order …**.
+
+Saved, it counts like a finished order: the shipment's "Box X of Y" includes its boxes, the STILL TO COME list leaves it out, and it shows in the Orders list and the day sheet under **Outside Jersey QC**. Only its counts are kept, no scans or flags. Saving the same order again replaces it.
 
 ### The Repairs tab
 

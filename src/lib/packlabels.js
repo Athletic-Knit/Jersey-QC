@@ -134,14 +134,14 @@ const qtyRows = s => (s.rows.length > 0 && s.rows.every(x => !x.number && !x.nam
 // and no name: in a size section beside this order's named jerseys they printed as blank lines. They are a team line
 // of their own instead, one a style ("7190-H · 278185 BY HAND · 12 pcs"), with a section a size and one "×N" row in each,
 // after this order's teams. They are marked `outside`, so a by-size box keeps them apart when it merges its sizes.
-export function packListLabel(rows, { bin, label = "", orderNumber = "", by = "team", copies, rest = {}, me = "" } = {}) {   // copies: only when the caller asks for them (a reprint says 1); else the label's standing setting, else LIST_COPIES
+export function packListLabel(rows, { bin, label = "", orderNumber = "", by = "team", copies, rest = {} } = {}) {   // copies: only when the caller asks for them (a reprint says 1); else the label's standing setting, else LIST_COPIES
   const all = Array.isArray(rows) ? rows : [];
   if (!all.length) return null;
-  const outside = handPackedGroups(all, me).flatMap(o => o.styles.map(s => {
+  const outside = handPackedGroups(all).flatMap(o => o.styles.map(s => {
     const team = [s.style, `${o.order} by hand`].filter(Boolean).join(" · "), pcs = s.sizes.reduce((t, z) => t + z.n, 0);
     return { team, pcs, outside: true, sizes: s.sizes.map(z => ({ size: z.size, rows: [{ number: `×${z.n}`, name: "", qty: z.n }] })) };
   }));
-  const list = outside.length ? all.filter(r => !handPacked(r, me)) : all;
+  const list = outside.length ? all.filter(r => !handPacked(r)) : all;
   if (!list.length) return { type: "packList", kind: "packlist", bin, team: String(label || outside[0].team), orderNumber: String(orderNumber ?? ""), pcs: all.length, ...(copies === undefined ? {} : { copies }), groups: outside, ...(by === "size" ? { by: "size" } : {}) };
   const sizeBox = by === "size", groups = new Map();
   // A box of one kind of non-rostered garment and nothing else ("Hockey jersey" on every row): the customer knows what
