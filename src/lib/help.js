@@ -413,6 +413,20 @@ export const HELP_TOPICS = [
     words: ["ship with", "ships with", "socks", "share", "open box", "half full", "leave open"],
   }),
   T({
+    id: "hand-packed-box", group: "howto", screens: ["packing"], added: "2026-12-10", updated: "2026-12-10",
+    title: "A box from an order packed by hand",
+    when: "This order ships with an order that was packed on paper, outside Jersey QC, and that order left a box open for this one.",
+    steps: [
+      "The supervisor enters that box: the other order's number, the number written on the box, the team or size it is for, and how many of each size and style are in it.",
+      "Start this order. The set-out screen says \"Already open: 14 from order 278185 in it\": use that box, no new label.",
+      "On **📦 Packing** the box's card says **Also in it from order 278185 (packed by hand)**, with each style and its sizes (\"7190-H A-M ×4 · A-L ×8\").",
+      "Fill it with this order's garments as usual, then **Box done**. Its packing list has a line for each style of the other order (\"7190-H · 278185 by hand\") with how many of each size.",
+    ],
+    watch: "The box number on the outside label counts the other order's boxes too, so it may start above 1. If the box is not there when the order starts, the supervisor entered it after: ask the supervisor.",
+    next: ["openbox", "boxdone", "socks-in-box"],
+    words: ["packed by hand", "paper", "outside jersey qc", "ship with", "ships with", "style", "open box", "already open"],
+  }),
+  T({
     id: "flag", group: "howto", screens: ["flag", "green"], updated: "2026-12-02",
     title: "Flag a faulty garment",
     when: "The garment has a fault and must not go into a team box.",

@@ -89,6 +89,8 @@ Each row shows the team's name big (a long name in smaller letters), or the size
 
 If this order ships with another one that left a box open, that box shows on the screen with its number: "Already open: N from order X in it. Use that box, no new label." From then on this order ships with order X, even if nobody typed X in **Ships with** (9 Dec 2026): the 🚚 Ships with strip on the Packing screen names it, and the outside labels count its boxes ("Box 2 of 2", not "Box 1 of 1").
 
+**A box from an order packed by hand** (10 Dec 2026): an order packed on paper, outside Jersey QC, can leave a box open for this order too. The supervisor enters it (the other order's number, the number written on the box, the team or size it is for, and how many of each size and style are in it). It then shows here like any box left open: "Already open: 14 from order 278185 in it". On the Packing screen its card says **Also in it from order 278185 (packed by hand)** with each style and its sizes ("7190-H A-M ×4 · A-L ×8"), and its packing list has a line for each of that order's styles with how many of each size. The outside labels count that order's boxes in **Box X of Y**.
+
 A label lost or torn: **🖨 Team labels** (or **Size labels**) on the Packing screen opens this screen again for the teams or sizes that have no box yet, and the **🖨 Print** menu's **Team labels** section prints the label of any team, one with a box too.
 
 ### Scan a garment
