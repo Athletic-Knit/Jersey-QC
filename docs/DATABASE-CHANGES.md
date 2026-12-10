@@ -8,10 +8,10 @@ It is kept up to date by a daily check of the repository (see "How this note is 
 
 | Branch | Commit | Merged into development? |
 |---|---|---|
-| `development` | `a7fdb13` (8 Dec 2026) | — |
-| `feature/database` | `ae8dede` (8 Dec 2026) | no: the database's own branch; it took `development` at `953efcb` (8 Dec 2026), one commit behind (`a7fdb13`, the count screen, needs nothing). `origin/database` (`7c8426e`, 9 Dec 2026: PostgreSQL 18.7, the board's Assign looks orders up) is built on it |
-| `Shiv_feature` | `a7fdb13` (8 Dec 2026) | yes (not a `feature/*` branch; read for completeness) |
-| `Arshil_feature` | `28174d1` (8 Dec 2026) | yes (as above) |
+| `development` | `b8cc634` (10 Dec 2026) | — |
+| `feature/database` | `29cad9c` (9 Dec 2026) | yes: `development` is at `feature/database`'s last commit (`29cad9c`, 9 Dec 2026), and `origin/database` and `origin/database-start-order` are merged too. The database is on `development` now (migrations 008 to 010) |
+| `Shiv_feature` | `b8cc634` (10 Dec 2026) | yes (not a `feature/*` branch; read for completeness) |
+| `Arshil_feature` | `28174d1` (8 Dec 2026) | yes (as above; nothing new) |
 | `feature/supervisor-board` | `3a5064e` (4 Dec 2026) | yes (`1f789ae`, 4 Dec 2026) |
 | `feature/box-done-weight-only` | `538481f` (3 Dec 2026) | yes, through `feature/packing-sizes` |
 | `feature/packing` | `987d7f7` (4 Dec 2026) | yes |
@@ -20,7 +20,9 @@ It is kept up to date by a daily check of the repository (see "How this note is 
 | `feature/packing-floor-fixes` | `cabef53` (4 Dec 2026) | yes |
 | `feature/configurable-labels`, `feature/packing-fixes`, `feature/label-marks`, `feature/remove-sticker`, `feature/print-at-complete`, `feature/packlist-grid` | — | yes, through `e71823a` |
 
-The other `feature/*` branches were merged into `development` and deleted from GitHub (checked 9 Dec 2026). `feature/database` is the only one left.
+The other `feature/*` branches were merged into `development` and deleted from GitHub (checked 9 Dec 2026). `feature/database` is the only one left, and it is merged too (checked 10 Dec 2026).
+
+`development` keeps its own copy of this note (changed in `d452439` and `5e34394`, 9 Dec 2026, with the sections "The floor notes of 7-8 Dec" and "Noam's review of the 8 Dec features"). The two copies differ: when `node-server` and `development` meet, keep one.
 
 `node-server` last took `development` at `db73a85` (2 Dec 2026).
 
@@ -111,7 +113,7 @@ The database:
 - `sortBy` in `import-hub.js` tests `k !== "__by"` to decide that an order is sorted by team. Use `isMetaKey` from roster.js, so `__parts` (or a later meta key) is never taken for a team.
 - `box.group_key` stays the team of the box. A box that holds only some of a team's sizes is not marked as such: the garments in it say which sizes. Enough for now.
 
-### 12. Boxes hold what was put in them (`development`, 8 Dec 2026, `cbad6ab`, `953efcb`): must
+### 12. Boxes hold what was put in them (`development`, 8 Dec 2026, `cbad6ab`, `953efcb`): must · **done** (migration 010, on `development`)
 
 What changed: Start a box, Put in… and Take out… put garments in a box by hand. A bin map with the meta key `__boxes` (the open boxes, `isExplicit` in roster.js) is "explicit": a garment is in an open box only when its row carries `into` (the box) and, since `953efcb`, `intoAt` (when it went in; Take out takes the last ones first). A flagged garment can be put in anyway: `anyway: true` on its row, and `packable(r)` (not `inBin`) says what may be in a box. `explicitBins` turns an older map into an explicit one. `binOfRow` reads all of it, so `garment.box_id` follows.
 
@@ -120,7 +122,7 @@ The database:
 - `box_item.in_at` from the row's `intoAt` when it has one (now it is the import's time): may.
 - Tests: an explicit map with `into` rows, a flagged row with `anyway`, and an old map turned by `explicitBins`, checking `garment.box_id`.
 
-### 13. Extras and duplicates in a box (`development`, 8 Dec 2026, `cbad6ab`, floor note 11): should, one question
+### 13. Extras and duplicates in a box (`development`, 8 Dec 2026, `cbad6ab`, floor note 11): should · **done** (migration 009, as `box_item` rows; the station now sends `into` with the flag event, `d452439`)
 
 What changed: an extra or a duplicate (a flag with no roster row) can be put in a box. A closed box's entry (`closedBins[]`) keeps `extras`: the log ids of those flags. In an open box the flag's log entry carries `into`, and on an order with no roster a good duplicate can stand in for a damaged garment (`standsFor`: the flagged row's id). `src/lib/packing.js`: `isExtraEntry`, `extraBox`, `extrasIn`.
 
@@ -128,7 +130,7 @@ The database:
 - `flag.box_id` (or a `box_extra` table: `box_id`, `event_id`), filled from `closedBins[].extras` (the ids are the flag events' ids). Migration 008.
 - `snapshotOf` does not send `into` or `standsFor` on a flag event, so the hub cannot tell which open box holds an extra, or which damaged garment a duplicate replaced. Ask Shiv and Arshil to add both to the flag event if the reports need them (a garment counted as shipped in place of a damaged one is a count the owner may want).
 
-### 14. Weighings corrected by id, weighed open, the packer's count (`development`, 8 Dec 2026, `c8cb86c`): must
+### 14. Weighings corrected by id, weighed open, the packer's count (`development`, 8 Dec 2026, `c8cb86c`): must · **done** (migrations 009 and 010, `fit_counts`)
 
 What changed: `POST /boxweights` takes `id` (the station's name for the weighing), `open` (a box weighed mid-way: Packing → Weigh), `count` (the packer's own count typed over the estimate) and `est` (what the weight said). The same `id` from the same station replaces the row in place, keeping the first weight in `weightWas` and the time in `editedAt`. The hub fits on the packer's count when there is one (`countsFor` in boxmodel.js). Counts now cover every garment type (`ALL_FEATURES`: `socks|ym`, `shells|alx` …, `garmentType`), so a station sends no `otherItems` any more.
 
@@ -137,7 +139,7 @@ The database:
 - Columns (migration 008): `weighing_id text`, `is_open boolean`, `packer_count int`, `estimate int`, `weight_was numeric`, `edited_at timestamptz`.
 - `reporting.box_weights`: the hub's filter still leaves out `construction = 'unknown'` and old rows with `other_items`; its counts should be scaled by the packer's count as `countsFor` does, so the view and the admin panel agree. A test through the real hub: a weighing, then its correction, gives one row.
 
-### 15. Edit an assigned order (`development`, 8 Dec 2026, `c9e7319`, floor note 22): must
+### 15. Edit an assigned order (`development`, 8 Dec 2026, `c9e7319`, floor note 22): must · **done** (migrations 009 and 010: `order_edit`, a sent roster followed by its id)
 
 What changed: `POST /rosters/:id/edit` changes a sent or planned order. Before a station takes it every field can change, the rows too; once taken only `orderNumber`, `customer`, `shipWith`, `notes`, `stopSign`, `inspection` and `noInspection` (`EDIT_WHEN_TAKEN`, `src/lib/rosteredit.js`; 409 otherwise). The roster keeps the last change as `edit` (`at`, `by`, `words`, `changes`, and `fields` for the station). The station takes it from its report's answer (`rosterEdits`).
 
@@ -146,13 +148,13 @@ The database:
 - Rows changed before the start: the waiting garments are keyed `s<roster id>|<row id>`; a row the edit took out must go (now it stays). Test it.
 - A `roster_edit` table (`roster_id`, `at`, `by`, `changes`, `words`) would keep every change, since the hub keeps only the last: may.
 
-### 16. No inspection, sort only (`development`, 8 Dec 2026, `c9e7319`, floor note 23): should
+### 16. No inspection, sort only (`development`, 8 Dec 2026, `c9e7319`, floor note 23): should · **done** (migration 009)
 
 What changed: `noInspection` on a sent roster, on the station's report (`snapshotOf`) and on the ledger's order record. The station runs such an order under the sorter's rules, whoever signs in.
 
 The database: `run.no_inspection boolean` (and `orders.no_inspection` from the sent roster), migration 008. The pace views count passes as the day sheet does (export.js did not change), but a report of inspections or flag rates should be able to leave sort-only runs out.
 
-### 17. Also in this order (`development`, 8 Dec 2026, `c9e7319`, floor note 27): should
+### 17. Also in this order (`development`, 8 Dec 2026, `c9e7319`, floor note 27): should · **done** (migrations 009 and 010: `garment.also`, `garment.item`)
 
 What changed: a sent roster carries `also`: lines of `item`, `length`, `colour`, `qty` (`cleanAlso`). They become roster rows with no name or number, `item` set, `also: true`, and a size made of the length and colour (`alsoRows`: "84\" White"). The hub keeps the typed lengths and colours in `state.learned` (`GET /learned`), only as suggestions for the board.
 
@@ -161,13 +163,22 @@ The database:
 - `garment.also boolean` from the row. Its `size` is not a garment size: size-based reports (per size, the box model's classes) must leave these rows out or group them by `item`. A test with a laces line.
 - `state.learned` needs nothing.
 
-### 18. Ships with on the order record (`development`, 8 Dec 2026, `c9e7319`, floor note 25): should
+### 18. Ships with on the order record (`development`, 8 Dec 2026, `c9e7319`, floor note 25): should · **done** (`import-hub.js`, no migration)
 
 What changed: the station sends `shipWith` in its report, and the ledger's order record keeps it (also when the operator typed it, not only the supervisor).
 
 The database: the ship groups are made from sent rosters' `shipWith` and the boxes one order left open for the next. Add the order records' `shipWith` to the pairs in `import-hub.js`. No migration. A test with a ship-with typed at the station.
 
-### 19. Changes that need nothing
+### 19. A box carried on to a ship-with order (`development`, 9 Dec 2026, `09a0ad4`, `5c5bcbd`): should
+
+What changed: an order that takes a box another order left open now keeps it on its ledger record. The station sends `carried` in its report (`snapshotOf`: `[{ bin, from, label, orders, keys, items }]`, an empty list when the box was given back) and the hub keeps it on the order record (`carriedBoxes` in hub-plugin.js: at most 20 boxes of 500 garments). The record also keeps `ship` (`{ before, others }`: where its boxes stood in the shipment when the outside labels printed, for "Box 2 of 2" on a reprint). The open boxes' garments carry `stitched` (how the order that left them was made, `openBoxItem`), and `binCounts` in boxmodel.js counts a garment's room by it. `GET /orders` and `GET /ledger?station=&order=&run=` add `leftOpen` to a record (worked out from `state.openBoxes` on each read, not stored).
+
+The database:
+- One cardboard box is two `box` rows: the first order's (its run left it open) and the second's (the same `bin`, carried in). `import-hub.js` leaves a box left open with no `closed_at` (`leftOpen`), and nothing closes it when the second order seals it, so the first order's box stays open for ever, and box counts and weights per shipment count the box twice. Needed: `box.carried_from_box_id bigint` (migration 011), filled from the record's `carried[].from` and `bin` (the first order's box with that number, in the run that left it open); the first box takes `closed_at` from the second when it closes; `reporting` views count a carried pair once (the second, which holds both orders' garments).
+- The ship groups already come from `state.openBoxes`; `carried` on the record keeps the link after the open box is pruned (90 days): add its `from` to `shipPairs`. No migration.
+- `ship` is for reprints only, and `stitched` on an open box's garments is the station's room sum: nothing to keep. A test: order A leaves Box 2 open, order B takes it and closes it; A's box is closed when B's is, and a box report counts one box.
+
+### 20. Changes that need nothing
 
 - The jersey sticker is gone (`feature/remove-sticker`): no sticker data was kept.
 - Box done without the count step (`feature/box-done-weight-only`, merged 4 Dec 2026): `box.counted` stays empty. Keep the column; older boxes have it.
@@ -188,10 +199,21 @@ The database: the ship groups are made from sent rosters' `shipWith` and the box
 - An unrostered order's garments named by their size (`28174d1`) and the unrostered flag ticket's size and item (`1c36530`): print and screens.
 - "Box X of Y" across a shipment (`pack.ship`, printjobs.js) and the not-in-box prompt at Finish: print only.
 - The box model's garment types for the fill bar (`garmentType`, `ITEM_FEATURES`): the station's own sums. What reaches the hub is in item 14.
+- A box's name with its carried teams (`boxNameWithCarried`), the outside label of a carried box, STILL TO COME at Finish (`shipwith.js`), `shipWithFromCarried`: screens and print.
+- Finish order asks nothing more; Finish later offers to print the lists (`078be28`): print only.
+- Ships with on Assign an order checked against Jersey QC, Paragon and the website (`shipcheck.js`, `31d98ff`): the board refuses a number found nowhere; nothing new stored.
+- ✎ Edit on a station panel's Up next (`d6f4f61`): the same `POST /rosters/:id/edit` as item 15.
+- Still out's pass asks which open box (`e79f395`): it sets the row's `into` and `intoAt`, which item 12 already reads. The count screen's tabs and the board's start chooser (`668affb`, `7c8426e`, `4674f18`): screens.
+- The server pulling Paragon and the website every 15 minutes, website order details (`99260e7`, migration 008), PostgreSQL 18.7 (`5133a4c`): the database's own work, not a floor change.
 
 ## Order of work for the week of 7 Dec
 
-Steps 1 to 6 are done on `feature/database` (see "Done on feature/database" below). Next, for items 12 to 18:
+Steps 1 to 6 are done on `feature/database` (see "Done on feature/database" below). Steps 8 to 13 (items 12 to 18) are done too, and `feature/database` is merged into `development` (9 Dec 2026; see `development`'s copy of this note). Next:
+
+14. Item 19: migration 011 (`box.carried_from_box_id`), a carried box closed with the box it went on in, `carried[].from` in `shipPairs`, a test.
+15. Make the two copies of this note one (see "Reviewed up to").
+
+Done (9 Dec 2026):
 
 8. Merge `development` (`a7fdb13`) into `feature/database`.
 9. `import-hub.js`: `packable` in the box loop (12), `box_weight` keyed by its `id` (14), sent rosters followed by their id (15), `shipWith` from order records (18). The musts (12, 14, 15) first.
