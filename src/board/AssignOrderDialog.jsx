@@ -36,6 +36,7 @@ import { rosterGarment, styleKind, garment as garmentShape, orderGarmentOf } fro
 import { STATIONS, DEFAULT_ORDER_GARMENT } from "../config.js";
 import { cleanOrderCounts, typesOf, typeLabel, constructionFromParagon } from "../lib/construction.js";
 import { lookupNotes } from "../lib/orderlookup.js";
+import { inHub, verdictOf, chipOf, shipBlock } from "../lib/shipcheck.js";
 import { JerseyTypePicker, GarmentPicker, ConstructionPicker, OrderCountsPicker, BinByPicker, ShipWithField, StopSignPicker, OrderLookupNote } from "../App.jsx";
 import { constructionStop, qcInUse, stationLabel, FONT_DISPLAY } from "../shared.js";
 import { Dialog, Btn, Field, Status } from "./ui.jsx";
@@ -170,6 +171,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
   const [order, setOrder] = useState(edit?.orderNumber || "");
   const [customer, setCustomer] = useState(edit?.customer || "");
   const [shipText, setShipText] = useState(edit ? shipNorm((edit.shipWith || []).join(", ")) : "");
+  const [shipChecks, setShipChecks] = useState({});   // number -> verdict (lib/shipcheck.js): only orders that exist ship with this one
   const [notes, setNotes] = useState(edit?.notes || "");
   const [jerseyType, setJerseyType] = useState(edit?.jerseyType || "");
   const [stopSign, setStopSign] = useState(edit?.stopSign === true);   // the garments carry the STOP patch below the collar
@@ -291,17 +293,39 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
   const ownRows = typed ? typedRows : rows || lookedRows;
   // The garments sent: the roster's (or the typed sizes'), then a counted row for each piece of the extra lines.
   const theRows = useMemo(() => (ownRows?.length ? [...ownRows, ...alsoRows(also)] : ownRows), [ownRows, also]);
+  // Ships with (the owner, 10 Dec 2026): the numbers that will be sent, each checked. In Jersey QC (a roster on the hub, or an
+  // order record in its ledger) is good at once; any other is asked of the order lookup. A number neither knows stops the send.
+  const shipNums = useMemo(() => orderList(shipText || (typed || edit ? "" : shipWithOf(rows).join(" "))).filter(n => n !== order.trim()), [shipText, typed, edit, rows, order]);
+  const shipKey = shipNums.join(",");
+  const shipAsked = useRef(new Set());   // numbers asked already: each answer stands for that number, whatever changed since
+  useEffect(() => {
+    for (const n of shipNums) {
+      if (shipChecks[n] && shipChecks[n].state !== "looking") continue;
+      const hubHas = inHub(n, { rosters });
+      if (hubHas) { setShipChecks(c => ({ ...c, [n]: { state: "jqc", ...hubHas } })); continue; }
+      if (shipAsked.current.has(n)) continue;
+      shipAsked.current.add(n);
+      setShipChecks(c => ({ ...c, [n]: { state: "looking" } }));
+      (async () => {
+        const rec = await hub.orders(n).then(r => inHub(n, { records: r?.orders || [] })).catch(() => null);
+        if (rec) return { state: "jqc", ...rec };
+        return hub.orderLookup(n).then(r => verdictOf(r), e => verdictOf(null, e));
+      })().then(v => setShipChecks(c => (c[n]?.state === "jqc" ? c : { ...c, [n]: v })));
+    }
+  }, [shipKey, rosters]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const shipStop = shipBlock(shipNums, shipChecks);
   const toTyped = on => { typedByHand.current = true; setTyped(on); setErr(""); if (on && binBy === "team") setBinBy("size"); };   // a socks order is sorted by size, as at the station
   const ready = !!order.trim() && !!theRows?.length && !stop;
   // Edit (note 22): what changed goes to the hub; a running order sends only what it may change.
   const save = async () => {
     if (sending.current) return;
     if (!order.trim()) { setErr("The order number cannot be empty: stations list orders by it."); return; }
+    if (shipStop) { setErr(shipStop); return; }
     if (!locked && !theRows?.length) { setErr(typed ? "Type the sizes first: a size, how many, Add." : "Choose a roster file, or No roster: type the sizes."); return; }
     if (!locked && stop) { setErr(stop); return; }
     sending.current = true; setBusy(true); setErr("");
     try {
-      const shipWith = orderList(shipText).filter(n => n !== order.trim());
+      const shipWith = shipNums;
       const allowed = { orderNumber: order.trim(), customer: customer.trim(), shipWith, notes: notes.trim(), stopSign, inspection: cleanOrderCounts(counts), noInspection };
       const body = locked ? allowed : { ...allowed, jerseyType, construction, garment, binBy, rows: theRows, also,
         fileName: typed ? `${item}: typed sizes (${(ownRows || []).length} pcs)` : file ? file.name : edit.fileName };
@@ -321,6 +345,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
   const send = async () => {
     if (edit) return save();
     if (sending.current) return;
+    if (shipStop) { setErr(shipStop); return; }
     if (!theRows?.length) { setErr(typed ? "Type the sizes first: a size, how many, Add." : "Choose a roster file first, or No roster: type the sizes."); return; }
     if (!order.trim()) { setErr("Type the order number first: stations list orders by it."); return; }
     if (stop) { setErr(stop); return; }
@@ -329,7 +354,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
       const station = planning ? "" : target;
       await hub.sendRoster({ orderNumber: order.trim(), notes: notes.trim(), customer: customer.trim(), jerseyType, construction, inspection: cleanOrderCounts(counts), garment, binBy, stopSign, noInspection, also,
         fileName: typed ? `${item}: typed sizes (${ownRows.length} pcs)` : file ? file.name : `website roster of ${order.trim()} (${ownRows.length} garments)`, rows: theRows, by, forStation: station,
-        ...(planning ? { plan: true, planFor } : { first: !!(station && firstIt) }), shipWith: orderList(shipText || (typed ? "" : shipWithOf(rows).join(" "))).filter(n => n !== order.trim()) });
+        ...(planning ? { plan: true, planFor } : { first: !!(station && firstIt) }), shipWith: shipNums });
       // Its place in the station's queue: first when asked, else after the ones waiting already.
       const ahead = station ? stationQueue(rosters, station).length : 0;
       setSent({ order: order.trim(), planned: planning, planFor, to: station ? stationLabel(station) : "every station", n: theRows.length, place: !station ? 0 : firstIt ? 1 : ahead + 1, busy: !!station && !targets.find(t => t.id === station)?.free });
@@ -432,7 +457,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
           </fieldset>
           {!lookupFirst && orderField}
           <Field label="Customer" hint="on the box's outside label"><input value={customer} onChange={e => setCustomer(e.target.value)} placeholder="e.g. Source for Sports" style={input} /></Field>
-          <Field label="Ships with" hint="other order numbers, boxed together"><ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" screenKeys={false} /></Field>
+          <Field label="Ships with" hint="other order numbers, boxed together"><ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" screenKeys={false} chips={Object.fromEntries(shipNums.map(n => [n, chipOf(n, shipChecks[n])]))} />{shipNums.some(n => shipChecks[n]?.state === "missing") && <div role="alert" data-testid="ship-missing" style={{ color: "var(--k-red-ink)", fontWeight: 700, fontSize: 15, marginTop: 6 }}>{shipBlock(shipNums, shipChecks)}</div>}</Field>
           <Field label="Notes for the station"><textarea value={notes} onChange={e => setNotes(e.target.value)} rows={1} placeholder="remarks from the order paper" style={{ ...input, resize: "vertical" }} /></Field>
         </Step>
         <Step n={2} title="The garment">

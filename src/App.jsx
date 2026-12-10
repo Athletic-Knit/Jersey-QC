@@ -253,20 +253,26 @@ export function ScreenKeys({ layout = "digits", onKey, onEnter, enterLabel = "OK
 // column, so the page does not grow; the co-op, 30 Nov 2026); `onFocusChange` says when the cursor comes and goes,
 // and `inputRef` lets that keypad's Done leave the box.
 // `screenKeys` false: no keypad at all (the supervisor's board has a real keyboard; the owner, 3 Dec 2026).
-export function ShipWithField({ value, onChange, placeholder, keysInline = true, screenKeys = true, onFocusChange, inputRef }) {
+// `chips`: number -> { tone, words } (lib/shipcheck.js): the board's Assign form checks each number (the owner, 10 Dec 2026).
+const CHIP_TONES = {
+  ok: ["var(--k-bg-green)", "var(--k-green-ink)", "var(--k-green)"], found: ["var(--k-bg-sky)", "var(--k-sky-ink-3)", "var(--k-sky)"],
+  missing: ["var(--k-bg-red)", "var(--k-red-ink)", "var(--k-red)"], unchecked: ["var(--k-bg-amber)", "var(--k-amber-ink-2)", "var(--k-amber)"],
+  looking: ["var(--k-bg-sky)", "var(--k-sky-ink-3)", "var(--k-sky)"],
+};
+export function ShipWithField({ value, onChange, placeholder, keysInline = true, screenKeys = true, onFocusChange, inputRef, chips }) {
   const [keys, setKeys] = useState(false);
   const ownRef = useRef(null), ref = inputRef || ownRef;
   const { done, cur } = shipParts(value);
   return (
     <div>
       <div style={{ ...inputSt, display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", padding: "6px 10px" }}>
-        {done.map((n, i) => (
-          <span key={i + n} style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "var(--k-bg-sky)", color: "var(--k-sky-ink-3)", border: "1px solid var(--k-sky)", borderRadius: 14, padding: "3px 4px 3px 11px", fontSize: 16, fontWeight: 700 }}>
-            {n}
+        {done.map((n, i) => { const chip = chips?.[n], [bg, ink, line] = CHIP_TONES[chip?.tone] || CHIP_TONES.found; return (
+          <span key={i + n} data-testid={`ship-chip-${n}`} data-tone={chip?.tone || ""} style={{ display: "inline-flex", alignItems: "center", gap: 6, background: bg, color: ink, border: `1px solid ${line}`, borderRadius: 14, padding: "3px 4px 3px 11px", fontSize: 16, fontWeight: 700 }}>
+            {chip ? chip.words : n}
             <button type="button" aria-label={`Remove ${n}`} onMouseDown={e => e.preventDefault()} onClick={() => onChange(shipRemove(value, i))}
-              style={{ border: "none", background: "var(--k-tint-sky)", color: "var(--k-sky-ink-3)", borderRadius: "50%", width: 24, height: 24, fontSize: 14, lineHeight: 1, cursor: "pointer", padding: 0 }}>✕</button>
+              style={{ border: "none", background: "color-mix(in srgb, currentColor 14%, transparent)", color: ink, borderRadius: "50%", width: 24, height: 24, fontSize: 14, lineHeight: 1, cursor: "pointer", padding: 0 }}>✕</button>
           </span>
-        ))}
+        ); })}
         <input ref={ref} value={cur} inputMode="numeric" placeholder={done.length ? "next number" : placeholder}
           onChange={e => onChange(shipNorm(shipJoin(done, e.target.value)))}
           onKeyDown={e => {

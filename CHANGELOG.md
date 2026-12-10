@@ -2002,3 +2002,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `board-assign.test.jsx` passes unchanged (it finds the tick box by its label).
 - **Not done:** not on testing or the floor.
 - **Help:** board-assign
+
+## 2026-12-10 · Assign an order: Ships with takes only orders that exist (`development`)
+- **Asked for:** the owner, 10 Dec 2026: any 6-digit number was taken in Ships with; only orders that exist in Paragon or on the website should be.
+- **Changed:** `src/lib/shipcheck.js` (new) and `AssignOrderDialog`: each Ships with number is checked. Known to the hub (a sent roster or an order record) is green "in Jersey QC"; else the order lookup: found is blue "not in Jersey QC" with the customer, not found is red "no such order" and Send (or Save) is refused until it is taken off. Where the server has no order lookup (the floor's today) or the lookup fails, the number is amber "not checked" and goes. `ShipWithField` takes `chips`.
+- **Tests:** `board-shipcheck.test.jsx` (new): the four states, a red number stops the send and its ✕ lets it go, a server without the lookup sends it unchecked.
+- **Not done:** the station's own order setup form does not check. Not on testing or the floor.
+- **Help:** board-assign
