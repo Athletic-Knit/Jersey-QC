@@ -97,7 +97,7 @@ Its reason, time, operator and station are from its newest flag line; whether it
 2. Every station of `STATIONS` has a tile even when idle, so the layout never jumps; a station silent for 2 hours (`GONE_MS`) is dimmed at the end.
 3. One status a tile, by priority: Needs help (Help on the way once answered) › No one signed in › Signed out › Not reporting › Waiting for an order › Order done › Scanning (`stationStatus`).
 4. The board makes one sound: a station calling from Help (`playTone("call")`, again every minute until On my way). No pop-ups.
-5. A planned order is off the floor until assigned. **✎ Edit** changes anything in it (note 22).
+5. A station panel's Up next has **✎ Edit** on each waiting order (10 Dec 2026). A planned order is off the floor until assigned. **✎ Edit** changes anything in it (note 22).
 5b. Rows never change on a running order: Edit of a started order sends only `EDIT_WHEN_TAKEN`, and the hub refuses anything else.
 6. Close is only for a garment that will never be scanned again.
 7. Sending an order is the old board's code, unchanged: one send at a time, the construction check (`constructionStop`), the inspection counts cleaned, ship-with numbers from the file.

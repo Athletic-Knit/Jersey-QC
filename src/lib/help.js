@@ -1029,9 +1029,9 @@ export const HELP_TOPICS = [
     words: ["orders", "list", "day", "date", "range", "order sheet", "excel"],
   }),
   T({
-    id: "board-edit", board: true, group: "howto", screens: ["board"], added: "2026-12-08", updated: "2026-12-08",
+    id: "board-edit", board: true, group: "howto", screens: ["board"], added: "2026-12-08", updated: "2026-12-10",
     title: "Edit an assigned order",
-    when: "**✎ Edit** beside an order on the Orders tab (or under Planned): an order sent to the stations, waiting or running.",
+    when: "**✎ Edit** beside an order on the Orders tab (or under Planned), or on an order in a station panel's **Up next**: an order sent to the stations, waiting or running.",
     steps: [
       "Assign an order opens again, filled in as it was sent.",
       "Not started yet: change anything, the roster file, the sizes, the garment, the boxes, where it goes.",

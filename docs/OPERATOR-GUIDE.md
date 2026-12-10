@@ -598,7 +598,7 @@ Every order in one table: **Order**, **Customer**, **Station**, **Progress**, **
 
 ### Edit an assigned order
 
-**✎ Edit** beside an order on the Orders list (or under Planned) opens Assign an order again, filled in as it was sent (8 Dec 2026).
+**✎ Edit** beside an order on the Orders list (or under Planned), or on an order in a station panel's **Up next** (10 Dec 2026), opens Assign an order again, filled in as it was sent (8 Dec 2026).
 
 - **Not started yet**: everything can change: the roster file or the sizes, Also in this order, the garment, how it is made, the boxes, No inspection, and where it goes (another station, any station, or back to the planned orders).
 - **Started on a station**: only the **order number**, **customer**, **ships with**, **notes**, **STOP sign**, the **inspection counts** and **No inspection (sort only)**. The garments, the garment type, how it is made and the boxes are greyed out: they never change on a running order. To change those, Release the order and start it again, or send a new one.
