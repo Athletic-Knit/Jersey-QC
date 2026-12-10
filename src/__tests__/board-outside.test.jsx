@@ -155,3 +155,24 @@ describe("a size is capped at what the order has; more go under Extras", () => {
     expect(saved).toHaveLength(0);
   });
 });
+
+describe("the order number changed after sizes were typed", () => {
+  it("the box takes the new order's sizes; what does not fit moves to Extras and the box says so", async () => {
+    lookup = {
+      278144: { found: true, order: { customer: "Ernies" }, roster: [["A-L", 1], ["A-XL", 17], ["A-2XL", 1], ["A-4XL Goalie", 1]].flatMap(([size, n]) => Array.from({ length: n }, (_, k) => ({ name: "W" + size + k, number: String(k), size, team: "Yukon" }))) },
+      278185: { found: true, order: { customer: "The Hockey Shop" }, roster: [["A-S", 8], ["A-M", 22], ["A-L", 6], ["A-4XL Goalie", 4]].flatMap(([size, n]) => Array.from({ length: n }, (_, k) => ({ name: "Y" + size + k, number: String(k), size, team: "Yukon" }))) },
+    };
+    render(createElement(OutsideOrderDialog, { rosters, by: "Sam", onClose() {} }));
+    fireEvent.change(screen.getByTestId("outside-order"), { target: { value: "278144" } });
+    await waitFor(() => expect(screen.getByLabelText("Box 1 A-XL")).toBeTruthy(), { timeout: 2000 });
+    fireEvent.change(screen.getByLabelText("Box 1 A-L"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Box 1 A-XL"), { target: { value: "6" } });
+    fireEvent.change(screen.getByTestId("outside-order"), { target: { value: "278185" } });
+    await waitFor(() => expect(screen.getByLabelText("Box 1 A-S")).toBeTruthy(), { timeout: 2000 });
+    expect(screen.queryByLabelText("Box 1 A-XL")).toBeNull();
+    expect(["A-S", "A-M", "A-L", "A-4XL Goalie"].map(s => screen.getByLabelText(`Box 1 ${s}`).value)).toEqual(["", "", "1", ""]);
+    expect(screen.getByLabelText("Box 1 extras 1 size").value).toBe("A-XL");
+    expect(screen.getByLabelText("Box 1 extras 1 quantity").value).toBe("6");
+    expect(screen.getByTestId("outside-moved-0").textContent).toBe("Moved to Extras: A-XL 6 (order 278185 has no A-XL). Check them, or remove them with ✕.");
+  });
+});

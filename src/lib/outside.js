@@ -161,7 +161,9 @@ export function boxFit(box, target, used = new Set()) {
   }
   const free = keys.filter(k => !used.has(k));
   if (!free.length) return { ok: false, keys, words: "Another box left open for that order is already for the same " + (target.binBy === "all" ? "order" : target.binBy) + ": its station takes only one of them." };
-  const what = target.binBy === "all" ? "as its box for the whole order" : target.binBy === "team" ? `for ${S(box.team)}` : `for ${target.sizes.filter(s => free.includes(fieldKey("size", s))).join(", ") || free.join(", ")}`;
+  // The sizes as they are written ("A-L", not the key "a-l"): the order's, else the box's own.
+  const written = [...target.sizes, ...(box?.sizes || []).map(x => S(x.size))].filter((s, i, a) => s && free.includes(fieldKey("size", s)) && a.findIndex(t => fieldKey("size", t) === fieldKey("size", s)) === i);
+  const what = target.binBy === "all" ? "as its box for the whole order" : target.binBy === "team" ? `for ${S(box.team)}` : `for ${written.join(", ") || free.join(", ")}`;
   return { ok: true, keys: free, words: what };
 }
 
@@ -182,6 +184,50 @@ export function boxesOfRecord(rec) {
     return { bin: c.bin, team: rs[0]?.team || "", style: rs[0]?.style || "", sizes: [...counts].map(([size, qty]) => ({ size, qty: String(qty) })), extras: [...extras].map(([size, qty]) => ({ size, qty: String(qty) })),
       open: !!c.leftOpen, into, ...(lo?.takenBy ? { takenBy: lo.takenBy, takenStation: lo.takenStation || "" } : {}) };
   });
+}
+
+// The boxes refitted to the order found (the user, 10 Dec 2026: a box kept the sizes typed for the order number typed before,
+// A-L, A-XL, A-2XL, A-4XL Goalie, under a table of A-S, A-M, A-L, A-4XL Goalie). Each box's size boxes become the order's
+// sizes, in its order; a number typed for a size the order does not have, or beyond what the order has over all the boxes
+// (in box order), moves to the box's Extras. → { boxes, moved: [{ box, size, qty, why: "none" | "over" }] }.
+// `wanted` { size: count }; with none (no roster) the boxes are as they are. A box taken by a station (`takenBy`) is never
+// touched: its contents can't change. What an earlier fit moved (`moved` on the box) goes back first, so fitting again,
+// to another order or the same one, starts from what was typed.
+export function fitBoxesToOrder(boxes = [], wanted = {}) {
+  const sizes = Object.keys(wanted || {});
+  if (!sizes.length) return { boxes, moved: [] };
+  const used = {}, moved = [];
+  for (const b of boxes) if (b?.takenBy) for (const x of b.sizes || []) used[x.size] = (used[x.size] || 0) + Math.max(0, Math.round(Number(x.qty) || 0));
+  const out = boxes.map((b, i) => {
+    if (b?.takenBy) return b;
+    const had = new Map(), extras = (b.extras || []).map(x => ({ ...x }));
+    for (const x of b.sizes || []) had.set(x.size, x.qty);
+    for (const m of b.moved || []) {
+      had.set(m.size, String((Number(had.get(m.size)) || 0) + m.qty));
+      const e = extras.find(y => y.size === m.size);
+      if (e) e.qty = String(Math.max(0, (Number(e.qty) || 0) - m.qty));
+    }
+    for (let k = extras.length - 1; k >= 0; k--) if ((b.moved || []).some(m => m.size === extras[k].size) && !(Number(extras[k].qty) > 0)) extras.splice(k, 1);
+    const add = (size, qty, why) => {
+      const e = extras.find(y => y.size === size);
+      if (e) e.qty = String((Number(e.qty) || 0) + qty); else extras.push({ size, qty: String(qty) });
+      moved.push({ box: i, size, qty, why });
+    };
+    const fitted = sizes.map(size => {
+      const typed = had.get(size) ?? "", n = Math.max(0, Math.round(Number(typed) || 0));
+      if (typed === "" || !n) return { size, qty: typed };
+      const room = Math.max(0, wanted[size] - (used[size] || 0)), keep = Math.min(n, room);
+      used[size] = (used[size] || 0) + keep;
+      if (n > keep) add(size, n - keep, "over");
+      return { size, qty: String(keep) };
+    });
+    for (const [size, typed] of had) {
+      const n = Math.max(0, Math.round(Number(typed) || 0));
+      if (!sizes.includes(size) && n) add(size, n, "none");
+    }
+    return { ...b, sizes: fitted, extras };
+  });
+  return { boxes: out, moved };
 }
 
 // What the order should hold, from the lookup: the website's roster by size and team, else Paragon's garments by size.

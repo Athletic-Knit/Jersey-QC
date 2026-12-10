@@ -207,3 +207,58 @@ describe("extras on an order packed outside Jersey QC, and the Ships with words"
     expect(chipOf("278146", { state: "found", customer: "Ernies" }).words).toBe("✓ 278146 · Ernies · not sent to a station yet");
   });
 });
+
+// The user, 10 Dec 2026: the box kept 278144's sizes (A-L, A-XL, A-2XL, A-4XL Goalie) after the order number was changed to
+// 278185 (A-S 8, A-M 22, A-L 6, A-4XL Goalie 4).
+import { fitBoxesToOrder } from "../outside.js";
+describe("the boxes follow the order found", () => {
+  const order = { "A-S": 8, "A-M": 22, "A-L": 6, "A-4XL Goalie": 4 };
+  it("a box's size boxes become the order's; a size it does not have and a number over it move to Extras", () => {
+    const typed = [{ team: "Yukon", sizes: [{ size: "A-L", qty: "3" }, { size: "A-XL", qty: "6" }, { size: "A-2XL", qty: "5" }, { size: "A-4XL Goalie", qty: "5" }], extras: [] }];
+    const { boxes, moved } = fitBoxesToOrder(typed, order);
+    expect(boxes[0].sizes).toEqual([{ size: "A-S", qty: "" }, { size: "A-M", qty: "" }, { size: "A-L", qty: "3" }, { size: "A-4XL Goalie", qty: "4" }]);
+    expect(boxes[0].extras).toEqual([{ size: "A-4XL Goalie", qty: "1" }, { size: "A-XL", qty: "6" }, { size: "A-2XL", qty: "5" }]);
+    expect(moved).toEqual([
+      { box: 0, size: "A-4XL Goalie", qty: 1, why: "over" },
+      { box: 0, size: "A-XL", qty: 6, why: "none" },
+      { box: 0, size: "A-2XL", qty: 5, why: "none" },
+    ]);
+  });
+  it("the cap counts the boxes in order; extras typed already stay; no roster, nothing moves", () => {
+    const { boxes } = fitBoxesToOrder([
+      { sizes: [{ size: "A-L", qty: "4" }], extras: [{ size: "Y-S", qty: "2" }] },
+      { sizes: [{ size: "A-L", qty: "4" }], extras: [] },
+    ], order);
+    expect(boxes[0].sizes.find(x => x.size === "A-L").qty).toBe("4");
+    expect(boxes[0].extras).toEqual([{ size: "Y-S", qty: "2" }]);
+    expect(boxes[1].sizes.find(x => x.size === "A-L").qty).toBe("2");
+    expect(boxes[1].extras).toEqual([{ size: "A-L", qty: "2" }]);
+    const same = [{ sizes: [{ size: "A-XL", qty: "6" }] }];
+    expect(fitBoxesToOrder(same, {}).boxes).toBe(same);
+  });
+  it("the fit line names sizes as written, not as keys", () => {
+    const f = boxFit({ sizes: [{ size: "A-L", qty: 3 }, { size: "A-4XL Goalie", qty: 4 }] }, { binBy: "size", teams: [], sizes: [] });
+    expect(f.words).toBe("for A-L, A-4XL Goalie");
+  });
+});
+
+describe("fitting again, and a taken box", () => {
+  const a = { "A-L": 1, "A-XL": 17 }, b = { "A-M": 22, "A-L": 6 };
+  it("fitting to one order and then another starts from what was typed, and back again restores it", () => {
+    const typed = [{ sizes: [{ size: "A-L", qty: "5" }, { size: "A-M", qty: "6" }], extras: [] }];
+    const once = fitBoxesToOrder(typed, a);
+    const withMoved = once.boxes.map((x, i) => ({ ...x, moved: once.moved.filter(m => m.box === i) }));
+    expect(withMoved[0].extras).toEqual([{ size: "A-L", qty: "4" }, { size: "A-M", qty: "6" }]);
+    const twice = fitBoxesToOrder(withMoved, b);
+    expect(twice.boxes[0].sizes).toEqual([{ size: "A-M", qty: "6" }, { size: "A-L", qty: "5" }]);
+    expect(twice.boxes[0].extras).toEqual([]);
+    expect(twice.moved).toEqual([]);
+  });
+  it("a box taken by a station is left as it is, and counts against the order", () => {
+    const taken = { takenBy: "278186", sizes: [{ size: "A-L", qty: "4" }, { size: "A-XL", qty: "9" }], extras: [] };
+    const { boxes } = fitBoxesToOrder([taken, { sizes: [{ size: "A-L", qty: "4" }], extras: [] }], b);
+    expect(boxes[0]).toBe(taken);
+    expect(boxes[1].sizes.find(x => x.size === "A-L").qty).toBe("2");
+    expect(boxes[1].extras).toEqual([{ size: "A-L", qty: "2" }]);
+  });
+});

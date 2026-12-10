@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hub } from "../lib/hub.js";
 import { shipNorm, orderList, DEFAULT_SIZES, bySize } from "../lib/roster.js";
-import { packedBySize, wantedOf, poolBoxTeam, boxFit, boxesOfRecord, stationName, OUTSIDE_STATION } from "../lib/outside.js";
+import { packedBySize, wantedOf, poolBoxTeam, boxFit, boxesOfRecord, stationName, OUTSIDE_STATION, fitBoxesToOrder } from "../lib/outside.js";
 import { useTargetOrder } from "./useTargetOrder.js";
 import { ShipWithField } from "../App.jsx";
 import { FONT_DISPLAY } from "../shared.js";
@@ -20,6 +20,8 @@ const qtyBox = { ...input, width: 70, padding: "5px 8px", textAlign: "right" };
 // has is capped at what it has (`capOf`); more of it, or a size it does not have, goes under Extras.
 const newBox = (sizes, team = "") => ({ team, style: "", sizes: sizes.map(size => ({ size, qty: "" })), extras: [], open: false, into: "", bin: "" });
 const qtyOf = v => Math.max(0, Math.round(Number(v) || 0));
+// The boxes refitted to the order's sizes (fitBoxesToOrder), each with what moved to its Extras (`moved`, said on the box).
+const fitted = (bs, sizes) => { const f = fitBoxesToOrder(bs, sizes); return f.boxes.map((b, i) => ({ ...b, moved: f.moved.filter(m => m.box === i) })); };
 const SORT_WORDS = { team: "by team", size: "by size", all: "not sorted (one box for the whole order)" };
 const TYPE_OWN = "\u0000type";
 // A team or style box (10 Dec 2026: the type-in box with a suggestion list showed an arrow that opened an empty list when
@@ -55,7 +57,8 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
   const [boxes, setBoxes] = useState([newBox([])]);
   const [pool, setPool] = useState([]);                 // boxes the ship-with orders left open
   const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [done, setDone] = useState(null);
-  const customerTyped = useRef(false), sizesSet = useRef(false);
+  const customerTyped = useRef(false);
+  const wantedSizes = useRef({ number: "", sizes: {} });   // the order found last: a save of that order loaded after the lookup is refitted to its sizes
 
   const num = order.trim();
   const shipNums = useMemo(() => orderList(shipText).filter(n => n !== num), [shipText, num]);
@@ -77,8 +80,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
       const rec = (r?.orders || []).filter(o => o.station === OUTSIDE_STATION && String(o.order) === num).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0))[0];
       if (!rec) { setPrevSave(null); return; }
       setPrevSave({ at: rec.lastSeen || rec.finishedAt || 0 });
-      sizesSet.current = true;
-      setBoxes(boxesOfRecord(rec));
+      setBoxes(fitted(boxesOfRecord(rec), wantedSizes.current.number === num ? wantedSizes.current.sizes : {}));
       if (!customerTyped.current && rec.customer) setCustomer(rec.customer);
       setShipText(t => t || shipNorm((rec.shipWith || []).join(", ")));
     }, () => {});
@@ -96,8 +98,11 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
         if (!r?.found) { setLooked({ number: num, state: "none" }); return; }
         setLooked({ number: num, state: "found", r });
         if (!customerTyped.current && r.order?.customer) setCustomer(r.order.customer);
+        // Every box's size boxes become this order's sizes, whatever was typed before (a number typed for another order
+        // number moves to Extras, said on the box).
         const w = wantedOf(r);
-        if (!sizesSet.current && Object.keys(w.sizes).length) setBoxes(bs => bs.map(b => (b.sizes.some(x => x.qty !== "") ? b : { ...b, sizes: Object.keys(w.sizes).map(size => ({ size, qty: "" })) })));
+        wantedSizes.current = { number: num, sizes: w.sizes };
+        if (Object.keys(w.sizes).length) setBoxes(bs => fitted(bs, w.sizes));
       }, e => { if (on) setLooked({ number: num, state: e?.status === 404 ? "unavailable" : "none" }); });
     }, 450);
     return () => { on = false; clearTimeout(t); };
@@ -120,14 +125,13 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
     : Math.max(0, wanted.sizes[size] - boxes.reduce((t, b, k) => t + (k === i ? 0 : qtyOf(b.sizes.find(x => x.size === size)?.qty)), 0)));
   const [capNote, setCapNote] = useState(null);   // { i, size, cap }: the last number cut down to the roster's
   const setQty = (i, size, qty) => {
-    sizesSet.current = true;
     const cap = capOf(i, size);
     const v = qty === "" || cap === null || qtyOf(qty) <= cap ? qty : String(cap);
     setCapNote(v !== qty ? { i, size, cap } : null);
     setBoxes(bs => bs.map((b, k) => (k === i ? { ...b, sizes: b.sizes.map(x => (x.size === size ? { ...x, qty: v } : x)) } : b)));
   };
   const addSize = (i, size) => { if (size) setBoxes(bs => bs.map((b, k) => (k === i && !b.sizes.some(x => x.size === size) ? { ...b, sizes: [...b.sizes, { size, qty: "" }].sort((a, c) => bySize(a.size, c.size)) } : b))); };
-  const setExtras = (i, fn) => { sizesSet.current = true; setBoxes(bs => bs.map((b, k) => (k === i ? { ...b, extras: fn(b.extras || []) } : b))); };
+  const setExtras = (i, fn) => { setBoxes(bs => bs.map((b, k) => (k === i ? { ...b, extras: fn(b.extras || []) } : b))); };
   const extraSizes = [...new Set([...sizesNow, ...DEFAULT_SIZES])].sort(bySize);
   const addBox = into => setBoxes(bs => [...bs, { ...newBox(sizesNow, poolBoxTeam(into)), into: into?.id || "" }]);
   const remove = i => setBoxes(bs => bs.filter((_, k) => k !== i));
@@ -283,6 +287,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
                   </select>
                 )}
             </div>
+            {(b.moved || []).length > 0 && <div data-testid={`outside-moved-${i}`} style={{ marginTop: 6, fontSize: 14, color: "var(--k-amber-ink-2)", fontWeight: 700 }}>Moved to Extras: {b.moved.map(m => `${m.size} ${m.qty} (${m.why === "none" ? `order ${num} has no ${m.size}` : `over the ${wanted.sizes[m.size]} the order has`})`).join(" · ")}. Check them, or remove them with ✕.</div>}
             {capNote?.i === i && <div data-testid={`outside-cap-${i}`} style={{ marginTop: 6, fontSize: 14, color: "var(--k-amber-ink-2)", fontWeight: 700 }}>The order has {wanted.sizes[capNote.size]} of {capNote.size}{capNote.cap < wanted.sizes[capNote.size] ? `, and ${wanted.sizes[capNote.size] - capNote.cap} are in other boxes` : ""}: at most {capNote.cap} here. More of it go under ＋ Extras.</div>}
             {(b.extras || []).map((x, e) => (
               <div key={e} data-testid={`outside-extra-${i}-${e}`} style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 8, fontSize: 15 }}>
