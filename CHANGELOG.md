@@ -2154,3 +2154,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** not tried in a browser; not on testing or the floor.
 - **Help:** board-outside
 
+## 2026-12-11 · Several teams in one outside box; boxes left open shown on Packing
+- **Asked for:** the user, 11 Dec 2026: a box of an order packed outside Jersey QC should take several or all teams; and after finishing order 278804, the boxes 278805 and 278806 left open for it did not show on its Packing screen, so they could not be added.
+- **Changed:** the outside-order form's Team list has All teams and Several teams…; a box of several teams has a row of sizes a team and its total, and each size line is saved with its team (record rows, label "A + B", one key a team, taken for every team by a station sorted by team). The hub offers a box left open also to an order already finished (`waitingBoxesFor`), and the Packing screen's Ships with panel lists each such box with Take it as a box of this order (on a finished order it opens the order again first) or Not this order; before, the offer was only on the camera screen, under Packing.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, Help.
+- **Tests:** `outside.test.js` +1 (several teams: rows, label, keys, fit, reload; a finished order still offered the box); `packed-outside-from-ship.test.jsx` +1 (All teams, a row a team, the cap across rows, saved with teams); `board-outside.test.jsx` (the Team list's two new lines).
+- **Not done:** not tried in a browser; the Packing panel's Take it is not covered by a screen test (the hub side is); not on testing or the floor.
+- **Help:** board-outside, packing
+

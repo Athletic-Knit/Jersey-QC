@@ -21,16 +21,34 @@ const sizeHead = { textAlign: "left", padding: "4px 12px 4px 0", color: "var(--k
 const sizeCell = { textAlign: "center", padding: "4px 12px", minWidth: 44, border: "1px solid var(--k-rule-2)", background: "var(--k-card)" };
 // `extras` (the user, 10 Dec 2026): garments beyond the order's roster, each with its size and how many. A size the roster
 // has is capped at what it has (`capOf`); more of it, or a size it does not have, goes under Extras.
-const newBox = (sizes, team = "") => ({ team, style: "", sizes: sizes.map(size => ({ size, qty: "" })), extras: [], open: false, into: "", bin: "" });
+const newBox = (sizes, team = "") => ({ team, teams: [], split: {}, style: "", sizes: sizes.map(size => ({ size, qty: "" })), extras: [], open: false, into: "", bin: "" });
 const qtyOf = v => Math.max(0, Math.round(Number(v) || 0));
+// A box of several teams (the user, 11 Dec 2026: "choose multiple or all teams for that box"): `teams` (two or more) and
+// `split` { team: { size: qty } }, one row of sizes a team; the box's `sizes` hold the sums, so the caps, the totals and
+// the fit work on them as for a box of one team.
+const multi = b => (b?.teams || []).length > 1;
+const ALL_TEAMS = "\u0000all", SEVERAL = "\u0000several";
+const sumOf = (split, teams, size) => teams.reduce((t, tm) => t + Math.max(0, Math.round(Number(split?.[tm]?.[size]) || 0)), 0);
+const withSums = b => ({ ...b, sizes: b.sizes.map(x => { const n = sumOf(b.split, b.teams, x.size); return { ...x, qty: n ? String(n) : (b.teams.some(t => String(b.split?.[t]?.[x.size] ?? "") !== "") ? "0" : "") }; }) });
 // The boxes refitted to the order's sizes (fitBoxesToOrder), each with what moved to its Extras (`moved`, said on the box).
-const fitted = (bs, sizes) => { const f = fitBoxesToOrder(bs, sizes); return f.boxes.map((b, i) => ({ ...b, moved: f.moved.filter(m => m.box === i) })); };
+// A box of several teams keeps its rows as typed (they count against the caps); it only gets the order's size columns.
+const fitted = (bs, sizes) => {
+  const f = fitBoxesToOrder(bs.map(b => (multi(b) && !b.takenBy ? { ...b, takenBy: "\u0000multi" } : b)), sizes);
+  const cols = Object.keys(sizes || {});
+  return f.boxes.map((b, i) => {
+    if (b.takenBy !== "\u0000multi") return { ...b, moved: f.moved.filter(m => m.box === i) };
+    const { takenBy, ...rest } = b;   // eslint-disable-line no-unused-vars
+    const have = new Set(rest.sizes.map(x => x.size));
+    return withSums({ ...rest, sizes: [...rest.sizes, ...cols.filter(c => !have.has(c)).map(size => ({ size, qty: "" }))].sort((a, c) => bySize(a.size, c.size)), moved: [] });
+  });
+};
 const SORT_WORDS = { team: "by team", size: "by size", all: "not sorted (one box for the whole order)" };
 const TYPE_OWN = "\u0000type";
 // A team or style box (10 Dec 2026: the type-in box with a suggestion list showed an arrow that opened an empty list when
 // the order form had no teams, and looked broken). With choices: a real drop-down, its last line "Type another…" for one
 // that is not listed. With none, or a value typed that is not a choice: a plain box (a ↩ goes back to the list).
-function PickOrType({ value, options = [], onChange, word, label, width, keyed = {} }) {
+// `more`: extra lines at the foot of the list ([{ value, label }]: "All teams", "Several teams…"), handed to `onMore`.
+function PickOrType({ value, options = [], onChange, word, label, width, keyed = {}, more = [], onMore }) {
   const [typing, setTyping] = useState(false);
   const st = { ...input, width, padding: "5px 8px" };
   const listed = options.some(o => o === value);
@@ -43,9 +61,10 @@ function PickOrType({ value, options = [], onChange, word, label, width, keyed =
     );
   }
   return (
-    <select value={listed ? value : ""} onChange={e => (e.target.value === TYPE_OWN ? setTyping(true) : onChange(e.target.value))} aria-label={label} style={{ ...st, fontSize: 16 }}>
+    <select value={listed ? value : ""} onChange={e => (e.target.value === TYPE_OWN ? setTyping(true) : more.some(m => m.value === e.target.value) ? onMore?.(e.target.value) : onChange(e.target.value))} aria-label={label} style={{ ...st, fontSize: 16 }}>
       <option value="">{word}…</option>
       {options.map(o => <option key={o} value={o}>{o}</option>)}
+      {more.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
       <option value={TYPE_OWN}>Type another…</option>
     </select>
   );
@@ -165,6 +184,26 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
     setCapNote(v !== qty ? { i, size, cap } : null);
     setBoxes(bs => bs.map((b, k) => (k === i ? { ...b, sizes: b.sizes.map(x => (x.size === size ? { ...x, qty: v } : x)) } : b)));
   };
+  // One team, several, or all: going to several, the numbers typed so far are the first team's row; back to one, that
+  // team's row becomes the box's numbers.
+  const setTeams = (i, teams) => { setCapNote(null); setBoxes(bs => bs.map((b, k) => {
+    if (k !== i) return b;
+    if (teams.length < 2) {
+      const t = teams[0] || "";
+      return { ...b, team: t, teams: [], split: {}, sizes: multi(b) ? b.sizes.map(x => ({ ...x, qty: String(b.split?.[t]?.[x.size] ?? "") })) : b.sizes };
+    }
+    const first = teams.includes(b.team) ? b.team : teams[0];
+    const split = multi(b) ? Object.fromEntries(teams.map(t => [t, b.split?.[t] || {}])) : Object.fromEntries(teams.map(t => [t, t === first ? Object.fromEntries(b.sizes.filter(x => String(x.qty) !== "").map(x => [x.size, x.qty])) : {}]));
+    return withSums({ ...b, team: "", teams, split });
+  })); };
+  const setTeamQty = (i, team, size, qty) => {
+    const b = boxes[i]; if (!b) return;
+    const cap0 = capOf(i, size), others = (b.teams || []).filter(t => t !== team).reduce((t, tm) => t + qtyOf(b.split?.[tm]?.[size]), 0);
+    const cap = cap0 === null ? null : Math.max(0, cap0 - others);
+    const v = qty === "" || cap === null || qtyOf(qty) <= cap ? qty : String(cap);
+    setCapNote(v !== qty ? { i, size, cap } : null);
+    setBoxes(bs => bs.map((x, k) => (k === i ? withSums({ ...x, split: { ...x.split, [team]: { ...(x.split?.[team] || {}), [size]: v } } }) : x)));
+  };
   const addSize = (i, size) => { if (size) setBoxes(bs => bs.map((b, k) => (k === i && !b.sizes.some(x => x.size === size) ? { ...b, sizes: [...b.sizes, { size, qty: "" }].sort((a, c) => bySize(a.size, c.size)) } : b))); };
   const setExtras = (i, fn) => { setBoxes(bs => bs.map((b, k) => (k === i ? { ...b, extras: fn(b.extras || []) } : b))); };
   const extraSizes = [...new Set([...sizesNow, ...DEFAULT_SIZES])].sort(bySize);
@@ -195,7 +234,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
 
   // Closing with something typed asks first (10 Dec 2026: a click beside the form threw the boxes away; that click now does
   // nothing, and ✕, Cancel and Esc ask).
-  const typed = !!num || !!customer.trim() || boxes.some(b => b.team || b.style || b.sizes.some(x => String(x.qty) !== "") || (b.extras || []).length);
+  const typed = !!num || !!customer.trim() || boxes.some(b => b.team || multi(b) || b.style || b.sizes.some(x => String(x.qty) !== "") || (b.extras || []).length);
   const askClose = () => { if (!typed || window.confirm("Close without saving? What you typed here is lost.")) onClose(); };
   // The teams and styles to pick from: the Jersey QC order's teams (what its station looks for) and the paper order's own.
   const teamsKnown = [...new Map([...(target?.teams || []), ...wanted.teams].map(t => [String(t).trim().toLowerCase(), String(t).trim()])).values()].filter(Boolean);
@@ -207,6 +246,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
     else if (what === "customer") { customerTyped.current = true; setCustomer(v => typeKey(v, k)); }
     else if (what === "team" || what === "style") set(i, { [what]: typeKey(boxes[i]?.[what] || "", k) });
     else if (what === "qty") setQty(i, b, digits(boxes[i]?.sizes.find(x => x.size === b)?.qty));
+    else if (what === "tq") { const [, , ti, size] = id.split(":"), t = boxes[i]?.teams?.[Number(ti)]; if (t !== undefined) setTeamQty(i, t, size, digits(boxes[i]?.split?.[t]?.[size])); }
     else if (what === "extra") { const e = Number(b); setExtras(i, xs => xs.map((y, n) => (n === e ? { ...y, qty: digits(y.qty) } : y))); }
   };
 
@@ -224,7 +264,11 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
     setBusy(true); setErr("");
     try {
       const r = await hub.outside({ order: num, customer: customer.trim(), shipWith: shipNums, by, ...(binBy ? { binBy } : {}),
-        boxes: clean.map(b => ({ team: b.team.trim(), style: b.style.trim(), sizes: [...b.sizes.filter(x => x.qty > 0), ...b.extras.map(x => ({ ...x, extra: true }))], open: !!b.open, into: b.into, bin: b.bin || "" })) });
+        boxes: clean.map((b, i) => {
+          const m = boxes[i];
+          const own = multi(m) ? m.teams.flatMap(t => b.sizes.map(x => ({ size: x.size, qty: qtyOf(m.split?.[t]?.[x.size]), team: t })).filter(x => x.qty > 0)) : b.sizes.filter(x => x.qty > 0);
+          return { team: multi(m) ? "" : b.team.trim(), style: b.style.trim(), sizes: [...own, ...b.extras.map(x => ({ ...x, extra: true }))], open: !!b.open, into: b.into, bin: b.bin || "" };
+        }) });
       setDone(r); onSaved?.(r);
     } catch (e) { setErr("Could not save: " + (e?.message || "no answer")); }
     finally { setBusy(false); }
@@ -306,7 +350,10 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
               <span style={{ fontFamily: FONT_DISPLAY, fontSize: 20, fontWeight: 800 }}>{p || (b.into && !p) ? `Into Box ${p?.bin ?? b.bin} of ${p?.from ?? "another order"}` : `Box ${ownNo}`}</span>
               {p && <span style={{ fontSize: 14, color: "var(--k-ink-3)" }}>left open there · {p.label} · {(p.items || []).length} in it</span>}
-              {!teamButtons && <PickOrType value={b.team} options={teamsKnown} onChange={v => set(i, { team: v })} word="Team" label={`Box ${i + 1} team`} width={170} keyed={keyed(`team:${i}`, "search", `Box ${i + 1} team`)} />}
+              {!teamButtons && !multi(b) && <PickOrType value={b.team} options={teamsKnown} onChange={v => set(i, { team: v })} word="Team" label={`Box ${i + 1} team`} width={170} keyed={keyed(`team:${i}`, "search", `Box ${i + 1} team`)}
+                more={teamsKnown.length > 1 ? [{ value: ALL_TEAMS, label: "All teams" }, { value: SEVERAL, label: "Several teams…" }] : []}
+                onMore={v => setTeams(i, v === ALL_TEAMS ? teamsKnown : [b.team || teamsKnown[0], teamsKnown.find(t => t !== (b.team || teamsKnown[0]))])} />}
+              {!teamButtons && multi(b) && <span data-testid={`outside-teams-${i}`} style={{ fontWeight: 700, fontSize: 16 }}>{b.teams.length === teamsKnown.length && teamsKnown.length ? "All teams" : `${b.teams.length} teams`}</span>}
               <PickOrType value={b.style} options={wanted.styles} onChange={v => set(i, { style: v })} word="Style" label={`Box ${i + 1} style`} width={150} keyed={keyed(`style:${i}`, "search", `Box ${i + 1} style`)} />
               <span style={{ flex: 1 }} />
               {shipNums.length > 0 && <label title={`Tick only if order ${shipNums.join(", ")}'s jerseys go into this same box`} style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 15, cursor: "pointer" }}>
@@ -314,12 +361,19 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
               <span style={{ fontSize: 15, color: "var(--k-ink-3)" }}>{n} pcs</span>
               {boxes.length > 1 && !locked && <Btn size="sm" kind="quiet" onClick={() => remove(i)} aria-label={`Remove box ${i + 1}`}>✕</Btn>}
             </div>
-            {teamButtons && (
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }} role="group" aria-label={`Box ${i + 1} team for ${shipNums[0]}`}>
-                <span style={{ fontSize: 14, color: "var(--k-ink-3)" }}>Team for {shipNums[0]}:</span>
-                {target.teams.map(t => <button key={t} type="button" onClick={() => set(i, { team: t })} style={chip(b.team === t)} data-testid={`outside-team-${i}-${t}`}>{t}</button>)}
-              </div>
-            )}
+            {/* The teams in the box: tap one, or more (each its own row of sizes); "All" takes every team. */}
+            {(teamButtons || multi(b)) && (() => {
+              const list = teamButtons ? target.teams : [...new Set([...teamsKnown, ...b.teams])];
+              const on = multi(b) ? b.teams : b.team ? [b.team] : [];
+              const toggle = t => setTeams(i, on.includes(t) ? on.filter(x => x !== t) : list.filter(x => on.includes(x) || x === t));
+              return (
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }} role="group" aria-label={`Box ${i + 1} teams${teamButtons ? ` for ${shipNums[0]}` : ""}`}>
+                  <span style={{ fontSize: 14, color: "var(--k-ink-3)" }}>{teamButtons ? `Teams for ${shipNums[0]}` : "Teams in this box"} (tap one or more):</span>
+                  {list.map(t => <button key={t} type="button" onClick={() => toggle(t)} aria-pressed={on.includes(t)} style={chip(on.includes(t))} data-testid={`outside-team-${i}-${t}`}>{t}</button>)}
+                  {list.length > 1 && <button type="button" onClick={() => setTeams(i, on.length === list.length ? [] : list)} style={chip(false)} data-testid={`outside-team-all-${i}`}>{on.length === list.length ? "None" : "All teams"}</button>}
+                </div>
+              );
+            })()}
             {/* The box's sizes as a table like the order's (the user, 10 Dec 2026): a row of sizes over a row of boxes to type in. */}
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
               {b.sizes.length > 0 && (
@@ -330,6 +384,24 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
                       {b.sizes.map(x => <td key={x.size} style={{ ...sizeCell, fontWeight: 800, background: "var(--k-field)" }}>{x.size}</td>)}
                       <td style={{ ...sizeCell, fontWeight: 800, background: "var(--k-field)" }}>Total</td>
                     </tr>
+                    {multi(b) && b.teams.map((t, ti) => (
+                      <tr key={t} data-testid={`outside-team-row-${i}-${ti}`}>
+                        <th scope="row" style={{ ...sizeHead, maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={t}>{t}</th>
+                        {b.sizes.map(x => (
+                          <td key={x.size} style={{ ...sizeCell, padding: 3 }}>
+                            <input type="number" min={0} max={2000} value={b.split?.[t]?.[x.size] ?? ""} onChange={e => setTeamQty(i, t, x.size, e.target.value)} aria-label={`Box ${i + 1} ${t} ${x.size}`} {...keyed(`tq:${i}:${ti}:${x.size}`, "digits", `Box ${i + 1} ${t} ${x.size}`)} style={{ ...qtyBox, width: 64, textAlign: "center" }} />
+                          </td>
+                        ))}
+                        <td style={{ ...sizeCell, fontWeight: 700 }}>{b.sizes.reduce((u, x) => u + qtyOf(b.split?.[t]?.[x.size]), 0)}</td>
+                      </tr>
+                    ))}
+                    {multi(b) ? (
+                      <tr>
+                        <th scope="row" style={sizeHead}>Total</th>
+                        {b.sizes.map(x => <td key={x.size} style={{ ...sizeCell, fontWeight: 800 }}>{qtyOf(x.qty)}</td>)}
+                        <td data-testid={`outside-box-total-${i}`} style={{ ...sizeCell, fontWeight: 800 }}>{b.sizes.reduce((t, x) => t + qtyOf(x.qty), 0)}</td>
+                      </tr>
+                    ) : (
                     <tr>
                       <th scope="row" style={sizeHead}>Quantity</th>
                       {b.sizes.map(x => {
@@ -342,6 +414,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
                       })}
                       <td data-testid={`outside-box-total-${i}`} style={{ ...sizeCell, fontWeight: 800 }}>{b.sizes.reduce((t, x) => t + qtyOf(x.qty), 0)}</td>
                     </tr>
+                    )}
                   </tbody>
                 </table>
               )}

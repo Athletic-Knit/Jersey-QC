@@ -5301,7 +5301,7 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team", on = f
 // At the bottom only Finish later and Finish order. How it all works is in Help (packing), not on the screen.
 // `groups`: every team or size with its box or none (teamPlan); `fitOf(size, keys)`: whether those teams' garments fit
 // a box of that size (Start packing marks the ones that fit).
-function PackingScreen({ orderNumber, by = "team", outsideBy = "", customer = "", onShipSaved, open, closed, short = {}, damaged = [], toScan = 0, summary, stats, status, openLabels = 0, paperDone = [], finished = false, startTab = "packing",
+function PackingScreen({ orderNumber, by = "team", outsideBy = "", customer = "", onShipSaved, waitingBoxes = [], onTakeWaiting, onSkipWaiting, open, closed, short = {}, damaged = [], toScan = 0, summary, stats, status, openLabels = 0, paperDone = [], finished = false, startTab = "packing",
   groups = [], extras = [], onStart, onMove, onAnyway, onStandIn, onUndo, onSize, onFull, onReprint, onLabels, onExport, onPrintOpen, onFinish, onFinishLater, onClose, onPutInClosed, onTookOut, onRemove, reasons = {}, ship = null,
   onWeigh = null, estimateFor = null, weighOn = false, weighCap = 0, pieceFor = null, planFor = null }) {
   const words = useWords();
@@ -5435,17 +5435,26 @@ function PackingScreen({ orderNumber, by = "team", outsideBy = "", customer = ""
         </div>
         {/* Ships with (note 25, 8 Dec 2026): the orders boxed with this one, done in Jersey QC or not, and the boxes of the
             whole shipment (shipBoxTotal). */}
-        {ship && ship.infos.length > 0 && (
+        {ship && (ship.infos.length > 0 || waitingBoxes.length > 0) && (
           <div data-testid="ship-with-panel" style={{ marginTop: 14, padding: "10px 16px", borderRadius: 14, border: "2px solid var(--k-sky)", display: "grid", gap: 6 }}>
-            <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
+            {ship.infos.length > 0 && <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
               <span style={{ fontSize: 22, fontWeight: 900, color: "var(--k-ink-1)" }}>🚚 Ships with {ship.infos.map(i => i.order).join(", ")}</span>
               <span style={{ fontSize: 18, color: "var(--k-ink-2)" }}>Boxes in the shipment so far: <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 24, color: "var(--k-ink-1)" }}>{ship.total}</strong> ({ship.own} this order)</span>
-            </div>
+            </div>}
             {ship.infos.map(i => (
               <div key={i.order} data-testid="ship-with-order" style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap", fontSize: 18 }}>
                 <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 24 }}>Order {i.order}</strong>
                 {i.customer && <span style={{ color: "var(--k-ink-2)" }}>{i.customer}</span>}
                 <span style={{ color: i.inJqc ? "var(--k-ink-1)" : "var(--k-amber-ink)", fontWeight: i.inJqc ? 400 : 800 }}>{i.outside ? `packed outside Jersey QC · ${i.boxes} box${i.boxes === 1 ? "" : "es"}` : shipWithWords(i, { counted: words.counted })}</span>
+              </div>
+            ))}
+            {/* Boxes another order of the shipment left open for this one (the user, 11 Dec 2026: they showed only on the
+                camera screen, under Packing, and not at all once the order was finished). Take it: a box of this order. */}
+            {waitingBoxes.map(w => (
+              <div key={w.id} data-testid="packing-waiting-box" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: "8px 12px", borderRadius: 10, background: "var(--k-tint-blue)", border: "1px solid var(--k-blue)", fontSize: 18 }}>
+                <span style={{ flex: 1, minWidth: 260 }}>📦 <strong>Order {w.from} left {w.label ? `${w.label} (Box ${w.bin})` : `Box ${w.bin}`} open for this order</strong>: {w.count} {w.count === 1 ? "piece" : "pcs"}{w.manual ? ", packed by hand" : ""}. Do this order's garments go in that same box?{finished ? " Taking it opens this order again." : ""}</span>
+                <button data-click-only onClick={() => onTakeWaiting?.(w)} data-testid="packing-waiting-take" style={{ padding: "8px 16px", borderRadius: 8, border: "none", background: "var(--k-blue)", color: "var(--k-on-blue)", fontWeight: 700, fontSize: 17, cursor: "pointer" }}>Take it as a box of this order</button>
+                <button data-click-only onClick={() => onSkipWaiting?.(w)} data-testid="packing-waiting-skip" style={{ ...btnGhost, fontSize: 16, padding: "8px 14px" }}>Not this order</button>
               </div>
             ))}
             {/* Not in Jersey QC, or typed in as packed outside it: its boxes typed (or changed) here (the user, 11 Dec 2026). */}
@@ -9429,7 +9438,8 @@ export default function App() {
         <PackingScreen startTab={showPacking === "summary" ? "summary" : "packing"} orderNumber={orderNumber} by={binFieldOf(binMap)} open={openBins} closed={closedList} cap={boxCap} short={shortByBox} damaged={flaggedRows}
           toScan={summaryNow.counts.notScanned} summary={summaryNow} stats={summaryStats} status={binPrint} openLabels={openLabelCount} paperDone={[...new Set([...Object.keys(printed.paper), ...Object.keys(printed.inside || {})])]} finished={!!finished}
           groups={teamPlan} extras={extrasPlan} onStart={startPacking} onMove={moveGarments} onAnyway={putAnyway} onStandIn={allBlank(roster) ? standIn : null} onUndo={undoMove} onPutInClosed={putInClosedBox} onTookOut={tookOut} onRemove={removeEmptyBox} reasons={flagReasons}
-          onSize={setOpenBoxSize} outsideBy={operatorName} customer={orderCustomer} onShipSaved={() => setShipTick(t => t + 1)} ship={shipWith.length ? shipPanel : null} onWeigh={weighOpen} estimateFor={estimateFor} weighOn={weighOn} weighCap={weighCap} pieceFor={pieceFor} planFor={boxReady ? planFor : null}
+          onSize={setOpenBoxSize} outsideBy={operatorName} customer={orderCustomer} onShipSaved={() => setShipTick(t => t + 1)}
+          waitingBoxes={waitingBoxes} onSkipWaiting={skipWaitingBox} onTakeWaiting={w => { if (finished) { setFinished(null); setFinishedAt(null); setUnsent(""); } takeWaitingBox(w); }} ship={shipWith.length || waitingBoxes.length ? shipPanel : null} onWeigh={weighOpen} estimateFor={estimateFor} weighOn={weighOn} weighCap={weighCap} pieceFor={pieceFor} planFor={boxReady ? planFor : null}
           onFull={binFull} onReprint={reprintBinList}
           onLabels={finished ? null : () => { setShowPacking(false); setBoxAuto(false); setShowBinSetup("packing"); }}
           onExport={canSupervise ? () => exportRosterXLSX(roster, log, exportMeta, rosterCols, binOf) : null}

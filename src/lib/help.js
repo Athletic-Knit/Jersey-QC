@@ -492,6 +492,7 @@ export const HELP_TOPICS = [
     title: "Packing: what to do now",
     when: "**📦 Packing / Summary** (bottom left). The strip at the top says what to do now, with the one button that does it; what just printed shows in the same strip.",
     steps: [
+      "A box another order of the shipment left open for this one shows in the **🚚 Ships with** panel: **📦 Order 278805 left Box 1 open for this order** with **Take it as a box of this order** (it joins the Open boxes) or **Not this order**. Also on an order already finished: taking it opens the order again.",
       "**🚚 Ships with** says an order is **not in Jersey QC** because it was packed by hand? Tap **📦 278792: type its boxes** there: the form opens with both order numbers filled in. Saved, the order reads \"packed outside Jersey QC\" and counts in the shipment's boxes.",
       "Three lanes, left to right, as a garment moves: **On the table** (passed, no box yet), **Open** (boxes being filled), **Closed** (and the DAMAGED box under it).",
       "\"Now: keep scanning · N to go\": close, and carry on. You can start and close boxes at any time.",
@@ -1055,6 +1056,7 @@ export const HELP_TOPICS = [
     when: "Two orders ship together and one of them was done, or will be done, without Jersey QC. Orders tab → **📦 Packed outside Jersey QC**, or on **Assign an order** the button under **Ships with**.",
     steps: [
       "Typing **Ships with** on Assign an order? Under it, **📦 278792: type its boxes** for each number that is not a Jersey QC order opens this form over Assign an order with both numbers filled in. Save, and the button reads **✎ 278792: change its boxes**; Esc or Cancel goes back to Assign an order.",
+      "Several teams in one box: in **Team**, pick **All teams** or **Several teams…**, then tap the teams in the box. Each team gets its own row of sizes to type in, and the box's total is under them. Tap teams down to one to go back to one row.",
       "Three or more orders in one shipment: the form gets every Ships with number. A box an order packed by hand left open for this one is already on the form (**Into Box 3 of 278792**; ✕ takes it off), and this order's own boxes go on from the next number (\"The shipment has 3 boxes already … from Box 4\"), as Box X of Y prints them.",
       "Type the **Order number**. Paragon and the website fill the customer and the order's sizes and teams (on a server with the order lookup); an order found in neither cannot be saved. Saved before? Its boxes come back as they were saved.",
       "**Ships with**: the Jersey QC order it ships with. The form says how that order is sorted (by team, by size, not sorted); when nobody knows yet, pick it.",

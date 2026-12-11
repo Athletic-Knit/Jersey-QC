@@ -35,7 +35,8 @@ export function cleanOutside(body) {
   const binBy = SORTS.includes(body?.binBy) ? body.binBy : "";
   const boxes = raw.map(b => ({
     team: S(b?.team), style: S(b?.style),
-    sizes: (Array.isArray(b?.sizes) ? b.sizes : []).map(x => ({ size: S(x?.size, 30), qty: Math.max(0, Math.min(OUTSIDE_MAX, Math.round(Number(x?.qty) || 0))), ...(x?.extra === true ? { extra: true } : {}) })).filter(x => x.size && x.qty > 0),
+    // A box of several teams (the user, 11 Dec 2026): each size line carries its own team, the box's `team` is "".
+    sizes: (Array.isArray(b?.sizes) ? b.sizes : []).map(x => ({ size: S(x?.size, 30), qty: Math.max(0, Math.min(OUTSIDE_MAX, Math.round(Number(x?.qty) || 0))), ...(x?.extra === true ? { extra: true } : {}), ...(S(x?.team) ? { team: S(x.team) } : {}) })).filter(x => x.size && x.qty > 0),
     open: b?.open === true, into: S(b?.into, 40),   // an Into box can be left open again for the next order (fix 5, 10 Dec 2026)
     bin: /^\d{1,4}$/.test(S(b?.bin, 6)) ? S(b?.bin, 6) : "",
   })).filter(b => b.sizes.length);
@@ -43,18 +44,21 @@ export function cleanOutside(body) {
   const total = boxes.reduce((t, b) => t + b.sizes.reduce((u, x) => u + x.qty, 0), 0);
   if (total > OUTSIDE_MAX) return { error: `At most ${OUTSIDE_MAX} garments in one order.` };
   // A box left open for an order sorted by team must say which team: without it no station would ever take it.
-  const noTeam = binBy === "team" ? boxes.findIndex(b => b.open && !b.team) : -1;
+  const noTeam = binBy === "team" ? boxes.findIndex(b => b.open && !teamsOf(b).length) : -1;
   if (noTeam >= 0) return { error: `Box ${noTeam + 1} is left open for an order sorted by team: pick its team.` };
   return { ok: true, order, customer: S(body?.customer), shipWith: shipAll, by: S(body?.by, 40), binBy, boxes };
 }
 
-const boxLabel = b => b.team || [...new Set(b.sizes.map(x => x.size))].join(" + ");
+// A box's teams: its own, else those of its size lines (a box of several teams), in the order typed.
+export const teamsOf = b => (S(b?.team) ? [S(b.team)] : [...new Set((b?.sizes || []).map(x => S(x?.team)).filter(Boolean))]);
+const boxLabel = b => teamsOf(b).join(" + ") || [...new Set(b.sizes.map(x => x.size))].join(" + ");
 
 // The keys a box is found by, the way a station of the Jersey QC order looks for it (takeOpenBoxes, openBoxKeys):
 // by team its team; by size every size in it (a box of A-M and A-L is taken under both); not sorted, the whole order.
 export function outsideBoxKeys(b, by) {
   if (by === "all") return [ALL_KEY];
-  if (by === "team" && b.team) return [fieldKey("team", b.team)];
+  const teams = b.teamList || teamsOf(b);
+  if (by === "team" && teams.length) return teams.map(t => fieldKey("team", t));
   return [...new Set(b.sizes.map(x => fieldKey("size", x.size)))];
 }
 
@@ -76,10 +80,10 @@ export function outsideRecord(o, { at = Date.now(), taken = {} } = {}) {
     const pool = b.into ? taken[b.into] : null;
     const bin = bins[i] || free();
     const ids = [];
-    for (const { size, qty, extra } of b.sizes) for (let k = 0; k < qty; k++) {
+    for (const { size, qty, extra, team } of b.sizes) for (let k = 0; k < qty; k++) {
       const id = n++;
       ids.push(id);
-      rows.push({ _id: id, name: "", number: "", size, team: b.team, ...(b.style ? { style: b.style } : {}), scanned: "pass", outside: true, ...(extra ? { extra: true } : {}) });
+      rows.push({ _id: id, name: "", number: "", size, team: team || b.team, ...(b.style ? { style: b.style } : {}), scanned: "pass", outside: true, ...(extra ? { extra: true } : {}) });
     }
     const label = boxLabel(b);
     const keys = outsideBoxKeys(b, by);
@@ -152,10 +156,12 @@ export function targetOf(rows, binBy = null) {
 // left open for it already hold (a station takes one box a team, size or whole order: openBoxKeys' `used`).
 export function boxFit(box, target, used = new Set()) {
   if (!target?.binBy) return { ok: false, keys: [], words: "Pick how the order is sorted first." };
-  const keys = outsideBoxKeys({ team: S(box?.team), sizes: (box?.sizes || []).filter(x => Number(x.qty) > 0) }, target.binBy);
+  const teams = S(box?.team) ? [S(box.team)] : [...new Set([...(box?.teams || []), ...(box?.sizes || []).map(x => x?.team)].map(t => S(t)).filter(Boolean))];
+  const keys = outsideBoxKeys({ team: teams.length === 1 ? teams[0] : "", sizes: (box?.sizes || []).filter(x => Number(x.qty) > 0).map(x => ({ ...x, team: teams.length > 1 ? x.team || "" : "" })), ...(teams.length > 1 ? { teamList: teams } : {}) }, target.binBy);
   if (target.binBy === "team") {
-    if (!S(box?.team)) return { ok: false, keys: [], words: "Pick the team this box is for." };
-    if (target.teams.length && !target.teams.some(t => fieldKey("team", t) === keys[0])) return { ok: false, keys, words: `${S(box.team)} is not a team of that order: its station would never take this box.` };
+    if (!teams.length) return { ok: false, keys: [], words: "Pick the team this box is for." };
+    const strange = teams.filter(t => target.teams.length && !target.teams.some(u => fieldKey("team", u) === fieldKey("team", t)));
+    if (strange.length) return { ok: false, keys, words: `${strange.join(", ")} ${strange.length === 1 ? "is not a team" : "are not teams"} of that order: its station would never take this box.` };
   }
   if (target.binBy === "size") {
     const mine = keys.filter(k => !target.sizes.length || target.sizes.some(s => fieldKey("size", s) === k));
@@ -165,7 +171,7 @@ export function boxFit(box, target, used = new Set()) {
   if (!free.length) return { ok: false, keys, words: "Another box left open for that order is already for the same " + (target.binBy === "all" ? "order" : target.binBy) + ": its station takes only one of them." };
   // The sizes as they are written ("A-L", not the key "a-l"): the order's, else the box's own.
   const written = [...target.sizes, ...(box?.sizes || []).map(x => S(x.size))].filter((s, i, a) => s && free.includes(fieldKey("size", s)) && a.findIndex(t => fieldKey("size", t) === fieldKey("size", s)) === i);
-  const what = target.binBy === "all" ? "as its box for the whole order" : target.binBy === "team" ? `for ${S(box.team)}` : `for ${written.join(", ") || free.join(", ")}`;
+  const what = target.binBy === "all" ? "as its box for the whole order" : target.binBy === "team" ? `for ${teams.join(" + ")}` : `for ${written.join(", ") || free.join(", ")}`;
   return { ok: true, keys: free, words: what };
 }
 
@@ -183,7 +189,11 @@ export function boxesOfRecord(rec) {
     for (const r of rs) { const m = r.extra ? extras : counts; m.set(r.size, (m.get(r.size) || 0) + 1); }
     const into = (rec.carried || []).find(x => x.bin === c.bin)?.poolId || "";
     const lo = (rec.leftOpen || []).find(x => x.bin === c.bin);
-    return { bin: c.bin, team: rs[0]?.team || "", style: rs[0]?.style || "", sizes: [...counts].map(([size, qty]) => ({ size, qty: String(qty) })), extras: [...extras].map(([size, qty]) => ({ size, qty: String(qty) })),
+    // Several teams in it: one row of sizes a team (`teams`, `split`), the box's sizes their sums.
+    const teams = [...new Set(rs.filter(r => !r.extra).map(r => r.team || ""))];
+    const split = {};
+    if (teams.length > 1) for (const r of rs) if (!r.extra) { const row = (split[r.team || ""] ||= {}); row[r.size] = String((Number(row[r.size]) || 0) + 1); }
+    return { bin: c.bin, team: teams.length > 1 ? "" : rs[0]?.team || "", ...(teams.length > 1 ? { teams, split } : {}), style: rs[0]?.style || "", sizes: [...counts].map(([size, qty]) => ({ size, qty: String(qty) })), extras: [...extras].map(([size, qty]) => ({ size, qty: String(qty) })),
       open: !!c.leftOpen, into, ...(lo?.takenBy ? { takenBy: lo.takenBy, takenStation: lo.takenStation || "" } : {}) };
   });
 }

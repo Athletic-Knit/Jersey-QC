@@ -140,3 +140,24 @@ describe("three orders of one shipment, two packed by hand", () => {
     expect(nums(rec3)).toEqual(["3/5", "4/5", "5/5"]);     // that box first, then its own
   });
 });
+
+// Several teams in one box (the user, 11 Dec 2026), and a box left open still offered to an order already finished.
+describe("a box of several teams", () => {
+  it("keeps each team's garments, is named and keyed by every team, and a finished order is still offered it", async () => {
+    const o = cleanOutside({ order: "278805", shipWith: ["278804"], binBy: "team", boxes: [{ team: "", sizes: [{ size: "A-M", qty: 2, team: "PURP" }, { size: "A-M", qty: 1, team: "BK" }], open: true }] });
+    expect(o.ok).toBe(true);
+    const rec = outsideRecord(o, { at: 5 });
+    expect(rec.rows.map(r => r.team)).toEqual(["PURP", "PURP", "BK"]);
+    expect(rec.closedBins[0].label).toBe("PURP + BK");
+    expect(rec.closedBins[0].keys).toEqual([fieldKey("team", "PURP"), fieldKey("team", "BK")]);
+    const { boxFit, boxesOfRecord } = await import("../outside.js");
+    expect(boxFit({ team: "", teams: ["PURP", "BK"], sizes: [{ size: "A-M", qty: 3 }] }, { binBy: "team", teams: ["PURP", "BK"], sizes: [] })).toMatchObject({ ok: true, words: "for PURP + BK" });
+    expect(boxFit({ team: "", teams: ["PURP", "GOLD"], sizes: [{ size: "A-M", qty: 3 }] }, { binBy: "team", teams: ["PURP", "BK"], sizes: [] }).ok).toBe(false);
+    expect(boxesOfRecord(rec)[0]).toMatchObject({ team: "", teams: ["PURP", "BK"], split: { PURP: { "A-M": "2" }, BK: { "A-M": "1" } } });
+
+    const { call } = makeHub();
+    await call("POST", "/outside", { order: "278805", shipWith: ["278804"], binBy: "team", boxes: [{ sizes: [{ size: "A-M", qty: 2, team: "PURP" }, { size: "A-M", qty: 1, team: "BK" }], open: true }] });
+    const r = await call("POST", "/stations/st-station1", { orderNumber: "278804", shipWith: ["278805"], finishedAt: 99, events: [], roster: [] });
+    expect(r.body.waitingBoxes).toEqual([expect.objectContaining({ from: "278805", count: 3, manual: true })]);
+  });
+});

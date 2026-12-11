@@ -339,9 +339,11 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
   // The open boxes an order still running could take (fix 1, 10 Dec 2026): not taken, not left by this order itself, and
   // for this order or one it ships with (as takeOpenBoxes asks at an order's start). → [{ id, from, bin, label, by, key,
   // keys, count, manual }], oldest first. None for no order, or one finished.
-  const waitingBoxesFor = (orderNumber, shipWith, finishedAt) => {
+  // Also for an order already finished and still on its station (the user, 11 Dec 2026: the paper orders were typed in
+  // from the finished order's Packing screen, and their boxes never showed): taking one opens the order again.
+  const waitingBoxesFor = (orderNumber, shipWith) => {
     const ord = String(orderNumber || "").trim();
-    if (!ord || finishedAt) return [];
+    if (!ord) return [];
     const want = new Set([ord, ...(Array.isArray(shipWith) ? shipWith : []).map(s => String(s).trim())].filter(Boolean));
     return Object.values(state.openBoxes || {})
       .filter(b => !b.takenBy && String(b.from) !== ord && (b.orders || []).some(o => want.has(String(o))))
@@ -740,7 +742,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           // Boxes waiting for the order this station runs (fix 1, 10 Dec 2026): a box another order of the shipment left
           // open after this one started (a box packed outside Jersey QC typed in late, most often). The station only looked
           // at the start, so such a box waited for ever. Slim (no pieces): the station takes it whole when the operator says.
-          const waitingBoxes = waitingBoxesFor(body.orderNumber, body.shipWith, body.finishedAt);
+          const waitingBoxes = waitingBoxesFor(body.orderNumber, body.shipWith);
           return json(res, 200, { ok: true, ...(setOrder ? { setOrder } : {}), ...(rosterEdits.length ? { rosterEdits } : {}), ...(waitingBoxes.length ? { waitingBoxes } : {}), ...(admin ? { configVersion: admin.version?.() || 0 } : {}) });   // 0 too, so a reset admin file is noticed (Fable's review, L9)
         }
         // The supervisor gives a station's running order its number from the board.

@@ -105,7 +105,7 @@ describe("the form keeps what was typed, and its Team box is a list", () => {
     fireEvent.change(screen.getByTestId("outside-order"), { target: { value: "278190" } });
     await waitFor(() => expect(screen.getByLabelText("Box 1 team").tagName).toBe("SELECT"), { timeout: 2000 });
     const sel = screen.getByLabelText("Box 1 team");
-    expect([...sel.options].map(o => o.textContent)).toEqual(["Team…", "Navy", "Red", "Type another…"]);
+    expect([...sel.options].map(o => o.textContent)).toEqual(["Team…", "Navy", "Red", "All teams", "Several teams…", "Type another…"]);
     fireEvent.change(sel, { target: { value: "Red" } });
     expect(screen.getByLabelText("Box 1 team").value).toBe("Red");
     fireEvent.change(screen.getByLabelText("Box 1 team"), { target: { value: "\u0000type" } });

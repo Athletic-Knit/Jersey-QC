@@ -108,3 +108,21 @@ describe("three orders in one shipment, two packed by hand", () => {
   });
 });
 
+describe("a box of several teams", () => {
+  it("All teams gives a row of sizes a team; saved, each size line carries its team", async () => {
+    lookup = { 278805: { found: true, order: { customer: "JJ" }, roster: [{ team: "PURP", size: "A-M" }, { team: "PURP", size: "A-M" }, { team: "BK", size: "A-M" }] }, 278804: { found: true, order: {} } };
+    render(createElement(OutsideOrderDialog, { rosters: [], by: "Sam", initialOrder: "278805", initialShipWith: ["278804"], initialBinBy: "size", onClose: () => {} }));
+    await waitFor(() => expect(screen.getByLabelText("Box 1 team").tagName).toBe("SELECT"));
+    fireEvent.change(screen.getByLabelText("Box 1 team"), { target: { value: "\u0000all" } });
+    expect(screen.getByTestId("outside-teams-0").textContent).toBe("All teams");
+    fireEvent.change(screen.getByLabelText("Box 1 PURP A-M"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Box 1 BK A-M"), { target: { value: "5" } });
+    expect(screen.getByLabelText("Box 1 BK A-M").value).toBe("1");   // the order has 3 A-M: 2 are PURP's
+    expect(screen.getByTestId("outside-box-total-0").textContent).toBe("3");
+    await waitFor(() => expect(screen.getByTestId("ship-chip-278804").dataset.tone).not.toBe("looking"));
+    fireEvent.click(screen.getByTestId("outside-save"));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0].boxes[0]).toMatchObject({ team: "", sizes: [{ size: "A-M", qty: 2, team: "PURP" }, { size: "A-M", qty: 1, team: "BK" }] });
+  });
+});
+
