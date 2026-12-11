@@ -39,12 +39,17 @@ export default function MeasureOverlay({ videoRef, bgRef, frameIn, paused = fals
       g.lineWidth = 3; g.strokeStyle = m.ok ? "#97C459" : "#EF9F27"; path(m.outline, true);
       g.lineWidth = 4; g.strokeStyle = "#85B7EB"; path(m.width);
       g.strokeStyle = "#EF9F27"; path(m.length);
-      const tag = (pt, text, bgc) => {
-        const [x, y] = P(pt); g.font = "bold 20px sans-serif"; const tw = g.measureText(text).width + 14;
-        g.fillStyle = bgc; g.fillRect(x - tw / 2, y - 14, tw, 28); g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, x, y);
+      // Each label sits on its line, a third of the way in from one end (not at the end: on a small camera view the
+      // ends run off the picture or under its pills), and is kept inside the picture.
+      const tag = (line, along, text, bgc) => {
+        const [[ax, ay], [bx, by]] = line.map(P);
+        g.font = "bold 20px sans-serif"; const tw = g.measureText(text).width + 14, th = 28, pad = 4;
+        const x = Math.min(cv.width - pad - tw / 2, Math.max(pad + tw / 2, ax + (bx - ax) * along));
+        const y = Math.min(cv.height - pad - th / 2, Math.max(pad + th / 2, ay + (by - ay) * along));
+        g.fillStyle = bgc; g.fillRect(x - tw / 2, y - th / 2, tw, th); g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, x, y);
       };
-      tag(m.width[1], `${m.widthIn} in`, "#042C53");
-      tag(m.length[1], `${m.lengthIn} in`, "#412402");
+      tag(m.width, 0.3, `${m.widthIn} in`, "#042C53");
+      tag(m.length, 0.7, `${m.lengthIn} in`, "#412402");
       if (m.ok) onMeasure?.({ widthIn: m.widthIn, lengthIn: m.lengthIn, areaIn2: m.areaIn2, at: Date.now() });
     };
     const t = setInterval(tick, 200);
@@ -54,7 +59,7 @@ export default function MeasureOverlay({ videoRef, bgRef, frameIn, paused = fals
     <>
       <canvas ref={canvasRef} data-testid="measure-overlay" aria-hidden="true"
         style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }} />
-      <div style={{ position: "absolute", left: 10, bottom: 10, pointerEvents: "none", background: "rgba(0,0,0,0.65)", color: "#fff", fontSize: 14, fontWeight: 700, padding: "6px 12px", borderRadius: 999 }}>
+      <div data-testid="measure-pill" style={{ position: "absolute", left: 10, top: 10, maxWidth: "45%", pointerEvents: "none", background: "rgba(0,0,0,0.65)", color: "#fff", fontSize: 14, fontWeight: 700, padding: "6px 12px", borderRadius: 999 }}>
         📏 Measuring{frameIn > 0 ? "" : " · not calibrated"}{why ? ` · ${why}` : ""}
       </div>
     </>
