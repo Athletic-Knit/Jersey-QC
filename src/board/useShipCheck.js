@@ -25,5 +25,7 @@ export function useShipCheck(numbers, rosters) {
       })().then(v => setAnswers(c => ({ ...c, [n]: v })));
     }
   }, [checks, nums]);
-  return { checks, stop: shipBlock(nums, checks), chips: Object.fromEntries(nums.map(n => [n, chipOf(n, checks[n])])) };
+  // Ask a number again (an order saved as packed outside Jersey QC from this form, 11 Dec 2026).
+  const recheck = n => { asked.current.delete(String(n)); setAnswers(c => { const x = { ...c }; delete x[String(n)]; return x; }); };
+  return { checks, recheck, stop: shipBlock(nums, checks), chips: Object.fromEntries(nums.map(n => [n, chipOf(n, checks[n])])) };
 }

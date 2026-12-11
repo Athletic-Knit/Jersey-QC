@@ -2137,3 +2137,12 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
   - The stations get it in the floor config (`trials.measure`, false unless saved on). While it is off, no station draws the lines or sends a measure, whatever its own Settings say (`measureAllowed`, `measureOn` in App.jsx). The station's Settings section says "Turned off in the admin panel" and its tick and buttons are greyed.
 - **Tests:** `admin.test.js` +1 (off by default; sign-in needed; the change log; `/config`; anything but true is off; production refuses).
 - **Help:** settings
+
+## 2026-12-11 · The outside-order form opens from a Ships with number
+- **Asked for:** the user, 11 Dec 2026: when the supervisor types a Ships with number that was done outside Jersey QC, a button right there should open the outside-order form with the order number and the ships-with number already filled in; the same for operators on the station's order setup (their own or an assigned order), and on Packing for when they forgot.
+- **Changed:** `PackedOutsideButtons` (App.jsx) under Ships with on Assign an order (a number not in Jersey QC, or already saved as packed outside: "✎ change its boxes"), on Set up the order, and on Packing's 🚚 Ships with panel. Each opens `OutsideOrderDialog` with the order packed outside, this order in its Ships with, the customer and the sort. At a station the form types on the screen's keys (`keys`, docked at its foot). Esc closes only the dialog on top (`openDialogs` in ui.jsx), so Assign an order and Packing stay open under it. `shipWithInfo` marks an order typed in as packed outside (`outside`), and Packing says "packed outside Jersey QC · N boxes".
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, Help.
+- **Tests:** `packed-outside-from-ship.test.jsx` (4: Assign's button, the form filled in over it and Esc closing only it; a save turns the button to change; the station's keys; `shipWithInfo` outside).
+- **Not done:** not on testing or the floor.
+- **Help:** board-outside, setup, packing
+

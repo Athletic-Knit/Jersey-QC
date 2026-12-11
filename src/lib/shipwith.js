@@ -43,6 +43,7 @@ export function shipWithInfo(order, { records = [], rosters = [] } = {}) {
     for (const c of Array.isArray(rec.carried) ? rec.carried : []) { const f = String(c?.from ?? "").trim(); if (f) took[f] = (took[f] || 0) + 1; }
     return {
       order: num, inJqc: true, state: rec.finishedAt ? "done" : "running", customer: String(rec.customer || ""), took, finishedAt: rec.finishedAt || null,
+      ...(recs.every(r => r.station === "outside") ? { outside: true } : {}),   // typed in as packed outside Jersey QC (lib/outside.js OUTSIDE_STATION)
       boxes: boxes.length, closed: boxes.filter(b => !b.open).length, open: boxes.filter(b => b.open).length,
       total: roster.length, packed: boxes.reduce((t, b) => t + b.count, 0),
       toScan: roster.filter(r => !r.scanned).length, flagged: roster.filter(r => r.scanned === "flag").length,

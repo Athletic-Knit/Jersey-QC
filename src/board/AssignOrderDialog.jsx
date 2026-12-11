@@ -37,7 +37,8 @@ import { STATIONS, DEFAULT_ORDER_GARMENT } from "../config.js";
 import { cleanOrderCounts, typesOf, typeLabel, constructionFromParagon } from "../lib/construction.js";
 import { lookupNotes } from "../lib/orderlookup.js";
 import { useShipCheck } from "./useShipCheck.js";
-import { JerseyTypePicker, GarmentPicker, ConstructionPicker, OrderCountsPicker, BinByPicker, ShipWithField, StopSignPicker, OrderLookupNote } from "../App.jsx";
+import { JerseyTypePicker, GarmentPicker, ConstructionPicker, OrderCountsPicker, BinByPicker, ShipWithField, StopSignPicker, OrderLookupNote, PackedOutsideButtons } from "../App.jsx";
+import OutsideOrderDialog from "./OutsideOrderDialog.jsx";
 import { constructionStop, qcInUse, stationLabel, FONT_DISPLAY } from "../shared.js";
 import { Dialog, Btn, Field, Status } from "./ui.jsx";
 import { input, rosterPreview } from "./util.js";
@@ -295,7 +296,12 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
   // Ships with (the owner, 10 Dec 2026): the numbers that will be sent, each checked. In Jersey QC (a roster on the hub, or an
   // order record in its ledger) is good at once; any other is asked of the order lookup. A number neither knows stops the send.
   const shipNums = useMemo(() => orderList(shipText || (typed || edit ? "" : shipWithOf(rows).join(" "))).filter(n => n !== order.trim()), [shipText, typed, edit, rows, order]);
-  const { checks: shipChecks, stop: shipStop, chips: shipChips } = useShipCheck(shipNums, rosters);
+  const { checks: shipChecks, recheck: shipRecheck, stop: shipStop, chips: shipChips } = useShipCheck(shipNums, rosters);
+  // A ship-with order packed outside Jersey QC (the user, 11 Dec 2026): its button opens that form over this one, with
+  // both numbers filled in. Not for a number that is a Jersey QC order (sent, or run at a station).
+  const [outsideFor, setOutsideFor] = useState("");
+  const outsideNums = shipNums.filter(n => shipChecks[n]?.state !== "jqc" || shipChecks[n]?.hand);
+  const outsideDone = Object.fromEntries(shipNums.filter(n => shipChecks[n]?.hand).map(n => [n, true]));
   // Boxes another order of the shipment left open for this one (the user's test, 10 Dec 2026: a box packed by hand was
   // left open for this order by team while this order was sent by size, and its station never took it). Named here, and
   // the sort follows the box's unless the supervisor picked one by hand, so the station takes the box at the start.
@@ -459,7 +465,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
           </fieldset>
           {!lookupFirst && orderField}
           <Field label="Customer" hint="on the box's outside label"><input value={customer} onChange={e => setCustomer(e.target.value)} placeholder="e.g. Source for Sports" style={input} /></Field>
-          <Field label="Ships with" hint="other order numbers, boxed together"><ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" screenKeys={false} chips={shipChips} />{shipNums.some(n => shipChecks[n]?.state === "missing") && <div role="alert" data-testid="ship-missing" style={{ color: "var(--k-red-ink)", fontWeight: 700, fontSize: 15, marginTop: 6 }}>{shipStop}</div>}</Field>
+          <Field label="Ships with" hint="other order numbers, boxed together"><ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" screenKeys={false} chips={shipChips} /><PackedOutsideButtons numbers={outsideNums} done={outsideDone} onOpen={setOutsideFor} />{shipNums.some(n => shipChecks[n]?.state === "missing") && <div role="alert" data-testid="ship-missing" style={{ color: "var(--k-red-ink)", fontWeight: 700, fontSize: 15, marginTop: 6 }}>{shipStop}</div>}</Field>
           <Field label="Notes for the station"><textarea value={notes} onChange={e => setNotes(e.target.value)} rows={1} placeholder="remarks from the order paper" style={{ ...input, resize: "vertical" }} /></Field>
         </Step>
         <Step n={2} title="The garment">
@@ -539,6 +545,8 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
           </div>
         </Step>
       </div>
+      {outsideFor && <OutsideOrderDialog rosters={rosters} by={by} initialOrder={outsideFor} initialShipWith={order.trim() ? [order.trim()] : []} initialCustomer={customer} initialBinBy={binBy}
+        onClose={() => setOutsideFor("")} onSaved={() => shipRecheck(outsideFor)} />}
     </Dialog>
   );
 }

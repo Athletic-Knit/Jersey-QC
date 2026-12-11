@@ -219,7 +219,8 @@ function Letterhead({ line, pad = [24, 32] }) {
 // names and sizes; "search" is "full" with a space bar and Clear, for a search
 // box (the roster table's, the Print menu's). Presses do not steal focus from
 // the field. `typeKey` is what a press does to the text in the field.
-const typeKey = (v, k) => (k === "⌫" ? v.slice(0, -1) : k === "⌧" ? "" : k === "␣" ? (v && !v.endsWith(" ") ? v + " " : v) : v + k);
+// eslint-disable-next-line react-refresh/only-export-components
+export const typeKey = (v, k) => (k === "⌫" ? v.slice(0, -1) : k === "⌧" ? "" : k === "␣" ? (v && !v.endsWith(" ") ? v + " " : v) : v + k);
 const KEY_ROWS = {
   digits: [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["⌫", "0", "⏎"]],
   shipdigits: [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["⌫", "0", ","], ["⏎"]],   // the ship-with field: "," ends a number and starts the next
@@ -262,6 +263,36 @@ const CHIP_TONES = {
   missing: ["var(--k-bg-red)", "var(--k-red-ink)", "var(--k-red)"], unchecked: ["var(--k-bg-amber)", "var(--k-amber-ink-2)", "var(--k-amber)"],
   looking: ["var(--k-bg-sky)", "var(--k-sky-ink-3)", "var(--k-sky)"],
 };
+// A ship-with order packed outside Jersey QC (the user, 11 Dec 2026): under Ships with on Assign an order and the station's
+// order setup, and on the Packing screen's Ships with panel, a button a number opens the outside-order form with this order
+// and that one filled in. `done`: number -> true when it is saved as packed outside already (the button changes it).
+export function PackedOutsideButtons({ numbers = [], onOpen, done = {}, big = false }) {
+  if (!numbers.length || !onOpen) return null;
+  return (
+    <div data-testid="packed-outside" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 8 }}>
+      <span style={{ fontSize: big ? 17 : 15, color: "var(--k-ink-3)" }}>Packed outside Jersey QC?</span>
+      {numbers.map(n => (
+        <button key={n} type="button" onClick={() => onOpen(String(n))} data-testid={`packed-outside-${n}`}
+          style={{ padding: big ? "8px 14px" : "5px 12px", borderRadius: 999, border: "1px solid var(--k-blue)", background: "var(--k-card)", color: "var(--k-blue-ink)", fontWeight: 700, fontSize: big ? 17 : 15, cursor: "pointer" }}>
+          {done[n] ? `✎ ${n}: change its boxes` : `📦 ${n}: type its boxes`}
+        </button>
+      ))}
+    </div>
+  );
+}
+const OutsideOrderDialog = lazy(() => import("./board/OutsideOrderDialog.jsx"));
+// The outside-order form at a station: on-screen keys, the hub's rosters for its checks (11 Dec 2026).
+function StationOutside({ ask, by, onClose, onSaved }) {
+  const [rosters, setRosters] = useState(null);
+  useEffect(() => { let on = true; hub.rosters().then(r => { if (on) setRosters(r?.rosters || []); }, () => { if (on) setRosters([]); }); return () => { on = false; }; }, []);
+  if (!rosters) return null;
+  return (
+    <Suspense fallback={null}>
+      <OutsideOrderDialog keys zIndex={2600} rosters={rosters} by={by} initialOrder={ask.order} initialShipWith={ask.shipWith || []} initialCustomer={ask.customer || ""} initialBinBy={ask.binBy || ""} onClose={onClose} onSaved={onSaved} />
+    </Suspense>
+  );
+}
+
 export function ShipWithField({ value, onChange, placeholder, keysInline = true, screenKeys = true, onFocusChange, inputRef, chips }) {
   const [keys, setKeys] = useState(false);
   const ownRef = useRef(null), ref = inputRef || ownRef;
@@ -1200,6 +1231,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
   const [hubRosters, setHubRosters] = useState([]);
   const [picked,  setPicked]  = useState(initial?.picked || null);     // a roster the supervisor sent
   const [shipText, setShipText] = useState(initial?.shipText ?? "");     // the orders this one ships with ("264248, 264249"), from the order form
+  const [outsideFor, setOutsideFor] = useState("");   // a ship-with order packed outside Jersey QC, its form open (11 Dec 2026)
   const fileRef = useRef(null);
   // A non-rostered order (the co-op, 1 Dec 2026): no roster file, the sizes and quantities typed in.
   const [typed, setTyped] = useState(initial?.typed === true);
@@ -1483,6 +1515,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
           <label style={labelSt}>Ships with <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— the other order numbers on the order form; empty when it ships alone</span></label>
           {/* A number keypad only (the owner, 20 Nov 2026); a comma goes in by itself after every six digits, and "Next number" ends a shorter one. Each number is a chip with an ✕ (25 Nov 2026). */}
           <ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" keysInline={!sideBySide} onFocusChange={setShipKeys} inputRef={shipRef} />
+          <PackedOutsideButtons numbers={orderList(shipText).filter(n => n !== order.trim())} onOpen={setOutsideFor} />
         </div>
         <div style={{ marginBottom: 14 }}>
           <label style={labelSt}>Boxes — how the order is sorted{picked?.binBy ? <span style={{ color: "var(--k-blue-ink)", fontWeight: 400 }}> · set by the supervisor</span> : null}</label>
@@ -1516,6 +1549,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
           <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.tsv,.txt" style={{ display: "none" }} onChange={handleFile} />
         </div>
         {showSizes && <TypedSizesModal lines={lines} item={itemName} onChange={setLines} onClose={() => setShowSizes(false)} />}
+        {outsideFor && <StationOutside ask={{ order: outsideFor, shipWith: order.trim() ? [order.trim()] : [], customer, binBy }} by={operatorName} onClose={() => setOutsideFor("")} />}
         </div>
         {/* Right: the garment (its type, for the flag reasons, and the outline for the damage); while a box on the left
             is being typed in, its keypad instead, so the page keeps its size (the co-op, 30 Nov 2026). */}
@@ -5267,7 +5301,7 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team", on = f
 // At the bottom only Finish later and Finish order. How it all works is in Help (packing), not on the screen.
 // `groups`: every team or size with its box or none (teamPlan); `fitOf(size, keys)`: whether those teams' garments fit
 // a box of that size (Start packing marks the ones that fit).
-function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, damaged = [], toScan = 0, summary, stats, status, openLabels = 0, paperDone = [], finished = false, startTab = "packing",
+function PackingScreen({ orderNumber, by = "team", outsideBy = "", customer = "", onShipSaved, open, closed, short = {}, damaged = [], toScan = 0, summary, stats, status, openLabels = 0, paperDone = [], finished = false, startTab = "packing",
   groups = [], extras = [], onStart, onMove, onAnyway, onStandIn, onUndo, onSize, onFull, onReprint, onLabels, onExport, onPrintOpen, onFinish, onFinishLater, onClose, onPutInClosed, onTookOut, onRemove, reasons = {}, ship = null,
   onWeigh = null, estimateFor = null, weighOn = false, weighCap = 0, pieceFor = null, planFor = null }) {
   const words = useWords();
@@ -5277,8 +5311,9 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
   const [doneFor, setDoneFor]   = useState(null);   // the open box whose Box done dialog is up
   const [weighFor, setWeighFor] = useState(null);   // ⚖ Weigh: { bin, start: "weight" | "count" } (8 Dec 2026)
   const [printMenu, setPrintMenu] = useState(false);
+  const [outsideFor, setOutsideFor] = useState("");   // a ship-with order packed outside Jersey QC, its form open (11 Dec 2026)
   const sub = useRef(false);   // a dialog over this screen has Esc
-  useEffect(() => { sub.current = !!starting || !!doneFor || !!weighFor || !!counting; }, [starting, doneFor, weighFor, counting]);
+  useEffect(() => { sub.current = !!starting || !!doneFor || !!weighFor || !!counting || !!outsideFor; }, [starting, doneFor, weighFor, counting, outsideFor]);
   // Two tabs on one screen, "Packing / Summary" (the co-op, 27 Nov 2026): one place to find both, one Close.
   const [tab, setTab] = useState(startTab === "summary" ? "summary" : "packing");
   useEffect(() => {
@@ -5410,9 +5445,11 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
               <div key={i.order} data-testid="ship-with-order" style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap", fontSize: 18 }}>
                 <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 24 }}>Order {i.order}</strong>
                 {i.customer && <span style={{ color: "var(--k-ink-2)" }}>{i.customer}</span>}
-                <span style={{ color: i.inJqc ? "var(--k-ink-1)" : "var(--k-amber-ink)", fontWeight: i.inJqc ? 400 : 800 }}>{shipWithWords(i, { counted: words.counted })}</span>
+                <span style={{ color: i.inJqc ? "var(--k-ink-1)" : "var(--k-amber-ink)", fontWeight: i.inJqc ? 400 : 800 }}>{i.outside ? `packed outside Jersey QC · ${i.boxes} box${i.boxes === 1 ? "" : "es"}` : shipWithWords(i, { counted: words.counted })}</span>
               </div>
             ))}
+            {/* Not in Jersey QC, or typed in as packed outside it: its boxes typed (or changed) here (the user, 11 Dec 2026). */}
+            <PackedOutsideButtons big numbers={ship.infos.filter(i => (!i.inJqc && i.state !== "loading") || i.outside).map(i => i.order)} done={Object.fromEntries(ship.infos.filter(i => i.outside).map(i => [i.order, true]))} onOpen={setOutsideFor} />
           </div>
         )}
         {/* The Open lane takes half the width, its boxes two across when they fit (4 Dec 2026: four open boxes of a big order
@@ -5491,6 +5528,7 @@ function PackingScreen({ orderNumber, by = "team", open, closed, short = {}, dam
         onBack={() => setWeighFor(null)} onSave={w => { const bin = weighFor.bin; setWeighFor(null); onWeigh(bin, w); }} />}
       {counting && open.some(b => b.bin === counting.bin) && <CountDialog key={`${counting.mode}|${counting.bin}`} mode={counting.mode} bin={counting.bin} items={counting.items} first={counting.first} start={counting.start}
         onBack={() => setCounting(null)} onDone={counted} />}
+      {outsideFor && <StationOutside ask={{ order: outsideFor, shipWith: [String(orderNumber)], customer, binBy: by }} by={outsideBy} onClose={() => setOutsideFor("")} onSaved={() => onShipSaved?.()} />}
       {doneFor && <BoxDoneModal noun={noun} by={by} box={doneFor} on={weighOn} estimate={estimateFor} onBack={() => setDoneFor(null)}
         onClose={(size, weight, ids, counted, fill) => { const b = doneFor.bin; setDoneFor(null); onFull(b, { size, weight, ids, counted, fill }); }} />}
     </div>
@@ -6865,6 +6903,7 @@ export default function App() {
   // The orders this one ships with (note 25, 8 Dec 2026): their packing from the hub while the Packing screen is up, every
   // 20 s. An order the hub has no record or roster of is "not in Jersey QC"; no answer at all says so.
   const [shipInfo, setShipInfo] = useState([]);
+  const [shipTick, setShipTick] = useState(0);   // a ship-with order saved as packed outside Jersey QC from Packing: ask again now
   useEffect(() => {
     if (!showPacking || !shipWith.length) return;
     let on = true;
@@ -6877,7 +6916,7 @@ export default function App() {
     };
     load(); const t = setInterval(load, 20000);
     return () => { on = false; clearInterval(t); };
-  }, [showPacking, shipWith]);
+  }, [showPacking, shipWith, shipTick]);
   const shipPanel = useMemo(() => {
     const infos = shipWith.map(n => shipInfo.find(i => i.order === String(n)) || { order: String(n), inJqc: false, state: "loading", boxes: 0 });
     const own = packBoxes({ roster, binMap, closedBins, carried, flags: [] }).filter(b => b.count > 0).length;
@@ -9390,7 +9429,7 @@ export default function App() {
         <PackingScreen startTab={showPacking === "summary" ? "summary" : "packing"} orderNumber={orderNumber} by={binFieldOf(binMap)} open={openBins} closed={closedList} cap={boxCap} short={shortByBox} damaged={flaggedRows}
           toScan={summaryNow.counts.notScanned} summary={summaryNow} stats={summaryStats} status={binPrint} openLabels={openLabelCount} paperDone={[...new Set([...Object.keys(printed.paper), ...Object.keys(printed.inside || {})])]} finished={!!finished}
           groups={teamPlan} extras={extrasPlan} onStart={startPacking} onMove={moveGarments} onAnyway={putAnyway} onStandIn={allBlank(roster) ? standIn : null} onUndo={undoMove} onPutInClosed={putInClosedBox} onTookOut={tookOut} onRemove={removeEmptyBox} reasons={flagReasons}
-          onSize={setOpenBoxSize} ship={shipWith.length ? shipPanel : null} onWeigh={weighOpen} estimateFor={estimateFor} weighOn={weighOn} weighCap={weighCap} pieceFor={pieceFor} planFor={boxReady ? planFor : null}
+          onSize={setOpenBoxSize} outsideBy={operatorName} customer={orderCustomer} onShipSaved={() => setShipTick(t => t + 1)} ship={shipWith.length ? shipPanel : null} onWeigh={weighOpen} estimateFor={estimateFor} weighOn={weighOn} weighCap={weighCap} pieceFor={pieceFor} planFor={boxReady ? planFor : null}
           onFull={binFull} onReprint={reprintBinList}
           onLabels={finished ? null : () => { setShowPacking(false); setBoxAuto(false); setShowBinSetup("packing"); }}
           onExport={canSupervise ? () => exportRosterXLSX(roster, log, exportMeta, rosterCols, binOf) : null}

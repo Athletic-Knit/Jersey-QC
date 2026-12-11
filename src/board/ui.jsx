@@ -3,7 +3,7 @@
 // Body text 16, nothing under 14, the big numbers and the headings in the display face. Colours
 // are the brand tokens only (index.css), so light and dark both work. A status is a dot and a
 // word, never colour alone.
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { FONT_UI, FONT_DISPLAY } from "../shared.js";
 import { TONE, T } from "./util.js";
 
@@ -79,13 +79,21 @@ export function Bar({ value = 0, tone = "blue", height = 10 }) {
 // A dialog over the board: title, body, foot. Esc and the backdrop close it.
 // `keepOpen` (a form with typing in it, 10 Dec 2026): a click on the dark background beside it does nothing, so a stray click
 // never throws away what was typed; ✕, Cancel and Esc still close it (through onClose, which may ask first).
-export function Dialog({ title, sub, onClose, children, foot, width = 720, testId, keepOpen = false }) {
+// Dialogs open over one another (the user, 11 Dec 2026: Packed outside Jersey QC opens over Assign an order): Esc closes
+// only the one on top. `openDialogs` holds one token a dialog, newest last.
+const openDialogs = [];
+export function Dialog({ title, sub, onClose, children, foot, width = 720, testId, keepOpen = false, zIndex = 2100 }) {
+  const [me] = useState(() => ({}));   // this dialog's token
   useEffect(() => {
-    const h = e => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
+    openDialogs.push(me);
+    return () => { const i = openDialogs.indexOf(me); if (i >= 0) openDialogs.splice(i, 1); };
+  }, [me]);
+  useEffect(() => {
+    const h = e => { if (e.key === "Escape" && openDialogs[openDialogs.length - 1] === me) { e.stopPropagation(); onClose(); } };
     window.addEventListener("keydown", h, true); return () => window.removeEventListener("keydown", h, true);
-  }, [onClose]);
+  }, [onClose, me]);
   return (
-    <div onClick={keepOpen ? undefined : onClose} data-testid={testId ? `${testId}-backdrop` : undefined} style={{ position: "fixed", inset: 0, zIndex: 2100, background: "var(--k-scrim)", display: "flex", padding: 20, boxSizing: "border-box", overflowY: "auto" }}>
+    <div onClick={keepOpen ? undefined : onClose} data-testid={testId ? `${testId}-backdrop` : undefined} style={{ position: "fixed", inset: 0, zIndex, background: "var(--k-scrim)", display: "flex", padding: 20, boxSizing: "border-box", overflowY: "auto" }}>
       <div data-testid={testId} onClick={e => e.stopPropagation()} style={{ margin: "auto", width: `min(${width}px, 100%)`, maxHeight: "100%", display: "flex", flexDirection: "column", background: "var(--k-page)", borderRadius: 16, border: "1px solid var(--k-rule-2)", boxShadow: "0 20px 60px rgba(0,0,0,0.25)", color: "var(--k-ink-1)", fontFamily: FONT_UI, overflow: "hidden" }}>
         <div style={{ display: "flex", alignItems: "flex-start", gap: 16, padding: "14px 24px", borderBottom: "1px solid var(--k-rule)", background: "var(--k-card)" }}>
           <div style={{ flex: 1, minWidth: 0 }}>
