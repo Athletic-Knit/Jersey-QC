@@ -10,9 +10,12 @@
 //     team), else one a reason for the whole order. `isDefect(reason)`: false leaves a reason out (not on the roster,
 //     a duplicate, no size tag are order matters, not a batch).
 export const REPEAT_MIN = 3;
+// An order matter, not a defect: a jersey not on the roster, a duplicate, an extra (as config.js reasonCategory's "Order";
+// written out here because the hub runs this and does not load config.js).
+export const orderMatter = r => /^(not on the roster|duplicate|extra)\b/i.test(String(r ?? "").trim());
 // "Not on the roster — #29 A-M" and "Twill peeling" alike: the reason without what is after " — ".
 export const reasonKey = r => String(r ?? "").split(" — ")[0].trim();
-export function repeatDefects(events, { min = REPEAT_MIN, byTeam = false, isDefect = () => true } = {}) {
+export function repeatDefects(events, { min = REPEAT_MIN, byTeam = false, isDefect = r => !orderMatter(r) } = {}) {
   const groups = new Map();
   for (const e of events || []) {
     if (!e || e.status !== "flagged" || e.dup) continue;
@@ -27,6 +30,12 @@ export function repeatDefects(events, { min = REPEAT_MIN, byTeam = false, isDefe
     .map(g => ({ reason: g.reason, team: g.team, count: g.ids.size, ids: [...g.ids] }))
     .filter(g => g.count >= min)
     .sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
+}
+// The order's lines as the hub files them on its ledger record (`repeats`): split by team when the order has more than
+// one team (an order sorted by size has its teams mixed in a box, but a bad batch is still one team's).
+export function repeatsOfOrder(events, opts = {}) {
+  const teams = new Set((events || []).map(e => String(e?.team ?? "").trim()).filter(Boolean));
+  return repeatDefects(events, { byTeam: teams.size > 1, ...opts }).map(({ reason, team, count }) => ({ reason, team, count }));
 }
 // The board's line: "Possible batch problem: Twill peeling ×3 (Navy)".
 export const repeatLine = g => `Possible batch problem: ${g.reason} ×${g.count}${g.team ? ` (${g.team})` : ""}`;

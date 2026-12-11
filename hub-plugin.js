@@ -66,6 +66,7 @@ import { cleanOrderConstruction, cleanOrderCounts } from "./src/lib/construction
 import { ofRun, pickRun, isDupFlag } from "./src/lib/ledgerview.js";
 import { openRepairs, eventsOfRepair, closeWords, CLOSE_HOW } from "./src/lib/repairs.js";
 import { stationQueue, placeIn } from "./src/lib/queue.js";
+import { repeatsOfOrder } from "./src/lib/repeats.js";
 import { cleanOutside, outsideRecord, outsidePoolBoxes, OUTSIDE_STATION } from "./src/lib/outside.js";
 import { cleanAlso, learnAlso, rosterChanges, refusedWhenTaken, changesText, LEARN_FIELDS } from "./src/lib/rosteredit.js";
 import { PRIOR as BOX_PRIOR, FEATURES as BOX_FEATURES, ALL_FEATURES as BOX_ALL_FEATURES, BOXES, MORE, fitBoxModel, boxAccuracy, fitWeightModel, withLearntWeights } from "./src/lib/boxmodel.js";
@@ -705,6 +706,8 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
             const ok = okey(body.orderNumber, body.orderRun); const o = dayLed.orders[ok] || (renamedFrom ? { ...renamedFrom, order: body.orderNumber, run: body.orderRun || 0 } : null) || { station: id, order: body.orderNumber, run: body.orderRun || 0, operator: body.operatorName, firstSeen: now };
             dayLed.orders[ok] = { ...o, operator: body.operatorName || o.operator, lastSeen: now, counts: body.counts || o.counts, rosterFile: body.rosterFile || o.rosterFile, notes: body.notes ?? o.notes ?? "", labelsVersion: o.labelsVersion || labelsVersionOf(body.labelsVersion), jerseyType: body.jerseyType || o.jerseyType || "", garment: knownGarment(body.garment) || o.garment || "", customer: String(body.customer || o.customer || "").slice(0, 80), rows: rows.length ? rows : (o.rows || []), bins: bins || o.bins || null, closedBins: body.closedBins || o.closedBins || null, binSummary: body.binSummary || o.binSummary || null, idle: body.idle || o.idle || null, away: body.away || o.away || null, noInspection: body.noInspection === true, shipWith: Array.isArray(body.shipWith) ? body.shipWith.map(String).slice(0, 20) : (o.shipWith || []),
               ...(Array.isArray(body.carried) ? { carried: carriedBoxes(body.carried) } : o.carried ? { carried: o.carried } : {}),   // the boxes it took from a ship-with order (9 Dec 2026)
+              // The same defect on three or more jerseys (repeats.js, 11 Dec 2026): the board's "Possible batch problem" line.
+              ...(events.length ? { repeats: repeatsOfOrder(events) } : o.repeats ? { repeats: o.repeats } : {}),
               // Where its boxes stood in the shipment when the outside labels printed ({ before, others }), for a reprint.
               ...(body.ship && Number.isFinite(body.ship.before) && Number.isFinite(body.ship.others) ? { ship: { before: Math.max(0, Math.round(body.ship.before)), others: Math.max(0, Math.round(body.ship.others)) } } : o.ship ? { ship: o.ship } : {}),
               // When the station pressed Finish order (code review M7: an order finished with jerseys

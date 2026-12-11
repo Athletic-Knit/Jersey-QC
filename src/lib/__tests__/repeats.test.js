@@ -1,6 +1,6 @@
 // The same defect on three or more jerseys of an order: a possible batch problem (repeats.js, 11 Dec 2026).
 import { describe, it, expect } from "vitest";
-import { repeatDefects, repeatLine, reasonKey } from "../repeats.js";
+import { repeatDefects, repeatLine, reasonKey, repeatsOfOrder, orderMatter } from "../repeats.js";
 
 const flag = (rowId, reason, team = "Navy", extra = {}) => ({ id: `e${rowId}${reason}`, rowId, status: "flagged", reason, team, ...extra });
 
@@ -23,8 +23,8 @@ describe("repeatDefects", () => {
       flag(1, "Not on the roster — #29 A-M"), flag(2, "Not on the roster — #30 A-L"), flag(3, "Not on the roster — #31 A-S"),
       flag(4, "Twill peeling", "Navy", { dup: true }), { id: "p", rowId: 5, status: "passed", reason: "Twill peeling" },
     ];
-    expect(repeatDefects(ev, { isDefect: r => r !== "Not on the roster" })).toEqual([]);
-    expect(repeatDefects(ev)[0].reason).toBe("Not on the roster");
+    expect(repeatDefects(ev)).toEqual([]);   // by default an order matter is not a defect
+    expect(repeatDefects(ev, { isDefect: () => true })[0].reason).toBe("Not on the roster");
   });
   it("puts the most first", () => {
     const ev = [1, 2, 3].map(i => flag(i, "Hole or snag")).concat([4, 5, 6, 7].map(i => flag(i, "Twill peeling")));
@@ -39,5 +39,20 @@ describe("repeatLine and reasonKey", () => {
   });
   it("drops what follows ' — '", () => {
     expect(reasonKey("Duplicate — #7 A-L")).toBe("Duplicate");
+  });
+});
+
+describe("repeatsOfOrder (the hub's order record)", () => {
+  it("splits by team only when the order has more than one team", () => {
+    const one = [1, 2, 3].map(i => flag(i, "Twill peeling", "Navy"));
+    expect(repeatsOfOrder(one)).toEqual([{ reason: "Twill peeling", team: "", count: 3 }]);   // one team: no team on the line
+    const two = [...one.slice(0, 2), flag(3, "Twill peeling", "Red")];
+    expect(repeatsOfOrder(two)).toEqual([]);
+  });
+  it("leaves order matters out by default", () => {
+    const ev = [1, 2, 3].map(i => flag(i, `Not on the roster — #${i} A-L`));
+    expect(repeatsOfOrder(ev)).toEqual([]);
+    expect(orderMatter("Duplicate — #7 A-L")).toBe(true);
+    expect(orderMatter("Twill peeling")).toBe(false);
   });
 });
