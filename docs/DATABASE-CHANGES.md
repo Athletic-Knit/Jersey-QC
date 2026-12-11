@@ -8,9 +8,10 @@ It is kept up to date by a daily check of the repository (see "How this note is 
 
 | Branch | Commit | Merged into development? |
 |---|---|---|
-| `development` | `b8cc634` (10 Dec 2026) | — |
+| `development` | `1285898` (10 Dec 2026) | — |
 | `feature/database` | `29cad9c` (9 Dec 2026) | yes: `development` is at `feature/database`'s last commit (`29cad9c`, 9 Dec 2026), and `origin/database` and `origin/database-start-order` are merged too. The database is on `development` now (migrations 008 to 010) |
-| `Shiv_feature` | `b8cc634` (10 Dec 2026) | yes (not a `feature/*` branch; read for completeness) |
+| `Shiv_feature` | `2395743` (10 Dec 2026) | yes (not a `feature/*` branch; read for completeness) |
+| `Shiv_feature-outside-box` | `6bf45db` (10 Dec 2026) | yes (new on 10 Dec, not a `feature/*` branch; all of it is in `development`) |
 | `Arshil_feature` | `28174d1` (8 Dec 2026) | yes (as above; nothing new) |
 | `feature/supervisor-board` | `3a5064e` (4 Dec 2026) | yes (`1f789ae`, 4 Dec 2026) |
 | `feature/box-done-weight-only` | `538481f` (3 Dec 2026) | yes, through `feature/packing-sizes` |
@@ -169,7 +170,11 @@ What changed: the station sends `shipWith` in its report, and the ledger's order
 
 The database: the ship groups are made from sent rosters' `shipWith` and the boxes one order left open for the next. Add the order records' `shipWith` to the pairs in `import-hub.js`. No migration. A test with a ship-with typed at the station.
 
-### 19. A box carried on to a ship-with order (`development`, 9 Dec 2026, `09a0ad4`, `5c5bcbd`): should
+### 19. A box carried on to a ship-with order (`development`, 9 Dec 2026, `09a0ad4`, `5c5bcbd`): should · **mostly done** (`d4e9f64`, 10 Dec 2026)
+
+Done on `development` (10 Dec 2026, `d4e9f64`, without a migration): the record's `carried` entries now carry `fromBin` and `fromRun` (`carriedBoxes` in hub-plugin.js, `snapshotOf`), so `import-hub.js` knows which box of the first order it was. It moves the first order's garments into the taker's box, in the order the runs began (a box carried on twice ends in its last box), and closes the box they left, empty. So one cardboard box is counted once by its garments, and `db/compare.js` checks a shared box's pieces. Test: `db/__tests__/shipwith-big.test.js`. Built differently from the plan below: no `box.carried_from_box_id` column; the empty first box row stays. Still open: the box counts per shipment still see that empty `box` row (leave out a box with no garments that a carried box replaced), and `carried[].from` is not in `shipPairs` (the records' `shipWith` usually covers it). The caps went up (`CARRIED_BOXES` 500, `OPEN_BOX_ITEMS` 5000; the server log says when a list is cut): nothing in the database limits them.
+
+The first plan:
 
 What changed: an order that takes a box another order left open now keeps it on its ledger record. The station sends `carried` in its report (`snapshotOf`: `[{ bin, from, label, orders, keys, items }]`, an empty list when the box was given back) and the hub keeps it on the order record (`carriedBoxes` in hub-plugin.js: at most 20 boxes of 500 garments). The record also keeps `ship` (`{ before, others }`: where its boxes stood in the shipment when the outside labels printed, for "Box 2 of 2" on a reprint). The open boxes' garments carry `stitched` (how the order that left them was made, `openBoxItem`), and `binCounts` in boxmodel.js counts a garment's room by it. `GET /orders` and `GET /ledger?station=&order=&run=` add `leftOpen` to a record (worked out from `state.openBoxes` on each read, not stored).
 
@@ -178,7 +183,18 @@ The database:
 - The ship groups already come from `state.openBoxes`; `carried` on the record keeps the link after the open box is pruned (90 days): add its `from` to `shipPairs`. No migration.
 - `ship` is for reprints only, and `stitched` on an open box's garments is the station's room sum: nothing to keep. A test: order A leaves Box 2 open, order B takes it and closes it; A's box is closed when B's is, and a box report counts one box.
 
-### 20. Changes that need nothing
+### 20. An order packed outside Jersey QC (`development`, 10 Dec 2026, `5eb6605`, `d6d112f`, `9de55c1`, `c57435c`, `d5e95b8`): should
+
+What changed: the board's Orders tab → Packed outside Jersey QC types an order done on paper: its customer, ships with, and each box (team, style, quantity by size). `POST /api/hub/outside` (`cleanOutside`, `outsideRecord`, `outsidePoolBoxes` in `src/lib/outside.js`) keeps it as a FINISHED order record of station `outside` (`OUTSIDE_STATION`), run 0, under today, with `outside: true`, `notes` "Packed outside Jersey QC", `operator` = the supervisor who typed it, and counts that say every garment passed. Its rows have no number and no name, only `size`, `team`, `style`, `scanned: "pass"`, `outside: true`, and `extra: true` for a garment beyond what the order asked. Its boxes are `closedBins` (with `leftOpen: true` for a box left open for the Jersey QC order). A box it went into (`into`: an open-box pool id) is on the record's `carried` with `poolId`. Saved again, it replaces its record (any day). The open-box pool gets its boxes with `manual: true` and `station: "outside"`, and each item may carry `style` and `outside: true` (`openBoxItem`). There are NO scan events for these garments.
+
+The database:
+- `import-hub.js` takes the record as any run (station `outside`), so its garments land as `garment` rows with status `pass`, and `outside` and `extra` go into `garment.extra` (the jsonb, where `extra` now means "beyond the order", not an extra garment). Their boxes, and the box they share with the Jersey QC order (item 19), are already counted by `shipwith-big.test.js`.
+- Needed: say these garments were packed by hand, not inspected. A column `run.packed_outside boolean` (or `station_id = 'outside'`) and `garment.packed_by_hand boolean` from the row's `outside` (migration 011). Then every `reporting` view that counts passes, pass rate, inspected garments or an operator's work from `run.counts` or `garment.status` leaves them out (the views built from events already do: there are none), and the shipment and box views keep them. A saved-again order must not leave a second run or orphan garments behind (the hub deletes the old record; the import should remove the old run's garments the same way).
+- The `station` table gets an `outside` row with a label ("Packed outside Jersey QC"), so a report does not show a bare id.
+- A test: an order packed outside with 40 garments, one box left open and taken by a Jersey QC order. The day's pass count and the operator's numbers do not change; the shipment has the right boxes and pieces; saving it again with one size changed leaves one run.
+- Question for Noam: should the manager's reports show these orders at all (as "packed by hand"), or only the shipment views?
+
+### 21. Changes that need nothing
 
 - The jersey sticker is gone (`feature/remove-sticker`): no sticker data was kept.
 - Box done without the count step (`feature/box-done-weight-only`, merged 4 Dec 2026): `box.counted` stays empty. Keep the column; older boxes have it.
@@ -205,13 +221,18 @@ The database:
 - ✎ Edit on a station panel's Up next (`d6f4f61`): the same `POST /rosters/:id/edit` as item 15.
 - Still out's pass asks which open box (`e79f395`): it sets the row's `into` and `intoAt`, which item 12 already reads. The count screen's tabs and the board's start chooser (`668affb`, `7c8426e`, `4674f18`): screens.
 - The server pulling Paragon and the website every 15 minutes, website order details (`99260e7`, migration 008), PostgreSQL 18.7 (`5133a4c`): the database's own work, not a floor change.
+- `POST /api/hub/ledger/ship` (fix 6, 10 Dec 2026): the board reprints a finished order's outside labels with the shipment's new box count and the record's `ship` changes. `ship` is for reprints only (item 19).
+- `waitingBoxes` on a station report's answer and a box taken mid-order (`addCarriedBox` in roster.js, fix 1, 10 Dec 2026): not stored; the taken box reaches the record's `carried` as before.
+- `leftOpen[].takenStation` on `GET /orders`: worked out on each read, not stored.
+- Hand-packed garments on the packing list and the Packing screen (`handPacked`, `handPackedGroups`, `carriedParts`), boxes left for another order not numbered (`pack.gone`), the done screen's words (`finishPrintWords`), Box X of Y across a shipment with outside orders (`givenBy`, `shipBoxTotal`, `shipPlace`), "packed by hand" in the ships-with check (`shipcheck.js`), the outside-order form and Assign an order staying open: print and screens.
 
 ## Order of work for the week of 7 Dec
 
 Steps 1 to 6 are done on `feature/database` (see "Done on feature/database" below). Steps 8 to 13 (items 12 to 18) are done too, and `feature/database` is merged into `development` (9 Dec 2026; see `development`'s copy of this note). Next:
 
-14. Item 19: migration 011 (`box.carried_from_box_id`), a carried box closed with the box it went on in, `carried[].from` in `shipPairs`, a test.
+14. Item 19: mostly done on `development` (`d4e9f64`). Left: leave the empty first box out of the box counts, `carried[].from` in `shipPairs`.
 15. Make the two copies of this note one (see "Reviewed up to").
+16. Item 20: migration 011 (`run.packed_outside`, `garment.packed_by_hand`, the `outside` station), the views that count passes leave them out, a saved-again order leaves one run, a test. Item 19's rest with it.
 
 Done (9 Dec 2026):
 
