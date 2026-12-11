@@ -47,7 +47,7 @@
 //   GET    /api/hub/repairs             { now, repairs } — every garment flagged and not back, every order the ledger keeps (the board's Repairs tab, 2 Dec 2026)
 //   POST   /api/hub/repairs/close       { keys, how, by } — the supervisor closes garments that will not come back through a station
 //   GET    /api/hub/boxes               { model, answers } — the box model (src/lib/boxmodel.js) fitted to every answer so far
-//   POST   /api/hub/boxes               { counts, box, station, order, bin, suggested } — a bin was closed and went in this box; → { model, answers }
+//   POST   /api/hub/boxes               { counts, box, station, order, bin, suggested, shown?, fill? } — a box was closed in this box size; fill: "ok" | "room" | "tight" (how full the packer said it was); → { model, answers }
 //   GET    /api/hub/boxweights          { n, closed, open, overwrites, fixed, fit, on, estimate } — the weighed boxes and the weight regression
 //   POST   /api/hub/boxweights          { counts, size, weight, id, open, count, est, … } — a box weighed (closed, or open mid-way); the same id replaces
 //   GET    /api/hub/print?station=…     { printer, printers, labelSize, flagPrinter, flagLabelSize } — the label printer for that station (JERSEY_PRINTER_<STATION>), else the hub's (JERSEY_PRINTER, else the first Zebra queue); the flag-ticket printer likewise (JERSEY_FLAG_PRINTER_<STATION>, JERSEY_FLAG_PRINTER), else the label printer; the ticket roll JERSEY_FLAG_LABEL_SIZE_<STATION>, else JERSEY_FLAG_LABEL_SIZE
@@ -1285,7 +1285,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           const body = await readBody(req);
           const counts = Object.fromEntries(BOX_FEATURES.map(f => [f, Math.floor(Number(body.counts?.[f])) || 0]).filter(([, n]) => n > 0 && n < 1000));
           if (!BOX_IDS.includes(body.box) || !Object.keys(counts).length) return json(res, 400, { error: "counts and box required" });
-          (state.boxAnswers ||= []).push({ counts, box: body.box, suggested: String(body.suggested ?? ""), station: String(body.station ?? ""), order: String(body.order ?? "").slice(0, 40), bin: String(body.bin ?? "").slice(0, 20), at: now_(), ...(typeof body.shown === "boolean" ? { shown: body.shown } : {}) });
+          (state.boxAnswers ||= []).push({ counts, box: body.box, suggested: String(body.suggested ?? ""), station: String(body.station ?? ""), order: String(body.order ?? "").slice(0, 40), bin: String(body.bin ?? "").slice(0, 20), at: now_(), ...(typeof body.shown === "boolean" ? { shown: body.shown } : {}), ...(["ok", "room", "tight"].includes(body.fill) ? { fill: body.fill } : {}) });
           if (state.boxAnswers.length > 3000) state.boxAnswers = state.boxAnswers.slice(-3000);
           boxModel = null; save();
           console.log(`[hub] ${new Date().toLocaleTimeString()} ${body.station ? body.station + ": " : ""}bin ${body.bin ?? "?"} of order ${body.order || "—"} went in: ${body.box}${body.suggested && body.suggested !== body.box ? ` (${body.shown === false ? "model guessed" : "suggested"} ${body.suggested})` : ""}`);

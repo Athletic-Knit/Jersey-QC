@@ -113,7 +113,44 @@ const table = (st, su) => Object.fromEntries(SIZE_CLASSES.flatMap((c, i) => [[`$
 const ITEM_BASE = { socks: { units: 0.15, lb: 0.25 }, shells: { units: 0.55, lb: 0.60 }, pants: { units: 0.90, lb: 0.90 }, laces: { units: 0.03, lb: 0.05 }, other: { units: 0.60, lb: 0.60 } };
 const CLASS_SCALE = [0.75, 0.9, 1.0, 1.1, 1.2];   // youth … adult 3XL+ against adult L / XL (an estimate)
 const itemTable = what => Object.fromEntries(GARMENT_TYPES.flatMap(t => SIZE_CLASSES.map((c, i) => [`${t.id}|${c.id}`, Math.round(ITEM_BASE[t.id][what] * CLASS_SCALE[i] * 1000) / 1000])));
-export const PRIOR = {
+// ── Room from the floor's tape measure (11 Dec 2026) ─────────────────────────
+// The boxes are standard sizes, so what a box holds need not be guessed: measure each box's inside, the footprint of a
+// jersey folded the floor's way, and how high 10 folded jerseys of each kind stack; the box then holds as many folded
+// footprints as fit on its floor (either way round), times the layers that fit in its height. Inches.
+//   BOX_DIMS: { small: { l, w, h }, medium: {…}, large: {…} }        the inside of each box
+//   FOLD:     { "a2x|st": { l, w, stack10 }, … }                      folded footprint, and the height of a stack of 10
+// Both are null until someone measures them (then fill them in here and in docs/PACKING.md): the estimates below stand
+// until then. A kind with no measure keeps its estimate's room relative to an adult 2XL stitched jersey.
+export const BOX_DIMS = null;
+export const FOLD = null;
+export const REF_KIND = "a2x|st";   // one unit of room
+const okNum = v => Number.isFinite(Number(v)) && Number(v) > 0;
+const okFold = f => f && okNum(f.l) && okNum(f.w) && okNum(f.stack10);
+// How many folded garments of one kind fit in a box: footprints across the floor (the better way round) × layers.
+export function fitsInBox(box, fold) {
+  if (!box || !okNum(box.l) || !okNum(box.w) || !okNum(box.h) || !okFold(fold)) return 0;
+  const t = fold.stack10 / 10, e = 1e-9;
+  const floor = Math.max(Math.floor(box.l / fold.l + e) * Math.floor(box.w / fold.w + e), Math.floor(box.l / fold.w + e) * Math.floor(box.w / fold.l + e));
+  return floor * Math.floor(box.h / t + e);
+}
+// → { units, caps, fits } from the measures, or null when they are not all there (every box, and the adult 2XL stitched
+// jersey that is one unit). `units`: each measured kind's folded volume ÷ the reference's; `caps`: how many reference
+// jerseys each box holds; `fits`: { box: { kind: how many } } for every measured kind, the table a person can check.
+export function roomFromMeasures(dims = BOX_DIMS, fold = FOLD, units = null) {
+  if (!dims || !fold || !okFold(fold[REF_KIND]) || !BOXES.every(b => dims[b.id])) return null;
+  const vol = f => f.l * f.w * f.stack10 / 10, ref = vol(fold[REF_KIND]);
+  const measured = Object.entries(fold).filter(([k, f]) => okFold(f) && (FEATURES.includes(k) || ITEM_FEATURES.includes(k)));
+  const caps = BOXES.map(b => fitsInBox(dims[b.id], fold[REF_KIND]));
+  if (caps.some(c => !(c > 0)) || caps.some((c, i) => i && c < caps[i - 1])) return null;   // a box that holds none, or a smaller box that holds more: a typing error
+  return {
+    units: { ...(units || {}), ...Object.fromEntries(measured.map(([k, f]) => [k, Math.round(vol(f) / ref * 1000) / 1000])) },
+    caps,
+    fits: Object.fromEntries(BOXES.map(b => [b.id, Object.fromEntries(measured.map(([k, f]) => [k, fitsInBox(dims[b.id], f)]))])),
+  };
+}
+const withMeasures = est => { const m = roomFromMeasures(BOX_DIMS, FOLD, est.units); return m ? { ...est, units: m.units, caps: m.caps, measured: true } : est; };
+
+export const PRIOR = withMeasures({
   units:   { ...table([0.62, 0.83, 0.92, 1.00, 1.10], [0.50, 0.66, 0.74, 0.80, 0.88]), ...itemTable("units") },
   // lb a jersey. Stitched lowered on 3 Dec 2026 (packing audit): the floor's own "34 adult 2XL in a large box" came to
   // 47.6 lb, over the 45 lb cap, with 1.40 for an adult 2XL; 1.25 puts it at 42.5 lb before the box itself.
@@ -121,7 +158,7 @@ export const PRIOR = {
   caps: [8, 18, 36],        // units a small, a medium and a large box hold
   weightCap: 45,            // lb: no box heavier than this
   bagMax: 1,                // a one-piece bin goes in a bag
-};
+});
 
 // A garment that is not a jersey (a non-rostered order's socks or pant shells: no number, no name, an item that is not
 // a jersey). The model has no numbers for them (packing audit, 3 Dec 2026: 40 pairs of socks came out as "2 large
@@ -158,8 +195,19 @@ export function predictBox(counts, model = PRIOR) {
   if (n <= (model.bagMax ?? 1) && jerseys <= cap) return { id: "bag", label: "Bag", boxes: 1, by: "room", room: 1, ...facts(jerseys) };
   const byWeight = Math.ceil(jerseys / Math.max(1e-9, cap - tare("large")) - 1e-9), byRoom = Math.ceil(load / large - 1e-9);
   if (byWeight > 1 || byRoom > 1) {
-    const boxes = Math.max(byWeight, byRoom);
-    return { id: MORE, label: `${boxes} large boxes`, boxes, by: byWeight >= byRoom && byWeight > 1 ? "weight" : "room", room: load / (boxes * large), ...facts(jerseys + boxes * tare("large")) };
+    const boxes = Math.max(byWeight, byRoom), by = byWeight >= byRoom && byWeight > 1 ? "weight" : "room";
+    // Mixed sizes (11 Dec 2026, from Amazon's and the FedEx packers' box choice): full large boxes, then the smallest
+    // box that takes what is left, so 40 units are "1 large + 1 small", not 2 large boxes half empty. What is left is
+    // the bin's share past the full large boxes, by room or by weight, whichever made it split.
+    const share = by === "weight" ? Math.max(0, jerseys - (boxes - 1) * Math.max(1e-9, cap - tare("large"))) / Math.max(1e-9, jerseys) : Math.max(0, load - (boxes - 1) * large) / Math.max(1e-9, load);
+    const restLoad = load * share, restLb = jerseys * share;
+    const k = model.caps.findIndex((c, i) => restLoad <= c + 1e-9 && restLb + tare(BOXES[i].id) <= cap);
+    const last = BOXES[k >= 0 ? k : BOXES.length - 1].id;
+    const parts = [...Array(boxes - 1).fill("large"), last];
+    const small = parts.filter(p => p !== "large");
+    const label = small.length ? `${boxes - 1} large + 1 ${last}` : `${boxes} large boxes`;
+    const shellLb = parts.reduce((t, p) => t + tare(p), 0);
+    return { id: MORE, label, boxes, parts, by, room: load / parts.reduce((t, p) => t + model.caps[BOXES.findIndex(b => b.id === p)], 0), ...facts(jerseys + shellLb) };
   }
   const k = Math.max(0, model.caps.findIndex(c => load <= c));   // caps that are not numbers: the smallest box, never a crash
   return { id: BOXES[k].id, label: BOXES[k].label, boxes: 1, by: "room", room: load / model.caps[k], ...facts(jerseys + tare(BOXES[k].id)) };
@@ -191,7 +239,14 @@ export function fitBoxModel(obs, prior = PRIOR, { start = null, iters = 200, tau
     if (o.box === MORE && weightOf(o.counts, prior) > prior.weightCap) return;   // split, and heavy enough that weight explains it: says nothing about room
     const idx = [], n = [];
     FEATURES.forEach((f, i) => { if (o.counts[f]) { idx.push(i); n.push(o.counts[f]); } });
-    if (idx.length) data.push({ idx, n, y });
+    // `fill` (11 Dec 2026), the packer's "how full is it?" at Box done, the size having been chosen before the box was
+    // filled: "ok" (about right: the load is this box's, as an answer before), "room" (room left: only that the load is
+    // under this box's cap), "tight" (too full: the load is at or over it). Each bound is one side of the same sigmoid;
+    // as the boxes are in order, a bound on one box bounds the others too.
+    const fill = o.box === MORE ? "ok" : (o.fill || "ok");
+    const hi = fill === "tight" ? -1 : (y < K ? y : -1);
+    const lo = fill === "room" ? -1 : fill === "tight" ? y : y - 1;
+    if (idx.length && (hi >= 0 || lo >= 0)) data.push({ idx, n, hi, lo });
   });
   if (!data.length) return { ...prior, seen: 0 };                             // nothing learnt yet: the estimates as they are
   // Parameters, all in logs: the room of each kind of jersey, then each box's capacity.
@@ -207,12 +262,12 @@ export function fitBoxModel(obs, prior = PRIOR, { start = null, iters = 200, tau
       for (const d of data) {
         let s = 0; for (let j = 0; j < d.idx.length; j++) s += d.n[j] * u[d.idx[j]];
         const z = Math.log(s);
-        const cHi = d.y < K ? sig((p[F + d.y] - z) / tau) : 1;
-        const cLo = d.y > 0 ? sig((p[F + d.y - 1] - z) / tau) : 0;
+        const cHi = d.hi >= 0 ? sig((p[F + d.hi] - z) / tau) : 1;
+        const cLo = d.lo >= 0 ? sig((p[F + d.lo] - z) / tau) : 0;
         const pr  = Math.max(1e-9, cHi - cLo);
-        const gHi = d.y < K ? cHi * (1 - cHi) : 0, gLo = d.y > 0 ? cLo * (1 - cLo) : 0;
-        if (d.y < K) g[F + d.y]     -= gHi / (tau * pr);
-        if (d.y > 0) g[F + d.y - 1] += gLo / (tau * pr);
+        const gHi = d.hi >= 0 ? cHi * (1 - cHi) : 0, gLo = d.lo >= 0 ? cLo * (1 - cLo) : 0;
+        if (d.hi >= 0) g[F + d.hi] -= gHi / (tau * pr);
+        if (d.lo >= 0) g[F + d.lo] += gLo / (tau * pr);
         const dz = (gHi - gLo) / (tau * pr);
         for (let j = 0; j < d.idx.length; j++) g[d.idx[j]] += dz * d.n[j] * u[d.idx[j]] / s;
       }
@@ -237,7 +292,9 @@ export function fitBoxModel(obs, prior = PRIOR, { start = null, iters = 200, tau
 // them out of room); `ready` once there are `min` of them and `need` of them were right.
 // Answers from before 30 Nov 2026 have no `shown`: the suggestion was on screen, so they do not count.
 export function boxAccuracy(answers, { min = 50, need = 0.95, last = 100, prior = PRIOR } = {}) {
-  const blind = (answers || []).filter(a => a && a.shown === false && a.suggested && a.box && a.box !== MORE && pieces(a.counts) > (prior.bagMax ?? 1)).slice(-last);
+  // A "room left" or "too full" answer (`fill`, 11 Dec 2026) says only that the box chosen was not the right one, not which
+  // was: it teaches the fit, but only "about right" answers (and answers from before `fill`) score the guess.
+  const blind = (answers || []).filter(a => a && a.shown === false && a.suggested && a.box && a.box !== MORE && (!a.fill || a.fill === "ok") && pieces(a.counts) > (prior.bagMax ?? 1)).slice(-last);
   const right = blind.filter(a => a.suggested === a.box).length;
   const rate = blind.length ? right / blind.length : 0;
   return { blind: blind.length, right, rate, min, need, ready: blind.length >= min && rate >= need };

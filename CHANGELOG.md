@@ -2095,3 +2095,15 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `board-assign.test.jsx`: a click on the background does nothing, Cancel closes.
 - **Not done:** Esc still closes the Assign form without asking (the outside-order form asks first when something is typed).
 - **Help:** board-assign
+
+## 2026-12-11 · Boxes that check themselves, part 1: the logic (no screen yet)
+- **Asked for:** the owner, 11 Dec 2026, after the research into bin-packing code, Amazon's and apparel warehouses' packing: the plan "boxes that check themselves" (room from real measures, the box model learning again, mixed box sizes, a repeat-defect line, measuring jerseys with the camera). This entry is the logic and its tests; the screens follow once their mockups are approved.
+- **Changed:**
+  - `boxmodel.js`: `BOX_DIMS`, `FOLD`, `fitsInBox`, `roomFromMeasures`: the boxes are standard sizes, so once their insides and a folded jersey of each kind are measured (tape measure, a stack of 10), what a box holds is worked out instead of guessed. Both tables are null until measured, so the estimates (`PRIOR`) are unchanged today.
+  - `fitBoxModel` takes `fill` on an answer ("ok" about right, "room" room left, "tight" too full) as one-sided bounds; `boxAccuracy` scores only "about right" answers. The hub keeps `fill` (`POST /api/hub/boxes`). Nothing sends it yet.
+  - `predictBox` past one large box: full large boxes plus the smallest box that takes the rest ("1 large + 1 small", `parts`), instead of "2 large boxes".
+  - `repeats.js` (new): `repeatDefects`, `repeatLine`.
+  - `measure.js` (new): the empty table against the frame, the biggest patch, its length and width along its own axes, the outline, calibration with a letter sheet.
+- **Tests:** `box-measures.test.js`, `box-fill.test.js`, `repeats.test.js`, `measure.test.js` (new). Lint clean; 2,736 pass. One unrelated test (`labels-printrules`) failed once under the full run and passed alone three times and in the run before.
+- **Not done:** the screens (the "how full" tap at Box done, the mixed-box hint at Start packing, the board line, the camera overlay and calibration), the floor's measures, and the docs that go with the screens.
+- **Help:** none — nothing an operator or supervisor sees has changed yet.
