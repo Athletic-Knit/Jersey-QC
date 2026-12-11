@@ -3809,13 +3809,14 @@ function MeasureSettings({ temp, setTemp, tools, labelSt }) {
   return (
     <div style={{ marginBottom: 18 }}>
       <div style={labelSt}>Measuring jerseys (trial)</div>
+      {!tools?.allowed && <div data-testid="measure-off" style={{ fontSize: 15, color: "var(--k-ink-3)", marginBottom: 8 }}>Turned off in the admin panel (Box weights → Jersey measures). An admin turns it on for every station.</div>}
       <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 16, color: "var(--k-ink-2)", cursor: "pointer", marginBottom: 8 }}>
-        <input type="checkbox" checked={!!temp.measure} onChange={e => setTemp(t => ({ ...t, measure: e.target.checked }))} />
+        <input type="checkbox" disabled={!tools?.allowed} checked={!!temp.measure && !!tools?.allowed} onChange={e => setTemp(t => ({ ...t, measure: e.target.checked }))} />
         Draw measuring lines over the camera, and send each passed jersey's size to the server
       </label>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", opacity: temp.measure ? 1 : 0.45 }}>
-        <button onClick={learn} disabled={!temp.measure} style={btn}>1. Learn the empty table</button>
-        <button onClick={cal} disabled={!temp.measure} style={btn}>2. Calibrate with a letter sheet</button>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", opacity: temp.measure && tools?.allowed ? 1 : 0.45 }}>
+        <button onClick={learn} disabled={!temp.measure || !tools?.allowed} style={btn}>1. Learn the empty table</button>
+        <button onClick={cal} disabled={!temp.measure || !tools?.allowed} style={btn}>2. Calibrate with a letter sheet</button>
         <span style={{ fontSize: 15, color: "var(--k-ink-3)" }}>{Number(temp.measureFrameIn) > 0 ? `Calibrated: ${temp.measureFrameIn} in wide` : "Not calibrated"}</span>
       </div>
       {msg && <div role="status" style={{ fontSize: 15, marginTop: 6, color: msg.ok ? "var(--k-green)" : "var(--k-red-ink)" }}>{msg.text}</div>}
@@ -6770,22 +6771,28 @@ export default function App() {
   // last measure is the jersey on the table; when that jersey passes, its measure goes to the hub with the roster's size,
   // once (the measure is used up, so the next jersey never gets it). The empty table is kept on this PC (loadTable).
   const measureBgRef = useRef(null), lastMeasureRef = useRef(null), measureOnRef = useRef(false), measureSentRef = useRef(null);
-  useEffect(() => { measureOnRef.current = !!settings.measure; }, [settings.measure]);
+  // The admin panel's switch (11 Dec 2026, the owner: off for now, on in testing when they can): the trial works only while
+  // the floor config has `trials.measure` on; the station's own tick (Settings) comes second.
+  const [measureAllowed, setMeasureAllowed] = useState(() => cachedFloorConfig()?.trials?.measure === true);
+  useEffect(() => { const on = e => setMeasureAllowed(e.detail?.trials?.measure === true); window.addEventListener("jqc-floorconfig", on); return () => window.removeEventListener("jqc-floorconfig", on); }, []);
+  const measureOn = measureAllowed && !!settings.measure;
+  useEffect(() => { measureOnRef.current = measureOn; }, [measureOn]);
   useEffect(() => { loadTable().then(f => { if (f && !measureBgRef.current) measureBgRef.current = f; }); }, []);
   const onMeasure = useCallback(m => { lastMeasureRef.current = m; }, []);
   // Settings → Measuring jerseys' two buttons: they read the camera behind the Settings panel.
   const measureTools = useMemo(() => ({
+    allowed: measureAllowed,
     learn: () => { const f = learnTable(videoRef.current); if (!f) return { ok: false, why: "The camera has no picture: turn the camera on first" }; measureBgRef.current = f; return { ok: true }; },
     calibrate: () => calibrateCamera(videoRef.current),
-  }), []);
+  }), [measureAllowed]);
   useEffect(() => {
     const e = lastConfirmed;
-    if (!e || !settings.measure || measureSentRef.current === e.id) return;
+    if (!e || !measureOn || measureSentRef.current === e.id) return;
     measureSentRef.current = e.id;
     const m = lastMeasureRef.current; lastMeasureRef.current = null;
     if (!m || Date.now() - m.at > 120000 || !String(e.match?.size ?? "").trim()) return;
     hub.measure({ size: e.match.size, stitched, widthIn: m.widthIn, lengthIn: m.lengthIn, areaIn2: m.areaIn2, station: stationId(), order: String(orderNumber || "") }).catch(() => {});
-  }, [lastConfirmed, settings.measure, stitched, orderNumber]);
+  }, [lastConfirmed, measureOn, stitched, orderNumber]);
   const boxOf      = useCallback(rows => predictBox(binCounts(rows, stitched), { ...boxModel, weightCap: boxCap || Infinity }), [boxModel, boxCap, stitched]);
   // A carried box (left open by an earlier ship-with order) holds that order's jerseys too.
   const carriedIn  = useCallback(bin => carried.filter(c => c.bin === bin).flatMap(c => (c.items || []).map(x => ({ ...x, scanned: "pass", carried: true }))), [carried]);
@@ -9658,7 +9665,7 @@ export default function App() {
                   <div style={{ position: "relative", background: "#000", flex: 1, overflow: "hidden" }}>
                     <video ref={videoRef} autoPlay playsInline muted
                       style={{ width: "100%", height: "100%", objectFit: "cover", display: cameraOn ? "block" : "none", transform: `rotate(${settings.rotation || 0}deg)` }} />
-                    {cameraOn && settings.measure && <MeasureOverlay videoRef={videoRef} bgRef={measureBgRef} frameIn={Number(settings.measureFrameIn) || 0} paused={scanning || !!overlay} rotation={settings.rotation} onMeasure={onMeasure} />}
+                    {cameraOn && measureOn && <MeasureOverlay videoRef={videoRef} bgRef={measureBgRef} frameIn={Number(settings.measureFrameIn) || 0} paused={scanning || !!overlay} rotation={settings.rotation} onMeasure={onMeasure} />}
                     {!cameraOn && (
                       <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8 }}>
                         <span style={{ fontSize: 52 }}>📷</span>

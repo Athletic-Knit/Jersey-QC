@@ -24,9 +24,9 @@ What it can and cannot tell, said plainly:
 7. **Logging.** When a jersey passes (`lastConfirmed`), its last measure goes to the hub with the roster's size and stitched or sublimated (`hub.measure` → `POST /api/hub/measures`), once: the measure is used up, so the next jersey never gets it, and one older than 2 minutes is dropped.
 8. **The hub** keeps the newest 5000 (`state.measures`, by kind: `featureOf`). `GET /api/hub/measures` gives the median of each kind and its area against an adult 2XL stitched jersey's (`measureSummary`). The admin panel shows it under **Box weights** (**Jersey measures**), beside the room the box model gives each kind now. Nothing is applied by itself.
 
-## Turning it on at a station
+## Turning it on
 
-Settings → **Measuring jerseys (trial)**: tick **Draw measuring lines over the camera**, then (camera on) **1. Learn the empty table**, lay the letter sheet, **2. Calibrate**, take the sheet away, **Save**. Off by default.
+First for the whole floor: **Admin panel → Box weights → Jersey measures → Turn on** (`PUT /api/admin/settings/trials { measure }`, in the change log; served to the stations in `/api/admin/config` as `trials.measure`; off until saved on, the owner, 11 Dec 2026). While it is off no station draws the lines or sends a measure (`measureAllowed` in App.jsx), and the station's Settings section says so. Then at a station: Settings → **Measuring jerseys (trial)**: tick **Draw measuring lines over the camera**, then (camera on) **1. Learn the empty table**, lay the letter sheet, **2. Calibrate**, take the sheet away, **Save**. Off by default.
 
 ## Files
 

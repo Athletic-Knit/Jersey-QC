@@ -1161,13 +1161,31 @@ const lb = v => (v === null || v === undefined ? "—" : `${(Math.round(v * 100)
 // a folded jersey's thickness is not seen from above.
 function JerseyMeasures() {
   const [d, setD] = useState(null);
+  const [cfg, setCfg] = useState(null);   // the floor settings: trials.measure, configVersion, writable
   const [err, setErr] = useState("");
-  useEffect(() => { api("/measures").then(setD).catch(e => setErr(e.message)); }, []);
-  if (!d) return <section style={st.card}>{err ? <span style={{ color: "var(--fail-text)" }}>{err}</span> : "Loading…"}</section>;
+  const [msg, setMsg] = useState({ tone: "", text: "" });
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => Promise.all([api("/measures"), api("/settings")]).then(([m, c]) => { setD(m); setCfg(c); }).catch(e => setErr(e.message)), []);
+  useEffect(() => { load(); }, [load]);
+  if (!d || !cfg) return <section style={st.card}>{err ? <span style={{ color: "var(--fail-text)" }}>{err}</span> : "Loading…"}</section>;
+  // The switch (the owner, 11 Dec 2026: off for now, on in testing when they can): no station draws the lines or sends a
+  // measure while it is off, whatever its own Settings say.
+  const on = cfg.trials?.measure === true;
+  const flip = async () => {
+    setBusy(true); setMsg({ tone: "", text: "" });
+    try { const r = await api("/settings/trials", { method: "PUT", body: JSON.stringify({ measure: !on, configVersion: cfg.configVersion }) }); setMsg({ tone: "pass", text: r.unchanged ? "Nothing to save." : !on ? "On: a station can now turn on its measuring lines in its own Settings." : "Off: no station draws the lines or sends a measure." }); await load(); }
+    catch (e) { setMsg({ tone: "fail", text: e.message }); }
+    setBusy(false);
+  };
   const cell = { padding: "6px 8px", borderBottom: "1px solid var(--line)", fontVariantNumeric: "tabular-nums" };
   return (
     <section style={st.card}>
       <h2 style={{ margin: "0 0 6px", fontSize: 18 }}>Jersey measures (camera, trial)</h2>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", margin: "0 0 10px" }}>
+        <span data-testid="measure-trial-state" style={{ fontWeight: 700, color: on ? "var(--pass-text)" : "var(--text-dim)" }}>Measuring lines at the stations: {on ? "On" : "Off"}</span>
+        <button onClick={flip} disabled={busy || !cfg.writable} title={cfg.writable ? "" : "This server's admin panel is read only"} style={st.btn}>{on ? "Turn off" : "Turn on"}</button>
+        {msg.text && <span style={{ color: msg.tone === "fail" ? "var(--fail-text)" : "var(--pass-text)" }}>{msg.text}</span>}
+      </div>
       <p style={{ margin: "0 0 10px", color: "var(--text-dim)" }}>{d.n ? `${d.n} jerseys measured.` : "Nothing measured yet: turn on Settings → Measuring jerseys at a station, learn the empty table and calibrate."} Room is the box model's estimate, in adult 2XL stitched jerseys; the camera's share is the flat area against one.</p>
       {d.kinds?.length > 0 && <table style={{ borderCollapse: "collapse", width: "100%" }}>
         <thead><tr>{["Kind", "Measured", "Width", "Length", "Area", "Camera: share of 2XL", "Room now"].map(h => <th key={h} style={{ ...cell, textAlign: "left", color: "var(--text-dim)", borderBottom: "2px solid var(--line-strong)" }}>{h}</th>)}</tr></thead>

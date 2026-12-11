@@ -171,7 +171,7 @@ describe("phase 2: operator names", () => {
   it("/config is public and holds no secret; with nothing set it has no names (the stations keep .env.local's)", async () => {
     const r = await call(handle, "GET", "/config");
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ configVersion: 0, operators: [], defaults: {}, ai: {}, inspection: {}, checks: [], flags: null, qc: null, breaks: null });
+    expect(r.body).toEqual({ configVersion: 0, operators: [], defaults: {}, ai: {}, inspection: {}, trials: { measure: false }, checks: [], flags: null, qc: null, breaks: null });
     expect(r.text).not.toContain(PASSWORD);
   });
   it("saving needs a sign-in; a save goes in the change log with before and after, raises the version and reaches /config", async () => {
@@ -181,7 +181,7 @@ describe("phase 2: operator names", () => {
     expect(s0).toMatchObject({ operators: [], fallbackOperators: ["Shiv", "Priya"], configVersion: 0, writable: true });
     const r = await call(handle, "PUT", "/settings/operators", { cookie: c, body: { operators: ["Shiv", "Priya", "Arshil"] } });
     expect(r.status).toBe(200);
-    expect((await call(handle, "GET", "/config")).body).toEqual({ configVersion: 1, operators: ["Shiv", "Priya", "Arshil"], defaults: {}, ai: {}, inspection: {}, checks: [], flags: null, qc: null, breaks: null });
+    expect((await call(handle, "GET", "/config")).body).toEqual({ configVersion: 1, operators: ["Shiv", "Priya", "Arshil"], defaults: {}, ai: {}, inspection: {}, trials: { measure: false }, checks: [], flags: null, qc: null, breaks: null });
     const same = await call(handle, "PUT", "/settings/operators", { cookie: c, body: { operators: ["Shiv", "Priya", "Arshil"] } });
     expect(same.body.unchanged).toBe(true);   // no new version, no log line
     const back = await call(handle, "PUT", "/settings/operators", { cookie: c, body: { operators: [] } });
@@ -1030,5 +1030,21 @@ describe("the inspector's checks in the admin panel (the co-op, 27 Nov 2026)", (
     const panel = fs.readFileSync(new URL("../../admin/AdminPanel.jsx", import.meta.url), "utf8");
     expect(panel).not.toMatch(/Uncommitted/);
     expect(panel).toMatch(/<FlagEditor /);
+  });
+});
+
+describe("trials: the camera's measuring lines (11 Dec 2026)", () => {
+  it("are off until an admin turns them on; the switch goes in the change log and reaches /config; production refuses it", async () => {
+    const a = createAdmin({ dataFile: path.join(tmp(), "hub-test.json"), stage: "development", env: ENV, git: async () => ({}) });
+    expect((await call(a.handle, "GET", "/config")).body.trials).toEqual({ measure: false });
+    const c = cookieFrom(await call(a.handle, "POST", "/login", { body: { name: "Coop", password: PASSWORD } }));
+    expect((await call(a.handle, "PUT", "/settings/trials", { body: { measure: true } })).status).toBe(401);
+    expect((await call(a.handle, "PUT", "/settings/trials", { cookie: c, body: { measure: true } })).status).toBe(200);
+    expect((await call(a.handle, "GET", "/config")).body.trials).toEqual({ measure: true });
+    expect((await call(a.handle, "GET", "/audit", { cookie: c })).body.entries[0]).toMatchObject({ what: "trials", before: "measuring lines off", after: "measuring lines on" });
+    expect((await call(a.handle, "PUT", "/settings/trials", { cookie: c, body: { measure: "yes" } })).body.trials).toEqual({ measure: false });   // anything but true is off
+    const prod = createAdmin({ dataFile: path.join(tmp(), "hub.json"), stage: "production", env: ENV, git: async () => ({}) });
+    const pc = cookieFrom(await call(prod.handle, "POST", "/login", { body: { name: "Coop", password: PASSWORD } }));
+    expect((await call(prod.handle, "PUT", "/settings/trials", { cookie: pc, body: { measure: true } })).status).toBe(403);
   });
 });

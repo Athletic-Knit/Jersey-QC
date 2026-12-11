@@ -743,7 +743,7 @@ export const HELP_TOPICS = [
       "The pick list's order, light or dark screen.",
       "Roster table: the order it opens on. Size by default (the rack order). Status, to do first: still to scan, then missing, then flagged, then passed. The menu over the table changes it for the moment.",
       "Label printer: flag tickets, box lists (the packing list and the outside labels), each with its roll.",
-      "Measuring jerseys (a trial, off unless the supervisor turns it on): coloured lines over the camera measure the garment in inches. Turn the camera on, clear the table, **1. Learn the empty table**; lay a letter sheet in the middle, **2. Calibrate with a letter sheet**; take the sheet away and **Save**. The lines never change what a scan does.",
+      "Measuring jerseys (a trial, off unless an admin turns it on in the admin panel; until then the section says so): coloured lines over the camera measure the garment in inches. Turn the camera on, clear the table, **1. Learn the empty table**; lay a letter sheet in the middle, **2. Calibrate with a letter sheet**; take the sheet away and **Save**. The lines never change what a scan does.",
     ],
     watch: "Change a setting only when the supervisor asks: the station's setup is shared by everyone on it.",
     next: ["camera"],

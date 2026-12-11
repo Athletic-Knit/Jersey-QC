@@ -112,6 +112,8 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
   // The model settings reach stations on development and testing only (phase 6): a production station never takes them.
   const aiFor = () => (stage === "production" ? {} : store.data.settings.ai || {});
   const floorConfig = () => ({ configVersion: store.data.configVersion || 0, operators: store.data.settings.operators || [], defaults: store.data.settings.defaults || {}, ai: aiFor(), inspection: store.data.settings.inspection || {},
+    // Trials an admin turns on for the whole floor (11 Dec 2026): `measure`, the camera's measuring lines. Off unless saved on.
+    trials: { measure: store.data.settings.trials?.measure === true },
     // The flag catalogue (2 Dec 2026) when the admin panel saved one: the stations' menu, and their
     // checks taken from it, so a station from before the catalogue still asks the same checks.
     // The construction settings (2 Dec 2026) when saved: the checks are theirs (every check, with the
@@ -401,6 +403,19 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
         const bad = change(req, me, "model settings", settings, show(before), show(map));
         if (bad) return send(res, bad.code, { error: bad.error });
         return send(res, 200, { ai: map, configVersion: store.data.configVersion });
+      }
+      // Trials (11 Dec 2026): { measure: true | false }, the camera's measuring lines at every station (Settings → Measuring
+      // jerseys works only while this is on). Off until an admin turns it on.
+      if (route === "/settings/trials" && req.method === "PUT") {
+        const body = await readJson(req);
+        if (Number.isFinite(body.configVersion) && body.configVersion !== (store.data.configVersion || 0)) return send(res, 409, { error: "Someone saved the admin settings since this page loaded them. Reload the page and try again." });
+        const after = { measure: body.measure === true };
+        const before = { measure: store.data.settings.trials?.measure === true };
+        if (before.measure === after.measure) return send(res, 200, { trials: after, unchanged: true, configVersion: store.data.configVersion });
+        const settings = { ...store.data.settings, trials: after };
+        const bad = change(req, me, "trials", settings, `measuring lines ${before.measure ? "on" : "off"}`, `measuring lines ${after.measure ? "on" : "off"}`);
+        if (bad) return send(res, bad.code, { error: bad.error });
+        return send(res, 200, { trials: after, configVersion: store.data.configVersion });
       }
       if (route === "/settings/inspection" && req.method === "PUT") {
         const body = await readJson(req);

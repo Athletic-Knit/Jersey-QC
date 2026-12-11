@@ -2129,3 +2129,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
   - **Fixed from that run:** the inch labels ran off a small camera view and the Measuring pill covered "Press Enter to scan" (commit 1e1b562).
   - The mixed-box hint did not show, as intended: the box model is not trusted yet.
 - **Help:** boxdone, startbox, settings, board-orders
+
+## 2026-12-11 · Measuring lines: an admin switch, off
+- **Asked for:** the owner, 11 Dec 2026: the measuring lines should be turned on and off from the admin panel, and stay off for now; they will turn them on on testing when they can.
+- **Changed:**
+  - **Admin panel → Box weights → Jersey measures** has **Turn on / Turn off** (`PUT /api/admin/settings/trials { measure }`; it goes in the change log; production is read only as for every setting).
+  - The stations get it in the floor config (`trials.measure`, false unless saved on). While it is off, no station draws the lines or sends a measure, whatever its own Settings say (`measureAllowed`, `measureOn` in App.jsx). The station's Settings section says "Turned off in the admin panel" and its tick and buttons are greyed.
+- **Tests:** `admin.test.js` +1 (off by default; sign-in needed; the change log; `/config`; anything but true is off; production refuses).
+- **Help:** settings
