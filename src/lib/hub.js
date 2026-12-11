@@ -181,6 +181,8 @@ export const hub = {
   boxModel:      ()             => call("/api/hub/boxes"),                                                                // { model, answers } — the box model fitted to the floor's answers
   boxAnswer:     answer         => call("/api/hub/boxes", { method: "POST", body: JSON.stringify(answer) }),              // { counts, box, station, order, bin, suggested } → { model, answers }
   boxWeight:     box            => call("/api/hub/boxweights", { method: "POST", body: JSON.stringify(box) }),            // { counts, size, weight, station, order, bin, id, open, count, est }: a box off the scale, closed or open (⚖ Weigh), with the packer's count; the same id replaces it (the weight regression)
+  measure:       m              => call("/api/hub/measures", { method: "POST", body: JSON.stringify(m) }),                  // { size, stitched, widthIn, lengthIn, areaIn2, station, order }: the camera's measure of a jersey that passed (trial, 11 Dec 2026)
+  measures:      ()             => call("/api/hub/measures"),                                                             // { n, kinds }: the median measure of each kind of jersey, for the admin panel
   removeRoster:  id             => call(`/api/hub/rosters/${id}`, { method: "DELETE" }),
   orders:        q              => call(`/api/hub/orders?q=${encodeURIComponent(q)}`),                                    // { orders } — an order by its number, any day the ledger has: rows, boxes, flags
   ledgerRange:   (from, to)     => call(`/api/hub/ledger?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),      // { days: [{ date, events, orders }] } — slim, for comparing days

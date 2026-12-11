@@ -27,6 +27,8 @@ import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, mem
 import { flushSync } from "react-dom";
 import { countWords, lastPassedText, isBlankRow, SCAN_WORDS, COUNT_WORDS, parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, binCount, binFieldOf, binOfRow, binContents, closeBin, boxNameWithCarried, bySize, dropFromClosed, listReprinted, putInClosed, clearLeft, inBin, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, carriedParts, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS, subsOf, boxOfPart, subKeyOfRow, moveBox, mapEntries, partFieldOf, packable, withBoxes, explicitBins, putInBox, openBoxWith, outOfBox, packCounts, addCarriedBox } from "./lib/roster.js";
 import { repeatsOfOrder, repeatLine } from "./lib/repeats.js";
+import MeasureOverlay from "./MeasureOverlay.jsx";
+import { learnTable, loadTable, calibrate as calibrateCamera } from "./lib/measurecam.js";
 import { findMatches, differingFields, isDone } from "./lib/match.js";
 import { stationList } from "./lib/queue.js";
 import { normNum, norm, nameMatches, letterDiff, diffWords } from "./lib/text.js";
@@ -3792,7 +3794,36 @@ function HelpChip({ onClick, style }) {
 }
 
 // ── Settings panel ────────────────────────────────────────────────────────────
-function SettingsPanel({ settings, cameras, onSave, onClose }) {
+// Settings → Measuring jerseys (trial, 11 Dec 2026): the switch for the camera's measuring lines, and its two steps, each
+// done once at the station with the camera on: learn the empty table, then calibrate with a letter sheet (8.5 × 11 in)
+// on the table. The calibration is kept in the settings (`measureFrameIn`) when Save is pressed.
+function MeasureSettings({ temp, setTemp, tools, labelSt }) {
+  const [msg, setMsg] = useState(null);   // { ok, text }
+  const learn = () => { const r = tools?.learn(); setMsg(r?.ok ? { ok: true, text: "Empty table learnt. Now lay a letter sheet on the table and calibrate." } : { ok: false, text: r?.why || "No camera" }); };
+  const cal = () => {
+    const r = tools?.calibrate();
+    if (r?.ok) { setTemp(t => ({ ...t, measureFrameIn: Math.round(r.frameIn * 10) / 10 })); setMsg({ ok: true, text: `Calibrated: the picture is ${Math.round(r.frameIn * 10) / 10} in wide. Take the sheet away, then Save.` }); }
+    else setMsg({ ok: false, text: r?.why || "No camera" });
+  };
+  const btn = { ...btnGhost, fontSize: 16, padding: "8px 14px" };
+  return (
+    <div style={{ marginBottom: 18 }}>
+      <div style={labelSt}>Measuring jerseys (trial)</div>
+      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 16, color: "var(--k-ink-2)", cursor: "pointer", marginBottom: 8 }}>
+        <input type="checkbox" checked={!!temp.measure} onChange={e => setTemp(t => ({ ...t, measure: e.target.checked }))} />
+        Draw measuring lines over the camera, and send each passed jersey's size to the server
+      </label>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", opacity: temp.measure ? 1 : 0.45 }}>
+        <button onClick={learn} disabled={!temp.measure} style={btn}>1. Learn the empty table</button>
+        <button onClick={cal} disabled={!temp.measure} style={btn}>2. Calibrate with a letter sheet</button>
+        <span style={{ fontSize: 15, color: "var(--k-ink-3)" }}>{Number(temp.measureFrameIn) > 0 ? `Calibrated: ${temp.measureFrameIn} in wide` : "Not calibrated"}</span>
+      </div>
+      {msg && <div role="status" style={{ fontSize: 15, marginTop: 6, color: msg.ok ? "var(--k-green)" : "var(--k-red-ink)" }}>{msg.text}</div>}
+      <div style={{ fontSize: 14, color: "var(--k-ink-3b)", marginTop: 6 }}>The camera must look straight down and stay still: if it is moved, calibrate again. The lines never change what a scan does.</div>
+    </div>
+  );
+}
+function SettingsPanel({ settings, cameras, onSave, onClose, measureTools = null }) {
   const [temp,      setTemp]      = useState(settings);
   const [listening, setListening] = useState(null);
 
@@ -3946,8 +3977,10 @@ function SettingsPanel({ settings, cameras, onSave, onClose }) {
             <input type="number" min={10} max={70} value={temp.boxWeightCap ?? 45} onChange={e => setTemp(t => ({ ...t, boxWeightCap: e.target.value }))} onBlur={e => setTemp(t => ({ ...t, boxWeightCap: Math.max(10, Math.min(70, Number(e.target.value) || 45)) }))} style={{ ...selSt, width: 76 }} />
             lb
           </label>
-          <div style={{ fontSize: 14, color: "var(--k-ink-3b)", marginTop: 6 }}>How many garments fill a box is learnt: every Box full asks what size the box was, and all stations learn from the answers.</div>
+          <div style={{ fontSize: 14, color: "var(--k-ink-3b)", marginTop: 6 }}>How many garments fill a box is learnt: Box done asks how full the box is (optional), and all stations learn from the answers.</div>
         </div>
+
+        <MeasureSettings temp={temp} setTemp={setTemp} tools={measureTools} labelSt={labelSt} />
 
         {problems.length > 0 && (
           <div style={{ fontSize: 15, color: "var(--k-red-ink)", marginBottom: 12, padding: "10px 14px", background: "var(--k-tint-red-faint)", borderRadius: 6 }}>
@@ -6732,6 +6765,27 @@ export default function App() {
   // else unknown (counted as stitched, the heavier guess, and its weights not taught to the hub).
   const packConstruction = jerseyTypeOf(jerseyType)?.construction || (typesOf(construction).includes("sublimation") ? "sublimated" : typesOf(construction).length ? "stitched" : "");
   const stitched   = packConstruction !== "sublimated";
+  // Measuring jerseys with the camera (trial, 11 Dec 2026; Settings → Measuring jerseys, off by default): MeasureOverlay
+  // draws the lines and hands every good measure to `onMeasure`. It pauses while a scan reads and a result is up, so the
+  // last measure is the jersey on the table; when that jersey passes, its measure goes to the hub with the roster's size,
+  // once (the measure is used up, so the next jersey never gets it). The empty table is kept on this PC (loadTable).
+  const measureBgRef = useRef(null), lastMeasureRef = useRef(null), measureOnRef = useRef(false), measureSentRef = useRef(null);
+  useEffect(() => { measureOnRef.current = !!settings.measure; }, [settings.measure]);
+  useEffect(() => { loadTable().then(f => { if (f && !measureBgRef.current) measureBgRef.current = f; }); }, []);
+  const onMeasure = useCallback(m => { lastMeasureRef.current = m; }, []);
+  // Settings → Measuring jerseys' two buttons: they read the camera behind the Settings panel.
+  const measureTools = useMemo(() => ({
+    learn: () => { const f = learnTable(videoRef.current); if (!f) return { ok: false, why: "The camera has no picture: turn the camera on first" }; measureBgRef.current = f; return { ok: true }; },
+    calibrate: () => calibrateCamera(videoRef.current),
+  }), []);
+  useEffect(() => {
+    const e = lastConfirmed;
+    if (!e || !settings.measure || measureSentRef.current === e.id) return;
+    measureSentRef.current = e.id;
+    const m = lastMeasureRef.current; lastMeasureRef.current = null;
+    if (!m || Date.now() - m.at > 120000 || !String(e.match?.size ?? "").trim()) return;
+    hub.measure({ size: e.match.size, stitched, widthIn: m.widthIn, lengthIn: m.lengthIn, areaIn2: m.areaIn2, station: stationId(), order: String(orderNumber || "") }).catch(() => {});
+  }, [lastConfirmed, settings.measure, stitched, orderNumber]);
   const boxOf      = useCallback(rows => predictBox(binCounts(rows, stitched), { ...boxModel, weightCap: boxCap || Infinity }), [boxModel, boxCap, stitched]);
   // A carried box (left open by an earlier ship-with order) holds that order's jerseys too.
   const carriedIn  = useCallback(bin => carried.filter(c => c.bin === bin).flatMap(c => (c.items || []).map(x => ({ ...x, scanned: "pass", carried: true }))), [carried]);
@@ -8186,6 +8240,7 @@ export default function App() {
     if (sc.mode === null) {
       console.log(`[${auto ? "hands-free" : "scan"}] ${sc.empty ? "nothing on the table — learned it" : "no name or number in view"} — waiting for a garment`);
       if (sc.empty) gateRef.current.learnTable(lastScanFrameRef.current);
+      if (sc.empty && measureOnRef.current && videoRef.current) { const f = learnTable(videoRef.current); if (f) measureBgRef.current = f; }   // the measuring lines' empty table too
       if (!auto) { setNoJersey(sc.empty ? "No garment in view" : "No name or number in view"); clearTimeout(noJerseyTimer.current); noJerseyTimer.current = setTimeout(() => setNoJersey(""), 2200); }
       armRef.current();
       return;
@@ -9300,7 +9355,7 @@ export default function App() {
         </div>
       )}
       {showSettings && (
-        <SettingsPanel settings={settings} cameras={cameras} onSave={changeSettings} onClose={saved => closeDialog(() => setShowSettings(false), saved ? saved.autoScan : undefined)} />
+        <SettingsPanel settings={settings} cameras={cameras} measureTools={measureTools} onSave={changeSettings} onClose={saved => closeDialog(() => setShowSettings(false), saved ? saved.autoScan : undefined)} />
       )}
       {bigPhoto && <PhotoLightbox photo={bigPhoto} onClose={() => closeDialog(() => setBigPhoto(null))} />}
 
@@ -9603,6 +9658,7 @@ export default function App() {
                   <div style={{ position: "relative", background: "#000", flex: 1, overflow: "hidden" }}>
                     <video ref={videoRef} autoPlay playsInline muted
                       style={{ width: "100%", height: "100%", objectFit: "cover", display: cameraOn ? "block" : "none", transform: `rotate(${settings.rotation || 0}deg)` }} />
+                    {cameraOn && settings.measure && <MeasureOverlay videoRef={videoRef} bgRef={measureBgRef} frameIn={Number(settings.measureFrameIn) || 0} paused={scanning || !!overlay} rotation={settings.rotation} onMeasure={onMeasure} />}
                     {!cameraOn && (
                       <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8 }}>
                         <span style={{ fontSize: 52 }}>📷</span>

@@ -294,6 +294,8 @@ export const DEFAULT_SETTINGS = {
   rosterDoneFirst: false, // status and box sorts: finished garments on top (true) or still to do on top (false)
   passLock: 5,            // seconds after a pass on the count screen (unrostered orders) in which the pedal and Pass pass nothing: a pedal pressed twice passes one garment, not two. 0 = off (the co-op, 4 Dec 2026; set in the admin panel's Station defaults, not in the station's Settings)
   listSort: "size",       // the pick list's order: "size" | "team" | "number" (LIST_SORTS in roster.js; the owner, 19 Nov 2026: by size, the tag is all the operator checks)
+  measure: false,         // trial (11 Dec 2026): draw measuring lines over the camera and send each passed jersey's size to the hub (Settings → Measuring jerseys)
+  measureFrameIn: 0,      // how many inches the camera's picture is wide, from calibrating with a letter sheet (0: not calibrated)
   theme: "light",         // "dark" | "light" | "system" (follow the PC). Light is the default (brand-ui, 27 Nov 2026); a station that chose Dark in Settings keeps it
 };
 

@@ -2107,3 +2107,19 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `box-measures.test.js`, `box-fill.test.js`, `repeats.test.js`, `measure.test.js` (new). Lint clean; 2,736 pass. One unrelated test (`labels-printrules`) failed once under the full run and passed alone three times and in the run before.
 - **Not done:** the screens (the "how full" tap at Box done, the mixed-box hint at Start packing, the board line, the camera overlay and calibration), the floor's measures, and the docs that go with the screens.
 - **Help:** none — nothing an operator or supervisor sees has changed yet.
+
+## 2026-12-11 · Boxes that check themselves, part 2: the screens
+- **Asked for:** the owner, 11 Dec 2026, approved the four mockups (today beside proposed) and said "Build them".
+- **Changed:**
+  - **Box done → How full is it?** (optional; Room left, About right, Too full; a second tap clears it). `binFull` sends it to the hub with the box's counts and size (`hub.boxAnswer`, `fill`) and keeps it on the closed box. The box model learns from boxes again; it had stopped on 30 Nov.
+  - **Start a box → "Too many for one box: fits in 1 large + 1 small"** when what was tapped is more than one large box holds. It shows only when the box model is trusted (`boxReady`, the owner's rule of 30 Nov 2026 for any box suggestion), so not yet on the floor.
+  - **Board → "Possible batch problem: Twill peeling ×3 (Navy)"**: the hub keeps `repeats` on the order record. The Orders tab shows it under Flagged; the order view's Summary shows it too. Not on the roster, duplicates and extras do not count. A line only: no sound, no pop-up.
+  - **Settings → Measuring jerseys (trial, off by default):** coloured lines over the camera with inches, calibrated with a letter sheet; each passed jersey's measure goes to the hub (`POST /api/hub/measures`). The admin panel's Box weights tab shows **Jersey measures** (the median of each kind against an adult 2XL). New files: `src/MeasureOverlay.jsx`, `src/lib/measurecam.js`, `docs/MEASURING.md`.
+  - The Packing settings text said "every Box full asks what size the box was"; it now says Box done asks how full the box is.
+- **Tests:** `app-smoke.test.jsx` +1 (How full is it? reaches the hub with the box and its counts; a second tap clears it). `repeats.test.js` +2 (the hub's per-order lines, order matters left out). `measure.test.js` +2 (`measureSummary`).
+- **Not done:**
+  - Not tried on the test server with a real camera, scale or board yet.
+  - The measures for `BOX_DIMS` / `FOLD` are still to be taken on the floor.
+  - Tightening the weight check so one missing jersey is caught waits on the owner: it changes the rule of 8 Dec.
+  - The old board (`?board=old`) also has the batch line; the new board's station tiles do not.
+- **Help:** boxdone, startbox, settings, board-orders

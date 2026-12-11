@@ -69,7 +69,8 @@ import { stationQueue, placeIn } from "./src/lib/queue.js";
 import { repeatsOfOrder } from "./src/lib/repeats.js";
 import { cleanOutside, outsideRecord, outsidePoolBoxes, OUTSIDE_STATION } from "./src/lib/outside.js";
 import { cleanAlso, learnAlso, rosterChanges, refusedWhenTaken, changesText, LEARN_FIELDS } from "./src/lib/rosteredit.js";
-import { PRIOR as BOX_PRIOR, FEATURES as BOX_FEATURES, ALL_FEATURES as BOX_ALL_FEATURES, BOXES, MORE, fitBoxModel, boxAccuracy, fitWeightModel, withLearntWeights } from "./src/lib/boxmodel.js";
+import { PRIOR as BOX_PRIOR, FEATURES as BOX_FEATURES, ALL_FEATURES as BOX_ALL_FEATURES, BOXES, MORE, fitBoxModel, boxAccuracy, fitWeightModel, withLearntWeights, featureOf } from "./src/lib/boxmodel.js";
+import { measureSummary } from "./src/lib/measure.js";
 
 // The rolls a station may choose for its labels (rolls.js; LABEL_ROLLS in src/config.js, which the hub does not import).
 // 2 x 4 in was taken out on 2 Dec 2026: a request for it is laid out for 2 x 3 in (currentRoll).
@@ -1305,6 +1306,25 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
       //                             weighing: the same id again from the same station replaces it (the weight corrected, or
       //                             the count typed after the weight), keeping the first weight in `weightWas`.
       //   POST /boxweights/use      { on } from the admin panel only (its own calls come from "admin")
+      // The camera's measure of each jersey that passed (trial, 11 Dec 2026; Settings → Measuring jerseys on a station).
+      //   POST /measures            { size, stitched, widthIn, lengthIn, areaIn2, station, order } → { ok, n }
+      //   GET  /measures            { n, kinds: [{ kind, n, widthIn, lengthIn, areaIn2, vsRef }] }: the median of each kind
+      //                             (size class × stitched or sublimated, featureOf) and its area against an adult 2XL
+      //                             stitched jersey's, for the admin panel. Nothing is applied by itself: the box model's
+      //                             room numbers stay as they are until someone changes them.
+      if (kind === "measures") {
+        if (req.method === "GET" && !id) return json(res, 200, measureSummary(state.measures || []));
+        if (req.method === "POST" && !id) {
+          const body = await readBody(req);
+          const num = (v, hi) => { const n = Number(v); return Number.isFinite(n) && n > 0 && n < hi ? Math.round(n * 10) / 10 : null; };
+          const row = { kind: featureOf(String(body.size ?? ""), body.stitched !== false), size: String(body.size ?? "").slice(0, 20), widthIn: num(body.widthIn, 100), lengthIn: num(body.lengthIn, 100), areaIn2: num(body.areaIn2, 5000), station: String(body.station ?? "").slice(0, 40), order: String(body.order ?? "").slice(0, 40), at: now_() };
+          if (!row.widthIn || !row.lengthIn || !row.areaIn2) return json(res, 400, { error: "widthIn, lengthIn and areaIn2 required" });
+          (state.measures ||= []).push(row);
+          if (state.measures.length > 5000) state.measures = state.measures.slice(-5000);
+          save();
+          return json(res, 200, { ok: true, n: state.measures.length });
+        }
+      }
       if (kind === "boxweights") {
         if (req.method === "GET" && !id) {
           const all = new URL(req.url, "http://hub").searchParams.get("all") === "1", rows = state.boxWeights || [], fit = weightFit();

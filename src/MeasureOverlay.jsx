@@ -1,0 +1,62 @@
+// Live measuring lines over the station camera (trial, 11 Dec 2026; off by default: Settings → Measuring jerseys).
+// About five times a second the camera's picture is shrunk to MEASURE_W pixels wide and compared with the empty table
+// (measure.js measureFrame); the jersey's outline (green), its width (blue) and its length (orange) are drawn over the
+// picture with their inches. It is a canvas that takes no clicks and does nothing while a scan is reading, so it never
+// gets in the way of scanning. `onMeasure` gets every good measure, so the station can keep the one the jersey passed with.
+import { useEffect, useRef, useState } from "react";
+import { measureFrame } from "./lib/measure.js";
+import { grabFrame } from "./lib/measurecam.js";
+
+export default function MeasureOverlay({ videoRef, bgRef, frameIn, paused = false, rotation = 0, onMeasure }) {
+  const canvasRef = useRef(null);
+  const [why, setWhy] = useState("");
+  useEffect(() => {
+    let alive = true;
+    const tick = () => {
+      const cv = canvasRef.current, video = videoRef.current;
+      if (!alive || !cv || !video) return;
+      const box = cv.parentElement.getBoundingClientRect();
+      if (cv.width !== Math.round(box.width) || cv.height !== Math.round(box.height)) { cv.width = Math.round(box.width); cv.height = Math.round(box.height); }
+      const g = cv.getContext("2d");
+      g.clearRect(0, 0, cv.width, cv.height);
+      if (paused) return;
+      const bg = bgRef.current;
+      if (!bg) { setWhy("Learn the empty table first (Settings → Measuring jerseys)"); return; }
+      const f = grabFrame(video);
+      if (!f) return;
+      if (f.w !== bg.w || f.h !== bg.h) { setWhy("The camera changed: learn the empty table again"); return; }
+      const m = measureFrame(f.data, bg.data, f.w, f.h, frameIn);
+      setWhy(m.ok ? "" : m.why);
+      if (!m.outline) return;
+      // From the shrunk frame to the screen: the video is drawn "cover" (fills the box, the overflow cut off).
+      const s = Math.max(cv.width / video.videoWidth, cv.height / video.videoHeight) * (video.videoWidth / f.w);
+      const ox = (cv.width - f.w * s) / 2, oy = (cv.height - f.h * s) / 2;
+      // The video is turned by CSS about its centre (the camera's mounting, `rotation`): turn the points the same way, and
+      // not the canvas, so the inches read upright.
+      const th = (rotation || 0) * Math.PI / 180, cs = Math.cos(th), sn = Math.sin(th), cx = cv.width / 2, cy = cv.height / 2;
+      const P = ([x, y]) => { const px = ox + x * s - cx, py = oy + y * s - cy; return [cx + px * cs - py * sn, cy + px * sn + py * cs]; };
+      const path = (pts, close) => { g.beginPath(); pts.map(P).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); if (close) g.closePath(); g.stroke(); };
+      g.lineWidth = 3; g.strokeStyle = m.ok ? "#97C459" : "#EF9F27"; path(m.outline, true);
+      g.lineWidth = 4; g.strokeStyle = "#85B7EB"; path(m.width);
+      g.strokeStyle = "#EF9F27"; path(m.length);
+      const tag = (pt, text, bgc) => {
+        const [x, y] = P(pt); g.font = "bold 20px sans-serif"; const tw = g.measureText(text).width + 14;
+        g.fillStyle = bgc; g.fillRect(x - tw / 2, y - 14, tw, 28); g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, x, y);
+      };
+      tag(m.width[1], `${m.widthIn} in`, "#042C53");
+      tag(m.length[1], `${m.lengthIn} in`, "#412402");
+      if (m.ok) onMeasure?.({ widthIn: m.widthIn, lengthIn: m.lengthIn, areaIn2: m.areaIn2, at: Date.now() });
+    };
+    const t = setInterval(tick, 200);
+    return () => { alive = false; clearInterval(t); };
+  }, [videoRef, bgRef, frameIn, paused, rotation, onMeasure]);
+  return (
+    <>
+      <canvas ref={canvasRef} data-testid="measure-overlay" aria-hidden="true"
+        style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }} />
+      <div style={{ position: "absolute", left: 10, bottom: 10, pointerEvents: "none", background: "rgba(0,0,0,0.65)", color: "#fff", fontSize: 14, fontWeight: 700, padding: "6px 12px", borderRadius: 999 }}>
+        📏 Measuring{frameIn > 0 ? "" : " · not calibrated"}{why ? ` · ${why}` : ""}
+      </div>
+    </>
+  );
+}

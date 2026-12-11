@@ -11,6 +11,7 @@ import DayPicker from "./DayPicker.jsx";
 import { useEffect, useMemo, useState } from "react";
 import { hub } from "../lib/hub.js";
 import { orderDone, doneAt } from "../lib/ledgerview.js";
+import { repeatLine } from "../lib/repeats.js";
 import { stationLabel, FONT_DISPLAY } from "../shared.js";
 import { Btn, Chip, Panel, Status, Bar } from "./ui.jsx";
 import { input, hm, useNow } from "./util.js";
@@ -140,7 +141,9 @@ export default function OrdersTab({ rosters, pile, stations, todayStr, by, onOpe
                 <td style={td}>
                   {l.total ? <div style={{ display: "flex", alignItems: "center", gap: 10 }}><div style={{ flex: 1 }}><Bar value={(l.done / l.total) * 100} tone={l.kind === "done" ? "green" : "blue"} height={8} /></div><span style={{ fontSize: 15, color: "var(--k-ink-2)", whiteSpace: "nowrap" }}><strong>{l.done}</strong> / {l.total}</span></div> : <span style={{ color: "var(--k-ink-4)" }}>—</span>}
                 </td>
-                <td style={{ ...td, fontWeight: 700, color: l.flags ? "var(--k-red-ink)" : "var(--k-ink-4)" }}>{l.flags || "—"}</td>
+                <td style={{ ...td, fontWeight: 700, color: l.flags ? "var(--k-red-ink)" : "var(--k-ink-4)" }}>{l.flags || "—"}
+                  {/* The same flag on 3+ garments (repeats.js, 11 Dec 2026): a line, no sound, no pop-up. */}
+                  {(l.rec?.repeats || []).map(g => <div key={`${g.reason}|${g.team}`} data-testid={`batch-${l.order}`} style={{ marginTop: 4, fontSize: 13, fontWeight: 700, color: "var(--k-amber-ink-2)", background: "var(--k-tint-amber)", borderRadius: 6, padding: "2px 6px" }}>{repeatLine(g)}</div>)}</td>
                 <td style={td}><Status tone={l.status.tone}>{l.status.text}</Status>
                   {(l.kind === "running" || l.rec?.station === "outside") && waitingFor[l.order]?.length > 0 && <div data-testid={`box-waiting-${l.order}`} style={{ marginTop: 6, fontSize: 14, fontWeight: 700, color: "var(--k-amber-ink-2)" }}>{waitingFor[l.order].map(f => `${f}'s box`).join(" and ")} {waitingFor[l.order].length === 1 ? "is" : "are"} left open for {l.order}.{l.rec?.station === "outside" && onOutside && <> <Btn size="sm" onClick={e => { e.stopPropagation(); onOutside({ order: l.order }); }}>Put pieces in it</Btn></>}</div>}
                   {l.rec && (s => s && <div data-testid={`labels-stale-${l.order}`} style={{ marginTop: 6, fontSize: 14, fontWeight: 700, color: "var(--k-amber-ink-2)" }} onClick={e => e.stopPropagation()}>

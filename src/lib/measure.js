@@ -135,3 +135,18 @@ function line(ax, a, b) {
   const at = (s, t) => [ax.cx + s * ux - t * uy, ax.cy + s * uy + t * ux];
   return a ? [at(-a, 0), at(a, 0)] : [at(0, -b), at(0, b)];
 }
+
+// ── What the measures say, for the admin panel (the hub's GET /api/hub/measures) ──
+// rows: [{ kind: "a2x|st" (size class × stitched or sublimated), widthIn, lengthIn, areaIn2 }] → { n, kinds: [{ kind, n,
+// widthIn, lengthIn, areaIn2, vsRef }] }, the median of each kind, smallest first; `vsRef`: its area ÷ the median area of
+// an adult 2XL stitched jersey (null until one is measured). Flat area stands in for the room a folded jersey takes only
+// as a share of the reference: folded thickness is not seen from above.
+export const MEASURE_REF = "a2x|st";
+const median = xs => { const s = xs.filter(Number.isFinite).sort((a, b) => a - b); if (!s.length) return null; const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+export function measureSummary(rows) {
+  const by = new Map();
+  for (const r of rows || []) { if (!r?.kind) continue; if (!by.has(r.kind)) by.set(r.kind, []); by.get(r.kind).push(r); }
+  const kinds = [...by.entries()].map(([kind, rs]) => ({ kind, n: rs.length, widthIn: round1(median(rs.map(r => r.widthIn))), lengthIn: round1(median(rs.map(r => r.lengthIn))), areaIn2: Math.round(median(rs.map(r => r.areaIn2))) }));
+  const ref = kinds.find(k => k.kind === MEASURE_REF)?.areaIn2 || null;
+  return { n: (rows || []).length, kinds: kinds.map(k => ({ ...k, vsRef: ref ? Math.round(k.areaIn2 / ref * 100) / 100 : null })).sort((a, b) => a.areaIn2 - b.areaIn2) };
+}

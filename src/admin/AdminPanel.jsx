@@ -1155,6 +1155,29 @@ const KIND_LABEL = f => {
   return typeOfFeature(f) === "jersey" ? `${cls(a)} · ${b === "su" ? "sublimated" : "stitched"}` : `${typeLabel(a)} · ${cls(b)}`;
 };
 const lb = v => (v === null || v === undefined ? "—" : `${(Math.round(v * 100) / 100).toFixed(2)} lb`);
+// The camera's jersey measures (trial, 11 Dec 2026; Settings → Measuring jerseys on a station): the median width, length
+// and flat area of each kind of jersey that passed, and its area against an adult 2XL stitched jersey's, beside the room
+// the box model gives it (PRIOR). Read only: nothing changes by itself. Flat area stands in for room only as a share;
+// a folded jersey's thickness is not seen from above.
+function JerseyMeasures() {
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState("");
+  useEffect(() => { api("/measures").then(setD).catch(e => setErr(e.message)); }, []);
+  if (!d) return <section style={st.card}>{err ? <span style={{ color: "var(--fail-text)" }}>{err}</span> : "Loading…"}</section>;
+  const cell = { padding: "6px 8px", borderBottom: "1px solid var(--line)", fontVariantNumeric: "tabular-nums" };
+  return (
+    <section style={st.card}>
+      <h2 style={{ margin: "0 0 6px", fontSize: 18 }}>Jersey measures (camera, trial)</h2>
+      <p style={{ margin: "0 0 10px", color: "var(--text-dim)" }}>{d.n ? `${d.n} jerseys measured.` : "Nothing measured yet: turn on Settings → Measuring jerseys at a station, learn the empty table and calibrate."} Room is the box model's estimate, in adult 2XL stitched jerseys; the camera's share is the flat area against one.</p>
+      {d.kinds?.length > 0 && <table style={{ borderCollapse: "collapse", width: "100%" }}>
+        <thead><tr>{["Kind", "Measured", "Width", "Length", "Area", "Camera: share of 2XL", "Room now"].map(h => <th key={h} style={{ ...cell, textAlign: "left", color: "var(--text-dim)", borderBottom: "2px solid var(--line-strong)" }}>{h}</th>)}</tr></thead>
+        <tbody>{d.kinds.map(k => (
+          <tr key={k.kind}><td style={cell}>{KIND_LABEL(k.kind)}</td><td style={cell}>{k.n}</td><td style={cell}>{k.widthIn} in</td><td style={cell}>{k.lengthIn} in</td><td style={cell}>{k.areaIn2} sq in</td><td style={cell}>{k.vsRef ?? "—"}</td><td style={cell}>{PRIOR.units[k.kind] ?? "—"}</td></tr>
+        ))}</tbody>
+      </table>}
+    </section>
+  );
+}
 function BoxWeights() {
   const [d, setD] = useState(null);
   const [msg, setMsg] = useState({ tone: "", text: "" });
@@ -1271,7 +1294,7 @@ export default function AdminPanel() {
               {tab === "data" && <DataTools />}
               {tab === "rules" && <FloorRules />}
               {tab === "ai" && <AiReads />}
-              {tab === "weights" && <BoxWeights />}
+              {tab === "weights" && <><BoxWeights /><JerseyMeasures /></>}
               {tab === "labels" && <LabelsEditor api={api} st={st} Pill={Pill} />}
               {tab === "log" && <ServerLog />}
               {tab === "changes" && <ChangeLog />}

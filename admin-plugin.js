@@ -369,6 +369,11 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
         const r = await hubCall("GET", "/boxweights?all=1");
         return send(res, r.status, { ...r.body, stage, writable });
       }
+      // The camera's jersey measures (trial, 11 Dec 2026): the median of each kind, read only.
+      if (route === "/measures" && req.method === "GET") {
+        const r = await hubCall("GET", "/measures");
+        return send(res, r.status, r.body);
+      }
       if (route === "/settings/boxweights" && req.method === "PUT") {
         if (!writable) return send(res, 403, { error: "This server's admin panel is read only (production: JQC_ADMIN_WRITE=1 in .env.local allows changes)." });
         const body = await readJson(req);

@@ -388,6 +388,34 @@ describe("the station screen", () => {
   // Weight-led boxes (the floor notes of 7 Dec 2026, the owner's answers of 8 Dec 2026): ⚖ Weigh on an open box at any
   // time, what the weight says against what was put in, and the packer's own count typed over it; all of it to the hub.
   const keyIn = (dlg, text) => { for (const k of text) fireEvent.click(within(dlg).getByRole("button", { name: k === "." ? /^\.$/ : new RegExp(`^${k}$`) })); };
+  it("Box done: How full is it? goes to the hub with the box and its counts (11 Dec 2026); a second tap clears it", async () => {
+    await resumeOrder(noBoxes);
+    fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
+    await screen.findByText(/On the table · [1-9]/);
+    fireEvent.click(screen.getAllByRole("button", { name: /▶ Start packing/ })[0]);
+    fireEvent.click(screen.getByRole("button", { name: /^Large box$/ }));
+    pickAll(["Red"]);
+    fireEvent.click(screen.getByRole("button", { name: /▶ Start the box · Navy .+ \+ Navy .+ 2$/ }));
+    await screen.findByText(/Box 1 started: Navy in a large box/);
+    hubCalls.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: /^Box done$/ }));
+    await screen.findByText(/What went in Box 1\?/);
+    await countBox();
+    for (const k of ["3", "8"]) fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${k}$`) }));
+    const ok = screen.getByRole("button", { name: "About right" });
+    fireEvent.click(screen.getByRole("button", { name: "Room left" }));
+    fireEvent.click(screen.getByRole("button", { name: "Room left" }));                    // a second tap clears it
+    expect(screen.getByRole("button", { name: "Room left" }).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(ok);
+    expect(ok.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: /^Close the box$/ }));
+    await screen.findByText(/Box 1 closed with 2 garments/);
+    await settle();
+    const answer = hubCalls.find(c => c.url.includes("/api/hub/boxes") && c.method === "POST")?.body;
+    expect(answer).toMatchObject({ box: "large", fill: "ok", bin: "1", order: "999100" });
+    expect(Object.values(answer.counts).reduce((t, n) => t + n, 0)).toBe(2);
+  });
+
   it("⚖ Weigh an open box: the weight's count, amber when off; ✎ Type the count, the packer's count; Box done carries it and sends it with the weight", async () => {
     const { PRIOR, FEATURES } = await import("../lib/boxmodel.js");
     localStorage.setItem("jerseyqc.boxmodel", JSON.stringify({ ...PRIOR, tares: { small: 0.6, medium: 1.1, large: 1.8 }, weightsLearnt: true, weightReady: true, learnt: FEATURES }));

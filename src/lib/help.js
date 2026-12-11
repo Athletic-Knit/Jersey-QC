@@ -506,13 +506,14 @@ export const HELP_TOPICS = [
     words: ["pack", "boxes", "now", "seal", "waiting", "open items", "complete", "lanes", "table", "closed", "ships with", "shipment", "box of its own", "own box"],
   }),
   T({
-    id: "startbox", group: "howto", screens: ["packing"], updated: "2026-12-08",
+    id: "startbox", group: "howto", screens: ["packing"], updated: "2026-12-11",
     title: "Start a box",
     when: "You are ready to put garments from the table into a box.",
     steps: [
       "Take a box off the shelf. Press **▶ Start packing**, or **▶ Start a box for …** on a team's card.",
       "\"What size box did you take?\": tap **Bag**, **Small box**, **Medium box** or **Large box** (the one you really took). A bag is for one or two garments.",
       "\"What goes in it? Tap to choose.\": tap each team or size that goes in; all of it on the table goes in. Nothing is marked to start with (from a team's card: that team's sizes). Any mix of sizes and teams can go in one box.",
+      "Chose more than one large box holds? Once the app has learnt the boxes well enough it says so in blue: **Too many for one box: fits in 1 large + 1 small**. It is advice: you still pick the box.",
       "Tap **▶ Start the box · A-L 30**. It gets the next number (Box 1, Box 2…). Nothing prints: the box's packing list prints when you close it. Too many for the box? **− Take out** on the box.",
       "A box holds only what you put in it. What passes later waits **on the table**: **＋ Put in** on the box, type how many.",
       "A flagged garment never goes in by itself: the card says \"1 flagged, not in a box\". **Put it in Box N anyway** puts it in; its list says FLAGGED, TICKET STAYS ON, and the ticket stays on until it comes back.",
@@ -545,7 +546,7 @@ export const HELP_TOPICS = [
     words: ["fill", "full", "short", "add", "also put in", "remove", "take out", "put back", "what is in", "contents", "box size", "change size", "bigger box", "empty box", "take a size out", "size out", "move a size", "new box", "weigh", "scale", "count", "it is", "by weight", "put in", "how many", "keypad", "over the limit", "too heavy", "lost count"],
   }),
   T({
-    id: "boxdone", group: "howto", screens: ["packing"], updated: "2026-12-08",
+    id: "boxdone", group: "howto", screens: ["packing"], updated: "2026-12-11",
     title: "Close a box: Box done",
     when: "A box is full, or its teams are all in it.",
     steps: [
@@ -553,6 +554,7 @@ export const HELP_TOPICS = [
       "\"What went in Box N?\": every size is ticked. Tap a size to take it out; **Pick jerseys** to tick single garments. What you leave out stays on the table for the team's next box. Press **Next**.",
       "Put the box on the scale and type its weight, then **Close the box**. No scale? **No scale right now** (the weight is left blank on the outside label, to write in).",
       "Once the app has learnt enough weighed boxes, the weight says how many garments are in the box (\"≈ 25 by weight · 25 put in\"; amber when they differ). Counted something else? **✎ Type the count**, type your count, **Use my count**: it is kept with the box (\"Packer counted 26\" on its row) and teaches the app. The packing list still names what the screen has.",
+      "**How full is it?** (optional): tap **Room left**, **About right** or **Too full** before **Close the box**. It teaches the app what each size of box really holds; tap it again to take it back.",
       "Its **packing list** prints now: put it in the box, then tape it. The two **outside labels** do not print yet: they wait until every box of the order is closed, so they can say **Box 1 of 3**.",
       "The **last** box of a complete order (nothing to scan, nothing on the table, nothing flagged or missing): after its packing list, **every** box's outside labels print, one pair a box, **Box 1 of 3**, **Box 2 of 3**… with the weight in its square. Stick each pair on its box.",
       "The packing list names a flagged garment put in anyway (**FLAGGED, TICKET STAYS ON**) and the extras and duplicates put in it (**EXTRA**, **DUPLICATE**, **IN PLACE OF A DAMAGED ONE**).",
@@ -560,7 +562,7 @@ export const HELP_TOPICS = [
     ],
     watch: "A garment back from repair whose team's box is closed: **Put it in Box N** on the team's card; open the box, put it in, and swap in the new packing list that prints. A closed box turns red when a garment in it was un-checked or flagged after it was sealed: open the box, take it out, and tap **I took it out**.",
     next: ["boxlabels", "packing"],
-    words: ["close", "seal", "weight", "scale", "full", "count", "sealed", "un-check", "repair", "put it in", "took it out", "by weight", "it is", "my count"],
+    words: ["close", "seal", "weight", "scale", "full", "count", "sealed", "un-check", "repair", "put it in", "took it out", "by weight", "it is", "my count", "how full", "room left", "about right", "too full"],
   }),
   T({
     id: "boxlabels", group: "howto", screens: ["packing", "print", "setout"], picture: "boxlabel", updated: "2026-12-08",
@@ -731,7 +733,7 @@ export const HELP_TOPICS = [
     words: ["missing", "duplicate", "flagged", "lists"],
   }),
   T({
-    id: "settings", group: "howto", screens: ["settings"], updated: "2026-12-07",
+    id: "settings", group: "howto", screens: ["settings"], updated: "2026-12-11",
     title: "Settings",
     when: "**⚙** in the header.",
     steps: [
@@ -741,10 +743,11 @@ export const HELP_TOPICS = [
       "The pick list's order, light or dark screen.",
       "Roster table: the order it opens on. Size by default (the rack order). Status, to do first: still to scan, then missing, then flagged, then passed. The menu over the table changes it for the moment.",
       "Label printer: flag tickets, box lists (the packing list and the outside labels), each with its roll.",
+      "Measuring jerseys (a trial, off unless the supervisor turns it on): coloured lines over the camera measure the garment in inches. Turn the camera on, clear the table, **1. Learn the empty table**; lay a letter sheet in the middle, **2. Calibrate with a letter sheet**; take the sheet away and **Save**. The lines never change what a scan does.",
     ],
     watch: "Change a setting only when the supervisor asks: the station's setup is shared by everyone on it.",
     next: ["camera"],
-    words: ["keys", "camera", "printer", "options", "dark"],
+    words: ["keys", "camera", "printer", "options", "dark", "measure", "measuring", "lines", "calibrate", "letter sheet", "inches"],
   }),
 
   // ── Something is wrong ──────────────────────────────────────────────────────────────
@@ -1030,7 +1033,7 @@ export const HELP_TOPICS = [
     words: ["planned", "plan", "ahead", "week", "schedule", "assign", "future"],
   }),
   T({
-    id: "board-orders", board: true, group: "howto", screens: ["board"], updated: "2026-12-08",
+    id: "board-orders", board: true, group: "howto", screens: ["board"], updated: "2026-12-11",
     title: "The Orders tab",
     when: "**Orders**: every order in one list, and **Planned** beside it.",
     steps: [
@@ -1039,9 +1042,10 @@ export const HELP_TOPICS = [
       "**Open** shows the order: Summary, Roster, Problems, Not confirmed, Log. **⬇ Sheet** is its Excel workbook.",
       "A waiting order: **✎ Edit**, **Release** (a station holds it), **↩ To planned**, **Remove**. A running one has **✎ Edit** too. An unfinished one opens the Unfinished orders.",
       "**Sort only** beside an order number: it was sent with No inspection.",
+      "An amber line **Possible batch problem: Twill peeling ×3 (Navy)**: the same flag on three or more garments of the order (of one team, when it has several). More likely the batch than the garment: check the rest of it. Not on the roster and duplicates do not count. It is a line only: no sound, no pop-up.",
     ],
     next: ["board-edit", "board-a4", "board-reports", "board-planned"],
-    words: ["orders", "list", "day", "date", "range", "order sheet", "excel"],
+    words: ["orders", "list", "day", "date", "range", "order sheet", "excel", "batch", "batch problem", "same flag", "repeat"],
   }),
   T({
     id: "board-outside", board: true, group: "howto", screens: ["board"], added: "2026-12-10", updated: "2026-12-10",

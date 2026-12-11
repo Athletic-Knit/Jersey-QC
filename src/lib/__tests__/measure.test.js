@@ -1,7 +1,7 @@
 // Measuring a jersey with the station camera (measure.js, 11 Dec 2026), on drawn pictures: an empty table, a letter
 // sheet to calibrate, and a "jersey" (a coloured rectangle, straight or at a slant).
 import { describe, it, expect } from "vitest";
-import { toMask, largestBlob, axes, hull, findSheet, measureFrame } from "../measure.js";
+import { toMask, largestBlob, axes, hull, findSheet, measureFrame, measureSummary } from "../measure.js";
 
 const W = 320, H = 180;
 const picture = (fill = [90, 70, 50]) => { const d = new Uint8ClampedArray(W * H * 4); for (let i = 0; i < d.length; i += 4) d.set([...fill, 255], i); return d; };
@@ -74,5 +74,21 @@ describe("measureFrame", () => {
     const m = measureFrame(f, bg, W, H, frameIn);
     expect(m.ok).toBe(true);
     expect(m.lengthIn).toBeLessThan(15.4);
+  });
+});
+
+describe("measureSummary (the admin panel's table)", () => {
+  it("gives each kind's median and its area against an adult 2XL stitched jersey", () => {
+    const rows = [
+      { kind: "a2x|st", widthIn: 24, lengthIn: 31, areaIn2: 600 }, { kind: "a2x|st", widthIn: 25, lengthIn: 32, areaIn2: 620 }, { kind: "a2x|st", widthIn: 26, lengthIn: 33, areaIn2: 640 },
+      { kind: "youth|st", widthIn: 18, lengthIn: 24, areaIn2: 310 },
+    ];
+    const s = measureSummary(rows);
+    expect(s.n).toBe(4);
+    expect(s.kinds[0]).toEqual({ kind: "youth|st", n: 1, widthIn: 18, lengthIn: 24, areaIn2: 310, vsRef: 0.5 });
+    expect(s.kinds[1]).toMatchObject({ kind: "a2x|st", n: 3, widthIn: 25, areaIn2: 620, vsRef: 1 });
+  });
+  it("has no ratio until a reference jersey is measured", () => {
+    expect(measureSummary([{ kind: "youth|su", widthIn: 17, lengthIn: 23, areaIn2: 300 }]).kinds[0].vsRef).toBeNull();
   });
 });
