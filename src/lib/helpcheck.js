@@ -6,6 +6,8 @@
 //   - **Help:** none — a test only          nothing an operator or the supervisor sees changed (say why)
 // changelogHelpProblems() lists what is wrong; help.test.js runs it on the real CHANGELOG, so a feature
 // merged without its Help fails the tests. Not imported by the app.
+// The Help screen itself is HelpModal in App.jsx, its topics src/lib/help.js (CLAUDE.md, "The in-app
+// Help"; map of the station's screens in docs/features/STATION-UI.md).
 
 export const HELP_START_HEADING = "In-app Help";   // the first entry the rule applies to (its heading contains this)
 

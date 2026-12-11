@@ -1,4 +1,18 @@
 // ── Floor configuration ───────────────────────────────────────────────────────
+// What the floor runs on, in one place: the model settings for the read, the
+// inspector's checks (CHECKS), the flag reasons with their route and report
+// category (REASONS, the app's flag catalogue APP_CATALOGUE, OLD_REASONS for
+// flags recorded under older wordings), the jersey types (JERSEY_TYPES), roles
+// and stations, and a station's DEFAULT_SETTINGS. The station (App.jsx), the
+// board (src/board/), the database tools (db/reference.js) and the Node server
+// import it; the hub's own modules (labels.js, garments.js, flags.js …) never
+// do, because config.js reads import.meta.env.
+// Data flow: the admin panel may replace the flag catalogue (setFlagCatalogue,
+// from /api/admin/config); the station's flag menu is reasonGroupsFor(type,
+// has); the board and the reports turn a flag's words back into its route,
+// tag and category with routeOfReason / severityOf / reasonCategory.
+// Guides: docs/features/STATION-UI.md (screens and design rules); CLAUDE.md,
+// "Flags and reasons" and "The checklist and the inspection regime".
 import { KEY_DEFAULTS } from "./lib/keydefaults.js";
 import { DEFAULT_MODEL, DEFAULT_EFFORT, DEFAULT_THINKING } from "./lib/vision.js";
 import { DEFAULT_GARMENT, GARMENTS, GARMENT_IDS } from "./lib/garments.js";
@@ -65,7 +79,7 @@ export const MARKER_STAYS = { id: "marker_stays", label: "Marker or pen that wil
 // weighs it, routeOfReason); every reason flags the jersey (the FLAGGED
 // screen) but the two fixed at the station, which carry their screen in
 // `inPlace` (the owner, 25 Nov 2026; Dirt or mark alone before): its emoji,
-// title and words ("It stays passed; the record keeps the flag." is added on the screen), the
+// title and words ("It stays passed" or "Clean, it goes back to the green screen", then "the record keeps the flag.", is added on the screen), the
 // two buttons, the note left on the green, and `stays`, the flag when the fix
 // does not work.
 // The menu in two steps (the owner, 1 Dec 2026, from the floor's own defect
@@ -215,6 +229,9 @@ export const flagCatalogue = () => live.catalogue;
 // A flag as it is now (its words may have been changed in the admin panel), by id: what the
 // station uses for the flags it raises itself (No size tag, the STOP sign, a fix that did not work).
 export const flagOf = id => live.byId.get(id) || APP_LIVE.byId.get(id) || BASE_FLAGS.get(id) || null;
+// The flat flag menu for an order (see ALL_REASONS_MENU above for the no-type case).
+// `jerseyType`: a JERSEY_TYPES id, or a list of construction kinds. Flags taken off the
+// menu in the admin panel and the flags the app raises itself are never in it.
 export function reasonsFor(jerseyType) {
   // A list of kinds ("stitched", "sublimated"): what the order's construction types say (src/lib/construction.js
   // menuKinds, 2 Dec 2026); a fault for one kind shows when the order has it; none: as with no type.
@@ -272,6 +289,9 @@ export const STATIONS = [
 ];
 export const stationOf = id => STATIONS.find(s => s.id === id) || null;
 
+// A station's settings as the app ships them. The settings in use are three layers
+// (src/lib/floorsettings.js): these, then the floor defaults saved in the admin panel,
+// then what the operator changed at that station (camera and rotation are per PC only).
 export const DEFAULT_SETTINGS = {
   ...KEY_DEFAULTS,        // scan Enter, select Enter, down A, up ↑, retry R, by hand W (src/lib/keydefaults.js, which the server reads too)
   rotation: 180,          // 0 | 90 | 180 | 270 — how the camera is mounted
@@ -346,6 +366,8 @@ function findReason(label) {
   const has = f => f.label.toLowerCase() === label || (f.was || []).some(w => w.toLowerCase() === label);
   return live.all.find(has) || ALL_REASONS.find(x => x.label.toLowerCase() === label) || null;
 }
+// The defect category of a flag (Decoration, Sewing, … ; "Order" for a duplicate, an extra
+// or a jersey not on the roster), from its words. Used by the reports and the database.
 export function reasonCategory(reason) {
   const label = String(reason || "").replace(/ — found after it passed$/, "").trim().toLowerCase();
   const r = findReason(label);
@@ -353,6 +375,7 @@ export function reasonCategory(reason) {
   if (/not on the roster|duplicate|^extra\b/.test(label)) return "Order";
   return "Other";
 }
+// Where a flagged garment goes ("Supervisor → stitcher" …), from the flag's words.
 export function routeOfReason(reason) {
   const label = String(reason || "").replace(/ — found after it passed$/, "").trim().toLowerCase();
   if (!label) return "Supervisor decides";
@@ -372,6 +395,7 @@ export const SEVERITY = [
   { tag: "SIGN OFF",    weight: 1, colour: "#94a3b8", test: /sign off/i },
   { tag: "DECIDE",      weight: 1, colour: "#94a3b8", test: /decides/i },
 ];
+// The board's tag for a flag: { tag, weight, colour, route } (REMAKE weighs most).
 export function severityOf(reason) {
   const route = routeOfReason(reason);
   const s = SEVERITY.find(x => x.test.test(route)) || SEVERITY[SEVERITY.length - 1];

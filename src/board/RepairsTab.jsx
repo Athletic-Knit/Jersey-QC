@@ -4,6 +4,9 @@
 // leaves by itself. At the top: how many went where (the route tags) and how many are old; under
 // it, one folded line an order, opened only when asked; a garment is one short line, its photo
 // only on 📷. A garment that will never come back through a station the supervisor closes.
+// The list comes from Board.jsx (GET /api/hub/repairs, no photos); a photo is fetched from the order's ledger only on
+// 📷 (hub.orderLedger); Close… writes hub.closeRepairs, and the next poll drops the garment.
+// Guide: docs/features/BOARD.md ("How a garment leaves Repairs").
 import { useMemo, useState } from "react";
 import { hub } from "../lib/hub.js";
 import { severityOf } from "../config.js";

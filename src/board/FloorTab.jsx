@@ -2,6 +2,8 @@
 // that reports). A tile says who, which order, how far, and ONE status; the counts of flags and
 // reads not confirmed show only when there are some. A click opens the station panel for more.
 // No flag lists here (the owner, 2 Dec 2026): they are on the Repairs tab.
+// Reads only what Board.jsx polled (stations, rosters, calls, the repair count); it writes nothing to the hub.
+// Guide: docs/features/BOARD.md.
 import { stationQueue } from "../lib/queue.js";
 import { STATIONS } from "../config.js";
 import { orderDone } from "../lib/ledgerview.js";

@@ -3,6 +3,7 @@
 // Body text 16, nothing under 14, the big numbers and the headings in the display face. Colours
 // are the brand tokens only (index.css), so light and dark both work. A status is a dot and a
 // word, never colour alone.
+// Guide: docs/features/BOARD.md.
 import { useEffect, useState } from "react";
 import { FONT_UI, FONT_DISPLAY } from "../shared.js";
 import { TONE, T } from "./util.js";

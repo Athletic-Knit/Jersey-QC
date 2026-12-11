@@ -7,6 +7,9 @@
 // npm start is the first. `npm run dev` is still Vite, for working on the code.
 // HTTPS: JQC_TLS_CERT and JQC_TLS_KEY in .env.local (files: the certificate IT issues for the server's name), else
 // the self-signed one the Vite server used (the same file, so a station that accepted it once is not asked again).
+// Flow: read .env.local (env.js) → build the app for the stage (build.js, unless --no-build) → createServerApp
+// (app.js) → listen; Ctrl+C or POST /api/server/stop (this PC only) closes the hub, the AI counts and the database
+// cleanly. Guide: docs/NODE-SERVER.md.
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";

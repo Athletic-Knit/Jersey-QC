@@ -15,8 +15,13 @@
 //
 // Pure: runs in the browser, on the hub (adminstore, admin-plugin) and in the tests; never
 // imports config.js. config.js holds the app's own catalogue and merges a saved one over it.
+// Data flow: admin panel (FlagEditor) → PUT /api/admin/settings/flags (cleanCatalogue) → the
+// admin file → /api/admin/config → a station's setFlagCatalogue (config.js) → the flag menu
+// (reasonGroupsFor, ScanOverlay mode "reasons"). Guides: docs/features/STATION-UI.md; CLAUDE.md,
+// "Flags and reasons".
 import { checkOfReason } from "./checks.js";
 
+// The report categories a flag counts under (the Defects sheet, the day sheet; 17 Nov 2026).
 export const DEFECT_CATEGORIES = ["Decoration", "Artwork", "Sewing", "Label", "Fabric", "Cleaning", "Order", "Other"];
 // Where a flagged garment goes: the routes an admin may pick (the board weighs them, SEVERITY in config.js).
 export const ROUTES = [
@@ -38,6 +43,7 @@ const LOCKED = new Set(LOCKED_IDS), RAISED = new Set(APP_RAISED_IDS), IN_PLACE =
 export const isLocked = id => LOCKED.has(id);
 export const isAppRaised = id => RAISED.has(id);
 
+// Limits cleanCatalogue enforces on a saved catalogue.
 export const MAX_CATS = 12, MAX_SUBS = 12, MAX_FLAGS = 100, MAX_WAS = 20;
 export const CAT_LABEL_MAX = 30, FLAG_LABEL_MAX = 40;
 const ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;
@@ -148,6 +154,7 @@ export function idFor(label, taken = [], sep = "_") {
   if (!used.has(base)) return base;
   for (let n = 2; ; n++) if (!used.has(`${base}${sep}${n}`)) return `${base}${sep}${n}`;
 }
+// Every id in a catalogue (categories, sub-categories, flags), for idFor's `taken`.
 export const allIds = catalogue => (catalogue?.cats || []).flatMap(c => [c.id, ...c.subs.flatMap(s => [s.id, ...s.flags.map(f => f.id)])]);
 
 // A checks list the admin panel saved before the catalogue, as a catalogue: each saved check a

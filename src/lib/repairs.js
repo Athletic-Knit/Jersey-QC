@@ -16,8 +16,11 @@
 //   - a line the supervisor closed (`closed[key]`, or the line marked `checkedOff`) is not.
 //
 // Pure: no hub state, no config.js (the board weighs the route from the reason itself).
+// Board guide: docs/features/BOARD.md.
 
 const runKeyOf = o => (o?.run ? `${o.order}|${o.run}` : `${o?.station}|${o?.order}`);
+// The key of one roster garment of one run: "<order>|<run>|<rowId>" (the station in place of the
+// run for a record from before runs). The hub keeps the supervisor's closes (`state.repairsClosed`) by it.
 export const repairKey = (o, rowId) => `${runKeyOf(o)}|${rowId}`;
 const extraKey = (o, ev) => `${runKeyOf(o)}|x${ev.id}`;
 const isDup = e => !!e && (!!e.dup || /^Duplicate\b/.test(String(e.reason || "")));
@@ -102,4 +105,5 @@ export const CLOSE_HOW = {
   scrapped: "Thrown out",
   other: "Closed",
 };
+// "Shipped short — supervisor (Name)": the resolution written on a closed line.
 export const closeWords = (how, by) => `${CLOSE_HOW[how] || CLOSE_HOW.other} — supervisor${by ? ` (${by})` : ""}`;

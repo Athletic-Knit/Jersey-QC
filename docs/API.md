@@ -24,12 +24,13 @@ The full list, with every body, is at the top of `hub-plugin.js`. In short:
 | Printing | `GET /print?station=`, `POST /print` | Labels to the Zebra queues on the server PC |
 
 **Today the state is `data/hub.json`** (and `data/hub-orders/` for parked orders), written whole after each change.
-The database ([DATABASE.md](DATABASE.md)) is built to replace it. Until it does, the testing server keeps a copy of
-it in the database.
+The database ([DATABASE.md](DATABASE.md)) is built to replace it. Until it does, the development server (and the
+testing server, once the database code is promoted there) keeps a copy of it in the database.
 
 ## The order lookup: `/api/orders/lookup` (db-plugin.js, new 2 Dec 2026)
 
-On the development and testing servers only.
+On the development and testing servers only (as of 11 Dec 2026 only development has the code; the Node server on
+development mounts it on production too, see [ORDER-LOOKUP.md](ORDER-LOOKUP.md)).
 
 `GET /api/orders/lookup?number=276752` returns:
 

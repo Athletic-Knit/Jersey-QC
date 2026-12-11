@@ -12,6 +12,8 @@
 //   - no text cut to nothing (a field that prints nothing but "…").
 // The estimate uses textUnits, not the real font's widths, so the check is a floor: a customer's label still wants
 // a paper sample (plan §9). Pure: it prints nothing and reads no file. It never imports config.js (the hub runs it).
+// Called by admin-plugin.js on every label save and import, and in the browser by the Labels tab (src/admin/LabelsEditor.jsx)
+// before Save is offered. Guide: docs/features/LABELS.md.
 import { printJob, labelSize } from "./labels.js";
 import { fields, marks, overlap } from "./zplfields.js";
 import { sampleLabels, SAMPLE_IDS, sampleKindOf } from "./labelsamples.js";

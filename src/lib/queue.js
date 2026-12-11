@@ -11,6 +11,7 @@
 
 // Its place in line: lower first.
 export const queuePos = r => Number.isFinite(r?.queuePos) ? r.queuePos : (r?.rushAt ? -r.rushAt : (r?.createdAt || 0));
+// Sort by place in line; two at the same place, the one sent first. (Board guide: docs/features/BOARD.md.)
 export const byQueue = (a, b) => (queuePos(a) - queuePos(b)) || ((a.createdAt || 0) - (b.createdAt || 0));
 
 const waiting = r => !r.takenBy && !r.planned;

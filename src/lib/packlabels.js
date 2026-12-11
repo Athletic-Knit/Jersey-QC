@@ -16,6 +16,11 @@
 // Each of them is laid out whole by its function below, which returns the ZPL of
 // every label it needs (the list: every page, last page first).
 // The tall rolls are the flag ticket's (`isTallTicket` in labels.js: 2 in wide, 2.5 in or more high).
+// Flow: printjobs.js builds these objects at the station (boxListLabels, boxFaceLabel, signoffLabel); the hub's printJob
+// (labels.js) hands each to packListZPL / boxFaceZPL / signoffZPL here. The layout* functions return the same ZPL with
+// every field's box recorded, for the tests, the admin panel's check and its previews. As of 11 Dec 2026 the count label
+// that once went with the packing list is retired (3 Dec 2026), and the sign-off ticket is to be retired by the labels
+// work (4 Dec 2026; its code stays until then). Guide: docs/features/LABELS.md.
 import { textUnits, byNumber, isTallTicket, FB_ROOM } from "./labels.js";
 import { bySize, shortSize, handPacked, handPackedGroups } from "./roster.js";
 import { intOpt, opt, word, shows, markOf, fieldOrder } from "./labeltypes.js";

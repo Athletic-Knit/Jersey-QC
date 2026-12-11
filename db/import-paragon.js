@@ -18,6 +18,8 @@
 //     `orders.prefilled` says which ones came from Paragon.
 //
 //   importParagonRows(db, rows, { now }) → { orders, added, linked (first seen on the floor), updated, unchanged, held, skipped, changedAfterStart }
+// The rows come from db/paragon/source.js (PARAGON_SOURCE: a file or BigQuery), called by db/pulls.js every 15 minutes
+// or by `npm run db -- paragon <dump>`. Guides: docs/PARAGON.md, docs/features/ORDER-SOURCES.md.
 import crypto from "node:crypto";
 import { cleanText, dbJson } from "./clean.js";
 import { styleKind } from "../src/lib/garments.js";

@@ -14,6 +14,12 @@
 // and from then on the gate waits through anything that looks like it without
 // calling the model. A near-featureless picture is taken as the table without
 // asking.
+//
+// Hands-free is an option in Settings, OFF by default since the floor notes of
+// 7 Dec 2026 (`autoScan` in DEFAULT_SETTINGS; floorsettings.js switched it off
+// once on every station). After a flag it waits for the scan button (waitPedal
+// in App.jsx). App.jsx owns the timer and the video; this file is the gate only.
+// Guide: docs/features/STATION-UI.md; CLAUDE.md, "Hands-free".
 
 // The camera frame shrunk to w × h grey pixels, drawn on `canvas`; null while
 // the video has no picture. Small enough to compare every frame cheaply.

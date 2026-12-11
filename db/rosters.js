@@ -12,6 +12,7 @@
 // account never replaces one Paragon set. A roster that comes in again for an order
 // already started is not merged: the differences go to roster_warning for the supervisor
 // (Noam, 1 Dec 2026: after finishing starts it rarely changes).
+// Guides: docs/WEBSITE-ROSTERS.md (the API and its sizes), docs/features/ORDER-SOURCES.md.
 import crypto from "node:crypto";
 import { cleanText, dbJson } from "./clean.js";
 

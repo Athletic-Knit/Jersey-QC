@@ -8,7 +8,9 @@
 // JERSEY_FLAG_LABEL_SIZE in .env.local) prints on the roll that replaced it.
 //
 // Imported by the station, the admin panel and the hub alike, so it imports nothing.
+// Guide: docs/features/LABELS.md ("Rolls").
 export const ROLL_IDS = ["2x3", "2x1", "1x0.5"];
+// A retired roll -> the roll that replaced it.
 export const RETIRED_ROLLS = { "2x4": "2x3" };
 // The roll settings of a station (Settings → Label printer) and of the floor's defaults.
 export const ROLL_KEYS = ["flagRoll", "boxRoll"];   // the sticker roll went with the jersey sticker (2 Dec 2026)

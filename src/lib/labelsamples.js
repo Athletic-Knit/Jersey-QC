@@ -4,6 +4,8 @@
 //   long     the same order with two very long team names (the worst case for every one-line text)
 //   walk     the owner's walk-through order of 25 Nov 2026 (U11 Tigers and U12 Bombers, #19 flagged, #44 missing)
 // Pure, like the rest of what the hub runs: it imports no config.js and prints nothing, it only builds label objects.
+// A new label type needs a line in sampleLabels below, or the admin check and previews never see it.
+// Guide: docs/features/LABELS.md.
 import { buildBinMap } from "./roster.js";
 import {
   packFromRecord, packBoxes, boxListLabels, boxFaceJobs, teamLabelJobs, damagedBoxLabel, notInBoxJobs,

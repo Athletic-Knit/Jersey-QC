@@ -6,6 +6,9 @@
 //   PlannedSection  the Orders tab's Planned part: by day, a search, assign one (a station menu) or several
 //                   at once (tick, then Assign), change its day, Remove;
 //   PickPlanned     from a station (its panel, or Assign one on its tile): add planned orders to its queue.
+// Writes go through hub.assignRoster / hub.planRoster / hub.removeRoster; a planned roster is never offered to a
+// station because the hub leaves it out of GET /rosters unless ?all=1 (src/lib/queue.js plannedOrders).
+// Guide: docs/features/BOARD.md.
 import { useMemo, useState } from "react";
 import { hub } from "../lib/hub.js";
 import { STATIONS } from "../config.js";

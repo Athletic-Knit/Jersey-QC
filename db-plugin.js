@@ -1,5 +1,7 @@
 // The database on the development and testing servers (vite.config.stage.js; never the floor's
-// vite.config.js). It does three things, all beside the hub and none in its way:
+// vite.config.js). The Node server (server/app.js) mounts the same service, `createDbService`, on every stage: on
+// production it copies only to a real Postgres (DATABASE_URL, `needUrl`), and without one the copy and the pulls are
+// off while the order lookup still answers from the website. It does these things, all beside the hub and none in its way:
 //   - keeps a shadow copy of the hub in the database: every JQC_DB_SYNC_SECONDS (120) the hub's state
 //     is imported (db/import-hub.js; the hub's own memory, else its data file);
 //   - answers the station's order screen: GET /api/orders/lookup?number=276752 → Paragon's order from
@@ -13,6 +15,8 @@
 // The database: DATABASE_URL in .env.local (a Postgres server), else PGlite kept in data/pg-<stage> (one
 // process at a time: stop this server before running `npm run db` on the same folder). The website's
 // token: AK_ROSTERS_TOKEN in .env.local. JQC_DB=off turns all of it off.
+// The hub's data file stays the record: nothing here ever writes to the hub.
+// Guide: docs/features/ORDER-SOURCES.md; the tables and commands: docs/DATABASE.md.
 import fs from "node:fs";
 import process from "node:process";
 import path from "node:path";

@@ -8,6 +8,11 @@
 //   - one the Jersey QC order left open (`into`, the pool box's id): the outside order's garments went into it, and
 //     the pool box is taken by the outside order (case: the outside order came after).
 // Pure: the hub (hub-plugin.js), the board and the tests share it.
+// Flow: OutsideOrderDialog (board, or a station through StationOutside) → POST /api/hub/outside → cleanOutside →
+// outsideRecord (the ledger record "outside|<order>" under today) and outsidePoolBoxes (the open-box pool, keyed by
+// outsideBoxKeys exactly as a station's openBoxKeys looks: a box keyed differently is silently never taken).
+// The form's helpers (targetOf, boxFit, boxesOfRecord, fitBoxesToOrder, wantedOf, packedBySize) run in the browser only.
+// Guide: docs/features/OUTSIDE-ORDERS.md.
 
 import { normaliseRosterRows, bySize, fieldKey, ALL_KEY } from "./roster.js";
 

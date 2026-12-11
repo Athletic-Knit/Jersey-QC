@@ -19,6 +19,12 @@
 // The station's own switches (Settings → Label printer: flagTickets, binLists, boxAutoPrint) still turn printing off first.
 //
 // Pure, like labeltypes.js: it imports no config.js, because the hub-side store reads it (adminstore.js).
+// Flow: the admin panel's Print rules sub-tab saves deltas (checkRuleChange, PUT /api/admin/settings/printRules); a station
+// reads them with its floor config (stationPrintRules in hub.js; an order keeps the rules it started with) and asks
+// printsOn / labelsFor at each event in App.jsx. A saved rule lives on that server only, never in git.
+// As of 11 Dec 2026 the sign-off ticket's rule still prints it at both Finish events by default; its retirement (decided
+// 4 Dec 2026) is not done in code. The damagedBox `what` text names the Boxes dialog, which the Packing screen replaced.
+// Guide: docs/features/LABELS.md.
 import { labelTypeOf } from "./labeltypes.js";
 
 // The events, in the order the admin panel lists them.

@@ -8,6 +8,9 @@
 // A row grows a little on hover and on keyboard focus, and shows its one line of help (and row 1 its steps), so the
 // supervisor sees where it leads before choosing. CSS only, no library; prefers-reduced-motion keeps it still.
 // ✎ Edit and Orders → Planned's ＋ Plan an order still open Assign an order directly.
+// It holds no data and calls no hub route: each row calls back into Board.jsx (onLookup, onManual, onPlanned,
+// onUnfinished), which opens the next dialog with the station carried through.
+// Guide: docs/features/BOARD.md ("Start an order").
 import { useState } from "react";
 import { stationLabel, FONT_DISPLAY } from "../shared.js";
 import { Dialog, Btn } from "./ui.jsx";

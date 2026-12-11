@@ -13,6 +13,8 @@
 //
 // Each pull leaves a row in sync_log (source paragon or website): when, whether it worked, how much came in, the error.
 // GET /api/db/status shows the last of each.
+// Status (11 Dec 2026): the website pull runs wherever the database runs with AK_ROSTERS_TOKEN set; the Paragon pull is off everywhere
+// (no access to BigQuery yet). Guides: docs/PARAGON-CONNECT.md (the last step), docs/features/ORDER-SOURCES.md.
 import { importParagonRows } from "./import-paragon.js";
 import { fetchOrderRosters, importWebsiteRosters } from "./rosters.js";
 import { fetchParagonRows, paragonConfig } from "./paragon/source.js";

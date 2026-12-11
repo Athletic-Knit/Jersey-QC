@@ -12,6 +12,11 @@
 // All of it is one section of the admin file, `settings.qc`, edited in the admin panel; none saved
 // is the app's own (`defaultQc`), which asks exactly the checks the floor asked before.
 // Pure: runs in the browser, on the hub and in the tests; never imports config.js.
+// Data flow: the admin panel saves `settings.qc` (QcEditor, PUT /api/admin/settings/qc,
+// cleanQc); the order screen (ConstructionPicker, or the Paragon form read by orderform.js)
+// sets the order's construction; checksForOrder gives that order's checks, and uncovered /
+// constructionStop (shared.js) refuse a start when a type has no check. Guide: CLAUDE.md,
+// "Construction types and the checks they call for" (on development, testing and production).
 import { cleanChecks, MAX_CHECKS, CHECK_LABEL_MAX } from "./checks.js";
 import { checksOf } from "./flags.js";
 import { CATALOGUE_STYLES } from "./catalogue-styles.js";

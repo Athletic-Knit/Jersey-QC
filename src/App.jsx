@@ -6362,7 +6362,7 @@ export function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, coun
   const openOnes = bins.filter(b => b.open && b.count > 0);
   const [keep, setKeep] = useState(() => new Set(shipWith.length ? openOnes.filter(b => !(b.room >= 0.85 && b.suggestId === "large") && !(b.heavy >= 0.9) && b.suggestId !== "more").map(b => b.bin) : []));
   // Finish order asks nothing more (the owner, 9 Dec 2026: "finish order assumes the order is done and everything is
-  // good"): the question of floor note 26, "Print the not-in-box list?", moved to Finish later (`ParkPrintChoice`).
+  // good"): the question of floor note 26, "Print the not-in-box list?", moved to Finish later (`parkPrintGroups` / `parkWithLists`, the choice drawn under `showPark`).
   const confirm = useCallback(() => onConfirm([...keep]), [onConfirm, keep]);
   const count = s => roster.filter(r => r.scanned === s).length;
   const remaining = roster.filter(r => !r.scanned).length;

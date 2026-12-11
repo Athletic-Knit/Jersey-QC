@@ -1,6 +1,9 @@
 // The Paragon order form PDF, read in the browser (2 Dec 2026): pdf.js from the CDN, loaded once,
 // as SheetJS and ExcelJS are; its text pieces go to parseOrderForm (src/lib/orderform.js). The form
 // repeats each item's pages, so the first MAX_PAGES are enough.
+// Not a label module: App.jsx calls readOrderPdf when a Paragon order form PDF is chosen ("how it is made with the
+// Paragon PDF": constructionFromForm sets the construction type from it). See "Construction types" in CLAUDE.md;
+// listed in docs/features/LABELS.md only because it sits with the print code.
 import { parseOrderForm } from "./orderform.js";
 
 const BASE = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";

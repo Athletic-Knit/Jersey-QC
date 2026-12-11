@@ -4,6 +4,8 @@
 //   as its lines. `full` is the safe estimate of a text's length (textUnits), `w`/`h` what font 0 prints (0.85 of it).
 // marks(zpl): the mark of every label (I, O, AK; 2 Dec 2026), from the ^FXMARK comment each layout writes:
 //   [{ label, mark, x, y, w, h }].
+// Not a full ZPL reader (zplparse.js is, for the admin panel's previews): it answers "where do the texts sit".
+// Guide: docs/features/LABELS.md.
 import { textUnits } from "./labels.js";
 
 export function fields(zpl) {

@@ -28,6 +28,8 @@
 //
 // The counting rules come from the app itself (export.js undidPass, ledgerview.js isDupFlag, roster.js
 // binOfRow), so the reporting views count what the Excel day sheet counts; db/__tests__ checks they agree.
+// A new field the hub stores is NOT copied until it is taught here (and given a column in a new migration):
+// docs/DATABASE-CHANGES.md lists what the floor's changes asked of this file. Guide: docs/DATABASE.md.
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";

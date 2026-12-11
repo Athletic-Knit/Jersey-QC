@@ -3,7 +3,8 @@
 // per run of an order on a station, and every scan event. These rules decide
 // which record is "the order", which events belong to it, and whether it is
 // finished. They live here, not in App.jsx, so tests can hold them (code review
-// of 23 Nov 2026, M7, M10, M12).
+// of 23 Nov 2026, M7, M10, M12). The board's tabs, the order view, the Excel sheets (export.js) and db/import-hub.js all use them,
+// so a change here changes what every report counts. Guide: docs/features/BOARD.md.
 
 // The same record and the same events: one run of an order on a station.
 // Events from before runs existed carry none and match any run.

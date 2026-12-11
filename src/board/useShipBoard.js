@@ -3,6 +3,7 @@
 //                    order started): its row says "278186's box is left open for 278185." and nothing more (the user).
 //   useStaleLabels   fix 6: a finished order whose outside labels say "Box X of Y" with a Y the shipment no longer has
 //                    (another order of it was recorded after they printed): its row offers to print them again.
+// Guides: docs/features/SHIP-WITH.md (the shipment rules), docs/features/BOARD.md (the Orders tab).
 import { useEffect, useMemo, useState } from "react";
 import { hub } from "../lib/hub.js";
 import { shipWithInfo, shipPlace, shipmentOf } from "../lib/shipwith.js";

@@ -10,6 +10,9 @@
 // nothing restarts when a file is saved. A change reaches the floor when the server is started again (promotion).
 //
 // createServerApp only builds the request handler: server/index.js listens. Tests call `handler` directly.
+// Status (11 Dec 2026): on development only; testing and production still run Vite (vite.config.js). On development the
+// "Jersey QC server" task (tools/serve-hidden.vbs, `npm start`) and tools/promote.ps1 already expect this server.
+// Guides: docs/NODE-SERVER.md (the plan), docs/features/ORDER-SOURCES.md (the database and the lookup it mounts).
 import path from "node:path";
 import process from "node:process";
 import { createHub } from "../hub-plugin.js";

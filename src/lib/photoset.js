@@ -3,6 +3,8 @@
 // ("#12 LEACH · Twill peeling"). The lightbox (App.jsx) walks between them.
 // Out of App.jsx only because a component file may export components alone
 // (Vite's fast-refresh rule).
+// The damage photos are taken on the station's FLAGGED screen (docs/features/STATION-UI.md).
+// Returns { pics: [{ src, damage }], index, caption }.
 export function photoSet(photo, damagePhotos = [], index = 0, caption = "") {
   const pics = [...(photo ? [{ src: photo, damage: false }] : []), ...(damagePhotos || []).filter(Boolean).map(src => ({ src, damage: true }))];
   return { pics, index, caption };

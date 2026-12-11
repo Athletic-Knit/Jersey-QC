@@ -23,13 +23,24 @@
 //
 // garments.js also runs on the hub (labels.js draws the outlines on the
 // ticket), so it never imports config.js.
+//
+// Data flow: the order's garment (GarmentPicker on the order screen, or the
+// roster's `style` column through garmentOf) → the "where is the damage" step
+// (GarmentMap in App.jsx, ScanOverlay mode "locate") → the flag's `garment` and
+// `spots` → the ticket, the board and the damage report (damage.js).
+// The points come from garment-shapes.js, which tools/svg-garments.mjs
+// generates from assets/garments/*.svg: never edit it by hand.
+// Guides: docs/features/STATION-UI.md; CLAUDE.md, "Garments".
 
 import { SHAPES } from "./garment-shapes.js";
 
+// The two views every garment has, and their default captions (a kind may name
+// its own, `sides`: the baseball pants' "Right side" / "Left side").
 export const SIDES = ["front", "back"];
 export const SIDE_LABELS = { front: "Front", back: "Back" };
 // The operator marks at most this many spots; then Done (the owner, 23 Nov 2026).
 export const MAX_SPOTS = 3;
+// The most common order (the owner, 24 Nov 2026); also what an unknown kind draws.
 export const DEFAULT_GARMENT = "hockey";
 
 const round = v => Math.round(v * 1000) / 1000;
@@ -133,6 +144,8 @@ const garmentbag = kind("garmentbag", "Garment bag", "Apparel", [
   area("loop", "hanger loop", [0.4, 0, 0.56, 0.092]), area("zip", "zip", [0.47, 0.1, 0.535, 1], "back"),
   ...bodyGrid(0.001, 0.092, 0.999, 1)], { extra: { back: [[[0.503, 0.1], [0.503, 0.99]]] } });
 
+// Every kind by id (13 on 26 Nov 2026), its ids in menu order, and the picker's
+// groups (Hockey, Basketball, Baseball, Apparel) in the order they first appear.
 export const GARMENTS = { hockey, hockeypants, socks, basketball, basketballpants, baseball, baseballpants, hoodie, jacket, longtee, pants, shorts, garmentbag };
 export const GARMENT_IDS = Object.keys(GARMENTS);
 export const GARMENT_GROUPS = [...new Set(GARMENT_IDS.map(id => GARMENTS[id].group))];
@@ -314,6 +327,7 @@ export const orderGarmentOf = kind => (isKind(kind) ? kind : DEFAULT_GARMENT);
 // garment point (0–1) into viewBox units and back; the station's tap handler
 // and its tests use them, so the two agree.
 export const VIEW_H = 100;
+// The viewBox of one side of a kind: { kind, w, h, pad, vbW, vbH }.
 export function garmentView(kind) {
   const g = garment(kind), pad = 8, w = Math.round(g.aspect * VIEW_H * 10) / 10, h = VIEW_H;
   return { kind: g.id, w, h, pad, vbW: w + 2 * pad, vbH: h + 2 * pad };

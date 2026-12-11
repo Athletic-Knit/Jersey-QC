@@ -19,6 +19,8 @@
 //   nothing on the roster like it             → red "NOT FOUND"
 // Whether a read may be green at all (doubtful reads, whole names, 07 vs 7…) is
 // the matcher's job: see the rules at the top of match.js.
+// The screens themselves are ScanOverlay's modes in App.jsx: a map of them is in
+// docs/features/STATION-UI.md.
 import { findMatches } from "./match.js";
 
 // The camera's read (vision.js field names) as the matcher's options.

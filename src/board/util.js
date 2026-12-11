@@ -1,4 +1,7 @@
-// The supervisor board's helpers that are not components (kept apart from ui.jsx for Vite's fast refresh).
+// The supervisor board's helpers that are not components (kept apart from ui.jsx for Vite's fast refresh):
+// the type sizes and tones every tab uses, the clock hook, a tile's one status line (`stationStatus`), the roster
+// preview line on Assign, and the day helpers behind the Orders and Reports day picker. No hub calls here.
+// Guide: docs/features/BOARD.md.
 import { useEffect, useState } from "react";
 import { FONT_UI, FONT_DISPLAY } from "../shared.js";
 import { orderDone } from "../lib/ledgerview.js";

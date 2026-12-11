@@ -12,6 +12,9 @@
 // Everything here is plain arithmetic on RGBA pixel arrays: no camera, no DOM, so the tests run it on drawn pictures.
 // Limits, said plainly: the camera must look straight down and not move after calibrating; a jersey lies flat under
 // the camera but goes into the box folded, so this measures fabric, not the room it takes folded.
+// Where it runs: measureFrame in the station's MeasureOverlay.jsx (every 0.2 s), findSheet through measurecam.js's
+// calibrate, measureSummary on the hub (GET /api/hub/measures, for the admin panel's Jersey measures card).
+// Guide: docs/features/MEASURING.md.
 export const MEASURE_W = 320;
 export const SHEET_IN = { l: 11, w: 8.5 };
 

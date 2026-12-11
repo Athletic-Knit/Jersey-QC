@@ -18,6 +18,7 @@
 //   compare [data/hub.json] [--copy]     does the database say what the hub says? (db/compare.js; --copy imports first)
 //
 // Options: --photos <dir> (default data/photos), --pglite <dir> (default data/pg).
+// Guides: docs/DATABASE.md ("Running it"), docs/DATABASE-SETUP.md, docs/features/ORDER-SOURCES.md.
 import fs from "node:fs";
 import path from "node:path";
 import { openDb } from "./client.js";

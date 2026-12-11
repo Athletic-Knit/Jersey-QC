@@ -16,6 +16,13 @@
 // at a median 1.0 s, the same result as Sonnet 5.5 at 1.9 s and a tenth of
 // the price. The order's numbers in the prompt and the matcher rules do the
 // work; the bigger model is not needed. Haiku 4.5 misses upside-down numbers.
+// Data flow: App.jsx (doRunScan → readOne) sends a frame here through the
+// server's AI proxy; the parsed read goes to match.js, and scanpolicy.js picks
+// the screen. The read returns no confidence score: doubt is only what the
+// model reports (number_complete, name_complete, laid_flat, position…).
+// Recognition is tested with the live model by tools/recog-stress.mjs; every
+// failure found is written in tools/RECOGNITION-FINDINGS.md. Guide:
+// docs/features/STATION-UI.md.
 export const DEFAULT_MODEL = "claude-haiku-5-5";
 export const DEFAULT_EFFORT = "low";
 export const DEFAULT_THINKING = "off";   // "adaptive" | "off"
@@ -166,13 +173,14 @@ export { parseModelText };
 const RETRYABLE = new Set([408, 409, 425, 429, 500, 502, 503, 504, 529]);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-/**
- * Calls the Anthropic Messages API through the dev proxy with a timeout and a
- * single retry on network errors / rate limits. Throws with a readable message.
- */
 // The order's numbers, as a line for the prompt: with them the model can tell
 // that a lone "5" right of centre on an order that has #35 is probably a 35
 // with the 3 under a fold — the check a person would make. Kept short.
+// Known side effect (floor test, 2 Dec 2026): a jersey NOT on the roster may be
+// pulled to a roster number by this list (a #36 read as #35, which had passed,
+// gave ALREADY DONE; on an unscanned number it would be a wrong green). A second
+// read without the list on risky scans was proposed, not built: see
+// docs/features/STATION-UI.md, "Open items".
 export function orderNumbersHint(numbers) {
   const list = [...new Set((numbers || []).map(n => String(n ?? "").trim()).filter(Boolean))].sort((a, b) => Number(a) - Number(b)).slice(0, 120);
   if (!list.length) return "";

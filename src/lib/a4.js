@@ -19,6 +19,11 @@
 // An empty section prints "None.", so the paper shows it was looked at.
 // Pure functions: a4Sections(pack) reads an order (a pack: packFromRecord of the
 // hub's record), a4Html(sections) builds the page. App.jsx prints it.
+// Since 2 Dec 2026 the station prints the MISSING, DAMAGED and EXTRAS & DUPLICATES
+// lists and the sign-off ticket on labels again (printjobs.js openItemsParts,
+// signoffJobs); these Letter pages stay as they are, for the supervisor. The
+// paragraph above saying the station no longer prints them is from 30 Nov 2026.
+// Guide: docs/features/LABELS.md.
 import { orderSummary, damagedItems, packBoxes } from "./printjobs.js";
 import { inBin, shortSize, bySize, teamKey, isBlankRow } from "./roster.js";
 

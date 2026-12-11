@@ -2,6 +2,8 @@
 // five days before it, then "Pick a date" and "A range of dates" (each opens its date boxes
 // beside the menu with Show). A date or range picked that is not on the menu shows on it as itself.
 // `days` (optional): the days the hub has scans for; a recent day with none says "no scans".
+// It only picks: `onDay(day)` ("" = today) or `onRange({ from, to })`; the tab that holds it fetches the ledger.
+// Guide: docs/features/BOARD.md.
 import { useState } from "react";
 import { Btn } from "./ui.jsx";
 import { input, lastDays, dayName, spanName, KEEP_DAYS, shiftDay } from "./util.js";

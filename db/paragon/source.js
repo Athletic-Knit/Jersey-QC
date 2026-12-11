@@ -16,6 +16,7 @@
 //                                     `gcloud auth application-default login --impersonate-service-account …`)
 //               PARAGON_BQ_LOCATION   the dataset's location (default US)
 //   Not yet run against the real table: see "THE CONNECTION" below and docs/PARAGON-CONNECT.md.
+// Overview of every way an order gets in: docs/features/ORDER-SOURCES.md.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

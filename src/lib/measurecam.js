@@ -1,5 +1,7 @@
 // The station camera for measuring (trial, 11 Dec 2026): a frame from the video, the empty table kept on this PC, and
 // calibrating with a letter sheet. Browser only (canvas, localStorage); the arithmetic is in measure.js.
+// Used by App.jsx (Settings → Measuring jerseys' two buttons, and hands-free learning the empty table again when it
+// scans "no jersey") and by MeasureOverlay.jsx (grabFrame). Guide: docs/features/MEASURING.md.
 import { MEASURE_W, findSheet } from "./measure.js";
 
 const BG_KEY = "jerseyqc.measure.bg";   // the empty table, a small JPEG, so a reload does not forget it
@@ -21,6 +23,8 @@ export function learnTable(video) {
   try { localStorage.setItem(BG_KEY, f.canvas.toDataURL("image/jpeg", 0.85)); } catch { /* full: kept for this session only */ }
   return f;
 }
+// The empty table kept on this PC, read back at start-up → Promise of { data, w, h } or null (never learnt, or the
+// picture cannot be read). It is the JPEG learnTable saved, so it is MEASURE_W wide like every frame.
 export function loadTable() {
   return new Promise(resolve => {
     let url = null;

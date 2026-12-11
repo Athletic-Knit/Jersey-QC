@@ -2,9 +2,11 @@
 
 *For developers. Written 1 Dec 2026, for the change merged into `development` on that day (commit `cfec78d`).*
 
+**Status (checked 11 Dec 2026):** on **development** (`d56c464`), **testing** and **production** (both `28174d1`, promoted 8 Dec 2026), together with its follow-up "Wait — is #N really missing?" (`2e0f983`). The floor runs it. Checked with `git merge-base --is-ancestor cfec78d origin/production` (and the same for `2e0f983` and `origin/testing`).
+
 This page explains one part of the app: how every camera read is kept until someone decides what it was. Read it before you change anything on the result screens (green, yellow, red, ALREADY DONE), Finish order, Finish later, the saved session or the reports.
 
-For how the whole app fits together, start with [README.md](../README.md). For every rule and its history, see [CLAUDE.md](../CLAUDE.md), section "The scan journal".
+For how the whole app fits together, start with [README.md](../../README.md). For every rule and its history, see [CLAUDE.md](../../CLAUDE.md), section "The scan journal". A map of the station's screens is in [STATION-UI.md](STATION-UI.md).
 
 ---
 
@@ -51,6 +53,7 @@ flowchart LR
 | **Not confirmed** | Ended, but not as passed or flagged, and not settled. This is what the operator must check |
 | **Settled** | A not-confirmed entry that has been dealt with: `passed later`, `flagged later`, `scanned again`, `dismissed: not this order` |
 | **Row** | One line of the roster, one garment of the order (`_id`) |
+| **Pedal** | The scan button (it sends Enter). The floor replaced the foot pedal with a button; this page and the code still say "pedal" |
 
 ## 4. What an entry holds
 
@@ -127,7 +130,7 @@ These are the floor's rules. A change that breaks one is a bug, even if the test
   - a Not confirmed tab and column on the day sheet;
   - **Flagged / Flag reason / Flagged at / Flagged by / Came back** columns on QC Results, so a repaired garment keeps its flag history on its row.
 
-The operator's view is described in [docs/OPERATOR-GUIDE.md](OPERATOR-GUIDE.md) ("Not confirmed").
+The operator's view is described in [docs/OPERATOR-GUIDE.md](../OPERATOR-GUIDE.md) ("Not confirmed").
 
 ## 9. How to test it
 
@@ -149,7 +152,7 @@ Simulation settings:
 
 **In a browser without spending tokens.** This is how it was checked on 1 Dec 2026:
 
-1. Start the test server (port 5174).
+1. Start the test server (port 5174; the shared one runs on Arshil's PC, AK-NB-164, and needs a `git pull` of `development` to show new work).
 2. Open `http://localhost:5174/?station=station2` and sign in.
 3. Send a roster to the test hub (`POST /api/hub/rosters`).
 4. Before pressing **Start camera**, paste the code below into the browser console. It answers every read with `window.__read`, so no request reaches the model, and gives the app a fake camera.
@@ -182,6 +185,6 @@ A reload removes the code: paste it again after each reload. Printing is off on 
 
 ## 11. When you change this
 
-- Update this page, the "The scan journal" section of [CLAUDE.md](../CLAUDE.md), and the operator guide if what people see changes.
+- Update this page, the "The scan journal" section of [CLAUDE.md](../../CLAUDE.md), and the operator guide if what people see changes.
 - Add a test beside the existing ones and run the 3,000-order simulation.
 - Try it on the test server with the camera stubbed (section 9).

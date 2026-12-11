@@ -6,6 +6,9 @@
 // one: the form's ORDER # box, else the order_id in the address printed at the foot of each page),
 // the style (A3000-000 → A3000), the customer, the boxes ticked and the decoration codes.
 // Pure: no PDF library here (src/lib/orderpdf.js loads pdf.js in the browser).
+// Used by ConstructionPicker's "order form" button (App.jsx, `onForm`), on the station's setup form and the board's
+// Assign an order: it fills "how it is made" and, where empty, the order number, customer and style. It is the way in
+// for an order the database does not have. Guide: docs/features/ORDER-SOURCES.md ("A roster file").
 export const GRID_LABELS = ["SUB ON TWILL", "TACKLE TWILL", "SUBLIMATION", "PERMA TWILL", "HEAT TRANSFER", "STOCK", "SUB PERMA TW", "SCREEN PRINT", "EMBROIDERED"];
 
 const ROW = 4;   // pieces whose y is this close are on one line of the grid

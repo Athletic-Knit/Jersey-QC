@@ -9,6 +9,12 @@
 // it is whole or not there; a file that cannot be read is never written over (the
 // store says why, and the panel shows it); a file that reads but does not parse is
 // kept aside as .unreadable-… and the store starts fresh.
+//
+// Every clean… function below takes what the panel sent and returns { map (or list), error }: the value cleaned, or
+// "" and a sentence saying why it was refused, so admin-plugin.js can answer 400 with words the panel shows. The
+// database reads this file too (db-plugin.js adminSettings → db/import-hub.js: the flag catalogue, break times and
+// construction types reach the database at every copy).
+// Docs: CLAUDE.md "The admin panel"; docs/features/ORDER-SOURCES.md ("The admin panel, where it touches orders").
 import { cleanChecks } from "./checks.js";
 import { ROLL_IDS, ROLL_KEYS, currentRoll } from "./rolls.js";
 import { cleanCatalogue, checksOf, catalogueChanges } from "./flags.js";

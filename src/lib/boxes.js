@@ -6,6 +6,7 @@
 // flat count is the rule the box model is measured against: the smallest of a
 // bag, a small, a medium and a large box whose jersey count holds the bin;
 // more than a large box holds is that many large boxes.
+// Do not use it for new station code: boxmodel.js is the model (docs/features/PACKING.md, "Learning from the floor").
 export const DEFAULT_BOXES = { boxBag: 1, boxSmall: 6, boxMedium: 15, boxLarge: 30 };
 export const BOX_KINDS = [
   { id: "bag",    key: "boxBag",    label: "Bag" },

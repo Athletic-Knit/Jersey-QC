@@ -1,5 +1,10 @@
 # Database: changes the floor's work asks of it
 
+**Status (11 Dec 2026):** the database is on `development` since 9 Dec 2026 (`29cad9c`), with every item below done
+(migrations 006, 007, 009, 010); step 7 of the order of work (merging back into `development`) is done. Not reviewed
+here yet: what development added from 10 Dec 2026 (outside-order records, `fill` on box answers, `state.measures`,
+`repeats` on order records); see [features/ORDER-SOURCES.md](features/ORDER-SOURCES.md), "Open items".
+
 The first database build was moved to the week of 7 Dec 2026 (Noam, 3 Dec 2026). Until then Shiv and Arshil keep changing the app on `development` and its feature branches. This note lists, change by change, what the database (`db/`, on branch `node-server`) must take so nothing is lost at the merge. It is a design list. Items marked **done** are built on `feature/database` (the co-op, 8 Dec 2026: `node-server` is left as Noam made it; `development` was merged into `feature/database` at `6c2d6b1`). Migration 006 and `db/__tests__/since-dec2.test.js`.
 
 It is kept up to date by a daily check of the repository (see "How this note is kept" at the end).

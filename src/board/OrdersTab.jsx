@@ -5,6 +5,10 @@
 // One line an order; a click opens it (the order view), or for a put-aside order the pile.
 // Above it, two views (the owner, 3 Dec 2026): Orders (this list) and Planned (set up ahead, not on
 // the floor yet; PlannedOrders.jsx), where the supervisor assigns them to the stations day by day.
+// A row may also carry: ✎ Edit (a waiting or running order's roster), Sort only, the Possible batch problem lines
+// (repeats.js, filed by the hub on the record), and the ship-with lines (useShipBoard.js). The tab fetches the
+// ledger itself (useLedgerOrders, every 20 s); the rosters and the pile come from Board.jsx.
+// Guide: docs/features/BOARD.md.
 import { stationQueue, ordinal, byQueue, plannedOrders } from "../lib/queue.js";
 import { PlannedSection } from "./PlannedOrders.jsx";
 import DayPicker from "./DayPicker.jsx";

@@ -8,6 +8,9 @@
 //     database too (db/rosters.js) when there is one.
 // Either may be missing: no database (Paragon unknown), no token (no roster), or an order the website does not
 // have (a socks order). → { found, order, garments, decorations, roster, notes, sources, warnings }.
+// Called by db-plugin.js for GET /api/orders/lookup (the station's setup form, the board's Assign an order, the
+// Ships with check and the outside-order form). Paragon's part is empty until Paragon is connected (PARAGON_SOURCE).
+// Guides: docs/ORDER-LOOKUP.md, docs/features/ORDER-SOURCES.md.
 import { fetchOrderRosters, importWebsiteRosters, rosterLinesOf, websiteOrderOf } from "./rosters.js";
 
 const S = v => (v === null || v === undefined ? "" : String(v).trim());

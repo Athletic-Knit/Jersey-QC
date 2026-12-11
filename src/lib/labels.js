@@ -1,5 +1,14 @@
 // ── Labels for the Zebra ─────────────────────────────────────────────────────
-// Two kinds, both ZPL (the Zebra's own language) sent raw to the printer by
+// The guide: docs/features/LABELS.md (every label, when it prints, which rule switches it, how a
+// print travels, the printer's state).
+// How data flows through this file: the station builds label OBJECTS (printjobs.js, the builders
+// below, packlabels.js) and posts them to the hub (POST /api/hub/print); the hub calls printJob
+// here, which lays every object out as ZPL for the roll the station named, with the admin panel's
+// label set (labeltypes.js), and hands the text to tools/print-raw.ps1. The station also calls
+// printJobSafe, only to count the labels a print will make.
+// As of 11 Dec 2026 the floor uses the 2 x 3 in roll alone (2 x 4 in was retired on 2 Dec 2026,
+// rolls.js); the 2 x 1 in and sticker layouts are kept and pinned by fixtures/labels-2x1.json.
+// The kinds, all ZPL (the Zebra's own language) sent raw to the printer by
 // the hub, so no browser print dialog and no driver rendering are involved:
 //   • a jersey sticker (1 x 0.5 in), no longer printed by the station (the
 //     owner, 2 Dec 2026); the hub still lays one out for an old station page;
@@ -18,7 +27,7 @@
 // The sticker roll is 1 in wide by 0.5 in tall (JERSEY_LABEL_SIZE); every
 // layout is in fractions of the label so another roll only needs the setting.
 //
-// The tall rolls (2 x 3 in, 2 x 4 in; the owner, 23 Nov 2026) replace the
+// The tall rolls (2 x 3 in, 2 x 4 in, the latter retired on 2 Dec 2026; the owner, 23 Nov 2026) replace the
 // 2 x 1 in roll on the ticket printer. On them the flag ticket prints today's
 // 2 x 1 in ticket in its top inch and, under it, the garment from the front
 // and the back with the damage marked (garments.js); the team spot and DAMAGED
@@ -191,6 +200,9 @@ export const TALL_TICKET_IN = 2.5;
 // In dots, like pagesPerLabel, so the two never disagree about a roll.
 const dpiOf = size => Number(size?.dpi) || 203;
 export const isTallTicket = size => (Number(size?.h) || 0) >= Math.round(TALL_TICKET_IN * dpiOf(size)) && (Number(size?.w) || 0) >= Math.round(2 * dpiOf(size));
+// The ZPL of one flag ticket (a flagLabel object) for `size`, printed FLAG_COPIES times by its own ^PQ. On a tall roll
+// the 2 x 1 in ticket fills the top inch and the garment with its spots is drawn under it (flagPanels); a set (`cfg`)
+// may hide or reorder the black column's lines.
 export function flagLabelZPL(l, size = labelSize(DEFAULT_FLAG_LABEL_SIZE), cfg = null) {
   const T = "flagTicket", maxLines = intOpt(cfg, T, "reasonLines", 3, 1, 3), showStation = shows(cfg, T, "station");
   const { w, h } = size;
@@ -561,6 +573,7 @@ export const BIN_LIST_PER_LABEL_NUMBERS = 21;
 const BIN_LIST_ROWS = 7;
 export const BIN_LIST_LEFT_MM = 2;
 const squash = s => String(s ?? "").trim().replace(/[\s-]+/g, "");
+// One row of the 2 x 1 in packing list: number, name and size without its hyphen, "23-JAMES-AXL".
 export function binListItem(row) {
   return [String(row?.number ?? "").trim(), String(row?.name ?? "").trim(), squash(shortSize(row?.size))].filter(Boolean).join("-");
 }
@@ -673,6 +686,8 @@ function garmentParts(items, cfg, T) {
     return { ...it, who, ...(text === undefined ? {} : { text }) };
   });
 }
+// A line list (NOT IN BOX, MISSING, EXTRAS, DAMAGED) as the label set wants it printed: its title and reason words,
+// and each line's garment parts hidden or reordered. With no set, or a list of another type, the label as it came.
 export function listView(l, cfg) {
   const T = labelTypeOf(l, "binlist");
   if (!cfg || !(T in LIST_TITLES || T === "notInBox")) return l;
@@ -848,6 +863,8 @@ export const pagesPerLabel = size => Math.max(1, Math.floor((Number(size?.h) || 
 export const SIDE_LIST_ROWS = 10;
 const rowsPerInch = (damaged = false, cols = 2) => (damaged ? DAMAGED_PER_LABEL : listCols(cols) === 3 ? BIN_LIST_PER_LABEL_NUMBERS : BIN_LIST_PER_LABEL);
 export const rowsPerLabel = (size, damaged = false, cols = 2, side = SIDE_LIST_ROWS) => (damaged && isTallTicket(size) ? side : rowsPerInch(damaged, cols) * pagesPerLabel(size));
+// The hub's re-paging (see the paragraph above pagesPerLabel): the 2 x 1 in pages the station sent, merged per list into
+// the longer pages of a tall roll. Packing lists, outside labels and the sign-off page themselves and pass through.
 export function repageLists(labels, size, cfg = null) {
   const list = Array.isArray(labels) ? labels : [];
   if (pagesPerLabel(size) === 1) return list;

@@ -14,6 +14,7 @@
 //   - how many scan events and reads each side holds.
 // Demo orders are left out on both sides (the views leave them out). Run it right after a copy (db-plugin.js does, at
 // each copy), or by hand: `npm run db -- compare [data/hub.json]`.
+// Guide: docs/DATABASE.md ("Does the database say what the hub says?").
 import { summarise, readUnsettled } from "../src/lib/export.js";
 import { binOfRow, packable } from "../src/lib/roster.js";
 import { DEMO_ORDERS } from "../src/lib/demoorders.js";

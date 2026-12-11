@@ -9,6 +9,9 @@
 // operator sets it back to what the base gives (Fable's review: recomputing it by
 // difference forgot a choice whenever a floor default happened to equal it).
 // The camera and its rotation belong to the PC and are never taken from the floor.
+// Flow: App.jsx reads `own` and `floorInUse` from localStorage at start, fetches the floor's newest defaults from
+// GET /api/admin/config (adminstore.js cleanDefaults on the server), and takes them only while no order is open.
+// Docs: CLAUDE.md "The admin panel" (Station defaults).
 import { ON_SCREEN_KEYS, keysClash } from "./keydefaults.js";
 import { withCurrentRolls } from "./rolls.js";
 

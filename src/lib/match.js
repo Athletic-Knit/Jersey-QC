@@ -2,7 +2,16 @@
 // findMatches takes the roster and one read (from the camera, via vision.js, or
 // typed by the operator) and says green, a list, ALREADY DONE or nothing;
 // scanpolicy.js turns that into the station's result screen. The rules are in
-// the comment above findMatches.
+// the comments inside findMatchesInner (each rule beside its code) and in
+// findMatches, which tidies the answer; CLAUDE.md, "Matching: what a read
+// becomes", lists them in plain words (N1, N2, N4, N5, the no-name rules).
+// Tests that hold them: review-rules, invariants, typed-number, match, and
+// the operator simulation (SIM_ORDERS=3000 npx vitest run operator-sim must
+// show WRONG GREEN 0 after any change here).
+// Known limit (floor test, 2 Dec 2026): a clean, complete read is trusted as
+// read. A jersey NOT on the roster read as a roster number (a #36 read as #35)
+// gives ALREADY DONE when that row has passed, and a wrong green when it has
+// not; nothing here can tell. See docs/features/STATION-UI.md, "Open items".
 import { norm, normNum, nameMatches, nameWords, editDistance } from "./text.js";
 import { narrowByColour, rowColourText } from "./colour.js";
 import { sameSize } from "./roster.js";
@@ -281,6 +290,10 @@ function withoutNamed(cands, nName, read, numberOnly) {
   return Object.assign(cands.filter(r => !norm(r.name)), { trimmed: true });   // trimmed: the named rows still count, so a list of one here stays a list
 }
 
+// The matcher's answer for one read: { type: "exact", match } (green),
+// { type: "pick" | "close", candidates, … } (a list), { type: "duplicate", match }
+// (ALREADY DONE) or { type: "none" }. `read` carries what the camera said
+// about the read (readOptions in scanpolicy.js) or `typed: true`.
 export function findMatches(roster, name, number, read = {}) {
   let m = findMatchesInner(roster, name, number, read);
   // A list on which every row has already passed is not a choice: the jersey

@@ -17,6 +17,11 @@
 //   match    the roster row that was scanned again (match.scanned === "flag" when flagged)
 //   actions  { passBack(id), skipDuplicate, flagDuplicate }
 //   retry    the shared Retry button
+//
+// Proposed, not built (floor test, 2 Dec 2026): ALREADY DONE was shown for a #36 not on the
+// roster that the camera read as #35. The idea was to ask "#35 again, or a different jersey?"
+// here (Duplicate / Not on the roster / Retry) when the read could be a look-alike misread.
+// See docs/features/STATION-UI.md, "Open items".
 export function duplicateOptions({ match, actions, retry }) {
   if (match?.scanned === "flag") {
     return [

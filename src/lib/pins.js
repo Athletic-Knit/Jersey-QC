@@ -8,6 +8,8 @@ export const PIN_DEFAULTS = Object.freeze({
   inspector: "1111", sorter: "4444", packer: "2222", supervisor: "3333",
   station1: "1001", station2: "1002", station3: "1003",
 });
+// Every role and station that has a PIN (the .env.local names are JQC_PIN_ + the id in capitals).
+// The sign-in card itself is SignInModal in App.jsx (docs/features/STATION-UI.md).
 export const PIN_IDS = Object.keys(PIN_DEFAULTS);
 
 // { pin, from }: the PIN for a role or station id, and the .env.local name it came from

@@ -7,7 +7,9 @@
 //   db.tx(async t => …)                     a transaction: commit when the function returns, roll back if it throws
 //   db.close()
 // Large inserts pass their rows as ONE json parameter and read it with
-// jsonb_to_recordset (see `insertRows` in import-hub.js): one round trip, the same on both.
+// jsonb_to_recordset (see `upsert` in import-hub.js): one round trip, the same on both.
+// Both are PostgreSQL 18.7 (the server on Shiv's PC, docker-compose.yml, PGlite 0.5.17): write SQL that runs on 18.
+// Guide: docs/DATABASE.md.
 
 export async function openDb({ url = process.env.DATABASE_URL, pglite = null } = {}) {
   if (pglite || !url) {

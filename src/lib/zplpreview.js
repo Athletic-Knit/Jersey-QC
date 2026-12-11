@@ -9,6 +9,8 @@
 //
 // Every command is drawn or reported: parseZpl lists what it cannot draw and the label shows it ("Not drawn: ^BC").
 // Pure and string-only (no DOM, no canvas), so the tests and the admin panel use the same code. Imports no config.js.
+// Flow: labelpreview.js lays a label out with printJob on a sample order and passes the ZPL to previewZpl here.
+// Guide: docs/features/LABELS.md.
 import { parseZpl } from "./zplparse.js";
 import { textUnits } from "./labels.js";
 

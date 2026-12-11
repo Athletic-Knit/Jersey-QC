@@ -18,12 +18,14 @@ in [DATABASE.md](DATABASE.md); the server is in [NODE-SERVER.md](NODE-SERVER.md)
 
 ## 1. Get the code
 
-Until `node-server` is merged into `development`, it lives on its own branch:
+The database and the Node server are on `development` since 9 Dec 2026 (`29cad9c`), so the development folder has
+them after a pull:
 
 ```powershell
 cd C:\Users\coop\JerseyQC-dev
 git fetch origin
-git switch node-server
+git switch development
+git pull
 npm ci
 ```
 
@@ -67,7 +69,7 @@ npm run db -- migrate
 npm run db -- status
 ```
 
-`migrate` applies `db\migrations\001...` to `004...` (tables, reference data, the reporting views). Every command
+`migrate` applies `db\migrations\001...` to `010...` (tables, reference data, the reporting views, and the floor's later changes). Every command
 runs it first, so it is safe to repeat. `status` lists the row counts. (`npm run db` uses vite-node because
 `db/reference.js` imports `src/config.js`.)
 

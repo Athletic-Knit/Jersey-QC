@@ -8,6 +8,8 @@
 // Pure, like flags.js: it imports nothing, least of all config.js, because the hub runs it (labels.js imports it).
 // Phase 4 (configurable labels): the catalogue of options and the readers the layouts use (`opt`, `word`, `shows`, `markOf`,
 // `copiesOf`), always with today's value as the default, so nothing changes with nothing saved.
+// Flow: the admin panel's Labels tab saves a set (cleanLabels checks it, adminstore.js keeps it); the hub passes it as
+// `cfg` to printJob (labels.js), whose layouts read it with the readers below. Guide: docs/features/LABELS.md.
 
 // The type ids, in the order the admin panel is to list them.
 export const LABEL_TYPES = [

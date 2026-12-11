@@ -2,6 +2,8 @@
 // (one per label the floor can print, grouped by where it goes), when each prints today, and `previewType`, which lays a
 // label out on a sample order with the engine itself and draws the ZPL it gets (zplpreview.js). Pure, no React and no
 // config.js, so the tests read it as it is. Nothing here prints: printJob only builds the text.
+// Used by src/admin/LabelsEditor.jsx. Keep WHEN in step with printrules.js and App.jsx when a label's moment changes.
+// Guide: docs/features/LABELS.md.
 import { printJob, labelSize } from "./labels.js";
 import { sampleLabels, SAMPLE_ORDERS, SAMPLE_IDS, sampleKindOf } from "./labelsamples.js";
 import { LABEL_OPTIONS, LABEL_TYPES, TYPE_PARTS, isOn } from "./labeltypes.js";
@@ -32,6 +34,7 @@ export const WHEN = {
 
 // The types the list shows, in catalogue order: a boxFace is listed as its two labels, the sticker (being removed) is not listed.
 export const ENTRY_TYPES = LABEL_TYPES.flatMap(t => (TYPE_PARTS[t] || [t])).filter(t => t !== "jerseySticker" && LABEL_OPTIONS[t]);
+// The list entry of one type: its catalogue name, group, mark, locked fields and options, and WHEN it prints.
 export const entryOf = type => {
   const o = LABEL_OPTIONS[type];
   return { type, name: o.name, group: o.group, mark: o.mark, when: WHEN[type] || "", locked: o.locked, options: o.options, ...(o.of ? { of: o.of } : {}) };
@@ -48,6 +51,7 @@ const savedFor = (types, type) => {
 };
 // Whether the floor's saved set changes this label at all.
 export const isChanged = (types, type) => { const s = savedFor(types, type); return !!(s.own || s.parent); };
+// The saved value of option `id` for `type`: its own, else its pair's (an outside label part), else undefined.
 export const savedValue = (types, type, id) => { const s = savedFor(types, type); return s.own && id in s.own ? s.own[id] : s.parent && id in s.parent ? s.parent[id] : undefined; };
 
 // The set with standing copies taken out: the preview shows a label once, and says how many times it prints.

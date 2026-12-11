@@ -1,6 +1,8 @@
 // The Ships with check of the board's forms (the owner, 10 Dec 2026; lib/shipcheck.js): each number is in Jersey QC (a roster
 // on the hub, or an order record in its ledger), else asked of the order lookup once. → { checks, stop, chips }.
 // A number with no answer yet is "looking".
+// Used by Assign an order (AssignOrderDialog.jsx) and the outside-order form (OutsideOrderDialog.jsx); `recheck` lets
+// a form ask a number again after it saved that order. Guide: docs/features/SHIP-WITH.md, 4.1.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hub } from "../lib/hub.js";
 import { inHub, verdictOf, chipOf, shipBlock } from "../lib/shipcheck.js";

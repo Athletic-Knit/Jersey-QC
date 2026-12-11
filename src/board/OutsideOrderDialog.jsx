@@ -4,6 +4,9 @@
 // and each box with its team, style and how many of each size. A box can be left open for the Jersey QC order it
 // ships with (that order's station takes it), or be one that order left open ("Into Box 3 of 278185"). Saved on the
 // hub as a finished order record (lib/outside.js, POST /api/hub/outside); saved again, it replaces itself.
+// Opened from the board's Orders tab (Board.jsx), from a Ships with number on Assign an order (PackedOutsideButtons),
+// and since 11 Dec 2026 at a station too (App.jsx StationOutside: order setup and the Packing screen, `keys` on).
+// Guide: docs/features/OUTSIDE-ORDERS.md.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hub } from "../lib/hub.js";
 import { shipNorm, orderList, DEFAULT_SIZES, bySize } from "../lib/roster.js";

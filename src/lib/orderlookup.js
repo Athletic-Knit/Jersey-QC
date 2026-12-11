@@ -1,4 +1,8 @@
 // The order screen's lookup (db/lookup.js on the server): what it fills in that is words.
+// The station's Set up the order form (OrderSetupModal in App.jsx) and the board's Assign an order both call
+// hub.orderLookup(number) → GET /api/orders/lookup, then use these two helpers to turn the answer into the order notes
+// (due date, rush, decoration, colours, Paragon's notepad). Pure: no fetch here.
+// Guide: docs/features/ORDER-SOURCES.md; the screens: docs/ORDER-LOOKUP.md.
 
 // The fabrics' colours the website gives (guide v1.1): "Body Royal, Sleeves White".
 export const webColours = r => (r?.website?.colours || []).map(c => [c.fabric, c.colour].filter(Boolean).join(" ")).filter(Boolean).join(", ");

@@ -34,6 +34,8 @@
 //     settledAt, settledBy, settledRow  (the row whose pass settled it: an Un-check of that row opens it again) }
 // Pure: App.jsx keeps it in state (`journal`), in the saved session, in a parked
 // order, and sends it to the hub; persist.js trims it (trimJournal).
+// Guide: docs/features/SCAN-JOURNAL.md (the flow, the rules that keep it safe,
+// how to test it without spending API tokens).
 import { keyOfRow, binFieldOf } from "./roster.js";
 import { normNum } from "./text.js";
 

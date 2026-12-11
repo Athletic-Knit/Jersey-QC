@@ -3,6 +3,8 @@
 // date, a range). A range fetches each of its days that has scans and makes one file of them
 // (mergeDays); Compare days goes over the range picked, else the 7 days up to the day picked.
 // The same files the old board's right column made (export.js, damage.js).
+// Everything is built in the browser from the hub's ledger (GET /api/hub/ledger?date= or ?from=&to=); nothing is
+// written back. Guide: docs/features/BOARD.md.
 import { useEffect, useState } from "react";
 import { hub } from "../lib/hub.js";
 import { exportDaySheetXLSX, exportCompareXLSX } from "../lib/export.js";

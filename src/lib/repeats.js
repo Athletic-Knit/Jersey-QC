@@ -7,8 +7,10 @@
 // events: the snapshot's events ({ id, rowId, status, reason, team, dup? }). Each jersey counts once per reason (a
 // jersey flagged twice for the same thing is one), whether or not its flag was resolved since: it happened.
 //   → [{ reason, team, count, ids }] with count ≥ `min`, the most first. `byTeam`: one line a team (an order sorted by
-//     team), else one a reason for the whole order. `isDefect(reason)`: false leaves a reason out (not on the roster,
-//     a duplicate, no size tag are order matters, not a batch).
+//     team), else one a reason for the whole order. `isDefect(reason)`: false leaves a reason out (an order matter, not a batch). The default leaves out only `orderMatter` below (not
+//     on the roster, duplicate, extra); a caller that wants "No size tag" out too passes its own `isDefect`.
+// Where it shows: the hub files repeatsOfOrder(events) on the order record at each report (hub-plugin.js), the board's
+// Orders tab draws repeatLine under Flagged, and App.jsx's OrderView draws it on Summary. Guide: docs/features/BOARD.md.
 export const REPEAT_MIN = 3;
 // An order matter, not a defect: a jersey not on the roster, a duplicate, an extra (as config.js reasonCategory's "Order";
 // written out here because the hub runs this and does not load config.js).

@@ -1,6 +1,7 @@
 // The order's QC Results workbook from what the hub holds: the same sheet the station exports.
 // Moved here from the old board's downloadOrderSheet, unchanged. `o.date`: the day the order was
 // seen ("" = today); the order's events come from every day it ran (30 Nov 2026).
+// Guide: docs/features/BOARD.md.
 import { hub } from "../lib/hub.js";
 import { orderOfLedger, eventsAsLog, isRead } from "../lib/ledgerview.js";
 import { exportRosterXLSX } from "../lib/export.js";

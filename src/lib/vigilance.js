@@ -15,6 +15,15 @@
 // disagreement spelled out. The model's two answers are independent enough
 // that a misread digit (4.7% of clean reads in the operator simulation) is
 // caught on the second read almost every time.
+//
+// The file holds three parts: createVigilance (the self-check above), reconcile
+// and its helpers (two reads of one jersey, also a turned jersey read again
+// upright), and createInspection / checksFor (the OPERATOR's inspection regime:
+// Inspect fully, quick look, spot checks; the checks the green screen and the
+// count screen ask). App.jsx keeps both counters in the saved session (`vigil`,
+// `inspect`). Neither runs for a sorter or a sort-only order.
+// Guide: docs/features/STATION-UI.md; CLAUDE.md, "When a read may be green" and
+// "The checklist and the inspection regime".
 import { norm, normNum, nameMatches } from "./text.js";
 import { rotated180 } from "./match.js";
 import { cleanChecks } from "./checks.js";

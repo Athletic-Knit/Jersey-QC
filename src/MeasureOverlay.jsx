@@ -3,6 +3,11 @@
 // (measure.js measureFrame); the jersey's outline (green), its width (blue) and its length (orange) are drawn over the
 // picture with their inches. It is a canvas that takes no clicks and does nothing while a scan is reading, so it never
 // gets in the way of scanning. `onMeasure` gets every good measure, so the station can keep the one the jersey passed with.
+// App.jsx draws it only when the admin panel allows it (floor config `trials.measure`, off until an admin turns it on,
+// 11 Dec 2026) AND the station's own Settings tick is on; at a pass App.jsx sends the last measure to the hub (POST
+// /api/hub/measures). Props: `videoRef` the camera, `bgRef` the empty table (measurecam.js), `frameIn` from
+// calibrating, `paused` while a scan reads or a result is on screen, `rotation` the camera's CSS turn in degrees.
+// Guide: docs/features/MEASURING.md.
 import { useEffect, useRef, useState } from "react";
 import { measureFrame } from "./lib/measure.js";
 import { grabFrame } from "./lib/measurecam.js";

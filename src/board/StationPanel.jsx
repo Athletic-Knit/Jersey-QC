@@ -1,6 +1,9 @@
 // The station panel: what a tile does not show, for the supervisor who asks (a click on the tile).
 // Short: the order's numbers, the pace, the day, and the few things to do. The flags themselves
 // stay in the order (See them) and on the Repairs tab.
+// Up next is the station's queue (src/lib/queue.js stationQueue): reordered with hub.orderQueue, sent back to the
+// planned orders with hub.planRoster, and ✎ Edit on each waiting order (10 Dec 2026) opens Board.jsx's Edit dialog.
+// Guide: docs/features/BOARD.md.
 import { useState } from "react";
 import { hub } from "../lib/hub.js";
 import { orderDone } from "../lib/ledgerview.js";

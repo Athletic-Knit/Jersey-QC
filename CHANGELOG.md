@@ -2162,3 +2162,13 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** not tried in a browser; the Packing panel's Take it is not covered by a screen test (the hub side is); not on testing or the floor.
 - **Help:** board-outside, packing
 
+
+## 2026-12-11 · Hand-off: feature guides, HANDOFF.md and code comments
+- **Asked for:** the user, 11 Dec 2026: Shiv (AK-NB-165) is on vacation and Arshil (AK-NB-164) may need his work; go through every chat, branch and feature done from Shiv's PC and write a consistent hand-off and a guide per feature, so Arshil's Claude can understand it, with the code properly commented.
+- **Changed (documents and comments only, no behaviour):**
+  - New `HANDOFF.md` at the root: the PCs and folders, the branches and what is on each, the working rules, a paragraph per feature, the open items and pending decisions, how to test, and the chats by topic.
+  - Feature guides moved to `docs/features/` (`PACKING.md`, `MEASURING.md`, `SCAN-JOURNAL.md`, `BOARD.md`, brought up to date) and new ones: `SHIP-WITH.md`, `OUTSIDE-ORDERS.md`, `LABELS.md`, `ORDER-SOURCES.md`, `STATION-UI.md`, `UNROSTERED-COUNT.md`, `STREAM-DECK.md` (plan only), `BOX-PACKING-RESEARCH.md`, `UNFINISHED-ORDERS.md`, `ADMIN.md`, `SERVERS.md` (with the first promotion from Vite to the Node server), and an index `docs/features/README.md`.
+  - CLAUDE.md: a "Hand-off and feature map" section under READ FIRST; stale lines corrected (production is `C:\JerseyQC`, construction checks merged, the outside-box branch merged, the outside-order form at the station, the labels section's current state). README points to both. Status lines of the database documents corrected.
+  - Header comments (purpose, data flow, guide) and comments on non-obvious functions in about 80 modules of `src/lib`, `src/board`, `src/config.js`, `src/shared.js`, `src/MeasureOverlay.jsx`, `server/`, `db/`, `db-plugin.js`; stale comments corrected. A check that compiles every changed file with its comments removed found no code change.
+- **Reviewed by** Fable, reading only the documents and the repository as Arshil's Claude would: 9 wrong statements, 3 missing guides and a few names and links were found and fixed; a second pass checked the fixes. Two comments the hand-off had made wrong were put right (`src/config.js`, `src/lib/repeats.js`), and `ParkPrintChoice` in an App.jsx comment now names the real functions.
+- **Help:** none — documentation and code comments only; nothing an operator or the supervisor sees changed.

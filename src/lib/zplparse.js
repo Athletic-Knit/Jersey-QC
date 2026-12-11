@@ -11,6 +11,7 @@
 // `settings`. The test walks every command the engine emits and fails on a command in neither list.
 //
 // Pure: it reads text, imports nothing, least of all config.js (the hub may run it).
+// Used by zplpreview.js (the Labels tab's pictures). Guide: docs/features/LABELS.md.
 
 // The commands this reader draws or applies, by the code after the caret (^A0N is "A").
 export const KNOWN_COMMANDS = ["XA", "XZ", "FS", "FO", "FT", "FB", "FR", "FD", "FH", "FW", "FX", "A", "CF", "CI", "PW", "LL", "LH", "LT", "PQ", "GB", "GC", "GD", "GF"];

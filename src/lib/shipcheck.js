@@ -4,6 +4,8 @@
 // is good at once; any other is asked of the order lookup (Paragon and the website, db/lookup.js). A number
 // neither knows cannot be sent. A server without the lookup (404), or a lookup that failed, cannot say: the
 // number goes, marked "not checked". Pure: the form keeps the answers and draws the chips.
+// Flow: src/board/useShipCheck.js asks inHub, then hub.orders, then hub.orderLookup → verdictOf → chipOf (the chip
+// on ShipWithField) and shipBlock (the reason Send or Save is refused). Guide: docs/features/SHIP-WITH.md, 4.1.
 
 // What the hub knows of an order number, from the board's rosters and the order records it has.
 export function inHub(number, { rosters = [], records = [] } = {}) {

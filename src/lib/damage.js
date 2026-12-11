@@ -2,6 +2,11 @@
 // Built with ExcelJS (loaded from the CDN on first use) because SheetJS's
 // community build cannot embed images. The rows are pure data so they can be
 // tested; only exportDamageReportXLSX touches the browser.
+// Where the photos come from: the scan photo (the back, cropped) on every flag, and the
+// damage photos the operator takes on the FLAGGED screen (ScanOverlay mode "supervisor",
+// takePhoto in App.jsx; asked for by the owner on 30 Oct 2026 because the scan photo only
+// shows the back). The hub keeps them 14 days (`photosPruned` after that). Also builds the
+// Not confirmed workbook of the scan journal (buildNotConfirmedRows, docs/features/SCAN-JOURNAL.md).
 import { safeFilename, localDateStamp, readRows } from "./export.js";
 import { GARMENTS, spotWords } from "./garments.js";
 
@@ -22,6 +27,7 @@ export function whereOf(e) {
   const spots = Array.isArray(e?.spots) ? e.spots : [];
   return spots.length ? spotWords(kind, spots) || "Marked" : kind ? "Not marked" : "";
 }
+// The name of the outline a flag was marked on ("Hockey jersey"), "" when none or unknown.
 export const garmentLabelOf = e => (typeof e?.garment === "string" && Object.hasOwn(GARMENTS, e.garment) ? GARMENTS[e.garment].label : "");
 
 // Events as the hub ledger or a station log holds them → one row per flagged
@@ -64,6 +70,7 @@ export function buildDamageRows(events, { stationLabel = id => id, operatorName 
 // supervisor can find the garment. From the station's journal or the hub's
 // ledger (status "read"); `readRows` in export.js reads both.
 export const READ_COLUMNS = ["Date", "Time read", "Station", "Order", "Operator", "Camera read", "Screen shown", "How it ended", "Garment it would be", "Team / colour", "Size", "Box to look in", "Photo"];
+// One row (READ_COLUMNS) per read not confirmed, from a station journal or ledger events.
 export function buildNotConfirmedRows(list, { stationLabel = id => id, orderNumber = "", operatorName = "" } = {}) {
   return readRows(list).filter(r => r.notConfirmed).map(r => ({
     date: r.t.slice(0, 10), time: r.t.slice(11, 19), station: r.station ? stationLabel(r.station) : "", order: r.order || orderNumber || "",

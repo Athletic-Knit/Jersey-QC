@@ -1,6 +1,9 @@
 # From "Vite dev" to a Node.js server, and the database as the back end
 
-**Status (2 Dec 2026): step 1 is built (branch `node-server`), not yet on testing or the floor. Steps 2 to 4 are
+**Status (11 Dec 2026): step 1 is built (2 Dec 2026) and on `development` since 9 Dec 2026 (`29cad9c`), not yet on
+testing or the floor; on development the "Jersey QC server" task (`tools/serve-hidden.vbs`) and `tools/promote.ps1`
+already start the Node server, so the next promotion moves the floor off Vite. Step 4 (the scheduled pulls) is built
+for the website; Paragon waits on BigQuery access ([PARAGON-CONNECT.md](PARAGON-CONNECT.md)). Steps 2 and 3 are
 plans.** Noam's go-ahead for step 1, 2 Dec 2026: Postgres 17; the database runs beside `hub.json` for about a week
 while it is compared, then the cut-over (step 2). Daniel's MCP access to the database comes later and will need
 everything, names included.

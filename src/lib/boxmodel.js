@@ -20,6 +20,21 @@
 // on (`boxWeights`, off by default: the operator judges the weight until a
 // scale is connected to the station, the owner, 11 Nov 2026).
 //
+// Since then (the paragraph above is the design of 10-11 Nov 2026):
+//   • 30 Nov 2026: the packer chooses the box size at Start a box, before it is filled, so a close no longer says which
+//     box the load needed. Since 11 Dec 2026 Box done asks "How full is it?" (`fill`: ok, room, tight) and only an
+//     answered close is sent (POST /api/hub/boxes → the hub's `boxAnswers` → fitBoxModel). No box is suggested until
+//     the model's blind guesses are 95% right (boxAccuracy, blindBox).
+//   • 30 Nov 2026: weight IS learnt: every weighing (Box done, and ⚖ Weigh on an open box since 8 Dec) goes to
+//     POST /api/hub/boxweights, fitWeightModel fits the empty boxes and each kind's weight, and an admin switches the
+//     learnt weights on for every station (withLearntWeights); then the cap counts the empty box and a weight says
+//     how many garments are in a box (estimateOn, piecesFromWeight).
+//   • 8 Dec 2026: every garment counts by its type (socks, shells …), not only jerseys (garmentType, featureOf).
+//   • 11 Dec 2026: room from the tape measure (BOX_DIMS, FOLD, roomFromMeasures; empty until measured) and mixed box
+//     sizes past one large box (predictBox `parts`).
+// The hub fits both models and serves them (GET /api/hub/boxes); the station keeps a copy for when the hub is away.
+// Guide: docs/features/PACKING.md ("Learning from the floor", "How the models' numbers flow").
+//
 // No config.js here: the hub runs this too.
 import { sizeRank } from "./roster.js";
 import { styleKind } from "./garments.js";
@@ -119,7 +134,7 @@ const itemTable = what => Object.fromEntries(GARMENT_TYPES.flatMap(t => SIZE_CLA
 // footprints as fit on its floor (either way round), times the layers that fit in its height. Inches.
 //   BOX_DIMS: { small: { l, w, h }, medium: {…}, large: {…} }        the inside of each box
 //   FOLD:     { "a2x|st": { l, w, stack10 }, … }                      folded footprint, and the height of a stack of 10
-// Both are null until someone measures them (then fill them in here and in docs/PACKING.md): the estimates below stand
+// Both are null until someone measures them (then fill them in here and in docs/features/PACKING.md): the estimates below stand
 // until then. A kind with no measure keeps its estimate's room relative to an adult 2XL stitched jersey.
 export const BOX_DIMS = null;
 export const FOLD = null;

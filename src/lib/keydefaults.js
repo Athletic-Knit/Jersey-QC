@@ -13,4 +13,7 @@ export const KEY_DEFAULTS = {
 // These act on the same screen, so no two may be the same key (SettingsPanel's rule). The
 // scan key is not among them: it works only when no screen is up, so it may equal Select.
 export const ON_SCREEN_KEYS = ["confirmKey", "cancelKey", "upKey", "retryKey", "byHandKey"];
+// True when two of those keys are the same in settings `s` (Settings and the admin panel refuse it).
+// The scan input on the floor is a button that sends Enter (it was a foot pedal; the comments
+// still say "pedal" in places). Guide: docs/features/STATION-UI.md.
 export const keysClash = s => { const v = ON_SCREEN_KEYS.map(k => s[k]); return new Set(v).size !== v.length; };

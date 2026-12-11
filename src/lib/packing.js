@@ -1,6 +1,15 @@
 // The Packing screen's guide (the owner, 25 Nov 2026): one sentence that says what
 // the operator does next, from the state of the order. Pure functions, so the
 // three steps can be tested without the screen.
+//
+// What is in this file (the rest of packing lives in roster.js, printjobs.js, packlabels.js and App.jsx):
+//   listIds / listUnchanged / partUnchanged  what a box's paperwork named when it printed, so Finish order and a
+//                                            reload print only what changed (App.jsx keeps them in `printed`);
+//   orderComplete                            may the boxes' outside labels print yet (the order is 100% done);
+//   nowStep                                  the one sentence on top of the Packing screen;
+//   isExtraEntry … markFlaggedIn             extras, duplicates and flagged garments put in a box by hand.
+// Data in: the station's roster rows, log entries, bin map and closed boxes (App state); nothing is stored here.
+// The guide for developers: docs/features/PACKING.md.
 
 // What a box's printed labels carry, as strings in one fixed order: the jerseys in
 // the box (`rows`) and, when its NOT IN BOX list goes with it, the jerseys that list
@@ -18,8 +27,8 @@ export function listUnchanged(printedIds, currentIds) {
   const was = printedIds.map(String), now = (currentIds || []).map(String);
   return was.length === now.length && now.every(id => was.includes(id));
 }
-// The same, for one part of the list: "in" (the jerseys in the box: its packing list, count label and outside
-// labels) or "out" (its NOT IN BOX list). Finish order reprints only the part that changed (the owner, 2 Dec 2026:
+// The same, for one part of the list: "in" (the jerseys in the box: its packing list and outside labels; the count
+// label named here was retired on 3 Dec 2026) or "out" (its NOT IN BOX list). Finish order reprints only the part that changed (the owner, 2 Dec 2026:
 // a box printed with a jersey out for repair printed its whole paperwork again at Finish; only what it lacks
 // should print).
 const partOf = (ids, part) => (ids || []).map(String).filter(id => (part === "out") === id.startsWith("out:"));
@@ -66,6 +75,8 @@ export function nowStep({ toScan = 0, unboxed = 0, waiting = 0, takenOut = [] } 
 // can put one in a box by hand, on any order: `into` (the open box) on its log entry, and `extras` (log entry ids) on the
 // closed box's entry. On an order with no roster (socks counted by size), a good duplicate can stand in for a damaged
 // garment of its size (`standsFor`: the flagged row's id); the damaged one stays on the DAMAGED list.
+// Is this log entry an extra or a duplicate (a flag with no roster row)? `extraKind`: "dup" when its reason starts with
+// "Duplicate", else "extra".
 export const isExtraEntry = l => l?.status === "flagged" && !!l.match && l.match._id === undefined && (l.match.noRow === true || l.match.offRoster === true);
 export const extraKind = l => (/^duplicate\b/i.test(String(l?.reason || "")) ? "dup" : "extra");
 // The box an extra is in: a closed box that kept it, else its open box (an explicit bin map's `__boxes`), else null.

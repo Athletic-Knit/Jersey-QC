@@ -4,6 +4,10 @@
 // QC (an order the hub has never heard of is named "not in Jersey QC"). `shipBoxTotal` counts the boxes of the
 // whole shipment, this order's and the others', so a label can say "Box X of Y" across the shipment.
 // Pure functions: the station fetches the hub's records (GET /api/hub/orders?q=) and rosters and passes them in.
+// Flow: station or board → GET /orders per ship-with order → shipWithInfo → shipBoxTotal (Packing's "Boxes in the
+// shipment so far") and shipPlace ({ before, others } → pack.ship → the outside labels' Box X of Y); at Finish
+// shipWaitJobs prints STILL TO COME; outsidePack is the print pack of an order typed in on the board.
+// Guide: docs/features/SHIP-WITH.md (and docs/features/OUTSIDE-ORDERS.md for orders packed outside Jersey QC).
 import { packBoxes, packFromRecord } from "./printjobs.js";
 import { listLabels } from "./labels.js";
 
@@ -138,6 +142,7 @@ export function outsidePack(rec, records = []) {
 }
 
 // The ship-with orders in words for the Packing screen: "3 boxes so far · 12 still to scan", or "not in Jersey QC".
+// `state` "loading" and "unknown" are not shipWithInfo's: the station sets them while it asks the hub, or when it got no answer.
 export function shipWithWords(i, { counted = false } = {}) {
   if (i?.state === "loading") return "asking the server…";
   if (i?.state === "unknown") return "the server did not answer";

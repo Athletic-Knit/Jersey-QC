@@ -7,6 +7,9 @@
 // 0.78 of the logo's height; lifted by 0.09 (checked in the close-up) it stands on the logo's baseline.
 // Any padding round the logo (the white tile in the dark theme and on the station's header band) is the
 // same above and below, so the centring and the lift still hold.
+// Used by BrandMark and Letterhead in App.jsx, the board and the admin panel. The brand itself
+// (palette, logo, typefaces; 27 Nov 2026) is described in docs/features/STATION-UI.md.
+// The name's size and its lift, as fractions of the logo's height (measured above).
 export const BRAND_NAME = 0.70;
 export const BRAND_LIFT = 0.09;
 // The style of the name beside a logo `h` high, in px, or in any CSS length unit (`unit`: "cqh" …).

@@ -4,6 +4,7 @@
 // no longer matches), because the database would no longer be what the file says.
 // Change the schema with a NEW file. Two processes migrating at once take turns
 // (an advisory lock), and two files with the same number are refused.
+// Guide: docs/DATABASE.md ("Changing the schema").
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";

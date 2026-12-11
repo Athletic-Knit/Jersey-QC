@@ -1,0 +1,227 @@
+# Ship-with: orders that ship together
+
+*For developers. Written 11 Dec 2026 as a hand-off guide. It covers the work of 20 Nov to 11 Dec 2026, last commit `d56c464`.*
+
+This page explains how Jersey QC handles two or more orders that go to the customer as **one shipment**. It covers linking the orders, leaving a box open for another order, taking that box, numbering the boxes across the shipment (Box X of Y), and what Finish order prints. Read it before you change Finish order, the open-box pool, the Packing screen's 🚚 Ships with panel, the outside labels, or the board's Assign an order.
+
+An order of the shipment that was packed **by hand, without Jersey QC**, is a feature of its own: see [OUTSIDE-ORDERS.md](OUTSIDE-ORDERS.md). The two features share the open-box pool and Box X of Y, so read both.
+
+Every rule and its history is in [CLAUDE.md](../../CLAUDE.md), section "Orders that ship together". The operator's view is in [docs/OPERATOR-GUIDE.md](../OPERATOR-GUIDE.md) ("🚚 Ships with", "Finish order"). Packing and labels are in [PACKING.md](PACKING.md).
+
+---
+
+## 1. Status (11 Dec 2026)
+
+| Branch | Commit | What it has |
+|---|---|---|
+| `production` and `testing` | `28174d1` (8 Dec 2026) | The base: **Ships with** numbers (roster file, station order setup, the board's Assign an order); boxes left open at Finish order and taken by the next order at its start (20 Nov 2026); the Packing screen's 🚚 Ships with panel (`c9e7319`, 8 Dec); Box X of Y across the shipment on the outside labels (`1c36530`, 8 Dec). |
+| `development` | `d56c464` (11 Dec 2026) | Everything from 9 Dec 2026 on, listed below. **None of it is on testing or production yet.** |
+
+On `development` only:
+
+| Date | Commit | Change |
+|---|---|---|
+| 9 Dec | `ffb8e79` | An order that takes a box ships with the order that left it (`shipWithFromCarried`), also when Ships with was left empty |
+| 9 Dec | `09a0ad4`, `8dd9935` | A carried box is named for everything in it, counted and filled by how each garment was made; its outside label names both orders ("278186 + 278185") |
+| 9 Dec | `5c5bcbd` | A past order's box that came from another order prints again whole (the record keeps `carried` and `ship`) |
+| 9 Dec | `078be28` | Finish of a ship-with order prints **STILL TO COME** |
+| 10 Dec | `31d98ff` | Ships with on Assign an order takes only orders that exist (`shipcheck.js`) |
+| 10 Dec | `d4e9f64`, `eb21630` | The six ship-with fixes (section 7) and a 520-jersey no-loss test |
+| 10 Dec | `40b5694` | The waiting-box strip asks clearly; Finish order waits until each waiting box is answered; Assign an order names a waiting box and follows its sort |
+| 11 Dec | `787f8a5` | A **📦 N: type its boxes** button under Ships with opens the outside-order form (see OUTSIDE-ORDERS.md) |
+| 11 Dec | `d56c464` | The Packing screen lists boxes left open for the order, also once it is finished |
+
+The database copy of ship groups (`bf82bd1`, 1 Dec; `5e34394`, 9 Dec) is on `development` and on the `database` branches.
+
+"HSHIP orders workflow" is only the title of the chats of 10 Dec 2026 (a typo of "ship"); there is no HSHIP order type in the code.
+
+## 2. Why it exists
+
+The owner, 20 Nov 2026: "Usually orders ship with others." A jersey order and its socks order, or two teams of one club, go to the customer in the same boxes. A box that is not full when the first order ends stays open and waits for the next order of the shipment, of the same team (or size, or customer). The outside labels must count the whole shipment: "Box 3 of 5", not "Box 1 of 2" on one order and "Box 1 of 3" on the other.
+
+## 3. Words used here
+
+| Word | Meaning |
+|---|---|
+| **Shipment** | The orders that go out together. Each order lists the others in its **Ships with** (`shipWith`) |
+| **Ship-with order** | Another order of this order's shipment |
+| **Box left open** | A box an order did not close at Finish order. It goes to the hub's **open-box pool** for the next order of the shipment |
+| **Open-box pool** | `state.openBoxes` in the hub: every box left open, with what is in it, kept 90 days |
+| **Taking a box** | The next order's station claims a pool box (`POST /openboxes/:id/take`). It becomes one of that order's open boxes, with the same number when it is free |
+| **Carried box** | A box this order took from another order (`carried` in the station's state and in the order record) |
+| **Waiting box** | A pool box for an order that has already started (or finished). The station shows a strip with **Take it** / **Not for this order** |
+| **Box X of Y** | The outside label's box number across the whole shipment |
+| **STILL TO COME** | A list label printed at Finish of a ship-with order: what the shipment still waits for from the other orders |
+
+## 4. How it works, step by step
+
+### 4.1 Linking the orders
+
+- **Where the numbers come from.** A roster file's title row or column ("Ship with 264248"), the **Ships with** box on the station's order setup, or the board's **Assign an order** and **Edit**. All three use one field, `ShipWithField` (App.jsx): every number is a chip with an ✕, a comma goes in by itself after six digits (`shipNorm`, `shipPress`, `orderList` in roster.js).
+- **The board checks each number** (the owner, 10 Dec 2026: "we enter any 6 digit number it works, it should only allow the orders that actually exist in the website or Paragon"). `useShipCheck` (src/board/useShipCheck.js) asks, for each number, the hub first (`inHub` in src/lib/shipcheck.js: a sent roster or a ledger record), then the order lookup (`hub.orderLookup` → `/api/orders/lookup`, db/lookup.js: Paragon and the website). The chip says:
+  - green "in Jersey QC" (or "packed by hand" for an order typed in on the outside-order form);
+  - blue "not sent to a station yet" (found in Paragon or on the website only);
+  - red "no such order": **Send is blocked** until it is taken off (`shipBlock`);
+  - amber "not checked": the server has no lookup (404) or the lookup failed. The number goes through. **The floor server has no lookup, so there every number is "not checked".**
+- The station's own Ships with field has no check.
+
+### 4.2 Leaving a box open (the first order's Finish)
+
+- On an order with Ships with, **Finish order** (`FinishOrderModal`, App.jsx) lists each open box with **Leave open** or **Full — close it**. The box model suggests which: a nearly full large box or one near the weight cap is closed; until the model is trusted every box starts as "leave open".
+- `finishOrder(keep)` sends the boxes left open to the hub (`hub.leaveBoxesOpen` → `POST /api/hub/openboxes`) with everything in them: this order's garments, and the items of any box it had itself carried in. Each item carries `stitched` (how it was made) so the next order's box model counts it right.
+- A box left open prints **nothing** at this Finish. Its packing list and outside labels print where it is finally closed (`finishPrintWords` in printjobs.js makes the done screen say so).
+- Finishing again sends the whole set again (also an empty set). The hub replaces what the same station, order and run left before, and never re-makes a box another order has taken (code review M15).
+- The order's record then says "left open for order N" or "went on with order N" for that box (`leftOpenOf` in hub-plugin.js → `leftOpen` on `GET /orders`; `boxStateWords` in printjobs.js).
+
+### 4.3 Taking the box (the next order)
+
+- **At the order's start:** `takeOpenBoxes` (App.jsx) asks the pool for boxes for this order or any order it ships with (`GET /api/hub/openboxes?orders=`). `openBoxKeys` (roster.js) takes a box only when its sort matches this order's (team, size, or not sorted `*`) and its key is a team or size this order has; one box per key. A non-rostered order (`anyBy`) takes a box sorted another way under a key of its own (`carriedKey`). Each taken box becomes this order's open box with its number kept (`applyRoster`'s `carried`). The set-out screen says "📦 Already open: 14 from order 278185 in it. Use that box, no new label."
+- **After the start** (fix 1, 10 Dec 2026): the hub names boxes still waiting on every station report (`waitingBoxesFor` in hub-plugin.js → `waitingBoxes`). The station shows a blue strip, "A box from order N is waiting for this order", asking whether the jerseys go into that same box: **Take it as a box of this order** (`takeWaitingBox` → `addCarriedBox` in roster.js, which adds the box without rebuilding anything packed) or **Not for this order** (`skipWaitingBox`; remembered only until the page reloads).
+- **Finish order waits** until every waiting box is taken or turned down (the ✓ button is disabled; `finish-waiting` in the dialog).
+- **On a finished order** (11 Dec 2026): the Packing screen's 🚚 Ships with panel lists waiting boxes too (`packing-waiting-box`). Take it there opens the order again first.
+- **Back** on the set-out screen gives a taken box back as it was (`POST /openboxes/:id/giveback`).
+- **The board** shows only "278185's box is left open for 278186." on the Orders row (`useWaitingBoxes` in src/board/useShipBoard.js; the user wanted no station and no time there). Assign an order names a box left open for the order being sent and turns its sort to the box's sort; picked otherwise, it warns and offers "Sort by …".
+
+### 4.4 Taking a box means shipping together
+
+`shipWithFromCarried(shipWith, carried, order)` (shipwith.js): the order that takes a box adds the box's `from` and `orders` to its own Ships with. Typed numbers come first; its own number is never added. Before 9 Dec 2026 a socks order sent with Ships with empty took the jersey order's Box 2 and printed it "Box 1 of 1".
+
+### 4.5 The carried box on the second order
+
+- Its name lists everything in it (`boxNameWithCarried` in roster.js), its count includes the other order's garments, and its fill bar counts each garment as it was made.
+- Packing card: "Also in it from order 278185: …" (`carriedParts` in roster.js). Garments packed by hand show by style ("7190-H A-M ×4", see OUTSIDE-ORDERS.md).
+- Its packing list lists both orders' garments. Its outside ID label names both orders, this order big and the other smaller beside it: "278186 + 278185". The "X of Y pcs" count stays this order's garments (the manager's rule of 4 Dec 2026).
+- Left open again at this order's Finish, the box carries everything on to a third order.
+
+### 4.6 The Packing screen's 🚚 Ships with panel
+
+For each ship-with order, `shipWithInfo(order, { records, rosters })` (shipwith.js) reads the hub: its newest ledger run, else a sent roster, else "not in Jersey QC". `shipWithWords` writes "2 boxes so far · 12 still to scan", "not started · 20 garments to come", "packed outside Jersey QC · 3 boxes", or "not in Jersey QC". **Boxes in the shipment so far** is `shipBoxTotal`.
+
+### 4.7 Box X of Y across the shipment
+
+- The outside labels print once every box of the order is closed (the last Box done of a complete order, else Finish order), so Y is known (floor note 30, the owner's answer of 8 Dec 2026).
+- The station asks the hub then (`shipNumbers` in App.jsx → `shipWithInfo` per order → `shipPlace(infos, carried, self)`), which gives `{ before, others, gave }`:
+  - **Y** = this order's boxes + `others` (the ship-with orders' boxes so far).
+  - **X** = `before` + the box's place in this order (`boxSequence`). `before` counts the boxes of the ship-with orders **finished already**. The orders of a shipment are numbered in the order they finish: the first finished prints Box 1..n, the next goes on from n+1.
+- A box shared along a chain (left open by one order, taken by another) is **one** box, counted once at the order that holds it now (`givenBy`, `took`, `gave`). Before 10 Dec 2026 a chain paper → QC → QC counted it twice.
+- An order still running counts with the boxes it has so far, so its later boxes can leave an earlier label's Y short. Fix 6 (10 Dec 2026): the board's Orders tab flags "Box labels out of date: printed as of 2, the shipment is now 4 boxes" (`useStaleLabels` / `staleOf` in useShipBoard.js), and **🖨 Print them again** opens the Print menu on it; `POST /api/hub/ledger/ship` (`hub.setShip`) records the new count.
+- The numbers printed are kept in `printed.ship` and on the ledger record (`ship`), so a reprint from the Print menu says the same.
+
+### 4.8 Finish order of a ship-with order
+
+The owner, 9 Dec 2026: "the operator only clicks Finish order when everything of that order has arrived and is complete, except the ship-with boxes". So Finish asks nothing more, and on an order with Ships with it also prints **STILL TO COME** (`shipWaitJobs` in shipwith.js): one short line per ship-with order with something still to come ("Order 278186: 12 to scan, 1 flagged", "not started, 20 to come", "not in Jersey QC yet"), then one line per box this order leaves open ("Box 3: left open, 14 in it"). It uses the MISSING list's look on the 2 x 3 in roll. It prints once, and again only when its content changes (`labelSig`).
+
+### 4.9 A past order printed again
+
+The station's report sends the boxes it took (`carried`, also an empty list) and where its boxes stood in the shipment (`ship`). The hub keeps both on the ledger record (`carriedBoxes`, `openBoxItem` in hub-plugin.js), and `packFromRecord` (printjobs.js) passes them on. So the Print menu's reprint of 278186's Box 2 still lists 278185's ten jerseys and says "Box 2 of 2". An order recorded before 9 Dec 2026 has neither.
+
+### 4.10 The database copy
+
+`db/import-hub.js` puts orders that ship together in one `ship_group` (from a roster's Ships with and from boxes taken), joins the two orders' records of a shared box (`fromBin`, `fromRun`), and `db/compare.js` checks every shared box against the hub. See [docs/DATABASE.md](../DATABASE.md).
+
+## 5. Worked example: the floor's day
+
+Order **278185** is 40 jerseys sorted by team (Hawks, Wolves). Order **278186** is the same customer's socks, done in Jersey QC the next day. They ship together. (The order numbers are those of the 9 Dec 2026 try-out; the teams and counts are made up. The steps are as the app on `development` behaves.)
+
+1. **Supervisor, board → Assign an order:** order 278185, sorted by team, **Ships with: 278186**. The chip turns blue "not sent to a station yet" (the lookup found it). Send to Station 1.
+2. **Operator, Station 1:** starts 278185. Scans and packs: Hawks in Box 1, Wolves in Box 2. Box 1 fills, **Box done**: its packing list prints and goes inside.
+3. **Operator:** Box 2 (Wolves) has 12 jerseys and room left. **🏁 Finish order**. The dialog shows "📦 Ships with order 278186" with Box 2: **Leave open**. ✓ Finish order.
+4. **What prints at Finish:** Box 1's outside labels ("Box 1 of 2": Y counts this order's two boxes, 278186 has none yet), **STILL TO COME** ("Order 278186: not in Jersey QC yet", because nobody has sent it to a station; "Box 2: left open, 12 in it") and the sign-off ticket. Nothing prints for Box 2. The done screen says Box 2 is left open for 278186.
+5. **The open Box 2** stays on the table, untaped.
+6. **Next day, supervisor:** Assign 278186 (socks), **Ships with: 278185** (green chip "in Jersey QC"). The dialog says a box is left open for it and turns its sort to match.
+7. **Operator, Station 2:** starts 278186. The set-out screen says "📦 Already open: 12 from order 278185 in it. Use that box, no new label." The socks go into the open Box 2 and a new Box 3.
+   - If 278186 had already been running when 278185 finished, a blue strip would ask instead: **Take it as a box of this order** or **Not for this order**, and Finish would wait for an answer.
+8. **Operator:** the 🚚 Ships with panel on Packing says "278185 · 2 boxes so far · finished". Box 2's card says "Also in it from order 278185: 12".
+9. **Operator, Box done on Box 2 and Box 3, then Finish order:** Box 2's packing list lists the 12 jerseys and the socks. The outside labels print as **Box 2 of 3** and **Box 3 of 3**; Box 2's ID label reads "278186 + 278185".
+10. **Supervisor:** 278185's Box 1 label says "Box 1 of 2", but the shipment is now 3 boxes. The Orders tab shows "Box labels out of date: printed as of 2, the shipment is now 3 boxes". **🖨 Print them again** prints "Box 1 of 3" to stick over the old label.
+
+## 6. Data and routes
+
+All routes are in `hub-plugin.js` (the list at its top). The station's calls are in `src/lib/hub.js`.
+
+| Route | Used by | What |
+|---|---|---|
+| `GET /api/hub/openboxes?orders=a,b` | `takeOpenBoxes`, the board | Untaken pool boxes for any of these orders |
+| `POST /api/hub/openboxes` | `finishOrder` (`leaveBoxesOpen`) | `{ boxes, station, order, run }`: the whole set this run leaves open → `{ ids, taken }` |
+| `POST /api/hub/openboxes/:id/take` | `takeOpenBoxes`, `takeWaitingBox` | `{ station, order }` → `{ box }`; 404 when another station took it |
+| `POST /api/hub/openboxes/:id/giveback` | Back on the set-out screen | `{ station, order, items }`; 409 when another station has it |
+| `DELETE /api/hub/openboxes/:id` | supervisor or station | Give the box up |
+| `POST /api/hub/report` (response) | every station report, 5 s | carries `waitingBoxes` (`waitingBoxesFor`) |
+| `GET /api/hub/orders?q=` | `shipWithInfo`, the Print menu | Order records with `leftOpen`, `carried`, `ship` |
+| `POST /api/hub/ledger/ship` | board, fix 6 | `{ station, order, run, ship: { before, others } }`: the labels were printed again with a new count |
+| `GET /api/orders/lookup?number=` | `useShipCheck`, the outside form | Paragon and the website (db/lookup.js); 404 on a server without it |
+
+**A pool box** (`state.openBoxes[id]`): `{ id, run, orders: [every order it serves], by: "team" | "size" | "all", key, keys, size, label, bin, items: [...], station, from, at, takenBy?: { station, order, at }, manual? }`. A taken box keeps a `takenBy` mark and an empty `items` list for 90 days, so it is never offered or made again.
+
+**An item** (`openBoxItem` in hub-plugin.js): `{ order, number, name, size, team, item?, stitched?, style?, outside? }`.
+
+**A carried box on the order record** (`carriedBoxes`): `{ bin, from, label, orders, keys, items, fromBin, fromRun, poolId? }`.
+
+**Limits** (10 Dec 2026, "a 500-jersey shipment must never lose a box or what is in it"): `OPEN_BOX_ITEMS` 5000 pieces a box, `CARRIED_BOXES` 500, `BOX_ORDERS` 50, `BOX_KEYS` 500. Past them the list is cut and the server log says so (`capped`).
+
+## 7. The six fixes of 10 Dec 2026
+
+The user asked on 10 Dec 2026 whether both orders of work (Jersey QC first then paper, paper first then Jersey QC, and longer chains) hold, and "is there a way it breaks". Eleven cases were run through the hub's code; six broke. All six are fixed in `d4e9f64`:
+
+1. A box typed in or left open **after** the Jersey QC order started was never found → the waiting-box strip (section 4.3).
+2. A team spelled differently ("U-13" for "U13") was silently skipped → the outside form picks teams from the Jersey QC order (`useTargetOrder`, `boxFit`).
+3. A sort that did not match (box by team, order by size or not sorted) was silently skipped → the box is keyed by the Jersey QC order's sort (`binBy`, `outsideBoxKeys`).
+4. Saving the outside order again after a station took its box made a second copy → the taken box is locked and kept taken; a change to it is refused (409).
+5. A box the paper order went into could not be left open again for a third order → it can.
+6. Box X of Y out of date after a later order → "Box labels out of date" and **Print them again**.
+
+## 8. Files
+
+| File | What is in it |
+|---|---|
+| `src/lib/shipwith.js` | `shipWithFromCarried`, `shipWithInfo`, `ownBoxCount`, `shipBoxTotal`, `shipPlace`, `shipmentOf`, `outsidePack`, `shipWithWords`, `shipWaitLines` / `shipWaitCount` / `shipWaitJobs` (STILL TO COME) |
+| `src/lib/shipcheck.js` | The Ships with check: `inHub`, `verdictOf`, `chipOf`, `shipBlock` |
+| `src/board/useShipCheck.js` | The board's hook over shipcheck.js (Assign an order, the outside form) |
+| `src/board/useShipBoard.js` | `useWaitingBoxes` (Orders row line), `useStaleLabels` / `staleOf` (fix 6) |
+| `src/board/AssignOrderDialog.jsx` | Ships with with chips; the box left open for this order (`assign-waiting-<id>`); `PackedOutsideButtons` |
+| `src/lib/roster.js` | `shipNorm`, `shipPress`, `orderList`, `openBoxKeys`, `carriedKey`, `addCarriedBox`, `boxNameWithCarried`, `carriedParts`, `fieldKey`, `teamKey` |
+| `src/lib/printjobs.js` | `packBoxes`, `packFromRecord`, `boxStateWords`, `finishPrintWords`, `boxSequence` |
+| `src/App.jsx` | `ShipWithField`, `PackedOutsideButtons`, `takeOpenBoxes`, `FinishOrderModal` (Leave open, waiting boxes), `finishOrder`, `takeWaitingBox`, `skipWaitingBox`, `shipNumbers`, `PackingScreen` (🚚 Ships with panel) |
+| `hub-plugin.js` | The `openboxes` routes, `waitingBoxesFor`, `leftOpenOf`, `openBoxItem`, `carriedBoxes`, `POST /ledger/ship` |
+| `db/import-hub.js`, `db/compare.js` | Ship groups and shared boxes in the database |
+| `src/lib/demoorders.js` | Demo pair 8888888 / 9999999 (ships with each other), development only |
+
+## 9. Decisions
+
+- **20 Nov 2026, the owner:** orders that ship together share boxes; a half-full box waits for the ship-with order of the same team or customer and is closed when full.
+- **8 Dec 2026, the owner (floor notes 25 and 30):** the Packing screen shows the ship-with orders; Box X of Y counts the whole shipment.
+- **9 Dec 2026, the owner:** Finish order asks nothing more; on a ship-with order it prints what the shipment still waits for.
+- **10 Dec 2026, the owner:** Ships with takes only orders that exist in Paragon, on the website or in Jersey QC.
+- **10 Dec 2026, the user:** the board's line for a waiting box names only the two orders ("278185's box is left open for 278186."), no station, no time.
+- **10 Dec 2026, the user:** a 500-jersey shipment must never lose a box or what is in it: no silent limits.
+- **10 Dec 2026, the user** (after a confusing test of 278144 + 278145 on the development server): the station's strip must say what to do, and Finish must not end with a box left waiting with no owner.
+
+## 10. Open items (11 Dec 2026)
+
+- **Nothing from 9 Dec on is on testing or production.** Promotion waits for the owner.
+- **The floor server has no order lookup**, so every Ships with number there is "not checked" and goes through.
+- **Not tried on a real station:** the waiting-box strip and Finish waiting (unit and screen tests only, 10 Dec); the Packing panel's Take it on a finished order (11 Dec, hub side tested only).
+- **"Not for this order" is forgotten on a reload** (`notThisOrder` is a ref): the box is offered again and Finish waits again.
+- **A test box on the development hub:** 278144's box "left open for 278145" from the 10 Dec test may still be in the pool with nobody to take it. Save 278144 again on the outside form with Left open unticked, or delete the pool box.
+- **Box X of Y of an earlier order goes stale** whenever a later order of the shipment adds boxes. The board flags it; somebody must reprint and re-stick the label.
+- The walkthrough page made on 10 Dec 2026 (a private Claude artifact on Shiv's account; Arshil cannot open it, and nothing in it is missing from this page) shows real customer names in its screenshots; replace them before sharing.
+
+## 11. How to test
+
+None of these call the Anthropic API. Run them in the development folder.
+
+| Command | What it proves |
+|---|---|
+| `npx vitest run ship-with` | `shipWithInfo`, `shipBoxTotal`, `shipPlace`, `shipWithFromCarried`, STILL TO COME, a carried box's labels and reprint |
+| `npx vitest run shipwith-fixes` | The six fixes and the outside order's box labels |
+| `npx vitest run db/__tests__/shipwith-big` | A 520-jersey order with a 600-piece paper order, a box arriving mid-order, a save again, a chain of three, and QC first: every piece in exactly one box, hub and database agree (PGlite, no database server needed) |
+| `npx vitest run finish-waiting board-assign-waiting board-shipcheck` | Finish waits for a waiting box; Assign names it and follows its sort; the Ships with chips and the blocked send |
+
+**In a browser** (test server on port 5174, Arshil's PC (AK-NB-164)): send two rosters that ship with each other to the test hub, run the first at one station, Finish with a box left open, start the second at another station and check the set-out screen, Packing and the printed labels (printing is off on Arshil's test server; on Shiv's PC the development `.env.local` prints to the real Zebra since 11 Dec 2026, so point `JERSEY_PRINTER` at a queue that does not exist). On `development` with `VITE_DEMO`, **Replay an order** offers the demo pair 8888888 / 9999999, which ship with each other. Stub the camera as in [SCAN-JOURNAL.md](SCAN-JOURNAL.md) section 9 so no read reaches the model.
+
+## 12. When you change it
+
+- Update this page, CLAUDE.md ("Orders that ship together"), docs/OPERATOR-GUIDE.md ("🚚 Ships with", "Finish order"), the CHANGELOG with a Help line, and the Help topics in `src/lib/help.js` (`packing`, `setup`, `board-assign`, `board-orders`).
+- A change to Box X of Y must keep "each box counted once" along a chain: run `shipwith-big` and `ship-with`.
+- A change to the pool's keys must match `openBoxKeys` on the station and `outsideBoxKeys` in outside.js, or a station silently never takes a box.
+- `hub-plugin.js` changes restart the server: develop on the test server only.

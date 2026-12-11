@@ -1,7 +1,9 @@
 # The order lookup: the order screen fills itself in
 
 Noam, 2 Dec 2026: "when an order number is entered the details are filled automatically (roster, deco items, qtys
-and sizes, customer name, due date, etc)". Built on `Noam-Testing`. It is on the development and testing servers only.
+and sizes, customer name, due date, etc)". **Status (11 Dec 2026):** on `development` since 9 Dec 2026 (the database
+merge, `29cad9c`); not on `testing` or `production` yet, so the floor has no lookup. An overview of every way an order
+gets in: [features/ORDER-SOURCES.md](features/ORDER-SOURCES.md).
 
 ## What the operator sees
 
@@ -79,6 +81,10 @@ A file chosen wins; Edit does not look up. Tests: `src/__tests__/board-assign.te
 
 ## What it is not yet
 
-- **Not on the floor.** The floor's `vite.config.js` does not load the plugin.
-- **The camera path was not tried with it:** there was no camera and no Claude key on this PC, so garments were entered by hand.
-- **Paragon's data only comes from a dump imported by hand.** The scheduled pull is still to do ([PARAGON.md](PARAGON.md)).
+- **Not on the floor.** The floor's `vite.config.js` does not load the plugin. (The Node server on development mounts the
+  lookup on every stage, production too: once it is promoted, the floor's lookup answers from the website when
+  `AK_ROSTERS_TOKEN` is in production's `.env.local`, and from Paragon too only with `DATABASE_URL`.)
+- **The camera path was not tried with it:** there was no camera and no API key on this PC, so garments were entered by hand.
+- **Paragon is not connected.** The server's 15-minute pull is built (9 Dec 2026, `db/pulls.js`), but nobody has
+  access to Paragon's BigQuery table yet, so `PARAGON_SOURCE` is `off` and the lookup answers from the website alone.
+  The last step: [PARAGON-CONNECT.md](PARAGON-CONNECT.md).

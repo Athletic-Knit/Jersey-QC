@@ -480,8 +480,9 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
     try { await print(queue, zpl); lastPrint = { at: now_(), ok: true, printer: queue, what }; console.log(`[hub] ${what} on ${queue}${who ? " by " + who : ""}`); return { ok: true }; }
     catch (e) { lastPrint = { at: now_(), ok: false, printer: queue, what, error: e.message }; console.error(`[hub] ${what} on ${queue} failed: ${e.message}`); return { ok: false, error: e.message }; }
   };
-  // The box model: every "this bin went in that box" answer from every
-  // station is kept (the newest 3000) and the model is fitted to the newest
+  // The box model: every box-size answer from every station (since 30 Nov 2026 the size is
+  // chosen at Start a box; since 11 Dec 2026 a box is sent at Box done only when "How full
+  // is it?" is answered; see docs/features/PACKING.md, "Learning from the floor") is kept (the newest 3000) and the model is fitted to the newest
   // 600, so all stations learn from the same floor.
   const BOX_IDS = [...BOXES.map(b => b.id), MORE];
   let boxModel = null, weightModel = null;

@@ -6,6 +6,10 @@
 // small under "Also look for") and `reasons` (the flag reasons that ask for this check on the
 // next garments; a reason belongs to one check at most, and a reason on none restarts Inspect
 // fully). Pure: runs in the browser, on the hub and in the tests; never imports config.js.
+// Since the flag catalogue (flags.js, 2 Dec 2026) the checks are the catalogue's categories
+// (checksOf), and the construction types (construction.js) decide which of them an order asks.
+// The green screen and the count screen ask them through checksFor (vigilance.js).
+// Guide: docs/features/STATION-UI.md; CLAUDE.md, "The checklist and the inspection regime".
 export const MAX_CHECKS = 12;
 export const CHECK_LABEL_MAX = 30;
 const ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;

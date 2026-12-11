@@ -8,6 +8,11 @@
 // Start an order (StartOrder.jsx: from Paragon and the website, by hand, or one waiting), which leads to the dialog.
 // A station calling from Help is a red strip on every tab, with the tone of the old board.
 // App.jsx loads this lazily, so stations never download it.
+// Data flow: this shell polls the hub (stations, rosters with ?all=1, help calls every 4 s; the unfinished pile every
+// 15 s; repairs every 10 s on the Repairs tab, else 30 s) and hands the answers down to the tabs as props. The tabs
+// and dialogs write through `hub` (src/lib/hub.js) and call `refresh` / `onChanged` so the next poll shows the change.
+// Which dialog is open is plain state here (`assign`, `start`, `pick`, `panel`, `openOrder` …), never a route.
+// Guide: docs/features/BOARD.md.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hub } from "../lib/hub.js";
 import { playTone } from "../lib/audio.js";

@@ -17,6 +17,8 @@
 //   8888888  Ships with 9999999     30 garments by team (leave its boxes open at Finish) · 1 flagged
 //   9999999  Ships with 8888888     26 garments by team · 2 flagged, 2 missing, 2 not scanned, 1 extra, 1 duplicate
 // A flag is replayed with its reason (replay.js `flag`); "where is the damage" is skipped.
+// The database marks these order numbers as demo orders (`orders.is_demo`, db/import-hub.js) and leaves them out of
+// every reporting view. Docs: CLAUDE.md "Demo orders and the demo pass".
 import { typedRoster } from "./roster.js";
 
 const NAMES = ["SMITH", "JONES", "BROWN", "TAYLOR", "WILSON", "CLARK", "LEWIS", "WALKER", "HALL", "ALLEN", "YOUNG", "KING", "WRIGHT", "SCOTT", "GREEN", "BAKER",

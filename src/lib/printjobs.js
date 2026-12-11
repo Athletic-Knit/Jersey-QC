@@ -7,6 +7,10 @@
 // done in the past, found by its number). `flags` are log entries (or the
 // hub's flag events turned into the same shape).
 // Nothing here prints: each function returns the labels for hub.printLabels.
+// The same builders feed the automatic prints too (App.jsx: the flag ticket, Box done, Finish order and its
+// finishGroupsOf / openItemsParts, Finish later), the supervisor board's Print menu, the Letter pages (a4.js) and the
+// admin panel's samples (labelsamples.js). labelSig is how the station tells that a print would be the same labels
+// again. Guide: docs/features/LABELS.md (and docs/features/PACKING.md for when box paperwork prints).
 import { binContents, binEntries, binFieldOf, binOfRow, binFor, binOrder, inBin, shortSize, bySize, teamKey, keysOfBin, keyOfRow, groupEntries, twoPartBox, mapEntries, keyHasBox, boxNameWithCarried } from "./roster.js";
 import { extrasIn, markFlaggedIn } from "./packing.js";
 import { flagLabel, damagedListLabels, listLabels } from "./labels.js";
@@ -123,6 +127,8 @@ export function restOf(pack, b, boxes = packBoxes(pack)) {
 // `pack.gone` ({ bin: words }, shipwith.js outsidePack): boxes this order left open for another order, labelled where they
 // are closed: not numbered, not printed here (10 Dec 2026).
 const isGone = (pack, bin) => !!pack?.gone && Object.hasOwn(pack.gone, String(bin));
+// → the order's boxes that count on the outside labels (garments in them, or the box `bin` itself), in that order:
+// a box's place in this list is the X of "Box X of Y".
 export function boxSequence(pack, boxes = packBoxes(pack), bin) {
   const have = boxes.filter(x => (x.count > 0 || x.bin === bin) && !isGone(pack, x.bin));
   if (!have.some(x => twoPartBox(x.bin))) return have.sort((x, y) => binOrder(x.bin, y.bin));
@@ -378,6 +384,8 @@ function linesOf(list) {
   }
   return out.map(e => (e.n > 1 ? { who: e.who, why: `${e.n} ${e.why}`, parts: e.parts } : { who: e.who, why: e.why, parts: e.parts }));
 }
+// → { passed, failed, extra, onTable, missing: { marked, notScanned }, counts } of an order (see the section comment above): what the Packing
+// screen's Summary, the board's order view, the sign-off ticket, the MISSING list and the Letter pages all count from.
 export function orderSummary(pack) {
   const roster = pack?.roster || [], binMap = pack?.binMap || null, closed = pack?.closedBins || [];
   const passed = roster.filter(inBin).sort(byNumber).map(row => ({ row, bin: binMap ? binOfRow(binMap, closed, row) : null }));
@@ -451,6 +459,8 @@ export const missingJobs = (pack, skip = null) => listLabels(linesOf(missingItem
 // size tag; a line each with what it is: "#29 A-M: Not on the roster", "#7 SMITH A-L: Duplicate". The
 // garment's own number, name, team and size say which (the reason's " — #29 A-M" is the same again), so
 // only the kind is kept of those two reasons. The station does not print it: the supervisor does.
+// (Since 2 Dec 2026 it does again: extrasJobs is one of the open-items lists, openItemsParts, at Finish order and Print
+// open items. The supervisor's Letter page builds its extras from a4.js's own extraFlags.)
 const extraKind = reason => { const t = String(reason || "").trim(); const m = t.match(/^(Not on the roster|Duplicate|Extra)\b/); return m ? m[1] : t || "Extra"; };
 export const extraItems = pack => orderSummary(pack).extra.map(x => ({ row: x, what: extraKind(x.reason) }));
 export const extrasJobs = pack => listLabels(extraItems(pack).map(x => ({ who: who(x.row), why: x.what, parts: whoParts(x.row) })), { title: "EXTRAS & DUPLICATES", orderNumber: pack?.orderNumber, type: "extras" });

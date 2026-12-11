@@ -1,6 +1,6 @@
 # The Jersey QC database
 
-PostgreSQL for Jersey QC, built on the `Noam-Testing` branch (1–2 Dec 2026). **The floor does not use it yet.** The app still runs on the hub's `data/hub.json`. The database sits beside it as a **shadow copy**: an importer copies the hub's data in every couple of minutes. It also takes in Paragon orders and website rosters, and gives managers, Power BI and 4D-MPC read-only reports. Nothing on the floor changes until the stations are moved onto it (see [What is next](#what-is-next)).
+PostgreSQL for Jersey QC, built 1–2 Dec 2026 and merged into `development` on 9 Dec 2026 (`29cad9c`; not on `testing` or `production` as of 11 Dec 2026). **The floor does not use it yet.** The app still runs on the hub's `data/hub.json`. The database sits beside it as a **shadow copy**: an importer copies the hub's data in every couple of minutes. It also takes in Paragon orders and website rosters, and gives managers, Power BI and 4D-MPC read-only reports. Nothing on the floor changes until the stations are moved onto it (see [What is next](#what-is-next)).
 
 ## Who owns what
 
@@ -69,7 +69,7 @@ the same state twice changes nothing.
   open for an order it ships with (the hub's open boxes). Its size comes from the Packing screen while it is open.
 - **Ship groups.** Orders are linked when the hub knows they ship together: a sent roster's "Ships with", or a box one
   order left open for the next. Only orders already in the database are linked. The ship-with numbers typed on the
-  station's order screen are not sent to the hub, so they are not seen yet.
+  station's order screen reach the hub on the order record (`shipWith`) and link the orders too (migration 010, 9 Dec 2026).
 - **Bad data does not stop the copy.**
   - `saneState` puts the hub's data in shape first: a list that is not a list, a record that is not an object, a time out of range, a status named "constructor".
   - `db/clean.js` removes text Postgres refuses: NUL characters, half an emoji.

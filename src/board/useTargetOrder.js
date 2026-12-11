@@ -2,6 +2,7 @@
 // how it is sorted, so the board's form offers them as buttons and keys the box the way that order's station looks for
 // it. From, in turn: a roster sent to the stations (its rows and binBy), the newest run of it on the ledger (its rows and
 // box map), else the order lookup (the website's roster, or Paragon's sizes: no sort, so the form asks). → target or null.
+// Guides: docs/features/OUTSIDE-ORDERS.md, docs/features/ORDER-SOURCES.md (the lookup).
 import { useEffect, useState } from "react";
 import { hub } from "../lib/hub.js";
 import { binFieldOf } from "../lib/roster.js";

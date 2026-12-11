@@ -28,6 +28,11 @@
 //             typed sizes folded under "or use a roster file" (unfolded by themselves once something is in them);
 //   "manual"  Add an order by hand: the drop box first, as with no mode (the lookup still works on a number typed);
 //   none      Edit and Plan an order: as before.
+// Data flow: the form keeps everything in local state until Send (or Save changes in Edit); then one call writes the
+// roster to the hub (hub.sendRoster, or hub.editRoster for Edit) and `onSent` makes the board poll again. The lookup's
+// answer (`look`) and what it filled (`filled`) are kept apart from what the supervisor typed, so a new number can
+// replace the lookup's values without touching the supervisor's own.
+// Guides: docs/features/BOARD.md (the form), docs/features/ORDER-SOURCES.md (where the order comes from).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cleanAlso, alsoRows, alsoText, baseRows, EDIT_WHEN_TAKEN } from "../lib/rosteredit.js";
 import { hub } from "../lib/hub.js";
