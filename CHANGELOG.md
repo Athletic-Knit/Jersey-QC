@@ -2118,8 +2118,14 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
   - The Packing settings text said "every Box full asks what size the box was"; it now says Box done asks how full the box is.
 - **Tests:** `app-smoke.test.jsx` +1 (How full is it? reaches the hub with the box and its counts; a second tap clears it). `repeats.test.js` +2 (the hub's per-order lines, order matters left out). `measure.test.js` +2 (`measureSummary`).
 - **Not done:**
-  - Not tried on the test server with a real camera, scale or board yet.
+  - Not tried with a real webcam, a real scale or on a wide board screen.
   - The measures for `BOX_DIMS` / `FOLD` are still to be taken on the floor.
   - Tightening the weight check so one missing jersey is caught waits on the owner: it changes the rule of 8 Dec.
   - The old board (`?board=old`) also has the batch line; the new board's station tiles do not.
+- **Tried** (11 Dec 2026, a plain-HTTP test server of this branch on AK-NB-165, printing off, its own empty hub; order 990777, 5 jerseys passed with the demo Pass it):
+  - **How full:** Box done → About right → Close: the hub kept `fill: "ok"` with the box size and counts.
+  - **Batch line:** 3 flags "Twill peeling" → the order record carries `repeats` (Twill peeling ×3); the board's Orders tab and the order view show the amber line.
+  - **Measuring:** a stand-in camera (a drawn canvas, 40 px an inch): the empty table learnt, the letter sheet calibrated at 32.2 in (true 32), a 22 × 15 in "jersey" measured 22.3 × 15.2 in; un-checking and passing a jersey sent its measure to the hub (`alx|st`, 335 sq in).
+  - **Fixed from that run:** the inch labels ran off a small camera view and the Measuring pill covered "Press Enter to scan" (commit 1e1b562).
+  - The mixed-box hint did not show, as intended: the box model is not trusted yet.
 - **Help:** boxdone, startbox, settings, board-orders
