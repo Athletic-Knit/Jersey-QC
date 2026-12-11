@@ -6,15 +6,16 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, waitFor, fireEvent, within, act } from "@testing-library/react";
 import { createElement } from "react";
 import { shipWithInfo } from "../lib/shipwith.js";
+import { outsideRecord } from "../lib/outside.js";
 
 const saved = [];
-let lookup = {};
+let lookup = {}, records = {}, pool = [];
 vi.mock("../lib/hub.js", async orig => {
   const m = await orig();
   return { ...m, hub: { ...m.hub,
     orderLookup: async n => lookup[n] || { found: false },
-    orders: async n => ({ orders: saved.filter(s => s.order === n).map(s => ({ order: s.order, station: "outside", customer: s.customer, rows: [], lastSeen: 1 })) }),
-    openBoxes: async () => ({ boxes: [] }),
+    orders: async n => ({ orders: [...(records[n] || []), ...saved.filter(s => s.order === n).map(s => ({ order: s.order, station: "outside", customer: s.customer, rows: [], lastSeen: 1 }))] }),
+    openBoxes: async () => ({ boxes: pool }),
     roster: async () => null,
     rosters: async () => ({ rosters: [] }),
     outside: async body => { saved.push(body); return { ok: true, garments: 3, boxes: 1, open: [], taken: [] }; },
@@ -25,7 +26,7 @@ vi.mock("../lib/hub.js", async orig => {
 import AssignOrderDialog from "../board/AssignOrderDialog.jsx";
 import OutsideOrderDialog from "../board/OutsideOrderDialog.jsx";
 
-beforeEach(() => { saved.length = 0; lookup = { 278100: { found: true, order: { customer: "Squamish" } }, 278003: { found: true, order: { customer: "Squamish" } } }; vi.spyOn(window, "confirm").mockReturnValue(true); });
+beforeEach(() => { saved.length = 0; records = {}; pool = []; lookup = { 278100: { found: true, order: { customer: "Squamish" } }, 278003: { found: true, order: { customer: "Squamish" } } }; vi.spyOn(window, "confirm").mockReturnValue(true); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const rosters = [{ id: "x", orderNumber: "278002", customer: "Waiting Ltd" }];
@@ -91,3 +92,19 @@ describe("Packing's Ships with panel", () => {
     expect(shipWithInfo("278004").inJqc).toBe(false);
   });
 });
+
+describe("three orders in one shipment, two packed by hand", () => {
+  it("the third order starts in the box the second left open, and its own boxes go on from the next number", async () => {
+    // Order 278003 (by hand) saved first: Box 1 and 2 closed, Box 3 left open for the shipment.
+    const box = open => ({ team: "", style: "", sizes: [{ size: "A-L", qty: 2 }], extras: [], open, into: "", bin: "" });
+    records["278003"] = [outsideRecord({ order: "278003", customer: "", shipWith: ["278100", "278004"], by: "", binBy: "size", boxes: [box(false), box(false), box(true)] }, { at: 1 })];
+    pool = [{ id: "p1", from: "278003", bin: "3", orders: ["278003", "278100", "278004"], label: "A-L", by: "size", keys: ["A-L"], items: [], manual: true }];
+    render(createElement(OutsideOrderDialog, { rosters: [], by: "Sam", initialOrder: "278004", initialShipWith: ["278100", "278003"], onClose: () => {} }));
+    await waitFor(() => expect(screen.getByTestId("outside-box-0").textContent).toMatch(/Into Box 3 of 278003/));
+    expect(screen.getByTestId("outside-box-1").textContent).toMatch(/Box 4/);
+    await waitFor(() => expect(screen.getByTestId("outside-numbering").textContent).toMatch(/3 boxes already \(order 278003: 3\).*from Box 4/));
+    fireEvent.click(screen.getByTestId("outside-add"));
+    expect(screen.getByTestId("outside-box-2").textContent).toMatch(/Box 5/);
+  });
+});
+

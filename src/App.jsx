@@ -1549,7 +1549,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
           <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.tsv,.txt" style={{ display: "none" }} onChange={handleFile} />
         </div>
         {showSizes && <TypedSizesModal lines={lines} item={itemName} onChange={setLines} onClose={() => setShowSizes(false)} />}
-        {outsideFor && <StationOutside ask={{ order: outsideFor, shipWith: order.trim() ? [order.trim()] : [], customer, binBy }} by={operatorName} onClose={() => setOutsideFor("")} />}
+        {outsideFor && <StationOutside ask={{ order: outsideFor, shipWith: [order.trim(), ...orderList(shipText).filter(x => x !== outsideFor && x !== order.trim())].filter(Boolean), customer, binBy }} by={operatorName} onClose={() => setOutsideFor("")} />}
         </div>
         {/* Right: the garment (its type, for the flag reasons, and the outline for the damage); while a box on the left
             is being typed in, its keypad instead, so the page keeps its size (the co-op, 30 Nov 2026). */}
@@ -5528,7 +5528,7 @@ function PackingScreen({ orderNumber, by = "team", outsideBy = "", customer = ""
         onBack={() => setWeighFor(null)} onSave={w => { const bin = weighFor.bin; setWeighFor(null); onWeigh(bin, w); }} />}
       {counting && open.some(b => b.bin === counting.bin) && <CountDialog key={`${counting.mode}|${counting.bin}`} mode={counting.mode} bin={counting.bin} items={counting.items} first={counting.first} start={counting.start}
         onBack={() => setCounting(null)} onDone={counted} />}
-      {outsideFor && <StationOutside ask={{ order: outsideFor, shipWith: [String(orderNumber)], customer, binBy: by }} by={outsideBy} onClose={() => setOutsideFor("")} onSaved={() => onShipSaved?.()} />}
+      {outsideFor && <StationOutside ask={{ order: outsideFor, shipWith: [String(orderNumber), ...(ship?.infos || []).map(i => String(i.order)).filter(x => x !== outsideFor)], customer, binBy: by }} by={outsideBy} onClose={() => setOutsideFor("")} onSaved={() => onShipSaved?.()} />}
       {doneFor && <BoxDoneModal noun={noun} by={by} box={doneFor} on={weighOn} estimate={estimateFor} onBack={() => setDoneFor(null)}
         onClose={(size, weight, ids, counted, fill) => { const b = doneFor.bin; setDoneFor(null); onFull(b, { size, weight, ids, counted, fill }); }} />}
     </div>

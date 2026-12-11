@@ -2146,3 +2146,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** not on testing or the floor.
 - **Help:** board-outside, setup, packing
 
+## 2026-12-11 · Three or more orders in one shipment, packed by hand
+- **Asked for:** the user, 11 Dec 2026: order 1 in Jersey QC, orders 2 and 3 packed by hand. Order 2 has two boxes and leaves a third open; typing order 3, that box should be there to use, and order 3's own boxes should go on from the next number.
+- **Changed:** the outside-order form gets every Ships with number, not only the order it was opened from. A box another order left open for this one starts a new form as **Into Box 3 of …**. Its own boxes are numbered after the shipment's earlier boxes ("The shipment has 3 boxes already … from Box 4"). `outsideRecord` numbers the box it went into before its own boxes, so the printed Box X of Y matches: order 2 Box 1-2 of 5, order 3 Box 3, 4, 5 of 5.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, Help.
+- **Tests:** `outside.test.js` +1 (three orders through the hub, the printed numbers) and one expectation changed (the box gone into is the order's Box 1); `packed-outside-from-ship.test.jsx` +1 (the form starts in the box left open, then Box 4, 5).
+- **Not done:** not tried in a browser; not on testing or the floor.
+- **Help:** board-outside
+

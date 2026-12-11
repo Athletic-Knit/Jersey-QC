@@ -13,6 +13,7 @@ import { ShipWithField, ScreenKeys, typeKey } from "../App.jsx";
 import { FONT_DISPLAY } from "../shared.js";
 import { Dialog, Btn, Field } from "./ui.jsx";
 import { useShipCheck } from "./useShipCheck.js";
+import { shipWithInfo, shipPlace } from "../lib/shipwith.js";
 
 const input = { fontSize: 17, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--k-rule-2)", background: "var(--k-card)", color: "var(--k-ink-1)", width: "100%", boxSizing: "border-box" };
 const qtyBox = { ...input, width: 70, padding: "5px 8px", textAlign: "right" };
@@ -119,9 +120,34 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
   useEffect(() => {
     let on = true;
     const load = shipKey ? hub.openBoxes(shipKey.split(",")).then(r => r?.boxes || [], () => []) : Promise.resolve([]);
-    load.then(list => { if (on) setPool(list.filter(b => b.from !== num)); });
+    load.then(list => {
+      if (!on) return;
+      const mine = list.filter(b => b.from !== num);
+      setPool(mine);
+      // Three or more orders in one shipment (the user, 11 Dec 2026): a box another order left open for THIS order is
+      // where its packing goes on, so a new form starts with it (✕ takes it off). Not over a form already typed in.
+      const forMe = mine.filter(b => (b.orders || []).map(String).includes(num));
+      if (forMe.length) setBoxes(bs => (bs.length === 1 && !bs[0].into && !bs[0].team && !bs[0].style && bs[0].sizes.every(x => String(x.qty) === "") && !(bs[0].extras || []).length
+        ? [...forMe.map(b => ({ ...newBox(Object.keys(wantedSizes.current.number === num ? wantedSizes.current.sizes : {}), poolBoxTeam(b)), into: b.id })), bs[0]] : bs));
+    });
     return () => { on = false; };
   }, [shipKey, num]);
+
+  // Box numbers across the shipment (the user, 11 Dec 2026): the boxes of the ship-with orders saved or finished before
+  // this one come first (shipPlace, as Box X of Y prints them), so this order's own boxes go on from the next number.
+  const [ship, setShip] = useState({ key: "", before: 0, done: [] });
+  const prevAt = prevSave?.at || null;
+  useEffect(() => {
+    let on = true;
+    if (!shipKey) return undefined;
+    Promise.all(shipKey.split(",").map(n => hub.orders(n).then(r => shipWithInfo(n, { records: r?.orders || [] }), () => shipWithInfo(n))))
+      .then(infos => {
+        if (!on) return;
+        const counted = infos.filter(i => i.state === "done" && (!prevAt || (Number(i.finishedAt) || 0) < prevAt));
+        setShip({ key: shipKey, before: shipPlace(infos, [], num, { finishedAt: prevAt }).before, done: counted.filter(i => i.boxes).map(i => ({ order: i.order, boxes: i.boxes })) });
+      });
+    return () => { on = false; };
+  }, [shipKey, num, prevAt]);
 
   const set = (i, patch) => setBoxes(bs => bs.map((b, k) => (k === i ? { ...b, ...patch } : b)));
   // On-screen keys (`keys`): the box the cursor is in ({ id, layout, label }); a key press is worked out on the state now.
@@ -162,6 +188,10 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
   const total = rows.reduce((t, x) => t + x.packed, 0) + extrasN, want = rows.reduce((t, x) => t + (x.want || 0), 0);
   const boxCount = clean.filter(b => b.sizes.some(x => x.qty > 0) || b.extras.length).length;
   const intoIds = new Set(boxes.map(b => b.into).filter(Boolean));
+  const before = ship.key === shipKey ? ship.before : 0;
+  const doneOrders = new Set(ship.key === shipKey ? ship.done.map(d => String(d.order)) : []);
+  const intoNew = boxes.filter(x => x.into && !doneOrders.has(String(pool.find(q => q.id === x.into)?.from || ""))).length;   // boxes it goes into not counted before it
+  const firstOwn = before + intoNew + 1;
 
   // Closing with something typed asks first (10 Dec 2026: a click beside the form threw the boxes away; that click now does
   // nothing, and ✕, Cancel and Esc ask).
@@ -260,10 +290,12 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
       {shipNums.length > 0 && shipStop && !shipStop.startsWith("Checking") && <div role="alert" style={{ color: "var(--k-red-ink)", fontWeight: 700, fontSize: 15, marginTop: 6 }}>{shipStop}</div>}
 
       <div style={{ fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: 800, margin: "18px 0 8px" }}>Boxes</div>
+      {before > 0 && <div data-testid="outside-numbering" style={{ fontSize: 15, color: "var(--k-ink-2)", margin: "-4px 0 10px" }}>The shipment has {before} box{before === 1 ? "" : "es"} already ({ship.done.map(d => `order ${d.order}: ${d.boxes}`).join(", ")}): this order's own boxes go on from Box {firstOwn}.</div>}
       {boxes.map((b, i) => {
         const p = b.into ? pool.find(x => x.id === b.into) : null;
         const n = [...b.sizes, ...(b.extras || [])].reduce((t, x) => t + qtyOf(x.qty), 0);
-        const ownNo = boxes.slice(0, i + 1).filter(x => !x.into).length;
+        // Its own boxes go on after the shipment's boxes before it, and after a box it went into that is not one of them.
+        const ownNo = firstOwn - 1 + boxes.slice(0, i + 1).filter(x => !x.into).length;
         const locked = !!b.takenBy, fit = fits[i];
         // The team is picked from the Jersey QC order's teams when the box is for an order sorted by team (fix 2): a team
         // typed differently ("U-13" for "U13") was never taken. Otherwise a team may still be typed, for the box's label.
@@ -272,7 +304,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
           <div key={i} data-testid={`outside-box-${i}`} style={{ border: `1px ${p ? "dashed" : "solid"} var(--k-rule-2)`, borderRadius: 12, padding: "10px 14px", marginBottom: 10, background: locked ? "var(--k-field)" : "var(--k-card)" }}>
             <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
-              <span style={{ fontFamily: FONT_DISPLAY, fontSize: 20, fontWeight: 800 }}>{p || (b.into && !p) ? `Into Box ${p?.bin ?? b.bin} of ${p?.from ?? "another order"}` : `Box ${b.bin || ownNo}`}</span>
+              <span style={{ fontFamily: FONT_DISPLAY, fontSize: 20, fontWeight: 800 }}>{p || (b.into && !p) ? `Into Box ${p?.bin ?? b.bin} of ${p?.from ?? "another order"}` : `Box ${ownNo}`}</span>
               {p && <span style={{ fontSize: 14, color: "var(--k-ink-3)" }}>left open there · {p.label} · {(p.items || []).length} in it</span>}
               {!teamButtons && <PickOrType value={b.team} options={teamsKnown} onChange={v => set(i, { team: v })} word="Team" label={`Box ${i + 1} team`} width={170} keyed={keyed(`team:${i}`, "search", `Box ${i + 1} team`)} />}
               <PickOrType value={b.style} options={wanted.styles} onChange={v => set(i, { style: v })} word="Style" label={`Box ${i + 1} style`} width={150} keyed={keyed(`style:${i}`, "search", `Box ${i + 1} style`)} />

@@ -91,8 +91,9 @@ describe("POST /api/hub/outside", () => {
     expect(r.body).toMatchObject({ ok: true, garments: 34, boxes: 2 });
     expect((await call("GET", "/openboxes?orders=278190")).body.boxes).toHaveLength(0);   // taken, not offered again
     const rec = (await call("GET", "/orders?q=278190")).body.orders[0];
-    expect(rec.carried).toEqual([expect.objectContaining({ bin: "2", from: "278185" })]);
-    const box2 = packBoxes(packFromRecord(rec)).find(b => b.bin === "2");
+    // The box it went into is its first (11 Dec 2026): numbered before its own boxes across the shipment.
+    expect(rec.carried).toEqual([expect.objectContaining({ bin: "1", from: "278185" })]);
+    const box2 = packBoxes(packFromRecord(rec)).find(b => b.bin === "1");
     expect(box2.count).toBe(5);   // its 4 and the SMITH the Jersey QC order left in it
     expect(box2.label).toMatch(/Navy/);
     // Another outside order cannot take the same box.
@@ -114,5 +115,28 @@ describe("poolBoxTeam", () => {
   it("gives the team a station's own left-open box was keyed by", () => {
     const key = fieldKey("team", "Wolves");
     expect(poolBoxTeam({ by: "team", key, label: "Wolves", items: [{ team: "Wolves" }] })).toBe("Wolves");
+  });
+});
+
+// Three orders in one shipment, two packed by hand (the user, 11 Dec 2026): the second order closes Box 1 and 2 and leaves
+// Box 3 open; the third goes into that box and adds two of its own. Printed, the shipment reads Box 1-3 for the second order
+// (its Box 3 labelled where it is closed) and Box 3, 4, 5 for the third: the box it went into keeps its number.
+describe("three orders of one shipment, two packed by hand", () => {
+  it("the third order's own boxes go on from the second's", async () => {
+    const { call, tick } = makeHub();
+    const a = { sizes: [{ size: "A-L", qty: 2 }] };
+    const r2 = await call("POST", "/outside", { order: "278003", shipWith: ["278100", "278004"], binBy: "size", boxes: [a, a, { ...a, open: true }] });
+    expect(r2.body.open).toHaveLength(1);
+    const pool = (await call("GET", "/openboxes?orders=278004")).body.boxes;
+    expect(pool).toHaveLength(1);
+    tick(60000);
+    await call("POST", "/outside", { order: "278004", shipWith: ["278100", "278003"], binBy: "size", boxes: [{ ...a, into: pool[0].id }, a, a] });
+    const recs = ["278003", "278004"].map(async n => (await call("GET", `/orders?q=${n}`)).body.orders.find(o => String(o.order) === n));
+    const [rec2, rec3] = await Promise.all(recs);
+    const { outsidePack } = await import("../shipwith.js");
+    const { boxFaceJobs } = await import("../printjobs.js");
+    const nums = rec => boxFaceJobs(outsidePack(rec, [rec2, rec3])).map(l => `${l.boxNo}/${l.boxes}`);
+    expect(nums(rec2)).toEqual(["1/5", "2/5"]);            // its Box 3 went on with 278004
+    expect(nums(rec3)).toEqual(["3/5", "4/5", "5/5"]);     // that box first, then its own
   });
 });

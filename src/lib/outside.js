@@ -59,14 +59,16 @@ export function outsideBoxKeys(b, by) {
 }
 
 // The order record the hub keeps. `taken`: { [poolId]: the pool box } for the boxes it went into (carried in).
-// Own boxes come first, then the boxes it went into, each named for both orders. A box keeps the number it was saved
-// with before (`bin`), so a save again finds it; a new box takes the lowest number free.
+// The boxes it went into come first, each named for both orders, then its own (the user, 11 Dec 2026: three orders of one
+// shipment, two packed by hand: the second order's box left open is still Box 3 when the third goes into it, and the
+// third's own boxes go on from 4; Box X of Y numbers an order's boxes in this order after the orders saved before it). A
+// box keeps the number it was saved with before (`bin`), so a save again finds it; a new box takes the lowest number free.
 export function outsideRecord(o, { at = Date.now(), taken = {} } = {}) {
   const rows = [], closedBins = [], carried = [];
   let n = 0;
   const by = SORTS.includes(o.binBy) ? o.binBy : o.boxes.some(b => b.team) ? "team" : "size";
   const ownBoxes = o.boxes.filter(b => !b.into), intoBoxes = o.boxes.filter(b => b.into);
-  const ordered = [...ownBoxes, ...intoBoxes];
+  const ordered = [...intoBoxes, ...ownBoxes];
   const claimed = new Set(), bins = ordered.map(b => (b.bin && !claimed.has(b.bin) ? (claimed.add(b.bin), b.bin) : ""));
   let next = 0;
   const free = () => { do next++; while (claimed.has(String(next))); claimed.add(String(next)); return String(next); };

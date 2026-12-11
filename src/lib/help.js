@@ -1055,6 +1055,7 @@ export const HELP_TOPICS = [
     when: "Two orders ship together and one of them was done, or will be done, without Jersey QC. Orders tab → **📦 Packed outside Jersey QC**, or on **Assign an order** the button under **Ships with**.",
     steps: [
       "Typing **Ships with** on Assign an order? Under it, **📦 278792: type its boxes** for each number that is not a Jersey QC order opens this form over Assign an order with both numbers filled in. Save, and the button reads **✎ 278792: change its boxes**; Esc or Cancel goes back to Assign an order.",
+      "Three or more orders in one shipment: the form gets every Ships with number. A box an order packed by hand left open for this one is already on the form (**Into Box 3 of 278792**; ✕ takes it off), and this order's own boxes go on from the next number (\"The shipment has 3 boxes already … from Box 4\"), as Box X of Y prints them.",
       "Type the **Order number**. Paragon and the website fill the customer and the order's sizes and teams (on a server with the order lookup); an order found in neither cannot be saved. Saved before? Its boxes come back as they were saved.",
       "**Ships with**: the Jersey QC order it ships with. The form says how that order is sorted (by team, by size, not sorted); when nobody knows yet, pick it.",
       "One card a box: its **Style** if any, and how many of each size (**＋ size** adds one). **＋ Add a box** for the next.",

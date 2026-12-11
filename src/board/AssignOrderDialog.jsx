@@ -545,7 +545,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
           </div>
         </Step>
       </div>
-      {outsideFor && <OutsideOrderDialog rosters={rosters} by={by} initialOrder={outsideFor} initialShipWith={order.trim() ? [order.trim()] : []} initialCustomer={customer} initialBinBy={binBy}
+      {outsideFor && <OutsideOrderDialog rosters={rosters} by={by} initialOrder={outsideFor} initialShipWith={[order.trim(), ...shipNums.filter(x => x !== outsideFor)].filter(Boolean)} initialCustomer={customer} initialBinBy={binBy}
         onClose={() => setOutsideFor("")} onSaved={() => shipRecheck(outsideFor)} />}
     </Dialog>
   );
