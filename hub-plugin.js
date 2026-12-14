@@ -623,7 +623,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
   };
   // A planned day: "YYYY-MM-DD", else none.
   const planDate = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d ?? "")) ? String(d) : "";
-  const summary = r => ({ id: r.id, shipWith: r.shipWith || [], orderNumber: r.orderNumber, notes: r.notes, jerseyType: r.jerseyType || "", stopSign: !!r.stopSign, garment: r.garment || "", customer: r.customer || "", binBy: r.binBy || "", fileName: r.fileName, rowCount: r.rows.length, by: r.by, forStation: r.forStation || "", createdAt: r.createdAt, rushAt: r.rushAt || 0, ...(Number.isFinite(r.queuePos) ? { queuePos: r.queuePos } : {}), planned: !!r.planned, planFor: r.planFor || "", assignedAt: r.assignedAt || 0, assignedBy: r.assignedBy || "", takenBy: r.takenBy || null, noInspection: r.noInspection === true, also: r.also || [], ...(r.edit ? { edit: r.edit } : {}) });
+  const summary = r => ({ id: r.id, shipWith: r.shipWith || [], orderNumber: r.orderNumber, notes: r.notes, jerseyType: r.jerseyType || "", stopSign: !!r.stopSign, tacking: !!r.tacking, garment: r.garment || "", customer: r.customer || "", binBy: r.binBy || "", fileName: r.fileName, rowCount: r.rows.length, by: r.by, forStation: r.forStation || "", createdAt: r.createdAt, rushAt: r.rushAt || 0, ...(Number.isFinite(r.queuePos) ? { queuePos: r.queuePos } : {}), planned: !!r.planned, planFor: r.planFor || "", assignedAt: r.assignedAt || 0, assignedBy: r.assignedBy || "", takenBy: r.takenBy || null, noInspection: r.noInspection === true, also: r.also || [], ...(r.edit ? { edit: r.edit } : {}) });
 
   async function handle(req, res) {
     // The whole body first, then the request goes to the NEWEST hub for this file: a request
@@ -894,7 +894,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           // plan: true keeps it off the floor (planned, for the day planFor); first: true puts it first in its queue.
           const plan = body.plan === true, station = plan ? "" : String(body.forStation ?? "");
           const pos = plan ? null : placeIn(stationQueue(Object.values(state.rosters), station), body.first === true || body.rush === true);
-          state.rosters[newId] = { id: newId, shipWith: (Array.isArray(body.shipWith) ? body.shipWith : []).map(String).filter(Boolean).slice(0, 20), orderNumber: String(body.orderNumber ?? ""), notes: String(body.notes ?? ""), jerseyType: String(body.jerseyType ?? ""), construction: cleanOrderConstruction(body.construction), inspection: cleanOrderCounts(body.inspection), garment: knownGarment(body.garment), customer: String(body.customer ?? "").trim().slice(0, 80), binBy: String(body.binBy ?? ""), stopSign: body.stopSign === true, fileName: String(body.fileName ?? ""), rows: body.rows, by: String(body.by ?? ""), forStation: station, createdAt: now_(), noInspection: body.noInspection === true, also: cleanAlso(body.also), ...(plan ? { planned: true, planFor: planDate(body.planFor) } : { queuePos: pos }) };
+          state.rosters[newId] = { id: newId, shipWith: (Array.isArray(body.shipWith) ? body.shipWith : []).map(String).filter(Boolean).slice(0, 20), orderNumber: String(body.orderNumber ?? ""), notes: String(body.notes ?? ""), jerseyType: String(body.jerseyType ?? ""), construction: cleanOrderConstruction(body.construction), inspection: cleanOrderCounts(body.inspection), garment: knownGarment(body.garment), customer: String(body.customer ?? "").trim().slice(0, 80), binBy: String(body.binBy ?? ""), stopSign: body.stopSign === true, tacking: body.tacking === true, fileName: String(body.fileName ?? ""), rows: body.rows, by: String(body.by ?? ""), forStation: station, createdAt: now_(), noInspection: body.noInspection === true, also: cleanAlso(body.also), ...(plan ? { planned: true, planFor: planDate(body.planFor) } : { queuePos: pos }) };
           state.learned = learnAlso(state.learned, state.rosters[newId].also);
           save();
           return json(res, 200, { id: newId });
@@ -951,6 +951,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           if ("shipWith" in body) next.shipWith = (Array.isArray(body.shipWith) ? body.shipWith : []).map(String).filter(Boolean).filter(n => n !== (next.orderNumber ?? r.orderNumber)).slice(0, 20);
           if ("notes" in body) next.notes = String(body.notes ?? "");
           if ("stopSign" in body) next.stopSign = body.stopSign === true;
+          if ("tacking" in body) next.tacking = body.tacking === true;
           if ("inspection" in body) next.inspection = cleanOrderCounts(body.inspection);
           if ("noInspection" in body) next.noInspection = body.noInspection === true;
           if ("jerseyType" in body) next.jerseyType = String(body.jerseyType ?? "");

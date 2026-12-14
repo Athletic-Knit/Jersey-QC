@@ -916,8 +916,13 @@ export function JerseyTypePicker({ value, onChange }) {
 // Do this order's garments carry the STOP patch below the collar (the co-op,
 // 27 Nov 2026)? Picked on the order screen. On: the green screen says what the
 // camera saw there. The read itself always reports it (vision.js, stop_sign).
-export function StopSignPicker({ value, onChange }) {
-  const opts = [{ id: false, label: "No STOP sign" }, { id: true, label: "🛑 Has a STOP sign" }];
+// Tacking: the stitching round the neck (UAT, 14 Dec 2026). Yes adds "Bad or missing tacking"
+// to the Thread damage flags; no adds nothing.
+export function TackingPicker({ value, onChange }) {
+  return <StopSignPicker value={value} onChange={onChange} labels={["No tacking", "🧵 Has tacking"]} />;
+}
+export function StopSignPicker({ value, onChange, labels = ["No STOP sign", "🛑 Has a STOP sign"] }) {
+  const opts = [{ id: false, label: labels[0] }, { id: true, label: labels[1] }];
   return (
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
       {opts.map(o => (
@@ -1187,6 +1192,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
   const [construction, setConstruction] = useState(initial?.construction ?? null);   // how the order is made (construction.js); the PDF or the supervisor's roster fills it
   const [rosterCounts, setRosterCounts] = useState(initial?.inspection ?? null);   // the supervisor's inspection counts for this order, from the roster
   const [stopSign, setStopSign] = useState(initial?.stopSign === true);   // the garments carry the STOP patch below the collar
+  const [tacking, setTacking] = useState(initial?.tacking === true);      // stitching round the neck (UAT, 14 Dec 2026)
   const sortOnly = picked => picked?.noInspection === true;   // the supervisor sent it as "No inspection (sort only)" (note 23)
   const [garment, setGarment] = useState(initial?.garment || DEFAULT_ORDER_GARMENT);   // the outline of "where is the damage"; a roster of known styles picks it
   const garmentByHand = useRef(!!initial?.garment);   // picked on the screen: a roster file chosen later leaves it alone
@@ -1349,6 +1355,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
       setPicked(full); setFile(null); setError(null); setShipText(shipNorm((full.shipWith || []).join(", ")));
       setOrder(full.orderNumber || ""); setNotes(full.notes || ""); setCustomer(full.customer || ""); setJerseyType(full.jerseyType || ""); setBinBy(full.binBy || "team"); setConstruction(cleanOrderConstruction(full.construction)); setRosterCounts(orderCounts(full.inspection));
       setGarment(orderGarmentOf(full.garment || rosterGarment(full.rows)));
+      setTacking(full.tacking === true);
       setStopSign(full.stopSign === true);   // the supervisor's choice on the board (4 Dec 2026); the operator can still change it
     } catch (e) { setError("Could not fetch that roster: " + e.message); }
   };
@@ -1371,7 +1378,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
       try {
         const num = order.trim(), shipWith = orderList(shipText).filter(n => n !== num);
         const carried = await takeOpenBoxes({ order: num, shipWith, rows, binBy, station: stationId(), anyBy: true });
-        onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType: "", construction, stopSign: false, garment, binBy, rosterFile: `${itemName}: typed sizes (${rows.length} pcs)`, shipWith, carried, form: { order, notes, customer, jerseyType, construction, stopSign, garment, binBy, shipText, typed: true, lines, looked: lookedNow, filled: filled.current } });
+        onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType: "", construction, stopSign: false, tacking, garment, binBy, rosterFile: `${itemName}: typed sizes (${rows.length} pcs)`, shipWith, carried, form: { order, notes, customer, jerseyType, construction, stopSign, tacking, garment, binBy, shipText, typed: true, lines, looked: lookedNow, filled: filled.current } });
       } catch (err) { setError("Could not start the order: " + err.message); setLoading(false); starting.current = false; }
       return;
     }
@@ -1381,7 +1388,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
       try {
         const rows = normaliseRosterRows(lookedNow.roster), num = order.trim(), shipWith = orderList(shipText).filter(n => n !== num);
         const carried = await takeOpenBoxes({ order: num, shipWith, rows, binBy, station: stationId() });
-        onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, construction, stopSign, garment, binBy, rosterFile: `website roster of ${num} (${rows.length} garments)`, shipWith, carried, form: { order, notes, customer, jerseyType, construction, stopSign, garment, binBy, shipText, looked: lookedNow, filled: filled.current } });
+        onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, construction, stopSign, tacking, garment, binBy, rosterFile: `website roster of ${num} (${rows.length} garments)`, shipWith, carried, form: { order, notes, customer, jerseyType, construction, stopSign, tacking, garment, binBy, shipText, looked: lookedNow, filled: filled.current } });
       } catch (err) { setError("Could not start the order: " + err.message); setLoading(false); starting.current = false; }
       return;
     }
@@ -1399,14 +1406,14 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
         const rows = normaliseRosterRows(picked.rows), num = order.trim(), shipWith = orderList(shipText).filter(n => n !== num);
         // A non-rostered order typed on the board (4 Dec 2026) may go into a jersey order's open box, as one typed here does.
         const carried = await takeOpenBoxes({ order: num, shipWith, rows, binBy, station: stationId(), anyBy: allBlank(rows) });
-        onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, construction, inspection: rosterCounts, stopSign, garment, binBy, rosterFile: `${picked.fileName || "roster"} (from ${picked.by || "supervisor"})`, hubRosterId: picked.id, shipWith, carried, noInspection: sortOnly(picked), editAt: picked.edit?.at || 0, form: { order, notes, customer, jerseyType, construction, stopSign, garment, binBy, shipText, picked, looked: lookedNow, filled: filled.current } }); return;
+        onStart({ roster: rows, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, construction, inspection: rosterCounts, stopSign, tacking, garment, binBy, rosterFile: `${picked.fileName || "roster"} (from ${picked.by || "supervisor"})`, hubRosterId: picked.id, shipWith, carried, noInspection: sortOnly(picked), editAt: picked.edit?.at || 0, form: { order, notes, customer, jerseyType, construction, stopSign, tacking, garment, binBy, shipText, picked, looked: lookedNow, filled: filled.current } }); return;
       }
       const isExcel = /\.(xlsx|xls)$/i.test(file.name);
       const parsed  = isExcel ? await parseExcel(file) : parseCSV(await file.text());
       if (parsed.length === 0) { setError("No valid rows found. The file needs a header row with name and/or number columns."); setLoading(false); starting.current = false; return; }
       const num = order.trim() || orderNumberOf(parsed) || file.name.replace(/\.[^.]+$/, ""), shipWith = orderList(shipText || shipWithOf(parsed).join(" ")).filter(n => n !== num);
       const carried = await takeOpenBoxes({ order: num, shipWith, rows: parsed, binBy, station: stationId() });
-      onStart({ roster: parsed, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, construction, stopSign, garment, binBy, rosterFile: file.name, shipWith, carried, form: { order, notes, customer, jerseyType, construction, stopSign, garment, binBy, shipText, file, looked: lookedNow, filled: filled.current } });
+      onStart({ roster: parsed, orderNumber: num, notes: notes.trim(), customer: customer.trim(), jerseyType, construction, stopSign, tacking, garment, binBy, rosterFile: file.name, shipWith, carried, form: { order, notes, customer, jerseyType, construction, stopSign, tacking, garment, binBy, shipText, file, looked: lookedNow, filled: filled.current } });
     } catch (err) {
       setError("Failed to parse roster: " + err.message);
       setLoading(false); starting.current = false;
@@ -1478,7 +1485,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
               // A demo order carries its customer, STOP sign and ship-with orders, and takes the boxes those left open, as a start does.
               const carried = shipWith.length ? await takeOpenBoxes({ order: run.order, shipWith, rows, binBy, station: stationId(), anyBy: allBlank(rows) }).catch(() => []) : [];
               if (run.events?.length) onReplay({ name: run.order, events: run.events });   // a demo with no scans (the unrostered one) is counted by hand
-              onStart({ roster: rows, orderNumber: run.order, notes: "", customer: run.customer || "", jerseyType: run.jerseyType || "", stopSign: !!run.stopSign, garment: run.garment || rosterGarment(run.rows), binBy, shipWith, carried,
+              onStart({ roster: rows, orderNumber: run.order, notes: "", customer: run.customer || "", jerseyType: run.jerseyType || "", stopSign: !!run.stopSign, tacking: !!run.tacking, garment: run.garment || rosterGarment(run.rows), binBy, shipWith, carried,
                 rosterFile: run.demo ? `demo order ${run.order}: ${run.what}` : `replay of ${run.order} (${stationLabel(run.station)}, ${when})` });
             }} />
         )}
@@ -1575,6 +1582,10 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
         <div style={{ marginBottom: 14 }}>
           <label style={labelSt}>STOP sign <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— the red STOP patch; the camera says whether it is there</span></label>
           <StopSignPicker value={stopSign} onChange={setStopSign} />
+        </div>
+        <div style={{ marginBottom: 14 }}>
+          <label style={labelSt}>Tacking <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— stitching round the neck; Yes adds a tacking flag under Thread damage</span></label>
+          <TackingPicker value={tacking} onChange={setTacking} />
         </div>
         <div style={{ marginBottom: 14 }}>
           <label style={labelSt}>Garment <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— the outline the operator taps to show where the damage is</span></label>
@@ -2689,7 +2700,7 @@ function GarmentMap({ kind, spots = [], onTap, onRemove, fit = null, stackFit = 
 // counts.
 const STOP_CHECK = { id: "stopsign", label: "STOP sign", quick: true, reasons: [] };
 
-export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyType = "", rosterHas = null, stopSign = false, inspect = null, sorter = false, confirmKey, cancelKey, upKey = "ArrowUp", retryKey, byHandKey, stream, rotation, embedded, canPhoto = false, ticket = null, reprintTicket, listSort = "size", lastSize = "", paused = false, onHelp = null }) {
+export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyType = "", rosterHas = null, tacking = false, stopSign = false, inspect = null, sorter = false, confirmKey, cancelKey, upKey = "ArrowUp", retryKey, byHandKey, stream, rotation, embedded, canPhoto = false, ticket = null, reprintTicket, listSort = "size", lastSize = "", paused = false, onHelp = null }) {
   // The flag menu by area (the owner, 1 Dec 2026): Sewing, Decoration, Sublimation (sublimated
   // orders only), General; the order's type decides which faults each holds. Missing name,
   // Missing number and Names and numbers mismatch only for a garment whose row has a name / a
@@ -2697,7 +2708,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
   const flagRow = state.match || null;
   const rowName = flagRow ? !!String(flagRow.name ?? "").trim() : null;
   const rowNumber = flagRow ? !!String(flagRow.number ?? "").trim() : null;
-  const reasonGroups = useMemo(() => reasonGroupsFor(jerseyType, rowName === null ? rosterHas : { name: rowName, number: rowNumber }), [jerseyType, rosterHas, rowName, rowNumber]);
+  const reasonGroups = useMemo(() => reasonGroupsFor(jerseyType, { ...((rowName === null ? rosterHas : { name: rowName, number: rowNumber }) || { name: true, number: true }), tacking }), [jerseyType, rosterHas, rowName, rowNumber, tacking]);
   // Runs an option: a click, the Select key or the pedal.
   const fire = useCallback(o => o?.run(), []);
   const mode    = state.mode;
@@ -6661,6 +6672,7 @@ export default function App() {
   const [notes,              setNotes]              = useState("");
   const [jerseyType,         setJerseyType]         = useState("");   // echl | echl_replica | sublimated | ""
   const [construction,       setConstruction]       = useState(null); // how the order is made and decorated (src/lib/construction.js), or null
+  const [tacking,            setTacking]            = useState(false);   // the order has tacking round the neck: the flag menu offers it (UAT, 14 Dec 2026)
   const [stopSign,           setStopSign]           = useState(false);   // the order's garments carry the STOP patch: the green says what the camera saw
   const [orderCustomer,      setOrderCustomer]      = useState("");   // the customer, for the box's outside label and the supervisor's Letter order summary (empty: the box's team name)
   const [orderGarment,       setOrderGarment]       = useState(DEFAULT_ORDER_GARMENT);   // the order's garment kind (garments.js): the outline of "where is the damage"
@@ -7255,12 +7267,12 @@ export default function App() {
   // Persist the session after every change; warn before leaving mid-order.
   useEffect(() => {
     if (!sessionStarted) return;
-    const s = { sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, garment: orderGarment, customer: orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole: orderRole || kindOfRole(role), vigil: vigilRef.current.state(), inspect: inspectRef.current.state(), flags: flagsRef.current, construction, labels: orderLabelState(), ...(noInspection ? { noInspection: true } : {}), ...(rosterEditAt ? { rosterEditAt } : {}) };
+    const s = { sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, tacking, garment: orderGarment, customer: orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole: orderRole || kindOfRole(role), vigil: vigilRef.current.state(), inspect: inspectRef.current.state(), flags: flagsRef.current, construction, labels: orderLabelState(), ...(noInspection ? { noInspection: true } : {}), ...(rosterEditAt ? { rosterEditAt } : {}) };
     savedRef.current = s;   // Sign out saves it once more, with the read on screen ended "signout"
     const saved = saveSession(s);
     const t = setTimeout(() => setSaveOk(prev => (prev === saved ? prev : saved)), 0);   // said in the header when it fails
     return () => clearTimeout(t);
-  }, [sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, orderGarment, orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole, checksLeft, inspect, construction, noInspection, rosterEditAt]);
+  }, [sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, tacking, orderGarment, orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole, checksLeft, inspect, construction, noInspection, rosterEditAt]);
 
   // An order with scans in it asks "Leave site?" before the tab closes or reloads; so does one with a
   // result on screen or reads not confirmed (the scan journal, 30 Nov 2026), though nothing is lost:
@@ -7301,6 +7313,7 @@ export default function App() {
     if ("shipWith" in f) setShipWith(Array.isArray(f.shipWith) ? f.shipWith.map(String) : []);
     if ("notes" in f) setNotes(String(f.notes || ""));
     if ("stopSign" in f) setStopSign(f.stopSign === true);
+    if ("tacking" in f) setTacking(f.tacking === true);
     if ("noInspection" in f) setNoInspection(f.noInspection === true);
     if ("inspection" in f) {
       const c = { ...(cachedFloorConfig()?.inspection || {}), ...(orderCounts(f.inspection) || {}) };
@@ -7414,7 +7427,7 @@ export default function App() {
     const packed = explicitBins(s.roster || [], modernBins(s.binMap || null), s.closedBins || []);
     setRoster(packed.roster); setRosterFile(s.rosterFile || null);
     setShowBlanks(!s.finishedAt && allBlank(s.roster) && blankGroups(s.roster).some(g => g.next));   // a non-rostered order goes back to its count screen
-    setOrderNumber(s.orderNumber || ""); setOrderRun(s.orderRun || s.savedAt || 0); setFinishedAt(s.finishedAt || null); setHubRosterId(s.hubRosterId || null); setNotes(s.notes || ""); setJerseyType(s.jerseyType || ""); setConstruction(cleanOrderConstruction(s.construction)); setStopSign(s.stopSign === true);
+    setOrderNumber(s.orderNumber || ""); setOrderRun(s.orderRun || s.savedAt || 0); setFinishedAt(s.finishedAt || null); setHubRosterId(s.hubRosterId || null); setNotes(s.notes || ""); setJerseyType(s.jerseyType || ""); setConstruction(cleanOrderConstruction(s.construction)); setStopSign(s.stopSign === true); setTacking(s.tacking === true);
     setNoInspection(s.noInspection === true); setRosterEditAt(Number(s.rosterEditAt) || 0); setRosterNotice(null);   // notes 22 and 23
     // A flag left on "where is the damage" (the page reloaded there, or the order was parked)
     // is cleared, unmarked: its ticket never printed, so it prints now, once, wherever it is in
@@ -8060,7 +8073,7 @@ export default function App() {
     // open, so no Not confirmed count or report had it); the parked copy keeps only the not-confirmed reads' pictures
     // (trimJournal level 1: the passed and flagged ones are the log's, and the body has a 20 MB cap).
     const parkedJournal = endOpen(journal, "parked");   // not set here: the order is cleared once the server has it, and kept as it is if not
-    const session = { sessionStarted: true, role, orderRole: kind, roster, rosterFile, orderNumber, orderRun, hubRosterId: null, operatorName, notes, jerseyType, stopSign, garment: orderGarment, customer: orderCustomer, log, journal: trimJournal(parkedJournal, 1), binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed: printedNow || printed, firstScanTime, idleSpells, awaySpells, vigil: vigilRef.current.state(), inspect: inspectRef.current.state(), flags: flagsRef.current, construction, labels: orderLabelState(), ...(noInspection ? { noInspection: true } : {}) };
+    const session = { sessionStarted: true, role, orderRole: kind, roster, rosterFile, orderNumber, orderRun, hubRosterId: null, operatorName, notes, jerseyType, stopSign, tacking, garment: orderGarment, customer: orderCustomer, log, journal: trimJournal(parkedJournal, 1), binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed: printedNow || printed, firstScanTime, idleSpells, awaySpells, vigil: vigilRef.current.state(), inspect: inspectRef.current.state(), flags: flagsRef.current, construction, labels: orderLabelState(), ...(noInspection ? { noInspection: true } : {}) };
     setParking(true); setParkErr("");
     await Promise.race([reportNow({ journal: parkedJournal }), new Promise((_, no) => setTimeout(() => no(new Error("no answer in 10 s")), 10000))]).catch(() => {});   // the park below says whether the server is there
     try { await hub.parkOrder({ id: pickedUp?.hubId || undefined, station: st, order: orderNumber, run: orderRun, operator: operatorName, jerseyType, kind: kind === "sorter" ? "sorter" : "", ...summary, out: outList(roster, log), session }); }
@@ -8070,7 +8083,7 @@ export default function App() {
     if (hubRosterId) hub.removeRoster(hubRosterId).catch(() => {});
     setShowPark(false); setParkErr("");
     resetOrder();
-  }, [roster, role, orderRole, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, construction, stopSign, orderGarment, orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, resetOrder, reportNow, noInspection]);
+  }, [roster, role, orderRole, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, construction, stopSign, tacking, orderGarment, orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, resetOrder, reportNow, noInspection]);
   // Pick an unfinished order up again, at any station: the server says this station has it
   // now (another station gets "open on Station N"), then sends the whole order. One put
   // aside before the server kept them is taken from this PC, or rebuilt from the order's record.
@@ -9390,7 +9403,7 @@ export default function App() {
         <OrderSetupModal operatorName={operatorName} role={role} xlsxReady={xlsxReady} onSignOut={signOut} onPrint={() => setShowPrint(true)} stationLabel={stationLabel} onPickUp={pickUpOrder}
           onReplay={REPLAY_ON ? startReplay : null}
           initial={setupInitial}
-          onStart={async ({ roster, orderNumber, notes, jerseyType, construction: made = null, inspection: orderInspection = null, stopSign: stop = false, garment, customer = "", binBy, rosterFile, hubRosterId = null, shipWith: sw = [], carried: boxesIn = [], form = null, noInspection: sortOnly = false, editAt = 0 }) => {
+          onStart={async ({ roster, orderNumber, notes, jerseyType, construction: made = null, inspection: orderInspection = null, stopSign: stop = false, tacking: tack = false, garment, customer = "", binBy, rosterFile, hubRosterId = null, shipWith: sw = [], carried: boxesIn = [], form = null, noInspection: sortOnly = false, editAt = 0 }) => {
             if (startingOrder.current) return;
             startingOrder.current = true;
             try { await refreshFloorConfig(); } finally { startingOrder.current = false; }   // an order started right after a save must not take the old label set
@@ -9399,7 +9412,7 @@ export default function App() {
             applyRoster(roster, rosterFile, { binBy: binBy || "size", carried: boxesIn, construction: cleanOrderConstruction(made), inspection: orderCounts(orderInspection) });
             setConstruction(cleanOrderConstruction(made));
             setShipWith(shipWithFromCarried(sw, boxesIn, orderNumber)); setCarried(boxesIn);   // a box taken from another order: this one ships with it
-            setOrderNumber(orderNumber); setOrderRun(Date.now()); setHubRosterId(hubRosterId); setNotes(notes); setJerseyType(jerseyType || ""); setStopSign(stop === true); setOrderGarment(orderGarmentOf(garment)); setOrderCustomer(String(customer || "").trim()); setOrderRole(kindOfRole(role));
+            setOrderNumber(orderNumber); setOrderRun(Date.now()); setHubRosterId(hubRosterId); setNotes(notes); setJerseyType(jerseyType || ""); setStopSign(stop === true); setTacking(tack === true); setOrderGarment(orderGarmentOf(garment)); setOrderCustomer(String(customer || "").trim()); setOrderRole(kindOfRole(role));
             setNoInspection(sortOnly === true); setRosterEditAt(Number(editAt) || 0); setRosterNotice(null);   // notes 22 and 23
             setSessionStarted(true); setResumeDecided(true);
           }} />
@@ -9629,11 +9642,12 @@ export default function App() {
       {/* The order's status pills (Pass, Mis · Dup · Flag, Not confirmed, Inspect fully …) sit on the right of the row
           under the header, the garment type and STOP sign on its left (the co-op, 2 Dec 2026: in the header, in full
           screen on a 27" monitor, the first pills were cut off). */}
-      {(sessionStarted || notes || jerseyType || stopSign || typesOf(construction).length > 0 || hubOk === false || saveOk === false || helpCall) && (
+      {(sessionStarted || notes || jerseyType || stopSign || tacking || typesOf(construction).length > 0 || hubOk === false || saveOk === false || helpCall) && (
         <div style={{ background: "var(--k-tint-blue-faint)", borderBottom: "1px solid var(--k-rule)", borderLeft: "5px solid var(--k-blue)", padding: "7px 16px", fontSize: 16, color: "var(--k-ink-1)", flexShrink: 0, display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
           {jerseyType && <span style={{ border: "1px solid var(--k-blue-ink)", color: "var(--k-blue-ink-2)", borderRadius: 999, padding: "2px 12px", fontWeight: 700, whiteSpace: "nowrap" }}>{jerseyTypeLabel(jerseyType)} · {jerseyTypeOf(jerseyType)?.construction}</span>}
           {typesOf(construction).length > 0 && <span data-testid="construction-pill" title="How this order is made: it decides the checks on the green screen" style={{ border: "1px solid var(--k-blue-ink)", color: "var(--k-blue-ink-2)", borderRadius: 999, padding: "2px 12px", fontWeight: 700, whiteSpace: "nowrap" }}>{typesOf(construction).map(t => typeLabel(qcInUse(), t)).join(" · ")}{construction?.stock === true ? " · stock" : ""}</span>}
           {stopSign && <span style={{ border: "1px solid var(--k-red)", color: "var(--k-red-ink)", borderRadius: 999, padding: "2px 12px", fontWeight: 700, whiteSpace: "nowrap" }}>🛑 STOP sign</span>}
+          {tacking && <span style={{ border: "1px solid var(--k-rule-3)", color: "var(--k-ink-2)", borderRadius: 999, padding: "2px 12px", fontWeight: 700, whiteSpace: "nowrap" }}>🧵 Tacking</span>}
           {notes && <span><strong style={{ color: "var(--k-blue-ink-2)" }}>Order notes:</strong> {notes}</span>}
           <div data-testid="head-pills" style={{ display: "flex", gap: "4px 8px", alignItems: "center", flexWrap: "wrap", marginLeft: "auto", justifyContent: "flex-end" }}>
             <Pill color="var(--k-green)" active={rosterFilter === "pass"} onClick={() => filterRoster("pass")} title="Show the passed garments">{passCount} Pass</Pill>
@@ -9865,7 +9879,7 @@ export default function App() {
                screen, not in the station's right half with the roster behind. display: contents keeps it in this half otherwise. */
             <div style={countUnder ? { position: "fixed", inset: 0, zIndex: 1700, background: "var(--k-scrim)", display: "flex", alignItems: "center", justifyContent: "center" } : { display: "contents" }}>
               <div data-testid={countUnder ? "count-flag-card" : undefined} style={countUnder ? { position: "relative", width: "min(1200px, 64vw)", height: "84%", borderRadius: 16, overflow: "hidden", border: "2px solid var(--k-blue)" } : { display: "contents" }}>
-            <ScanOverlay key={overlayKey} inspect={sorting ? null : inspect} sorter={sorting} embedded state={overlay} actions={actions} binMap={binMap} extraCols={extraCols} notes={notes} jerseyType={flagMenuType} rosterHas={rosterHas} stopSign={stopSign} confirmKey={confirmKey} cancelKey={cancelKey} upKey={upKey} retryKey={retryKey} byHandKey={byHandKey} ticket={overlay?.mode === "supervisor" ? ticketFor(overlay.entryId) : null} reprintTicket={reprintTicket} listSort={settings.listSort} lastSize={lastConfirmed?.match?.size || ""} paused={overlayPaused} onHelp={setShowHelp}
+            <ScanOverlay key={overlayKey} inspect={sorting ? null : inspect} sorter={sorting} embedded state={overlay} actions={actions} binMap={binMap} extraCols={extraCols} notes={notes} jerseyType={flagMenuType} rosterHas={rosterHas} tacking={tacking} stopSign={stopSign} confirmKey={confirmKey} cancelKey={cancelKey} upKey={upKey} retryKey={retryKey} byHandKey={byHandKey} ticket={overlay?.mode === "supervisor" ? ticketFor(overlay.entryId) : null} reprintTicket={reprintTicket} listSort={settings.listSort} lastSize={lastConfirmed?.match?.size || ""} paused={overlayPaused} onHelp={setShowHelp}
               stream={cameraOn ? streamRef.current : null} rotation={settings.rotation} canPhoto={cameraOn && inputMode === "camera" && !sorting} />
             </div></div>
           )}

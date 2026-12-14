@@ -115,7 +115,7 @@ export function cleanCatalogue(given) {
         const cat = String(f.cat ?? "");
         if (!DEFECT_CATEGORIES.includes(cat)) return fail(`"${FL.l}" has no report category.`);
         if (f.only !== undefined && f.only !== null && f.only !== "stitched" && f.only !== "sublimated") return fail(`"${FL.l}": "${f.only}" is neither stitched nor sublimated.`);
-        if (f.needs !== undefined && !["name", "number", "both"].includes(f.needs)) return fail(`"${FL.l}" needs something unknown.`);
+        if (f.needs !== undefined && !["name", "number", "both", "tacking"].includes(f.needs)) return fail(`"${FL.l}" needs something unknown.`);
         if (f.off === true && LOCKED.has(fid)) return fail(`"${FL.l}" is one the station acts on: it cannot be taken off.`);
         list.push({
           id: fid, label: FL.l, route, cat,

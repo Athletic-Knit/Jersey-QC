@@ -53,7 +53,7 @@ export const CHECKS = [
   { id: "decoration", label: "Decoration",    quick: true, reasons: ["missing_name", "missing_number", "missing_logo", "wrong_logo", "wrong_thread", "mismatch", "placing", "pressing", "deco_stitching", "twill", "other_decoration", "print", "colour_mismatch", "bad_artwork"] },   // the name, the number, a logo or crest, sublimated graphics
   { id: "size",       label: "Size tag",      quick: true, reasons: ["label", "missing_label", "no_size_tag"] },
   { id: "fabric",     label: "Fabric damage",              reasons: ["mark", "mark_stays", "marker", "marker_stays", "fabric"] },   // Holes in garment too: Holes is part of Fabric damage (the owner, 2 Dec 2026)
-  { id: "thread",     label: "Thread damage",              reasons: ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "missing_operation", "missing_tape", "stitching", "loose_thread", "other_sewing", "thread_stays"] },
+  { id: "thread",     label: "Thread damage",              reasons: ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "missing_operation", "missing_tape", "stitching", "tacking", "loose_thread", "other_sewing", "thread_stays"] },
 ];
 export const CHECKLIST = CHECKS.map(c => c.label);   // the words alone, for anything that only lists them
 // The check a flag adds: the next INSPECT_FULL jerseys stay on a quick look
@@ -116,6 +116,8 @@ export const REASONS = [
     inPlace: { emoji: "✂️", title: "CUT IT NOW", text: "Cut the loose thread off.", done: "✓ It is cut now", fail: "🚩 It needs the stitcher", note: "Loose thread, cut at the station", stays: THREAD_STAYS } },
   { id: "label",               label: "Wrong label",                   group: "sewing", route: STITCHER, cat: "Label" },   // was "Size label"
   { id: "missing_label",       label: "Missing label",                 group: "sewing", route: STITCHER, cat: "Label" },   // the user, 1 Dec 2026: Wrong label alone did not cover a label that is not there
+  // Tacking: the stitching round the neck. Offered only on an order set up with tacking (UAT, 14 Dec 2026).
+  { id: "tacking",             label: "Bad or missing tacking",        group: "sewing", route: STITCHER, cat: "Sewing", where: true, needs: "tacking" },
   { id: "other_sewing",        label: "Other sewing",                  group: "sewing", route: STITCHER, cat: "Sewing" },
   // Decoration
   // `needs`: offered only for a garment whose roster row has a name / a number / both (the user, 1 Dec
@@ -166,6 +168,7 @@ export const STOP_TURNED = { id: "stop_sign_turned", label: "STOP sign turned", 
 export const JERSEY_TYPES = [
   { id: "echl",         label: "ECHL",         construction: "stitched",   hint: "twill names, numbers and crests, fully stitched" },
   { id: "echl_replica", label: "ECHL replica", construction: "stitched",   hint: "stitched, replica spec" },
+  { id: "cut_sew",      label: "Cut & Sew",    construction: "stitched",   hint: "cut and sewn; inspected as ECHL" },   // UAT, 14 Dec 2026: the same as ECHL, another name for now
   { id: "sublimated",   label: "Sublimated",   construction: "sublimated", hint: "names, numbers and graphics printed into the fabric" },
 ];
 export const jerseyTypeOf = id => JERSEY_TYPES.find(t => t.id === id) || null;
@@ -200,7 +203,7 @@ const CATALOGUE_LAYOUT = [
   ["decoration", [["name-number", "Name and number", ["missing_name", "missing_number", "mismatch"]], ["logo", "Logo or crest", ["missing_logo", "wrong_logo"]], ["twill-stitching", "Twill and stitching", ["wrong_thread", "pressing", "deco_stitching", "twill"]], ["placing", "Placing", ["placing"]], ["sublimation", "Sublimation and artwork", ["print", "colour_mismatch", "bad_artwork"]], ["decoration-other", "Other", ["other_decoration"]]]],
   ["size", [["labels", "Labels", ["label", "missing_label", "no_size_tag"]]]],
   ["fabric", [["dirt", "Dirt", ["mark", "mark_stays"]], ["marker-pen", "Marker or pen", ["marker", "marker_stays"]], ["holes", "Holes", ["fabric"]]]],
-  ["thread", [["hems-neck", "Hems and neck", ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve"]], ["missing-work", "Missing work", ["missing_operation", "missing_tape"]], ["stitching-thread", "Stitching and thread", ["stitching", "loose_thread", "thread_stays", "other_sewing"]]]],
+  ["thread", [["hems-neck", "Hems and neck", ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "tacking"]], ["missing-work", "Missing work", ["missing_operation", "missing_tape"]], ["stitching-thread", "Stitching and thread", ["stitching", "loose_thread", "thread_stays", "other_sewing"]]]],
 ];
 const subsOf = list => list.map(([id, label, ids]) => ({ id, label, flags: ids.map(fid => flagFields(BASE_FLAGS.get(fid))) }));
 export const APP_CATALOGUE = {
@@ -245,6 +248,8 @@ export function reasonsFor(jerseyType) {
 // `needs` a name or a number it does not have is left out (Missing name on a garment with no
 // name, Names and numbers mismatch unless it has both). Not given: nothing is left out.
 export function hasWhatItNeeds(r, has) {
+  // Tacking (UAT, 14 Dec 2026): only when the order was set up with tacking, whatever the row has.
+  if (r.needs === "tacking") return !!has?.tacking;
   if (!r.needs || !has) return true;
   if (r.needs === "both") return !!has.name && !!has.number;
   return !!has[r.needs];

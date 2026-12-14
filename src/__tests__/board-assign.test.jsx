@@ -178,7 +178,7 @@ describe("Edit an assigned order (note 22)", () => {
     fireEvent.click(within(screen.getByTestId("assign-stop")).getByText("🛑 Has a STOP sign"));
     fireEvent.click(screen.getByText("Save changes"));
     await waitFor(() => expect(edits).toHaveLength(1));
-    expect(Object.keys(edits[0].body).sort()).toEqual(["by", "customer", "inspection", "noInspection", "notes", "orderNumber", "shipWith", "stopSign"]);
+    expect(Object.keys(edits[0].body).sort()).toEqual(["by", "customer", "inspection", "noInspection", "notes", "orderNumber", "shipWith", "stopSign", "tacking"]);
     expect(edits[0].body).toMatchObject({ orderNumber: "264251", stopSign: true });
     expect(moves).toEqual([]);
   });

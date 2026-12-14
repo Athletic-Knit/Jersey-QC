@@ -42,7 +42,7 @@ import { STATIONS, DEFAULT_ORDER_GARMENT } from "../config.js";
 import { cleanOrderCounts, typesOf, typeLabel, constructionFromParagon } from "../lib/construction.js";
 import { lookupNotes } from "../lib/orderlookup.js";
 import { useShipCheck } from "./useShipCheck.js";
-import { JerseyTypePicker, GarmentPicker, ConstructionPicker, OrderCountsPicker, BinByPicker, ShipWithField, StopSignPicker, OrderLookupNote, PackedOutsideButtons } from "../App.jsx";
+import { JerseyTypePicker, GarmentPicker, ConstructionPicker, OrderCountsPicker, BinByPicker, ShipWithField, StopSignPicker, TackingPicker, OrderLookupNote, PackedOutsideButtons } from "../App.jsx";
 import OutsideOrderDialog from "./OutsideOrderDialog.jsx";
 import { constructionStop, qcInUse, stationLabel, FONT_DISPLAY } from "../shared.js";
 import { Dialog, Btn, Field, Status } from "./ui.jsx";
@@ -179,7 +179,8 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
   const [shipText, setShipText] = useState(edit ? shipNorm((edit.shipWith || []).join(", ")) : "");
   const [notes, setNotes] = useState(edit?.notes || "");
   const [jerseyType, setJerseyType] = useState(edit?.jerseyType || "");
-  const [stopSign, setStopSign] = useState(edit?.stopSign === true);   // the garments carry the STOP patch below the collar
+  const [stopSign, setStopSign] = useState(edit?.stopSign === true);
+  const [tacking, setTacking] = useState(edit?.tacking === true);   // stitching round the neck (UAT, 14 Dec 2026)   // the garments carry the STOP patch below the collar
   const [typed, setTyped] = useState(editTyped);          // no roster: the sizes typed
   const [lines, setLines] = useState(editTyped ? typedLines(editBase) : []);             // [{ size, qty }] when typed
   const [garment, setGarment] = useState(edit?.garment || DEFAULT_ORDER_GARMENT);
@@ -339,7 +340,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
     sending.current = true; setBusy(true); setErr("");
     try {
       const shipWith = shipNums;
-      const allowed = { orderNumber: order.trim(), customer: customer.trim(), shipWith, notes: notes.trim(), stopSign, inspection: cleanOrderCounts(counts), noInspection };
+      const allowed = { orderNumber: order.trim(), customer: customer.trim(), shipWith, notes: notes.trim(), stopSign, tacking, inspection: cleanOrderCounts(counts), noInspection };
       const body = locked ? allowed : { ...allowed, jerseyType, construction, garment, binBy, rows: theRows, also,
         fileName: typed ? `${item}: typed sizes (${(ownRows || []).length} pcs)` : file ? file.name : edit.fileName };
       const r = await hub.editRoster(edit.id, { ...body, by });
@@ -365,7 +366,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
     sending.current = true; setBusy(true); setErr("");
     try {
       const station = planning ? "" : target;
-      await hub.sendRoster({ orderNumber: order.trim(), notes: notes.trim(), customer: customer.trim(), jerseyType, construction, inspection: cleanOrderCounts(counts), garment, binBy, stopSign, noInspection, also,
+      await hub.sendRoster({ orderNumber: order.trim(), notes: notes.trim(), customer: customer.trim(), jerseyType, construction, inspection: cleanOrderCounts(counts), garment, binBy, stopSign, tacking, noInspection, also,
         fileName: typed ? `${item}: typed sizes (${ownRows.length} pcs)` : file ? file.name : `website roster of ${order.trim()} (${ownRows.length} garments)`, rows: theRows, by, forStation: station,
         ...(planning ? { plan: true, planFor } : { first: !!(station && firstIt) }), shipWith: shipNums });
       // Its place in the station's queue: first when asked, else after the ones waiting already.
@@ -479,6 +480,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
           <Field label="Garment" hint="the outline the damage is marked on"><GarmentPicker value={garment} onChange={g => { garmentByHand.current = true; setGarment(g); }} /></Field>
           </fieldset>
           <Field label="STOP sign" hint="the STOP patch below the collar: the station checks each garment has it"><div data-testid="assign-stop"><StopSignPicker value={stopSign} onChange={setStopSign} /></div></Field>
+          <Field label="Tacking" hint="stitching round the neck: Yes adds a tacking flag under Thread damage"><div data-testid="assign-tacking"><TackingPicker value={tacking} onChange={setTacking} /></div></Field>
           <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, opacity: locked ? 0.6 : 1 }}>
           <div>
             <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
