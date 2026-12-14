@@ -20,6 +20,17 @@ Every screen shows the Athletic Knit logo and "Jersey QC".
 
 ## Part 1: at the station
 
+### What changed on 14 Dec 2026 (UAT)
+
+- **Set up the order**: Garment type has **Cut & Sew** (inspected as ECHL). **Tacking**: tap **🧵 Has tacking** when the garments have the stitching round the neck; the flag menu then has **Bad or missing tacking** under Thread damage.
+- **Ships with**: an order that is in neither Paragon nor the website (a stock order) shows amber **no roster found** and can still be sent. Under Ships with, each order has a row: **📦 type its boxes** (packed by hand) or **📂 Upload its roster** (a roster file the website did not have: it goes to the supervisor's planned orders). On a running order, **📦 Packing → 🚚 Ships with → ✎ Change** (or **✎ Add a ships-with order**) adds or takes off a number.
+- **Goalie sizes** read **AG-XL** (youth **YG-M**) on every screen and label.
+- **Green screen**: no order notes (they are in the header) and no style. **Yellow list**: on an order sorted by size, no team or style on the rows; any row of that number and size will do.
+- **Start a box** says, for each team and size, how many garments are **🚩 flagged** or **❓ missing**.
+- **Finish order** prints the outside box labels (complete order), no sign-off ticket. **Finish later** prints only the MISSING list.
+- A box shared by two orders: both order numbers print the same size on the outside label.
+- **Supervisor board**: **👁 View** on an unfinished order; **📊 Station summary** in a station's panel; **👥 Operators** in the header to rename, add or remove the sign-in names (with the supervisor PIN).
+
 ### Sign in
 
 1. Open the station (on the floor, the station PC opens it by itself in full screen).
@@ -420,8 +431,8 @@ A box still open at Finish order prints its labels with the weight square blank.
 3. If the order **ships with** other orders, choose for each open box **Leave open** (it waits for the next order of the group; its paperwork does not print) or **Full — close it**.
 4. Press **✓ Finish order** (a tap: the pedal does nothing here). Finish order asks nothing more (9 Dec 2026): it means the order is done and good. The question about the not-in-box list is on **⏸ Finish later** now (below). The confirm says what will print and how many labels. What prints:
    - **On an order that ships with others** (9 Dec 2026): a **STILL TO COME** list, what the shipment still waits for from the other orders: a line per order ("Order 278186: not started, 40 to come", "12 to scan, 1 flagged, 3 on table", or "not in Jersey QC yet") and a line per box left open for them ("Box 2: left open, 10 in it"). It prints once, and again only if it changed.
-   - **On a complete order**: every box's two outside labels, once ("Box 3 of 5", Y with the boxes of the orders it ships with; not again when the last Box done printed them; with the weight typed at Box done, or the square blank for a box closed with No scale right now or still open); a packing list only for a box that changed since Box done or was never closed; the **EXTRAS & DUPLICATES** list when garments not on the roster or duplicates are still open. Then the **sign-off ticket** last (it comes off the printer first): the order, the passed garments per size, the totals, and two lines to sign, **Operator** and **Supervisor**, for the order form.
-   - **On an order that is not complete** (damaged, missing, or not scanned): **no outside labels**. What the order waits for prints instead, each list that has anything on it: **EXTRAS & DUPLICATES**, **DAMAGED** and **MISSING**, for the order form, never for a box; then the sign-off ticket.
+   - **On a complete order**: every box's two outside labels, once ("Box 3 of 5", Y with the boxes of the orders it ships with; not again when the last Box done printed them; with the weight typed at Box done, or the square blank for a box closed with No scale right now or still open); a packing list only for a box that changed since Box done or was never closed; the **EXTRAS & DUPLICATES** list when garments not on the roster or duplicates are still open. The **sign-off ticket** no longer prints by itself (14 Dec 2026): print it from **🖨 Print → Order form** when it is wanted.
+   - **On an order that is not complete** (damaged, missing, or not scanned): **no outside labels**. What the order waits for prints instead, each list that has anything on it: **EXTRAS & DUPLICATES**, **DAMAGED** and **MISSING**, for the order form, never for a box.
 
    Nothing prints twice because of the order the buttons are pressed in: a second Finish after **← Back to this order**, Finish after **🖨 Print open items**, or a reload prints only what changed since it printed.
 5. The **"Order N is done"** screen stays up (it reads **"Order N is waiting"** on an order that is not complete). From here:
@@ -440,7 +451,7 @@ When an order cannot be finished today (garments out for repair, missing, unscan
 
 1. Tap **⏸ Finish later** in the header, or at the bottom of the 📦 Packing screen (beside 🏁 Finish order).
 2. Read the summary: "N of M garments are done", and what is still out. If some garments are under Not confirmed, it says so, with **Check them**.
-3. Print its lists (9 Dec 2026): **🖨 Print the lists and finish later** prints what is in no box, and why (the not-in-box list), and what is in each box (its packing list, unless it already printed as it is), then saves the order. **⏸ Finish later, no print** saves it without printing. A printer that fails stops here with the order still open, and says so.
+3. Print its list (14 Dec 2026): **🖨 Print the missing list and finish later** prints what is in no box, and why (the MISSING list; no packing lists), then saves the order. **⏸ Finish later, no print** saves it without printing. A printer that fails stops here with the order still open, and says so.
 4. The whole order is saved on the server, and the station is free.
 
 To pick it up again, on any station:
@@ -452,7 +463,7 @@ On a picked-up order:
 
 - Scan a garment that came back as usual. The green screen says **🔧 Back from repair — check it is fixed** or **✓ Found — it was marked missing**. Check it and confirm.
 - **🔧 Still out · N** lists what the order still waits for: back from repair, missing, extra garments flagged, unscanned. **Pass it** passes one without the camera (tap twice to be sure). With a box open it then asks where it goes: tap the box (the one that already has its size comes first) or **Back on the table**.
-- When every garment has passed and is in a box, **🏁 Finish order** prints every box's outside labels (and any packing list that changed) and the sign-off ticket; the done screen names what really printed (a box left open for a ship-with order prints nothing then). What printed before the order was put aside is remembered: the open-items lists do not print again unless they changed.
+- When every garment has passed and is in a box, **🏁 Finish order** prints every box's outside labels (and any packing list that changed); the done screen names what really printed (a box left open for a ship-with order prints nothing then). What printed before the order was put aside is remembered: the open-items lists do not print again unless they changed.
 
 ### The Print menu
 
@@ -566,7 +577,7 @@ Press **＋ Assign an order** in the header (or **Assign an order** on an idle s
 
 1. **The order**: drop the roster file on the box, or tap it to choose one. A line shows what is in it ("60 garments · 3 teams · Y-M to A-XL"), and it fills the order number, ships with and the garment when the file has them. Check the **Order number**; fill **Customer** (printed on the box's outside label; empty prints the team name), **Ships with** and **Notes for the station**. **Ships with** takes only orders that exist (10 Dec 2026): each number is checked and turns green (in Jersey QC), blue (found in Paragon or on the website, not in Jersey QC) or red (no such order: the order cannot be sent until it is taken off). On a server without the order lookup the number shows amber **not checked** and goes as typed.
    **On a server with the order lookup** (the database servers; 9 Dec 2026): type the **Order number** first. A green box appears under it, "✓ Order N found on the website" (and in Paragon), with the customer, team, colours and the roster by size; the drop box turns green and reads **✓ The website's roster of order N**, so no file is needed. The customer and the notes fill in where they are empty. A roster file chosen after it still replaces it. "Order N is not in Paragon or on the website" means load its file or type the sizes.
-   **No roster file** (socks and the like)? Tap **✎ No roster: type the sizes** under the drop box. Pick a size, type how many, and press **Add** (or Enter); do the same for each size. Tick **Goalie** first for a goalie size ("A-XL Goalie"). A size added again changes its count; ✕ takes it off. The garments are what you pick in step 2 (for example **Hockey socks**), and the order is sorted by size. **📂 A roster file instead** goes back.
+   **No roster file** (socks and the like)? Tap **✎ No roster: type the sizes** under the drop box. Pick a size, type how many, and press **Add** (or Enter); do the same for each size. Tick **Goalie** first for a goalie size (A-XL becomes **AG-XL**). A size added again changes its count; ✕ takes it off. The garments are what you pick in step 2 (for example **Hockey socks**), and the order is sorted by size. **📂 A roster file instead** goes back.
 2. **The garment**: the garment type, the garment, the **STOP sign** (**🛑 Has a STOP sign** when the garments carry the STOP patch below the collar: the station then checks each garment has it; the station can still change it), (the outline the station marks damage on; Hockey jersey unless you pick another), **How it is made** (tap **▸ Set it / read the order form** to read the Paragon order PDF; it fills this, the order number and the customer) and how the boxes are sorted.
 3. **Send to**: **Any station**, one station, or **📋 Plan it for later** (below). Tick **First in line** to put it at the top of that station's queue; otherwise it goes at the end.
 

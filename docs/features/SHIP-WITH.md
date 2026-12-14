@@ -225,3 +225,10 @@ None of these call the Anthropic API. Run them in the development folder.
 - A change to Box X of Y must keep "each box counted once" along a chain: run `shipwith-big` and `ship-with`.
 - A change to the pool's keys must match `openBoxKeys` on the station and `outsideBoxKeys` in outside.js, or a station silently never takes a box.
 - `hub-plugin.js` changes restart the server: develop on the test server only.
+
+## UAT of 14 Dec 2026
+
+- A Ships with number in neither Paragon nor the website (a stock order) is amber **no roster found** (`chipOf` in shipcheck.js) and no longer stops Send; `shipBlock` only waits for numbers still being checked.
+- Under Ships with, `PackedOutsideButtons` (App.jsx) is a table, one row an order: **📦 type its boxes** (the outside-order form) and, where the screen passes `onUpload`, **📂 Upload its roster**: `sendShipRoster` (src/lib/shiproster.js) parses the file and sends it to the hub as a planned roster of that order number, `shipWith` the order being set up. Board Assign, the station's setup and Packing's 🚚 panel all have it.
+- A running order's Ships with is changed on Packing's 🚚 panel: **✎ Change**, or **✎ Add a ships-with order** when it has none (`shipEdit` in `PackingScreen`, `onEditShip` in App sets `shipWith` and asks the hub again). Test: `station-sort-only.test.jsx`.
+- The outside ID label prints every order number of a shared box on one line, the same size (`idLabel` in packlabels.js).

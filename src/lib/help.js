@@ -84,7 +84,7 @@ const T = (o) => ({ board: false, added: D, updated: D, next: [], words: [], ...
 export const HELP_TOPICS = [
   // ── On my screen now ───────────────────────────────────────────────────────────────
   T({
-    id: "green", group: "screen", screens: ["green"], picture: "green",
+    id: "green", group: "screen", screens: ["green"], picture: "green", updated: "2026-12-14",
     title: "Green screen: one garment fits",
     when: "The camera read the garment and one roster line fits. The number, name and team are on the left; the SIZE and the BOX are on the right.",
     steps: [
@@ -93,6 +93,7 @@ export const HELP_TOPICS = [
       "Quick look: look at Decoration and Size tag (shown big). Usually there is nothing to tick.",
       "When every check is ticked, **✓ Confirm** unlocks. Press the **pedal** or tap it.",
       "Put the garment in the BOX shown on the screen. No BOX on the screen? Put it on its team's (or size's) spot on the table.",
+      "The order notes are in the header, not on this screen. A goalie size reads **AG-XL** (YG-M for youth).",
     ],
     watch: "Something wrong with the garment? Press **🚩 Flag**, never Confirm. An amber line \"Camera could not see the whole number — check it is #N\" means: look at the number yourself before you confirm. Retry on this screen is a mouse click only, so a stray key never passes a garment.",
     next: ["flag", "inspect", "stopsign", "wrong-green"],
@@ -114,12 +115,12 @@ export const HELP_TOPICS = [
     words: ["stop", "patch", "red"],
   }),
   T({
-    id: "yellow", group: "screen", screens: ["yellow"], picture: "yellow", updated: "2026-12-02",
+    id: "yellow", group: "screen", screens: ["yellow"], picture: "yellow", updated: "2026-12-14",
     title: "Yellow screen: pick the garment",
     when: "The camera was not sure, or more than one roster line fits (two #23s on different teams). The number read is at the top; a ? beside it means the camera doubted it.",
     steps: [
       "Look at the garment's size tag and its name.",
-      "Find the row with the same size and name. The size is big on the right of every row; what tells the rows apart is in amber.",
+      "Find the row with the same size and name. The size is big on the right of every row (a goalie size reads **AG-XL**); what tells the rows apart is in amber. On an order sorted by size the rows show no team or style: any row of that number and size will do.",
       "A name almost the same as the one read has the letters that differ marked in amber, with a line under it: \"roster has an extra E\" (the roster says STEPHEENSON, the garment STEPHENSON). Check the garment; if it is that player, pick the row.",
       "Tap the row, or move the highlight with **↑** (or A) and press the **pedal**.",
       "You get the green screen for that garment. Check it and confirm.",
@@ -298,10 +299,11 @@ export const HELP_TOPICS = [
       "An order the supervisor sent comes with what they chose: the garment, the boxes, and whether it has a STOP sign. Check them; you can still change them.",
       "A roster file or the supervisor's roster always wins over the website's. Anything you change by hand stays.",
       "**Customer**: printed on the box's outside label. Left empty, the team name prints.",
-      "**Ships with** an order packed outside Jersey QC (by hand, on paper)? Tap **📦 278792: type its boxes** under Ships with: the form opens with both order numbers filled in. Type each box's sizes on the screen's keys, set how many of each with the ▲ ▼ arrows in its box, then **Save order …**.",
+      "**Ships with**: under it, one row an order. An order packed outside Jersey QC (by hand, on paper)? **📦 278792: type its boxes**: the form opens with both order numbers filled in. Type each box's sizes on the screen's keys, set how many of each with the ▲ ▼ arrows in its box, then **Save order …**. Have its roster file (a stock order the website does not have)? **📂 Upload 278792's roster**: it goes to the supervisor's planned orders, shipping with this one.",
       "**Ships with**: the other orders' numbers, only if they ship together.",
       "**Boxes**: By team, By size or Not sorted (it may say \"set by the supervisor\").",
-      "**Garment type**: ECHL, ECHL replica or Sublimated. It decides the flag reasons offered.",
+      "**Garment type**: ECHL, ECHL replica, Cut & Sew (inspected as ECHL) or Sublimated. It decides the flag reasons offered.",
+      "**Tacking**: **🧵 Has tacking** when the garments have the stitching round the neck. The flag menu then offers **Bad or missing tacking** under Thread damage.",
       "**How it is made**: filled from Paragon when the order was found (check it). Not found? Tap **📄 Paragon order form (PDF)** and pick the order's PDF: it ticks how the garment is made (Cut & Sew, Knitted), how it is decorated (Tackle Twill, DTF, …) and Stock, and fills the order number and customer when they are empty. Tap a line to change it. It decides the checks on the green screen.",
       "**STOP sign**: only when the garments carry the red STOP patch.",
       "**Garment**: the outline you tap when you flag (picked from the file when it has a Style column).",
@@ -429,10 +431,11 @@ export const HELP_TOPICS = [
     words: ["packed by hand", "paper", "outside jersey qc", "ship with", "ships with", "style", "open box", "already open", "waiting for this order", "take it"],
   }),
   T({
-    id: "flag", group: "howto", screens: ["flag", "green"], updated: "2026-12-02",
+    id: "flag", group: "howto", screens: ["flag", "green"], updated: "2026-12-14",
     title: "Flag a faulty garment",
     when: "The garment has a fault and must not go into a team box.",
     steps: [
+      "Order set up with **Tacking**? **Bad or missing tacking** is under **Thread damage** (Hems and neck).",
       "On the green screen press **🚩 Flag**.",
       "Pick the category: **Decoration**, **Size tag**, **Fabric damage**, **Holes**, **Thread damage** or **General**.",
       "Pick the fault. The small line under a fault names its group (Name and number, Logo or crest, …):",
@@ -489,10 +492,11 @@ export const HELP_TOPICS = [
     words: ["search", "filter", "sort", "roster", "table"],
   }),
   T({
-    id: "packing", group: "howto", screens: ["packing"], picture: "packing", updated: "2026-12-11",
+    id: "packing", group: "howto", screens: ["packing"], picture: "packing", updated: "2026-12-14",
     title: "Packing: what to do now",
     when: "**📦 Packing / Summary** (bottom left). The strip at the top says what to do now, with the one button that does it; what just printed shows in the same strip.",
     steps: [
+      "Ships with another order? **🚚 Ships with … ✎ Change** (or **✎ Add a ships-with order** when there is none) adds or takes off a ships-with order number on the running order: type it on the keys, ✕ takes one off, **✓ Save**.",
       "A box another order of the shipment left open for this one shows in the **🚚 Ships with** panel: **📦 Order 278805 left Box 1 open for this order** with **Take it as a box of this order** (it joins the Open boxes) or **Not this order**. Also on an order already finished: taking it opens the order again.",
       "**🚚 Ships with** says an order is **not in Jersey QC** because it was packed by hand? Tap **📦 278792: type its boxes** there: the form opens with both order numbers filled in. Saved, the order reads \"packed outside Jersey QC\" and counts in the shipment's boxes.",
       "Three lanes, left to right, as a garment moves: **On the table** (passed, no box yet), **Open** (boxes being filled), **Closed** (and the DAMAGED box under it).",
@@ -510,10 +514,11 @@ export const HELP_TOPICS = [
     words: ["pack", "boxes", "now", "seal", "waiting", "open items", "complete", "lanes", "table", "closed", "ships with", "shipment", "box of its own", "own box"],
   }),
   T({
-    id: "startbox", group: "howto", screens: ["packing"], updated: "2026-12-11",
+    id: "startbox", group: "howto", screens: ["packing"], updated: "2026-12-14",
     title: "Start a box",
     when: "You are ready to put garments from the table into a box.",
     steps: [
+      "Each team and size on Start a box says how many of its garments are **🚩 flagged** or **❓ missing**, so you know the box will be short of them.",
       "Take a box off the shelf. Press **▶ Start packing**, or **▶ Start a box for …** on a team's card.",
       "\"What size box did you take?\": tap **Bag**, **Small box**, **Medium box** or **Large box** (the one you really took). A bag is for one or two garments.",
       "\"What goes in it? Tap to choose.\": tap each team or size that goes in; all of it on the table goes in. Nothing is marked to start with (from a team's card: that team's sizes). Any mix of sizes and teams can go in one box.",
@@ -637,7 +642,7 @@ export const HELP_TOPICS = [
     words: ["reprint", "label", "ticket", "again", "sign-off", "signoff", "order form"],
   }),
   T({
-    id: "finish", group: "howto", screens: ["finish"], updated: "2026-12-09",
+    id: "finish", group: "howto", screens: ["finish"], updated: "2026-12-14",
     title: "Finish the order",
     when: "Every garment is scanned, flagged or marked missing, and the boxes are packed.",
     steps: [
@@ -648,9 +653,9 @@ export const HELP_TOPICS = [
       "Press **✓ Finish order** (a tap: the pedal does nothing here). It asks nothing more: Finish order means the order is done and good. The not-in-box list is offered on **⏸ Finish later** instead.",
       "• Ships with other orders: a **STILL TO COME** list prints too, what the shipment still waits for: a line per other order (not started, to scan, flagged, on table, or not in Jersey QC yet) and a line per box left open for them.",
       "The confirm says what prints:",
-      "• Complete order (every garment passed and in a box): every box's outside labels, **Box X of Y** (unless the last Box done printed them), and a packing list that changed since Box done, then the sign-off ticket.",
+      "• Complete order (every garment passed and in a box): every box's outside labels, **Box X of Y** (unless the last Box done printed them), and a packing list that changed since Box done. The sign-off ticket no longer prints by itself: **🖨 Print → Order form** prints it.",
       "• Shipping short (the supervisor marked garments 📦 Ship short): complete without them. The boxes' labels print, and the MISSING list names what follows. When it comes back: pick the order up, pass it, pack it in a new box, Box done, Finish: only that box prints; the boxes that shipped do not print again.",
-      "• Not complete (damaged or missing garments): NO outside labels. The EXTRAS & DUPLICATES, DAMAGED and MISSING lists and the sign-off ticket print for the order form. Then **⏸ Finish later** until the garments come back.",
+      "• Not complete (damaged or missing garments): NO outside labels. The EXTRAS & DUPLICATES, DAMAGED and MISSING lists print for the order form. Then **⏸ Finish later** until the garments come back.",
     ],
     watch: "Nothing prints twice: a second Finish (after **← Back to this order**), Finish after Print open items, or a reload prints only what changed. After the last scan a screen counts what is still open, each kind apart: Damaged, Duplicate, Not on roster, No size tag (all with the supervisor, in the DAMAGED box), Missing and By hand. The Finish order confirm says the same under Open. A box still open at Finish prints with the weight square blank: close it with Box done first to have its weight printed.",
     next: ["done", "notconfirmed", "summary"],
@@ -673,13 +678,13 @@ export const HELP_TOPICS = [
     words: ["unconfirmed", "not confirmed", "journal", "read"],
   }),
   T({
-    id: "later", group: "howto", screens: ["later", "packing"], updated: "2026-12-09",
+    id: "later", group: "howto", screens: ["later", "packing"], updated: "2026-12-14",
     title: "Finish later",
     when: "The order cannot be finished today (garments out for repair, missing, not scanned), or the done screen reads \"Order N is waiting\".",
     steps: [
       "Tap **⏸ Finish later** in the header, at the bottom of the 📦 Packing screen beside Finish order, or on the \"Order N is waiting\" screen.",
       "Read the summary: how many are done, what is still out, any Not confirmed.",
-      "**🖨 Print the lists and finish later** prints what is in no box, and why (the not-in-box list), and what is in each box (its packing list, unless it printed as it is already), then saves the order. **⏸ Finish later, no print** saves it without printing.",
+      "**🖨 Print the missing list and finish later** prints what is in no box, and why (the MISSING list; no packing lists), then saves the order. **⏸ Finish later, no print** saves it without printing.",
       "The whole order is saved on the server and the station is free. A printer that fails stops before saving, with the order still open, and says so.",
     ],
     watch: "The boxes' labels have not printed yet: they print when the order is picked up and finished complete. What already printed (the open-items lists, the sign-off) is remembered and prints again only if it changed.",
@@ -687,14 +692,14 @@ export const HELP_TOPICS = [
     words: ["pause", "park", "tomorrow", "set aside", "unfinished", "not in box", "print the lists", "missing list"],
   }),
   T({
-    id: "pickup", group: "howto", screens: ["setup", "stillout"], updated: "2026-12-02",
+    id: "pickup", group: "howto", screens: ["setup", "stillout"], updated: "2026-12-14",
     title: "Pick up an unfinished order",
     when: "An order put aside with Finish later, on any station.",
     steps: [
       "On the order screen, tap **⏸ Unfinished orders · N**.",
       "Search by order number if needed, and tap the order.",
       "Scan a garment that came back as usual: the green screen says **🔧 Back from repair** or **✓ Found**. Check it and confirm.",
-      "Every garment passed and in a box: **🏁 Finish order**. Every box's labels print now, with the sign-off ticket.",
+      "Every garment passed and in a box: **🏁 Finish order**. Every box's labels print now.",
     ],
     next: ["stillout"],
     words: ["resume", "unfinished", "continue", "repair", "came back"],
@@ -971,13 +976,14 @@ export const HELP_TOPICS = [
     words: ["floor", "station", "tile", "card", "live", "home"],
   }),
   T({
-    id: "board-station", board: true, group: "screen", screens: ["board"], added: "2026-12-04", updated: "2026-12-08",
+    id: "board-station", board: true, group: "screen", screens: ["board"], added: "2026-12-04", updated: "2026-12-14",
     title: "A station's panel",
     when: "Tap a station's tile on the Floor: its panel opens on the right.",
     steps: [
       "The order: done of how many, the pace, then Passed, Flagged on this order, Marked missing, Entered by hand, Read never passed or flagged, Still to scan (**Still to count** on an order of garments with no name and no number).",
       "**Today**'s **Last passed** names the last garment: a jersey by number and name (**#23 SMITH**), a garment with neither by size and item (**A-L Socks**).",
       "**Open the order** shows the whole order; **See the flags** opens it on its problems.",
+      "**📊 Station summary**: every order this station worked on today (or pick a day, or a range of days): passed of each order, flagged, missing, not scanned, finished or running, the most common flag reasons and any possible batch problem. **Open** on a row opens that order.",
       "**Up next**: the orders waiting for this station, in the order it takes them (see Change the order of a station's queue).",
       "**＋ From planned orders** adds planned orders to its queue; **＋ A new order** (or **Assign next order**) opens Assign an order for this station.",
       "**Today**: how long it worked and was idle. **Set the order number** names the order it is running; **Take off the board** removes the station until it reports again.",
@@ -987,13 +993,13 @@ export const HELP_TOPICS = [
     words: ["station", "panel", "pace", "idle", "order number", "remove"],
   }),
   T({
-    id: "board-assign", board: true, group: "howto", screens: ["board"], added: "2026-12-04", updated: "2026-12-10",
+    id: "board-assign", board: true, group: "howto", screens: ["board"], added: "2026-12-04", updated: "2026-12-14",
     title: "Assign an order",
     when: "**＋ Assign an order** in the header, **Assign an order** on a station's tile, or **＋ A new order** in a station's panel.",
     steps: [
       "**Start an order** opens first: three rows; point at one (or Tab to it) and it grows and says where it leads. **🔎 Pull an order from Paragon and the website** (most orders): the form opens with the **Order number** first; type it and check what fills in. **📂 Add an order by hand**: not in Paragon or on the website; drop a roster file or type the sizes. **⏳ Orders waiting for a station**: the planned and the unfinished orders, with how many of each; pick one of the two. A station's tile or panel carries its station through.",
       "**1 · The order**: drop the roster file on the box, or tap it to choose one. It fills the order number, ships with and the garment when the file has them. Check the **Order number**, then **Customer**, **Ships with** and **Notes for the station**.",
-      "**Ships with** takes only orders that exist: each number turns green (in Jersey QC, or **packed by hand** when it was typed in as packed outside Jersey QC), blue (**not sent to a station yet**: in Paragon or on the website only) or red (no such order). A red number stops the send: take it off with its ✕. Amber **not checked**: this server cannot look orders up, so the number goes as typed.",
+      "**Ships with**: each number turns green (in Jersey QC, or **packed by hand** when it was typed in as packed outside Jersey QC), blue (**not sent to a station yet**: in Paragon or on the website only) or amber **no roster found** (in neither: a stock order). Amber goes too. Under Ships with, one row an order: **📦 type its boxes** (packed outside Jersey QC) or **📂 Upload its roster** (a roster file the website did not have: it goes to the planned orders as that order, shipping with this one). Amber **not checked**: this server cannot look orders up, so the number goes as typed.",
       "On a server with the order lookup, type the **Order number** first: a green box shows what was found (customer, team, colours, the roster by size) and the drop box reads **✓ The website's roster of order N**, so no file is needed. A file chosen after it replaces it.",
       "No roster file (socks and the like)? **✎ No roster: type the sizes**: pick a size, type how many, **Add**; again for each size (**Goalie** for a goalie size, ✕ to take one off). They are the garment you pick in step 2; the order is sorted by size.",
       "**Also in this order** (laces and the like): the item, its length, its colour and how many, then **Add**. Length and colour offer every value typed before; type a new one if it is not there. The station counts them and boxes them by quantity; the box list says **24x Laces 84\" White**.",
@@ -1052,14 +1058,15 @@ export const HELP_TOPICS = [
     words: ["orders", "list", "day", "date", "range", "order sheet", "excel", "batch", "batch problem", "same flag", "repeat"],
   }),
   T({
-    id: "board-outside", board: true, group: "howto", screens: ["board"], added: "2026-12-10", updated: "2026-12-11",
+    id: "board-outside", board: true, group: "howto", screens: ["board"], added: "2026-12-10", updated: "2026-12-14",
     title: "An order packed outside Jersey QC",
     when: "Two orders ship together and one of them was done, or will be done, without Jersey QC. Orders tab → **📦 Packed outside Jersey QC**, or on **Assign an order** the button under **Ships with**.",
     steps: [
       "Typing **Ships with** on Assign an order? Under it, **📦 278792: type its boxes** for each number that is not a Jersey QC order opens this form over Assign an order with both numbers filled in. Save, and the button reads **✎ 278792: change its boxes**; Esc or Cancel goes back to Assign an order.",
       "Several teams in one box: in **Team**, pick **All teams** or **Several teams…**, then tap the teams in the box. Each team gets its own row of sizes to type in, and the box's total is under them. Tap teams down to one to go back to one row.",
       "Three or more orders in one shipment: the form gets every Ships with number. A box an order packed by hand left open for this one is already on the form (**Into Box 3 of 278792**; ✕ takes it off), and this order's own boxes go on from the next number (\"The shipment has 3 boxes already … from Box 4\"), as Box X of Y prints them.",
-      "Type the **Order number**. Paragon and the website fill the customer and the order's sizes and teams (on a server with the order lookup); an order found in neither cannot be saved. Saved before? Its boxes come back as they were saved.",
+      "Type the **Order number**. Paragon and the website fill the customer and the order's sizes and teams (on a server with the order lookup); an order found in neither (a stock order) says **No roster found** and is saved as you type it. Saved before? Its boxes come back as they were saved.",
+      "A size typed by mistake: the ✕ beside the size in the box's table. A box: its ✕ (the only box too). Saved before and now with no box left, **Save** removes the order's boxes, so the other order's **Box X of Y** no longer counts them.",
       "**Ships with**: the Jersey QC order it ships with. The form says how that order is sorted (by team, by size, not sorted); when nobody knows yet, pick it.",
       "One card a box: its **Style** if any, and how many of each size (**＋ size** adds one). **＋ Add a box** for the next.",
       "Packed first, outside? Tick **Left open for …** on a box the Jersey QC order is to fill. On an order sorted by team, pick the team from that order's own team buttons. The green line says its station will take the box; an amber one says why it would not.",
@@ -1165,17 +1172,31 @@ export const HELP_TOPICS = [
     words: ["a4", "letter", "print", "sign off", "summary", "damaged list", "every garment", "by box", "packing list"],
   }),
   T({
-    id: "board-pile", board: true, group: "howto", screens: ["board"], updated: "2026-12-04",
+    id: "board-pile", board: true, group: "howto", screens: ["board"], updated: "2026-12-14",
     title: "Unfinished orders",
     when: "**⏸ Unfinished · N** in the header: every order put aside with Finish later (amber from 2 days, red from 5). The Orders tab lists them too.",
     steps: [
       "Search by order number.",
+      "**👁 View** opens the order: its garments, flags, boxes and log.",
       "**→ Station N** gives an order to that station; tap again to take it back. **Free it** frees one a station left open.",
       "**✓ Settle**: tick the garments still out, then **✓ Back and good** (they count as passed) or **📦 Ship short** (the order ships without them: at the station's Finish its boxes' labels print, counting only what ships, and the MISSING list names what follows).",
     ],
     watch: "Settling is refused while a station has the order open.",
     next: ["board-orders", "board-repairs"],
     words: ["unfinished", "pile", "settle", "ship short", "assign"],
+  }),
+  T({
+    id: "board-operators", board: true, group: "howto", screens: ["board"], added: "2026-12-14", updated: "2026-12-14",
+    title: "Operator names",
+    when: "**👥 Operators** in the header: the names offered when an operator signs in at a station.",
+    steps: [
+      "Change a name in its box to rename it; **✕** removes it; **▲ ▼** put the list in order.",
+      "Type a new name and **＋ Add**.",
+      "Type the **Supervisor PIN** and press **Save**. Each station shows the new list at its next sign-in.",
+    ],
+    watch: "\"Other\" is always offered at sign-in for a name not on the list. Remove every name to go back to the server's own list. The admin panel's Operators section edits the same list.",
+    next: ["board-station"],
+    words: ["operators", "names", "sign in", "rename", "add", "remove", "people"],
   }),
   T({
     id: "board-notconfirmed", board: true, group: "words", screens: ["board"], updated: "2026-12-04",

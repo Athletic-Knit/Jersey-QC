@@ -249,3 +249,9 @@ What printed automatically is kept with the order (`printed: { paper, inside, op
 - On the station, count labels with `printJobSafe`, never `printJob`.
 - Update with every change: `CLAUDE.md` ("Labels at the station", "The Print menu", "Labels and printers"), this guide, [PACKING.md](PACKING.md) when box paperwork changes, `README.md`, `docs/OPERATOR-GUIDE.md`, `CHANGELOG.md` (with a Help line) and the Help topics in `src/lib/help.js` (`boxlabels`, `print`, `printer`, `flagged`, `finish`, `boxdone`, `packing`, `board-print`, `change-label`).
 - Promotion: printing changes reach the floor only through development → testing → production, when the owner says so. Saving `hub-plugin.js` or a module it imports restarts that server.
+
+## UAT of 14 Dec 2026
+
+- The sign-off ticket prints by itself on no event (`PRINT_RULES.signoff.on = []`): Finish prints the outside labels on a complete order; the Print menu's Order form prints the sign-off. The admin panel's Print rules can turn it back on.
+- Outside ID label: a box shared with ship-with orders prints "278186 + 278185" on one line, every number the same size, as big as fits beside the WEIGHT box.
+- Goalie sizes print as AG-XL / YG-M (`shortSize`).

@@ -210,3 +210,9 @@ All of these passed on 11 Dec 2026 (92 tests in the first three lines).
 - A box's keys must match what a station looks for (`outsideBoxKeys` against `openBoxKeys` in roster.js). A mismatch is silent: the box is never taken. `outside.test.js` checks it.
 - Never trim a list: refuse with the reason.
 - `hub-plugin.js` changes restart the server: develop on the test server only.
+
+## UAT of 14 Dec 2026
+
+- An order found in neither Paragon nor the website (a stock order) is no longer refused: the lookup line says **No roster found for N** in amber and Save saves what was typed.
+- A size column of a box has its ✕ (`removeSize`) when the order's roster is not known; every box has its ✕, the only one too.
+- An order saved before and now with nothing typed: Save asks, then `hub.removeOutside(order)` → `DELETE /api/hub/outside/:order` (hub-plugin.js): its ledger record goes, the boxes it left open that nobody took go, a pool box it went into is given back; 409 while a station holds one of its boxes, 404 when there is nothing. The other order's Box X of Y no longer counts it. Tests: `board-outside.test.jsx`, `outside.test.js`.

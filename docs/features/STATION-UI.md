@@ -215,3 +215,8 @@ Recognition changes (prompt, model, matcher) are tested differently, with the li
 - Show the mock-up first (rule 1). Nothing is merged to development without the owner's word.
 - Update, in the same commit or the next: [CLAUDE.md](../../CLAUDE.md) (the section of that screen), [README.md](../../README.md) if what the app does changed, [docs/OPERATOR-GUIDE.md](../OPERATOR-GUIDE.md) if what the operator presses changed, `CHANGELOG.md` with a `- **Help:**` line, and the Help topics in `src/lib/help.js` (their `updated` date). `help.test.js` fails on a CHANGELOG entry without its Help line.
 - Update this map when a screen is added, renamed or removed.
+
+## UAT of 14 Dec 2026
+
+- Green screen: no order notes, no Style badge. Yellow list: no team or style on an order sorted by size; an extra column only when it tells rows apart; no per-letter wrapping. The camera row wraps so Count garments is never cut off.
+- Order setup: Cut & Sew garment type, Tacking Yes / No, the Ships with table. Goalie sizes read AG-XL.

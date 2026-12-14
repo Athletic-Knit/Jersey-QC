@@ -243,3 +243,11 @@ Tests (`npx vitest run <name>` in the development folder):
 ## When you change it
 
 Update this file, the board part of `CLAUDE.md` and `docs/OPERATOR-GUIDE.md` (Part 2), the board topics in `src/lib/help.js` (with their `updated` date) and a CHANGELOG entry ending with its `- **Help:**` line. A new field on a roster or an order record also needs `db/import-hub.js` and a new migration, or the database will not keep it ([DATABASE-CHANGES.md](../DATABASE-CHANGES.md)).
+
+## UAT of 14 Dec 2026
+
+- **👁 View** on an unfinished order (`UnfinishedPile` `onView`): the order view on the run of its entry's `key` (station|order|run), drawn over the pile (`zIndex` 2300; the pile's Esc waits, `paused`).
+- **📊 Station summary**: a button in the station panel (`onSummary`) opens `StationSummary.jsx`: a `DayPicker` (today, a day, a range), the station's orders from `hub.ledger` / `hub.ledgerRange`, their counts (`orderLine`), the totals, the top 5 flag reasons and the batch problems (`stationDay` in board/util.js); **Open** on a row opens the order view. `Dialog` now takes `paused`.
+- **👥 Operators** in the header (`OperatorsDialog.jsx`): rename, ✕ remove, ▲ ▼ order, ＋ Add; Save sends `hub.boardOperators(list, pin, by)` → `PUT /api/admin/board/operators` (admin-plugin.js): the supervisor PIN (`pinFor(env, "supervisor")`, with `/pin`'s lockout), `cleanOperators`, saved on every stage (production too, `change(..., { anyStage: true })`) and without the admin password; change log "<name> (board)".
+- Assign an order: the Tacking picker, and the Ships with table (see SHIP-WITH.md).
+- Tests: `board-uat-1214.test.jsx`, `src/lib/__tests__/board-uat-1214.test.js`.

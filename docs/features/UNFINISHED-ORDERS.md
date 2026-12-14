@@ -113,3 +113,7 @@ An order can ship short: its box paperwork prints at Finish and those boxes are 
 - A new field in the saved session travels with the park automatically (the whole session is sent); check `applyCheckOff` and `moveLocalToServer` if it concerns the roster or the log.
 - A new route goes in the header comment of hub-plugin.js and in the "Routes" table of CLAUDE.md.
 - Update [CLAUDE.md](../../CLAUDE.md) ("Finishing an order", "Unfinished orders"), [docs/OPERATOR-GUIDE.md](../OPERATOR-GUIDE.md), `CHANGELOG.md` with a `- **Help:**` line, the Help topics in `src/lib/help.js`, and this guide.
+
+## UAT of 14 Dec 2026
+
+- Finish later's print prints the MISSING list only. The board's pile has **👁 View** (the order view).

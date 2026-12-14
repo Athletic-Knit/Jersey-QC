@@ -218,3 +218,9 @@ Run all of them with `npx vitest run` in the development folder.
 5. A change to the shape of `boxAnswers`, `boxWeights` or `measures` must still read the rows already on the hub (they are kept for months), and the database work on the `database` branch stores weighings too (`docs/DATABASE.md`).
 6. When the tape-measure numbers arrive, fill in `BOX_DIMS` and `FOLD` in boxmodel.js, run `box-measures.test.js` (it checks the result against "34 adult 2XL stitched in a large box" within 20%) and note the numbers here.
 7. Testing and production only through `tools/promote.ps1`, when the owner says so.
+
+## UAT of 14 Dec 2026
+
+- **Start a box**: each team and size says how many of its garments are flagged or missing (`flagged`, `missing` on each `teamPlan` part; `start-short-<id>` in `StartBoxModal`).
+- **Finish later** prints the MISSING list only (`parkPrintGroups`), no packing lists. **Finish order** prints no sign-off ticket by itself.
+- Packing's 🚚 panel edits Ships with on a running order (SHIP-WITH.md).
