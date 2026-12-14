@@ -6,7 +6,10 @@
 param([string]$Printer = "", [string]$File = "", [switch]$List)
 $ErrorActionPreference = "Stop"
 if ($List) {
-  $p = @(Get-Printer | Select-Object Name, DriverName, PortName, PrinterStatus)
+  # WorkOffline: Windows marks a queue offline when its printer is unplugged (a USB Zebra swapped for another one), so the
+  # hub can print to the one that is connected (14 Dec 2026). ShareName: \\<this PC>\<share> is that queue.
+  $off = @{}; try { Get-CimInstance Win32_Printer | ForEach-Object { $off[$_.Name] = [bool]$_.WorkOffline } } catch { }
+  $p = @(Get-Printer | Select-Object Name, DriverName, PortName, PrinterStatus, ShareName, @{ n = "WorkOffline"; e = { [bool]$off[$_.Name] } })
   if ($p.Count -eq 1) { "[" + ($p[0] | ConvertTo-Json -Compress) + "]" } else { $p | ConvertTo-Json -Compress }
   exit 0
 }

@@ -146,7 +146,7 @@ const runPs1 = (args, printer = "") => new Promise((resolve, reject) =>
 // The print queues on this PC: [{ name, driver, port, status }].
 export async function listPrintersWindows() {
   const out = JSON.parse((await runPs1(["-List"])).trim() || "[]");
-  return (Array.isArray(out) ? out : [out]).filter(p => p?.Name).map(p => ({ name: p.Name, driver: p.DriverName || "", port: p.PortName || "", status: p.PrinterStatus }));
+  return (Array.isArray(out) ? out : [out]).filter(p => p?.Name).map(p => ({ name: p.Name, driver: p.DriverName || "", port: p.PortName || "", status: p.PrinterStatus, share: p.ShareName || "", offline: p.WorkOffline === true }));
 }
 // Sends ZPL raw to a Windows print queue (tools/print-raw.ps1), through a temp
 // file that is removed afterwards; throws with ps1Problem's sentence.
@@ -427,10 +427,22 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
   // printer (JERSEY_PRINTER_STATION1) is never overridden.
   const thisPC = os.hostname().toLowerCase();
   const onOtherPC = name => { const m = /^\\\\([^\\]+)\\/.exec(name); return !!m && !["localhost", "127.0.0.1", thisPC].includes(m[1].toLowerCase()); };
+  // The Zebra that is connected (the co-op, 14 Dec 2026: a new Zebra plugged into AK-NB-164 got a queue of its own,
+  // "… (Copy 1)", and Windows marked the old queue, the one shared as Zebra, offline; every label waited in it). A queue
+  // on this PC that Windows has marked offline gives way to a Zebra queue on this PC that is not. `localOf` finds the
+  // queue a name means on this PC: a queue name, or \\<this PC>\<its share>.
+  const localOf = (list, name) => {
+    const n = String(name || "").toLowerCase(), m = /^\\\\([^\\]+)\\(.+)$/.exec(n);
+    return list.find(p => String(p.name).toLowerCase() === n) || (m && !onOtherPC(name) ? list.find(p => String(p.share || "").toLowerCase() === m[2]) : null) || null;
+  };
+  const connectedZebra = list => list.find(p => isLabelPrinter(p) && !String(p.name).startsWith("\\\\") && !p.offline) || null;
   const hubPrinter = async name => {
-    if (name && !onOtherPC(name)) return name;
     const list = await printerList();
-    const here = list.find(p => isLabelPrinter(p) && !String(p.name).startsWith("\\\\"));
+    if (name && !onOtherPC(name)) {
+      const q = localOf(list, name);
+      return q?.offline && isLabelPrinter(q) ? (connectedZebra(list)?.name || name) : name;
+    }
+    const here = connectedZebra(list) || list.find(p => isLabelPrinter(p) && !String(p.name).startsWith("\\\\"));
     return here?.name || name || list.find(isLabelPrinter)?.name || null;
   };
   // The admin panel's printers (phase 3, 26 Nov 2026), from its file through
@@ -451,12 +463,12 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
     const panel = fromPanel(st, which); if (panel) return panel;
     if (which === "ticket") {
       if (perStationFlag[st]) return { name: perStationFlag[st], why: `.env.local JERSEY_FLAG_PRINTER_${st.replace(/^st-/, "").toUpperCase()}` };
-      if (flagName) { const n = await hubPrinter(flagName); return { name: n, why: n === flagName ? ".env.local JERSEY_FLAG_PRINTER" : `the Zebra on this PC (JERSEY_FLAG_PRINTER names ${flagName}, on another PC)` }; }
+      if (flagName) { const n = await hubPrinter(flagName); return { name: n, why: n === flagName ? ".env.local JERSEY_FLAG_PRINTER" : onOtherPC(flagName) ? `the Zebra on this PC (JERSEY_FLAG_PRINTER names ${flagName}, on another PC)` : `the Zebra connected to this PC (JERSEY_FLAG_PRINTER names ${flagName}, which Windows has offline)` }; }
       const s2 = await whyPrinter(st, "sticker"); return { name: s2.name, why: `the sticker printer (no ticket printer set): ${s2.why}` };
     }
     if (perStation[st]) return { name: perStation[st], why: `.env.local JERSEY_PRINTER_${st.replace(/^st-/, "").toUpperCase()}` };
     const n = await hubPrinter(printerName);
-    return { name: n, why: !n ? "none: no queue named and no Zebra on this PC" : n === printerName ? ".env.local JERSEY_PRINTER" : printerName ? `the Zebra on this PC (JERSEY_PRINTER names ${printerName}, on another PC)` : "the first Zebra queue on this PC" };
+    return { name: n, why: !n ? "none: no queue named and no Zebra on this PC" : n === printerName ? ".env.local JERSEY_PRINTER" : printerName && onOtherPC(printerName) ? `the Zebra on this PC (JERSEY_PRINTER names ${printerName}, on another PC)` : printerName ? `the Zebra connected to this PC (JERSEY_PRINTER names ${printerName}, which Windows has offline)` : "the first Zebra queue on this PC that is connected" };
   };
   const labelPrinter = async station => (await whyPrinter(station, "sticker")).name;
   const ticketPrinter = async station => (await whyPrinter(station, "ticket")).name;

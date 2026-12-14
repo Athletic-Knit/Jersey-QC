@@ -2206,3 +2206,13 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tried:** the count screen on the private 5176 server with a roster of two teams and a style: A-M alone, the two A-L tabs with their team and style under them.
 - **Not done:** not on testing or the floor.
 - **Help:** blanks, setup
+
+## 2026-12-14 · Labels go to the Zebra that is connected
+- **Asked for:** the co-op (Arshil), 14 Dec 2026: a new Zebra ZD411 was plugged into AK-NB-164 and the development server printed nothing; "I want to be able to choose which printer I want to use, or just use whichever one is connected to the PC."
+- **Found:** Windows gave the new printer its own queue, "ZDesigner ZD411-203dpi ZPL (Copy 1)" (USB002), and marked the old queue, the one shared as `Zebra` that `.env.local` names (`\\AK-NB-164\Zebra`), "Use printer offline". Every label waited in that queue. Moving the old queue to USB002 did not help: Windows set it offline again.
+- **Changed:** the hub prints to the Zebra that is connected. A Zebra queue on the server PC that `.env.local` names (by its queue name, or as `\\<this PC>\<share>`) and that Windows has offline gives way to a Zebra queue on that PC that is not (`localOf`, `connectedZebra` in hub-plugin.js); with none named, the first connected Zebra. Back online, the queue named is used as written; with no other Zebra connected, the offline one stays. `tools/print-raw.ps1 -List` adds `WorkOffline` and `ShareName`. Choosing a printer by hand is the admin panel's Printers page (unchanged), which always wins. The admin panel's "why" line says "the Zebra connected to this PC (JERSEY_PRINTER names …, which Windows has offline)".
+- **Docs:** CLAUDE.md (Labels and printers), docs/features/LABELS.md.
+- **Tests:** `hub-routes.test.js` +1 (offline queue named by share or by name, none named, back online, no other Zebra).
+- **Tried:** on AK-NB-164 with its real printers, the new hub code picks "ZDesigner ZD411-203dpi ZPL (Copy 1)" for `JERSEY_PRINTER=\\AK-NB-164\Zebra` (no label printed in that check).
+- **Not done:** not on testing or the floor. The 5174 server needs a restart to use it.
+- **Help:** none — which queue the server prints to; nothing an operator or the supervisor sees or presses changed.

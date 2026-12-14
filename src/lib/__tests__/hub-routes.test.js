@@ -147,6 +147,29 @@ describe("bin labels on the hub's printer", () => {
     const own = makeHub({ ...fakes().opts, printer: "\\\\SOME-OTHER-PC\\Zebra", printers: { "st-station1": "\\\\SOME-OTHER-PC\\Zebra" } });
     expect((await own.call("GET", "/print?station=st-station1")).body.printer).toBe("\\\\SOME-OTHER-PC\\Zebra");
   });
+  // The co-op, 14 Dec 2026: a new Zebra plugged into the PC got its own queue, "(Copy 1)", and Windows marked the old
+  // queue (shared as Zebra, the one JERSEY_PRINTER names) offline: every label waited in it. The connected one prints.
+  it("a Zebra queue on this PC that Windows has offline gives way to one that is connected", async () => {
+    const pc = os.hostname();
+    const two = [queues[0],
+      { name: "ZDesigner ZD411-203dpi ZPL", driver: "ZDesigner ZD411-203dpi ZPL", port: "USB002", share: "Zebra", offline: true },
+      { name: "ZDesigner ZD411-203dpi ZPL (Copy 1)", driver: "ZDesigner ZD411-203dpi ZPL", port: "USB002", share: "", offline: false }];
+    const f = fakes(two);
+    const { call } = makeHub({ ...f.opts, printer: `\\\\${pc}\\Zebra` });            // named by its share on this PC
+    expect((await call("GET", "/print")).body.printer).toBe("ZDesigner ZD411-203dpi ZPL (Copy 1)");
+    await call("POST", "/print", { labels, station: "st-station1" });
+    expect(f.printed[0].printer).toBe("ZDesigner ZD411-203dpi ZPL (Copy 1)");
+    const byName = makeHub({ ...fakes(two).opts, printer: "ZDesigner ZD411-203dpi ZPL" });  // named by its queue name
+    expect((await byName.call("GET", "/print")).body.printer).toBe("ZDesigner ZD411-203dpi ZPL (Copy 1)");
+    const none = makeHub(fakes(two).opts);                                                // none named: the connected one
+    expect((await none.call("GET", "/print")).body.printer).toBe("ZDesigner ZD411-203dpi ZPL (Copy 1)");
+    // online again: the queue named is used as written
+    const back = makeHub({ ...fakes([two[0], { ...two[1], offline: false }, two[2]]).opts, printer: `\\\\${pc}\\Zebra` });
+    expect((await back.call("GET", "/print")).body.printer).toBe(`\\\\${pc}\\Zebra`);
+    // no other Zebra connected: the offline one stays (its labels wait there, as before)
+    const only = makeHub({ ...fakes([two[0], two[1]]).opts, printer: `\\\\${pc}\\Zebra` });
+    expect((await only.call("GET", "/print")).body.printer).toBe(`\\\\${pc}\\Zebra`);
+  });
   it("a station's own printer (JERSEY_PRINTER_STATION1) wins for that station only", async () => {
     const f = fakes();
     const { call } = makeHub({ ...f.opts, printers: { "st-station1": "\\\\AK-NB-164\\ZDesigner ZD411-203dpi ZPL", "st-station2": "" } });
