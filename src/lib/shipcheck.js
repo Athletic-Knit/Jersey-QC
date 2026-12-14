@@ -37,15 +37,15 @@ export function chipOf(number, v) {
   if (s === "jqc" && v.hand) return { tone: "ok", words: `✓ ${number}${who} · packed by hand` };
   if (s === "jqc") return { tone: "ok", words: `✓ ${number}${who} · in Jersey QC` };
   if (s === "found") return { tone: "found", words: `✓ ${number}${who} · not sent to a station yet` };
-  if (s === "missing") return { tone: "missing", words: `✗ ${number} · no such order` };
+  // Not in Paragon or on the website (a stock order, UAT 14 Dec 2026): amber, and it can go; its boxes are typed
+  // (packed outside Jersey QC) or its roster file uploaded on the row under Ships with.
+  if (s === "missing") return { tone: "unchecked", words: `${number} · no roster found` };
   if (s === "unchecked") return { tone: "unchecked", words: `${number} · not checked` };
   return { tone: "looking", words: `${number} · checking…` };
 }
 
 // What stops the send: a number no one knows, or one still being checked. "" when it can go.
 export function shipBlock(numbers, verdicts) {
-  const missing = numbers.filter(n => verdicts[n]?.state === "missing");
-  if (missing.length) return `${missing.length === 1 ? "Order" : "Orders"} ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} not in Paragon, on the website or in Jersey QC. Take ${missing.length === 1 ? "it" : "them"} off Ships with to send.`;
   const looking = numbers.filter(n => !verdicts[n] || verdicts[n].state === "looking");
   if (looking.length) return `Checking Ships with: ${looking.join(", ")}…`;
   return "";

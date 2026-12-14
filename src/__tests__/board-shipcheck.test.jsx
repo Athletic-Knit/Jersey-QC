@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// Ships with on the board's Assign form (the owner, 10 Dec 2026): only orders that exist. A number the hub knows is
-// "in Jersey QC"; any other is asked of the order lookup; one neither knows stops the send; a server without the
-// lookup lets the number go, marked "not checked".
+// Ships with on the board's Assign form (the owner, 10 Dec 2026): a number the hub knows is "in Jersey QC"; any other
+// is asked of the order lookup; one neither knows is amber "no roster found" and goes (UAT, 14 Dec 2026: stock orders),
+// with a row to type its boxes or upload its roster; a server without the lookup lets the number go, "not checked".
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, waitFor, fireEvent, within } from "@testing-library/react";
 import { createElement } from "react";
@@ -36,21 +36,27 @@ async function fill(ship) {
 }
 
 describe("Ships with: only orders that exist", () => {
-  it("in Jersey QC, found in Paragon, and no such order: the last stops the send until it is taken off", async () => {
+  it("in Jersey QC, found in Paragon, and no roster found (a stock order, UAT 14 Dec 2026): amber, and the order still goes", async () => {
     lookup = { 278003: { found: true, order: { customer: "Eagle Beaver" } } };
     await fill("278001, 278002, 278003, 123456");
-    await waitFor(() => expect(screen.getByTestId("ship-chip-123456").dataset.tone).toBe("missing"));
+    await waitFor(() => expect(screen.getByTestId("ship-chip-123456").textContent).toMatch(/123456 · no roster found/));
+    expect(screen.getByTestId("ship-chip-123456").dataset.tone).toBe("unchecked");
     expect(screen.getByTestId("ship-chip-278001").textContent).toMatch(/278001 · Done Before Ltd · in Jersey QC/);
     expect(screen.getByTestId("ship-chip-278002").textContent).toMatch(/Waiting Ltd · in Jersey QC/);
     expect(screen.getByTestId("ship-chip-278003").textContent).toMatch(/Eagle Beaver · not sent to a station yet/);
-    expect(screen.getByTestId("ship-missing").textContent).toMatch(/Order 123456 is not in Paragon/);
-    fireEvent.click(screen.getByTestId("assign-send"));
-    await new Promise(r => setTimeout(r, 30));
-    expect(sent).toHaveLength(0);
-    fireEvent.click(screen.getByLabelText("Remove 123456"));
-    fireEvent.click(screen.getByTestId("assign-send"));
+    expect(screen.queryByTestId("ship-missing")).toBeNull();
+    expect(screen.getByTestId("ship-row-123456")).toBeTruthy();                       // its row: type its boxes, or upload its roster
+    expect(screen.getByTestId("packed-outside-123456")).toBeTruthy();
+    // Its roster file: to the planned orders as 123456, shipping with 278100.
+    const file = new File(["Name,Number,Size\nSMITH,7,A-L\n"], "stock.csv", { type: "text/csv" });
+    fireEvent.change(screen.getByTestId("ship-roster-123456"), { target: { files: [file] } });
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0].shipWith).toEqual(["278001", "278002", "278003"]);
+    expect(sent[0]).toMatchObject({ orderNumber: "123456", plan: true, shipWith: ["278100"] });
+    expect(sent[0].rows).toHaveLength(1);
+    await screen.findByTestId("ship-roster-sent-123456");
+    fireEvent.click(screen.getByTestId("assign-send"));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1].shipWith).toEqual(["278001", "278002", "278003", "123456"]);
   });
 
   it("a server without the lookup: the number goes, marked not checked", async () => {

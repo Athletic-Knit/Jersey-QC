@@ -44,6 +44,7 @@ import { checksOfReason } from "./lib/checks.js";
 import { checksForOrder, typesOf, typeLabel, menuKinds, constructionFromForm, constructionFromParagon, cleanOrderConstruction, cleanOrderCounts, styleInfo } from "./lib/construction.js";
 import { readOrderPdf } from "./lib/orderpdf.js";
 import { touchDay, addDaySpell, dayTotals, dayOf, allowed, APP_BREAKS, SHIFT_MIN } from "./lib/dayclock.js";
+import { sendShipRoster } from "./lib/shiproster.js";
 import { hub, stationId, snapshotOf, stationUse, holdPrints, setPrintRolls, rollFor, cachedFloorConfig, loadFloorConfig, operatorsFrom, checkPin, stationLabelSet, stationPrintRules, setOrderLabels, orderLabelState, labelStateOf, refreshFloorConfig, labelSetOf, LABELS_NONE } from "./lib/hub.js";
 import { printsOn, labelsFor } from "./lib/printrules.js";
 import { lookupNotes, webColours } from "./lib/orderlookup.js";
@@ -308,14 +309,6 @@ export function PackedOutsideButtons({ numbers = [], onOpen, done = {}, big = fa
       </tbody>
     </table>
   );
-}
-// A ship-with order's roster file, uploaded under Ships with: to the planned orders as that order, shipping with this one.
-export async function sendShipRoster({ number, file, shipWith = [], by = "" }) {
-  const rows = /\.(xlsx|xls)$/i.test(file.name) ? await parseExcel(file) : parseCSV(await file.text());
-  if (!rows?.length) throw new Error(`no garments in ${file.name}`);
-  const sorted = rows.some(r => String(r.team ?? "").trim()) ? "team" : "size";
-  await hub.sendRoster({ orderNumber: String(number), notes: "", customer: "", jerseyType: "", garment: rosterGarment(rows) || DEFAULT_ORDER_GARMENT, binBy: sorted, fileName: file.name, rows, by, forStation: "", plan: true, planFor: "", shipWith: shipWith.map(String).filter(x => x && x !== String(number)) });
-  return rows.length;
 }
 const OutsideOrderDialog = lazy(() => import("./board/OutsideOrderDialog.jsx"));
 // The outside-order form at a station: on-screen keys, the hub's rosters for its checks (11 Dec 2026).
@@ -1559,7 +1552,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
           <label style={labelSt}>Ships with <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— the other order numbers on the order form; empty when it ships alone</span></label>
           {/* A number keypad only (the owner, 20 Nov 2026); a comma goes in by itself after every six digits, and "Next number" ends a shorter one. Each number is a chip with an ✕ (25 Nov 2026). */}
           <ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" keysInline={!sideBySide} onFocusChange={setShipKeys} inputRef={shipRef} />
-          <PackedOutsideButtons numbers={orderList(shipText).filter(n => n !== order.trim())} onOpen={setOutsideFor} />
+          <PackedOutsideButtons numbers={orderList(shipText).filter(n => n !== order.trim())} onOpen={setOutsideFor} onUpload={(n, f) => sendShipRoster({ number: n, file: f, shipWith: [order.trim()] })} />
         </div>
         <div style={{ marginBottom: 14 }}>
           <label style={labelSt}>Boxes — how the order is sorted{picked?.binBy ? <span style={{ color: "var(--k-blue-ink)", fontWeight: 400 }}> · set by the supervisor</span> : null}</label>
@@ -5505,7 +5498,7 @@ function PackingScreen({ orderNumber, by = "team", outsideBy = "", customer = ""
               </div>
             ))}
             {/* Not in Jersey QC, or typed in as packed outside it: its boxes typed (or changed) here (the user, 11 Dec 2026). */}
-            <PackedOutsideButtons big numbers={ship.infos.filter(i => (!i.inJqc && i.state !== "loading") || i.outside).map(i => i.order)} done={Object.fromEntries(ship.infos.filter(i => i.outside).map(i => [i.order, true]))} onOpen={setOutsideFor} />
+            <PackedOutsideButtons big numbers={ship.infos.filter(i => (!i.inJqc && i.state !== "loading") || i.outside).map(i => i.order)} done={Object.fromEntries(ship.infos.filter(i => i.outside).map(i => [i.order, true]))} onOpen={setOutsideFor} onUpload={(n, f) => sendShipRoster({ number: n, file: f, shipWith: [orderNumber] }).then(() => onShipSaved?.())} />
           </div>
         )}
         {/* The Open lane takes half the width, its boxes two across when they fit (4 Dec 2026: four open boxes of a big order
