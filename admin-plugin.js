@@ -179,8 +179,8 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
   // file named hub.json outside testing (the floor's name).
   const canClear = stage !== "production" && (stage === "testing" || path.basename(dataFile).toLowerCase() !== "hub.json");   // the floor's stations (config.js STATIONS); the page cannot be imported here
   // A change to the settings: saved with the change log line in one write, version up.
-  const change = (req, me, what, settings, before, after) => {
-    if (!writable) return { code: 403, error: "This server's admin panel is read only (production: JQC_ADMIN_WRITE=1 in .env.local allows changes)." };
+  const change = (req, me, what, settings, before, after, { anyStage = false } = {}) => {
+    if (!writable && !anyStage) return { code: 403, error: "This server's admin panel is read only (production: JQC_ADMIN_WRITE=1 in .env.local allows changes)." };
     if (store.error) return { code: 503, error: `The admin file cannot be read, so nothing can be saved: ${store.error}` };
     const entry = auditEntry({ at: now(), who: me.name, ip: ipOf(req), stage, what, before, after });
     const next = withAudit({ ...store.data, configVersion: (store.data.configVersion || 0) + 1, settings }, entry);
@@ -271,6 +271,30 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
         pinFails.set(slot, n >= PIN_TRIES ? { n: 0, until: now() + PIN_LOCK_MS } : { n, until: 0 });
         console.log(`[admin] wrong PIN for ${id} from ${ip || "?"}`);   // never the PIN typed
         return send(res, 401, { ok: false, error: n >= PIN_TRIES ? "Wrong PIN. This PC must wait a minute." : "Wrong PIN." });
+      }
+      // The supervisors' operator list (UAT, 14 Dec 2026: rename, add or remove the names offered at sign-in from the board,
+      // as the admin panel's Operators section does). The supervisor's PIN is the gate (checked as /pin checks it, with its
+      // lockout); it works on every stage, production too, and without the admin password. Change log: "<name> (board)".
+      if (route === "/board/operators" && req.method === "PUT") {
+        const ip = ipOf(req), body = await readJson(req);
+        const slot = `${ip}|supervisor`, f = pinFails.get(slot);
+        if (f && f.until > now()) return send(res, 429, { error: `Too many wrong PINs from this PC. Try again in ${Math.ceil((f.until - now()) / 1000)} s.` });
+        if (!same(String(body.pin ?? ""), pinFor(env, "supervisor").pin)) {
+          const n = (f?.n || 0) + 1;
+          pinFails.set(slot, n >= PIN_TRIES ? { n: 0, until: now() + PIN_LOCK_MS } : { n, until: 0 });
+          return send(res, 401, { error: "Wrong supervisor PIN." });
+        }
+        pinFails.delete(slot);
+        const { list, error } = cleanOperators(body.operators);
+        if (error) return send(res, 400, { error });
+        const before = store.data.settings.operators || [];
+        if (JSON.stringify(before) === JSON.stringify(list)) return send(res, 200, { operators: list.length ? list : fallbackOperators, unchanged: true });
+        const settings = { ...store.data.settings };
+        if (list.length) settings.operators = list; else delete settings.operators;
+        const who = `${String(body.by || "supervisor").trim().slice(0, 40) || "supervisor"} (board)`;
+        const bad = change(req, { name: who }, "operator names (from the board)", settings, before.length ? before : `(.env.local) ${fallbackOperators.join(", ")}`, list.length ? list : `(.env.local) ${fallbackOperators.join(", ")}`, { anyStage: true });
+        if (bad) return send(res, bad.code, { error: bad.error });
+        return send(res, 200, { operators: list.length ? list : fallbackOperators, configVersion: store.data.configVersion || 0 });
       }
       if (!password) return send(res, 503, { error: "The admin panel is not set up on this server: add JQC_ADMIN_PASSWORD to .env.local (no VITE_ prefix)." });
       if (route === "/login" && req.method === "POST") {

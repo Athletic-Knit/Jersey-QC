@@ -25,6 +25,8 @@ import { Btn, Count } from "./ui.jsx";
 import { useNow } from "./util.js";
 import FloorTab from "./FloorTab.jsx";
 import StationPanel from "./StationPanel.jsx";
+import StationSummary from "./StationSummary.jsx";
+import OperatorsDialog from "./OperatorsDialog.jsx";
 import AssignOrderDialog, { EditOrderDialog } from "./AssignOrderDialog.jsx";
 import { outsidePack, shipmentOf } from "../lib/shipwith.js";
 import OutsideOrderDialog from "./OutsideOrderDialog.jsx";
@@ -101,6 +103,8 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
   const [pick, setPick] = useState(null);            // { station } while its planned orders are offered
   const [panel, setPanel] = useState(null);          // a station id: the station panel
   const [openOrder, setOpenOrder] = useState(null);  // { station, order, run, date, tab }
+  const [summaryFor, setSummaryFor] = useState(null);
+  const [showOps, setShowOps] = useState(false);   // 👥 Operators: the sign-in names (UAT, 14 Dec 2026)   // a station whose summary is open (UAT, 14 Dec 2026)
   const [bigPhoto, setBigPhoto] = useState(null);
   const [showPile, setShowPile] = useState(false);
   const [showPrint, setShowPrint] = useState(false);   // 🖨 Print: any order's labels again, or its Letter sheets (the owner, 4 Dec 2026)
@@ -168,6 +172,7 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
           <Btn kind="primary" data-testid="assign-open" onClick={() => assignTo("")} style={{ background: "var(--k-head-accent)", borderColor: "var(--k-head-accent)", color: "#fff" }}>＋ Assign an order</Btn>
           {onHelp && <Btn kind="quiet" size="sm" onClick={onHelp} data-testid="help-board" title="Help: the board, assigning orders, repairs, reports" style={{ color: "var(--k-head-ink)" }}>❓ Help</Btn>}
           {/* On the bar itself, no ⋯ menu (the owner, 3 Dec 2026). */}
+          <Btn kind="quiet" size="sm" data-testid="open-operators" onClick={() => setShowOps(true)} title="Rename, add or remove the operator names offered at sign-in" style={{ color: "var(--k-head-ink)" }}>👥 Operators</Btn>
           <Btn kind="quiet" size="sm" data-testid="open-print" onClick={() => setShowPrint(true)} title="Find an order by its number and print its labels again, or its Letter sheets" style={{ color: "var(--k-head-ink)" }}>🖨 Print</Btn>
           <Btn kind="quiet" size="sm" data-testid="open-unfinished" onClick={() => setShowPile(true)} title="Unfinished orders: put aside at a station with Finish later" style={{ color: "var(--k-head-ink)" }}>⏸ Unfinished{pile.length ? ` · ${pile.length}` : ""}</Btn>
           <Btn kind="quiet" size="sm" onClick={toggleFull} data-testid="full-screen" aria-label="Full screen" title="Full screen (Esc leaves it)" style={{ color: "var(--k-head-ink)", fontSize: 20, padding: "4px 10px" }}>⛶</Btn>
@@ -203,7 +208,7 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
         </div>
       </div>
 
-      {panelStation && <StationPanel s={panelStation} stale={age(panelStation) > 30} call={calls.find(c => c.station === panelStation.id)} todayStr={todayStr} by={operatorName} paused={!!openOrder || !!bigPhoto || !!assign || !!pick || !!start || !!showPile} rosters={rosters}
+      {panelStation && <StationPanel s={panelStation} stale={age(panelStation) > 30} call={calls.find(c => c.station === panelStation.id)} todayStr={todayStr} by={operatorName} paused={!!openOrder || !!bigPhoto || !!assign || !!pick || !!start || !!showPile || !!summaryFor} rosters={rosters} onSummary={() => setSummaryFor(panelStation.id)}
         onClose={() => setPanel(null)} onOpenOrder={o => setOpenOrder(o)} onAssign={() => assignTo(panelStation.id)} onPickPlanned={() => setPick({ station: panelStation.id })} onEdit={r => setAssign({ editId: r.id })} onChanged={refresh} onMsg={setMsg} />}
       {outside && <OutsideOrderDialog onPrint={order => { setOutside(null); printOutside(order); }} rosters={rosters} by={operatorName} initialOrder={outside.order || ""} initialShipWith={outside.shipWith || []} onClose={() => setOutside(null)} onSaved={() => refresh()} />}
       {assign?.editId && <EditOrderDialog id={assign.editId} stations={data.stations} rosters={rosters} age={age} todayStr={todayStr} by={operatorName} onClose={() => setAssign(null)} onSent={() => { refresh(); }} />}
@@ -211,13 +216,15 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
       {start && <StartOrder station={start.station} plannedCount={plannedCount} unfinishedCount={pile.length} onClose={() => setStart(null)}
         onLookup={() => startWith("lookup")} onManual={() => startWith("manual")} onPlanned={startPlanned} onUnfinished={startUnfinished} />}
       {pick && <PickPlanned station={pick.station} rosters={rosters} todayStr={todayStr} by={operatorName} onClose={() => setPick(null)} onNew={() => { setStart({ station: pick.station }); setPick(null); }} onChanged={refresh} />}
-      {openOrder && <OrderView station={openOrder.station} order={openOrder.order} run={openOrder.run || 0} date={openOrder.date || ""} initialTab={openOrder.tab} zIndex={2080} stationLabel={stationLabel} onClose={() => setOpenOrder(null)} onDownload={sheet} onPhoto={setBigPhoto} />}
+      {showOps && <OperatorsDialog by={operatorName} onClose={() => setShowOps(false)} onMsg={setMsg} />}
+      {summaryFor && <StationSummary station={summaryFor} todayStr={todayStr} paused={!!openOrder} onClose={() => setSummaryFor(null)} onOpenOrder={o => setOpenOrder({ ...o, zIndex: 2200 })} />}
+      {openOrder && <OrderView station={openOrder.station} order={openOrder.order} run={openOrder.run || 0} date={openOrder.date || ""} initialTab={openOrder.tab} zIndex={openOrder.zIndex || 2080} stationLabel={stationLabel} onClose={() => setOpenOrder(null)} onDownload={sheet} onPhoto={setBigPhoto} />}
       {bigPhoto && <PhotoLightbox photo={bigPhoto} onClose={() => setBigPhoto(null)} />}
       {showPrint && <PrintModal board tagOf={reason => severityOf(reason).tag} onClose={() => setShowPrint(false)} />}
       {outsidePrint && <PrintModal board tagOf={reason => severityOf(reason).tag} initialRec={outsidePrint.rec} initialPack={outsidePrint.pack} onClose={() => setOutsidePrint(null)} />}
       {reprint && <PrintModal board tagOf={reason => severityOf(reason).tag} initialRec={{ ...reprint.rec, ship: reprint.ship }} onClose={() => setReprint(null)}
         onPastPrinted={() => hub.setShip(reprint.rec, reprint.ship).then(() => setMsg(`Order ${reprint.rec.order}: its box labels now count the whole shipment.`)).catch(() => setMsg("Printed, but the hub did not note it: the warning may stay."))} />}
-      {showPile && <UnfinishedPile by={operatorName} initialQ={typeof showPile === "string" ? showPile : ""} onClose={() => { setShowPile(false); loadPile(); }} />}
+      {showPile && <UnfinishedPile by={operatorName} paused={!!openOrder} onView={o => setOpenOrder({ ...o, date: "", zIndex: 2300 })} initialQ={typeof showPile === "string" ? showPile : ""} onClose={() => { setShowPile(false); loadPile(); }} />}
     </div>
   );
 }

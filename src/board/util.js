@@ -98,3 +98,23 @@ export function mergeDays(ledgers, from, to) {
   }
   return { date: from === to ? from : `${from}_to_${to}`, from, to, events, orders: Object.values(runs) };
 }
+
+// Station summary (UAT, 14 Dec 2026, StationSummary.jsx).
+const n = v => (Number.isFinite(v) ? v : 0);
+// One order's numbers from its record's counts (lib/hub.js snapshotOf).
+export function orderLine(o) {
+  const c = o.counts || {};
+  const total = n(c.total), passed = n(c.pass) + n(c.manual), flagged = n(c.flag), missing = n(c.missing) + n(c.short), toScan = n(c.remaining);
+  return { total, passed, flagged, missing, toScan, done: orderDone(o) };
+}
+// What the supervisor should know of the station's orders: [{ ...order, line }], the totals and the top flag reasons.
+export function stationDay(station, orders = [], events = []) {
+  const mine = orders.filter(o => o.station === station).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
+  const lines = mine.map(o => ({ ...o, line: orderLine(o) }));
+  const sum = k => lines.reduce((t, o) => t + o.line[k], 0);
+  const reasons = {};
+  for (const e of events) if (e.station === station && e.status === "flag" && e.reason) { const r = String(e.reason).replace(/ — found after it passed$/, ""); reasons[r] = (reasons[r] || 0) + 1; }
+  const top = Object.entries(reasons).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const batches = mine.flatMap(o => (o.repeats || []).map(r => ({ order: o.order, ...r })));
+  return { orders: lines, total: sum("total"), passed: sum("passed"), flagged: sum("flagged"), missing: sum("missing"), toScan: sum("toScan"), finished: lines.filter(o => o.line.done).length, top, batches };
+}

@@ -2068,7 +2068,9 @@ export function RouteTag({ item, size = 10 }) {
 // check off the jerseys still out — ticked ones count as passed, "checked off
 // by supervisor", in the order and the reports; with none left the order is
 // closed. The whole order is on the server's disk; this lists the small entries.
-export function UnfinishedPile({ by, onClose, initialQ = "" }) {
+// `onView(entry)` (UAT, 14 Dec 2026: a supervisor could only send an unfinished order to a station): 👁 View opens the
+// order view on it; the entry's `key` is station|order|run, the run of its ledger record.
+export function UnfinishedPile({ by, onClose, initialQ = "", onView = null, paused = false }) {
   const [list, setList] = useState(null), [q, setQ] = useState(initialQ), [err, setErr] = useState("");
   const [open, setOpen] = useState(null);           // the entry being checked off
   const [seenAt, setSeenAt] = useState(0);          // when the list was last loaded (how long each order has waited)
@@ -2076,7 +2078,7 @@ export function UnfinishedPile({ by, onClose, initialQ = "" }) {
   const [confirm, setConfirm] = useState(false);
   const load = useCallback(() => hub.unfinished(q.trim() ? { q: q.trim() } : {}).then(r => { setList(r.orders || []); setSeenAt(Date.now()); setErr(""); }).catch(e => setErr(`The hub did not answer: ${e.message}`)), [q]);
   useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load]);
-  useEffect(() => { const h = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } }; window.addEventListener("keydown", h, true); return () => window.removeEventListener("keydown", h, true); }, [onClose]);
+  useEffect(() => { const h = e => { if (paused) return; if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } }; window.addEventListener("keydown", h, true); return () => window.removeEventListener("keydown", h, true); }, [onClose, paused]);   // paused: an order viewed over it has Esc
   const act = p => p.then(load).catch(e => setErr(e.message));
   const entry = (list || []).find(e => e.id === open);
   const statusWord = { flag: "at repair", missing: "missing", short: "short", todo: SCAN_WORDS.not, extra: "extra, not on the order" };
@@ -2115,6 +2117,7 @@ export function UnfinishedPile({ by, onClose, initialQ = "" }) {
                       → {s.label}
                     </button>
                   ))}
+                  {onView && <button data-testid={`pile-view-${e.order}`} onClick={() => { const [station, , run] = String(e.key || "").split("|"); onView({ station: station || e.station, order: e.order, run: Number(run) || e.run || 0 }); }} title="See the order: its garments, flags, boxes and log" style={{ ...btnGhost, fontSize: 14, padding: "6px 12px", borderColor: "var(--k-blue)", color: "var(--k-blue-ink)" }}>👁 View</button>}
                   <button disabled={!!e.openOn && open !== e.id} onClick={() => { setOpen(o => (o === e.id ? null : e.id)); setTicked(new Set()); setConfirm(false); }} title={e.openOn ? `Open on ${stationLabel(e.openOn.station)} now: Free it first (the station may be passing these garments)` : "Settle the garments still out: back and good, or ship short"} style={{ ...btnGhost, fontSize: 14, padding: "6px 12px", borderColor: "var(--k-green)", color: "var(--k-green-ink-2)", opacity: e.openOn && open !== e.id ? 0.4 : 1 }}>{open === e.id ? "▲ Close" : "✓ Settle"}</button>
                 </span>
               </div>

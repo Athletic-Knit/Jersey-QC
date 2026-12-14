@@ -83,16 +83,16 @@ export function Bar({ value = 0, tone = "blue", height = 10 }) {
 // Dialogs open over one another (the user, 11 Dec 2026: Packed outside Jersey QC opens over Assign an order): Esc closes
 // only the one on top. `openDialogs` holds one token a dialog, newest last.
 const openDialogs = [];
-export function Dialog({ title, sub, onClose, children, foot, width = 720, testId, keepOpen = false, zIndex = 2100 }) {
+export function Dialog({ title, sub, onClose, children, foot, width = 720, testId, keepOpen = false, zIndex = 2100, paused = false }) {
   const [me] = useState(() => ({}));   // this dialog's token
   useEffect(() => {
     openDialogs.push(me);
     return () => { const i = openDialogs.indexOf(me); if (i >= 0) openDialogs.splice(i, 1); };
   }, [me]);
   useEffect(() => {
-    const h = e => { if (e.key === "Escape" && openDialogs[openDialogs.length - 1] === me) { e.stopPropagation(); onClose(); } };
+    const h = e => { if (paused) return; if (e.key === "Escape" && openDialogs[openDialogs.length - 1] === me) { e.stopPropagation(); onClose(); } };   // paused: something drawn over it (an order view) has Esc
     window.addEventListener("keydown", h, true); return () => window.removeEventListener("keydown", h, true);
-  }, [onClose, me]);
+  }, [onClose, me, paused]);
   return (
     <div onClick={keepOpen ? undefined : onClose} data-testid={testId ? `${testId}-backdrop` : undefined} style={{ position: "fixed", inset: 0, zIndex, background: "var(--k-scrim)", display: "flex", padding: 20, boxSizing: "border-box", overflowY: "auto" }}>
       <div data-testid={testId} onClick={e => e.stopPropagation()} style={{ margin: "auto", width: `min(${width}px, 100%)`, maxHeight: "100%", display: "flex", flexDirection: "column", background: "var(--k-page)", borderRadius: 16, border: "1px solid var(--k-rule-2)", boxShadow: "0 20px 60px rgba(0,0,0,0.25)", color: "var(--k-ink-1)", fontFamily: FONT_UI, overflow: "hidden" }}>

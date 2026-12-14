@@ -22,7 +22,7 @@ function Row({ label, children, tone }) {
   );
 }
 
-export default function StationPanel({ s, stale, call, todayStr, by, paused, rosters = [], onClose, onOpenOrder, onAssign, onPickPlanned, onEdit, onChanged, onMsg }) {
+export default function StationPanel({ s, stale, call, todayStr, by, paused, rosters = [], onClose, onOpenOrder, onAssign, onPickPlanned, onEdit, onChanged, onMsg, onSummary = null }) {
   const c = s.counts || {};
   const words = countWords(s.rows);   // an order of garments with no name and no number is counted, not scanned
   const total = c.total || 0, done = total - (c.remaining ?? 0);
@@ -65,6 +65,7 @@ export default function StationPanel({ s, stale, call, todayStr, by, paused, ros
           <Btn kind="quiet" onClick={onClose} title="Close (Esc)" style={{ fontSize: 22 }}>✕</Btn>
         </div>
         <div style={{ fontSize: 17, marginTop: 4 }}><strong>{s.operatorName || "—"}</strong>{hasOrder ? <> · Order <strong>{s.orderNumber}</strong></> : null}</div>
+        {onSummary && <div style={{ marginTop: 10 }}><Btn data-testid="station-summary-open" onClick={onSummary} title="Every order this station worked on today, or on a day or days you pick">📊 Station summary</Btn></div>}
         <div style={{ marginTop: 8 }}><Status tone={st.tone} size={16}>{st.text}{stale && !s.signedOut ? ` · last seen ${fmtMin(Math.round((now - s.updatedAt) / 60000))} ago` : ""}</Status></div>
       </div>
       <div style={{ padding: "18px 24px" }}>
