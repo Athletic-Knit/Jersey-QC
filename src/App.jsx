@@ -5825,8 +5825,23 @@ function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, o
   const rest = cur ? cur.total - cur.done - cur.flagged - miss(cur) : 0;
   const footBtn = { ...btnGhost, fontSize: H(2.2, 18), padding: `${H(1, 10)} ${H(1.6, 16)}`, whiteSpace: "nowrap" };
   const compactTabs = groups.length > 4 || items.size > 1;
+  // The mouse wheel steps through the sizes (the co-op, 14 Dec 2026), as a tap on the next or previous tab does: down is the
+  // next size, up the one before, stopping at the ends. A trackpad sends many small steps, so the wheel moves one size per
+  // 120 of delta and at most one every 250 ms. Not while a flag or missing step is open, nor while something is on top (paused).
+  const wheel = useRef({ acc: 0, at: 0 });
+  const choose = key => { setPick(key); setFlagStep(null); lockUntil.current = 0; setLockLeft(0); setBlocked(0); };
+  const onWheel = e => {
+    if (paused || flagStep || groups.length < 2 || !e.deltaY) return;
+    const w = wheel.current, now = clockMs();
+    if (Math.sign(e.deltaY) !== Math.sign(w.acc)) w.acc = 0;
+    w.acc += e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;   // a line of a mouse wheel is about 40 px
+    if (Math.abs(w.acc) < 100 || now - w.at < 250) return;
+    const step = Math.sign(w.acc); w.acc = 0; w.at = now;
+    const i = groups.findIndex(g => g.key === cur?.key), j = Math.min(groups.length - 1, Math.max(0, (i < 0 ? 0 : i) + step));
+    if (groups[j] && groups[j].key !== cur?.key) choose(groups[j].key);
+  };
   return (
-    <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 1500, display: "flex", alignItems: "center", justifyContent: "center" }}>
+    <div data-testid="count-screen" onWheel={onWheel} style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 1500, display: "flex", alignItems: "center", justifyContent: "center" }}>
       {/* The whole screen (the co-op, 1 Dec 2026: on a 27" monitor it sat small in the middle), and never a scroll bar. */}
       <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-blue)", padding: `${H(1.6, 18)} ${H(2.6, 30)}`, width: "97vw", height: "95%", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: H(1.4, 14), overflow: "hidden", containerType: "size" }}>
         {/* One line, always (the bigger type wrapped Close onto a row of its own): a long title is cut, never the rest. */}
@@ -5852,9 +5867,8 @@ function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, o
           {groups.map(g => {
             const on = cur?.key === g.key, done = !g.next;
             const sub = on ? "var(--k-on-blue)" : "var(--k-ink-3)";
-            const choose = () => { setPick(g.key); setFlagStep(null); lockUntil.current = 0; setLockLeft(0); setBlocked(0); };
             if (!compactTabs) return (
-              <button key={g.key} type="button" role="tab" aria-selected={on} onClick={choose}
+              <button key={g.key} type="button" role="tab" aria-selected={on} onClick={() => choose(g.key)}
                 style={{ ...btnGhost, minWidth: 220, padding: `${H(0.8, 6)} 26px`, borderWidth: on ? 5 : 2, borderColor: on ? "var(--k-blue-ink)" : done ? "var(--k-green)" : "var(--k-rule-3)", background: on ? "var(--k-blue)" : done ? "var(--k-tint-green)" : "transparent", color: on ? "var(--k-on-blue)" : "var(--k-strong)", textAlign: "center" }}>
                 <div style={{ fontFamily: FONT_DISPLAY, fontSize: H(8.1, 64), fontWeight: 900, lineHeight: 1 }}>{done ? "✓ " : ""}{name(g)}</div>
                 <div style={{ fontSize: H(3, 24), color: sub }}>{g.done + g.flagged + miss(g)} of {g.total}{g.flagged ? ` · ${g.flagged} flagged` : ""}{miss(g) ? ` · ${miss(g)} missing` : ""}</div>
@@ -5862,7 +5876,7 @@ function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, o
               </button>
             );
             return (
-              <button key={g.key} type="button" role="tab" aria-selected={on} onClick={choose}
+              <button key={g.key} type="button" role="tab" aria-selected={on} onClick={() => choose(g.key)}
                 style={{ ...btnGhost, padding: `${H(0.6, 6)} ${H(1.8, 16)}`, borderWidth: on ? 3 : 2, borderColor: on ? "var(--k-blue-ink)" : done ? "var(--k-green)" : "var(--k-rule-3)", background: on ? "var(--k-blue)" : done ? "var(--k-tint-green)" : "transparent", color: on ? "var(--k-on-blue)" : "var(--k-strong)", textAlign: "left", lineHeight: 1.15 }}>
                 <div style={{ whiteSpace: "nowrap" }}>
                   <span style={{ fontFamily: FONT_DISPLAY, fontSize: H(3.4, 28), fontWeight: 900 }}>{done ? "✓ " : ""}{name(g)}</span>

@@ -362,7 +362,7 @@ export const HELP_TOPICS = [
     title: "Count garments with no name or number (socks, blanks)",
     when: "The count screen: a non-rostered order (socks and the like) opens it by itself; on another order the green **✋ Count garments · N** button beside Start camera opens it.",
     steps: [
-      "Tap the size you are working on in the row at the top. Three boxes: the size big on the left (**Working on**), the count top right (**7 / 24** with Passed, On the table, In boxes, To count), what to check bottom right.",
+      "Tap the size you are working on in the row at the top, or turn the mouse wheel: down for the next size, up for the one before. Three boxes: the size big on the left (**Working on**), the count top right (**7 / 24** with Passed, On the table, In boxes, To count), what to check bottom right.",
       "Inspect the garment in your hand. On Inspect fully, tick every check; on a quick look, just look at what it lists.",
       "Press **✓ Pass** (or the pedal: it ticks the next check first, then passes). One garment a press.",
       "Every pass turns the right side of the screen green for a second: **✓ PASSED · A-L · 7 of 24**. No green flash, nothing passed.",

@@ -1518,6 +1518,24 @@ describe("a non-rostered order", () => {
     fireEvent.keyDown(window, { key: "Escape", code: "Escape" });
     await waitFor(() => expect(screen.queryByRole("tab", { name: /Summary/ })).toBeNull());
     expect(screen.getByTestId("count-panel")).toBeTruthy();
+    // The mouse wheel steps through the sizes (the co-op, 14 Dec 2026): down the next, up the one before, stopping at the ends.
+    const wheelOn = dy => fireEvent.wheel(screen.getByTestId("count-screen"), { deltaY: dy });
+    const gap = () => act(() => new Promise(r => setTimeout(r, 300)));   // the wheel moves at most one size every 250 ms
+    wheelOn(-120);                                                // A-L is the last size: up goes to A-M
+    await waitFor(() => expect(panel().textContent).toMatch(/Working on\s*A-M/));
+    wheelOn(-120);                                                // within 250 ms of the last step: ignored
+    await gap(); wheelOn(-120);                                   // A-M is the first: nothing above it
+    expect(panel().textContent).toMatch(/Working on\s*A-M/);
+    await gap(); wheelOn(40); wheelOn(40);                        // small trackpad steps: not yet a whole notch
+    expect(panel().textContent).toMatch(/Working on\s*A-M/);
+    wheelOn(40);                                                  // the third makes one: A-L
+    await waitFor(() => expect(panel().textContent).toMatch(/Working on\s*A-L/));
+    fireEvent.click(within(totals()).getByText(/Mis/));           // a list on top: the wheel does nothing underneath
+    await screen.findByText("Missing · Duplicate · Flagged");
+    await gap(); wheelOn(-120);
+    expect(panel().textContent).toMatch(/Working on\s*A-L/);
+    fireEvent.keyDown(window, { key: "Escape", code: "Escape" });
+    await waitFor(() => expect(screen.queryByText("Missing · Duplicate · Flagged")).toBeNull());
     // Flag → Damaged: the reasons open as a card over the count screen, not in the station's right half.
     fireEvent.click(within(screen.getByTestId("count-panel")).getByRole("button", { name: /🚩 Flag/ }));
     fireEvent.click(await screen.findByRole("button", { name: /Damaged/ }));

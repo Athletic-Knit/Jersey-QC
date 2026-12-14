@@ -2180,3 +2180,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `app-smoke.test.jsx` "a size finished stays on screen…": the lists, Print and Packing open over the count screen, Enter passes nothing behind a list, Flag → Damaged opens the reasons card over it, Camera leaves it.
 - **Not done:** not on testing or the floor. History opens as a full page (it always did), so the count screen is not seen behind it.
 - **Help:** blanks
+
+## 2026-12-14 · Count screen: the mouse wheel steps through the sizes
+- **Asked for:** the co-op (Arshil), 14 Dec 2026: on an order with no roster, the operator should be able to go through the sizes on the count screen with the mouse wheel.
+- **Changed:** turning the wheel anywhere over the count screen picks the next size (down) or the one before (up), as a tap on that tab does (the lock after a pass ends, an open flag step closes). It stops at the first and last size and does not wrap. One size per notch: a trackpad's small steps add up to a notch (100 of delta) and the wheel moves at most one size every 250 ms. Nothing happens while a flag or missing step is open on the count screen, or while a list, Print, Packing or a flag card is on top of it (`paused`). Code: `onWheel` and `choose` in `BlanksModal` (App.jsx).
+- **Docs:** CLAUDE.md (Non-rostered orders), docs/features/UNROSTERED-COUNT.md, docs/OPERATOR-GUIDE.md, Help.
+- **Tests:** `app-smoke.test.jsx` "a size finished stays on screen…": wheel up and down, the ends, small steps, the 250 ms gap, no change under a list.
+- **Not done:** not on development, testing or the floor.
+- **Help:** blanks
