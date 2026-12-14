@@ -175,7 +175,7 @@ describe("a box carried on to the next order: what the hub, the screens and the 
     const { layoutBoxFace } = await import("../packlabels.js");
     const { labelSize } = await import("../labels.js");
     const texts = layoutBoxFace(face, labelSize("2x3")).pages.flatMap(p => p.boxes.filter(x => x.kind === "text").map(x => x.text));
-    expect(texts).toEqual(expect.arrayContaining(["900002", "+ 900001"]));
+    expect(texts).toEqual(expect.arrayContaining(["900002 + 900001"]));   // one line, the same size (UAT, 14 Dec 2026)
   });
 });
 

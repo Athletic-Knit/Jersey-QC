@@ -246,9 +246,10 @@ describe("packing labels: random orders", () => {
             // each size in its own cell: the size and, apart from it, the count
             for (const z of face.sizes) expect(detail.includes(String(z.size).trim()) || detail.some(t => t.endsWith("…")), `${ctx} box ${b.bin} size ${z.size}`).toBe(true);
             // the ID label: the order number (squeezed, cut only when absurd), the customer in capitals (a cut keeps its start), on one or two lines
-            expect(id.some(t => t === String(face.orderNumber) || (t.endsWith("…") && String(face.orderNumber).startsWith(t.slice(0, -1)))), `${ctx} order number`).toBe(true);
-            if (face.withOrders) expect(id.some(t => t === `+ ${face.withOrders.join(" + ")}`), `${ctx} the ship-with orders after the number`).toBe(true);
-            const nm = idPage.boxes.filter(t => t.kind === "text" && (t.h === 100 || t.h === 80)).map(t => t.text), want = String(face.customer).toUpperCase().replace(/\s+/g, "");
+            // with ship-with orders, one line of numbers all the same size (UAT, 14 Dec 2026)
+            const numbers = face.withOrders ? `${face.orderNumber} + ${face.withOrders.join(" + ")}` : String(face.orderNumber);
+            expect(id.some(t => t === numbers || (t.endsWith("…") && numbers.startsWith(t.slice(0, -1)))), `${ctx} order number`).toBe(true);
+            const nm = idPage.boxes.filter(t => t.kind === "text" && (t.h === 100 || t.h === 80) && !t.text.startsWith(String(face.orderNumber))).map(t => t.text), want = String(face.customer).toUpperCase().replace(/\s+/g, "");
             if (want) { const got = nm.join("").replace(/\s+/g, ""); expect(got === want || (got.endsWith("…") && want.startsWith(got.slice(0, -1))), `${ctx} customer ${got}`).toBe(true); }
             saw(face, fl.pages);
           }

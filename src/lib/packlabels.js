@@ -513,13 +513,15 @@ function idLabel(l, LW, cfg) {
   // where the weight came out 14 dots high).
   const also = (l.withOrders || []).map(o => String(o ?? "").trim()).filter(Boolean), alsoText = also.length ? `+ ${also.join(" + ")}` : "";
   const ALSO_WEIGHT = 160, end = alsoText && !noWeight ? Math.min(roomR, R - 24 - ALSO_WEIGHT) : roomR;
-  const alsoW = alsoText ? dotsOf(alsoText, 30) + 12 : 0;
-  let num = P.place(String(l.orderNumber ?? ""), M, 38, 110, 92, { maxW: end - M - alsoW, floor: 40 });
+  // UAT, 14 Dec 2026: every order number of the box the SAME size ("278186 + 278185" read as one order and a footnote):
+  // one line, as big as it fits in the room the WEIGHT box leaves, on the number's baseline.
+  let num;
   if (alsoText) {
-    const x = (num ? num.lx + num.w : M) + 12;
-    const a = P.place(alsoText, x, 38 + 110 - 44, 44, 34, { maxW: end - x, floor: 18 });
-    if (a) { const lx = num ? num.lx : M; num = { ...(num || {}), lx, w: a.lx + a.w - lx }; }   // the WEIGHT box keeps clear of both
-  }
+    const all = `${String(l.orderNumber ?? "")} ${alsoText}`, maxW = end - M;
+    let fh = 110;
+    while (fh > 44 && dotsOf(all, Math.round(fh * 0.84 * 0.6)) > maxW) fh -= 6;
+    num = P.place(all, M, 38 + 110 - fh, fh, Math.round(fh * 0.84), { maxW, floor: Math.round(fh * 0.4) });
+  } else num = P.place(String(l.orderNumber ?? ""), M, 38, 110, 92, { maxW: end - M, floor: 40 });
   // The WEIGHT box takes the room the order number leaves (its edge + 24 to the margin, 220 at most: the owner's
   // paper sample, 25 Nov 2026); with under 120 dots left it goes on the bottom row, right of "Box 1 of 2", which
   // then leaves it at least 120 (WEIGHT_MIN), never over anything.
