@@ -101,6 +101,22 @@ describe("POST /api/hub/outside", () => {
   });
 });
 // "Into Box 1 of 278190" filled the team in as "wolves" (the walkthrough of 10 Dec 2026): the box's key is in small letters.
+describe("DELETE /api/hub/outside/:order (UAT, 14 Dec 2026)", () => {
+  it("removes the record and the box it left open, so the shipment no longer counts them; refused once a station took a box", async () => {
+    const { call } = makeHub();
+    expect((await call("POST", "/outside", { order: "563252", shipWith: ["274529"], binBy: "size", boxes: [{ ...navy, open: true }] })).status).toBe(200);
+    expect((await call("GET", "/openboxes?orders=274529")).body.boxes).toHaveLength(1);
+    expect((await call("DELETE", "/outside/563252")).status).toBe(200);
+    expect((await call("GET", "/openboxes?orders=274529")).body.boxes).toHaveLength(0);
+    expect((await call("GET", "/orders?q=563252")).body.orders || []).toHaveLength(0);
+    expect((await call("DELETE", "/outside/563252")).status).toBe(404);
+    await call("POST", "/outside", { order: "563253", shipWith: ["274530"], binBy: "size", boxes: [{ ...navy, open: true }] });
+    const box = (await call("GET", "/openboxes?orders=274530")).body.boxes[0];
+    expect((await call("POST", `/openboxes/${box.id}/take`, { station: "st-station1", order: "274530" })).status).toBe(200);
+    expect((await call("DELETE", "/outside/563253")).status).toBe(409);
+  });
+});
+
 describe("poolBoxTeam", () => {
   it("takes the team as written on the box's garments, then its label, then the key", () => {
     expect(poolBoxTeam({ by: "team", key: "wolves", label: "Wolves", items: [{ team: "Wolves", size: "A-M" }] })).toBe("Wolves");

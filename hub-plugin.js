@@ -1175,6 +1175,23 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
       // board. Kept as a finished order record of station "outside" under today, so Box X of Y, STILL TO COME, the Print menu
       // and the day sheet count it. Saved again, it replaces itself (any day). A box left open goes to the open-box pool for
       // the order it ships with; a box it went into (a pool box another order left open) is taken by it.
+      // Removed (UAT, 14 Dec 2026: two of a size typed by mistake in an order's only box could not be taken off, and the
+      // other order's outside label said Box 2 of 2): its record goes, the boxes it left open that nobody took go, and a box
+      // it went into is given back. Refused while a station has one of its boxes.
+      if (kind === "outside" && req.method === "DELETE" && id) {
+        const order = String(id), pool = (state.openBoxes ||= {}), led = (state.ledger ||= {});
+        const mine = Object.values(pool).filter(p => p.station === OUTSIDE_STATION && String(p.from) === order);
+        const held = mine.find(p => p.takenBy);
+        if (held) return json(res, 409, { error: `Box ${held.bin} is already at ${stationWords(held.takenBy.station)} for order ${held.takenBy.order}: it can't be removed here.` });
+        let n = 0;
+        for (const d of Object.values(led)) for (const [k, rec] of Object.entries(d.orders || {})) if (rec.station === OUTSIDE_STATION && String(rec.order) === order) { delete d.orders[k]; n++; }
+        for (const p of mine) delete pool[p.id];
+        for (const p of Object.values(pool)) if (p.takenBy?.station === OUTSIDE_STATION && String(p.takenBy.order) === order) delete p.takenBy;
+        if (!n && !mine.length) return json(res, 404, { error: `Order ${order} has no boxes packed outside Jersey QC.` });
+        save();
+        console.log(`[hub] ${new Date(now_()).toLocaleTimeString()} board: order ${order}'s boxes packed outside Jersey QC removed`);
+        return json(res, 200, { ok: true });
+      }
       if (kind === "outside" && req.method === "POST") {
         const o = cleanOutside(await readBody(req));
         if (o.error) return json(res, 400, { error: o.error });

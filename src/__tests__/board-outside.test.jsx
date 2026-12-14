@@ -5,13 +5,14 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
 import { createElement } from "react";
 
-const saved = [];
-let lookup = {};
+const saved = [], removed = [];
+let lookup = {}, records = [];
 vi.mock("../lib/hub.js", async orig => {
   const m = await orig();
   return { ...m, hub: { ...m.hub,
     orderLookup: async n => lookup[n] || { found: false },
-    orders: async () => ({ orders: [] }),
+    orders: async () => ({ orders: records }),
+    removeOutside: async order => { removed.push(order); return { ok: true }; },
     openBoxes: async () => ({ boxes: [{ id: "pb1", from: "278185", bin: "3", label: "Navy", by: "team", key: "Navy", items: [{ size: "A-L" }] }] }),
     outside: async body => { saved.push(body); return { ok: true, garments: 34, boxes: 2, open: [] }; },
   } };
@@ -19,7 +20,7 @@ vi.mock("../lib/hub.js", async orig => {
 import OutsideOrderDialog from "../board/OutsideOrderDialog.jsx";
 import { wantedOf } from "../lib/outside.js";
 
-beforeEach(() => { saved.length = 0; lookup = {}; });
+beforeEach(() => { saved.length = 0; removed.length = 0; lookup = {}; records = []; });
 afterEach(() => { cleanup(); });
 const rosters = [{ id: "x", orderNumber: "278185", customer: "Eagle Beaver" }];
 const roster = [...Array(17)].map((_, i) => ({ name: "P" + i, number: String(i), team: i < 12 ? "Navy" : "Red", size: i < 10 ? "A-M" : "A-L" }));
@@ -53,13 +54,33 @@ describe("Packed outside Jersey QC", () => {
     expect(await screen.findByTestId("outside-done")).toBeTruthy();
   });
 
-  it("an order found nowhere is not saved", async () => {
+  // UAT, 14 Dec 2026: a stock order is in neither Paragon nor the website; it is saved as typed. A size or a box typed
+  // by mistake comes off with its ✕; saved before and emptied, the order's boxes are removed.
+  it("a stock order found nowhere is saved as typed; a size and a box come off with ✕", async () => {
     render(createElement(OutsideOrderDialog, { rosters, by: "Sam", onClose() {} }));
     fireEvent.change(screen.getByTestId("outside-order"), { target: { value: "123456" } });
-    await waitFor(() => expect(screen.getByTestId("outside-lookup").textContent).toMatch(/not in Paragon/), { timeout: 2000 });
+    await waitFor(() => expect(screen.getByTestId("outside-lookup").textContent).toMatch(/No roster found for 123456/), { timeout: 2000 });
+    fireEvent.change(screen.getByLabelText("Box 1 add a size"), { target: { value: "A-L" } });
+    fireEvent.change(screen.getByLabelText("Box 1 add a size"), { target: { value: "A-M" } });
+    fireEvent.change(screen.getByLabelText("Box 1 A-L"), { target: { value: "2" } });
+    fireEvent.click(screen.getByLabelText("Box 1 remove A-M"));
+    expect(screen.queryByLabelText("Box 1 A-M")).toBeNull();
     fireEvent.click(screen.getByTestId("outside-save"));
-    expect(await screen.findByText(/Order 123456 is not in Paragon or on the website/, { selector: "[role=alert]" })).toBeTruthy();
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0].boxes[0].sizes).toEqual([{ size: "A-L", qty: 2 }]);
+  });
+  it("an order saved before, its only box removed: its boxes are removed on the hub", async () => {
+    records = [{ station: "outside", order: "555555", customer: "Stock", rows: [], closedBins: [], lastSeen: 1 }];
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(createElement(OutsideOrderDialog, { rosters, by: "Sam", onClose() {} }));
+    fireEvent.change(screen.getByTestId("outside-order"), { target: { value: "555555" } });
+    await new Promise(r => setTimeout(r, 50));
+    for (const b of screen.queryAllByLabelText(/^Remove box/)) fireEvent.click(b);
+    fireEvent.click(screen.getByTestId("outside-save"));
+    await waitFor(() => expect(removed).toEqual(["555555"]));
+    expect(await screen.findByTestId("outside-removed")).toBeTruthy();
     expect(saved).toHaveLength(0);
+    confirm.mockRestore();
   });
 
   it("wantedOf: Paragon's garments when the website has no roster", () => {

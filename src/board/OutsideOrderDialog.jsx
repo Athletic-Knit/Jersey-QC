@@ -210,6 +210,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
     setCapNote(v !== qty ? { i, size, cap } : null);
     setBoxes(bs => bs.map((x, k) => (k === i ? withSums({ ...x, split: { ...x.split, [team]: { ...(x.split?.[team] || {}), [size]: v } } }) : x)));
   };
+  const removeSize = (i, size) => setBoxes(bs => bs.map((b, k) => (k === i ? { ...b, sizes: b.sizes.filter(x => x.size !== size) } : b)));   // UAT, 14 Dec 2026
   const addSize = (i, size) => { if (size) setBoxes(bs => bs.map((b, k) => (k === i && !b.sizes.some(x => x.size === size) ? { ...b, sizes: [...b.sizes, { size, qty: "" }].sort((a, c) => bySize(a.size, c.size)) } : b))); };
   const setExtras = (i, fn) => { setBoxes(bs => bs.map((b, k) => (k === i ? { ...b, extras: fn(b.extras || []) } : b))); };
   const extraSizes = [...new Set([...sizesNow, ...DEFAULT_SIZES])].sort(bySize);
@@ -258,8 +259,17 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
 
   const save = async () => {
     if (!/^\d{6,7}$/.test(num)) { setErr("Type the order number: six or seven digits."); return; }
-    if (looked?.number === num && looked.state === "none") { setErr(`Order ${num} is not in Paragon or on the website.`); return; }
+    // A stock order is in neither Paragon nor the website (UAT, 14 Dec 2026): it is saved as typed.
     if (shipStop) { setErr(shipStop); return; }
+    // Saved before and now with nothing in it: its boxes are removed, so the shipment's Box X of Y counts them no more.
+    if (!total && prevSave) {
+      if (!window.confirm(`Remove order ${num}'s boxes? The shipment's box count goes back to the boxes without them.`)) return;
+      setBusy(true); setErr("");
+      try { await hub.removeOutside(num); setDone({ removed: true, garments: 0, boxes: 0 }); onSaved?.({ removed: true }); }
+      catch (e) { setErr("Could not remove: " + (e?.message || "no answer")); }
+      finally { setBusy(false); }
+      return;
+    }
     if (!total) { setErr("Type how many of each size went in each box."); return; }
     const noSize = boxes.findIndex(b => (b.extras || []).some(x => !x.size && qtyOf(x.qty)));
     if (noSize >= 0) { setErr(`Box ${noSize + 1}: pick the size of its extras.`); return; }
@@ -280,6 +290,11 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
     finally { setBusy(false); }
   };
 
+  if (done?.removed) return (
+    <Dialog title={`Order ${num} removed`} onClose={onClose} width={560} testId="outside-dialog" zIndex={zIndex} foot={<Btn onClick={onClose}>Close</Btn>}>
+      <div data-testid="outside-removed" style={{ fontSize: 18, lineHeight: 1.5 }}>Its boxes packed outside Jersey QC are gone: the shipment's Box X of Y no longer counts them.</div>
+    </Dialog>
+  );
   if (done) return (
     <Dialog title={`Order ${num} saved`} onClose={onClose} width={560} testId="outside-dialog" zIndex={zIndex} foot={<>{onPrint && <Btn kind="primary" onClick={() => onPrint(num)} data-testid="outside-print">🖨 Print its box labels</Btn>}<Btn onClick={onClose}>Close</Btn></>}>
       <div data-testid="outside-done" style={{ fontSize: 18, lineHeight: 1.5 }}>
@@ -312,7 +327,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
         )}
       </div>
     )
-    : looked.state === "none" ? <span style={{ color: "var(--k-red-ink)", fontWeight: 700 }}>✗ Order {num} is not in Paragon or on the website.</span>
+    : looked.state === "none" ? <span data-testid="outside-no-roster" style={{ color: "var(--k-amber-ink-2)", fontWeight: 700 }}>No roster found for {num} (a stock order?): type its boxes and sizes below.</span>
     : null;
   return (
     <Dialog title="Order packed outside Jersey QC" sub="Ships together with an order done in Jersey QC. Type its boxes: the shipment's box count includes them."
@@ -365,7 +380,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
               {shipNums.length > 0 && <label title={`Tick only if order ${shipNums.join(", ")}'s jerseys go into this same box`} style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 15, cursor: "pointer" }}>
                 <input type="checkbox" checked={!!b.open} onChange={e => set(i, { open: e.target.checked })} data-testid={`outside-open-${i}`} /> {b.into ? "Still not full: leave it open for" : "Left open for"} {shipNums.join(", ")}</label>}
               <span style={{ fontSize: 15, color: "var(--k-ink-3)" }}>{n} pcs</span>
-              {boxes.length > 1 && !locked && <Btn size="sm" kind="quiet" onClick={() => remove(i)} aria-label={`Remove box ${i + 1}`}>✕</Btn>}
+              {!locked && <Btn size="sm" kind="quiet" onClick={() => remove(i)} aria-label={`Remove box ${i + 1}`}>✕</Btn>}
             </div>
             {/* The teams in the box: tap one, or more (each its own row of sizes); "All" takes every team. */}
             {(teamButtons || multi(b)) && (() => {
@@ -387,7 +402,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
                   <tbody>
                     <tr>
                       <th scope="row" style={sizeHead}>Size</th>
-                      {b.sizes.map(x => <td key={x.size} style={{ ...sizeCell, fontWeight: 800, background: "var(--k-field)" }}>{x.size}</td>)}
+                      {b.sizes.map(x => <td key={x.size} style={{ ...sizeCell, fontWeight: 800, background: "var(--k-field)" }}>{x.size}{!rosterKnown && !locked && <button type="button" onClick={() => removeSize(i, x.size)} aria-label={`Box ${i + 1} remove ${x.size}`} style={{ marginLeft: 6, border: "none", background: "transparent", color: "var(--k-red-ink)", cursor: "pointer", fontSize: 14, padding: 0 }}>✕</button>}</td>)}
                       <td style={{ ...sizeCell, fontWeight: 800, background: "var(--k-field)" }}>Total</td>
                     </tr>
                     {multi(b) && b.teams.map((t, ti) => (
