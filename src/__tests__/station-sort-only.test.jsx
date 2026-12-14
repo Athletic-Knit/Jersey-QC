@@ -95,4 +95,21 @@ describe("Ships with on the Packing screen, note 25", () => {
     expect(panel.textContent).toContain("not in Jersey QC");
     expect(panel.textContent).toMatch(/Boxes in the shipment so far: 1 \(0 this order\)/);
   });
+  // UAT, 14 Dec 2026: the operator adds or takes off a Ships with number on a running order.
+  it("an operator adds a ships-with order on a running order, then takes it off", async () => {
+    await resumeOrder({});
+    fireEvent.click(screen.getAllByRole("button", { name: /Packing/ })[0]);
+    expect((await screen.findByTestId("ship-edit-row")).textContent).toMatch(/Ships with: none/);
+    fireEvent.click(screen.getByTestId("ship-edit"));
+    const dlg = await screen.findByTestId("ship-edit-dialog");
+    fireEvent.change(within(dlg).getByPlaceholderText("e.g. 264248"), { target: { value: "264248" } });
+    fireEvent.click(within(dlg).getByTestId("ship-edit-save"));
+    const panel = await screen.findByTestId("ship-with-panel");
+    await waitFor(() => expect(panel.textContent).toContain("Northside"));
+    fireEvent.click(within(panel).getByTestId("ship-edit"));
+    const again = await screen.findByTestId("ship-edit-dialog");
+    fireEvent.click(within(again).getByLabelText("Remove 264248"));
+    fireEvent.click(within(again).getByTestId("ship-edit-save"));
+    expect(await screen.findByTestId("ship-edit-row")).toBeTruthy();
+  });
 });

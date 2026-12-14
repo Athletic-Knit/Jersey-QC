@@ -5343,8 +5343,9 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team", on = f
 // a box of that size (Start packing marks the ones that fit).
 function PackingScreen({ orderNumber, by = "team", outsideBy = "", customer = "", onShipSaved, waitingBoxes = [], onTakeWaiting, onSkipWaiting, open, closed, short = {}, damaged = [], toScan = 0, summary, stats, status, openLabels = 0, paperDone = [], finished = false, startTab = "packing",
   groups = [], extras = [], onStart, onMove, onAnyway, onStandIn, onUndo, onSize, onFull, onReprint, onLabels, onExport, onPrintOpen, onFinish, onFinishLater, onClose, onPutInClosed, onTookOut, onRemove, reasons = {}, ship = null,
-  onWeigh = null, estimateFor = null, weighOn = false, weighCap = 0, pieceFor = null, planFor = null }) {
+  onWeigh = null, estimateFor = null, weighOn = false, weighCap = 0, pieceFor = null, planFor = null, shipList = [], onEditShip = null }) {
   const words = useWords();
+  const [shipEdit, setShipEdit] = useState(null);   // ✎ Change Ships with on a running order (UAT, 14 Dec 2026): the text being typed, or null
   const [inside, setInside]     = useState(null);   // the open box whose Contents panel is open
   const [starting, setStarting] = useState(null);   // the Start a box dialog: null, or { preset ({ part id: n }, null: nothing marked), hint, size }
   const [counting, setCounting] = useState(null);   // Put in / Take out (8 Dec 2026): { mode: "in" | "out", bin, items, first, start }
@@ -5353,7 +5354,7 @@ function PackingScreen({ orderNumber, by = "team", outsideBy = "", customer = ""
   const [printMenu, setPrintMenu] = useState(false);
   const [outsideFor, setOutsideFor] = useState("");   // a ship-with order packed outside Jersey QC, its form open (11 Dec 2026)
   const sub = useRef(false);   // a dialog over this screen has Esc
-  useEffect(() => { sub.current = !!starting || !!doneFor || !!weighFor || !!counting || !!outsideFor; }, [starting, doneFor, weighFor, counting, outsideFor]);
+  useEffect(() => { sub.current = !!starting || !!doneFor || !!weighFor || !!counting || !!outsideFor || shipEdit !== null; }, [starting, doneFor, weighFor, counting, outsideFor, shipEdit]);
   // Two tabs on one screen, "Packing / Summary" (the co-op, 27 Nov 2026): one place to find both, one Close.
   const [tab, setTab] = useState(startTab === "summary" ? "summary" : "packing");
   useEffect(() => {
@@ -5475,10 +5476,17 @@ function PackingScreen({ orderNumber, by = "team", outsideBy = "", customer = ""
         </div>
         {/* Ships with (note 25, 8 Dec 2026): the orders boxed with this one, done in Jersey QC or not, and the boxes of the
             whole shipment (shipBoxTotal). */}
+        {onEditShip && !(ship && (ship.infos.length > 0 || waitingBoxes.length > 0)) && (
+          <div data-testid="ship-edit-row" style={{ marginTop: 14, display: "flex", gap: 12, alignItems: "center", fontSize: 18, color: "var(--k-ink-2)" }}>
+            🚚 Ships with: none
+            <button type="button" data-testid="ship-edit" onClick={() => setShipEdit(shipNorm(shipList.join(", ")))} style={{ ...btnGhost, fontSize: 16, padding: "6px 14px" }}>✎ Add a ships-with order</button>
+          </div>
+        )}
         {ship && (ship.infos.length > 0 || waitingBoxes.length > 0) && (
           <div data-testid="ship-with-panel" style={{ marginTop: 14, padding: "10px 16px", borderRadius: 14, border: "2px solid var(--k-sky)", display: "grid", gap: 6 }}>
             {ship.infos.length > 0 && <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
               <span style={{ fontSize: 22, fontWeight: 900, color: "var(--k-ink-1)" }}>🚚 Ships with {ship.infos.map(i => i.order).join(", ")}</span>
+              {onEditShip && <button type="button" data-testid="ship-edit" onClick={() => setShipEdit(shipNorm(shipList.join(", ")))} style={{ ...btnGhost, fontSize: 16, padding: "4px 12px" }}>✎ Change</button>}
               <span style={{ fontSize: 18, color: "var(--k-ink-2)" }}>Boxes in the shipment so far: <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 24, color: "var(--k-ink-1)" }}>{ship.total}</strong> ({ship.own} this order)</span>
             </div>}
             {ship.infos.map(i => (
@@ -5577,6 +5585,19 @@ function PackingScreen({ orderNumber, by = "team", outsideBy = "", customer = ""
         onBack={() => setWeighFor(null)} onSave={w => { const bin = weighFor.bin; setWeighFor(null); onWeigh(bin, w); }} />}
       {counting && open.some(b => b.bin === counting.bin) && <CountDialog key={`${counting.mode}|${counting.bin}`} mode={counting.mode} bin={counting.bin} items={counting.items} first={counting.first} start={counting.start}
         onBack={() => setCounting(null)} onDone={counted} />}
+      {shipEdit !== null && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 2600, background: "var(--k-scrim)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <div data-testid="ship-edit-dialog" style={{ background: "var(--k-card)", borderRadius: 14, padding: "20px 24px", width: "min(720px, 94vw)", boxShadow: "0 10px 40px rgba(0,0,0,0.3)" }}>
+            <div style={{ fontSize: 24, fontWeight: 900, marginBottom: 6 }}>Ships with: order {orderNumber}</div>
+            <div style={{ fontSize: 16, color: "var(--k-ink-3)", marginBottom: 10 }}>The orders boxed and shipped with this one. ✕ takes one off.</div>
+            <ShipWithField value={shipEdit} onChange={setShipEdit} placeholder="e.g. 264248" />
+            <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
+              <button type="button" data-testid="ship-edit-save" onClick={() => { onEditShip(orderList(shipEdit).filter(n => n !== String(orderNumber))); setShipEdit(null); }} style={{ ...bigBtn, flex: 1 }}>✓ Save</button>
+              <button type="button" onClick={() => setShipEdit(null)} style={{ ...btnGhost, fontSize: 17, padding: "12px 20px" }}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
       {outsideFor && <StationOutside ask={{ order: outsideFor, shipWith: [String(orderNumber), ...(ship?.infos || []).map(i => String(i.order)).filter(x => x !== outsideFor)], customer, binBy: by }} by={outsideBy} onClose={() => setOutsideFor("")} onSaved={() => onShipSaved?.()} />}
       {doneFor && <BoxDoneModal noun={noun} by={by} box={doneFor} on={weighOn} estimate={estimateFor} onBack={() => setDoneFor(null)}
         onClose={(size, weight, ids, counted, fill) => { const b = doneFor.bin; setDoneFor(null); onFull(b, { size, weight, ids, counted, fill }); }} />}
@@ -9504,7 +9525,7 @@ export default function App() {
         <PackingScreen startTab={showPacking === "summary" ? "summary" : "packing"} orderNumber={orderNumber} by={binFieldOf(binMap)} open={openBins} closed={closedList} cap={boxCap} short={shortByBox} damaged={flaggedRows}
           toScan={summaryNow.counts.notScanned} summary={summaryNow} stats={summaryStats} status={binPrint} openLabels={openLabelCount} paperDone={[...new Set([...Object.keys(printed.paper), ...Object.keys(printed.inside || {})])]} finished={!!finished}
           groups={teamPlan} extras={extrasPlan} onStart={startPacking} onMove={moveGarments} onAnyway={putAnyway} onStandIn={allBlank(roster) ? standIn : null} onUndo={undoMove} onPutInClosed={putInClosedBox} onTookOut={tookOut} onRemove={removeEmptyBox} reasons={flagReasons}
-          onSize={setOpenBoxSize} outsideBy={operatorName} customer={orderCustomer} onShipSaved={() => setShipTick(t => t + 1)}
+          onSize={setOpenBoxSize} outsideBy={operatorName} customer={orderCustomer} onShipSaved={() => setShipTick(t => t + 1)} shipList={shipWith} onEditShip={list => { setShipWith(list); setShipTick(t => t + 1); }}
           waitingBoxes={waitingBoxes} onSkipWaiting={skipWaitingBox} onTakeWaiting={w => { if (finished) { setFinished(null); setFinishedAt(null); setUnsent(""); } takeWaitingBox(w); }} ship={shipWith.length || waitingBoxes.length ? shipPanel : null} onWeigh={weighOpen} estimateFor={estimateFor} weighOn={weighOn} weighCap={weighCap} pieceFor={pieceFor} planFor={boxReady ? planFor : null}
           onFull={binFull} onReprint={reprintBinList}
           onLabels={finished ? null : () => { setShowPacking(false); setShowBlanks(false); setBoxAuto(false); setShowBinSetup("packing"); }}
