@@ -5852,8 +5852,10 @@ export function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onC
       <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-blue)", padding: `${H(1.6, 18)} ${H(2.6, 30)}`, width: "97vw", height: "95%", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: H(1.4, 14), overflow: "hidden", containerType: "size" }}>
         {/* One line, always (the bigger type wrapped Close onto a row of its own): a long title is cut, never the rest. */}
         <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "nowrap", flexShrink: 0, minWidth: 0 }}>
-          <BrandMark height={26} />
-          <div style={{ ...titleBig, fontSize: compactTabs ? H(4, 32) : H(5.8, 46), margin: 0, lineHeight: 1.1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</div>
+          {/* The logo never shrinks (the co-op, 14 Dec 2026: on a 27" screen in full screen a long title squeezed it, and
+              its "Jersey QC", which cannot shrink, ran over the title). No title, no line (an order with no names or numbers). */}
+          <BrandMark height={26} style={{ flexShrink: 0 }} />
+          {title && <div data-testid="count-title" style={{ ...titleBig, fontSize: compactTabs ? H(4, 32) : H(5.8, 46), margin: 0, lineHeight: 1.1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</div>}
           {/* No "N still to pass" (the owner, 9 Dec 2026): the Pass pill says it as X/Y, bigger. */}
           {counts && (
             <div data-testid="count-totals" style={{ display: "flex", gap: 8, marginLeft: "auto", alignItems: "center", flexShrink: 0, whiteSpace: "nowrap" }}>
@@ -9568,7 +9570,7 @@ export default function App() {
       )}
       {countUnder && (
         <BlanksModal groups={blanks} boxOf={binOf} scanKey={scanKey} passLock={settings.passLock} lastFlag={blankLastFlag} last={lastConfirmed && isBlank(lastConfirmed.match) ? lastConfirmed : null}
-          onCount={countBlank} title={typedOrder ? `Count the ${typedItem.toLowerCase()}` : "Count garments (no name or number)"} inspect={sorting ? null : inspect}
+          onCount={countBlank} title={typedOrder ? `Count the ${typedItem.toLowerCase()}` : ""} inspect={sorting ? null : inspect}
           counts={{ pass: passCount, total: roster.length, mis: issues.missing.length, dup: issues.dups.length, flag: issues.flagged.length,
             onPass: () => setShowHistory(true), onIssues: () => setShowIssues(true) }}
           onHistory={{ count: historyCount, open: () => setShowHistory(true) }}

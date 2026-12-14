@@ -2216,3 +2216,12 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tried:** on AK-NB-164 with its real printers, the new hub code picks "ZDesigner ZD411-203dpi ZPL (Copy 1)" for `JERSEY_PRINTER=\\AK-NB-164\Zebra` (no label printed in that check).
 - **Not done:** not on testing or the floor. The 5174 server needs a restart to use it.
 - **Help:** none — which queue the server prints to; nothing an operator or the supervisor sees or presses changed.
+
+## 2026-12-14 · Count screen: no title on an order with no names or numbers; the logo never runs over it
+- **Asked for:** the co-op (Arshil), 14 Dec 2026: on a 27" monitor in full screen the count screen's "Jersey QC" (beside the logo) ran over its title "Count garments (no name or number)". Asked what that title was, chose to have no title there.
+- **Changed:** `BlanksModal` draws no title when it is given none, and App gives none to an order with no names or numbers that was not typed by size (it was "Count garments (no name or number)"); an order typed by size keeps "Count the hockey socks". The logo in the head no longer shrinks (`flexShrink: 0`): a long title squeezed it, and its "Jersey QC", which does not shrink, spilled over the title.
+- **Docs:** CLAUDE.md (Non-rostered orders), docs/features/UNROSTERED-COUNT.md.
+- **Tests:** `count-size-only.test.jsx` +1 (no title, logo not shrinking, a typed order's title kept).
+- **Tried:** on the 5176 server at 1920 x 1080 (zoom 1.3): "Jersey QC" ends 21 px before the title.
+- **Not done:** not on testing or the floor.
+- **Help:** none — the count screen's heading only; nothing an operator presses or reads in Help changed.

@@ -49,7 +49,7 @@ The floor packs socks and similar garments with jersey orders. They arrive with 
 
 | Part | What it shows | Test id |
 |---|---|---|
-| Head | Logo, title ("Count the hockey socks"), the **Pass pill** as passed/total of the order ("1/72 Pass", opens History), the **Mis · Dup · Flag** pill (opens the lists), Close | `count-totals` |
+| Head | Logo (it never shrinks: a long title squeezed it and its "Jersey QC" ran over the title on a 27" screen, 14 Dec 2026), title ("Count the hockey socks" on an order typed by size; none on any other order with no names or numbers, where it read "Count garments (no name or number)" until 14 Dec 2026, `count-title`), the **Pass pill** as passed/total of the order ("1/72 Pass", opens History), the **Mis · Dup · Flag** pill (opens the lists), Close | `count-totals` |
 | Size tabs | One tab a size: the size alone (not the team or style; 14 Dec 2026), and under it, only when two tabs have the same size, the team and style that tell them apart (`sizeOf`, `apart`, test id `tab-apart`); then "N in boxes · N on the table". Big tabs while they fit (up to 4 sizes of one garment); a row of small tabs and a smaller title with more sizes or a second garment (`compactTabs`, `data-tabs`) | `tab-pack` |
 | Left box | The size in hand, big (the size alone; the garment under it, and the team and style only when another tab has the same size); shrinks to its width for a long size | `count-size` |
 | Top right box | The size's count big ("7 / 24") with Undo, then Passed, Flagged, Missing, On the table, In boxes, To count, Next in Box N | `count-big`, `count-stats` |

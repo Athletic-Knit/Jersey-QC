@@ -20,6 +20,16 @@ describe("count screen: the size alone", () => {
     expect(size).toMatch(/Working onA-L$/);
     expect(screen.queryByTestId("tab-apart")).toBeNull();
   });
+  it("no title on an order with no names or numbers; the logo never shrinks (14 Dec 2026)", () => {
+    const groups = [group("a", "Broncos", "A-L", "ZBA11")];
+    const props = { groups, boxOf: () => null, scanKey: "Enter", onCount() {}, onUndo() {}, onFlag() {}, onDuplicate() {}, onExtra() {}, onClose() {}, onPacking() {}, onLater() {}, onPrint() {}, onHistory: { count: 0, open() {} } };
+    const { unmount } = render(createElement(BlanksModal, { ...props, title: "" }));
+    expect(screen.queryByTestId("count-title")).toBeNull();
+    expect(screen.getByAltText("Athletic Knit").parentElement.style.flexShrink).toBe("0");
+    unmount();
+    render(createElement(BlanksModal, { ...props, title: "Count the hockey socks" }));    // a typed order keeps its title
+    expect(screen.getByTestId("count-title").textContent).toBe("Count the hockey socks");
+  });
   it("two tabs of the same size: the size big, the team and style small under it", () => {
     open([group("a", "Broncos", "A-L", "ZBA11"), group("b", "Hawks", "A-L", "ZBA11"), group("c", "Hawks", "A-M", "ZBA11")]);
     const [a, b, c] = screen.getAllByRole("tab");
