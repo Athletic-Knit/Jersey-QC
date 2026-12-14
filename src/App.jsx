@@ -266,19 +266,56 @@ const CHIP_TONES = {
 // A ship-with order packed outside Jersey QC (the user, 11 Dec 2026): under Ships with on Assign an order and the station's
 // order setup, and on the Packing screen's Ships with panel, a button a number opens the outside-order form with this order
 // and that one filled in. `done`: number -> true when it is saved as packed outside already (the button changes it).
-export function PackedOutsideButtons({ numbers = [], onOpen, done = {}, big = false }) {
+// Under Ships with, one row a ship-with order (UAT, 14 Dec 2026: a stock order is in neither Paragon nor the website, and
+// there was no way on): its number, 📦 Type its boxes (the order-packed-outside form) and 📂 Upload its roster (a roster
+// file the website did not have: it goes to the board's planned orders as that order, shipping with this one, so the
+// supervisor sends it to a station when it is its turn). `onUpload(number, file)` → a promise; none: no upload column.
+export function PackedOutsideButtons({ numbers = [], onOpen, done = {}, big = false, onUpload = null, uploaded = {} }) {
+  const [state, setState] = useState({});   // number → "sending" | "sent" | error text
   if (!numbers.length || !onOpen) return null;
+  const fs = big ? 17 : 15;
+  const btn = { padding: big ? "8px 14px" : "5px 12px", borderRadius: 999, border: "1px solid var(--k-blue)", background: "var(--k-card)", color: "var(--k-blue-ink)", fontWeight: 700, fontSize: fs, cursor: "pointer", whiteSpace: "nowrap" };
+  const upload = async (n, f) => {
+    if (!f) return;
+    setState(s => ({ ...s, [n]: "sending" }));
+    try { await onUpload(n, f); setState(s => ({ ...s, [n]: "sent" })); }
+    catch (e) { setState(s => ({ ...s, [n]: `Not sent: ${e.message}` })); }
+  };
   return (
-    <div data-testid="packed-outside" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 8 }}>
-      <span style={{ fontSize: big ? 17 : 15, color: "var(--k-ink-3)" }}>Packed outside Jersey QC?</span>
-      {numbers.map(n => (
-        <button key={n} type="button" onClick={() => onOpen(String(n))} data-testid={`packed-outside-${n}`}
-          style={{ padding: big ? "8px 14px" : "5px 12px", borderRadius: 999, border: "1px solid var(--k-blue)", background: "var(--k-card)", color: "var(--k-blue-ink)", fontWeight: 700, fontSize: big ? 17 : 15, cursor: "pointer" }}>
-          {done[n] ? `✎ ${n}: change its boxes` : `📦 ${n}: type its boxes`}
-        </button>
-      ))}
-    </div>
+    <table data-testid="packed-outside" style={{ borderCollapse: "collapse", marginTop: 8, fontSize: fs, width: "100%" }}>
+      <thead><tr style={{ color: "var(--k-ink-3)", textAlign: "left" }}>
+        <th style={{ padding: "4px 8px 4px 0", fontWeight: 700 }}>Ships with</th>
+        <th style={{ padding: "4px 8px", fontWeight: 700 }}>Packed outside Jersey QC</th>
+        {onUpload && <th style={{ padding: "4px 8px", fontWeight: 700 }}>Or its roster file</th>}
+      </tr></thead>
+      <tbody>
+        {numbers.map(n => { const st = state[n] || (uploaded[n] ? "sent" : ""); return (
+          <tr key={n} data-testid={`ship-row-${n}`} style={{ borderTop: "1px solid var(--k-rule)" }}>
+            <td style={{ padding: "6px 8px 6px 0", fontWeight: 800 }}>{n}</td>
+            <td style={{ padding: "6px 8px" }}>
+              <button type="button" onClick={() => onOpen(String(n))} data-testid={`packed-outside-${n}`} style={btn}>{done[n] ? `✎ ${n}: change its boxes` : `📦 ${n}: type its boxes`}</button>
+            </td>
+            {onUpload && <td style={{ padding: "6px 8px" }}>
+              {st === "sent" ? <span data-testid={`ship-roster-sent-${n}`} style={{ color: "var(--k-green-ink)", fontWeight: 700 }}>✓ Roster uploaded: in the planned orders</span>
+                : <label style={{ ...btn, display: "inline-block", opacity: st === "sending" ? 0.6 : 1 }}>
+                    {st === "sending" ? "Sending…" : `📂 Upload ${n}'s roster`}
+                    <input type="file" accept=".csv,.tsv,.txt,.xlsx,.xls" data-testid={`ship-roster-${n}`} style={{ display: "none" }} disabled={st === "sending"} onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; upload(n, f); }} />
+                  </label>}
+              {st && st !== "sent" && st !== "sending" && <div style={{ color: "var(--k-red-ink)", fontSize: 14, marginTop: 4 }}>{st}</div>}
+            </td>}
+          </tr>
+        ); })}
+      </tbody>
+    </table>
   );
+}
+// A ship-with order's roster file, uploaded under Ships with: to the planned orders as that order, shipping with this one.
+export async function sendShipRoster({ number, file, shipWith = [], by = "" }) {
+  const rows = /\.(xlsx|xls)$/i.test(file.name) ? await parseExcel(file) : parseCSV(await file.text());
+  if (!rows?.length) throw new Error(`no garments in ${file.name}`);
+  const sorted = rows.some(r => String(r.team ?? "").trim()) ? "team" : "size";
+  await hub.sendRoster({ orderNumber: String(number), notes: "", customer: "", jerseyType: "", garment: rosterGarment(rows) || DEFAULT_ORDER_GARMENT, binBy: sorted, fileName: file.name, rows, by, forStation: "", plan: true, planFor: "", shipWith: shipWith.map(String).filter(x => x && x !== String(number)) });
+  return rows.length;
 }
 const OutsideOrderDialog = lazy(() => import("./board/OutsideOrderDialog.jsx"));
 // The outside-order form at a station: on-screen keys, the hub's rosters for its checks (11 Dec 2026).
@@ -8056,16 +8093,11 @@ export default function App() {
   // `apply` the print record after that group is out (the parked copy is saved with it, so a pick-up does not print it again).
   const parkPrintGroups = useCallback(() => {
     if (!settings.binLists) return [];
+    // Only the MISSING list (UAT, 14 Dec 2026): the packing lists that go inside the boxes are not printed here.
     const groups = [];
-    for (const b of packBoxes({ orderNumber, roster, binMap, closedBins, carried, flags: packFlags }).filter(x => x.count > 0)) {
-      const key = String(b.bin), inSig = insideSig(b.rows);
-      if (printed.inside?.[key] === inSig || printed.inside?.[key] === "*") continue;
-      const labels = insideOf(listOf(b.bin, b.label, false));
-      if (labels.length) groups.push({ key: `box:${key}`, labels, apply: x => ({ ...x, inside: { ...(x.inside || {}), [key]: inSig } }) });
-    }
     for (const part of openItems.filter(x => x.key === "missing")) groups.push({ key: part.key, labels: part.labels, apply: x => ({ ...x, open: { ...x.open, [part.key]: part.sig } }) });
     return groups;
-  }, [settings.binLists, orderNumber, roster, binMap, closedBins, carried, packFlags, printed, listOf, openItems]);
+  }, [settings.binLists, openItems]);
   const parkOrder = useCallback(async (printedNow = null) => {
     const st = stationId(), summary = outOf(roster);
     const kind = orderRole || kindOfRole(role);
@@ -9529,15 +9561,15 @@ export default function App() {
               </div>
             ); })()}
             {/* Its lists print here (the owner, 9 Dec 2026): what is in no box and why, and each box's list not printed as it is now. */}
-            {(() => { const g = parkPrintGroups(), boxes = g.filter(x => x.key.startsWith("box:")).length, missing = g.some(x => x.key === "missing"); return g.length > 0 && (
+            {(() => { const g = parkPrintGroups(), missing = g.some(x => x.key === "missing"); return g.length > 0 && (
               <div data-testid="park-print" style={{ fontSize: 17, color: "var(--k-ink-1)", marginBottom: 12, padding: "10px 14px", borderRadius: 10, border: "2px solid var(--k-blue)", background: "var(--k-tint-blue-faint)", lineHeight: 1.4 }}>
-                🖨 <strong>Print the lists:</strong> {[missing ? "what is in no box, and why (the not-in-box list)" : "", boxes ? `what is in ${boxes === 1 ? "the box" : `each of the ${boxes} boxes`}` : ""].filter(Boolean).join(", and ")}.
+                🖨 <strong>Print the missing list:</strong> {missing ? "what is in no box, and why" : ""}.
               </div>
             ); })()}
             {parkErr && <div style={{ ...errSt, marginBottom: 12 }}>{parkErr}</div>}
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               {parkPrintGroups().length > 0
-                ? <><button data-testid="park-print-yes" onClick={parkWithLists} disabled={parking} style={{ ...bigBtn, background: "var(--k-amber)", color: "var(--k-page)", flex: 1, opacity: parking ? 0.6 : 1 }}>{parking ? "Working…" : "🖨 Print the lists and finish later"}</button>
+                ? <><button data-testid="park-print-yes" onClick={parkWithLists} disabled={parking} style={{ ...bigBtn, background: "var(--k-amber)", color: "var(--k-page)", flex: 1, opacity: parking ? 0.6 : 1 }}>{parking ? "Working…" : "🖨 Print the missing list and finish later"}</button>
                   <button data-testid="park-print-no" onClick={() => parkOrder()} disabled={parking} style={{ ...btnGhost, fontSize: 17, padding: "14px 18px" }}>⏸ Finish later, no print</button></>
                 : <button onClick={() => parkOrder()} disabled={parking} style={{ ...bigBtn, background: "var(--k-amber)", color: "var(--k-page)", flex: 1, opacity: parking ? 0.6 : 1 }}>{parking ? "Saving on the server…" : "⏸ Finish later"}</button>}
               <button onClick={() => closeDialog(() => { setShowPark(false); setParkErr(""); })} style={{ ...btnGhost, fontSize: 17, padding: "14px 22px" }}>Keep going</button>

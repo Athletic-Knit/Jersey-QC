@@ -70,7 +70,7 @@ describe("the edit rules (note 22)", () => {
   it("a running order refuses rows, garment and boxes, and allows the rest", () => {
     expect(refusedWhenTaken(rosterChanges(old, { rows: [rows[0]], binBy: "team", customer: "X" }))).toEqual(["binBy", "rows"]);
     expect(refusedWhenTaken(rosterChanges(old, { orderNumber: "2", customer: "X", shipWith: ["3"], notes: "n", stopSign: true, inspection: { full: 3 }, noInspection: true }))).toEqual([]);
-    expect(EDIT_WHEN_TAKEN).toEqual(["orderNumber", "customer", "shipWith", "notes", "stopSign", "inspection", "noInspection"]);
+    expect(EDIT_WHEN_TAKEN).toEqual(["orderNumber", "customer", "shipWith", "notes", "stopSign", "tacking", "inspection", "noInspection"]);
   });
 });
 

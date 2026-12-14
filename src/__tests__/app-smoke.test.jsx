@@ -156,7 +156,7 @@ describe("the station screen", () => {
     const first = printedLabels();
     expect(first.filter(l => l.kind === "packlist")).toHaveLength(1);                    // Box 1.1's paperwork, once
     expect(first.filter(l => l.kind === "boxface")).toHaveLength(1);
-    expect(first.at(-1)).toMatchObject({ kind: "signoff", orderNumber: "999100" });      // the sign-off ticket last: off the printer first
+    expect(first.some(l => l.kind === "signoff")).toBe(false);                            // no sign-off at Finish (UAT, 14 Dec 2026): the outside labels
     expect(first.some(l => /^(MISSING|NOT IN BOX)/.test(l.head || ""))).toBe(false);     // nothing is open: no company lists
     // Back to the order and Finish again: nothing changed, nothing prints (it printed everything twice before 2 Dec 2026).
     const n = allPrints().length;
@@ -209,7 +209,7 @@ describe("the station screen", () => {
     const missing = lists.find(l => l.head === "MISSING");
     expect(missing).toMatchObject({ orderNumber: "999100", count: 2 });
     expect(missing.items.map(i => i.text)).toEqual([expect.stringMatching(/^#3 .*: marked missing$/), expect.stringMatching(/^#7 .*: flagged — Twill peeling$/)]);
-    expect(lists.at(-1)).toMatchObject({ kind: "signoff" });
+    expect(lists.some(l => l.kind === "signoff")).toBe(false);                             // no sign-off at Finish (UAT, 14 Dec 2026)
     expect(screen.getAllByRole("button", { name: /⏸ Finish later/ }).some(b => /until the damaged and missing/.test(b.title))).toBe(true);   // on the done screen
     const n = allPrints().length;
     await backToOrder();
@@ -218,20 +218,20 @@ describe("the station screen", () => {
   });
   // Finish later prints the lists (the owner, 9 Dec 2026: an order put aside has something flagged or missing; Finish order
   // assumes all is well and asks nothing): the not-in-box list and the boxes' lists, then the order goes to the server.
-  it("Finish later asks to print the lists: the not-in-box list and what is in the box, then it is put aside; or no print", async () => {
+  it("Finish later asks to print the missing list only (UAT, 14 Dec 2026: no packing lists), then it is put aside; or no print", async () => {
     const flagged = { id: 5000, status: "flagged", match: roster[1], detected: null, reason: "Twill peeling", reasonId: "twill", garment: "hockey", spots: [], timestamp: "10:00:00" };
     const rows = [{ ...roster[0], scanned: "pass", into: "1.1" }, { ...roster[1], scanned: "flag" }];
     const parked = () => hubCalls.find(c => c.url.includes("/api/hub/unfinished") && c.method === "POST");
     await resumeOrder({ roster: rows, log: [flagged], binMap: { "*": "1.1", __by: "all", __boxes: ["1.1"] } });
     fireEvent.click(screen.getAllByRole("button", { name: /⏸ Finish later/ })[0]);
-    expect((await screen.findByTestId("park-print")).textContent).toMatch(/what is in no box, and why.*what is in the box/);
+    expect((await screen.findByTestId("park-print")).textContent).toMatch(/missing list: what is in no box, and why/);
     fireEvent.click(screen.getByTestId("park-print-yes"));
     await waitFor(() => expect(parked()).toBeTruthy());
     const lists = printedLabels();
     expect(lists.find(l => l.head === "MISSING")?.items.map(i => i.text)).toEqual([expect.stringMatching(/^#7 .*: flagged — Twill peeling$/)]);
-    expect(lists.some(l => l.kind === "packlist" && l.bin === "1.1")).toBe(true);           // what is in the box
+    expect(lists.some(l => l.kind === "packlist")).toBe(false);                            // no packing list (UAT, 14 Dec 2026)
     expect(lists.some(l => l.kind === "boxface")).toBe(false);                             // no outside label: the order is not done
-    expect(Object.keys(parked().body.session.printed.inside || {})).toContain("1.1");      // a pick-up does not print it again
+    expect(parked().body.session.printed.open?.missing).toBeTruthy();                      // a pick-up does not print it again
     cleanup(); hubCalls = [];
     await resumeOrder({ roster: rows, log: [flagged], binMap: { "*": "1.1", __by: "all", __boxes: ["1.1"] } });
     fireEvent.click(screen.getAllByRole("button", { name: /⏸ Finish later/ })[0]);
@@ -249,7 +249,7 @@ describe("the station screen", () => {
     expect(printedLabels().filter(l => l.head === "MISSING")).toHaveLength(1);
     await finishNow();
     expect(printedLabels().filter(l => l.head === "MISSING")).toHaveLength(1);           // not twice
-    expect(printedLabels().at(-1)).toMatchObject({ kind: "signoff" });                     // the sign-off had not printed yet
+    expect(printedLabels().some(l => l.kind === "signoff")).toBe(false);                  // no sign-off at Finish (UAT, 14 Dec 2026)
   });
   // Orders saved before the record existed (the review of 2 Dec 2026): their sealed boxes printed at Box done then.
   it("an order saved before the update: its sealed boxes do not print again at Finish; an open box does", async () => {

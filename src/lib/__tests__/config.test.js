@@ -19,15 +19,15 @@ describe("stations", () => {
 });
 
 describe("jersey types and their reason menus", () => {
-  it("three types: two stitched, one sublimated", () => {
-    expect(JERSEY_TYPES.map(t => t.id)).toEqual(["echl", "echl_replica", "sublimated"]);
-    expect(JERSEY_TYPES.map(t => t.construction)).toEqual(["stitched", "stitched", "sublimated"]);
+  it("four types: three stitched (Cut & Sew as ECHL, UAT 14 Dec 2026), one sublimated", () => {
+    expect(JERSEY_TYPES.map(t => t.id)).toEqual(["echl", "echl_replica", "cut_sew", "sublimated"]);
+    expect(JERSEY_TYPES.map(t => t.construction)).toEqual(["stitched", "stitched", "stitched", "sublimated"]);
   });
   // The menu by area (the owner, 1 Dec 2026): Sewing, Decoration, Sublimation
   // (sublimated orders only), General. A sublimated order's Decoration hides the
   // four stitched-only faults.
   const AREAS = {
-    sewing: ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "missing_operation", "missing_tape", "stitching", "loose_thread", "label", "missing_label", "other_sewing"],
+    sewing: ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "missing_operation", "missing_tape", "stitching", "loose_thread", "label", "missing_label", "tacking", "other_sewing"],
     decoration: ["missing_name", "missing_number", "missing_logo", "wrong_logo", "wrong_thread", "mismatch", "placing", "pressing", "deco_stitching", "twill", "marker", "other_decoration"],
     sublimation: ["print", "colour_mismatch"],
     general: ["mark", "fabric", "bad_artwork", "wrong_order_form", "other"],
@@ -52,7 +52,7 @@ describe("jersey types and their reason menus", () => {
     decoration: ["missing_name", "missing_number", "mismatch", "missing_logo", "wrong_logo", "wrong_thread", "pressing", "deco_stitching", "twill", "placing", "print", "colour_mismatch", "bad_artwork", "other_decoration"],
     size: ["label", "missing_label"],
     fabric: ["mark", "marker", "fabric"],   // Holes in garment: Holes is part of Fabric damage (2 Dec 2026)
-    thread: ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "missing_operation", "missing_tape", "stitching", "loose_thread", "other_sewing"],
+    thread: ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "tacking", "missing_operation", "missing_tape", "stitching", "loose_thread", "other_sewing"],
     general: ["wrong_order_form", "other"],
   };
   const MENU_IDS = Object.values(MENU).flat();
@@ -81,13 +81,13 @@ describe("jersey types and their reason menus", () => {
     expect(reasonsFor("").map(r => r.id)).toEqual(MENU_IDS.filter(id => !SUB_ONLY.includes(id)));
     expect(reasonsFor("nonsense")).toEqual(reasonsFor(""));
     expect(reasonsFor("").map(r => r.id)).toEqual(expect.arrayContaining(["wrong_thread", "pressing", "deco_stitching", "twill"]));   // stitched-only stay: nobody ruled them out
-    expect(reasonGroupsFor("").flatMap(x => x.reasons).map(r => r.id)).toEqual(reasonsFor("").map(r => r.id));
+    expect(reasonGroupsFor("").flatMap(x => x.reasons).map(r => r.id)).toEqual(reasonsFor("").map(r => r.id).filter(id => id !== "tacking"));   // tacking only on an order that has it
     for (const t of ["echl", "echl_replica", ""]) expect(reasonsFor(t).map(r => r.id)).not.toContain("print");
   });
   it("the wording of the menu", () => {
     expect(Object.fromEntries(REASONS.map(r => [r.id, r.label]))).toEqual({
       missing_neck_stitch: "Missing neck top stitch", missing_hem_bottom: "Missing stitching, bottom hem", missing_hem_sleeve: "Missing stitching, sleeve hem",
-      missing_operation: "Missing operation", missing_tape: "Missing tape", stitching: "Bad stitching", loose_thread: "Loose thread", label: "Wrong label", missing_label: "Missing label", other_sewing: "Other sewing",
+      missing_operation: "Missing operation", missing_tape: "Missing tape", stitching: "Bad stitching", loose_thread: "Loose thread", label: "Wrong label", missing_label: "Missing label", tacking: "Bad or missing tacking", other_sewing: "Other sewing",
       missing_name: "Missing name", missing_number: "Missing number", missing_logo: "Missing logo", wrong_logo: "Wrong logo", wrong_thread: "Wrong thread",
       mismatch: "Names and numbers mismatch", placing: "Bad placing or spacing", pressing: "Bad pressing", deco_stitching: "Missing stitching", twill: "Twill peeling",
       marker: "Marker or pen on garment", other_decoration: "Other decoration",

@@ -855,7 +855,7 @@ describe("the inspector's checks in the admin panel (the co-op, 27 Nov 2026)", (
     const { cleanChecks } = await import("../checks.js");
     expect(cleanChecks(CHECKS).error).toBe("");
     const deco = ["missing_name", "missing_number", "missing_logo", "wrong_logo", "wrong_thread", "mismatch", "placing", "pressing", "deco_stitching", "twill", "other_decoration", "print", "colour_mismatch", "bad_artwork"];
-    const thread = ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "missing_operation", "missing_tape", "stitching", "loose_thread", "other_sewing", "thread_stays"];
+    const thread = ["missing_neck_stitch", "missing_hem_bottom", "missing_hem_sleeve", "missing_operation", "missing_tape", "stitching", "tacking", "loose_thread", "other_sewing", "thread_stays"];
     expect(REASON_CHECK).toEqual({
       ...Object.fromEntries(deco.map(r => [r, "decoration"])), label: "size", missing_label: "size", no_size_tag: "size", mark: "fabric", mark_stays: "fabric", marker: "fabric", marker_stays: "fabric", fabric: "fabric",   // Holes is part of Fabric damage (2 Dec 2026)
       ...Object.fromEntries(thread.map(r => [r, "thread"])),
@@ -1023,7 +1023,7 @@ describe("the inspector's checks in the admin panel (the co-op, 27 Nov 2026)", (
     expect(createInspection().current().checks).toBeUndefined();                       // nothing saved: config.js's CHECKS
     expect(createInspection({ checks: [{ id: "x", label: "" }] }).current().checks).toBeUndefined();   // a bad list: the same
     const app = fs.readFileSync(new URL("../../App.jsx", import.meta.url), "utf8");
-    expect(app).toMatch(/checksForOrder\(qcInUse\(\), types\) : cachedFloorConfig\(\)\?\.checks/);   // the order\'s construction checks, else the floor\'s list
+    expect(app).toMatch(/checksForOrder\(qcInUse\(\), types, \{ decorated \}\) : cachedFloorConfig\(\)\?\.checks/);   // the order\'s construction checks, else the floor\'s list
     expect(app).not.toMatch(/REASON_CHECK\[/);
   });
   it("the Health page no longer lists uncommitted files", () => {

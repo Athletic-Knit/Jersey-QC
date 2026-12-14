@@ -22,7 +22,7 @@ describe("the app's own rules", () => {
     expect(r.missing.slice().sort()).toEqual(["finishComplete", "finishIncomplete"]);
     expect(r.extras.slice().sort()).toEqual(["finishComplete", "finishIncomplete"]);
     expect(r.damagedList).toEqual(["finishIncomplete"]);
-    expect(r.signoff.slice().sort()).toEqual(["finishComplete", "finishIncomplete"]);
+    expect(r.signoff).toEqual([]);   // not at Finish by itself since UAT, 14 Dec 2026 (the Print menu still prints it)
     expect(r.damagedBox).toEqual([]);   // the DAMAGED box's label has been on request only since 19 Nov 2026
   });
   it("name only real labels and real events", () => {

@@ -49,7 +49,9 @@ export const PRINT_RULES = {
   missing: { events: ["finishIncomplete", "finishComplete"], on: ["finishIncomplete", "finishComplete"], locked: [], what: "The MISSING list (on a complete order only when garments ship short)." },
   extras: { events: ["finishIncomplete", "finishComplete"], on: ["finishIncomplete", "finishComplete"], locked: [], what: "The EXTRAS & DUPLICATES list (on a complete order only when extras or duplicates are still open)." },
   damagedList: { events: ["finishIncomplete"], on: ["finishIncomplete"], locked: [], what: "The DAMAGED list." },
-  signoff: { events: ["finishComplete", "finishIncomplete"], on: ["finishComplete", "finishIncomplete"], locked: [], what: "The sign-off ticket for the order form." },
+  // Not at Finish by itself (UAT, 14 Dec 2026: Finish printed what looked like the order summary where the outside box labels
+  // were wanted); the Print menu still prints it, and the admin panel's Print rules can put it back.
+  signoff: { events: ["finishComplete", "finishIncomplete"], on: [], locked: [], what: "The sign-off ticket for the order form; by itself on no event today (Print menu)." },
 };
 export const RULE_TYPES = Object.keys(PRINT_RULES);
 const plain = v => !!v && typeof v === "object" && !Array.isArray(v);
