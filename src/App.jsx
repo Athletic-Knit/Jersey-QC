@@ -2553,8 +2553,10 @@ const liftSt = on => ({ transform: on ? "scale(1.012)" : "none", transition: "tr
 export function CandidateRow({ c, diff = [], extraCols = [], selected, disabled, accent, big = false, sizeBig = false, seenName = "", seenBy = "camera", onClick, onHover }) {
   const number = String(c.number ?? "").trim();
   const name   = String(c.name ?? "").trim();
-  const team   = String(c.team ?? "").trim();
-  const extras = extraCols.filter(k => c[k]);
+  // UAT, 14 Dec 2026: on an order sorted by size the tile shows no team and no style (any row of the number and
+  // size will do there), and an extra column (style, colour…) shows only when it tells the rows on the list apart.
+  const team   = sizeBig ? "" : String(c.team ?? "").trim();
+  const extras = sizeBig ? [] : extraCols.filter(k => c[k] && diff.includes(k));
   const size   = shortSize(String(c.size || "").trim());
   const px  = n => Math.round(n * (big ? 1.2 : 1));
   const letters = disabled || !name ? null : letterDiff(seenName, name);
@@ -2578,7 +2580,7 @@ export function CandidateRow({ c, diff = [], extraCols = [], selected, disabled,
       <div style={{ minWidth: 0, flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", gap: 2 }}>
         {back && <span style={{ fontSize: px(17), fontWeight: 900, color: "var(--k-sky-ink)", lineHeight: 1.1 }}>{back.was === "flag" ? `🔧 Back from repair${back.reason ? " — was: " + back.reason : ""}` : "✓ Was marked missing — found"}</span>}
         {(name || team || extras.length > 0 || disabled) && (
-          <span data-head={big ? "1" : undefined} style={{ fontSize: big ? "clamp(22px, 2vw, 29px)" : "clamp(18px, 1.7vw, 24px)", fontWeight: 700, lineHeight: 1.1, color: disabled ? "var(--k-ink-4)" : "var(--k-ink-1)", ...(big ? { whiteSpace: "nowrap", overflow: "hidden" } : { overflowWrap: "anywhere" }) }}>{/* beside the camera a two-column tile leaves the middle ~150 px: a long name then wraps at the dot, the team under it. big: one line, so the list's measurement can tell when the text no longer fits (ScanOverlay drops `big` then) */}
+          <span data-head={big ? "1" : undefined} style={{ fontSize: big ? "clamp(22px, 2vw, 29px)" : "clamp(18px, 1.7vw, 24px)", fontWeight: 700, lineHeight: 1.1, color: disabled ? "var(--k-ink-4)" : "var(--k-ink-1)", ...(big ? { whiteSpace: "nowrap", overflow: "hidden" } : { overflowWrap: "normal", wordBreak: "normal", overflow: "hidden", maxHeight: "2.3em" }) }}>{/* never a letter a line (UAT, 14 Dec 2026: "Style: H850-BUF610C" ran down the tile one letter at a time) */}{/* beside the camera a two-column tile leaves the middle ~150 px: a long name then wraps at the dot, the team under it. big: one line, so the list's measurement can tell when the text no longer fits (ScanOverlay drops `big` then) */}
             {name && <span data-name="1" style={{ fontFamily: FONT_READ, color: hue("name") }}>{letters
               ? letters.parts.map((p, i) => p.kind === "same" ? <span key={i}>{p.t}</span>
                 : p.kind === "missing"
@@ -2587,7 +2589,7 @@ export function CandidateRow({ c, diff = [], extraCols = [], selected, disabled,
               : name}</span>}
             {name && team && " · "}
             {team && <span style={{ color: hue("team") }}>{team}</span>}
-            {extras.map(k => <span key={k} style={{ fontSize: px(16), color: hue(k) || "var(--k-ink-2)", marginLeft: name || team ? 10 : 0 }}>{cap(k)}: {c[k]}</span>)}
+            {extras.map(k => <span key={k} style={{ fontSize: px(16), color: hue(k) || "var(--k-ink-2)", marginLeft: name || team ? 10 : 0, whiteSpace: "nowrap" }}>{cap(k)}: {c[k]}</span>)}
             {disabled && (c.scanned === "flag"
               ? <span style={{ fontSize: px(17), color: "var(--k-red-ink)", marginLeft: name || team ? 12 : 0 }}>🚩 Flagged</span>
               : <span style={{ fontSize: px(17), color: "var(--k-green)", marginLeft: name || team ? 12 : 0 }}>✓ Already passed</span>)}
@@ -3193,7 +3195,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, jerseyType = ""
             {state.typed ? `Typed: #${state.typed.number || "?"}${state.typed.name ? " · " + state.typed.name : ""}` : <>
             Read: #{detected?.number || "?"}{detected?.number && detected?.number_complete === false ? "?" : ""}{detected?.name ? ` · ${detected.name}${detected.name_complete === false ? "…" : ""}` : " · no name"}{detected?.jersey_colour ? ` · ${detected.jersey_colour} garment` : ""}
             </>}
-            {diff.some(f => f !== "number" && f !== "name") && <span style={{ marginLeft: 12, color: accent }}>· differs by {diff.filter(f => f !== "number" && f !== "name").map(cap).join(" and ")}</span>}{/* the team (or an extra column), whether or not the names differ too (review, 24 Nov 2026); a number or a name that differs is plain to see on the tiles */}
+            {binFieldOf(binMap) !== "size" && diff.some(f => f !== "number" && f !== "name") && <span style={{ marginLeft: 12, color: accent }}>· differs by {diff.filter(f => f !== "number" && f !== "name").map(cap).join(" and ")}</span>}{/* the team (or an extra column), whether or not the names differ too (review, 24 Nov 2026); a number or a name that differs is plain to see on the tiles */}
           </div>
           <div ref={listRef} style={{ width: candidates.length > 3 ? "100%" : "calc(50% + 20px)", maxWidth: candidates.length > 3 ? 1600 : 820, padding: "0 24px", boxSizing: "border-box", flex: "0 1 auto", minHeight: 0, overflowY: "auto" }}>{/* the list takes all the room left on the screen (a 27 in panel shows far more than half), and scrolls only past that. One column (three rows or fewer) is exactly as wide as one column of the two-column list (half the panel less the gap: 50% + 20px of padding), centred, and its tiles' text is bigger (the owner, 23 Nov 2026: the one-column tiles were nearly twice as wide; three rows still fit without scrolling) */}
             {candidates.length === 0 && (
@@ -9787,7 +9789,7 @@ export default function App() {
                       </>
                     )}
                   </div>
-                  <div style={{ padding: "12px 14px", display: "flex", gap: 10, borderTop: "1px solid var(--k-rule)" }}>
+                  <div style={{ padding: "12px 14px", display: "flex", flexWrap: "wrap", gap: 10, borderTop: "1px solid var(--k-rule)" }}>{/* wraps: on an order half rostered, half not, Count garments was cut off on the right (UAT, 14 Dec 2026) */}
                     {!cameraOn
                       ? <button onClick={startCamera} style={{ ...btnPri, flex: 1, fontSize: 22, padding: "16px" }}>Start camera</button>
                       : <>
@@ -9809,7 +9811,7 @@ export default function App() {
                     {/* Count garments (it was "Blanks"; the co-op, 1 Dec 2026): as big as Start camera, the two sharing the row. */}
                     {blanks.length > 0 && (
                       <button onClick={() => { gateRef.current.disarm(); setArmed(false); setShowBlanks(true); }} title="Garments with no name and no number: inspect and count them by size"
-                        style={{ ...btnPri, flex: 1, fontSize: 22, padding: "16px", whiteSpace: "nowrap", background: "var(--k-green)", color: "var(--k-page)" }}>✋ Count garments · {blanks.reduce((t, g) => t + (g.total - g.done - g.flagged), 0)}</button>
+                        style={{ ...btnPri, flex: "1 1 240px", fontSize: 22, padding: "16px", whiteSpace: "nowrap", background: "var(--k-green)", color: "var(--k-page)" }}>✋ Count garments · {blanks.reduce((t, g) => t + (g.total - g.done - g.flagged), 0)}</button>
                     )}
                   </div>
                   {error && <p style={{ padding: "0 14px 10px", fontSize: 15, color: "var(--k-red-ink)" }}>{error}</p>}
