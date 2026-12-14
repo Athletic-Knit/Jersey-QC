@@ -40,7 +40,7 @@ The floor packs socks and similar garments with jersey orders. They arrive with 
 8. **The pass lock.** For `passLock` seconds after a pass (5 by default; set only in the admin panel, Station defaults → Unrostered orders) another press passes nothing. It plays the retry blips and says "Already passed: take the next garment". Checks still tick during the lock. Undo or a tap on a size ends it. This stops a double press from counting two garments.
 9. **Flag.** 🚩 Flag offers **Damaged** (the reasons menu, `flagRow`), **Duplicate** (one more of this size than the order has) and **Extra** (a size the order does not have; its size is picked). Duplicate and Extra are flags with no roster row (`flagBlankNoRow`), counted as order problems.
 10. **Missing / Found one.** ❓ Missing marks the size's next open row missing; ↶ Found one takes the first missing mark off.
-11. **The foot** shows the last thing done ("Last passed" with Undo, or "🚩 Last flagged" with its reason), then History, Still out, Print, Packing / Summary and Finish later. What these open comes back to the count screen when closed (`fromCount`, `backToCount`).
+11. **The foot** shows the last thing done ("Last passed" with Undo, or "🚩 Last flagged" with its reason), then History, Still out, Print, Packing / Summary and Finish later. What these open (and the head's Pass and Mis · Dup · Flag pills) opens **over** the count screen, which stays drawn underneath with its keys off (`paused` on `BlanksModal`, `countPaused` in `App`), so the roster never shows behind them (the co-op, 14 Dec 2026). A flag from the count screen (Damaged, Duplicate, Extra) opens the reasons and FLAGGED screens as a card over it (`countUnder`, test id `count-flag-card`), not in the station's right half. Packing's Finish order, Finish later and Team labels still leave the count screen. The head's Close button reads **📷 Camera** (Esc still works): it goes back to the camera screen.
 12. **Packing.** In boxes and on the table work as for any order (see [PACKING.md](PACKING.md)). Since 8 Dec 2026 a box holds only what was put in it (cbad6ab, on production): the operator opens a box with a number of garments and later passes land on the table. On development only (953efcb), **Put in** / **− Take out** move a typed number at once (`CountDialog`; Take out takes the last put in first). The count screen's tabs and its top-right box show "In boxes", "On the table" and "To count" for the size.
 
 ## 4. The count screen's layout (development, 9 Dec 2026)
@@ -76,7 +76,7 @@ The board's "Last passed" names a blank garment by size and item ("A-L Socks"): 
 
 | File | What is in it |
 |---|---|
-| `src/App.jsx` | `TypedSizesModal`, `BlanksModal`, `countBlank`, `flagBlankNoRow`, `blankLastFlag`, `typedOrder`, `orderWords`, `fromCount`, `backToCount`, the Count garments button on the camera screen |
+| `src/App.jsx` | `TypedSizesModal`, `BlanksModal`, `countBlank`, `flagBlankNoRow`, `blankLastFlag`, `typedOrder`, `orderWords`, `countUnder`, `countPaused`, the Count garments button on the camera screen |
 | `src/lib/roster.js` | `isBlankRow`, `allBlank`, `typedRoster`, `typedLines`, `blankGroups`, `countWords`, `COUNT_WORDS`, `SCAN_WORDS`, `lastPassedText`, `garmentText`, `openBoxKeys`, `carriedKey`, `alsoRows` |
 | `src/board/AssignOrderDialog.jsx` | `TypedSizes`: the supervisor types the sizes |
 | `src/lib/labels.js`, `src/lib/packlabels.js`, `src/lib/printjobs.js` | Quantity lines, the unrostered flag ticket |

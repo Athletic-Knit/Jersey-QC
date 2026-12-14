@@ -1491,20 +1491,44 @@ describe("a non-rostered order", () => {
     // No "N still to pass" (the owner, 9 Dec 2026): the Pass pill says passed of the order, X/Y.
     expect(totals().textContent).toMatch(/\b\d+\/\d+ Pass\b/);
     expect(screen.queryByText(/still to pass/)).toBeNull();
+    // The lists open OVER the count screen (the co-op, 14 Dec 2026: the roster showed behind them): it stays drawn,
+    // and the button passes nothing behind a list.
     fireEvent.click(within(totals()).getByText(/Mis/));
     await screen.findByText("Missing · Duplicate · Flagged");
-    expect(screen.queryByTestId("count-panel")).toBeNull();
+    expect(panel().textContent).toMatch(/Working on\s*A-L/);
+    for (let i = 0; i < 6; i++) await pressEnter();
+    expect(screen.getByRole("tab", { name: /A-L/ }).textContent).toMatch(/0 of 2/);
     fireEvent.keyDown(window, { key: "Escape", code: "Escape" });
-    await waitFor(() => expect(panel().textContent).toMatch(/Working on\s*A-L/));
+    await waitFor(() => expect(screen.queryByText("Missing · Duplicate · Flagged")).toBeNull());
+    expect(panel().textContent).toMatch(/Working on\s*A-L/);
     fireEvent.click(within(totals()).getByText(/Pass/));
-    await waitFor(() => expect(screen.queryByTestId("count-panel")).toBeNull());
     fireEvent.keyDown(window, { key: "Escape", code: "Escape" });
     await screen.findByTestId("count-panel");
-    // Print from the count screen, and back.
+    // Print from the count screen opens over it, and back.
     fireEvent.click(screen.getByTitle(/Print any label of this order again: team or size labels/));
-    await waitFor(() => expect(screen.queryByTestId("count-panel")).toBeNull());
+    await screen.findByText(/the order on this station/);
+    expect(screen.getByTestId("count-panel")).toBeTruthy();
     fireEvent.keyDown(window, { key: "Escape", code: "Escape" });
-    await screen.findByTestId("count-panel");
+    await waitFor(() => expect(screen.queryByText(/the order on this station/)).toBeNull());
+    expect(screen.getByTestId("count-panel")).toBeTruthy();
+    // Packing opens over it too, and closing it leaves the count screen.
+    fireEvent.click(screen.getAllByRole("button", { name: /Packing \/ Summary/ })[0]);   // the count screen's own (the station page's is behind it)
+    await screen.findByRole("tab", { name: /Summary/ });
+    expect(screen.getByTestId("count-panel")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape", code: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /Summary/ })).toBeNull());
+    expect(screen.getByTestId("count-panel")).toBeTruthy();
+    // Flag → Damaged: the reasons open as a card over the count screen, not in the station's right half.
+    fireEvent.click(within(screen.getByTestId("count-panel")).getByRole("button", { name: /🚩 Flag/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Damaged/ }));
+    const card = await screen.findByTestId("count-flag-card");
+    expect(card.textContent).toMatch(/What's wrong with it\?/);
+    expect(screen.getByTestId("count-panel")).toBeTruthy();
+    // The button is called Camera now (the co-op, 14 Dec 2026), and still goes back to the camera screen.
+    fireEvent.click(within(card).getByText(/← Back/));
+    await waitFor(() => expect(screen.queryByTestId("count-flag-card")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: /📷 Camera/ }));
+    await waitFor(() => expect(screen.queryByTestId("count-panel")).toBeNull());
   });
 
   // A small socks order (A-L × 3) on the count screen, its checks ticked by the pedal.

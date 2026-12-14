@@ -5572,7 +5572,7 @@ function IssuesModal({ missing, dups, flagged, binOf, onClose }) {
     </div>
   );
   return (
-    <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 1500, display: "flex", alignItems: "center", justifyContent: "center" }}>
+    <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 1600, display: "flex", alignItems: "center", justifyContent: "center" }}>
       <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-amber)", padding: 30, maxWidth: 1300, width: "96vw", maxHeight: "94%", overflowY: "auto", boxSizing: "border-box" }}>
         <div style={STICKY_HEAD}>
           <div style={{ ...titleSt, fontSize: 34, flex: 1 }}>Missing · Duplicate · Flagged</div>
@@ -5758,7 +5758,7 @@ function HistoryModal({ log, roster, binOf, onFlag, onClose }) {
 // a flag came after the last pass (`lastFlag`); then the count's Undo is not offered (it would take back an older pass).
 const PASS_FLASH_MS = 1200;
 const clockMs = () => Date.now();
-function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, onUndo, onFlag, onDuplicate, onExtra, onMissing = () => {}, onFound = () => {}, onClose, onPacking, onLater, onHistory, onStillOut, onPrint, counts = null, title = "Count garments", inspect = null, passLock = 0 }) {
+function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, onUndo, onFlag, onDuplicate, onExtra, onMissing = () => {}, onFound = () => {}, onClose, onPacking, onLater, onHistory, onStillOut, onPrint, counts = null, title = "Count garments", inspect = null, passLock = 0, paused = false }) {
   const items = new Set(groups.map(g => g.item).filter(Boolean));
   const name = g => [items.size > 1 ? g.item : "", g.team, shortSize(g.size), g.style].filter(Boolean).join(" · ") || "Blank garment";
   // The size in hand: the first one with garments left when the screen opens, then only a tap on another size moves it
@@ -5808,6 +5808,9 @@ function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, o
   const undo = () => { clearTimeout(flashT.current); setFlash(null); lockUntil.current = 0; setLockLeft(0); setBlocked(0); onUndo(last.match._id); };
   useEffect(() => {
     const h = e => {
+      // A list, Packing, Print or a flag screen is open over the count screen (the co-op, 14 Dec 2026): it stays drawn
+      // underneath, but its keys belong to the one on top, so the button never passes a garment behind it.
+      if (paused) return;
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (flagStep) setFlagStep(null); else onClose(); return; }
       if (flagStep) return;   // the flag menu is a tap
       if (e.code === scanKey || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (!e.repeat) pass(); }
@@ -5839,7 +5842,7 @@ function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, o
               </Pill>
             </div>
           )}
-          <button onClick={onClose} style={{ ...btnGhost, fontSize: H(3.3, 26), padding: `${H(1, 8)} ${H(2.5, 20)}`, flexShrink: 0, whiteSpace: "nowrap", marginLeft: counts ? 0 : "auto" }}>Close <Kbd light>Esc</Kbd></button>
+          <button onClick={onClose} style={{ ...btnGhost, fontSize: H(3.3, 26), padding: `${H(1, 8)} ${H(2.5, 20)}`, flexShrink: 0, whiteSpace: "nowrap", marginLeft: counts ? 0 : "auto" }} title="Back to the camera screen (the order's roster)">📷 Camera <Kbd light>Esc</Kbd></button>
         </div>
         {/* The sizes are a row of small tabs (the owner, 9 Dec 2026: with 5 sizes the big tabs of 8 Dec took the whole
             screen and pushed the checks and the count out of sight). The size in hand is big in the panel below. */}
@@ -7046,7 +7049,6 @@ export default function App() {
   const [showBlanks,  setShowBlanks]  = useState(false);   // the blank-jersey counting screen
   // A list opened from the count screen (its pills, History, Still out, Print) goes back to it when closed
   // (the co-op, 1 Dec 2026: closing it left the roster on screen and the count screen had to be opened again).
-  const [countBack, setCountBack] = useState(false);
   const [boxLabelled, setBoxLabelled] = useState([]);   // the boxes whose label has been printed (saved in the session)
   // The team (or size) labels print by themselves once an order (the owner, 2 Dec 2026: "why is it printing twice? It
   // should only print at the start"): "← Back" on the set-out screen and starting the same order again opened the screen
@@ -8358,9 +8360,9 @@ export default function App() {
     || !!missingAsk                         // "Wait — is #N really missing?" (the garment was read)
     || !!showHelp                           // Help (it also takes every key while it is open: see HelpModal)
     || !!bigPhoto;                          // a flag photo shown large
-  // Blanks is the one dialog kept out of dialogOverResult: the Blanks screen is not drawn while a result is up
-  // (`showBlanks && … && !overlay` below), so it can never sit over a result, and its own "Flag one" opens the
-  // reasons menu while showBlanks stays true (that menu needs its keys).
+  // Blanks is the one dialog kept out of dialogOverResult: a result screen opened from it (its own "Flag one", History's
+  // Flag it) is drawn as a card OVER it (countUnder, 14 Dec 2026) and takes the keys, while the count screen is paused
+  // (countPaused); with showBlanks in dialogOverResult the result screen would be paused too.
   const anyDialogOpen = dialogOverResult || showBlanks;   // the blank-jersey counting screen is a dialog too
   // The screen a ? Help chip over a dialog opens Help on (the top dialog first, as they stack), or null when no
   // dialog is up: the station's own screen has ❓ Help in its header, a result screen its own chip, the board its own.
@@ -8473,9 +8475,9 @@ export default function App() {
     if (overlay || !autoScan || handsFreePaused || remaining === 0 || !cameraOn || inputMode !== "camera" || waitPedalRef.current) return;
     gateRef.current.arm(lastScanFrameRef.current); setArmed(true);
   }, [overlay, settings.autoScan, handsFreePaused, remaining, cameraOn, inputMode]);
-  // A list opened from the count screen hides it and remembers to bring it back (countBack); the list's close calls backToCount.
-  const fromCount = open => () => { setShowBlanks(false); setCountBack(true); open(); };
-  const backToCount = () => { if (countBack) { setCountBack(false); setShowBlanks(true); } };
+  // A list, Print, Packing or a flag screen opened from the count screen opens OVER it (the co-op, 14 Dec 2026: the
+  // roster showed behind them); the count screen stays drawn, paused (countPaused), and is there again when it closes.
+  const countPaused = dialogOverResult || !!overlay;
   // Pause/resume hands-free from the camera panel: the camera stays on and the scan key still scans.
   // One button, three states: off in Settings → turn it on; running → pause; paused → resume.
   // Resume is the operator's word that the table is ready, so it also ends the wait for the pedal after a flag.
@@ -9053,6 +9055,8 @@ export default function App() {
     return f && (!lastConfirmed || (f.id || 0) > (lastConfirmed.id || 0)) ? f : null;
   })();
   const blanks = useMemo(() => blankGroups(roster, binOf), [roster, binOf]);
+  // The count screen is up (an order with no names or numbers): a flag screen then opens over it, not in the right half.
+  const countUnder = showBlanks && blanks.length > 0;
   const historyCount = useMemo(() => new Set(log.filter(l => l.match && l.match._id !== undefined && (l.status === S_PASS || l.status === S_FLAGGED || l.status === S_MANUAL)).map(l => l.match._id)).size, [log]);
   // A non-rostered order (the co-op, 1 Dec 2026): every row a blank one. Its count screen opens by itself
   // when the spots are set out (BinSetupModal's confirm) and on resume.
@@ -9441,11 +9445,11 @@ export default function App() {
           onSize={setOpenBoxSize} outsideBy={operatorName} customer={orderCustomer} onShipSaved={() => setShipTick(t => t + 1)}
           waitingBoxes={waitingBoxes} onSkipWaiting={skipWaitingBox} onTakeWaiting={w => { if (finished) { setFinished(null); setFinishedAt(null); setUnsent(""); } takeWaitingBox(w); }} ship={shipWith.length || waitingBoxes.length ? shipPanel : null} onWeigh={weighOpen} estimateFor={estimateFor} weighOn={weighOn} weighCap={weighCap} pieceFor={pieceFor} planFor={boxReady ? planFor : null}
           onFull={binFull} onReprint={reprintBinList}
-          onLabels={finished ? null : () => { setShowPacking(false); setBoxAuto(false); setShowBinSetup("packing"); }}
+          onLabels={finished ? null : () => { setShowPacking(false); setShowBlanks(false); setBoxAuto(false); setShowBinSetup("packing"); }}
           onExport={canSupervise ? () => exportRosterXLSX(roster, log, exportMeta, rosterCols, binOf) : null}
           onPrintOpen={printOpenItems}
-          onFinish={finished ? null : () => { setShowPacking(false); askFinish(); }}
-          onFinishLater={finished ? null : () => { setShowPacking(false); setShowPark(true); }}
+          onFinish={finished ? null : () => { setShowPacking(false); setShowBlanks(false); askFinish(); }}
+          onFinishLater={finished ? null : () => { setShowPacking(false); setShowBlanks(false); setShowPark(true); }}
           onClose={() => closeDialog(() => setShowPacking(false))} />
       </WordsContext.Provider>)}
       {showPark && (
@@ -9505,7 +9509,7 @@ export default function App() {
         </div>
       )}
       {showStillOut && <WordsContext.Provider value={orderWords}><StillOutModal orderNumber={orderNumber} groups={stillOut} rowOf={id => roster.find(r => r._id === id)} binOf={binMap ? binOf : null}
-        onPass={id => { if (resultUp) return false; actions.passBack(id, { quiet: true }); return true; }} onClose={() => closeDialog(() => { setShowStillOut(false); backToCount(); })}
+        onPass={id => { if (resultUp) return false; actions.passBack(id, { quiet: true }); return true; }} onClose={() => closeDialog(() => { setShowStillOut(false); })}
         openBoxes={binMap ? openBins : []} partOf={partOf} onPutIn={(bin, id) => moveGarments(bin, { rows: [id] })} /></WordsContext.Provider>}{/* nothing while a result is up: it would be replaced unrecorded */}
       {showNotConfirmed && (
         <NotConfirmedModal entries={notConfirmed} rowOf={rowOfId} binOf={binOf} groupOf={groupOf} busy={journalBusy} photoOpen={!!bigPhoto} repaired={repairedRead}
@@ -9526,10 +9530,10 @@ export default function App() {
           onCheck={() => { setShowFinishCheck(false); setShowNotConfirmed("finish"); }} onAnyway={finishAnyway}
           onClose={() => closeDialog(() => setShowFinishCheck(false))} />
       )}
-      {showIssues && <IssuesModal missing={issues.missing} dups={issues.dups} flagged={issues.flagged} binOf={binOf} onClose={() => closeDialog(() => { setShowIssues(false); backToCount(); })} />}
+      {showIssues && <IssuesModal missing={issues.missing} dups={issues.dups} flagged={issues.flagged} binOf={binOf} onClose={() => closeDialog(() => { setShowIssues(false); })} />}
       {showHistory && (
-        <HistoryModal log={log} roster={roster} binOf={binOf} onClose={() => closeDialog(() => { setShowHistory(false); backToCount(); })}
-          onFlag={l => { if (resultUp) return; setShowHistory(false); setCountBack(false); actions.reopen(l); }} />
+        <HistoryModal log={log} roster={roster} binOf={binOf} onClose={() => closeDialog(() => { setShowHistory(false); })}
+          onFlag={l => { if (resultUp) return; setShowHistory(false); actions.reopen(l); }} />
       )}
       {showRosterComplete && (
         <RosterCompleteModal roster={roster} counts={summaryNow.counts} canExport={canSupervise}
@@ -9540,21 +9544,21 @@ export default function App() {
       {finished && (
         <FinishedModal orderNumber={orderNumber} status={finished} onReprint={() => printFinishLists("", true)} onRetry={() => printFinishLists("", false)} onFinishLater={() => closeDialog(() => { setFinished(null); setFinishedAt(null); setUnsent(""); setShowPark(true); })} onPrint={() => setShowPrint(true)} onPacking={() => setShowPacking(true)} onNew={() => newOrder()} onNewAnyway={() => newOrder(true)} unsent={unsent} sendingLast={sendingLast} onBack={() => closeDialog(() => { setFinished(null); setFinishedAt(null); setUnsent(""); })} />
       )}
-      {showBlanks && blanks.length > 0 && !overlay && (
+      {countUnder && (
         <BlanksModal groups={blanks} boxOf={binOf} scanKey={scanKey} passLock={settings.passLock} lastFlag={blankLastFlag} last={lastConfirmed && isBlank(lastConfirmed.match) ? lastConfirmed : null}
           onCount={countBlank} title={typedOrder ? `Count the ${typedItem.toLowerCase()}` : "Count garments (no name or number)"} inspect={sorting ? null : inspect}
           counts={{ pass: passCount, total: roster.length, mis: issues.missing.length, dup: issues.dups.length, flag: issues.flagged.length,
-            onPass: fromCount(() => setShowHistory(true)), onIssues: fromCount(() => setShowIssues(true)) }}
-          onHistory={{ count: historyCount, open: fromCount(() => setShowHistory(true)) }}
-          onStillOut={stillOut.total > 0 ? { count: stillOut.total, open: fromCount(() => setShowStillOut(true)) } : null}
-          onPrint={fromCount(() => setShowPrint(true))}
+            onPass: () => setShowHistory(true), onIssues: () => setShowIssues(true) }}
+          onHistory={{ count: historyCount, open: () => setShowHistory(true) }}
+          onStillOut={stillOut.total > 0 ? { count: stillOut.total, open: () => setShowStillOut(true) } : null}
+          onPrint={() => setShowPrint(true)} paused={countPaused}
           onFlag={g => { if (g.next) flagRow(g.next); }} onDuplicate={g => flagBlankNoRow("dup", g)} onExtra={(g, size) => flagBlankNoRow("extra", g, size)}
           onMissing={g => { if (g.next) markRow(g.next._id, "missing"); }} onFound={g => { if (g.gone?.length) markRow(g.gone[0], false); }}
           onUndo={unscan} onClose={() => closeDialog(() => setShowBlanks(false))}
-          onPacking={() => { setShowBlanks(false); setShowPacking(true); }} onLater={() => { setShowBlanks(false); setShowPark(true); }} />
+          onPacking={() => setShowPacking(true)} onLater={() => { setShowBlanks(false); setShowPark(true); }} />
       )}
       {showPrint && (
-        <PrintModal current={printPack} tagOf={flagTag} onPrinted={recordMenuPrint} onClose={() => closeDialog(() => { setShowPrint(false); backToCount(); })} />
+        <PrintModal current={printPack} tagOf={flagTag} onPrinted={recordMenuPrint} onClose={() => closeDialog(() => { setShowPrint(false); })} />
       )}
       {showFinish && (
         <FinishOrderModal orderNumber={orderNumber} roster={roster} offRosterFlags={summaryNow.counts.extra} counts={summaryNow.counts} scans={log.length} complete={complete} binLists={finishCount} onRequest={finishOnRequest} bins={binSummary.filter(b => b.count > 0)} sortBy={binFieldOf(binMap) || "team"} short={shortList} shipWith={shipWith} waiting={waitingBoxes} onTakeWaiting={takeWaitingBox} onSkipWaiting={skipWaitingBox} unboxed={[...teamPlan.filter(g => g.onTable > 0), ...openBins.filter(b => (b.takenOut || []).length).map(b => ({ key: `out:${b.bin}`, label: `taken out of Box ${b.bin}`, onTable: b.takenOut.length }))]}
@@ -9833,8 +9837,13 @@ export default function App() {
         {/* RIGHT: Info panel — the result screen takes this half so the camera stays in view */}
         <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0, position: "relative" }}>
           {overlay && (   /* the result screen takes this half, so the camera stays in view: one layout on every PC */
+            /* ...except over the count screen (the co-op, 14 Dec 2026): a flag from there opens as a card over the count
+               screen, not in the station's right half with the roster behind. display: contents keeps it in this half otherwise. */
+            <div style={countUnder ? { position: "fixed", inset: 0, zIndex: 1700, background: "var(--k-scrim)", display: "flex", alignItems: "center", justifyContent: "center" } : { display: "contents" }}>
+              <div data-testid={countUnder ? "count-flag-card" : undefined} style={countUnder ? { position: "relative", width: "min(1200px, 64vw)", height: "84%", borderRadius: 16, overflow: "hidden", border: "2px solid var(--k-blue)" } : { display: "contents" }}>
             <ScanOverlay key={overlayKey} inspect={sorting ? null : inspect} sorter={sorting} embedded state={overlay} actions={actions} binMap={binMap} extraCols={extraCols} notes={notes} jerseyType={flagMenuType} rosterHas={rosterHas} stopSign={stopSign} confirmKey={confirmKey} cancelKey={cancelKey} upKey={upKey} retryKey={retryKey} byHandKey={byHandKey} ticket={overlay?.mode === "supervisor" ? ticketFor(overlay.entryId) : null} reprintTicket={reprintTicket} listSort={settings.listSort} lastSize={lastConfirmed?.match?.size || ""} paused={overlayPaused} onHelp={setShowHelp}
               stream={cameraOn ? streamRef.current : null} rotation={settings.rotation} canPhoto={cameraOn && inputMode === "camera" && !sorting} />
+            </div></div>
           )}
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", borderBottom: "1px solid var(--k-rule)", flexShrink: 0 }}>{/* no ETA here (the owner, 19 Nov 2026): it is on the board */}

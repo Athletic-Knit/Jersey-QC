@@ -358,7 +358,7 @@ export const HELP_TOPICS = [
     words: ["type", "manual", "keyboard", "hand"],
   }),
   T({
-    id: "blanks", group: "howto", screens: ["blanks", "main"], updated: "2026-12-09",
+    id: "blanks", group: "howto", screens: ["blanks", "main"], updated: "2026-12-14",
     title: "Count garments with no name or number (socks, blanks)",
     when: "The count screen: a non-rostered order (socks and the like) opens it by itself; on another order the green **✋ Count garments · N** button beside Start camera opens it.",
     steps: [
@@ -376,9 +376,10 @@ export const HELP_TOPICS = [
       "Passed one by mistake? **↶ Undo** beside the count, or on the Last passed line, takes back the last pass.",
       "Each size says where its garments are: **40 A-S · 30 in boxes · 8 on the table · 2 to count** (under its tab, and in the count box of the size you are working on).",
       "On an order of garments with no name and no number, Packing, its Summary, Still out and Finish order say **to count** and **not counted** where a roster order says to scan.",
-      "The **Pass** pill at the top says how many of the order passed, of how many (**1/72 Pass**; 9 Dec 2026, in place of \"71 still to pass\"). It and **Mis · Dup · Flag** at the top, and **🕘 History**, **🔧 Still out** and **🖨 Print** at the foot, open their list or menu; closing it brings you back here.",
+      "The **Pass** pill at the top says how many of the order passed, of how many (**1/72 Pass**; 9 Dec 2026, in place of \"71 still to pass\"). It and **Mis · Dup · Flag** at the top, and **🕘 History**, **🔧 Still out**, **🖨 Print** and **📦 Packing / Summary** at the foot, open their list or menu on top of this screen; closing it leaves you here. A flag opens over this screen too.",
+      "**📷 Camera** at the top right (or Esc) leaves the count screen for the camera screen and the order's list.",
     ],
-    watch: "The top shows the order's Pass and Mis · Dup · Flag counts; the bottom has History, Still out, Print, Packing / Summary and Finish later, so you never need to close it. A size you finish stays on the screen: tap the next size yourself (the pedal does nothing until you do). Switching size clears the ticks: they belong to the garment in your hand. Duplicate and Extra go in the DAMAGED box with their ticket, like any flag.",
+    watch: "The top shows the order's Pass and Mis · Dup · Flag counts; the bottom has History, Still out, Print, Packing / Summary and Finish later, so you never need to leave it. A size you finish stays on the screen: tap the next size yourself (the pedal does nothing until you do). Switching size clears the ticks: they belong to the garment in your hand. Duplicate and Extra go in the DAMAGED box with their ticket, like any flag.",
     next: ["flagged", "socks-in-box", "later"],
     words: ["blank", "plain", "count", "no number", "socks", "pass", "duplicate", "extra", "non-rostered", "unrostered", "missing", "found"],
   }),
