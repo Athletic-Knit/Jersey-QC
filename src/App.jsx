@@ -4912,7 +4912,7 @@ function SizePicks({ size, onPick }) {
 // box the own-box suggestion named (8 Dec 2026), marked to start with; any other size is one tap.
 function StartBoxModal({ groups, extras = [], by = "team", onStart, onBack, preset = null, hint = [], size: presetSize = "", planFor = null }) {
   const items = useMemo(() => [
-    ...groups.flatMap(g => (g.tableParts || []).map(p => ({ id: p.id, label: partName(g, p, by), ids: p.ids, max: p.onTable }))),
+    ...groups.flatMap(g => (g.tableParts || []).map(p => ({ id: p.id, label: partName(g, p, by), ids: p.ids, max: p.onTable, flagged: p.flagged || 0, missing: p.missing || 0 }))),
     ...extras.map(e => ({ id: `x|${e.size}`, label: `Extras ${e.size}`, xids: e.ids, max: e.ids.length, size: e.size })),
   ].filter(i => i.max > 0), [groups, extras, by]);
   const [size, setSize] = useState(presetSize || "");
@@ -4943,6 +4943,7 @@ function StartBoxModal({ groups, extras = [], by = "team", onStart, onBack, pres
                 style={{ textAlign: "left", display: "grid", gap: 2, padding: "10px 14px", borderRadius: 12, cursor: "pointer", font: "inherit", color: "var(--k-ink-1)", border: `2px solid ${on ? "var(--k-blue)" : "var(--k-rule-3)"}`, background: on ? "var(--k-tint-blue)" : "var(--k-field)" }}>
                 <span style={{ fontFamily: FONT_DISPLAY, fontSize: 26, fontWeight: 800, display: "flex", justifyContent: "space-between", gap: 8 }}>{i.label}{on ? <span style={{ color: "var(--k-blue-ink)" }}>✓</span> : null}</span>
                 <span style={{ fontSize: 16, color: "var(--k-ink-2)" }}>{i.max} on the table</span>
+                {(i.flagged > 0 || i.missing > 0) && <span data-testid={`start-short-${i.id}`} style={{ fontSize: 16, fontWeight: 800, color: "var(--k-red-ink)" }}>{[i.flagged ? `🚩 ${i.flagged} flagged` : "", i.missing ? `❓ ${i.missing} missing` : ""].filter(Boolean).join(" · ")}</span>}
               </button>
             );
           })}
@@ -7085,7 +7086,9 @@ export default function App() {
       // large box by itself, by the room and weight of its garment type (ownBox). Only with the weight estimate on.
       const ahead = [...table, ...s.rows.filter(r => !r.scanned)];
       const own = weighOn ? ownBox(binCounts(ahead, stitched), { ...boxModel, weightCap: boxCap || Infinity }) : null;
-      return { sub: s.sub, id: `${g.key}|${s.sub}`, label: s.label, bin: boxOfPart(binMap, g.key, s.sub), ids: table.map(r => r._id), rows: table, onTable: table.length, toScan: s.rows.filter(r => !r.scanned).length, counts: packCounts(s.rows, binMap, closedBins), own };
+      return { sub: s.sub, id: `${g.key}|${s.sub}`, label: s.label, bin: boxOfPart(binMap, g.key, s.sub), ids: table.map(r => r._id), rows: table, onTable: table.length, toScan: s.rows.filter(r => !r.scanned).length, counts: packCounts(s.rows, binMap, closedBins), own,
+        // Flagged and missing of this team and size (UAT, 14 Dec 2026): shown on Start a box, so the box is packed knowing what is short.
+        flagged: s.rows.filter(r => r.scanned === "flag").length, missing: s.rows.filter(r => r.scanned === "missing" || r.scanned === "short").length };
     });
     const tableParts = parts.filter(p => p.onTable > 0);
     const table = mine.filter(onTableRow);

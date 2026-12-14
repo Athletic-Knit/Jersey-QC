@@ -705,6 +705,16 @@ describe("the station screen", () => {
     expect(screen.getByRole("button", { name: /Jerseys \(1\)/ })).toBeTruthy();             // #7 (A-M) only
     expect(screen.getByRole("button", { name: "Put Navy in Box 1" }).textContent).toMatch(/\(1\)/);      // A-L still on the table
   });
+  // UAT, 14 Dec 2026: Start a box says which team and size has garments flagged or missing, so the box is packed knowing.
+  it("Start a box shows each team and size's flagged and missing garments", async () => {
+    const rows = [...twoTeams, { _id: 3, name: "Gray", number: "4", team: "Red", size: "A-S", scanned: "flag" }, { _id: 4, name: "Lee", number: "5", team: "Red", size: "A-S", scanned: "missing" }];
+    await resumeOrder({ ...noBoxes, roster: rows });
+    fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
+    await screen.findByText(/On the table · [1-9]/);
+    fireEvent.click(screen.getByRole("button", { name: "▶ Start a box for Red" }));
+    expect((await screen.findByTestId("start-short-red|a-s")).textContent).toBe("🚩 1 flagged · ❓ 1 missing");
+    expect(screen.queryByTestId("start-short-navy|a-m")).toBeNull();
+  });
   // The owner's case (8 Dec 2026): a size that fills more than a box. Put in and Take out take a number typed once.
   const al = Array.from({ length: 6 }, (_, i) => ({ _id: 10 + i, name: i ? `P${i + 1}` : "Smith", number: String(i + 1), team: "Navy", size: "A-L", scanned: i < 4 ? "pass" : false }));
   it("Put in only with something on the table; Take out takes the last put in, then the highest number; Put in the lowest", async () => {
