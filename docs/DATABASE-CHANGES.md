@@ -8,9 +8,9 @@ It is kept up to date by a daily check of the repository (see "How this note is 
 
 | Branch | Commit | Merged into development? |
 |---|---|---|
-| `development` | `1285898` (10 Dec 2026) | — |
+| `development` | `88a0bd9` (11 Dec 2026) | — |
 | `feature/database` | `29cad9c` (9 Dec 2026) | yes: `development` is at `feature/database`'s last commit (`29cad9c`, 9 Dec 2026), and `origin/database` and `origin/database-start-order` are merged too. The database is on `development` now (migrations 008 to 010) |
-| `Shiv_feature` | `2395743` (10 Dec 2026) | yes (not a `feature/*` branch; read for completeness) |
+| `Shiv_feature` | `88a0bd9` (11 Dec 2026) | yes: it is `development`'s last commit (not a `feature/*` branch; read for completeness) |
 | `Shiv_feature-outside-box` | `6bf45db` (10 Dec 2026) | yes (new on 10 Dec, not a `feature/*` branch; all of it is in `development`) |
 | `Arshil_feature` | `28174d1` (8 Dec 2026) | yes (as above; nothing new) |
 | `feature/supervisor-board` | `3a5064e` (4 Dec 2026) | yes (`1f789ae`, 4 Dec 2026) |
@@ -21,9 +21,9 @@ It is kept up to date by a daily check of the repository (see "How this note is 
 | `feature/packing-floor-fixes` | `cabef53` (4 Dec 2026) | yes |
 | `feature/configurable-labels`, `feature/packing-fixes`, `feature/label-marks`, `feature/remove-sticker`, `feature/print-at-complete`, `feature/packlist-grid` | — | yes, through `e71823a` |
 
-The other `feature/*` branches were merged into `development` and deleted from GitHub (checked 9 Dec 2026). `feature/database` is the only one left, and it is merged too (checked 10 Dec 2026).
+The other `feature/*` branches were merged into `development` and deleted from GitHub (checked 9 Dec 2026). `feature/database` is the only one left, and it is merged too (checked 14 Dec 2026: no new `feature/*` branch).
 
-`development` keeps its own copy of this note (changed in `d452439` and `5e34394`, 9 Dec 2026, with the sections "The floor notes of 7-8 Dec" and "Noam's review of the 8 Dec features"). The two copies differ: when `node-server` and `development` meet, keep one.
+`development` keeps its own copy of this note (changed in `d452439` and `5e34394`, 9 Dec 2026, with the sections "The floor notes of 7-8 Dec" and "Noam's review of the 8 Dec features"). On 11 Dec 2026 (`88a0bd9`) it also got a "Status" paragraph naming four things not reviewed yet (outside-order records, `fill` on box answers, `state.measures`, `repeats`): they are items 20 to 23 here. The two copies differ: when `node-server` and `development` meet, keep one.
 
 `node-server` last took `development` at `db73a85` (2 Dec 2026).
 
@@ -194,7 +194,38 @@ The database:
 - A test: an order packed outside with 40 garments, one box left open and taken by a Jersey QC order. The day's pass count and the operator's numbers do not change; the shipment has the right boxes and pieces; saving it again with one size changed leaves one run.
 - Question for Noam: should the manager's reports show these orders at all (as "packed by hand"), or only the shipment views?
 
-### 21. Changes that need nothing
+Since then (11 Dec 2026, `d56c464`, `d007b7f`, `787f8a5`; still not built: `development` has no migration 011):
+- A box can hold several teams. Each size line of a box may carry its own `team` (`cleanOutside`), the box's `team` is then "", and the record's rows take the line's team. The box's `keys` are one a team (`outsideBoxKeys`, `teamsOf`), its label "Hawks + Tigers". The import already takes a closed box's `keys` (a station's box of several teams has them), so `box.group_key` follows; add a box of two teams to the test.
+- The boxes an outside order went into are numbered first, its own after them (`outsideRecord`: `[...intoBoxes, ...ownBoxes]`). An order saved before 11 Dec and saved again keeps its numbers (`bin`). Only the numbers of a new record change: nothing for the database, but the test must not expect an own box to be Box 1.
+- Three or more orders in one shipment: every Ships with number is passed in, so the record's `shipWith` has them all. `shipPairs` already reads it (item 18).
+- A finished order still on its station is offered the boxes left open for it (`waitingBoxesFor` no longer stops at `finishedAt`); taking one opens the order again. The record's `finishedAt` can go away and come back, as with "Back to this order": the import already follows the record.
+
+### 21. How full a box was (`development`, 11 Dec 2026, `701f9f6`, `ac60f9f`): must, small
+
+What changed: stations send box answers again. Since Start a box (30 Nov 2026) nothing called `POST /api/hub/boxes`; now Box done asks "How full is it?" and an answered close is sent with `fill`: `ok` (about right), `room` (room left) or `tight` (too full), beside `counts`, `box`, `suggested`, `shown`, `station`, `order`, `bin`. The hub keeps `fill` on the row in `state.boxAnswers` (the newest 3000). `fitBoxModel` reads it: `ok` says the load is this box's, `room` only that the load is under this box's size, `tight` that it is at or over it. `boxAccuracy` scores only `ok` answers and answers from before `fill`.
+
+The database: `box_answer` has `counts`, `size`, `stitched`, `at`. Without `fill` a `room` or `tight` row reads as "this load needs this box", which is the opposite of what the packer said. The hub drops answers past 3000, so the database is the long record. Needed:
+- `box_answer.fill text` (null for an answer from before), migration 011. With it, the columns the hub has kept all along and the database never took: `suggested text`, `shown boolean`, `station_id`, `order_number`, `bin` (so `box_answer.box_id`, in the table and never filled, can be found).
+- Any view or refit that reads `box_answer` as "the box a load needs" takes only `fill IS NULL OR fill = 'ok'`, as `boxAccuracy` does. `reporting.box_model_accuracy` is built from `box.model_size`, so it does not change.
+- A test through the real hub: three answers (`ok`, `room`, `tight`) give three rows with their `fill`.
+
+### 22. The camera's jersey measures (`development`, 11 Dec 2026, `5c93a36`, `36a846f`): should
+
+What changed: a trial, off until an admin turns it on (`settings.trials.measure` in the admin file, `PUT /api/admin/settings/trials`, served in `/config` as `trials`). While on, a station that chose Settings → Measuring jerseys sends the camera's measure of each jersey that passed: `POST /api/hub/measures` with `size`, `stitched`, `widthIn`, `lengthIn`, `areaIn2`, `station`, `order`. The hub keeps `{ kind, size, widthIn, lengthIn, areaIn2, station, order, at }` in `state.measures` (the newest 5000; `kind` from `featureOf` in boxmodel.js) and `GET /measures` gives the median of each kind (`measureSummary` in `src/lib/measure.js`). Nothing uses the numbers by itself: the box model's room stays as it is.
+
+The database: nothing copies `state.measures`, and the hub drops rows past 5000 (a few days of three stations). Needed, if the trial runs on the floor:
+- `jersey_measure` table: `source_key` (a hash of the row, as `box_answer`), `kind`, `size`, `width_in`, `length_in`, `area_in2`, `station_id`, `order_number`, `at`. Migration 011. A row does not name its garment (no row id is sent), so it cannot be joined to `garment`.
+- `reporting.jersey_measures`: per kind the count and the medians, as `measureSummary` gives them, so the view and the admin panel's card agree.
+- `settings.trials` needs nothing (a switch; the change log has who turned it on).
+- Question for Noam: keep the measures in the database at all while it is a trial, or wait until the floor uses it?
+
+### 23. Possible batch problem (`development`, 11 Dec 2026, `701f9f6`, `5c93a36`): may
+
+What changed: the ledger's order record carries `repeats`: `[{ reason, team, count }]`, the same flag reason on three or more garments of the order (or of one team, when the order has more than one). The hub works it out from the report's events at each report (`repeatsOfOrder` in `src/lib/repeats.js`: a garment counts once a reason, resolved or not; duplicates, extras and "not on the roster" are left out). The board shows it as a line.
+
+The database already has every flag with its reason, garment and team, so nothing is lost. If a manager wants it over weeks: a view `reporting.batch_problems` (order, run, team, reason, count ≥ 3) with the same rule, the reason cut at " — " as `reasonKey` does, and a test that the view and `repeatsOfOrder` give the same lines. No column: `repeats` is a value worked out from the events.
+
+### 24. Changes that need nothing
 
 - The jersey sticker is gone (`feature/remove-sticker`): no sticker data was kept.
 - Box done without the count step (`feature/box-done-weight-only`, merged 4 Dec 2026): `box.counted` stays empty. Keep the column; older boxes have it.
@@ -225,6 +256,10 @@ The database:
 - `waitingBoxes` on a station report's answer and a box taken mid-order (`addCarriedBox` in roster.js, fix 1, 10 Dec 2026): not stored; the taken box reaches the record's `carried` as before.
 - `leftOpen[].takenStation` on `GET /orders`: worked out on each read, not stored.
 - Hand-packed garments on the packing list and the Packing screen (`handPacked`, `handPackedGroups`, `carriedParts`), boxes left for another order not numbered (`pack.gone`), the done screen's words (`finishPrintWords`), Box X of Y across a shipment with outside orders (`givenBy`, `shipBoxTotal`, `shipPlace`), "packed by hand" in the ships-with check (`shipcheck.js`), the outside-order form and Assign an order staying open: print and screens.
+- Room from a tape measure (`BOX_DIMS`, `FOLD`, `roomFromMeasures` in boxmodel.js: both empty until someone measures), mixed box sizes past one large box (`predictBox`'s `parts` and its label "1 large + 1 small"), the mixed-box hint at Start a box: the station's own sums. A box's `modelBox` (item 5) can now be those words; it is stored as the model's words already.
+- The measuring lines over the camera (`MeasureOverlay.jsx`, `measurecam.js`): screen only. What reaches the hub is in item 22.
+- The Ships with button that opens the outside-order form at a station, on-screen keys there, Esc closing only the top dialog (`787f8a5`): screens. The form posts the same `POST /api/hub/outside`.
+- The hand-off documents (`HANDOFF.md`, `docs/features/`, code comments, `88a0bd9`): no code changed in `db/` but comments.
 
 ## Order of work for the week of 7 Dec
 
@@ -232,7 +267,8 @@ Steps 1 to 6 are done on `feature/database` (see "Done on feature/database" belo
 
 14. Item 19: mostly done on `development` (`d4e9f64`). Left: leave the empty first box out of the box counts, `carried[].from` in `shipPairs`.
 15. Make the two copies of this note one (see "Reviewed up to").
-16. Item 20: migration 011 (`run.packed_outside`, `garment.packed_by_hand`, the `outside` station), the views that count passes leave them out, a saved-again order leaves one run, a test. Item 19's rest with it.
+16. Item 20: migration 011 (`run.packed_outside`, `garment.packed_by_hand`, the `outside` station), the views that count passes leave them out, a saved-again order leaves one run, a test (with a box of two teams). Item 19's rest with it.
+17. In the same migration 011: `box_answer.fill` and the answer's other fields (item 21, small, before the floor answers "How full is it?"); `jersey_measure` if Noam wants the trial kept (item 22). Item 23's view when someone asks for it.
 
 Done (9 Dec 2026):
 
