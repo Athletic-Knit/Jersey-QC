@@ -2225,3 +2225,12 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tried:** on the 5176 server at 1920 x 1080 (zoom 1.3): "Jersey QC" ends 21 px before the title.
 - **Not done:** not on testing or the floor.
 - **Help:** none — the count screen's heading only; nothing an operator presses or reads in Help changed.
+
+## 2026-12-14 · The server retries swapping in a new build
+- **Asked for:** the co-op (Arshil), 14 Dec 2026: a restart of the 5174 server on AK-NB-164 stopped with "the app could not be built, and there is no earlier build: EPERM: operation not permitted, rename 'dist\development.new' -> 'dist\development'"; a second start worked. Fix it before the first promotion to the Node server, where the same failure would leave the floor's server down.
+- **Found:** `server/build.js` moved the live build aside (`dist\<stage>.old`) before moving the new one in. Windows briefly refused the second rename (antivirus or the indexer reading the new files), so the old build was aside, the new one not in place, and the server had nothing to serve.
+- **Changed:** `swapIn` in server/build.js: every rename and removal Windows refuses as busy (EPERM, EBUSY, EACCES, ENOTEMPTY) is tried again, 20 times 0.5 s apart (`retryBusy`); if the new build still cannot go in, the last good build is moved back before the error is thrown, so the server serves it. A leftover `.old` folder that cannot be removed before the swap stops the swap with the live build untouched; one that cannot be removed after it is left for the next start, with a log line.
+- **Docs:** CLAUDE.md (Running a server), docs/features/SERVERS.md.
+- **Tests:** new `server/__tests__/build-swap.test.js` (refused then allowed, refused for good with the old build put back, first build, a stuck leftover, any other error not retried). A real build and swap run in the branch folder.
+- **Not done:** reaches testing and production with the next promotion; their first Node start runs this code (it is part of what is promoted).
+- **Help:** none — how the server starts; nothing on any screen changed.

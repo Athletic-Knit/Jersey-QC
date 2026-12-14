@@ -30,10 +30,35 @@ export async function buildApp({ root, stage, log = console.log } = {}) {
     if (before === undefined) delete process.env.VITE_REPLAY; else process.env.VITE_REPLAY = before;
     if (beforeDemo === undefined) delete process.env.VITE_DEMO; else process.env.VITE_DEMO = beforeDemo;
   }
-  fs.rmSync(old, { recursive: true, force: true });
-  if (fs.existsSync(dist)) fs.renameSync(dist, old);
-  fs.renameSync(next, dist);
-  fs.rmSync(old, { recursive: true, force: true });
+  await swapIn({ next, dist, old, log });
   log(`[server] app built for ${stage} in ${Date.now() - t0} ms → ${path.relative(root, dist)}`);
   return dist;
+}
+
+// Windows can refuse a rename for a moment while antivirus or the search indexer reads the files just written
+// (EPERM, EBUSY, EACCES): on 14 Dec 2026 a restart of AK-NB-164's development server stopped with "EPERM ...
+// rename dist\development.new -> dist\development", after the last good build had already been moved aside,
+// so it had nothing to serve. Now each rename is tried again for about 10 s, and if the new build still cannot
+// go in, the last good one is put back before the error is thrown (the server then serves it). Leftovers of
+// dist\<stage>.old are tidied when they can be; a folder Windows keeps busy is left for the next start.
+const BUSY = new Set(["EPERM", "EBUSY", "EACCES", "ENOTEMPTY"]);
+export async function retryBusy(fn, { tries = 20, wait = 500, sleep = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
+  for (let i = 1; ; i++) {
+    try { return fn(); }
+    catch (e) { if (!BUSY.has(e?.code) || i >= tries) throw e; await sleep(wait); }
+  }
+}
+export async function swapIn({ next, dist, old, log = console.log, fsx = fs, sleep } = {}) {
+  const opts = sleep ? { sleep } : {};
+  const tidy = async () => { try { await retryBusy(() => fsx.rmSync(old, { recursive: true, force: true }), { tries: 4, ...opts }); } catch (e) { log(`[server] could not remove ${path.basename(old)} (${e.code || e.message}); it is removed at the next start`); } };
+  await tidy();
+  if (fsx.existsSync(old)) throw new Error(`${old} is still there and cannot be removed: close any window or program that has it open`);
+  const had = fsx.existsSync(dist);
+  if (had) await retryBusy(() => fsx.renameSync(dist, old), opts);
+  try { await retryBusy(() => fsx.renameSync(next, dist), opts); }
+  catch (e) {
+    if (had && !fsx.existsSync(dist)) { try { await retryBusy(() => fsx.renameSync(old, dist), opts); log(`[server] the new build could not be put in place (${e.code}); the last good build is back`); } catch { /* the error below says what failed */ } }
+    throw e;
+  }
+  await tidy();
 }
