@@ -66,7 +66,7 @@ PowerShell reads a whole script before it runs it. So the version that does a pr
 
 ## The Node server
 
-`server/` (2 Dec 2026, `ead5182`; on development only). `npm start` is `node server/index.js` (production, 5173). `node server/index.js --stage development` (5174) or `--stage testing` (5175), or `JQC_STAGE`. `npm run dev` is still Vite, for working on the code.
+`server/` (2 Dec 2026, `ead5182`; on testing and production since 14 Dec 2026). `npm start` is `node server/index.js` (production, 5173). `node server/index.js --stage development` (5174) or `--stage testing` (5175), or `JQC_STAGE`. `npm run dev` is still Vite, for working on the code.
 
 1. **Settings:** `server/env.js` reads `.env` and `.env.local` the way Vite did; a variable already set in the process wins.
 2. **Build:** `server/build.js` runs `vite build` into `dist\<stage>.new`, then swaps it in as `dist\<stage>`, so a failed build keeps the last good one. Windows can refuse that rename for a moment (antivirus or the indexer reading the new files: "EPERM ... rename dist\<stage>.new", seen on AK-NB-164 on 14 Dec 2026, which left the server with nothing to serve); since then each rename is tried again for about 10 s (`retryBusy`, `swapIn`), and if the new build still cannot go in the last good one is put back. `--no-build` skips it. `VITE_` variables are written into the build, so changing one needs a restart. Development and testing get `VITE_REPLAY=1`; development also gets `VITE_DEMO=1`. The build needs `vite` and `@vitejs/plugin-react`, which are devDependencies: production must keep installing devDependencies (`npm ci`, never `--omit=dev`, and `NODE_ENV` not set to `production`).
@@ -224,7 +224,7 @@ At the break, on Shiv's PC (AK-NB-165), in PowerShell:
 | `server\index.js` | Starts the Node server: stage, build, HTTPS, listen, clean stop |
 | `server\app.js` | `createServerApp`: mounts the hub, admin, AI proxy, replay and database handlers; serves the build |
 | `server\build.js`, `server\static.js`, `server\env.js`, `server\stages.js`, `server\printers.js` | Build, static files, `.env.local`, the stages, printer settings |
-| `vite.config.js`, `vite.config.stage.js` | The Vite servers (production today; development and testing with `npm run dev` / the old stage script) |
+| `vite.config.js`, `vite.config.stage.js` | The Vite servers, for writing code only (`npm run dev`); production and testing have run the Node server since 14 Dec 2026 |
 | `replay-plugin.js`, `src\lib\replay.js`, `src\lib\demoorders.js` | Replay and demo orders |
 | `server\__tests__\server.test.js` | The Node server's tests |
 
@@ -239,7 +239,7 @@ At the break, on Shiv's PC (AK-NB-165), in PowerShell:
 
 ## Open items / not finished
 
-- The first promotion to the Node server (above): not done.
+- The first promotion to the Node server (above): done 14 Dec 2026 on AK-NB-165. Production and testing moved from `28174d1` to `f987ace`; production answered within seconds of `npm ci` (built in 4 s, no EPERM). `AK_ROSTERS_TOKEN` and `JQC_ADMIN_PASSWORD` were added to `C:\JerseyQC\.env.local` at the break (they had been put in the old OneDrive folder by mistake). The database stays off on production (no `DATABASE_URL`). Still to check: the certificate warning on each station.
 - IT's certificate for the server's name, so the stations stop warning (`docs/NODE-SERVER.md`, item c).
 - `AK_ROSTERS_TOKEN` on production before the lookup goes there. The token (and the database password) were pasted into a chat on 8–9 Dec 2026 and should be rotated (see `HANDOFF.md`).
 - Backups only on the same disk; no restore drill.

@@ -2234,3 +2234,7 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** new `server/__tests__/build-swap.test.js` (refused then allowed, refused for good with the old build put back, first build, a stuck leftover, any other error not retried). A real build and swap run in the branch folder.
 - **Not done:** reaches testing and production with the next promotion; their first Node start runs this code (it is part of what is promoted).
 - **Help:** none — how the server starts; nothing on any screen changed.
+
+## 2026-12-14 · Production and testing on the Node server
+- **What happened:** development (`f987ace`) was promoted to testing and then to production on AK-NB-165, the owner's decision (14 Dec 2026, before UAT). Both servers moved from Vite to the Node server (`node server/index.js`); production built in 4 s and answered at once. `AK_ROSTERS_TOKEN` and `JQC_ADMIN_PASSWORD` were added to `C:\JerseyQC\.env.local`. Files: `HANDOFF.md`, `docs/features/SERVERS.md` (status lines only).
+- **Help:** none — documentation of a promotion only; no screen changes.
