@@ -160,11 +160,14 @@ export function cleanQc(given) {
 // `typeIds`) and the flags that ask for it (`reasons`); a check that runs on neither is left out. An
 // order with no types set (one from before, or no style or form given) asks each check wherever it
 // runs at all, as the floor did before.
-export function checksForOrder(qc, typeIds = []) {
+// `decorated` (UAT, 14 Dec 2026, order 272765: "Cut & Sew" alone under How it is made, so no Decoration check on
+// stitched twill jerseys): the order's garments carry names or numbers, so the Decoration check is asked whatever
+// decoration types were (or were not) picked.
+export function checksForOrder(qc, typeIds = [], { decorated = false } = {}) {
   const types = new Set(typeIds);
   const reasons = id => Object.entries(qc.caught || {}).filter(([, ids]) => ids.includes(id)).map(([f]) => f);
-  const hits = l => (Array.isArray(l) ? l.length > 0 && (l.includes(EVERY) || !types.size || l.some(t => types.has(t))) : true);
-  const mine = qc.checks.map(c => ({ ...c, onFull: hits(c.full), onLook: hits(c.look), reasons: reasons(c.id) })).filter(c => c.onFull || c.onLook);
+  const hits = (l, c) => (decorated && c.id === "decoration") || (Array.isArray(l) ? l.length > 0 && (l.includes(EVERY) || !types.size || l.some(t => types.has(t))) : true);
+  const mine = qc.checks.map(c => ({ ...c, onFull: hits(c.full, c), onLook: hits(c.look, c), reasons: reasons(c.id) })).filter(c => c.onFull || c.onLook);
   return mine.length ? mine : qc.checks.map(c => ({ ...c, onFull: true, onLook: true, reasons: reasons(c.id) }));
 }
 // The order's types that no check names, on a full inspection or a quick look: such an order cannot

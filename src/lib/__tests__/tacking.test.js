@@ -43,3 +43,14 @@ describe("AG-XL (UAT, 14 Dec 2026: not Goalie, everywhere)", () => {
     expect(sizeRank("AG-XL")[0]).toBe(1.5);
   });
 });
+
+import { checksForOrder, defaultQc } from "../construction.js";
+import { flagCatalogue } from "../../config.js";
+describe("Decoration check on a named order (272765, 14 Dec 2026)", () => {
+  it("is asked on an order made Cut & Sew with no decoration type when the garments carry names or numbers", () => {
+    const qc = defaultQc(flagCatalogue());
+    expect(checksForOrder(qc, ["cut_sew"]).map(c => c.id)).not.toContain("decoration");
+    const d = checksForOrder(qc, ["cut_sew"], { decorated: true }).find(c => c.id === "decoration");
+    expect(d).toMatchObject({ onFull: true, onLook: true });
+  });
+});

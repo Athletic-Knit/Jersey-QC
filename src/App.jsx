@@ -7396,7 +7396,8 @@ export default function App() {
       // The checks follow how the order is made (construction.js, 2 Dec 2026): with construction
       // settings saved, or a construction set on the order, the order's own; else the floor's list as before.
       const types = typesOf(made);
-      const checks = cachedFloorConfig()?.qc || types.length ? checksForOrder(qcInUse(), types) : cachedFloorConfig()?.checks;
+      const decorated = parsed.some(r => String(r.name ?? "").trim() || String(r.number ?? "").trim());   // names or numbers: Decoration is always checked (272765)
+      const checks = cachedFloorConfig()?.qc || types.length ? checksForOrder(qcInUse(), types, { decorated }) : cachedFloorConfig()?.checks;
       inspectRef.current = createInspection({ full: counts.full, every: counts.every, checks, log: m => console.log(m) }); syncInspect();
       const was = vigilRef.current.state();   // a self-check under way carries on into the new order, as before
       vigilRef.current = createVigilance({ checks: counts.selfCheck, log: m => console.log(m) });
