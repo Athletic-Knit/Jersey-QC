@@ -48,7 +48,7 @@ describe("Assign an order on the board", () => {
     expect(b).toMatchObject({ orderNumber: "777200", binBy: "size", forStation: "st-station2", stopSign: false, fileName: "Hockey socks: typed sizes (27 pcs)" });
     expect(b.rows).toHaveLength(27);
     expect(b.rows.every(r => !r.name && !r.number && r.item === "Hockey socks")).toBe(true);
-    expect(b.rows.filter(r => r.size === "A-XL Goalie")).toHaveLength(3);
+    expect(b.rows.filter(r => r.size === "AG-XL")).toHaveLength(3);
     expect(await screen.findByText(/27 garments sent to/)).toBeTruthy();
   });
 

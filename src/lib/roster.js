@@ -283,7 +283,7 @@ export function typedRoster(lines, { item = "", style = "" } = {}) {
   const it = String(item || "").trim(), st = String(style || "").trim(), rows = [];
   for (const { size, n } of [...qty.values()].sort((a, b) => bySize(a.size, b.size))) {
     const copies = Math.min(n, MAX_QUANTITY, MAX_ROSTER - rows.length);
-    const goalie = /\bgoalie$/i.test(size);   // "A-XL Goalie": a goalie garment, as the rostered flags write it
+    const goalie = isGoalieSize(size);   // "AG-XL" (or "A-XL Goalie"): a goalie garment
     for (let i = 0; i < copies; i++) rows.push({ name: "", number: "", team: "", size, ...(it ? { item: it } : {}), ...(st ? { style: st } : {}), ...(goalie ? { goalie: true } : {}) });
     if (rows.length >= MAX_ROSTER) break;
   }
@@ -542,6 +542,7 @@ const SIZE_ORDER = ["xs", "s", "m", "l", "xl", "2xl", "xxl", "3xl", "xxxl", "4xl
 // audit, 3 Dec 2026: "AG-M" was read as adult "g-m" and sorted by name, AG-3XL before AG-M). A garment word after the
 // size ("A-L socks") is left out of the rank.
 export function sizeRank(size) {
+  size = goalieSize(size) || size;   // "A-XL Goalie" and "AG-XL" are one size
   const raw = teamKey(size), k = raw.replace(/\s+/g, "");
   // A sock's leg length, as Paragon writes it (S-18", M-23", L-30"): no family (an L- here is not ladies), in inches
   // (the order lookup's test round 6, 2 Dec 2026: a sock order was listed L, M, S as three ladies sizes).
@@ -563,7 +564,28 @@ export function sizeRank(size) {
 // and one that cannot be read are returned as they are. Only for the eye and the printer:
 // matching and the stored row keep the file's own spelling (`sameSize` reads both).
 const SIZE_WORDS = { small: "s", medium: "m", large: "l", xlarge: "xl", extralarge: "xl", xxlarge: "2xl", "2xlarge": "2xl", xxxlarge: "3xl", "3xlarge": "3xl" };
+// A goalie size in the floor's short form (UAT, 14 Dec 2026: "AG-XL, not Goalie", everywhere):
+// "A-XL Goalie", "Goalie A-XL", "Adult XL Goalie" and "ag-xl" are AG-XL, "Y-M Goalie" YG-M, a bare
+// "XL Goalie" AG-XL. Null for a size that is not a goalie one (or a ladies goalie size, which stays as written).
+export function goalieSize(size) {
+  const s = String(size ?? "").trim();
+  const ag = s.match(/^([ay])g[-\s/]*(\w+)$/i);
+  if (ag && SIZE_ORDER.includes((SIZE_WORDS[ag[2].toLowerCase()] || ag[2]).toLowerCase())) return `${ag[1].toUpperCase()}G-${(SIZE_WORDS[ag[2].toLowerCase()] || ag[2]).toUpperCase()}`;
+  if (!/\bgoalie\b/i.test(s)) return null;
+  const base = plainShort(s.replace(/\s*\bgoalie\b\s*/ig, " ").trim());
+  const m = base.match(/^([AY])-(.+)$/);
+  if (m) return `${m[1]}G-${m[2]}`;
+  const bare = SIZE_WORDS[base.toLowerCase()] || base.toLowerCase();
+  if (SIZE_ORDER.includes(bare)) return `AG-${bare.toUpperCase()}`;
+  return null;
+}
+// The goalie size of a size picked with Goalie on: "A-XL" → "AG-XL", "Y-M" → "YG-M" (else "<size> Goalie").
+export const asGoalie = size => { const s = String(size ?? "").trim(); return goalieSize(`${s} Goalie`) || `${s} Goalie`; };
+export const isGoalieSize = size => goalieSize(size) !== null || /\bgoalie\b/i.test(String(size ?? ""));
 export function shortSize(size) {
+  return goalieSize(size) || plainShort(size);
+}
+function plainShort(size) {
   const s = String(size ?? "");
   const k = teamKey(s).replace(/[\s._]+/g, "").replace(/[-/]+/g, "-");
   // A short form in lower case ("l-s", "w-m" for women) comes out upper, as the rack writes it (the Fable check, 25 Nov 2026).

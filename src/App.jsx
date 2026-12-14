@@ -25,7 +25,7 @@
 //                                    order start and finish, the station layout
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo, Fragment, lazy, Suspense, createContext, useContext } from "react";
 import { flushSync } from "react-dom";
-import { countWords, lastPassedText, isBlankRow, SCAN_WORDS, COUNT_WORDS, parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, binCount, binFieldOf, binOfRow, binContents, closeBin, boxNameWithCarried, bySize, dropFromClosed, listReprinted, putInClosed, clearLeft, inBin, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, carriedParts, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS, subsOf, boxOfPart, subKeyOfRow, moveBox, mapEntries, partFieldOf, packable, withBoxes, explicitBins, putInBox, openBoxWith, outOfBox, packCounts, addCarriedBox } from "./lib/roster.js";
+import { countWords, lastPassedText, isBlankRow, SCAN_WORDS, COUNT_WORDS, parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, binCount, binFieldOf, binOfRow, binContents, closeBin, boxNameWithCarried, bySize, dropFromClosed, listReprinted, putInClosed, clearLeft, inBin, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, carriedParts, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, goalieSize, asGoalie, isGoalieSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS, subsOf, boxOfPart, subKeyOfRow, moveBox, mapEntries, partFieldOf, packable, withBoxes, explicitBins, putInBox, openBoxWith, outOfBox, packCounts, addCarriedBox } from "./lib/roster.js";
 import { repeatsOfOrder, repeatLine } from "./lib/repeats.js";
 import MeasureOverlay from "./MeasureOverlay.jsx";
 import { learnTable, loadTable, calibrate as calibrateCamera } from "./lib/measurecam.js";
@@ -1058,7 +1058,7 @@ function TypedSizesModal({ lines, item, onChange, onClose }) {
   const [goalie, setGoalie] = useState(false);
   useEffect(() => { const h = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } }; window.addEventListener("keydown", h, true); return () => window.removeEventListener("keydown", h, true); }, [onClose]);
   const n = parseInt(qty, 10);
-  const full = size.trim() ? `${size.trim()}${goalie && !/\bgoalie$/i.test(size.trim()) ? " Goalie" : ""}` : "";
+  const full = size.trim() ? (goalie && !isGoalieSize(size.trim()) ? asGoalie(size.trim()) : size.trim()) : "";
   const had = lines.find(l => teamKey(l.size) === teamKey(full));
   const canAdd = !!full && n > 0;
   const add = () => {
@@ -1070,9 +1070,9 @@ function TypedSizesModal({ lines, item, onChange, onClose }) {
   const remove = s0 => { onChange(lines.filter(l => teamKey(l.size) !== teamKey(s0))); setSize(""); setQty(""); };
   const total = lines.reduce((t, l) => t + l.qty, 0);
   // A size on the tiles, a goalie one too ("A-XL Goalie" shows on the XL tile with Goalie on): not a tile of its own.
-  const onTiles = v => { const k = teamKey(v).replace(/\s+goalie$/, ""); return SIZE_GROUPS.some(g => g.sizes.some(x => teamKey(`${g.key}-${x}`) === k)) || k === "osfa"; };
+  const onTiles = v => { const k = teamKey(goalieSize(v) ? goalieSize(v).replace(/^([AY])G-/, "$1-") : v).replace(/\s+goalie$/, ""); return SIZE_GROUPS.some(g => g.sizes.some(x => teamKey(`${g.key}-${x}`) === k)) || k === "osfa"; };
   const tile = (value, label) => {
-    const on = !other && teamKey(size) === teamKey(value), had = lines.find(l => teamKey(l.size) === teamKey(goalie ? `${value} Goalie` : value));
+    const on = !other && teamKey(size) === teamKey(value), had = lines.find(l => teamKey(l.size) === teamKey(goalie ? asGoalie(value) : value));
     return (
       <button key={value} type="button" onClick={() => { setOther(false); setSize(value); setQty(had ? String(had.qty) : ""); }} aria-label={`${goalie ? "Goalie " : ""}${value}`}
         style={{ ...btnGhost, minWidth: 64, padding: "8px 10px", fontSize: 18, fontWeight: 800, borderColor: on ? "var(--k-blue-ink)" : had ? "var(--k-green)" : "var(--k-rule-3)", background: on ? "var(--k-tint-blue)" : had ? "var(--k-tint-green)" : "transparent", color: "var(--k-strong)" }}>
@@ -1114,12 +1114,12 @@ function TypedSizesModal({ lines, item, onChange, onClose }) {
             </div>
             <button type="button" aria-pressed={goalie} onClick={() => {
                 // Another size now (A-XL and A-XL Goalie are two): its own quantity, or an empty box (the co-op, 1 Dec 2026).
-                const g = !goalie, k = size.trim() ? teamKey(g && !/\bgoalie$/i.test(size.trim()) ? `${size.trim()} Goalie` : size.trim().replace(/\s+goalie$/i, "")) : "";
+                const g = !goalie, k = size.trim() ? teamKey(g && !isGoalieSize(size.trim()) ? asGoalie(size.trim()) : size.trim().replace(/\s+goalie$/i, "")) : "";
                 const have = k ? lines.find(l => teamKey(l.size) === k) : null;
                 setGoalie(g); setQty(have ? String(have.qty) : "");
               }}
               style={{ ...btnGhost, marginTop: 10, padding: "8px 14px", fontSize: 17, fontWeight: 700, borderColor: goalie ? "var(--k-blue-ink)" : "var(--k-rule-3)", background: goalie ? "var(--k-tint-blue)" : "transparent" }}>
-              {goalie ? "☑" : "☐"} Goalie <span style={{ fontWeight: 400, fontSize: 14, color: "var(--k-ink-3)" }}>· the size picked is a goalie one ("A-XL Goalie")</span>
+              {goalie ? "☑" : "☐"} Goalie <span style={{ fontWeight: 400, fontSize: 14, color: "var(--k-ink-3)" }}>· the size picked is a goalie one (A-XL becomes AG-XL)</span>
             </button>
           </div>
           <div>
@@ -2700,7 +2700,7 @@ function GarmentMap({ kind, spots = [], onTap, onRemove, fit = null, stackFit = 
 // counts.
 const STOP_CHECK = { id: "stopsign", label: "STOP sign", quick: true, reasons: [] };
 
-export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyType = "", rosterHas = null, tacking = false, stopSign = false, inspect = null, sorter = false, confirmKey, cancelKey, upKey = "ArrowUp", retryKey, byHandKey, stream, rotation, embedded, canPhoto = false, ticket = null, reprintTicket, listSort = "size", lastSize = "", paused = false, onHelp = null }) {
+export function ScanOverlay({ state, actions, binMap, extraCols, jerseyType = "", rosterHas = null, tacking = false, stopSign = false, inspect = null, sorter = false, confirmKey, cancelKey, upKey = "ArrowUp", retryKey, byHandKey, stream, rotation, embedded, canPhoto = false, ticket = null, reprintTicket, listSort = "size", lastSize = "", paused = false, onHelp = null }) {
   // The flag menu by area (the owner, 1 Dec 2026): Sewing, Decoration, Sublimation (sublimated
   // orders only), General; the order's type decides which faults each holds. Missing name,
   // Missing number and Names and numbers mismatch only for a garment whose row has a name / a
@@ -3024,7 +3024,8 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
 
   const binNum  = match ? binFor(binMap, match) : null;
   const hasSize = !!(match?.size);
-  const extras  = match ? extraCols.filter(k => match[k]).map(k => `${cap(k)}: ${match[k]}`) : [];
+  // No style on the green (UAT, 14 Dec 2026: not needed there); the other extra columns stay.
+  const extras  = match ? extraCols.filter(k => match[k] && !/^style$/i.test(k)).map(k => `${cap(k)}: ${match[k]}`) : [];
 
   // A plain function, not a component: a component defined in here is a new type on every
   // render, so the hover that highlights a button remounted it and a quick press (a touch
@@ -3164,11 +3165,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, notes, jerseyTy
                   Also look for: {alsoLook.map(c => c.label).join(" · ")}
                 </div>
               )}
-              {notes && (
-                <div style={{ marginTop: 12, padding: "8px 18px", borderRadius: 12, background: "var(--k-tint-amber)", border: "2px solid var(--k-tint-amber-line)", color: "var(--k-amber-ink-3)", fontWeight: 700, fontSize: "clamp(18px, 2vw, 24px)", textAlign: "center", maxWidth: 900 }}>
-                  📝 {notes}
-                </div>
-              )}
+              {/* No order notes on the green (UAT, 14 Dec 2026): they stay in the header. */}
               <div style={{ marginTop: 12, display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center", padding: "0 6px" }}>
                 {options.map((o, i) => optionButton(o, i))}
               </div>
@@ -6009,13 +6006,13 @@ export function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onC
                       <button type="button" aria-pressed={goalie} onClick={() => setGoalie(v => !v)} style={{ ...btnGhost, fontSize: 18, padding: "8px 14px", borderColor: goalie ? "var(--k-blue-ink)" : "var(--k-rule-3)", background: goalie ? "var(--k-tint-blue)" : "transparent" }}>{goalie ? "☑" : "☐"} Goalie</button>
                     </div>
                     {[...SIZE_GROUPS.map(g => ({ label: g.label, sizes: g.sizes.map(x => ({ value: `${g.key}-${x}`, short: x })) })), { label: "", sizes: [{ value: "OSFA", short: "OSFA" }] }].map(g => {
-                      const sizes = g.sizes.filter(x => !onOrder.has(teamKey(goalie ? `${x.value} Goalie` : x.value)));
+                      const sizes = g.sizes.filter(x => !onOrder.has(teamKey(goalie ? asGoalie(x.value) : x.value)));
                       if (!sizes.length) return null;
                       return (
                         <div key={g.label || "other"} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
                           <span style={{ width: 70, fontSize: 16, fontWeight: 700, color: "var(--k-ink-3)" }}>{g.label}</span>
                           {sizes.map(x => (
-                            <button key={x.value} type="button" onClick={() => { setFlagStep(null); onExtra(cur, goalie ? `${x.value} Goalie` : x.value); }} style={{ ...btnGhost, minWidth: 70, padding: "10px 12px", fontSize: 22, fontWeight: 800 }}>{x.short}</button>
+                            <button key={x.value} type="button" onClick={() => { setFlagStep(null); onExtra(cur, goalie ? asGoalie(x.value) : x.value); }} style={{ ...btnGhost, minWidth: 70, padding: "10px 12px", fontSize: 22, fontWeight: 800 }}>{x.short}</button>
                           ))}
                         </div>
                       );
@@ -8921,7 +8918,7 @@ export default function App() {
     offRosterSize(size) {
       const o = overlay; if (!o) return;   // a number typed from By hand has no camera scan
       const d = o.scan?.detected || {};
-      const sizeText = [String(size || ""), o.goalie ? "Goalie" : ""].filter(Boolean).join(" ");   // the size as it reads on the ticket
+      const sizeText = o.goalie && size ? asGoalie(size) : String(size || "");   // the size as it reads on the ticket (AG-XL, UAT 14 Dec 2026)
       const sizeBack = { ...o, threw: "" };   // where Back on the flagged screen returns
       const who = flaggedAs(o);
       if (o.kind === "dup") {   // one more of a number and size that has passed: flagged with no row, the size on the ticket
@@ -9116,7 +9113,7 @@ export default function App() {
   // under extras; the FLAGGED screen follows for its photo, and its ticket prints.
   const flagBlankNoRow = (kind, g, size) => {
     const item = g?.item || "", sz = String(size || g?.size || "");
-    const row = { number: "", name: "", team: g?.team || "", size: sz, ...(item ? { item } : {}), goalie: /\bgoalie$/i.test(sz), noRow: true };
+    const row = { number: "", name: "", team: g?.team || "", size: sz, ...(item ? { item } : {}), goalie: isGoalieSize(sz), noRow: true };
     const word = kind === "dup" ? "Duplicate" : "Extra";
     const reason = `${word} — ${[item, shortSize(sz)].filter(Boolean).join(" ")}`;
     const entry = { id: Date.now(), detected: null, thumb: null, photo: null, match: row, status: S_FLAGGED, reason, ...stamp() };
@@ -9879,7 +9876,7 @@ export default function App() {
                screen, not in the station's right half with the roster behind. display: contents keeps it in this half otherwise. */
             <div style={countUnder ? { position: "fixed", inset: 0, zIndex: 1700, background: "var(--k-scrim)", display: "flex", alignItems: "center", justifyContent: "center" } : { display: "contents" }}>
               <div data-testid={countUnder ? "count-flag-card" : undefined} style={countUnder ? { position: "relative", width: "min(1200px, 64vw)", height: "84%", borderRadius: 16, overflow: "hidden", border: "2px solid var(--k-blue)" } : { display: "contents" }}>
-            <ScanOverlay key={overlayKey} inspect={sorting ? null : inspect} sorter={sorting} embedded state={overlay} actions={actions} binMap={binMap} extraCols={extraCols} notes={notes} jerseyType={flagMenuType} rosterHas={rosterHas} tacking={tacking} stopSign={stopSign} confirmKey={confirmKey} cancelKey={cancelKey} upKey={upKey} retryKey={retryKey} byHandKey={byHandKey} ticket={overlay?.mode === "supervisor" ? ticketFor(overlay.entryId) : null} reprintTicket={reprintTicket} listSort={settings.listSort} lastSize={lastConfirmed?.match?.size || ""} paused={overlayPaused} onHelp={setShowHelp}
+            <ScanOverlay key={overlayKey} inspect={sorting ? null : inspect} sorter={sorting} embedded state={overlay} actions={actions} binMap={binMap} extraCols={extraCols} jerseyType={flagMenuType} rosterHas={rosterHas} tacking={tacking} stopSign={stopSign} confirmKey={confirmKey} cancelKey={cancelKey} upKey={upKey} retryKey={retryKey} byHandKey={byHandKey} ticket={overlay?.mode === "supervisor" ? ticketFor(overlay.entryId) : null} reprintTicket={reprintTicket} listSort={settings.listSort} lastSize={lastConfirmed?.match?.size || ""} paused={overlayPaused} onHelp={setShowHelp}
               stream={cameraOn ? streamRef.current : null} rotation={settings.rotation} canPhoto={cameraOn && inputMode === "camera" && !sorting} />
             </div></div>
           )}

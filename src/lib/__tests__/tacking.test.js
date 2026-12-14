@@ -28,3 +28,18 @@ describe("Cut & Sew", () => {
     expect(reasonsFor("cut_sew").map(r => r.id)).toEqual(reasonsFor("echl").map(r => r.id));
   });
 });
+
+import { shortSize, goalieSize, asGoalie, sameSize, sizeRank } from "../roster.js";
+describe("AG-XL (UAT, 14 Dec 2026: not Goalie, everywhere)", () => {
+  it("reads every goalie spelling as AG- / YG-", () => {
+    for (const s of ["A-XL Goalie", "Goalie A-XL", "Adult XL Goalie", "ag-xl", "XL Goalie"]) expect(shortSize(s)).toBe("AG-XL");
+    expect(shortSize("Y-M Goalie")).toBe("YG-M");
+    expect(shortSize("A-L")).toBe("A-L");
+    expect(goalieSize("A-L")).toBeNull();
+    expect(asGoalie("A-4XL")).toBe("AG-4XL");
+  });
+  it("A-XL Goalie and AG-XL are the same size, after A-XL in rack order", () => {
+    expect(sameSize("A-XL Goalie", "AG-XL")).toBe(true);
+    expect(sizeRank("AG-XL")[0]).toBe(1.5);
+  });
+});

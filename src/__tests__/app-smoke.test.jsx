@@ -1678,10 +1678,10 @@ describe("a non-rostered order", () => {
     fireEvent.click(screen.getByRole("button", { name: "A-L" }));                // A-L × 24 again: its quantity comes back
     expect(screen.getByRole("button", { name: /^Change A-L × 24$/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Goalie/ }));             // now A-L Goalie, another size: the box empties
-    expect(screen.getByText("How many A-L Goalie?")).toBeTruthy();
+    expect(screen.getByText("How many AG-L?")).toBeTruthy();
     expect(screen.getByPlaceholderText("0").value).toBe("");
     fireEvent.click(screen.getByRole("button", { name: "Goalie A-XL" })); keypad("3");
-    fireEvent.click(screen.getByRole("button", { name: /^Add A-XL Goalie × 3$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Add AG-XL × 3$/ }));
     expect(screen.getByText("3 sizes · 33 pcs")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Remove Y-M" }));          // a size typed by mistake comes off
     expect(screen.getByText("2 sizes · 27 pcs")).toBeTruthy();
@@ -1703,9 +1703,9 @@ describe("a non-rostered order", () => {
     for (let i = 0; i < 5; i++) await pressEnter();
     await waitFor(() => expect(panel().textContent).toMatch(/Passed1/));
     // Switching size clears the ticks and moves the panel.
-    fireEvent.click(screen.getByRole("tab", { name: /A-XL Goalie/ }));
-    expect(panel().textContent).toMatch(/Working on\s*A-XL Goalie/);
-    expect(screen.getByRole("button", { name: /Pass A-XL Goalie · 3 to check/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: /AG-XL/ }));
+    expect(panel().textContent).toMatch(/Working on\s*AG-XL/);
+    expect(screen.getByRole("button", { name: /Pass AG-XL · 3 to check/ })).toBeTruthy();
     // Duplicate: flagged as the size in hand, with no row; then Extra, its size picked.
     fireEvent.click(screen.getByRole("button", { name: /^🚩 Flag$/ }));
     fireEvent.click(screen.getByRole("button", { name: /Duplicate/ }));
@@ -1719,7 +1719,7 @@ describe("a non-rostered order", () => {
     await screen.findByText("FLAGGED");
     await waitFor(() => expect(flagPrints()).toHaveLength(2));
     const reasons = flagPrints().map(c => c.body.labels[0].reason);
-    expect(reasons).toEqual(["Duplicate — Hockey socks A-XL Goalie", "Extra — Hockey socks A-S"]);
+    expect(reasons).toEqual(["Duplicate — Hockey socks AG-XL", "Extra — Hockey socks A-S"]);
   });
 
 });

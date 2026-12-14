@@ -36,7 +36,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cleanAlso, alsoRows, alsoText, baseRows, EDIT_WHEN_TAKEN } from "../lib/rosteredit.js";
 import { hub } from "../lib/hub.js";
-import { parseCSV, parseExcel, orderNumberOf, shipWithOf, shipNorm, orderList, typedRoster, typedLines, allBlank, teamKey, fieldKey, shortSize, bySize, SIZE_GROUPS, normaliseRosterRows } from "../lib/roster.js";
+import { parseCSV, parseExcel, orderNumberOf, shipWithOf, shipNorm, orderList, typedRoster, typedLines, allBlank, teamKey, fieldKey, shortSize, asGoalie, bySize, SIZE_GROUPS, normaliseRosterRows } from "../lib/roster.js";
 import { rosterGarment, styleKind, garment as garmentShape, orderGarmentOf } from "../lib/garments.js";
 import { STATIONS, DEFAULT_ORDER_GARMENT } from "../config.js";
 import { cleanOrderCounts, typesOf, typeLabel, constructionFromParagon } from "../lib/construction.js";
@@ -58,7 +58,7 @@ const readRoster = async f => (/\.(xlsx|xls)$/i.test(f.name) ? parseExcel(f) : p
 // count; Goalie makes it "A-XL Goalie", a size of its own.
 function TypedSizes({ lines, item, onChange }) {
   const [size, setSize] = useState(""), [qty, setQty] = useState(""), [goalie, setGoalie] = useState(false);
-  const full = size ? `${size}${goalie ? " Goalie" : ""}` : "";
+  const full = size ? (goalie ? asGoalie(size) : size) : "";   // AG-XL (UAT, 14 Dec 2026)
   const n = parseInt(qty, 10), had = full ? lines.find(l => teamKey(l.size) === teamKey(full)) : null;
   const add = () => {
     if (!full || !(n > 0)) return;
