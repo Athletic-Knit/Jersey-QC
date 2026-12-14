@@ -151,11 +151,21 @@ if (Answers) {
 }
 
 # Other PCs cannot reach the port until the firewall lets it in.
-$open = @(Get-NetFirewallPortFilter -Protocol TCP -ErrorAction SilentlyContinue | Where-Object { @($_.LocalPort) -contains "$port" } |
-  Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object { $_.Direction -eq "Inbound" -and $_.Enabled -eq "True" -and $_.Action -eq "Allow" })
+# The rule this script adds is found by its name first: without admin rights Get-NetFirewallPortFilter returns nothing,
+# so the port check alone never saw the rule and asked again on every start (the co-op, 14 Dec 2026: AK-NB-164 had
+# about 48 copies of "Jersey QC 5174"). The port check stays for a rule added some other way.
+$allow = { $_.Direction -eq "Inbound" -and $_.Enabled -eq "True" -and $_.Action -eq "Allow" }
+$open = @(Get-NetFirewallRule -DisplayName "Jersey QC*$port" -ErrorAction SilentlyContinue | Where-Object $allow)
+if (-not $open.Count) {
+  $open = @(Get-NetFirewallPortFilter -Protocol TCP -ErrorAction SilentlyContinue | Where-Object { @($_.LocalPort) -contains "$port" } |
+    Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object $allow)
+}
 if (-not $open.Count) {
   Say "Windows Firewall does not let other PCs in on port $port yet (this PC can still use it)." Yellow
-  $k = Read-Host "Let other PCs in? Windows asks for admin rights. Type Y and press Enter (anything else: skip)"
+  # Development answers yes by itself (the co-op, 14 Dec 2026: "so I don't have to type Y every time"); Windows still
+  # asks for admin rights. Testing and production keep the question.
+  if ($Stage -eq "development") { Say "Letting other PCs in (Windows asks for admin rights)."; $k = "Y" }
+  else { $k = Read-Host "Let other PCs in? Windows asks for admin rights. Type Y and press Enter (anything else: skip)" }
   if ($k -match '^\s*[yY]') {
     Start-Process netsh -ArgumentList "advfirewall firewall add rule name=`"Jersey QC $port`" dir=in action=allow protocol=TCP localport=$port profile=domain,private" -Verb RunAs -Wait
   }

@@ -2188,3 +2188,12 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `app-smoke.test.jsx` "a size finished stays on screen…": wheel up and down, the ends, small steps, the 250 ms gap, no change under a list.
 - **Not done:** not on development, testing or the floor.
 - **Help:** blanks
+
+## 2026-12-14 · Development server.bat no longer asks for Y
+- **Asked for:** the co-op (Arshil), 14 Dec 2026: `Servers\Development server.bat` asked for Y every time; it should take Y by itself.
+- **Found:** the question was the firewall one ("Let other PCs in?"). `tools/stage.ps1` looked for a firewall rule with `Get-NetFirewallPortFilter`, which finds nothing without admin rights, so it never saw the rule it had added and asked again on every start. Each Y added one more copy: Arshil's PC (AK-NB-164) has about 48 rules named "Jersey QC 5174".
+- **Changed:** `tools/stage.ps1` finds the rule by its name ("Jersey QC … <port>") first, then by port as before, so once a rule exists nothing is asked. On development a missing rule is added without the question (Windows still asks for admin rights); testing and production still ask for Y.
+- **Docs:** docs/features/SERVERS.md.
+- **Tests:** none (a PowerShell script with no test); parsed clean; the new check run on AK-NB-164 finds the existing 5174 rules and none for 5175.
+- **Not done:** the duplicate firewall rules on AK-NB-164 are left in place (removing them needs admin rights). Reaches the server PC only with a promotion.
+- **Help:** none — a server start script; nothing an operator or the supervisor sees changed.
