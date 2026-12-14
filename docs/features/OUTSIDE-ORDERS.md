@@ -47,7 +47,7 @@ The paper packer knows only **how many of each size went in each box**, and the 
 
 - the board's **Orders** tab (the button `outside-open` in `OrdersTab.jsx`);
 - under **Ships with** on **Assign an order**: **📦 278792: type its boxes** for each number that is not a Jersey QC order, or that was already saved as packed outside (then **✎ 278792: change its boxes**). The form opens over Assign an order with the order packed outside and this order in its Ships with (`PackedOutsideButtons` in App.jsx, 11 Dec 2026). Esc closes only the form;
-- **at the station** (11 Dec 2026): under **Ships with** on Set up the order, and on the Packing screen's 🚚 Ships with panel beside an order "not in Jersey QC". There the form types on the screen's keys (`StationOutside` in App.jsx, the form's `keys` prop). See the decision about this in section 7.
+- **at the station** (11 Dec 2026): under **Ships with** on Set up the order, and on the Packing screen's 🚚 Ships with panel beside an order "not in Jersey QC". There the form types on the screen's keys (`StationOutside` in App.jsx, the form's `keys` prop), except the quantity boxes (sizes, a team's sizes, extras): they take no keypad, only their own ▲ ▼ arrows (`arrowsOnly` in OutsideOrderDialog.jsx; the co-op, 14 Dec 2026). See the decision about this in section 7.
 
 A click beside the form does nothing; ✕, Cancel and Esc ask first when something is typed (`keepOpen`, `askClose`).
 

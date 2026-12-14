@@ -174,7 +174,10 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
   const set = (i, patch) => setBoxes(bs => bs.map((b, k) => (k === i ? { ...b, ...patch } : b)));
   // On-screen keys (`keys`): the box the cursor is in ({ id, layout, label }); a key press is worked out on the state now.
   const [kb, setKb] = useState(null);
-  const keyed = (id, layout, label) => (keys ? { onFocus: () => setKb({ id, layout, label }), inputMode: "none" } : {});
+  // The quantity boxes take no keypad (the co-op, 14 Dec 2026: "just the arrows that are already there are fine"): they are
+  // number boxes with their own ▲ ▼, so focusing one only closes a keypad left open by another box.
+  const arrowsOnly = id => /^(qty|tq|extra):/.test(id);
+  const keyed = (id, layout, label) => (!keys ? {} : arrowsOnly(id) ? { onFocus: () => setKb(null) } : { onFocus: () => setKb({ id, layout, label }), inputMode: "none" });
   const sizesNow = Object.keys(wanted.sizes);
   const rosterKnown = sizesNow.length > 0;
   // How many more of a size box i may hold: what the roster has, less what the other boxes hold (null: no roster, no cap).

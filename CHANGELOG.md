@@ -2197,3 +2197,12 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** none (a PowerShell script with no test); parsed clean; the new check run on AK-NB-164 finds the existing 5174 rules and none for 5175.
 - **Not done:** the duplicate firewall rules on AK-NB-164 are left in place (removing them needs admin rights). Reaches the server PC only with a promotion.
 - **Help:** none — a server start script; nothing an operator or the supervisor sees changed.
+
+## 2026-12-14 · Count screen shows the size alone; no keypad on the outside form's quantity boxes
+- **Asked for:** the co-op (Arshil), 14 Dec 2026: (1) on an order with no roster, the count screen's size tab and its Working on box sometimes showed the team and style with the size ("White Butte Broncos · A-L · ZBA11-DESIGN-BA1333-107"); only the size (A-L) is wanted there. (2) On the form for an order packed outside Jersey QC at a station, the quantity boxes need no keypad: their ▲ ▼ arrows are enough.
+- **Changed:** (1) `BlanksModal`: the tab's big line and Working on show `sizeOf(g)` (the short size). When two tabs have the same size (two teams or styles), each shows a small line with the team and style under the size (`apart`, test id `tab-apart`), and Working on adds them under the size; otherwise nothing but the size. The other lines that name the group ("Every … is done", the PASSED flash, Mark one … missing) keep the full name. `BlanksModal` is exported for its test. (2) `OutsideOrderDialog`: with `keys` on (the station), a quantity box (a size, a team's size, an extra) opens no keypad and closes one left open (`arrowsOnly`); the order number, customer, team and style still use the screen's keys.
+- **Docs:** CLAUDE.md, docs/features/UNROSTERED-COUNT.md, docs/features/OUTSIDE-ORDERS.md, docs/OPERATOR-GUIDE.md, Help.
+- **Tests:** new `count-size-only.test.jsx` (the size alone; two A-L tabs told apart); `packed-outside-from-ship.test.jsx` (a quantity box opens no keypad and closes the customer's).
+- **Tried:** the count screen on the private 5176 server with a roster of two teams and a style: A-M alone, the two A-L tabs with their team and style under them.
+- **Not done:** not on testing or the floor.
+- **Help:** blanks, setup

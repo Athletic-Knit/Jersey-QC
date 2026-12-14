@@ -66,20 +66,20 @@ describe("Assign an order: a ship-with order packed outside Jersey QC", () => {
 });
 
 describe("the form at a station: on-screen keys", () => {
-  it("a box's quantity and the customer are typed on the screen's keys", async () => {
+  it("the customer is typed on the screen's keys; a quantity box takes none, only its arrows (14 Dec 2026)", async () => {
     render(createElement(OutsideOrderDialog, { keys: true, rosters: [], by: "Pat", initialOrder: "278003", initialShipWith: ["278100"], initialCustomer: "Squamish", initialBinBy: "team", onClose: () => {} }));
     fireEvent.change(screen.getByLabelText("Box 1 add a size"), { target: { value: "A-M" } });
     const qty = screen.getByLabelText("Box 1 A-M");
     fireEvent.focus(qty);
-    const keys = screen.getByTestId("outside-keys");
-    fireEvent.click(within(keys).getByRole("button", { name: "1" }));
-    fireEvent.click(within(keys).getByRole("button", { name: "2" }));
+    expect(screen.queryByTestId("outside-keys")).toBeNull();          // no keypad for a quantity
+    expect(qty.type).toBe("number");                                  // its own ▲ ▼
+    fireEvent.change(qty, { target: { value: "12" } });
     expect(screen.getByLabelText("Box 1 A-M").value).toBe("12");
     fireEvent.focus(screen.getByTestId("outside-customer"));
     fireEvent.click(within(screen.getByTestId("outside-keys")).getByRole("button", { name: "Clear" }));
     fireEvent.click(within(screen.getByTestId("outside-keys")).getByRole("button", { name: "A" }));
     expect(screen.getByTestId("outside-customer").value).toBe("A");
-    fireEvent.click(within(screen.getByTestId("outside-keys")).getByRole("button", { name: "Done" }));
+    fireEvent.focus(screen.getByLabelText("Box 1 A-M"));             // a quantity box closes the customer's keypad
     expect(screen.queryByTestId("outside-keys")).toBeNull();
   });
 });

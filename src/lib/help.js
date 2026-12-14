@@ -289,7 +289,7 @@ export const HELP_TOPICS = [
     words: ["login", "pin", "role", "name", "station"],
   }),
   T({
-    id: "setup", group: "howto", screens: ["setup"], updated: "2026-12-11",
+    id: "setup", group: "howto", screens: ["setup"], updated: "2026-12-14",
     title: "Start an order",
     when: "The \"Set up the order\" screen: the order on the left, the garment on the right.",
     steps: [
@@ -298,7 +298,7 @@ export const HELP_TOPICS = [
       "An order the supervisor sent comes with what they chose: the garment, the boxes, and whether it has a STOP sign. Check them; you can still change them.",
       "A roster file or the supervisor's roster always wins over the website's. Anything you change by hand stays.",
       "**Customer**: printed on the box's outside label. Left empty, the team name prints.",
-      "**Ships with** an order packed outside Jersey QC (by hand, on paper)? Tap **📦 278792: type its boxes** under Ships with: the form opens with both order numbers filled in. Type each box's sizes and how many on the screen's keys, then **Save order …**.",
+      "**Ships with** an order packed outside Jersey QC (by hand, on paper)? Tap **📦 278792: type its boxes** under Ships with: the form opens with both order numbers filled in. Type each box's sizes on the screen's keys, set how many of each with the ▲ ▼ arrows in its box, then **Save order …**.",
       "**Ships with**: the other orders' numbers, only if they ship together.",
       "**Boxes**: By team, By size or Not sorted (it may say \"set by the supervisor\").",
       "**Garment type**: ECHL, ECHL replica or Sublimated. It decides the flag reasons offered.",
@@ -362,7 +362,7 @@ export const HELP_TOPICS = [
     title: "Count garments with no name or number (socks, blanks)",
     when: "The count screen: a non-rostered order (socks and the like) opens it by itself; on another order the green **✋ Count garments · N** button beside Start camera opens it.",
     steps: [
-      "Tap the size you are working on in the row at the top, or turn the mouse wheel: down for the next size, up for the one before. Three boxes: the size big on the left (**Working on**), the count top right (**7 / 24** with Passed, On the table, In boxes, To count), what to check bottom right.",
+      "Tap the size you are working on in the row at the top, or turn the mouse wheel: down for the next size, up for the one before. Each tab shows the size alone (two tabs of the same size say the team and style under it). Three boxes: the size big on the left (**Working on**), the count top right (**7 / 24** with Passed, On the table, In boxes, To count), what to check bottom right.",
       "Inspect the garment in your hand. On Inspect fully, tick every check; on a quick look, just look at what it lists.",
       "Press **✓ Pass** (or the pedal: it ticks the next check first, then passes). One garment a press.",
       "Every pass turns the right side of the screen green for a second: **✓ PASSED · A-L · 7 of 24**. No green flash, nothing passed.",

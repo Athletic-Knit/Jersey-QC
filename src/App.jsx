@@ -5758,9 +5758,15 @@ function HistoryModal({ log, roster, binOf, onFlag, onClose }) {
 // a flag came after the last pass (`lastFlag`); then the count's Undo is not offered (it would take back an older pass).
 const PASS_FLASH_MS = 1200;
 const clockMs = () => Date.now();
-function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, onUndo, onFlag, onDuplicate, onExtra, onMissing = () => {}, onFound = () => {}, onClose, onPacking, onLater, onHistory, onStillOut, onPrint, counts = null, title = "Count garments", inspect = null, passLock = 0, paused = false }) {
+export function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, onUndo, onFlag, onDuplicate, onExtra, onMissing = () => {}, onFound = () => {}, onClose, onPacking, onLater, onHistory, onStillOut, onPrint, counts = null, title = "Count garments", inspect = null, passLock = 0, paused = false }) {
   const items = new Set(groups.map(g => g.item).filter(Boolean));
   const name = g => [items.size > 1 ? g.item : "", g.team, shortSize(g.size), g.style].filter(Boolean).join(" · ") || "Blank garment";
+  // The size tabs and Working on show the size alone (the co-op, 14 Dec 2026: "White Butte Broncos · A-L · ZBA11-DESIGN-
+  // BA1333-107" there, where only "A-L" was wanted). Two tabs of the same size (two teams, two styles) get a small line
+  // under it with what tells them apart; name() stays for the other lines (Every … is done, the PASSED flash).
+  const sizeOf = g => shortSize(g.size) || name(g);
+  const twinSize = g => groups.filter(x => sizeOf(x) === sizeOf(g)).length > 1;
+  const apart = g => twinSize(g) ? [items.size > 1 ? g.item : "", g.team, g.style].filter(Boolean).join(" · ") : "";
   // The size in hand: the first one with garments left when the screen opens, then only a tap on another size moves it
   // (the co-op, 1 Dec 2026: finishing a size must not jump to the next one by itself).
   const [pick, setPick] = useState(() => (groups.find(g => g.next) || groups[0])?.key ?? null);
@@ -5870,7 +5876,8 @@ function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, o
             if (!compactTabs) return (
               <button key={g.key} type="button" role="tab" aria-selected={on} onClick={() => choose(g.key)}
                 style={{ ...btnGhost, minWidth: 220, padding: `${H(0.8, 6)} 26px`, borderWidth: on ? 5 : 2, borderColor: on ? "var(--k-blue-ink)" : done ? "var(--k-green)" : "var(--k-rule-3)", background: on ? "var(--k-blue)" : done ? "var(--k-tint-green)" : "transparent", color: on ? "var(--k-on-blue)" : "var(--k-strong)", textAlign: "center" }}>
-                <div style={{ fontFamily: FONT_DISPLAY, fontSize: H(8.1, 64), fontWeight: 900, lineHeight: 1 }}>{done ? "✓ " : ""}{name(g)}</div>
+                <div style={{ fontFamily: FONT_DISPLAY, fontSize: H(8.1, 64), fontWeight: 900, lineHeight: 1 }}>{done ? "✓ " : ""}{sizeOf(g)}</div>
+                {apart(g) && <div data-testid="tab-apart" style={{ fontSize: H(2.3, 18), fontWeight: 700, color: sub, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 360 }}>{apart(g)}</div>}
                 <div style={{ fontSize: H(3, 24), color: sub }}>{g.done + g.flagged + miss(g)} of {g.total}{g.flagged ? ` · ${g.flagged} flagged` : ""}{miss(g) ? ` · ${miss(g)} missing` : ""}</div>
                 <div data-testid="tab-pack" style={{ fontSize: H(2.3, 18), color: sub }}>{g.inBoxes || 0} in boxes · {g.onTable || 0} on the table</div>
               </button>
@@ -5879,7 +5886,8 @@ function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, o
               <button key={g.key} type="button" role="tab" aria-selected={on} onClick={() => choose(g.key)}
                 style={{ ...btnGhost, padding: `${H(0.6, 6)} ${H(1.8, 16)}`, borderWidth: on ? 3 : 2, borderColor: on ? "var(--k-blue-ink)" : done ? "var(--k-green)" : "var(--k-rule-3)", background: on ? "var(--k-blue)" : done ? "var(--k-tint-green)" : "transparent", color: on ? "var(--k-on-blue)" : "var(--k-strong)", textAlign: "left", lineHeight: 1.15 }}>
                 <div style={{ whiteSpace: "nowrap" }}>
-                  <span style={{ fontFamily: FONT_DISPLAY, fontSize: H(3.4, 28), fontWeight: 900 }}>{done ? "✓ " : ""}{name(g)}</span>
+                  <span style={{ fontFamily: FONT_DISPLAY, fontSize: H(3.4, 28), fontWeight: 900 }}>{done ? "✓ " : ""}{sizeOf(g)}</span>
+                  {apart(g) && <span data-testid="tab-apart" style={{ fontSize: H(1.8, 15), fontWeight: 700, color: sub }}> {apart(g)}</span>}
                   <span style={{ fontSize: H(2.2, 18), fontWeight: 700, color: sub }}> · {g.done + g.flagged + miss(g)} of {g.total}{g.flagged ? ` · ${g.flagged} flagged` : ""}{miss(g) ? ` · ${miss(g)} missing` : ""}</span>
                 </div>
                 <div data-testid="tab-pack" style={{ fontSize: H(1.8, 15), color: sub, whiteSpace: "nowrap" }}>{g.inBoxes || 0} in boxes · {g.onTable || 0} on the table</div>
@@ -5896,7 +5904,7 @@ function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, o
                 <span style={{ fontSize: "min(28px, 8cqh)", fontWeight: 800, textTransform: "uppercase", letterSpacing: 3 }}>Working on</span>
                 {/* The size big and the garment under it, also with two garments (socks and laces): their full name in
                     one line came out small (9 Dec 2026). */}
-                {(() => { const big = items.size > 1 ? ([cur.team, shortSize(cur.size), cur.style].filter(Boolean).join(" · ") || name(cur)) : name(cur), under = items.size > 1 ? cur.item : [...items][0]; return <>
+                {(() => { const big = sizeOf(cur), under = [items.size > 1 ? cur.item : [...items][0], twinSize(cur) ? [cur.team, cur.style].filter(Boolean).join(" · ") : ""].filter(Boolean).join(" · "); return <>
                   <span style={{ fontFamily: FONT_DISPLAY, fontSize: `min(200px, 58cqh, ${Math.round(140 / Math.max(3, String(big).length))}cqw)`, fontWeight: 900, lineHeight: 0.9, whiteSpace: "nowrap" }}>{big}</span>
                   {under && <span style={{ fontSize: "min(44px, 12cqh, 9cqw)", fontWeight: 700, marginTop: "2cqh", padding: "0 4cqw", lineHeight: 1.1 }}>{under}</span>}
                 </>; })()}
