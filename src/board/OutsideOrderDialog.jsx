@@ -6,6 +6,10 @@
 // hub as a finished order record (lib/outside.js, POST /api/hub/outside); saved again, it replaces itself.
 // Opened from the board's Orders tab (Board.jsx), from a Ships with number on Assign an order (PackedOutsideButtons),
 // and since 11 Dec 2026 at a station too (App.jsx StationOutside: order setup and the Packing screen, `keys` on).
+// From a Ships with row (15 Dec 2026, the user): `start` "qty" opens on the order's quantities by size, typed first;
+// "roster" reads them from `file`, a roster file. Either way the form then asks whether the order is boxed or packed
+// yet: yes, and the boxes come next, each size capped at the quantities; not yet, and the garments go to the board's
+// planned orders as that order (lib/shiproster.js `sendShipRows`). `start` "boxes" (or none) opens on the boxes as before.
 // Guide: docs/features/OUTSIDE-ORDERS.md.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hub } from "../lib/hub.js";
@@ -17,6 +21,7 @@ import { FONT_DISPLAY } from "../shared.js";
 import { Dialog, Btn, Field } from "./ui.jsx";
 import { useShipCheck } from "./useShipCheck.js";
 import { shipWithInfo, shipPlace } from "../lib/shipwith.js";
+import { rowsOfFile, rowsOfTotals, sendShipRows } from "../lib/shiproster.js";
 
 const input = { fontSize: 17, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--k-rule-2)", background: "var(--k-card)", color: "var(--k-ink-1)", width: "100%", boxSizing: "border-box" };
 const qtyBox = { ...input, width: 70, padding: "5px 8px", textAlign: "right" };
@@ -78,7 +83,7 @@ const chip = on => ({ padding: "5px 12px", borderRadius: 999, border: `1px solid
 // screen open it with `initialOrder` = the order packed outside, `initialShipWith` = the Jersey QC order, its customer and
 // how it is sorted (`initialBinBy`, when nobody else knows yet). `keys`: the station has no keyboard, so every box brings
 // up on-screen keys at the foot of the form.
-export default function OutsideOrderDialog({ rosters = [], by, initialOrder = "", initialShipWith = [], initialCustomer = "", initialBinBy = "", keys = false, zIndex, onClose, onSaved, onPrint }) {
+export default function OutsideOrderDialog({ rosters = [], by, initialOrder = "", initialShipWith = [], initialCustomer = "", initialBinBy = "", keys = false, zIndex, onClose, onSaved, onPrint, start = "", file = null }) {
   const [order, setOrder] = useState(initialOrder);
   const [customer, setCustomer] = useState(initialCustomer);
   const [shipText, setShipText] = useState(shipNorm(initialShipWith.join(", ")));
@@ -92,7 +97,16 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
   const num = order.trim();
   const shipNums = useMemo(() => orderList(shipText).filter(n => n !== num), [shipText, num]);
   const { stop: shipStop, chips } = useShipCheck(shipNums, rosters);
-  const wanted = looked?.number === num && looked.r ? wantedOf(looked.r) : { sizes: {}, teams: [], styles: [] };
+  // The order's quantities from its Ships with row (15 Dec 2026): typed by size ("totals") or read from a roster file,
+  // then "ask" (boxed or packed yet?), then "boxes". `given` = { sizes, teams, styles, rows, fileName } once known: it
+  // stands in for the lookup's sizes, so the boxes are capped at what was typed or is on the roster.
+  const [step, setStep] = useState(start === "qty" ? "totals" : start === "roster" ? "reading" : "boxes");
+  const [totals, setTotals] = useState({});            // size → quantity typed (step "totals")
+  const totalsTyped = useRef(false);
+  const [given, setGiven] = useState(null);
+  const givenRef = useRef(start === "qty" || start === "roster");
+  const lookedWanted = looked?.number === num && looked.r ? wantedOf(looked.r) : { sizes: {}, teams: [], styles: [] };
+  const wanted = given || lookedWanted;
   // The Jersey QC order the boxes left open are for (the first of Ships with): its teams, sizes and how it is sorted.
   const target = useTargetOrder(shipNums[0] || "", rosters);
   const [sortPick, setSortPick] = useState(["team", "size", "all"].includes(initialBinBy) ? initialBinBy : "size");   // asked only when nobody knows how that order is sorted (lookup only): the station's own default
@@ -130,12 +144,30 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
         // Every box's size boxes become this order's sizes, whatever was typed before (a number typed for another order
         // number moves to Extras, said on the box).
         const w = wantedOf(r);
+        // Opened on the quantities: the lookup fills them while nobody has typed any; the boxes wait for the answer.
+        if (givenRef.current) { if (!totalsTyped.current && Object.keys(w.sizes).length) setTotals(Object.fromEntries(Object.entries(w.sizes).map(([k, v]) => [k, String(v)]))); return; }
         wantedSizes.current = { number: num, sizes: w.sizes };
         if (Object.keys(w.sizes).length) setBoxes(bs => fitted(bs, w.sizes));
       }, e => { if (on) setLooked({ number: num, state: e?.status === 404 ? "unavailable" : "none" }); });
     }, 450);
     return () => { on = false; clearTimeout(t); };
   }, [num]);
+
+  // A roster file from the Ships with row: its sizes, teams and styles, then the question.
+  const [readErr, setReadErr] = useState("");
+  useEffect(() => {
+    if (!file) return undefined;
+    let on = true;
+    rowsOfFile(file).then(rows => {
+      if (!on) return;
+      const sizes = {}, teams = new Set(), styles = new Set();
+      for (const r of rows) { const sz = String(r.size ?? "").trim(); if (sz) sizes[sz] = (sizes[sz] || 0) + 1; if (String(r.team ?? "").trim()) teams.add(String(r.team).trim()); if (String(r.style ?? "").trim()) styles.add(String(r.style).trim()); }
+      const order = Object.keys(sizes).sort(bySize);
+      setGiven({ sizes: Object.fromEntries(order.map(k => [k, sizes[k]])), teams: [...teams], styles: [...styles], rows, fileName: file.name });
+      setStep("ask");
+    }, e => { if (on) setReadErr(`Could not read ${file.name}: ${e?.message || "not a roster"}`); });
+    return () => { on = false; };
+  }, [file]);
 
   // The boxes the ship-with orders left open, to put this order's garments into.
   const shipKey = shipNums.join(",");
@@ -176,7 +208,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
   const [kb, setKb] = useState(null);
   // The quantity boxes take no keypad (the co-op, 14 Dec 2026: "just the arrows that are already there are fine"): they are
   // number boxes with their own ▲ ▼, so focusing one only closes a keypad left open by another box.
-  const arrowsOnly = id => /^(qty|tq|extra):/.test(id);
+  const arrowsOnly = id => /^(qty|tq|extra|tot):/.test(id);
   const keyed = (id, layout, label) => (!keys ? {} : arrowsOnly(id) ? { onFocus: () => setKb(null) } : { onFocus: () => setKb({ id, layout, label }), inputMode: "none" });
   const sizesNow = Object.keys(wanted.sizes);
   const rosterKnown = sizesNow.length > 0;
@@ -241,7 +273,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
 
   // Closing with something typed asks first (10 Dec 2026: a click beside the form threw the boxes away; that click now does
   // nothing, and ✕, Cancel and Esc ask).
-  const typed = !!num || !!customer.trim() || boxes.some(b => b.team || multi(b) || b.style || b.sizes.some(x => String(x.qty) !== "") || (b.extras || []).length);
+  const typed = !!num || !!customer.trim() || Object.values(totals).some(v => String(v) !== "") || boxes.some(b => b.team || multi(b) || b.style || b.sizes.some(x => String(x.qty) !== "") || (b.extras || []).length);
   const askClose = () => { if (!typed || window.confirm("Close without saving? What you typed here is lost.")) onClose(); };
   // The teams and styles to pick from: the Jersey QC order's teams (what its station looks for) and the paper order's own.
   const teamsKnown = [...new Map([...(target?.teams || []), ...wanted.teams].map(t => [String(t).trim().toLowerCase(), String(t).trim()])).values()].filter(Boolean);
@@ -254,7 +286,27 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
     else if (what === "team" || what === "style") set(i, { [what]: typeKey(boxes[i]?.[what] || "", k) });
     else if (what === "qty") setQty(i, b, digits(boxes[i]?.sizes.find(x => x.size === b)?.qty));
     else if (what === "tq") { const [, , ti, size] = id.split(":"), t = boxes[i]?.teams?.[Number(ti)]; if (t !== undefined) setTeamQty(i, t, size, digits(boxes[i]?.split?.[t]?.[size])); }
+    else if (what === "tot") { totalsTyped.current = true; setTotals(t => ({ ...t, [a]: digits(t[a]) })); }
     else if (what === "extra") { const e = Number(b); setExtras(i, xs => xs.map((y, n) => (n === e ? { ...y, qty: digits(y.qty) } : y))); }
+  };
+
+  // Totals typed → the question. The answer: boxed → the boxes, capped at the quantities; not yet → the planned orders.
+  const totalN = Object.values(totals).reduce((t, v) => t + qtyOf(v), 0);
+  const nextFromTotals = () => {
+    if (!/^\d{6,7}$/.test(num)) { setErr("Type the order number: six or seven digits."); return; }
+    if (!totalN) { setErr("Type how many of each size the order has."); return; }
+    const sizes = Object.keys(totals).filter(k => qtyOf(totals[k]) > 0).sort(bySize);
+    setErr(""); setGiven({ sizes: Object.fromEntries(sizes.map(k => [k, qtyOf(totals[k])])), teams: [], styles: [], rows: null, fileName: "" }); setStep("ask");
+  };
+  const toBoxes = () => { setErr(""); setBoxes(bs => fitted(bs, given.sizes)); setStep("boxes"); };
+  const notPacked = async () => {
+    if (!/^\d{6,7}$/.test(num)) { setErr("Type the order number: six or seven digits."); return; }
+    setBusy(true); setErr("");
+    try {
+      const n = await sendShipRows({ number: num, rows: given.rows || rowsOfTotals(given.sizes), fileName: given.fileName, customer: customer.trim(), shipWith: shipNums, by });
+      setDone({ planned: n }); onSaved?.({ planned: n });
+    } catch (e) { setErr("Could not send: " + (e?.message || "no answer")); }
+    finally { setBusy(false); }
   };
 
   const save = async () => {
@@ -290,6 +342,11 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
     finally { setBusy(false); }
   };
 
+  if (done?.planned) return (
+    <Dialog title={`Order ${num}: not packed yet`} onClose={onClose} width={560} testId="outside-dialog" zIndex={zIndex} foot={<Btn onClick={onClose}>Close</Btn>}>
+      <div data-testid="outside-planned" style={{ fontSize: 18, lineHeight: 1.5 }}>Its {done.planned} garment{done.planned === 1 ? " is" : "s are"} in the supervisor's planned orders{shipNums.length ? `, shipping with ${shipNums.join(", ")}` : ""}. The supervisor sends it to a station when it is its turn.</div>
+    </Dialog>
+  );
   if (done?.removed) return (
     <Dialog title={`Order ${num} removed`} onClose={onClose} width={560} testId="outside-dialog" zIndex={zIndex} foot={<Btn onClick={onClose}>Close</Btn>}>
       <div data-testid="outside-removed" style={{ fontSize: 18, lineHeight: 1.5 }}>Its boxes packed outside Jersey QC are gone: the shipment's Box X of Y no longer counts them.</div>
@@ -327,23 +384,91 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
         )}
       </div>
     )
-    : looked.state === "none" ? <span data-testid="outside-no-roster" style={{ color: "var(--k-amber-ink-2)", fontWeight: 700 }}>No roster found for {num} (a stock order?): type its boxes and sizes below.</span>
+    : looked.state === "none" ? <span data-testid="outside-no-roster" style={{ color: "var(--k-amber-ink-2)", fontWeight: 700 }}>No roster found for {num} (a stock order?): type its {step === "totals" ? "quantities" : "boxes and sizes"} below.</span>
     : null;
   return (
-    <Dialog title="Order packed outside Jersey QC" sub="Ships together with an order done in Jersey QC. Type its boxes: the shipment's box count includes them."
+    <Dialog title={step === "boxes" ? "Order packed outside Jersey QC" : `Order ${num || "…"} ships with ${shipNums.join(", ") || "this order"}`}
+      sub={step === "totals" ? "Type how many of each size it has. Then say whether it is boxed yet." : step === "boxes" ? "Ships together with an order done in Jersey QC. Type its boxes: the shipment's box count includes them." : "Its garments, then whether it is boxed yet."}
       onClose={askClose} keepOpen width={980} testId="outside-dialog" zIndex={zIndex}
       foot={<>
         {err && <span role="alert" style={{ color: "var(--k-red-ink)", fontWeight: 700, fontSize: 15, marginRight: "auto" }}>{err}</span>}
         <Btn onClick={askClose}>Cancel</Btn>
-        <Btn kind="primary" size="lg" onClick={save} disabled={busy} data-testid="outside-save">{busy ? "Saving…" : `Save${num ? ` order ${num}` : ""}`}</Btn>
+        {step === "boxes" && given && <Btn onClick={() => { setErr(""); setStep("ask"); }} data-testid="outside-back">← Back</Btn>}
+        {step === "totals" && <Btn kind="primary" size="lg" onClick={nextFromTotals} data-testid="outside-next">{`Save${num ? ` order ${num}` : ""}`}</Btn>}
+        {step === "boxes" && <Btn kind="primary" size="lg" onClick={save} disabled={busy} data-testid="outside-save">{busy ? "Saving…" : `Save${num ? ` order ${num}` : ""}`}</Btn>}
       </>}>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1.4fr 1.4fr", gap: 14 }}>
         <Field label="Order number"><input value={order} onChange={e => setOrder(e.target.value.replace(/\D/g, "").slice(0, 7))} inputMode="numeric" placeholder="e.g. 278190" style={input} data-testid="outside-order" autoFocus={!initialOrder} {...keyed("order", "digits", "Order number")} /></Field>
         <Field label="Customer"><input value={customer} onChange={e => { customerTyped.current = true; setCustomer(e.target.value); }} style={input} data-testid="outside-customer" {...keyed("customer", "search", "Customer")} /></Field>
         <Field label="Ships with" hint="the Jersey QC order"><ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 278185" screenKeys={keys} onFocusChange={on => { if (on) setKb(null); }} chips={chips} /></Field>
       </div>
-      {lookLine && <div data-testid="outside-lookup" style={{ fontSize: 15, marginTop: 8 }}>{lookLine}</div>}
+      {lookLine && !given && <div data-testid="outside-lookup" style={{ fontSize: 15, marginTop: 8 }}>{lookLine}</div>}
       {prevSave && <div data-testid="outside-prev" style={{ fontSize: 15, marginTop: 6, color: "var(--k-ink-2)" }}>Saved before{prevSave.at ? ` on ${new Date(prevSave.at).toLocaleString()}` : ""}: its boxes are below as they were saved. Saving again replaces it.</div>}
+      {step === "reading" && <div data-testid="outside-reading" style={{ fontSize: 17, marginTop: 14, color: readErr ? "var(--k-red-ink)" : "var(--k-ink-2)", fontWeight: readErr ? 700 : 400 }}>{readErr || `⏳ Reading ${file?.name || "the roster"}…`}</div>}
+      {step === "totals" && (() => {
+        const sizes = Object.keys(totals).sort(bySize);
+        return (
+          <div data-testid="outside-totals" style={{ marginTop: 14 }}>
+            <div style={{ fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: 800, marginBottom: 4 }}>Quantities</div>
+            <div style={{ fontSize: 15, color: "var(--k-ink-3)", marginBottom: 8 }}>How many of each size order {num || "…"} has in all. The boxes come after.</div>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
+              {sizes.length > 0 && (
+                <table data-testid="outside-totals-table" style={{ borderCollapse: "collapse", fontSize: 15 }}>
+                  <tbody>
+                    <tr>
+                      <th scope="row" style={sizeHead}>Size</th>
+                      {sizes.map(z => <td key={z} style={{ ...sizeCell, fontWeight: 800, background: "var(--k-field)" }}>{z}<button type="button" onClick={() => setTotals(t => { const { [z]: _gone, ...rest } = t; return rest; })} aria-label={`Remove ${z}`} style={{ marginLeft: 6, border: "none", background: "transparent", color: "var(--k-red-ink)", cursor: "pointer", fontSize: 14, padding: 0 }}>✕</button></td>)}
+                      <td style={{ ...sizeCell, fontWeight: 800, background: "var(--k-field)" }}>Total</td>
+                    </tr>
+                    <tr>
+                      <th scope="row" style={sizeHead}>Quantity</th>
+                      {sizes.map(z => (
+                        <td key={z} style={{ ...sizeCell, padding: 3 }}>
+                          <input type="number" min={0} max={5000} value={totals[z]} onChange={e => { totalsTyped.current = true; const v = e.target.value; setTotals(t => ({ ...t, [z]: v })); }} aria-label={`Order ${z}`} {...keyed(`tot:${z}`, "digits", `Order ${z}`)} style={{ ...qtyBox, width: 64, textAlign: "center" }} />
+                        </td>
+                      ))}
+                      <td data-testid="outside-totals-sum" style={{ ...sizeCell, fontWeight: 800 }}>{totalN}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              )}
+              <select value="" onChange={e => { const z = e.target.value; if (z) { totalsTyped.current = true; setTotals(t => (z in t ? t : { ...t, [z]: "" })); } }} aria-label="Add a size" data-testid="outside-totals-add" style={{ ...input, width: 120, padding: "5px 8px", fontSize: 15 }}>
+                <option value="">＋ size</option>
+                {DEFAULT_SIZES.filter(z => !(z in totals)).map(z => <option key={z} value={z}>{z}</option>)}
+              </select>
+            </div>
+          </div>
+        );
+      })()}
+      {step === "ask" && given && (() => {
+        const sizes = Object.keys(given.sizes), n = sizes.reduce((t, z) => t + given.sizes[z], 0);
+        return (
+          <div data-testid="outside-ask" style={{ marginTop: 14 }}>
+            <div style={{ fontSize: 16, color: "var(--k-ink-2)", marginBottom: 6 }}>{given.fileName ? `From ${given.fileName}: ` : "Typed: "}{n} garment{n === 1 ? "" : "s"}{given.teams.length ? ` · ${given.teams.length === 1 ? "team" : "teams"} ${given.teams.join(", ")}` : ""}</div>
+            {sizes.length > 0 && (
+              <table data-testid="outside-ask-sizes" style={{ borderCollapse: "collapse", fontSize: 15 }}>
+                <tbody>
+                  {[["Size", z => z, "Total"], ["Quantity", z => given.sizes[z], n]].map(([head, cell, end], r) => (
+                    <tr key={head}>
+                      <th scope="row" style={sizeHead}>{head}</th>
+                      {sizes.map(z => <td key={z} style={{ ...sizeCell, fontWeight: r ? 400 : 800, background: r ? "var(--k-card)" : "var(--k-field)" }}>{cell(z)}</td>)}
+                      <td style={{ ...sizeCell, fontWeight: 800, background: r ? "var(--k-card)" : "var(--k-field)" }}>{end}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <div style={{ fontFamily: FONT_DISPLAY, fontSize: 26, fontWeight: 800, margin: "18px 0 10px" }}>Is order {num} boxed or packed yet?</div>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <Btn kind="primary" size="lg" onClick={toBoxes} data-testid="outside-boxed-yes">✓ Yes: say what went in each box</Btn>
+              <Btn size="lg" onClick={notPacked} disabled={busy} data-testid="outside-boxed-no">{busy ? "Sending…" : "Not yet"}</Btn>
+              {start === "qty" && <Btn size="lg" kind="quiet" onClick={() => { setErr(""); setStep("totals"); }} data-testid="outside-ask-back">← Back to the quantities</Btn>}
+            </div>
+            <div style={{ fontSize: 15, color: "var(--k-ink-3)", marginTop: 8 }}>Not yet: it goes to the supervisor's planned orders, shipping with {shipNums.join(", ") || "this order"}, to be sent to a station.</div>
+          </div>
+        );
+      })()}
+      {step === "boxes" && <>
       {target && shipNums[0] && (
         <div data-testid="outside-target" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: 15, marginTop: 8 }}>
           <span>Order <b>{shipNums[0]}</b> is sorted</span>
@@ -482,6 +607,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
           <span key={x.size} style={{ color: "var(--k-amber-ink-2)", fontWeight: 700 }}>{x.size}: {x.packed} of {x.want}, {x.packed < x.want ? `${x.want - x.packed} short` : `${x.packed - x.want} over`}</span>
         ))}
       </div>
+      </>}
       {keys && kb && (
         <div data-testid="outside-keys" style={{ position: "sticky", bottom: 0, zIndex: 2, marginTop: 12, padding: "8px 0 4px", background: "var(--k-page)", borderTop: "1px solid var(--k-rule-2)" }}>
           <div style={{ fontSize: 15, color: "var(--k-ink-3)" }}>Typing: <b style={{ color: "var(--k-ink-1)" }}>{kb.label}</b></div>

@@ -54,14 +54,61 @@ describe("Assign an order: a ship-with order packed outside Jersey QC", () => {
     assign("278003, ");
     fireEvent.click(await screen.findByTestId("packed-outside-278003"));
     const form = await screen.findByTestId("outside-dialog");
-    fireEvent.change(within(form).getByLabelText("Box 1 add a size"), { target: { value: "A-L" } });
-    fireEvent.change(within(form).getByLabelText("Box 1 A-L"), { target: { value: "3" } });
+    // Type its Qnty (15 Dec 2026): the quantities first, then "boxed yet?", then the boxes capped at them.
+    fireEvent.change(within(form).getByTestId("outside-totals-add"), { target: { value: "A-L" } });
+    fireEvent.change(within(form).getByLabelText("Order A-L"), { target: { value: "3" } });
+    expect(within(form).getByTestId("outside-totals-sum").textContent).toBe("3");
+    fireEvent.click(within(form).getByTestId("outside-next"));
+    expect(within(form).getByTestId("outside-ask").textContent).toMatch(/Typed: 3 garments/);
+    fireEvent.click(within(form).getByTestId("outside-boxed-yes"));
+    fireEvent.change(within(form).getByLabelText("Box 1 A-L"), { target: { value: "5" } });
+    expect(within(form).getByLabelText("Box 1 A-L").value).toBe("3");   // capped at the quantity typed
     await waitFor(() => expect(within(form).getByTestId("ship-chip-278100").dataset.tone).not.toBe("looking"));
     fireEvent.click(within(form).getByTestId("outside-save"));
     await waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0]).toMatchObject({ order: "278003", shipWith: ["278100"], binBy: "size" });
     fireEvent.click(within(screen.getByTestId("outside-dialog")).getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(screen.getByTestId("packed-outside-278003").textContent).toMatch(/change its boxes/));
+    await waitFor(() => expect(screen.getByTestId("packed-outside-278003").textContent).toMatch(/Its boxes/));
+  });
+});
+
+describe("Type its Qnty and Roster (15 Dec 2026)", () => {
+  it("quantities typed, not packed yet: the planned orders get them as blank garments by size", async () => {
+    const sent = [];
+    const { hub } = await import("../lib/hub.js");
+    hub.sendRoster = async body => { sent.push(body); return { ok: true }; };
+    render(createElement(OutsideOrderDialog, { rosters: [], by: "Sam", initialOrder: "278003", initialShipWith: ["278100"], start: "qty", onClose: () => {} }));
+    fireEvent.click(screen.getByTestId("outside-next"));
+    expect(screen.getByRole("alert").textContent).toMatch(/how many of each size/);
+    fireEvent.change(screen.getByTestId("outside-totals-add"), { target: { value: "A-M" } });
+    fireEvent.change(screen.getByTestId("outside-totals-add"), { target: { value: "Y-L" } });
+    fireEvent.change(screen.getByLabelText("Order A-M"), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText("Order Y-L"), { target: { value: "2" } });
+    fireEvent.click(screen.getByTestId("outside-next"));
+    fireEvent.click(screen.getByTestId("outside-ask-back"));                       // back keeps what was typed
+    expect(screen.getByLabelText("Order A-M").value).toBe("4");
+    fireEvent.click(screen.getByTestId("outside-next"));
+    fireEvent.click(screen.getByTestId("outside-boxed-no"));
+    await screen.findByTestId("outside-planned");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ orderNumber: "278003", plan: true, shipWith: ["278100"], binBy: "size" });
+    expect(sent[0].rows.map(r => r.size)).toEqual(["Y-L", "Y-L", "A-M", "A-M", "A-M", "A-M"]);
+    expect(saved).toHaveLength(0);
+  });
+
+  it("a roster file, boxed: the boxes come with the roster's sizes and teams, capped at its counts", async () => {
+    const file = new File(["Name,Number,Team,Size\nA,1,RED,A-L\nB,2,RED,A-L\nC,3,BLUE,A-M\n"], "r.csv", { type: "text/csv" });
+    render(createElement(OutsideOrderDialog, { rosters: [], by: "Sam", initialOrder: "278003", initialShipWith: ["278100"], start: "roster", file, onClose: () => {} }));
+    const ask = await screen.findByTestId("outside-ask");
+    expect(ask.textContent).toMatch(/3 garments · teams RED, BLUE/);
+    fireEvent.click(screen.getByTestId("outside-boxed-yes"));
+    fireEvent.change(screen.getByLabelText("Box 1 A-L"), { target: { value: "9" } });
+    expect(screen.getByLabelText("Box 1 A-L").value).toBe("2");
+    fireEvent.change(screen.getByLabelText("Box 1 A-M"), { target: { value: "1" } });
+    await waitFor(() => expect(screen.getByTestId("ship-chip-278100").dataset.tone).not.toBe("looking"));
+    fireEvent.click(screen.getByTestId("outside-save"));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0].boxes[0].sizes).toEqual([{ size: "A-M", qty: 1 }, { size: "A-L", qty: 2 }]);
   });
 });
 

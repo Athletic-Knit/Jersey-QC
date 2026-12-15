@@ -45,15 +45,22 @@ describe("Ships with: only orders that exist", () => {
     expect(screen.getByTestId("ship-chip-278002").textContent).toMatch(/Waiting Ltd · in Jersey QC/);
     expect(screen.getByTestId("ship-chip-278003").textContent).toMatch(/Eagle Beaver · not sent to a station yet/);
     expect(screen.queryByTestId("ship-missing")).toBeNull();
-    expect(screen.getByTestId("ship-row-123456")).toBeTruthy();                       // its row: type its boxes, or upload its roster
-    expect(screen.getByTestId("packed-outside-123456")).toBeTruthy();
-    // Its roster file: to the planned orders as 123456, shipping with 278100.
+    expect(screen.getByTestId("ship-row-123456")).toBeTruthy();                       // its row: Type its Qnty, or Roster (15 Dec 2026)
+    expect(screen.getByTestId("packed-outside-123456").textContent).toBe("📦 Type its Qnty");
+    expect(screen.getByTestId("ship-row-123456").textContent).toMatch(/📂 Roster/);
+    // Its roster file: the form asks whether it is boxed yet; not yet → the planned orders as 123456, shipping with 278100.
     const file = new File(["Name,Number,Size\nSMITH,7,A-L\n"], "stock.csv", { type: "text/csv" });
     fireEvent.change(screen.getByTestId("ship-roster-123456"), { target: { files: [file] } });
+    const ask = await screen.findByTestId("outside-ask");
+    expect(ask.textContent).toMatch(/From stock\.csv: 1 garment/);
+    expect(ask.textContent).toMatch(/Is order 123456 boxed or packed yet\?/);
+    fireEvent.click(screen.getByTestId("outside-boxed-no"));
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({ orderNumber: "123456", plan: true, shipWith: ["278100"] });
+    expect(sent[0]).toMatchObject({ orderNumber: "123456", plan: true });
+    expect(sent[0].shipWith).toEqual(["278100", "278001", "278002", "278003"]);   // this order first, then the rest of the shipment
     expect(sent[0].rows).toHaveLength(1);
-    await screen.findByTestId("ship-roster-sent-123456");
+    await screen.findByTestId("outside-planned");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
     fireEvent.click(screen.getByTestId("assign-send"));
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1].shipWith).toEqual(["278001", "278002", "278003", "123456"]);

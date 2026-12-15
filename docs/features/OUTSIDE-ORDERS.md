@@ -46,7 +46,7 @@ The paper packer knows only **how many of each size went in each box**, and the 
 **📦 Packed outside Jersey QC** opens `OutsideOrderDialog` from:
 
 - the board's **Orders** tab (the button `outside-open` in `OrdersTab.jsx`);
-- under **Ships with** on **Assign an order**: **📦 278792: type its boxes** for each number that is not a Jersey QC order, or that was already saved as packed outside (then **✎ 278792: change its boxes**). The form opens over Assign an order with the order packed outside and this order in its Ships with (`PackedOutsideButtons` in App.jsx, 11 Dec 2026). Esc closes only the form;
+- under **Ships with** on **Assign an order**: **📦 Type its Qnty** and **📂 Roster** for each number that is not a Jersey QC order, or **✎ Its boxes** for one already saved as packed outside (since 15 Dec 2026; see "Quantities first" below). The form opens over Assign an order with the order packed outside and this order in its Ships with (`PackedOutsideButtons` in App.jsx, 11 Dec 2026). Esc closes only the form;
 - **at the station** (11 Dec 2026): under **Ships with** on Set up the order, and on the Packing screen's 🚚 Ships with panel beside an order "not in Jersey QC". There the form types on the screen's keys (`StationOutside` in App.jsx, the form's `keys` prop), except the quantity boxes (sizes, a team's sizes, extras): they take no keypad, only their own ▲ ▼ arrows (`arrowsOnly` in OutsideOrderDialog.jsx; the co-op, 14 Dec 2026). See the decision about this in section 7.
 
 A click beside the form does nothing; ✕, Cancel and Esc ask first when something is typed (`keepOpen`, `askClose`).
@@ -216,3 +216,12 @@ All of these passed on 11 Dec 2026 (92 tests in the first three lines).
 - An order found in neither Paragon nor the website (a stock order) is no longer refused: the lookup line says **No roster found for N** in amber and Save saves what was typed.
 - A size column of a box has its ✕ (`removeSize`) when the order's roster is not known; every box has its ✕, the only one too.
 - An order saved before and now with nothing typed: Save asks, then `hub.removeOutside(order)` → `DELETE /api/hub/outside/:order` (hub-plugin.js): its ledger record goes, the boxes it left open that nobody took go, a pool box it went into is given back; 409 while a station holds one of its boxes, 404 when there is nothing. The other order's Box X of Y no longer counts it. Tests: `board-outside.test.jsx`, `outside.test.js`.
+
+## Quantities first, then "boxed yet?" (the user, 15 Dec 2026)
+
+- The Ships with row's buttons are **📦 Type its Qnty** and **📂 Roster** (`PackedOutsideButtons`, App.jsx). They open the form with `start`: `"qty"` or `"roster"` (with `file`); a saved order's **✎ Its boxes** and the board's Orders tab open it as before (`start` `"boxes"` or none).
+- Steps (`step` in OutsideOrderDialog.jsx): `totals` (a size table: **＋ size**, how many, ✕; the lookup fills it while nothing is typed) → `ask` (the sizes, then **Is order N boxed or packed yet?**) → `boxes` (the form as before). From a roster file the form reads it (`rowsOfFile`, step `reading`) and goes straight to `ask`, with its sizes, teams and styles.
+- `given` = { sizes, teams, styles, rows, fileName } stands in for the lookup's sizes (`wanted`), so each box's sizes are those quantities and each is capped at them; more go under ＋ Extras.
+- **Not yet**: `sendShipRows` (src/lib/shiproster.js) sends the garments (the file's rows, or the typed sizes as blank rows, `rowsOfTotals`) to the hub as a planned roster of that order, `shipWith` the shipment; the form says "not packed yet" (`outside-planned`). Nothing is saved as packed outside.
+- **← Back** on the boxes goes to the question, and **← Back to the quantities** on the question to the quantities, keeping what was typed.
+- Tests: `packed-outside-from-ship.test.jsx` ("Type its Qnty and Roster"), `board-shipcheck.test.jsx`.

@@ -42,7 +42,6 @@ import { STATIONS, DEFAULT_ORDER_GARMENT } from "../config.js";
 import { cleanOrderCounts, typesOf, typeLabel, constructionFromParagon } from "../lib/construction.js";
 import { lookupNotes } from "../lib/orderlookup.js";
 import { useShipCheck } from "./useShipCheck.js";
-import { sendShipRoster } from "../lib/shiproster.js";
 import { JerseyTypePicker, GarmentPicker, ConstructionPicker, OrderCountsPicker, BinByPicker, ShipWithField, StopSignPicker, TackingPicker, OrderLookupNote, PackedOutsideButtons } from "../App.jsx";
 import OutsideOrderDialog from "./OutsideOrderDialog.jsx";
 import { constructionStop, qcInUse, stationLabel, FONT_DISPLAY } from "../shared.js";
@@ -307,6 +306,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
   // A ship-with order packed outside Jersey QC (the user, 11 Dec 2026): its button opens that form over this one, with
   // both numbers filled in. Not for a number that is a Jersey QC order (sent, or run at a station).
   const [outsideFor, setOutsideFor] = useState("");
+  const [outsideHow, setOutsideHow] = useState(null);   // how the Ships with row opened the form (15 Dec 2026)
   const outsideNums = shipNums.filter(n => shipChecks[n]?.state !== "jqc" || shipChecks[n]?.hand);
   const outsideDone = Object.fromEntries(shipNums.filter(n => shipChecks[n]?.hand).map(n => [n, true]));
   // Boxes another order of the shipment left open for this one (the user's test, 10 Dec 2026: a box packed by hand was
@@ -472,7 +472,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
           </fieldset>
           {!lookupFirst && orderField}
           <Field label="Customer" hint="on the box's outside label"><input value={customer} onChange={e => setCustomer(e.target.value)} placeholder="e.g. Source for Sports" style={input} /></Field>
-          <Field label="Ships with" hint="other order numbers, boxed together"><ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" screenKeys={false} chips={shipChips} /><PackedOutsideButtons numbers={outsideNums} done={outsideDone} onOpen={setOutsideFor} onUpload={(n, f) => sendShipRoster({ number: n, file: f, shipWith: [order.trim()], by }).then(() => shipRecheck(n))} /></Field>
+          <Field label="Ships with" hint="other order numbers, boxed together"><ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" screenKeys={false} chips={shipChips} /><PackedOutsideButtons numbers={outsideNums} done={outsideDone} onOpen={(n, how) => { setOutsideHow(how || null); setOutsideFor(n); }} /></Field>
           <Field label="Notes for the station"><textarea value={notes} onChange={e => setNotes(e.target.value)} rows={1} placeholder="remarks from the order paper" style={{ ...input, resize: "vertical" }} /></Field>
         </Step>
         <Step n={2} title="The garment">
@@ -553,7 +553,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
           </div>
         </Step>
       </div>
-      {outsideFor && <OutsideOrderDialog rosters={rosters} by={by} initialOrder={outsideFor} initialShipWith={[order.trim(), ...shipNums.filter(x => x !== outsideFor)].filter(Boolean)} initialCustomer={customer} initialBinBy={binBy}
+      {outsideFor && <OutsideOrderDialog rosters={rosters} by={by} initialOrder={outsideFor} initialShipWith={[order.trim(), ...shipNums.filter(x => x !== outsideFor)].filter(Boolean)} initialCustomer={customer} initialBinBy={binBy} start={outsideHow?.start} file={outsideHow?.file}
         onClose={() => setOutsideFor("")} onSaved={() => shipRecheck(outsideFor)} />}
     </Dialog>
   );

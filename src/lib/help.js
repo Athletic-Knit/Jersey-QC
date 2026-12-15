@@ -290,7 +290,7 @@ export const HELP_TOPICS = [
     words: ["login", "pin", "role", "name", "station"],
   }),
   T({
-    id: "setup", group: "howto", screens: ["setup"], updated: "2026-12-14",
+    id: "setup", group: "howto", screens: ["setup"], updated: "2026-12-15",
     title: "Start an order",
     when: "The \"Set up the order\" screen: the order on the left, the garment on the right.",
     steps: [
@@ -299,7 +299,7 @@ export const HELP_TOPICS = [
       "An order the supervisor sent comes with what they chose: the garment, the boxes, and whether it has a STOP sign. Check them; you can still change them.",
       "A roster file or the supervisor's roster always wins over the website's. Anything you change by hand stays.",
       "**Customer**: printed on the box's outside label. Left empty, the team name prints.",
-      "**Ships with**: under it, one row an order. An order packed outside Jersey QC (by hand, on paper)? **📦 278792: type its boxes**: the form opens with both order numbers filled in. Type each box's sizes on the screen's keys, set how many of each with the ▲ ▼ arrows in its box, then **Save order …**. Have its roster file (a stock order the website does not have)? **📂 Upload 278792's roster**: it goes to the supervisor's planned orders, shipping with this one.",
+      "**Ships with**: under it, one row an order. Each row has two buttons. **📦 Type its Qnty**: type how many of each size it has, then **Save**. Or **📂 Roster**: pick its roster file. Either way the form asks **Is it boxed or packed yet?** **✓ Yes** and you say what went in each box (each size can only go up to the quantities); **Not yet** and it goes to the supervisor's planned orders, shipping with this one. Type the boxes' sizes on the screen's keys and set how many with the ▲ ▼ arrows in each box, then **Save order …**.",
       "**Ships with**: the other orders' numbers, only if they ship together.",
       "**Boxes**: By team, By size or Not sorted (it may say \"set by the supervisor\").",
       "**Garment type**: ECHL, ECHL replica, Cut & Sew (inspected as ECHL) or Sublimated. It decides the flag reasons offered.",
@@ -492,13 +492,13 @@ export const HELP_TOPICS = [
     words: ["search", "filter", "sort", "roster", "table"],
   }),
   T({
-    id: "packing", group: "howto", screens: ["packing"], picture: "packing", updated: "2026-12-14",
+    id: "packing", group: "howto", screens: ["packing"], picture: "packing", updated: "2026-12-15",
     title: "Packing: what to do now",
     when: "**📦 Packing / Summary** (bottom left). The strip at the top says what to do now, with the one button that does it; what just printed shows in the same strip.",
     steps: [
       "Ships with another order? **🚚 Ships with … ✎ Change** (or **✎ Add a ships-with order** when there is none) adds or takes off a ships-with order number on the running order: type it on the keys, ✕ takes one off, **✓ Save**.",
       "A box another order of the shipment left open for this one shows in the **🚚 Ships with** panel: **📦 Order 278805 left Box 1 open for this order** with **Take it as a box of this order** (it joins the Open boxes) or **Not this order**. Also on an order already finished: taking it opens the order again.",
-      "**🚚 Ships with** says an order is **not in Jersey QC** because it was packed by hand? Tap **📦 278792: type its boxes** there: the form opens with both order numbers filled in. Saved, the order reads \"packed outside Jersey QC\" and counts in the shipment's boxes.",
+      "**🚚 Ships with** says an order is **not in Jersey QC** because it was packed by hand? Tap **📦 Type its Qnty** (or **📂 Roster**) there: the form opens with both order numbers filled in. Saved, the order reads \"packed outside Jersey QC\" and counts in the shipment's boxes.",
       "Three lanes, left to right, as a garment moves: **On the table** (passed, no box yet), **Open** (boxes being filled), **Closed** (and the DAMAGED box under it).",
       "\"Now: keep scanning · N to go\": close, and carry on. You can start and close boxes at any time.",
       "\"Now: put the N garments on the table in a box\": press **▶ Start packing** (tap what goes in), or **＋ Put in** on an open box. A box holds only what you put in it: what passes later waits on the table.",
@@ -993,7 +993,7 @@ export const HELP_TOPICS = [
     words: ["station", "panel", "pace", "idle", "order number", "remove"],
   }),
   T({
-    id: "board-assign", board: true, group: "howto", screens: ["board"], added: "2026-12-04", updated: "2026-12-14",
+    id: "board-assign", board: true, group: "howto", screens: ["board"], added: "2026-12-04", updated: "2026-12-15",
     title: "Assign an order",
     when: "**＋ Assign an order** in the header, **Assign an order** on a station's tile, or **＋ A new order** in a station's panel.",
     steps: [
@@ -1058,11 +1058,11 @@ export const HELP_TOPICS = [
     words: ["orders", "list", "day", "date", "range", "order sheet", "excel", "batch", "batch problem", "same flag", "repeat"],
   }),
   T({
-    id: "board-outside", board: true, group: "howto", screens: ["board"], added: "2026-12-10", updated: "2026-12-14",
+    id: "board-outside", board: true, group: "howto", screens: ["board"], added: "2026-12-10", updated: "2026-12-15",
     title: "An order packed outside Jersey QC",
     when: "Two orders ship together and one of them was done, or will be done, without Jersey QC. Orders tab → **📦 Packed outside Jersey QC**, or on **Assign an order** the button under **Ships with**.",
     steps: [
-      "Typing **Ships with** on Assign an order? Under it, **📦 278792: type its boxes** for each number that is not a Jersey QC order opens this form over Assign an order with both numbers filled in. Save, and the button reads **✎ 278792: change its boxes**; Esc or Cancel goes back to Assign an order.",
+      "Typing **Ships with** on Assign an order? Under it, each number that is not a Jersey QC order has a row. **📦 Type its Qnty**: type how many of each size it has, then **Save**. Or **📂 Roster**: pick its roster file. Either way the form asks **Is it boxed or packed yet?** **✓ Yes** and you say what went in each box (each size can only go up to the quantities); **Not yet** and it goes to the supervisor's planned orders, shipping with this one. Saved as boxed, its button reads **✎ Its boxes**; Esc or Cancel goes back to Assign an order.",
       "Several teams in one box: in **Team**, pick **All teams** or **Several teams…**, then tap the teams in the box. Each team gets its own row of sizes to type in, and the box's total is under them. Tap teams down to one to go back to one row.",
       "Three or more orders in one shipment: the form gets every Ships with number. A box an order packed by hand left open for this one is already on the form (**Into Box 3 of 278792**; ✕ takes it off), and this order's own boxes go on from the next number (\"The shipment has 3 boxes already … from Box 4\"), as Box X of Y prints them.",
       "Type the **Order number**. Paragon and the website fill the customer and the order's sizes and teams (on a server with the order lookup); an order found in neither (a stock order) says **No roster found** and is saved as you type it. Saved before? Its boxes come back as they were saved.",

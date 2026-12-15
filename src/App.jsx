@@ -44,7 +44,6 @@ import { checksOfReason } from "./lib/checks.js";
 import { checksForOrder, typesOf, typeLabel, menuKinds, constructionFromForm, constructionFromParagon, cleanOrderConstruction, cleanOrderCounts, styleInfo } from "./lib/construction.js";
 import { readOrderPdf } from "./lib/orderpdf.js";
 import { touchDay, addDaySpell, dayTotals, dayOf, allowed, APP_BREAKS, SHIFT_MIN } from "./lib/dayclock.js";
-import { sendShipRoster } from "./lib/shiproster.js";
 import { hub, stationId, snapshotOf, stationUse, holdPrints, setPrintRolls, rollFor, cachedFloorConfig, loadFloorConfig, operatorsFrom, checkPin, stationLabelSet, stationPrintRules, setOrderLabels, orderLabelState, labelStateOf, refreshFloorConfig, labelSetOf, LABELS_NONE } from "./lib/hub.js";
 import { printsOn, labelsFor } from "./lib/printrules.js";
 import { lookupNotes, webColours } from "./lib/orderlookup.js";
@@ -265,47 +264,36 @@ const CHIP_TONES = {
   looking: ["var(--k-bg-sky)", "var(--k-sky-ink-3)", "var(--k-sky)"],
 };
 // A ship-with order packed outside Jersey QC (the user, 11 Dec 2026): under Ships with on Assign an order and the station's
-// order setup, and on the Packing screen's Ships with panel, a button a number opens the outside-order form with this order
-// and that one filled in. `done`: number -> true when it is saved as packed outside already (the button changes it).
-// Under Ships with, one row a ship-with order (UAT, 14 Dec 2026: a stock order is in neither Paragon nor the website, and
-// there was no way on): its number, 📦 Type its boxes (the order-packed-outside form) and 📂 Upload its roster (a roster
-// file the website did not have: it goes to the board's planned orders as that order, shipping with this one, so the
-// supervisor sends it to a station when it is its turn). `onUpload(number, file)` → a promise; none: no upload column.
-export function PackedOutsideButtons({ numbers = [], onOpen, done = {}, big = false, onUpload = null, uploaded = {} }) {
-  const [state, setState] = useState({});   // number → "sending" | "sent" | error text
+// order setup, and on the Packing screen's Ships with panel, one row a ship-with order with two buttons (15 Dec 2026, the
+// user: only "Type its Qnty" and "Roster"). Both open the order-packed-outside form (OutsideOrderDialog): `onOpen(number,
+// { start: "qty" })` types the order's quantities by size first, `onOpen(number, { start: "roster", file })` takes them from
+// a roster file; then the form asks whether the order is boxed or packed yet. `done`: number -> true when it is saved as
+// packed outside already (its button opens the boxes). `roster`: false leaves the Roster column out.
+export function PackedOutsideButtons({ numbers = [], onOpen, done = {}, big = false, roster = true }) {
   if (!numbers.length || !onOpen) return null;
   const fs = big ? 17 : 15;
   const btn = { padding: big ? "8px 14px" : "5px 12px", borderRadius: 999, border: "1px solid var(--k-blue)", background: "var(--k-card)", color: "var(--k-blue-ink)", fontWeight: 700, fontSize: fs, cursor: "pointer", whiteSpace: "nowrap" };
-  const upload = async (n, f) => {
-    if (!f) return;
-    setState(s => ({ ...s, [n]: "sending" }));
-    try { await onUpload(n, f); setState(s => ({ ...s, [n]: "sent" })); }
-    catch (e) { setState(s => ({ ...s, [n]: `Not sent: ${e.message}` })); }
-  };
   return (
-    <table data-testid="packed-outside" style={{ borderCollapse: "collapse", marginTop: 8, fontSize: fs, width: "100%" }}>
+    <table data-testid="packed-outside" style={{ borderCollapse: "collapse", marginTop: 8, fontSize: fs }}>
       <thead><tr style={{ color: "var(--k-ink-3)", textAlign: "left" }}>
         <th style={{ padding: "4px 8px 4px 0", fontWeight: 700 }}>Ships with</th>
-        <th style={{ padding: "4px 8px", fontWeight: 700 }}>Packed outside Jersey QC</th>
-        {onUpload && <th style={{ padding: "4px 8px", fontWeight: 700 }}>Or its roster file</th>}
+        <th colSpan={roster ? 2 : 1} style={{ padding: "4px 8px", fontWeight: 700 }}>Its garments</th>
       </tr></thead>
       <tbody>
-        {numbers.map(n => { const st = state[n] || (uploaded[n] ? "sent" : ""); return (
+        {numbers.map(n => (
           <tr key={n} data-testid={`ship-row-${n}`} style={{ borderTop: "1px solid var(--k-rule)" }}>
             <td style={{ padding: "6px 8px 6px 0", fontWeight: 800 }}>{n}</td>
             <td style={{ padding: "6px 8px" }}>
-              <button type="button" onClick={() => onOpen(String(n))} data-testid={`packed-outside-${n}`} style={btn}>{done[n] ? `✎ ${n}: change its boxes` : `📦 ${n}: type its boxes`}</button>
+              <button type="button" onClick={() => onOpen(String(n), { start: done[n] ? "boxes" : "qty" })} data-testid={`packed-outside-${n}`} title={`Type order ${n}'s quantities by size`} style={btn}>{done[n] ? "✎ Its boxes" : "📦 Type its Qnty"}</button>
             </td>
-            {onUpload && <td style={{ padding: "6px 8px" }}>
-              {st === "sent" ? <span data-testid={`ship-roster-sent-${n}`} style={{ color: "var(--k-green-ink)", fontWeight: 700 }}>✓ Roster uploaded: in the planned orders</span>
-                : <label style={{ ...btn, display: "inline-block", opacity: st === "sending" ? 0.6 : 1 }}>
-                    {st === "sending" ? "Sending…" : `📂 Upload ${n}'s roster`}
-                    <input type="file" accept=".csv,.tsv,.txt,.xlsx,.xls" data-testid={`ship-roster-${n}`} style={{ display: "none" }} disabled={st === "sending"} onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; upload(n, f); }} />
-                  </label>}
-              {st && st !== "sent" && st !== "sending" && <div style={{ color: "var(--k-red-ink)", fontSize: 14, marginTop: 4 }}>{st}</div>}
+            {roster && <td style={{ padding: "6px 8px" }}>
+              <label style={{ ...btn, display: "inline-block" }} title={`Order ${n}'s roster file`}>
+                📂 Roster
+                <input type="file" accept=".csv,.tsv,.txt,.xlsx,.xls" data-testid={`ship-roster-${n}`} style={{ display: "none" }} onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onOpen(String(n), { start: "roster", file: f }); }} />
+              </label>
             </td>}
           </tr>
-        ); })}
+        ))}
       </tbody>
     </table>
   );
@@ -318,7 +306,7 @@ function StationOutside({ ask, by, onClose, onSaved }) {
   if (!rosters) return null;
   return (
     <Suspense fallback={null}>
-      <OutsideOrderDialog keys zIndex={2600} rosters={rosters} by={by} initialOrder={ask.order} initialShipWith={ask.shipWith || []} initialCustomer={ask.customer || ""} initialBinBy={ask.binBy || ""} onClose={onClose} onSaved={onSaved} />
+      <OutsideOrderDialog keys zIndex={2600} rosters={rosters} by={by} initialOrder={ask.order} initialShipWith={ask.shipWith || []} initialCustomer={ask.customer || ""} initialBinBy={ask.binBy || ""} start={ask.start} file={ask.file} onClose={onClose} onSaved={onSaved} />
     </Suspense>
   );
 }
@@ -1268,6 +1256,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
   const [picked,  setPicked]  = useState(initial?.picked || null);     // a roster the supervisor sent
   const [shipText, setShipText] = useState(initial?.shipText ?? "");     // the orders this one ships with ("264248, 264249"), from the order form
   const [outsideFor, setOutsideFor] = useState("");   // a ship-with order packed outside Jersey QC, its form open (11 Dec 2026)
+  const [outsideHow, setOutsideHow] = useState(null);   // { start: "qty" | "roster" | "boxes", file } (15 Dec 2026)
   const fileRef = useRef(null);
   // A non-rostered order (the co-op, 1 Dec 2026): no roster file, the sizes and quantities typed in.
   const [typed, setTyped] = useState(initial?.typed === true);
@@ -1552,7 +1541,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
           <label style={labelSt}>Ships with <span style={{ color: "var(--k-ink-3b)", fontWeight: 400 }}>— the other order numbers on the order form; empty when it ships alone</span></label>
           {/* A number keypad only (the owner, 20 Nov 2026); a comma goes in by itself after every six digits, and "Next number" ends a shorter one. Each number is a chip with an ✕ (25 Nov 2026). */}
           <ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" keysInline={!sideBySide} onFocusChange={setShipKeys} inputRef={shipRef} />
-          <PackedOutsideButtons numbers={orderList(shipText).filter(n => n !== order.trim())} onOpen={setOutsideFor} onUpload={(n, f) => sendShipRoster({ number: n, file: f, shipWith: [order.trim()] })} />
+          <PackedOutsideButtons numbers={orderList(shipText).filter(n => n !== order.trim())} onOpen={(n, how) => { setOutsideHow(how || null); setOutsideFor(n); }} />
         </div>
         <div style={{ marginBottom: 14 }}>
           <label style={labelSt}>Boxes — how the order is sorted{picked?.binBy ? <span style={{ color: "var(--k-blue-ink)", fontWeight: 400 }}> · set by the supervisor</span> : null}</label>
@@ -1586,7 +1575,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
           <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.tsv,.txt" style={{ display: "none" }} onChange={handleFile} />
         </div>
         {showSizes && <TypedSizesModal lines={lines} item={itemName} onChange={setLines} onClose={() => setShowSizes(false)} />}
-        {outsideFor && <StationOutside ask={{ order: outsideFor, shipWith: [order.trim(), ...orderList(shipText).filter(x => x !== outsideFor && x !== order.trim())].filter(Boolean), customer, binBy }} by={operatorName} onClose={() => setOutsideFor("")} />}
+        {outsideFor && <StationOutside ask={{ order: outsideFor, shipWith: [order.trim(), ...orderList(shipText).filter(x => x !== outsideFor && x !== order.trim())].filter(Boolean), customer, binBy, ...(outsideHow || {}) }} by={operatorName} onClose={() => setOutsideFor("")} />}
         </div>
         {/* Right: the garment (its type, for the flag reasons, and the outline for the damage); while a box on the left
             is being typed in, its keypad instead, so the page keeps its size (the co-op, 30 Nov 2026). */}
@@ -5357,6 +5346,7 @@ function PackingScreen({ orderNumber, by = "team", outsideBy = "", customer = ""
   const [weighFor, setWeighFor] = useState(null);   // ⚖ Weigh: { bin, start: "weight" | "count" } (8 Dec 2026)
   const [printMenu, setPrintMenu] = useState(false);
   const [outsideFor, setOutsideFor] = useState("");   // a ship-with order packed outside Jersey QC, its form open (11 Dec 2026)
+  const [outsideHow, setOutsideHow] = useState(null);   // { start: "qty" | "roster" | "boxes", file } (15 Dec 2026)
   const sub = useRef(false);   // a dialog over this screen has Esc
   useEffect(() => { sub.current = !!starting || !!doneFor || !!weighFor || !!counting || !!outsideFor || shipEdit !== null; }, [starting, doneFor, weighFor, counting, outsideFor, shipEdit]);
   // Two tabs on one screen, "Packing / Summary" (the co-op, 27 Nov 2026): one place to find both, one Close.
@@ -5510,7 +5500,7 @@ function PackingScreen({ orderNumber, by = "team", outsideBy = "", customer = ""
               </div>
             ))}
             {/* Not in Jersey QC, or typed in as packed outside it: its boxes typed (or changed) here (the user, 11 Dec 2026). */}
-            <PackedOutsideButtons big numbers={ship.infos.filter(i => (!i.inJqc && i.state !== "loading") || i.outside).map(i => i.order)} done={Object.fromEntries(ship.infos.filter(i => i.outside).map(i => [i.order, true]))} onOpen={setOutsideFor} onUpload={(n, f) => sendShipRoster({ number: n, file: f, shipWith: [orderNumber] }).then(() => onShipSaved?.())} />
+            <PackedOutsideButtons big numbers={ship.infos.filter(i => (!i.inJqc && i.state !== "loading") || i.outside).map(i => i.order)} done={Object.fromEntries(ship.infos.filter(i => i.outside).map(i => [i.order, true]))} onOpen={(n, how) => { setOutsideHow(how || null); setOutsideFor(n); }} />
           </div>
         )}
         {/* The Open lane takes half the width, its boxes two across when they fit (4 Dec 2026: four open boxes of a big order
@@ -5602,7 +5592,7 @@ function PackingScreen({ orderNumber, by = "team", outsideBy = "", customer = ""
           </div>
         </div>
       )}
-      {outsideFor && <StationOutside ask={{ order: outsideFor, shipWith: [String(orderNumber), ...(ship?.infos || []).map(i => String(i.order)).filter(x => x !== outsideFor)], customer, binBy: by }} by={outsideBy} onClose={() => setOutsideFor("")} onSaved={() => onShipSaved?.()} />}
+      {outsideFor && <StationOutside ask={{ order: outsideFor, shipWith: [String(orderNumber), ...(ship?.infos || []).map(i => String(i.order)).filter(x => x !== outsideFor)], customer, binBy: by, ...(outsideHow || {}) }} by={outsideBy} onClose={() => setOutsideFor("")} onSaved={() => onShipSaved?.()} />}
       {doneFor && <BoxDoneModal noun={noun} by={by} box={doneFor} on={weighOn} estimate={estimateFor} onBack={() => setDoneFor(null)}
         onClose={(size, weight, ids, counted, fill) => { const b = doneFor.bin; setDoneFor(null); onFull(b, { size, weight, ids, counted, fill }); }} />}
     </div>
