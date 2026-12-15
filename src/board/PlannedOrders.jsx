@@ -9,6 +9,7 @@
 // Writes go through hub.assignRoster / hub.planRoster / hub.removeRoster; a planned roster is never offered to a
 // station because the hub leaves it out of GET /rosters unless ?all=1 (src/lib/queue.js plannedOrders).
 // Guide: docs/features/BOARD.md.
+import { askConfirm } from "../lib/ask.js";
 import { useMemo, useState } from "react";
 import { hub } from "../lib/hub.js";
 import { STATIONS } from "../config.js";
@@ -84,7 +85,7 @@ export function PlannedSection({ rosters, stations, todayStr, by, onPlan, onEdit
     onChanged();
   };
   const setDay = (r, day) => hub.planRoster(r.id, day, by).then(onChanged).catch(() => onMsg("Could not update the hub."));
-  const remove = r => { if (window.confirm(`Take planned order ${r.orderNumber} off the list? It is deleted; plan it again to bring it back.`)) hub.removeRoster(r.id).then(onChanged).catch(() => onMsg("Could not update the hub.")); };
+  const remove = async r => { if (await askConfirm(`Take planned order ${r.orderNumber} off the list? It is deleted; plan it again to bring it back.`)) hub.removeRoster(r.id).then(onChanged).catch(() => onMsg("Could not update the hub.")); };
 
   const td = { padding: "12px 16px", borderBottom: "1px solid var(--k-rule)", fontSize: 16, verticalAlign: "middle" };
   const sel = { ...input, width: "auto", padding: "8px 10px", fontSize: 15 };

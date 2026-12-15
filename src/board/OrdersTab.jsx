@@ -9,6 +9,7 @@
 // (repeats.js, filed by the hub on the record), and the ship-with lines (useShipBoard.js). The tab fetches the
 // ledger itself (useLedgerOrders, every 20 s); the rosters and the pile come from Board.jsx.
 // Guide: docs/features/BOARD.md.
+import { askConfirm } from "../lib/ask.js";
 import { stationQueue, ordinal, byQueue, plannedOrders } from "../lib/queue.js";
 import { PlannedSection } from "./PlannedOrders.jsx";
 import DayPicker from "./DayPicker.jsx";
@@ -104,7 +105,7 @@ export default function OrdersTab({ rosters, pile, stations, todayStr, by, onOpe
   };
   const release = r => hub.releaseRoster(r.id).then(() => { onMsg(`Order ${r.orderNumber} can be taken by another station.`); onChanged(); }).catch(() => onMsg("Could not update the hub."));
   const toPlan = r => hub.planRoster(r.id, "", by).then(() => { onMsg(`Order ${r.orderNumber} is back in the planned orders.`); onChanged(); }).catch(e => onMsg(e?.status === 409 ? `Order ${r.orderNumber} has started already.` : "Could not update the hub."));
-  const remove = r => { if (window.confirm(`Take order ${r.orderNumber} off the list? The stations will not be offered it any more.`)) hub.removeRoster(r.id).then(onChanged).catch(() => onMsg("Could not update the hub.")); };
+  const remove = async r => { if (await askConfirm(`Take order ${r.orderNumber} off the list? The stations will not be offered it any more.`)) hub.removeRoster(r.id).then(onChanged).catch(() => onMsg("Could not update the hub.")); };
 
   const th = { textAlign: "left", fontSize: 14, fontWeight: 700, color: "var(--k-ink-3)", padding: "12px 14px", borderBottom: "1px solid var(--k-rule)", whiteSpace: "nowrap" };
   const td = { padding: "14px 14px", borderBottom: "1px solid var(--k-rule)", fontSize: 16, verticalAlign: "middle" };

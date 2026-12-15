@@ -48,6 +48,10 @@ export function replaySteps(events) {
       const detected = e.read ? parseRead(e.read) : null;
       if (e.status === "undo")    return { kind: "undo", ...row, label: `un-check #${row.number} ${row.size} ${row.team}` };
       if (e.status === "missing") return { kind: "missing", ...row, label: `missing #${row.number} ${row.size} ${row.team}` };
+      // A garment counted on the count screen (no name, no number: nothing to read) is counted again there, and a pass
+      // typed By hand is typed again (15 Dec 2026: an order of blank garments replayed nothing before).
+      if (!detected && e.status === "pass" && /^Counted/.test(String(e.reason || ""))) return { kind: "count", ...row, label: `count ${row.size} ${row.team}`.trim() };
+      if (!detected && (e.status === "pass" || e.status === "manual") && e.typed) return { kind: "typed", ...row, label: `typed #${row.number} ${row.size}`.trim() };
       if (!detected) return { kind: "skip", ...row, label: `${e.status}: ${String(e.reason || "").slice(0, 40)} (no read)` };
       const off = e.status === "flagged" && !!e.offRoster;
       const dup = e.status === "flagged" && (!!e.dup || /^duplicate/i.test(String(e.reason || "")));

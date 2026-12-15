@@ -220,3 +220,7 @@ Recognition changes (prompt, model, matcher) are tested differently, with the li
 
 - Green screen: no order notes, no Style badge. Yellow list: no team or style on an order sorted by size; an extra column only when it tells rows apart; no per-letter wrapping. The camera row wraps so Count garments is never cut off.
 - Order setup: Cut & Sew garment type, Tacking Yes / No, the Ships with table. Goalie sizes read AG-XL.
+
+## Questions in the page, not the browser (the user, 15 Dec 2026)
+
+The browser's own `confirm()` / `prompt()` boxes took the station (and the board) out of full screen. Every question now goes through `askConfirm` / `askText` (`src/lib/ask.js`), drawn by `<AskHost />` (`src/AskHost.jsx`, mounted in main.jsx): Sign out, Replace the roster, Un-check, Pass (back / found), Print N labels, the board's Remove / Take off the board / Set the order number, the outside-order form's Close without saving and Remove its boxes. Keys stop at the question (Esc cancels; the pedal answers nothing). A new question uses `askConfirm`, never `window.confirm`.

@@ -2278,3 +2278,12 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** not tried on a station with a real ship-with order; not on testing or production.
 - **Docs:** CLAUDE.md, docs/features/OUTSIDE-ORDERS.md.
 - **Help:** board-outside
+
+## 2026-12-15 · Questions asked in the page (full screen stays); the replay counts blank garments
+- **Asked (the user, 15 Dec 2026):** every pop-up question (e.g. "Remove order 272765's boxes?") took the station out of full screen; stay in the mode you were in after OK. And check the UI changes by replaying Station 1's orders on production after 12:20 on 14 Dec through the real screens, not typed by hand.
+- **Changed:** `src/lib/ask.js` (`askConfirm`, `askText`) and `src/AskHost.jsx` (mounted in main.jsx) replace all 10 `window.confirm` and 2 `window.prompt` calls (App.jsx, board OrdersTab, PlannedOrders, StationPanel, OutsideOrderDialog). Keys stop at the question; Esc cancels; the pedal answers nothing. The replay (`replaySteps` in replay.js, the player in App.jsx) now counts garments the floor counted on the count screen (`count` steps) and types again a pass typed By hand (`typed` steps).
+- **Tried:** production's 14 Dec ledger (read only) for Station 1 after 12:20, replayed on the feature server (5176): 272765 27/27 (21 green, 6 lists, goalie sizes AG-S..AG-XL, no team or style on the by-size tiles), 262604 13/13 (12 counted, #96 typed: green "Entered by hand"), 276320 35/35 (4 counted, 2 flagged, letter-by-letter name hints, Count garments beside By hand), 276905 22/22 (1 duplicate), 275529 15/15. No red screens; the green screen showed no notes and no style; Decoration was asked on the Cut & Sew order 272765. Sign out showed the in-app question.
+- **Tests:** `ask-host.test.jsx` (in-app question, keys, text, the fallback), `replay.test.js` (count and typed steps). Lint clean; full suite run.
+- **Not done:** the replays packed no boxes (the floor's box steps are not in the ledger); not on testing or production.
+- **Docs:** CLAUDE.md, docs/features/STATION-UI.md.
+- **Help:** none — the same questions, now drawn in the page instead of the browser's box

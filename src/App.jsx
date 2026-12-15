@@ -44,6 +44,7 @@ import { checksOfReason } from "./lib/checks.js";
 import { checksForOrder, typesOf, typeLabel, menuKinds, constructionFromForm, constructionFromParagon, cleanOrderConstruction, cleanOrderCounts, styleInfo } from "./lib/construction.js";
 import { readOrderPdf } from "./lib/orderpdf.js";
 import { touchDay, addDaySpell, dayTotals, dayOf, allowed, APP_BREAKS, SHIFT_MIN } from "./lib/dayclock.js";
+import { askConfirm, askText } from "./lib/ask.js";
 import { hub, stationId, snapshotOf, stationUse, holdPrints, setPrintRolls, rollFor, cachedFloorConfig, loadFloorConfig, operatorsFrom, checkPin, stationLabelSet, stationPrintRules, setOrderLabels, orderLabelState, labelStateOf, refreshFloorConfig, labelSetOf, LABELS_NONE } from "./lib/hub.js";
 import { printsOn, labelsFor } from "./lib/printrules.js";
 import { lookupNotes, webColours } from "./lib/orderlookup.js";
@@ -2246,7 +2247,7 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
   }, [calls]);
   const answerCall = (c, coming) => (coming ? hub.helpComing(c.station, operatorName) : hub.endHelpCall(c.station, "done")).then(refresh).catch(() => setMsg("Could not update the hub."));
   const markCarriedDone = (stationIdValue, key) => hub.clearCarried(stationIdValue, key).then(refresh).catch(() => setMsg("Could not update the hub."));
-  const removeStation = s => { if (window.confirm(`Remove ${stationLabel(s.id)} · ${s.operatorName || "—"} from the board? It comes back by itself if that station reports again.`)) hub.removeStation(s.id).then(refresh).catch(() => setMsg("Could not update the hub.")); };
+  const removeStation = async s => { if (await askConfirm(`Remove ${stationLabel(s.id)} · ${s.operatorName || "—"} from the board? It comes back by itself if that station reports again.`)) hub.removeStation(s.id).then(refresh).catch(() => setMsg("Could not update the hub.")); };
   useEffect(() => { refresh(); const t = setInterval(refresh, 4000); return () => clearInterval(t); }, [refresh]);
 
   // One send at a time: a double click sent the roster twice and every station was offered it twice (code review M14).
@@ -2403,7 +2404,7 @@ function SupervisorPanel({ operatorName, onSignOut, onHelp }) {
                 <div style={{ fontSize: 13, color: "var(--k-ink-3)", marginTop: 2, display: "flex", alignItems: "center", gap: 10 }}>
                   <span>Order <strong style={{ color: "var(--k-ink-1)" }}>{s.orderNumber || "—"}</strong></span>
                   {s.counts?.total > 0 && !stale && (
-                    <button onClick={() => { const n = window.prompt(`Order number for ${stationLabel(s.id)} · ${s.operatorName || "—"}:`, /^\d+$/.test(s.orderNumber || "") ? s.orderNumber : ""); if (n && n.trim()) hub.setOrder(s.id, { orderNumber: n.trim(), by: operatorName }).then(() => { setMsg(`${stationLabel(s.id)} takes order number ${n.trim()} on its next report.`); refresh(); }).catch(() => setMsg("Could not update the hub.")); }}
+                    <button onClick={async () => { const n = await askText(`Order number for ${stationLabel(s.id)} · ${s.operatorName || "—"}:`, /^\d+$/.test(s.orderNumber || "") ? s.orderNumber : "", { inputMode: "numeric" }); if (n && n.trim()) hub.setOrder(s.id, { orderNumber: n.trim(), by: operatorName }).then(() => { setMsg(`${stationLabel(s.id)} takes order number ${n.trim()} on its next report.`); refresh(); }).catch(() => setMsg("Could not update the hub.")); }}
                       title="Give the order running on this station its number (only the supervisor can)" style={{ ...btnGhost, padding: "5px 12px", fontSize: 14 }}>{s.orderNumber && s.setOrder ? `→ ${s.setOrder.orderNumber}…` : "Set number"}</button>
                   )}
                   {s.orderNumber && s.counts?.total > 0 && (
@@ -6274,7 +6275,7 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
   const missJobs = useMemo(() => (pack ? missingJobs(pack) : []), [pack]);
   const missN = sum ? sum.counts.failed + sum.counts.missing : 0;
   const missCount = useMemo(() => (roll && cfgKnown ? printJobSafe(missJobs, roll, "binlist", labelCfg).count : null), [missJobs, roll, labelCfg, cfgKnown]);
-  const many = (n, what) => n <= 30 || window.confirm(`Print ${n} ${what}?`);
+  const many = async (n, what) => n <= 30 || await askConfirm(`Print ${n} ${what}?`, { ok: "Print" });   // asked in the page, so full screen stays (15 Dec 2026)
   // The board prints every label the Labels tab lists (the owner, 4 Dec 2026): besides the station's, the NOT IN BOX
   // lists (every team or box lacking garments: teamsNotInBoxJobs for the teams with no open box, an open box's own),
   // the EXTRAS & DUPLICATES list, the DAMAGED list, and the outside ID and detail labels one at a time (`face`).
@@ -6342,7 +6343,7 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
           <>
             <div style={secSt}>{spotWord === "size" ? "Size labels" : spotWord === "order" ? "Order label" : "Team labels"} · {spotWord === "size" ? "where each size waits on the table" : "for the spot on the table"}, no box number</div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-              {spots.length > 1 && <button style={bigBtn} onClick={() => many(spots.length, `${spotWord} labels`) && send([[spots, "binticket"]], `every ${spotWord} label`)}>All · {spots.length}</button>}
+              {spots.length > 1 && <button style={bigBtn} onClick={async () => { if (await many(spots.length, `${spotWord} labels`)) send([[spots, "binticket"]], `every ${spotWord} label`); }}>All · {spots.length}</button>}
               {spots.map(l => <button key={l.title} style={smBtn} onClick={() => send([[[l], "binticket"]], `the ${l.title} label`)}>{l.title}</button>)}
             </div>
           </>
@@ -6351,7 +6352,7 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
           <>
             <div style={secSt}>The whole order</div>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <button style={bigBtn} title={tall ? "Every box's packing list, and its two outside labels" : "Every box's packing list"} onClick={() => many(listN, "list labels") && send([[allLists, "binlist"]], "every packing list")}>Packing lists{countOf(listN)}</button>
+              <button style={bigBtn} title={tall ? "Every box's packing list, and its two outside labels" : "Every box's packing list"} onClick={async () => { if (await many(listN, "list labels")) send([[allLists, "binlist"]], "every packing list"); }}>Packing lists{countOf(listN)}</button>
             </div>
             <div style={secSt}>One box</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -6386,13 +6387,13 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
             </div>
             <div style={secSt}>Missing · {missN} in no box{missN ? ` · ${sum.counts.failed} flagged · ${sum.counts.marked} marked missing · ${sum.counts.notScanned} not scanned` : ""}</div>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <button style={{ ...smBtn, opacity: missN ? 1 : 0.4 }} disabled={!missN} title="Every garment of the order that is in no box, and why" onClick={() => many(missCount ?? missJobs.length, "labels") && send([[missJobs, "binlist"]], "the missing list")}>Missing list{missCount === null ? "" : ` · ${missCount}`}</button>
+              <button style={{ ...smBtn, opacity: missN ? 1 : 0.4 }} disabled={!missN} title="Every garment of the order that is in no box, and why" onClick={async () => { if (await many(missCount ?? missJobs.length, "labels")) send([[missJobs, "binlist"]], "the missing list"); }}>Missing list{missCount === null ? "" : ` · ${missCount}`}</button>
             </div>
             {board && (
               <>
                 <div style={secSt}>The other lists</div>
                 <div data-testid="board-lists" style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                  <button style={{ ...smBtn, opacity: notInAll.length ? 1 : 0.4 }} disabled={!notInAll.length} title="Every team (or box) that lacks garments, each on its own list: what is missing and why" onClick={() => many(notInAll.length, "labels") && send([[notInAll, "binlist"]], "every NOT IN BOX list")}>NOT IN BOX lists</button>
+                  <button style={{ ...smBtn, opacity: notInAll.length ? 1 : 0.4 }} disabled={!notInAll.length} title="Every team (or box) that lacks garments, each on its own list: what is missing and why" onClick={async () => { if (await many(notInAll.length, "labels")) send([[notInAll, "binlist"]], "every NOT IN BOX list"); }}>NOT IN BOX lists</button>
                   <button style={{ ...smBtn, opacity: extrasN ? 1 : 0.4 }} disabled={!extrasN} title="Every garment with no roster line of its own: not on the roster, duplicates, no size tag" onClick={() => send([[extrasJobs(pack), "binlist"]], "the extras & duplicates list")}>EXTRAS & DUPLICATES · {extrasN}</button>
                   <button style={{ ...smBtn, opacity: damagedN ? 1 : 0.4 }} disabled={!damagedN} title="Every roster garment flagged now, with its reason" onClick={() => send([[damagedListJobs(pack), "binlist"]], "the DAMAGED list")}>DAMAGED list · {damagedN}</button>
                 </div>
@@ -6407,7 +6408,7 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
             <div style={secSt}>Flag tickets · {flags.length}</div>
             {flags.length === 0 ? <div style={{ color: "var(--k-ink-4)" }}>No flags on this order.</div> : (
               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                {flags.length > 1 && <div><button style={smBtn} onClick={() => many(flags.length, "flag tickets") && send([[flagJobs(pack, flags.map(f => f.id), tagOf), "flag"]], "every flag ticket")}>All {flags.length} tickets</button></div>}
+                {flags.length > 1 && <div><button style={smBtn} onClick={async () => { if (await many(flags.length, "flag tickets")) send([[flagJobs(pack, flags.map(f => f.id), tagOf), "flag"]], "every flag ticket"); }}>All {flags.length} tickets</button></div>}
                 {flags.slice(0, 60).map(f => (
                   <div key={f.id} style={rowSt}>
                     <div style={{ flex: 1, fontSize: 16, color: "var(--k-ink-1)" }}><strong>#{f.match?.number ?? f.detected?.number ?? "?"}</strong> {f.match?.name ?? f.detected?.name ?? ""} <span style={{ color: "var(--k-red-ink-2)" }}>{f.reason}</span></div>
@@ -7715,11 +7716,11 @@ export default function App() {
   // this log as the snapshot sent it, so the two agree.
   const summaryStats = useMemo(() => summariseLog(log), [log]);
   // "Print open items" (Packing screen): the open-items lists as they are now, on request: they always print.
-  const printOpenItems = useCallback(() => {
+  const printOpenItems = useCallback(async () => {
     const labels = openItems.flatMap(p => p.labels), what = "Open items";
     if (!settings.binLists) { setBinPrint({ status: "off", text: "Box lists are switched off in Settings." }); return; }
     if (!labels.length) { setBinPrint({ status: "off", text: "Nothing is open: every garment of the order has passed and is in a box." }); return; }
-    if (openLabelCount > 30 && !window.confirm(`Print ${openLabelCount} labels?`)) return;   // a 500-jersey order is dozens of labels (review, 24 Nov 2026)
+    if (openLabelCount > 30 && !(await askConfirm(`Print ${openLabelCount} labels?`, { ok: "Print" }))) return;   // a 500-jersey order is dozens of labels (review, 24 Nov 2026)
     setBinPrint({ status: "printing", text: what });
     printGroups(openItems.map(part => ({ key: part.key, labels: part.labels, done: () => setPrinted(x => ({ ...x, open: { ...x.open, [part.key]: part.sig } })) })))
       .then(res => setBinPrint({ status: "done", text: `${what} printed (${openItems.map(p => ({ missing: "MISSING", damaged: "DAMAGED", extras: "EXTRAS & DUPLICATES" })[p.key]).join(", ")}): ${res.count} ${res.count === 1 ? "label" : "labels"} on ${res.printer}. For the order form.` }))
@@ -8190,7 +8191,7 @@ export default function App() {
   const signOut = useCallback(async () => {
     const open = resultUp ? " A scan result is on the screen and not confirmed: it is kept under Not confirmed." : "";
     const nc = notConfirmed.length ? ` ${notConfirmed.length} ${notConfirmed.length === 1 ? "read is" : "reads are"} not confirmed.` : "";
-    if (sessionStarted && (log.length > 0 || resultUp || notConfirmed.length > 0) && !window.confirm(`Sign out? Order ${orderNumber || "—"} stays on this station — the next person to sign in here can resume it.${open}${nc}`)) return;
+    if (sessionStarted && (log.length > 0 || resultUp || notConfirmed.length > 0) && !(await askConfirm(`Sign out? Order ${orderNumber || "—"} stays on this station — the next person to sign in here can resume it.${open}${nc}`, { ok: "Sign out" }))) return;
     if (sessionStarted && savedRef.current && journal.some(e => e.ended === null)) {
       const out = endOpen(journal, "signout");
       saveSession({ ...savedRef.current, journal: out });
@@ -8588,7 +8589,7 @@ export default function App() {
   const handleRosterUpload = useCallback(async (e) => {
     const file = e.target.files[0]; if (!file) return;
     e.target.value = ""; setError(null);
-    if (log.length > 0 && !window.confirm(`Replace the roster? The ${log.length} scans so far stay in the log, but every roster row starts unscanned. Export first if in doubt.`)) return;
+    if (log.length > 0 && !(await askConfirm(`Replace the roster? The ${log.length} scans so far stay in the log, but every roster row starts unscanned. Export first if in doubt.`))) return;
     try {
       const isExcel = /\.(xlsx|xls)$/i.test(file.name);
       const parsed  = isExcel ? await parseExcel(file) : parseCSV(await file.text());
@@ -9154,6 +9155,7 @@ export default function App() {
     inspectRef.current.jerseyDone(); syncInspect();
     playTone("pass");
   };
+  const countBlankRef = useRef(countBlank); countBlankRef.current = countBlank;   // the replay counts through it (15 Dec 2026)
   // Duplicate and Extra on the count screen (the co-op, 1 Dec 2026): a garment with no row of the
   // order. A duplicate is one more of the size in hand (flagged as that size); an extra is a size
   // the order does not have (its size picked). Flagged with no row, so the summary counts it
@@ -9231,13 +9233,13 @@ export default function App() {
   const journalPhoto = e => { const p = e?.photo || e?.smallThumb; if (p) setBigPhoto(photoSet(p, [], 0, photoCaption(e.number, e.name, `Not confirmed: ${ENDED_WORDS[e.ended] || e.ended}`))); };
   const rowOfId = id => rowById.get(id) || null;
   // Un-check a row (the Mark menu), after a yes to "Un-check #N?": it is to scan again.
-  const unscan = useCallback((id) => {
+  const unscan = useCallback(async (id) => {
     const row = roster.find(r => r._id === id); if (!row || !row.scanned) return;
     const was = { pass: "passed", manual: "entered by hand", flag: "flagged", missing: "marked missing", short: "marked short-shipped" }[row.scanned] || row.scanned;
     const sealedIn = closedBins.find(c => c.ids.includes(id));   // in a sealed box: the box and its printed list still have it (2 Dec 2026)
     // In an OPEN box: it leaves the box's list at once, so it must come out of the cardboard too (packing audit, 3 Dec 2026).
     const openIn = !sealedIn && inBin(row) ? binOfRow(binMap, closedBins, row) : null;
-    if (!window.confirm(`Un-check #${row.number}${row.name ? " · " + row.name : ""} (${was})?${sealedIn ? `\n\nIt is in Box ${sealedIn.bin}, which is sealed: open the box, take it out, and print Box ${sealedIn.bin}'s list again (Packing).` : openIn !== null ? `\n\nIt is in Box ${openIn}: take it out of the box.` : ""}`)) return;
+    if (!(await askConfirm(`Un-check #${row.number}${row.name ? " · " + row.name : ""} (${was})?${sealedIn ? `\n\nIt is in Box ${sealedIn.bin}, which is sealed: open the box, take it out, and print Box ${sealedIn.bin}'s list again (Packing).` : openIn !== null ? `\n\nIt is in Box ${openIn}: take it out of the box.` : ""}`))) return;
     if (row.scanned === "pass") noteMistake("unchecked");   // a pass taken back: the app, or the operator, got it wrong — check the next ones
     setRoster(prev => prev.map(r => { if (r._id !== id) return r; const { outOf: _out, ...rest } = r; return { ...rest, scanned: false }; }));   // scanned again, it goes in its box like any pass (no "taken out" left on it)
     // A pass taken back: the reads it settled by themselves are not confirmed again (the scan journal, review 30 Nov 2026).
@@ -9255,7 +9257,7 @@ export default function App() {
     if (v === "unscan") unscan(r._id);
     else if (v === "demopass") { if (unanswered) return; actions.demoPass(r._id); }   // development and feature servers only (DEMO_ON)
     else if (v === "flag") flagRow(r);
-    else if (v === "back") { if (unanswered) return; /* not over a result waiting for its answer: it would be replaced (the scan journal, review 30 Nov 2026) */ if (window.confirm(`Pass #${r.number}${r.name ? " · " + r.name : ""}${r.size ? " · " + shortSize(r.size) : ""}? ${r.scanned === "flag" ? "It is back from repair and fixed." : "It was missing and is here now."}${binMap && binOf(r) !== null ? " It goes in Box " + binOf(r) + "." : ""}`)) actions.passBack(r._id); }
+    else if (v === "back") { if (unanswered) return; /* not over a result waiting for its answer: it would be replaced (the scan journal, review 30 Nov 2026) */ askConfirm(`Pass #${r.number}${r.name ? " · " + r.name : ""}${r.size ? " · " + shortSize(r.size) : ""}? ${r.scanned === "flag" ? "It is back from repair and fixed." : "It was missing and is here now."}${binMap && binOf(r) !== null ? " It goes in Box " + binOf(r) + "." : ""}`, { ok: "Pass it" }).then(ok => { if (ok) actions.passBack(r._id); }); }
     else if (v === "missing") {
       // A garment that was read and never confirmed may be in a box: ask before it is marked missing (the owner, 1 Dec 2026).
       const reads = readsForRow(journal, r._id);
@@ -9362,7 +9364,18 @@ export default function App() {
     if (!replay || !replay.playing || !sessionStarted || !replayStep) return;
     const next = () => setReplay(r => ({ ...r, i: r.i + 1, phase: "scan", seen: false }));
     if (replay.phase === "scan") {
+      // A garment counted on the count screen: that screen open, then one more of its size counted (15 Dec 2026).
+      if (replayStep.kind === "count") {
+        if (scanning || overlay || dialogOverResult) return;
+        if (!showBlanks) { setShowBlanks(true); return; }
+        const g = blanks.find(x => x.next && shortSize(x.size || "") === shortSize(replayStep.size) && teamKey(x.team || "") === teamKey(replayStep.team));
+        if (g) countBlankRef.current(g);
+        setReplay(r => ({ ...r, phase: "act", tally: { ...r.tally, counted: (r.tally.counted || 0) + (g ? 1 : 0), skipped: (r.tally.skipped || 0) + (g ? 0 : 1) } }));   // "act" with no screen: on to the next after a moment
+        return;
+      }
+      if (showBlanks && !dialogOverResult && !overlay && !scanning) { setShowBlanks(false); return; }   // back from the count screen to the camera
       if (scanning || overlay || anyDialogOpen) return;                  // the last screen is still up, or a dialog is open (same rule as the pedal)
+      if (replayStep.kind === "typed") { setReplay(r => ({ ...r, phase: "act" })); actions.manual(); return; }   // By hand, typed as the operator did
       if (replayStep.kind === "scan") {
         replayReadRef.current = replayStep.detected;
         const frame = placeholderFrame(replayStep.detected.number, replayStep.detected.name);
@@ -9412,7 +9425,7 @@ export default function App() {
       }
     }, replay.delay);
     return () => clearTimeout(t);
-  }, [replay, replayStep, sessionStarted, scanning, overlay, anyDialogOpen, roster, actions, doRunScan, unscan, markRow]);
+  }, [replay, replayStep, sessionStarted, scanning, overlay, anyDialogOpen, dialogOverResult, showBlanks, blanks, roster, actions, doRunScan, unscan, markRow]);
 
   const overlayKey = overlay ? `${overlay.mode}:${overlay.scan?.id}:${(overlay.candidates || []).map(c => c._id).join(",")}` : "";
   const exportMeta = { orderNumber, operatorName, notes, jerseyType: jerseyTypeLabel(jerseyType), idleSpells, awaySpells, bins: binSummary, categoryOf: reasonCategory, reads: journal };   // reads: the Scans sheet and the Summary's Not confirmed block
@@ -9483,7 +9496,7 @@ export default function App() {
               <button onClick={() => replaySkipTo(replaySkip)} disabled={!sessionStarted || !(Number(replaySkip) > roster.filter(r => r.scanned).length)} style={{ ...btnGhost, padding: "4px 10px", fontSize: 14, opacity: sessionStarted && Number(replaySkip) > roster.filter(r => r.scanned).length ? 1 : 0.5 }}>⏭ Skip to</button>
             </span>
             <span style={{ color: "var(--k-ink-3)", maxWidth: 340, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{replayStep ? replayStep.label : "done"}</span>
-            <span style={{ color: "var(--k-ink-3)", whiteSpace: "nowrap" }}>green {replay.tally.green || 0} · lists {replay.tally.list || 0}{replay.tally.list ? ` (${(replay.tally.listRows / replay.tally.list).toFixed(1)} rows)` : ""} · red {replay.tally.red || 0} · dup {replay.tally.duplicate || 0}</span>
+            <span style={{ color: "var(--k-ink-3)", whiteSpace: "nowrap" }}>{replay.tally.counted ? `counted ${replay.tally.counted} · ` : ""}green {replay.tally.green || 0} · lists {replay.tally.list || 0}{replay.tally.list ? ` (${(replay.tally.listRows / replay.tally.list).toFixed(1)} rows)` : ""} · red {replay.tally.red || 0} · dup {replay.tally.duplicate || 0}</span>
             {!sessionStarted && <span style={{ color: "var(--k-amber-ink-2)" }}>start order {replay.name} first</span>}
             <button onClick={() => setReplay(r => ({ ...r, playing: !r.playing }))} style={{ ...btnPri, padding: "6px 14px", fontSize: 15 }}>{replay.playing ? "⏸ Pause" : "▶ Play"}</button>
             <select value={replay.delay} onChange={e => setReplay(r => ({ ...r, delay: Number(e.target.value) }))} style={{ ...inputSt, padding: "4px 8px", fontSize: 14 }}>

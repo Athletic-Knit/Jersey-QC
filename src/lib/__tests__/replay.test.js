@@ -36,3 +36,17 @@ describe("replay: the ledger's read text as a camera read", () => {
     expect(findReplayRow(roster, { number: "8", size: "Y-M", team: "10U A" })).toBeNull();
   });
 });
+
+describe("garments counted or typed (15 Dec 2026)", () => {
+  it("a garment counted on the count screen is a count step, a pass typed By hand a typed step; other reads-less events are skipped", async () => {
+    const { replaySteps } = await import("../replay.js");
+    const steps = replaySteps([
+      { t: "2026-12-14 12:22:35", status: "pass", number: "", name: "", size: "Y-L", team: "Quinte Red Devils", reason: "Counted — blank garment, nothing to read", read: "" },
+      { t: "2026-12-14 12:30:00", status: "pass", number: "96", name: "", size: "A-M", team: "Quinte Red Devils", reason: "", read: "", typed: "#96" },
+      { t: "2026-12-14 12:31:00", status: "pass", number: "1", name: "", size: "A-M", team: "", reason: "Passed from Not confirmed", read: "" },
+    ]);
+    expect(steps.map(s => s.kind)).toEqual(["count", "typed", "skip"]);
+    expect(steps[0]).toMatchObject({ size: "Y-L", team: "Quinte Red Devils" });
+    expect(steps[1]).toMatchObject({ number: "96", size: "A-M" });
+  });
+});

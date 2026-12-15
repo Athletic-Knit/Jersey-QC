@@ -4,6 +4,7 @@
 // Up next is the station's queue (src/lib/queue.js stationQueue): reordered with hub.orderQueue, sent back to the
 // planned orders with hub.planRoster, and ✎ Edit on each waiting order (10 Dec 2026) opens Board.jsx's Edit dialog.
 // Guide: docs/features/BOARD.md.
+import { askConfirm, askText } from "../lib/ask.js";
 import { useState } from "react";
 import { hub } from "../lib/hub.js";
 import { orderDone } from "../lib/ledgerview.js";
@@ -29,12 +30,12 @@ export default function StationPanel({ s, stale, call, todayStr, by, paused, ros
   const st = stationStatus(s, { stale, call });
   const hasOrder = !!s.orderNumber && total > 0;
   const order = tab => onOpenOrder({ station: s.id, order: s.orderNumber, run: s.orderRun || 0, tab });
-  const setNumber = () => {
-    const n = window.prompt(`Order number for ${stationLabel(s.id)} · ${s.operatorName || "—"}:`, /^\d+$/.test(s.orderNumber || "") ? s.orderNumber : "");
+  const setNumber = async () => {
+    const n = await askText(`Order number for ${stationLabel(s.id)} · ${s.operatorName || "—"}:`, /^\d+$/.test(s.orderNumber || "") ? s.orderNumber : "", { inputMode: "numeric" });
     if (n && n.trim()) hub.setOrder(s.id, { orderNumber: n.trim(), by }).then(() => { onMsg(`${stationLabel(s.id)} takes order number ${n.trim()} on its next report.`); onChanged(); }).catch(() => onMsg("Could not update the hub."));
   };
-  const remove = () => {
-    if (window.confirm(`Take ${stationLabel(s.id)} off the board? It comes back by itself when the station reports again.`)) hub.removeStation(s.id).then(() => { onClose(); onChanged(); }).catch(() => onMsg("Could not update the hub."));
+  const remove = async () => {
+    if (await askConfirm(`Take ${stationLabel(s.id)} off the board? It comes back by itself when the station reports again.`)) hub.removeStation(s.id).then(() => { onClose(); onChanged(); }).catch(() => onMsg("Could not update the hub."));
   };
   const now = useNow(15000);
   // The queue (the owner, 3 Dec 2026): what the supervisor sent to this station, in the order the

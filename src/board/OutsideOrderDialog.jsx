@@ -11,6 +11,7 @@
 // yet: yes, and the boxes come next, each size capped at the quantities; not yet, and the garments go to the board's
 // planned orders as that order (lib/shiproster.js `sendShipRows`). `start` "boxes" (or none) opens on the boxes as before.
 // Guide: docs/features/OUTSIDE-ORDERS.md.
+import { askConfirm } from "../lib/ask.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hub } from "../lib/hub.js";
 import { shipNorm, orderList, DEFAULT_SIZES, bySize } from "../lib/roster.js";
@@ -274,7 +275,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
   // Closing with something typed asks first (10 Dec 2026: a click beside the form threw the boxes away; that click now does
   // nothing, and ✕, Cancel and Esc ask).
   const typed = !!num || !!customer.trim() || Object.values(totals).some(v => String(v) !== "") || boxes.some(b => b.team || multi(b) || b.style || b.sizes.some(x => String(x.qty) !== "") || (b.extras || []).length);
-  const askClose = () => { if (!typed || window.confirm("Close without saving? What you typed here is lost.")) onClose(); };
+  const askClose = async () => { if (!typed || await askConfirm("Close without saving? What you typed here is lost.", { ok: "Close", cancel: "Keep typing" })) onClose(); };
   // The teams and styles to pick from: the Jersey QC order's teams (what its station looks for) and the paper order's own.
   const teamsKnown = [...new Map([...(target?.teams || []), ...wanted.teams].map(t => [String(t).trim().toLowerCase(), String(t).trim()])).values()].filter(Boolean);
 
@@ -315,7 +316,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
     if (shipStop) { setErr(shipStop); return; }
     // Saved before and now with nothing in it: its boxes are removed, so the shipment's Box X of Y counts them no more.
     if (!total && prevSave) {
-      if (!window.confirm(`Remove order ${num}'s boxes? The shipment's box count goes back to the boxes without them.`)) return;
+      if (!(await askConfirm(`Remove order ${num}'s boxes? The shipment's box count goes back to the boxes without them.`, { ok: "Remove", danger: true }))) return;
       setBusy(true); setErr("");
       try { await hub.removeOutside(num); setDone({ removed: true, garments: 0, boxes: 0 }); onSaved?.({ removed: true }); }
       catch (e) { setErr("Could not remove: " + (e?.message || "no answer")); }

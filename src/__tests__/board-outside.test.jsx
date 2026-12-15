@@ -2,7 +2,7 @@
 // "Packed outside Jersey QC" on the board (the owner, 10 Dec 2026): the order is looked up and its sizes fill the box;
 // each box has a team and how many of each size; a box can be left open, or be one the Jersey QC order left open.
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, cleanup, waitFor, fireEvent, act } from "@testing-library/react";
 import { createElement } from "react";
 
 const saved = [], removed = [];
@@ -101,10 +101,11 @@ describe("the form keeps what was typed, and its Team box is a list", () => {
     const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
     fireEvent.click(screen.getByText("Cancel"));
     expect(ask).toHaveBeenCalledTimes(1);
+    await act(async () => {});            // the question is answered as a promise (askConfirm, 15 Dec 2026)
     expect(closed).toBe(0);
     ask.mockReturnValue(true);
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(closed).toBe(1);
+    await waitFor(() => expect(closed).toBe(1));
     ask.mockRestore();
   });
 

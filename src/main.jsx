@@ -18,12 +18,14 @@ import '@fontsource/barlow-condensed/800-italic.css'
 import '@fontsource/barlow-condensed/900.css'
 import './index.css'
 import App from './App.jsx'
+import AskHost from './AskHost.jsx'
 import { applyTheme } from './lib/theme.js'
 
 // ?view=admin opens the developers' admin panel instead of the station (admin-plugin.js on
 // the server). It is loaded only then, so a station never downloads it. The theme is set
 // on <html> before anything draws, so the page never flashes the other one (light unless
 // a dark choice is saved).
+// <AskHost /> draws the questions the page asks (askConfirm, askText): the browser's own boxes left full screen.
 const admin = new URLSearchParams(window.location.search).get('view') === 'admin'
 const AdminPanel = admin ? lazy(() => import('./admin/AdminPanel.jsx')) : null
 if (admin) applyTheme()
@@ -31,5 +33,6 @@ if (admin) applyTheme()
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     {admin ? <Suspense fallback={null}><AdminPanel /></Suspense> : <App />}
+    <AskHost />
   </StrictMode>,
 )
