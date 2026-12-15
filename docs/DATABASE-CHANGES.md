@@ -8,11 +8,11 @@ It is kept up to date by a daily check of the repository (see "How this note is 
 
 | Branch | Commit | Merged into development? |
 |---|---|---|
-| `development` | `88a0bd9` (11 Dec 2026) | — |
+| `development` | `18184ab` (15 Dec 2026) | — |
 | `feature/database` | `29cad9c` (9 Dec 2026) | yes: `development` is at `feature/database`'s last commit (`29cad9c`, 9 Dec 2026), and `origin/database` and `origin/database-start-order` are merged too. The database is on `development` now (migrations 008 to 010) |
-| `Shiv_feature` | `88a0bd9` (11 Dec 2026) | yes: it is `development`'s last commit (not a `feature/*` branch; read for completeness) |
+| `Shiv_feature` | `88a0bd9` (11 Dec 2026) | yes (not a `feature/*` branch; nothing new since 11 Dec) |
 | `Shiv_feature-outside-box` | `6bf45db` (10 Dec 2026) | yes (new on 10 Dec, not a `feature/*` branch; all of it is in `development`) |
-| `Arshil_feature` | `28174d1` (8 Dec 2026) | yes (as above; nothing new) |
+| `Arshil_feature` | `18184ab` (15 Dec 2026) | yes: it is `development`'s last commit (not a `feature/*` branch; the 21 commits of 14 and 15 Dec are the UAT changes, items 25 to 29) |
 | `feature/supervisor-board` | `3a5064e` (4 Dec 2026) | yes (`1f789ae`, 4 Dec 2026) |
 | `feature/box-done-weight-only` | `538481f` (3 Dec 2026) | yes, through `feature/packing-sizes` |
 | `feature/packing` | `987d7f7` (4 Dec 2026) | yes |
@@ -21,11 +21,13 @@ It is kept up to date by a daily check of the repository (see "How this note is 
 | `feature/packing-floor-fixes` | `cabef53` (4 Dec 2026) | yes |
 | `feature/configurable-labels`, `feature/packing-fixes`, `feature/label-marks`, `feature/remove-sticker`, `feature/print-at-complete`, `feature/packlist-grid` | — | yes, through `e71823a` |
 
-The other `feature/*` branches were merged into `development` and deleted from GitHub (checked 9 Dec 2026). `feature/database` is the only one left, and it is merged too (checked 14 Dec 2026: no new `feature/*` branch).
+The other `feature/*` branches were merged into `development` and deleted from GitHub (checked 9 Dec 2026). `feature/database` is the only one left, and it is merged too (checked 15 Dec 2026: no new `feature/*` branch).
 
 `development` keeps its own copy of this note (changed in `d452439` and `5e34394`, 9 Dec 2026, with the sections "The floor notes of 7-8 Dec" and "Noam's review of the 8 Dec features"). On 11 Dec 2026 (`88a0bd9`) it also got a "Status" paragraph naming four things not reviewed yet (outside-order records, `fill` on box answers, `state.measures`, `repeats`): they are items 20 to 23 here. The two copies differ: when `node-server` and `development` meet, keep one.
 
 `node-server` last took `development` at `db73a85` (2 Dec 2026).
+
+Nothing in `db/` changed between `88a0bd9` and `18184ab`: `development` still ends at migration 010. Production and testing run the Node server since 14 Dec 2026 (`502e0d4`, first promotion `f987ace`).
 
 ## The changes
 
@@ -200,6 +202,8 @@ Since then (11 Dec 2026, `d56c464`, `d007b7f`, `787f8a5`; still not built: `deve
 - Three or more orders in one shipment: every Ships with number is passed in, so the record's `shipWith` has them all. `shipPairs` already reads it (item 18).
 - A finished order still on its station is offered the boxes left open for it (`waitingBoxesFor` no longer stops at `finishedAt`); taking one opens the order again. The record's `finishedAt` can go away and come back, as with "Back to this order": the import already follows the record.
 
+Since then (14 Dec 2026, `483dc8a`): an outside order can be removed. See item 25, which is a must.
+
 ### 21. How full a box was (`development`, 11 Dec 2026, `701f9f6`, `ac60f9f`): must, small
 
 What changed: stations send box answers again. Since Start a box (30 Nov 2026) nothing called `POST /api/hub/boxes`; now Box done asks "How full is it?" and an answered close is sent with `fill`: `ok` (about right), `room` (room left) or `tight` (too full), beside `counts`, `box`, `suggested`, `shown`, `station`, `order`, `bin`. The hub keeps `fill` on the row in `state.boxAnswers` (the newest 3000). `fitBoxModel` reads it: `ok` says the load is this box's, `room` only that the load is under this box's size, `tight` that it is at or over it. `boxAccuracy` scores only `ok` answers and answers from before `fill`.
@@ -224,6 +228,55 @@ The database: nothing copies `state.measures`, and the hub drops rows past 5000 
 What changed: the ledger's order record carries `repeats`: `[{ reason, team, count }]`, the same flag reason on three or more garments of the order (or of one team, when the order has more than one). The hub works it out from the report's events at each report (`repeatsOfOrder` in `src/lib/repeats.js`: a garment counts once a reason, resolved or not; duplicates, extras and "not on the roster" are left out). The board shows it as a line.
 
 The database already has every flag with its reason, garment and team, so nothing is lost. If a manager wants it over weeks: a view `reporting.batch_problems` (order, run, team, reason, count ≥ 3) with the same rule, the reason cut at " — " as `reasonKey` does, and a test that the view and `repeatsOfOrder` give the same lines. No column: `repeats` is a value worked out from the events.
+
+### 25. An outside order removed (`development`, 14 Dec 2026, `483dc8a`): must
+
+What changed: `DELETE /api/hub/outside/:order` (`hub.removeOutside`). The board's form calls it when an order saved before is emptied (its only box, or its last size, taken off with ✕). The hub deletes the order's record of station `outside` from every ledger day, deletes the boxes it left open that nobody took (`state.openBoxes`, `station: "outside"`, `from` = the order), and takes its `takenBy` mark off a pool box it went into, so that box is offered again. 409 while a station holds one of its boxes, 404 when it has none. Until now a ledger order record was never deleted by a route: this is the first.
+
+The database: `import-hub.js` only adds and updates runs. Its `DELETE`s are for roster garments of run 0, for a hub order with nothing else, and for flags of events that are no longer flags. So a removed outside order keeps its `run`, its `garment` rows (status `pass`) and its `box` rows for ever, and the other order's shipment still counts boxes the hub no longer has ("Box 2 of 2" on the label, 3 boxes in the report). Counted wrong, so a must. Needed:
+- In `import-hub.js`: after the runs are read, the runs of station `outside` in the database that no ledger day has any more are removed, with their garments, boxes, box items and weighings. Only for `outside`: a station's run that left the ledger was pruned after 90 days and must stay in the database.
+- The shipment group: the pairs come from the hub's state at each copy, so a group made only by the removed order must go too. Check that `shipment` rows are rebuilt, not only added to.
+- A pool box given back (its `takenBy` removed): the item 19 code moved the first order's garments into the outside order's box. They go back to their own box, open again.
+- No migration. A test through the real hub: order A leaves a box open, an outside order goes into it and has one box of its own, then `DELETE /outside/:order`. The database has no run of that order, A's box is open with its garments, and the shipment counts A's boxes only. It belongs with item 20's work.
+
+### 26. Goalie sizes are written AG-XL (`development`, 14 Dec 2026, `c2c31d6`): should
+
+What changed: the floor's short form for a goalie size is now `AG-XL` (youth `YG-M`), "not Goalie", everywhere. `goalieSize`, `asGoalie` and `isGoalieSize` in roster.js. What a station or the board now WRITES into a row's `size` is the new form: a typed order's sizes (`typedRoster`), the outside-order form, an Extra or Duplicate flag's size and its reason ("Duplicate — #7 AG-XL"), a flag ticket. `shortSize` shows any old spelling as the new one and `sizeRank` ranks both the same, but a roster file's row keeps its own spelling, and so do the rows stored before 14 Dec ("A-XL Goalie").
+
+The database: `garment.size` is the stored text, and the size views group by it. So one size now has two spellings ("A-XL Goalie" before 14 Dec and from files, "AG-XL" after). `db/lookup.js` (`paragonSize`) and `db/rosters.js` (`sizeOf`) still write "A-4XL Goalie", "as the station types it", which is no longer true; their tests expect it (`lookup.test.js`, `sources.test.js`, `rosters-v11.test.js`). Needed:
+- One spelling in the database's reports: either the import writes `goalieSize(size) || size` into `garment.size` and the size columns of `box_item`, `roster_line` and `box_weight`'s counts, or the views group by a normalised size. The first is simpler and matches what the screens show. A one-time update of the rows already stored (migration 011).
+- `paragonSize` and `sizeOf` write `AG-4XL` and `YG-L`, so a looked-up order and a typed one agree. This changes what the order screen is filled with, so it is Shiv and Arshil's side as much as the database's.
+- `box_answer.counts` and `box_weight`'s counts are by size class, not by size text: check that `featureOf` in boxmodel.js reads `AG-XL` as it read "A-XL Goalie" (a goalie cut is roomier). If it does not, that is a floor bug, not a database one.
+- A test: a typed order with a goalie size and a file with "A-XL Goalie" give one size in `reporting`'s size views.
+- Question for Noam: normalise at the import (stored text changes) or in the views (stored text stays as the file had it)?
+
+### 27. Tacking on an order (`development`, 14 Dec 2026, `07ca8eb`): should
+
+What changed: an order can be set up with tacking (the stitching round the neck): Tacking yes/no on the station's order setup and on the board's Assign. A sent roster carries `tacking` (`POST /rosters`, `POST /rosters/:id/edit`, in `summary`; `EDIT_WHEN_TAKEN` in rosteredit.js has it, so it can change on a taken order). The station keeps it in its saved session and the parked order. It is NOT in the station's report (`snapshotOf`), so the ledger's order record does not have it: an order started at a station from a file leaves no trace of its tacking on the hub. A new flag, `tacking` "Bad or missing tacking" (route stitcher, category Sewing, asked where, `needs: "tacking"`), is offered only on such an order; the Thread damage check catches it. Also a new garment type, `cut_sew` "Cut & Sew" in `JERSEY_TYPES` (construction stitched, inspected as ECHL).
+
+The database:
+- The flag: `db/reference.js` loads config.js, so the reason `tacking` comes with the next `reference` run. Nothing to build, but run it before the first tacking flag is copied, or the flag has no reason row.
+- `cut_sew`: `orders.garment_type` is text and takes it. Any view or report that lists the garment types by hand (echl, echl_replica, sublimated) or maps a type to stitched needs `cut_sew` as stitched. `box_weight.construction` comes from the weighing itself, so it is right already.
+- `orders.has_tacking boolean` (migration 011), filled from sent rosters as `has_stop_sign` is (`sent.filter(s => s.tacking === true)`). Without it the rate of tacking flags has no denominator: nobody can say how many orders had tacking. An edit that turns it off is in `order_edit` already (its `fields` are generic).
+- To ask Shiv and Arshil: send `tacking` in the station's report and keep it on the order record, as `noInspection` and `shipWith` are, so an order started from a file has it too. Until then `has_tacking` is known only for orders the board sent.
+- The Decoration check asked on every order whose garments carry names or numbers (`checksForOrder`'s `decorated`, `a66744e`): worked out at the order's start, not stored. Nothing.
+
+### 28. Ships with changed on a running order (`development`, 14 Dec 2026, `868db1e`; also `fd19431`, `18184ab`): should
+
+What changed: on the Packing screen the operator adds or takes off a Ships with order while the order runs (✎ Change / ✎ Add a ships-with order). The station's `shipWith` changes, and with it the `shipWith` of its next report and of the ledger's order record. The sent roster on the hub is not edited, so it can still name a number the operator took off. A number found in neither Paragon nor the website no longer stops a send (`shipBlock` in shipcheck.js): it is amber "no roster found" and goes, so `shipWith` can now hold a number no source knows (a stock order). Such an order's garments are typed or uploaded under Ships with and go either to the planned orders (`sendShipRows` in `src/lib/shiproster.js`: an ordinary `POST /rosters` with `plan: true`, `fileName` "sizes typed for N", ships with the order being set up) or into the outside-order form (item 20).
+
+The database: `import-hub.js` makes `orders.ship_with` as the union of the sent rosters' `shipWith` and every run record's (`note8`), and `shipPairs` from the same. So a number taken off at the station stays in `ship_with` and in the shipment while the sent roster or an older run of the order still names it. Needed:
+- The newest wins: when an order has a run record, its newest record's `shipWith` is the order's (the station sends the whole list, an empty one too); the sent roster's only while no station has reported the order. The same for `shipPairs`.
+- A shipment group that loses its last pair is removed or shrunk (the same check as item 25).
+- A ship-with number with no order row: `shipPairs` should still make the group and an `orders` row of source `hub` for it, as a typed order gets. Check it does, and that the planned roster from `sendShipRows` lands on that same row when it comes.
+- No migration. A test: a roster sent with ships-with X, the station takes X off and adds Y; the database has Y only.
+
+### 29. Supervisors change the operator names (`development`, 14 Dec 2026, `c965688`): may
+
+What changed: `PUT /api/admin/board/operators` (`hub.boardOperators`): the board's 👥 Operators renames, adds or removes the sign-in names with the supervisor's PIN. It works on every stage, production too, without the admin password. It writes the same `settings.operators` as the admin panel, with a change log line "operator names (from the board)" by "<name> (board)" and the lists before and after.
+
+The database: `operator` rows are made from the names on events and records. A renamed operator becomes a second `operator` row, and the reports by operator (`pace_day_operator`, the Operators sheet) show one person as two, split at the day of the rename. The change log has the two lists but not which name became which. If someone asks for it: copy `settings.operators` into `setting` (key `operators`) so the current list is known, and an `operator.same_as` column a person fills in. Renames were rare while only developers could make them. Now a supervisor can, on the floor.
+- Question for Noam: is one person under two names in the operator reports acceptable, or should a rename on the board ask "is this the same person?" and store the old name (a floor change for Shiv and Arshil)?
 
 ### 24. Changes that need nothing
 
@@ -260,6 +313,11 @@ The database already has every flag with its reason, garment and team, so nothin
 - The measuring lines over the camera (`MeasureOverlay.jsx`, `measurecam.js`): screen only. What reaches the hub is in item 22.
 - The Ships with button that opens the outside-order form at a station, on-screen keys there, Esc closing only the top dialog (`787f8a5`): screens. The form posts the same `POST /api/hub/outside`.
 - The hand-off documents (`HANDOFF.md`, `docs/features/`, code comments, `88a0bd9`): no code changed in `db/` but comments.
+- The UAT changes of 14 and 15 Dec 2026 that store nothing: the count screen (wheel, tabs, title, what opens over it), the yellow list's tiles, the green screen without notes or style, Start a box saying how many of a team are flagged or missing (`e3f19b5`), the outside ID label of a box shared by two orders (`9b48e57`), the docs and Help (`4ce8015`).
+- Printing: a Zebra queue Windows has offline gives way to the connected one (`hubPrinter`, `listPrintersWindows` with `share` and `offline`, `2ea3a70`); Finish order no longer prints the sign-off ticket and Finish later prints only the MISSING list (`PRINT_RULES.signoff.on` is empty, `969ad57`). Print only. A saved `settings.printRules` is copied whole into `setting` as before.
+- The board's 👁 View on an unfinished order and 📊 Station summary (`StationSummary.jsx`, `stationDay` and `orderLine` in `src/board/util.js`, `c965688`): read from the ledger routes that exist, nothing stored. The summary's numbers are the record's `counts`; `reporting`'s pace views are the database's version.
+- The outside-order form's steps (the quantities first, then "boxed or packed yet?", `18184ab`) and a stock order saved as typed: the same `POST /api/hub/outside` body (`src/lib/outside.js` did not change). What is new is the removal, item 25.
+- The server's build swap retried on Windows (`f987ace`), `Development server.bat` without a Y (`e6931df`): servers only.
 
 ## Order of work for the week of 7 Dec
 
@@ -269,6 +327,10 @@ Steps 1 to 6 are done on `feature/database` (see "Done on feature/database" belo
 15. Make the two copies of this note one (see "Reviewed up to").
 16. Item 20: migration 011 (`run.packed_outside`, `garment.packed_by_hand`, the `outside` station), the views that count passes leave them out, a saved-again order leaves one run, a test (with a box of two teams). Item 19's rest with it.
 17. In the same migration 011: `box_answer.fill` and the answer's other fields (item 21, small, before the floor answers "How full is it?"); `jersey_measure` if Noam wants the trial kept (item 22). Item 23's view when someone asks for it.
+18. Item 25 with item 20, first: an outside order removed on the hub leaves the database (no migration). It is the only new must.
+19. Item 28 with it (the newest `shipWith` wins; a group that lost its pairs goes): the same part of `import-hub.js`.
+20. Migration 011 also takes `orders.has_tacking` (item 27) and the one-time goalie size update (item 26), once Noam has said where the size is normalised. Run `reference` for the `tacking` reason and `cut_sew`.
+21. Item 29 only if the operator reports are used by name over weeks.
 
 Done (9 Dec 2026):
 
