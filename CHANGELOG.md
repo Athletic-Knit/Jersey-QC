@@ -2329,3 +2329,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tried:** Box 5 of 262604 laid out again from the dev hub: "A-S", "A-M", "A-L", "A-XL" at 28 dots.
 - **Docs:** CLAUDE.md, docs/features/PACKING.md.
 - **Help:** none — what the label prints, no screen or button changed
+
+## 2026-12-15 · Packing list: several sizes of several teams laid out as a box sorted by team
+- **Asked (the co-op, 15 Dec 2026):** a box sorted by size with more than one team still headed its columns "A-S QUINTE RED DEVILS"; lay it out like the admin panel's sample, with the teams not beside the sizes.
+- **Changed:** `packListLabel` (packlabels.js): a box sorted by size that holds several sizes of more than one team returns its garments grouped by team (a full-width line a team, its sizes alone as the columns under it, "2 TEAMS · BOX 5"), as a box sorted by team prints; one size of several teams keeps a column a team; a size split over boxes keeps the old layout (its line says where the rest is).
+- **Tests:** `packlist-grid.test.js` (two teams), `packlabels.test.js` (several sizes of several teams); fuzz, golden and grid tests pass.
+- **Docs:** CLAUDE.md, docs/features/PACKING.md.
+- **Help:** none — what the label prints, no screen or button changed

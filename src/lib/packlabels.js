@@ -189,6 +189,21 @@ export function packListLabel(rows, { bin, label = "", orderNumber = "", by = "t
   const order = sizeBox ? (a, b) => a.size.localeCompare(b.size, undefined, { sensitivity: "base" }) : (a, b) => bySize(a.size, b.size);
   const gs = [...groups.values()].sort((a, b) => (sizeBox ? bySize(a.team, b.team) : a.team.localeCompare(b.team, undefined, { sensitivity: "base" })))
     .map(g => { const sizes = [...g.sections.values()].sort(order), more = rest?.[g.team.toLowerCase()]; return { team: g.team, pcs: sizes.reduce((n, s) => n + s.rows.length, 0), sizes: sizes.map(qtyRows), ...(more ? { rest: String(more) } : {}) }; });
+  // A box sorted by size that holds more than one team (the co-op, 15 Dec 2026: "A-S QUINTE RED DEVILS" beside every size
+  // was squeezed past reading) is laid out as a box sorted by team, as the admin panel's sample is: a line the full width a
+  // team, its sizes as the columns under it. Not when a size is split over boxes (its line says where the rest is).
+  if (sizeBox && gs.length > 1 && !gs.some(g => g.rest)) {   // one size with several teams keeps a column a team (no size beside it)
+    const teams = new Map();
+    for (const g of gs) for (const s of g.sizes) {
+      const k = String(s.size).trim().toLowerCase(), t = teams.get(k) || { team: s.size, sizes: [] };
+      t.sizes.push({ ...s, size: g.team }); teams.set(k, t);
+    }
+    if (teams.size > 1) {
+      const byTeam = [...teams.values()].sort((a, b) => a.team.localeCompare(b.team, undefined, { sensitivity: "base" }))
+        .map(t => ({ team: t.team, pcs: t.sizes.reduce((n, s) => n + s.rows.length, 0), sizes: t.sizes.sort((a, b) => bySize(a.size, b.size)) }));
+      return { type: "packList", kind: "packlist", bin, team: String(label || byTeam[0].team), orderNumber: String(orderNumber ?? ""), pcs: all.length, ...(copies === undefined ? {} : { copies }), groups: [...byTeam, ...outside] };
+    }
+  }
   return { type: "packList", kind: "packlist", bin, team: String(label || gs[0].team), orderNumber: String(orderNumber ?? ""), pcs: all.length, ...(copies === undefined ? {} : { copies }), groups: [...gs, ...outside], ...(sizeBox ? { by: "size" } : {}) };
 }
 
