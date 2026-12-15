@@ -132,7 +132,25 @@ export function markZPL(mark, lx, ly, { turned = false, S = ROLL_W } = {}) {
 // size, so the sections are the teams instead.
 // A size section whose garments have no number and no name (a non-rostered order's socks) is one
 // row, how many: "×12" in the number's place.
-const qtyRows = s => (s.rows.length > 0 && s.rows.every(x => !x.number && !x.name) ? { ...s, rows: [{ number: `×${s.rows.length}`, name: "", qty: s.rows.length }] } : s);
+// Blank garments beside numbered ones in a section (order 262604, 15 Dec 2026: #96 and two blank A-M garments printed
+// "96", "-", "-") are one "×N" line after the numbered rows.
+const qtyRows = s => {
+  const blank = s.rows.filter(x => !x.number && !x.name);
+  if (!blank.length) return s;
+  const line = { number: `×${blank.length}`, name: "", qty: blank.length };
+  return blank.length === s.rows.length ? { ...s, rows: [line] } : { ...s, rows: [...s.rows.filter(x => x.number || x.name), line] };
+};
+// A box sorted by size whose garments are all one team (order 262604, 15 Dec 2026: every column read "A-S QUINTE RED
+// DEVILS", squeezed to 18 dots): that team, else "". Its columns are headed by the size alone and its header names the team.
+export function soleTeamOf(l) {
+  if (l?.by !== "size") return "";
+  const own = (l.groups || []).filter(g => !g.outside && (g.sizes || []).some(s => s.rows?.length));
+  if (own.length < 2 || own.some(g => g.rest)) return "";
+  const heads = new Set(own.flatMap(g => g.sizes.filter(s => s.rows?.length).map(s => String(s.size).trim().toLowerCase())));
+  if (heads.size !== 1) return "";
+  const t = own[0].sizes.find(s => s.rows?.length).size;
+  return t && t !== own[0].team && t !== "No team" ? String(t) : "";
+}
 // `rest`: { <team (or size) in lower case>: "4 more in Box 2" } for a team whose garments are in more than one box (the
 // co-op, 3 Dec 2026): its team line says where the rest is, so the customer does not read the team as short.
 // The garments of an order packed outside Jersey QC (`handPacked`, roster.js; 10 Dec 2026) carried in a box have no number
@@ -240,7 +258,8 @@ function packListLayoutWith(l, size, COLS) {
   // The garments of an order packed outside Jersey QC (`outside`, 10 Dec 2026) keep their own team line.
   const own = groups.filter(g => !g.outside), handPackedOnes = groups.filter(g => g.outside);
   if (l.by === "size" && own.length > 1 && !own.some(g => g.rest)) {
-    groups = [{ team: l.team, pcs: own.reduce((t, g) => t + g.pcs, 0), sizes: own.flatMap(g => g.sizes.map(s => ({ ...s, size: s.size === g.team ? g.team : `${g.team} ${s.size}` }))) }, ...handPackedOnes];
+    const one = soleTeamOf(l);   // one team in the whole box: the size alone heads its column, the team is in the header
+    groups = [{ team: l.team, pcs: own.reduce((t, g) => t + g.pcs, 0), sizes: own.flatMap(g => g.sizes.map(s => ({ ...s, size: one || s.size === g.team ? g.team : `${g.team} ${s.size}` }))) }, ...handPackedOnes];
   }
   // A team split over boxes keeps its band, for where the rest is; a hand-packed block always does, also alone in a box of an
   // order packed outside Jersey QC (its labels from the board, 10 Dec 2026): its band is the style, "7190-H · 278185 by hand".
@@ -337,7 +356,8 @@ function packListBuild(l, size, cfg) {
   const copies = Math.max(1, Math.min(99, Math.round(Number(l.copies) || LIST_COPIES)));
   const groups = (l.groups || []).filter(g => (g.sizes || []).some(s => s.rows?.length));
   const mine = groups.filter(g => !g.outside);   // an order packed outside Jersey QC is not one of this order's teams (10 Dec 2026)
-  const title = mine.length > 1 ? `${mine.length} ${l.by === "size" ? W_("sizes", "SIZES") : W_("teams", "TEAMS")}` : upper(l.team ?? (mine[0] || groups[0])?.team ?? "");
+  const sole = soleTeamOf(l);
+  const title = sole ? upper(sole) : mine.length > 1 ? `${mine.length} ${l.by === "size" ? W_("sizes", "SIZES") : W_("teams", "TEAMS")}` : upper(l.team ?? (mine[0] || groups[0])?.team ?? "");
   // The header: the team and the box; a setting may hide either, never both (the box stays).
   const showBox = shows(cfg, T, "box") || !shows(cfg, T, "team"), showTeam = shows(cfg, T, "team");
   const headName = showTeam ? title : `${W_("box", "BOX")} ${l.bin ?? ""}`, headTail = showTeam && showBox ? ` · ${W_("box", "BOX")} ${l.bin ?? ""}` : "";

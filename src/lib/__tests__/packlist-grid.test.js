@@ -177,3 +177,27 @@ describe("the packing list picks its columns", () => {
     expect(packListLayout(list(rows), roll).cols).toBe(3);
   });
 });
+
+// Order 262604, Box 5 (15 Dec 2026): sorted by size, every garment one team. Each column read "A-S QUINTE RED DEVILS",
+// squeezed to 18 dots; #96 and two blank A-M garments printed "96", "-", "-".
+describe("a box sorted by size, all one team", () => {
+  const team = "Quinte Red Devils";
+  const rows = [["", "A-S"], ["", "A-S"], ["96", "A-M"], ["", "A-M"], ["", "A-M"], ["", "A-L"], ["", "A-L"], ["", "A-XL"], ["", "A-XL"]]
+    .map(([number, size], i) => ({ _id: i, number, name: "", team, size }));
+  const l = packListLabel(rows, { bin: "5", label: "A-S + A-M + A-L + A-XL", orderNumber: "262604", by: "size" });
+  const texts = layoutPackList(l, labelSize("2x3")).pages.flatMap(p => p.boxes).filter(b => b.text);
+  it("heads each column with the size alone and names the team in the header", () => {
+    expect(texts[0].text).toBe("QUINTE RED DEVILS · BOX 5");
+    for (const z of ["A-S", "A-M", "A-L", "A-XL"]) expect(texts.find(t => t.text === z)?.h).toBe(28);
+    expect(texts.some(t => /Quinte/i.test(t.text) && t !== texts[0])).toBe(false);
+  });
+  it("puts the blank garments beside a numbered one on one ×N line", () => {
+    expect(l.groups.find(g => g.team === "A-M").sizes[0].rows.map(r => r.number)).toEqual(["96", "×2"]);
+  });
+  it("keeps the team on the headings when the box holds two teams", () => {
+    const two = packListLabel(rows.map((r, i) => (i === 0 ? { ...r, team: "Hawks" } : r)), { bin: "5", label: "x", orderNumber: "1", by: "size" });
+    const t2 = layoutPackList(two, labelSize("2x3")).pages.flatMap(p => p.boxes).filter(b => b.text).map(b => b.text);
+    expect(t2[0]).toMatch(/^4 SIZES/);
+    expect(t2.some(t => /^A-S Hawks/.test(t))).toBe(true);
+  });
+});

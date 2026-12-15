@@ -2321,3 +2321,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** the station's own typed-sizes screen still offers goalie for adult and youth tiles only.
 - **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, docs/features/BOARD.md.
 - **Help:** board-assign, green
+
+## 2026-12-15 · Packing list: a box sorted by size of one team reads its sizes big
+- **Asked (the co-op, 15 Dec 2026):** order 262604 on Station 3 (dev), Box 5: beside each size the packing list had the team, "A-S Quinte Red Devils", so wide it was not readable.
+- **Changed:** packlabels.js `soleTeamOf`: a box sorted by size whose garments are all one team heads its columns with the size alone (28 dots, as a by-team box) and names the team in the header ("QUINTE RED DEVILS · BOX 5" in place of "4 SIZES · BOX 5"); a box of two teams keeps "A-S HAWKS". `qtyRows`: blank garments beside numbered ones in a section are one "×N" line after them (Box 5's A-M read "96", "-", "-"; now "96", "×2").
+- **Tests:** `packlist-grid.test.js` (one team: headings and header; ×N beside #96; two teams keep the team); the packing fuzz, golden and grid tests unchanged.
+- **Tried:** Box 5 of 262604 laid out again from the dev hub: "A-S", "A-M", "A-L", "A-XL" at 28 dots.
+- **Docs:** CLAUDE.md, docs/features/PACKING.md.
+- **Help:** none — what the label prints, no screen or button changed
