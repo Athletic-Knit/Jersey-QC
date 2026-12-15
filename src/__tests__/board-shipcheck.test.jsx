@@ -26,10 +26,12 @@ afterEach(() => { cleanup(); });
 const rosters = [{ id: "x", orderNumber: "278002", customer: "Waiting Ltd" }];
 async function fill(ship) {
   render(createElement(AssignOrderDialog, { stations: [], age: () => 0, rosters, by: "Sam", initialStation: "st-station2", onClose: () => {} }));
-  fireEvent.click(screen.getByTestId("assign-typed-toggle"));
-  fireEvent.click(within(screen.getByTestId("assign-typed")).getByRole("button", { name: "A-L" }));
-  fireEvent.change(screen.getByTestId("assign-typed-qty"), { target: { value: "4" } });
-  fireEvent.click(screen.getByTestId("assign-typed-add"));
+  fireEvent.click(screen.getByTestId("assign-type-sizes"));
+  const g = await screen.findByTestId("size-grid");
+  fireEvent.click(within(g).getByLabelText("Row 1 Adult"));
+  fireEvent.change(within(g).getByLabelText("Row 1 L"), { target: { value: "4" } });
+  fireEvent.click(within(g).getByTestId("size-grid-done"));
+  await waitFor(() => expect(screen.queryByTestId("size-grid")).toBeNull());
   fireEvent.change(screen.getByTestId("assign-order"), { target: { value: "278100" } });
   const box = screen.getByPlaceholderText("e.g. 264248");
   fireEvent.change(box, { target: { value: ship } });

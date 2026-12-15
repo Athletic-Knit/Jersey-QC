@@ -7,6 +7,7 @@
 
 // Excel opens a UTF-8 CSV with accents intact only when it starts with a BOM.
 const BOM = String.fromCharCode(0xfeff);
+import { askConfirm } from "./ask.js";   // in the page, never alert(): it takes the station out of full screen (UAT, 15 Dec 2026)
 import { buildAttentionSheet } from "./attention.js";
 import { isUnsettled, SCREEN_WORDS, ENDED_WORDS } from "./scanjournal.js";
 import { isDupFlag } from "./ledgerview.js";
@@ -154,7 +155,7 @@ export function notConfirmedBlock(reads) {
 // The order's workbook, downloaded: QC Results, Summary, Scans, Boxes (when the order
 // has boxes) and Attention. `meta.reads`: the scan journal, or the ledger's read events.
 export function exportRosterXLSX(roster, log, meta, columns, binOf, XLSX = globalThis.XLSX) {
-  if (!XLSX) { alert("Excel library not loaded yet, please try again."); return; }
+  if (!XLSX) { askConfirm("The Excel library is not loaded yet. Please try again in a moment.", { cancel: "" }); return; }
   const ws = XLSX.utils.aoa_to_sheet(buildRosterSheet(roster, log, meta, columns, binOf));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "QC Results");
@@ -265,6 +266,9 @@ export function summarise(all) {
     activeMin: minutes(active),
     perHour: active >= 2 * 60000 ? Math.round(Math.max(0, passed) / (active / 3600000)) : null,   // blank until two active minutes: seconds of scanning give silly rates
     medianSec: median(gaps) === null ? null : Math.round(median(gaps)),
+    // Seconds a garment from the same active time as perHour (UAT, 15 Dec 2026: the screen said 58 an hour and
+    // "45 s a garment", the median gap, which leaves out the long ones; 3600 / 58 = 62 is what the floor means).
+    avgSec: active >= 2 * 60000 && passed > 0 ? Math.round(active / 1000 / passed) : null,
     // Of the garments inspected (passed, entered by hand, or sent to the
     // supervisor), the share that went to the supervisor and the share that
     // passed on the camera's read. One decimal; blank with nothing inspected.
@@ -337,6 +341,7 @@ export function buildOrderSummarySheet(roster, log, meta = {}, categoryOf = () =
     ["Flag rate %", r.flagRate, "of the garments inspected"],
     ["Active minutes", sum.activeMin, "gaps over 10 minutes left out"],
     ["Garments per active hour", sum.perHour ?? ""],
+    ["Average seconds per garment", sum.avgSec ?? ""],
     ["Median seconds per garment", sum.medianSec ?? ""],
     ["Operators", uniq(events.map(e => e.operator)).join(", ") || meta.operatorName || ""],
     [],
@@ -460,7 +465,7 @@ export function buildCompareSheets(days, stationLabel = id => id, { categoryOf =
 
 // The Compare days workbook, downloaded, named by its first and last date.
 export function exportCompareXLSX(days, stationLabel, XLSX = globalThis.XLSX, opts = {}) {
-  if (!XLSX) { alert("Excel library not loaded yet, please try again."); return; }
+  if (!XLSX) { askConfirm("The Excel library is not loaded yet. Please try again in a moment.", { cancel: "" }); return; }
   const s = buildCompareSheets(days, stationLabel, opts);
   const wb = XLSX.utils.book_new();
   [["By day", s.byDay], ["By operator", s.byOperator], ["Operator by day", s.operatorByDay], ["Station by day", s.stationByDay], ["Part of the day", s.parts], ["Defects by day", s.defects]]
@@ -471,7 +476,7 @@ export function exportCompareXLSX(days, stationLabel, XLSX = globalThis.XLSX, op
 
 // The day sheet, downloaded as one workbook.
 export function exportDaySheetXLSX(ledger, stationLabel, XLSX = globalThis.XLSX, opts = {}) {
-  if (!XLSX) { alert("Excel library not loaded yet, please try again."); return; }
+  if (!XLSX) { askConfirm("The Excel library is not loaded yet. Please try again in a moment.", { cancel: "" }); return; }
   const sheets = buildDaySheets(ledger, stationLabel, opts);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sheets.summary), "Summary");

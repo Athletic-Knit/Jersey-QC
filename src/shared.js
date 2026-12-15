@@ -5,7 +5,7 @@
 // job) are in docs/features/STATION-UI.md. Colours here are always var(--k-…) tokens from index.css.
 import { stationOf, severityOf, flagCatalogue } from "./config.js";
 import { cachedFloorConfig } from "./lib/hub.js";
-import { cleanQc, defaultQc, uncovered, typesOf, typeLabel } from "./lib/construction.js";
+import { cleanQc, defaultQc, uncovered, typesOf, typeLabel, withAddedTypes } from "./lib/construction.js";
 
 // ── Shared styles ─────────────────────────────────────────────────────────────
 export const card     = { background: "var(--k-card)", borderRadius: 10, border: "1px solid var(--k-rule)", marginBottom: 10, overflow: "hidden" };
@@ -38,7 +38,7 @@ export const GONE_MS = 2 * 3600 * 1000;   // a station silent this long steps ba
 export function qcInUse() {
   const c = cachedFloorConfig();
   const r = c?.qc ? cleanQc(c.qc) : null;
-  return r && !r.error ? r.qc : defaultQc(flagCatalogue());
+  return r && !r.error ? withAddedTypes(r.qc) : defaultQc(flagCatalogue());
 }
 // Why an order of this construction cannot start (a type no check covers), or "" when it can.
 // The station's Start and the board's Send both ask it.

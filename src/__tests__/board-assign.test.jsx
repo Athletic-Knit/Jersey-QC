@@ -27,19 +27,25 @@ beforeEach(() => { sent.length = 0; edits.length = 0; moves.length = 0; asked.le
 afterEach(() => { cleanup(); });
 const open = () => render(createElement(AssignOrderDialog, { stations: [], age: () => 0, rosters: [], by: "Sam", initialStation: "st-station2", onClose: () => {} }));
 
+// The order-form grid (UAT, 15 Dec 2026): ✎ Type sizes, then a row's size range, G for goalie, and the quantities.
+async function typeSizes(rows) {
+  fireEvent.click(screen.getByTestId("assign-type-sizes"));
+  const g = await screen.findByTestId("size-grid");
+  rows.forEach(([range, sizes, goalie], i) => {
+    if (i > 2) fireEvent.click(within(g).getByTestId("size-grid-add-row"));
+    fireEvent.click(within(g).getByLabelText(`Row ${i + 1} ${{ A: "Adult", Y: "Youth", L: "Ladies" }[range]}`));
+    if (goalie) fireEvent.click(within(g).getByLabelText(`Row ${i + 1} goalie`));
+    for (const [z, n] of Object.entries(sizes)) fireEvent.change(within(g).getByLabelText(`Row ${i + 1} ${z}`), { target: { value: String(n) } });
+  });
+  fireEvent.click(within(g).getByTestId("size-grid-done"));
+  await waitFor(() => expect(screen.queryByTestId("size-grid")).toBeNull());
+}
+
 describe("Assign an order on the board", () => {
   it("no roster: the sizes typed become the garments, sorted by size, with the garment's name", async () => {
     open();
-    fireEvent.click(screen.getByTestId("assign-typed-toggle"));
-    const typed = screen.getByTestId("assign-typed");
-    fireEvent.click(within(typed).getByRole("button", { name: "A-L" }));
-    fireEvent.change(screen.getByTestId("assign-typed-qty"), { target: { value: "24" } });
-    fireEvent.click(screen.getByTestId("assign-typed-add"));
-    fireEvent.click(within(typed).getByRole("button", { name: "A-XL" }));
-    fireEvent.click(within(typed).getByLabelText(/Goalie/));
-    fireEvent.change(screen.getByTestId("assign-typed-qty"), { target: { value: "3" } });
-    fireEvent.click(screen.getByTestId("assign-typed-add"));
-    expect(typed.textContent).toMatch(/2 sizes · 27 pcs/);
+    await typeSizes([["A", { L: 24 }], ["A", { XL: 3 }, true]]);
+    expect(screen.getByTestId("assign-typed").textContent).toMatch(/Sizes typed: 27/);
     fireEvent.click(screen.getByRole("button", { name: "Hockey socks" }));
     fireEvent.change(screen.getByTestId("assign-order"), { target: { value: "777200" } });
     fireEvent.click(screen.getByTestId("assign-send"));
@@ -56,14 +62,9 @@ describe("Assign an order on the board", () => {
     open();
     fireEvent.change(screen.getByTestId("assign-order"), { target: { value: "777201" } });
     fireEvent.click(screen.getByTestId("assign-send"));
-    expect(await screen.findByText(/Choose a roster file first, or No roster/)).toBeTruthy();
+    expect(await screen.findByText(/Upload a roster first, or ✎ Type sizes/)).toBeTruthy();
     fireEvent.click(within(screen.getByTestId("assign-stop")).getByText("🛑 Has a STOP sign"));
-    fireEvent.click(screen.getByTestId("assign-typed-toggle"));
-    fireEvent.click(screen.getByTestId("assign-send"));
-    expect(await screen.findByText(/Type the sizes first/)).toBeTruthy();
-    fireEvent.click(within(screen.getByTestId("assign-typed")).getByRole("button", { name: "Y-M" }));
-    fireEvent.change(screen.getByTestId("assign-typed-qty"), { target: { value: "6" } });
-    fireEvent.click(screen.getByTestId("assign-typed-add"));
+    await typeSizes([["Y", { M: 6 }]]);
     fireEvent.click(screen.getByTestId("assign-send"));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ orderNumber: "777201", stopSign: true });
@@ -71,10 +72,7 @@ describe("Assign an order on the board", () => {
 
   it("No inspection (sort only) and the Also in this order lines go with the order; length and colour offer what was typed before", async () => {
     open();
-    fireEvent.click(screen.getByTestId("assign-typed-toggle"));
-    fireEvent.click(within(screen.getByTestId("assign-typed")).getByRole("button", { name: "A-L" }));
-    fireEvent.change(screen.getByTestId("assign-typed-qty"), { target: { value: "4" } });
-    fireEvent.click(screen.getByTestId("assign-typed-add"));
+    await typeSizes([["A", { L: 4 }]]);
     await waitFor(() => expect(document.querySelectorAll("#also-length-list option")).toHaveLength(2));
     expect([...document.querySelectorAll("#also-colour-list option")].map(o => o.value)).toEqual(["White", "Black"]);
     expect(screen.getByTestId("also-length").getAttribute("list")).toBe("also-length-list");
@@ -137,7 +135,7 @@ describe("Assign an order: the lookup by order number", () => {
     fireEvent.change(screen.getByTestId("assign-order"), { target: { value: "999999" } });
     expect(await screen.findByText(/Order 999999 is not in Paragon or on the website/, {}, { timeout: 2000 })).toBeTruthy();
     fireEvent.click(screen.getByTestId("assign-send"));
-    expect(await screen.findByText(/Choose a roster file first, or No roster/)).toBeTruthy();
+    expect(await screen.findByText(/Upload a roster first, or ✎ Type sizes/)).toBeTruthy();
     expect(sent).toHaveLength(0);
   });
 });
@@ -172,7 +170,7 @@ describe("Edit an assigned order (note 22)", () => {
     openEdit(sentRoster({ takenBy: { station: "st-station1", operator: "Pat", at: 1 } }));
     expect(screen.getByTestId("assign-rows").disabled).toBe(true);
     expect(screen.getByTestId("assign-started").textContent).toContain("Started on Station 1");
-    expect(screen.queryByTestId("assign-typed-toggle")).toBeNull();
+    expect(screen.queryByTestId("assign-type-sizes")).toBeNull();
     expect(screen.queryByRole("radiogroup", { name: "Send to" })).toBeNull();
     fireEvent.change(screen.getByTestId("assign-order"), { target: { value: "264251" } });
     fireEvent.click(within(screen.getByTestId("assign-stop")).getByText("🛑 Has a STOP sign"));

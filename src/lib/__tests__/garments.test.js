@@ -19,7 +19,7 @@ describe("the thirteen garment kinds", () => {
     expect(GARMENT_GROUPS).toEqual(["Hockey", "Basketball", "Baseball", "Apparel"]);
     expect(DEFAULT_GARMENT).toBe("hockey");
     expect(SIDES).toEqual(["front", "back"]);
-    expect(MAX_SPOTS).toBe(3);
+    expect(MAX_SPOTS).toBe(5);
   });
 
   for (const id of GARMENT_IDS) {
@@ -157,11 +157,11 @@ describe("spotWords", () => {
     expect(spotWords("jacket", [{ side: "front", x: 0.02, y: 0.35 }])).toBe("Front: left sleeve");
     expect(spotWords("jacket", [{ side: "front", x: 0.98, y: 0.35 }])).toBe("Front: right sleeve");
   });
-  it("at most MAX_SPOTS spots are put into words", () => {
+  it("at most MARKS_LIMIT spots are put into words", () => {
     expect(spotWords("hockey", [
-      { side: "front", x: 0.5, y: 0.5 }, { side: "front", x: 0.6, y: 0.5 }, { side: "front", x: 0.4, y: 0.5 },
+      ...Array(9).fill({ side: "front", x: 0.5, y: 0.5 }),
       { side: "back", x: 0.5, y: 0.9 },
-    ])).toBe("Front: centre, middle right, middle left");
+    ])).toBe("Front: centre");
   });
 });
 

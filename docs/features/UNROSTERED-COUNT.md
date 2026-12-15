@@ -29,7 +29,7 @@ The floor packs socks and similar garments with jersey orders. They arrive with 
 
 1. **The order comes in with no roster.** Three ways:
    - At the station: the order screen's **✎ No roster - type qty for each size** opens `TypedSizesModal`. The operator taps a size, types the quantity on a keypad, presses Add. A **Goalie** switch makes the size "A-XL Goalie". OSFA and "Other size" are under an "Other" heading.
-   - On the board: Assign an order, "type the sizes" (`TypedSizes` in `src/board/AssignOrderDialog.jsx`, with a keyboard).
+   - On the board: Assign an order, **✎ Type sizes**: the order-form grid (`src/board/SizeGrid.jsx`, `src/lib/sizegrid.js`; 15 Dec 2026). The station will take the same grid once the design is settled.
    - From a roster file whose lines have no name and no number but a quantity column ("Blanks"; `quantity` / `qty` / `pcs`).
 2. **The rows are built.** `typedRoster(lines, { item })` in `src/lib/roster.js` makes one blank row per garment (`{ name: "", number: "", team: "", size, item }`). The item is the garment picked on the order screen ("Hockey socks"). Limits: `MAX_QUANTITY` a line, `MAX_ROSTER` in all. Such an order is sorted by size.
 3. **The app knows it is a count order** because every row is blank: `allBlank(roster)` (`typedOrder` in `App`). Nothing on the hub marks it; it is worked out from the rows, so an old or resumed order behaves the same.

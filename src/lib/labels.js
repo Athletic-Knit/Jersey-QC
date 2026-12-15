@@ -36,7 +36,7 @@
 // is exactly as before.
 import { binFor, bySize, shortSize } from "./roster.js";
 import { labelTypeOf, intOpt, flag, word, shows, markOf, copiesOf, isOn, isRetired, fieldOrder, typeCfg } from "./labeltypes.js";
-import { GARMENTS, MAX_SPOTS, SIDES, garment as garmentShape, sideLabel } from "./garments.js";
+import { GARMENTS, MARKS_LIMIT, SIDES, garment as garmentShape, sideLabel } from "./garments.js";
 import { packListZPL, packListRows, boxFaceZPL, signoffZPL, landscapePage, cutTo, dotsOf, markZPL, markSize, LIST_COPIES } from "./packlabels.js";
 
 // "1x0.5" (inches, width x height) → dots at the printer's resolution.
@@ -135,14 +135,14 @@ export function jerseyLabelZPL(l, size = labelSize()) {
 // runs on the hub) and the bin, which the printed ticket leaves off (see
 // flagLabelZPL). No time: it told the reader nothing (the owner, 17 Nov 2026).
 const stationShort = id => String(id || "").replace(/^st-/, "").replace(/^station\s*/i, "St ").trim();
-// The spots of an entry, as the ticket may print them: at most MAX_SPOTS,
+// The spots of an entry, as the ticket may print them: at most MARKS_LIMIT,
 // each { side: "front" | "back", x, y } with x and y in 0–1. Anything else
 // (from an old session or a hub body) is left out.
 const inUnit = v => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1;
 export function cleanSpots(spots) {
   return (Array.isArray(spots) ? spots : [])
     .filter(s => s && SIDES.includes(s.side) && inUnit(s.x) && inUnit(s.y))
-    .slice(0, MAX_SPOTS).map(({ side, x, y }) => ({ side, x, y }));
+    .slice(0, MARKS_LIMIT).map(({ side, x, y }) => ({ side, x, y }));
 }
 export function flagLabel(entry, binMap, { orderNumber = "", station = "", tag = "DECIDE" } = {}) {
   const row = entry?.match || null, read = entry?.detected || null;

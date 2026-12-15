@@ -171,7 +171,7 @@ describe("phase 2: operator names", () => {
   it("/config is public and holds no secret; with nothing set it has no names (the stations keep .env.local's)", async () => {
     const r = await call(handle, "GET", "/config");
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ configVersion: 0, operators: [], defaults: {}, ai: {}, inspection: {}, trials: { measure: false }, checks: [], flags: null, qc: null, breaks: null });
+    expect(r.body).toEqual({ configVersion: 0, operators: [], pinNames: [], defaults: {}, ai: {}, inspection: {}, trials: { measure: false }, checks: [], flags: null, qc: null, breaks: null });
     expect(r.text).not.toContain(PASSWORD);
   });
   it("saving needs a sign-in; a save goes in the change log with before and after, raises the version and reaches /config", async () => {
@@ -181,7 +181,7 @@ describe("phase 2: operator names", () => {
     expect(s0).toMatchObject({ operators: [], fallbackOperators: ["Shiv", "Priya"], configVersion: 0, writable: true });
     const r = await call(handle, "PUT", "/settings/operators", { cookie: c, body: { operators: ["Shiv", "Priya", "Arshil"] } });
     expect(r.status).toBe(200);
-    expect((await call(handle, "GET", "/config")).body).toEqual({ configVersion: 1, operators: ["Shiv", "Priya", "Arshil"], defaults: {}, ai: {}, inspection: {}, trials: { measure: false }, checks: [], flags: null, qc: null, breaks: null });
+    expect((await call(handle, "GET", "/config")).body).toEqual({ configVersion: 1, operators: ["Shiv", "Priya", "Arshil"], pinNames: [], defaults: {}, ai: {}, inspection: {}, trials: { measure: false }, checks: [], flags: null, qc: null, breaks: null });
     const same = await call(handle, "PUT", "/settings/operators", { cookie: c, body: { operators: ["Shiv", "Priya", "Arshil"] } });
     expect(same.body.unchanged).toBe(true);   // no new version, no log line
     const back = await call(handle, "PUT", "/settings/operators", { cookie: c, body: { operators: [] } });
@@ -683,7 +683,7 @@ describe("phase 7: inspection counts in the panel, PINs checked by the server", 
   });
   it("the sign-in screen asks the server, and the order start takes the panel's counts", () => {
     const src = fs.readFileSync(new URL("../../App.jsx", import.meta.url), "utf8");
-    expect(src).toMatch(/await checkPin\(pinOwner\.id, pin\)/);
+    expect(src).toMatch(/await checkPin\(pinOwner\.id, pin, own \? \{ operator: name\.trim\(\) \} : \{\}\)/);   // or the operator's own PIN (15 Dec 2026)
     expect(src).not.toMatch(/pinOwner\.pin/);
     expect(src).toMatch(/createInspection\(\{ full: counts\.full, every: counts\.every/);
   });

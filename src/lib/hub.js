@@ -113,7 +113,7 @@ export async function loadFloorConfig() {
   // Only a real answer replaces what is kept: a server without the admin panel answers the
   // page itself, which would wipe the names and defaults (Fable's review, L4).
   if (!c || !Number.isFinite(c.configVersion)) throw new Error("no admin settings on this server");
-  const kept = { configVersion: c.configVersion || 0, operators: Array.isArray(c.operators) ? c.operators : [], defaults: c.defaults && typeof c.defaults === "object" ? c.defaults : {}, ai: c.ai && typeof c.ai === "object" ? c.ai : {}, inspection: c.inspection && typeof c.inspection === "object" ? c.inspection : {}, trials: { measure: c.trials?.measure === true }, checks: Array.isArray(c.checks) ? c.checks : [], flags: c.flags && typeof c.flags === "object" ? c.flags : null, qc: c.qc && typeof c.qc === "object" ? c.qc : null, breaks: Array.isArray(c.breaks) ? c.breaks : null,
+  const kept = { configVersion: c.configVersion || 0, operators: Array.isArray(c.operators) ? c.operators : [], pinNames: Array.isArray(c.pinNames) ? c.pinNames.map(String) : [], defaults: c.defaults && typeof c.defaults === "object" ? c.defaults : {}, ai: c.ai && typeof c.ai === "object" ? c.ai : {}, inspection: c.inspection && typeof c.inspection === "object" ? c.inspection : {}, trials: { measure: c.trials?.measure === true }, checks: Array.isArray(c.checks) ? c.checks : [], flags: c.flags && typeof c.flags === "object" ? c.flags : null, qc: c.qc && typeof c.qc === "object" ? c.qc : null, breaks: Array.isArray(c.breaks) ? c.breaks : null,
     labels: c.labels && typeof c.labels === "object" && c.labels.types && typeof c.labels.types === "object" && typeof c.labels.id === "string" ? c.labels : null, printRules: c.printRules && typeof c.printRules === "object" ? c.printRules : null };
   try { localStorage.setItem(FLOOR_KEY, JSON.stringify(kept)); } catch { /* private window: this page only */ }
   try { window.dispatchEvent(new CustomEvent("jqc-floorconfig", { detail: kept })); } catch { /* not a browser (tests) */ }   // the station takes the defaults when no order is open (App)
@@ -134,10 +134,12 @@ export function noteConfigVersion(v) {
 // has no such route: then, and only then, the PIN is checked here against .env.local's old
 // VITE_PIN_… names or the defaults (src/lib/pins.js). A server that cannot be reached is a
 // no: the station never opens on a check it could not make.
-export async function checkPin(id, pin, { fetchImpl = globalThis.fetch, env = import.meta.env } = {}) {
+// `operator`: the name signing in has a PIN of its own (UAT, 15 Dec 2026): that PIN, not the station's, is checked.
+export const hasOwnPin = (name, config = cachedFloorConfig()) => { const k = String(name ?? "").trim().replace(/\s+/g, " ").toLowerCase(); return !!k && (config?.pinNames || []).some(n => String(n).trim().replace(/\s+/g, " ").toLowerCase() === k); };
+export async function checkPin(id, pin, { fetchImpl = globalThis.fetch, env = import.meta.env, operator = null } = {}) {
   let r, body = {};
   try {
-    r = await fetchImpl("/api/admin/pin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, pin }) });
+    r = await fetchImpl("/api/admin/pin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(operator ? { operator, pin } : { id, pin }) });
     body = await r.json().catch(() => ({}));
   } catch { return { ok: false, error: "Cannot reach the server to check the PIN. Check the network and try again." }; }
   if (typeof body.ok === "boolean") return { ok: body.ok, error: body.ok ? "" : (body.error || "Wrong PIN.") };
@@ -175,7 +177,7 @@ export const hub = {
   outside:       body           => call("/api/hub/outside", { method: "POST", body: JSON.stringify(body) }),   // an order packed outside Jersey QC (lib/outside.js) → { garments, boxes, open }
   removeOutside: order          => call(`/api/hub/outside/${encodeURIComponent(order)}`, { method: "DELETE" }),   // its record and the boxes it left open (UAT, 14 Dec 2026)
   // The supervisors' operator list (UAT, 14 Dec 2026; admin-plugin.js /board/operators): the supervisor PIN is the gate → { operators }
-  boardOperators: (operators, pin, by) => call("/api/admin/board/operators", { method: "PUT", body: JSON.stringify({ operators, pin, by }) }),
+  boardOperators: (operators, pin, by, { pins = {}, renames = {} } = {}) => call("/api/admin/board/operators", { method: "PUT", body: JSON.stringify({ operators, pin, by, pins, renames }) }),   // pins: { name: "1234" } set or changed; renames: { new name: old name }
   openBoxes:     orders         => call(`/api/hub/openboxes?orders=${encodeURIComponent([].concat(orders || []).join(","))}`),   // boxes left open for orders that ship together → { boxes }
   leaveBoxesOpen: body          => call("/api/hub/openboxes", { method: "POST", body: JSON.stringify(body) }),          // { boxes, station, order } → { ids }
   takeOpenBox:   (id, body)     => call(`/api/hub/openboxes/${id}/take`, { method: "POST", body: JSON.stringify(body) }),   // → { box }; 404 when already taken

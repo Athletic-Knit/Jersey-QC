@@ -259,8 +259,18 @@ export function checksFor(cur, checks) {
   const added = c => !!(cur.focus && cur.focus[c.id] > 0);
   if (cur.phase !== "quick") { const full = checks.filter(onFull); return { required: full.length ? full : checks, look: [], remind: [] }; }
   // On a quick look, a check that is not on it shows only when a flag added it.
-  const shown = checks.filter(c => added(c) || onLook(c));
-  return { required: shown.filter(added), look: shown.filter(c => !added(c) && c.quick), remind: shown.filter(c => !added(c) && !c.quick) };
+  // `always` (the Hand tag, UAT 15 Dec 2026): the operator puts it on, so it is ticked on every garment, a quick look too.
+  const must = c => added(c) || c.always === true;
+  const shown = checks.filter(c => must(c) || onLook(c));
+  return { required: shown.filter(must), look: shown.filter(c => !must(c) && c.quick), remind: shown.filter(c => !must(c) && !c.quick) };
+}
+
+// The Hand tag check (UAT, 15 Dec 2026): an order set up with a hand tag adds it to its checks; nothing flags it,
+// the tick says the tag went on. `withHandTag(checks)` adds it to a list (null: the list the inspection would use).
+export const HAND_TAG_CHECK = { id: "hand_tag", label: "Hand tag", quick: true, always: true, onFull: true, onLook: true, reasons: [] };
+export function withHandTag(checks, fallback) {
+  const base = Array.isArray(checks) && checks.length ? checks : fallback || [];
+  return base.some(c => c.id === HAND_TAG_CHECK.id) ? base : [...base, { ...HAND_TAG_CHECK }];
 }
 
 // The words on the header pill and the green screen.

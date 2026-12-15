@@ -110,10 +110,10 @@ describe("the spots in the station's report (snapshotOf)", () => {
   notePhotosSent(snapshotOf({ operatorName: "Pat", orderNumber: "264247", orderRun: 1000, roster, log, binMap: null }, { had }), had);
   const snap = snapshotOf({ operatorName: "Pat", orderNumber: "264247", orderRun: 1000, roster, log, binMap: null }, { had });
   const ev = id => snap.events.find(e => e.id === id);
-  it("every flag carries its garment and spots, even past the photos' reach; at most three spots", () => {
+  it("every flag carries its garment and spots, even past the photos' reach; at most MARKS_LIMIT spots (9; 4 marked here)", () => {
     expect(ev(2).photo).toBeUndefined();               // the hub has its photo: none in this report …
     expect(ev(2).garment).toBe("hockey");              // … but its marks are always sent
-    expect(ev(2).spots).toHaveLength(3);
+    expect(ev(2).spots).toHaveLength(4);
     expect(ev(2).spots[0]).toEqual(SPOTS[0]);
     expect(ev(3)).toMatchObject({ garment: "jacket" });
     expect(ev(3).spots).toBeUndefined();
@@ -124,7 +124,7 @@ describe("the spots in the station's report (snapshotOf)", () => {
   it("the board's attention items too", () => {
     const a = snap.attention.find(x => x.id === 2);
     expect(a).toMatchObject({ garment: "hockey" });
-    expect(a.spots).toHaveLength(3);
+    expect(a.spots).toHaveLength(4);
     expect(snap.attention.find(x => x.id === 4).spots).toBeUndefined();
   });
 });

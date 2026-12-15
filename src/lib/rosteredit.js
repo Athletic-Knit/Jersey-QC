@@ -13,11 +13,11 @@
 
 export const EDIT_WHEN_TAKEN = ["orderNumber", "customer", "shipWith", "notes", "stopSign", "tacking", "inspection", "noInspection"];
 // Every field the edit route reads (rows and extras are checked on their own).
-export const EDIT_FIELDS = [...EDIT_WHEN_TAKEN, "jerseyType", "garment", "binBy", "construction", "fileName"];
+export const EDIT_FIELDS = [...EDIT_WHEN_TAKEN, "jerseyType", "garment", "binBy", "construction", "fileName", "handTag"];   // handTag: before a station takes it only (the checks are set as the order starts)
 
 // The words the station and the board use for each field.
 const FIELD_WORDS = {
-  orderNumber: "order number", customer: "customer", shipWith: "ships with", notes: "notes", stopSign: "STOP sign", tacking: "tacking",
+  orderNumber: "order number", customer: "customer", shipWith: "ships with", notes: "notes", stopSign: "STOP sign", tacking: "tacking", handTag: "hand tag",
   inspection: "inspection counts", noInspection: "inspection", jerseyType: "garment type", garment: "garment",
   binBy: "boxes", construction: "how it is made", fileName: "roster file", rows: "garments", also: "also in this order",
 };
@@ -82,7 +82,7 @@ export function learnAlso(store, lines) {
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const norm = (k, v) => {
   if (k === "shipWith") return (Array.isArray(v) ? v : []).map(String).filter(Boolean);
-  if (k === "stopSign" || k === "tacking" || k === "noInspection") return v === true;
+  if (k === "stopSign" || k === "tacking" || k === "handTag" || k === "noInspection") return v === true;
   if (k === "inspection" || k === "construction") return v && typeof v === "object" && Object.keys(v).length ? v : null;
   return String(v ?? "");
 };
@@ -110,6 +110,7 @@ export function changeWords(c) {
   if (c.field === "shipWith") return c.to.length ? `ships with ${c.to.join(", ")}` : "ships alone now";
   if (c.field === "stopSign") return c.to ? "STOP sign on" : "STOP sign off";
   if (c.field === "tacking") return c.to ? "tacking on" : "tacking off";
+  if (c.field === "handTag") return c.to ? "hand tag on" : "hand tag off";
   if (c.field === "noInspection") return c.to ? "sort only, no inspection" : "inspection back on";
   if (c.field === "notes") return c.to ? "new notes" : "notes taken off";
   if (c.field === "rows") return `${c.to} garments`;

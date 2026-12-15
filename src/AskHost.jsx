@@ -26,7 +26,7 @@ export default function AskHost() {
         <div data-testid="ask-text" style={{ fontSize: 19, lineHeight: 1.45, whiteSpace: "pre-wrap" }}>{q.text}</div>
         {q.kind === "text" && <TextBox key={q.id} q={q} onValue={setVal} />}
         <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 20 }}>
-          <button type="button" data-testid="ask-cancel" onClick={() => answer(q.kind === "text" ? null : false)} style={btn(false)}>{q.cancel}</button>
+          {q.cancel ? <button type="button" data-testid="ask-cancel" onClick={() => answer(q.kind === "text" ? null : false)} style={btn(false)}>{q.cancel}</button> : null}
           <button type="button" data-testid="ask-ok" onClick={() => answer(q.kind === "text" ? val.current : true)} style={btn(true)}>{q.ok}</button>
         </div>
       </div>

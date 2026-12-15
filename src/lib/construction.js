@@ -37,7 +37,23 @@ export const APP_TYPES = [
   { id: "embroidery", label: "Embroidery", part: "decoration", box: "EMBROIDERED", menu: "stitched" },
   { id: "dtf", label: "DTF", part: "decoration", code: "DTF" },
   { id: "heat_transfer", label: "Heat Transfer", part: "decoration", box: "HEAT TRANSFER" },
+  { id: "pressed_logo", label: "Pressed Logos", part: "decoration" },   // logos pressed on (UAT, 15 Dec 2026); asks Decoration
 ];
+// Types added to the app after a floor may have saved its own construction settings: a saved set that lacks one
+// gets it (with the Decoration check on it, as the app's own), so the station's picker offers it and an order with it
+// can start. `withAddedTypes` is applied where a saved set is read (qcInUse, the admin panel); Save keeps it then.
+export const ADDED_TYPES = ["pressed_logo"];
+export function withAddedTypes(qc) {
+  if (!qc || !Array.isArray(qc.types)) return qc;
+  const missing = ADDED_TYPES.filter(id => !qc.types.some(t => t.id === id)).map(id => APP_TYPES.find(t => t.id === id)).filter(Boolean);
+  if (!missing.length) return qc;
+  const add = (l, t) => (Array.isArray(l) && l.length && !l.includes(EVERY) && !l.includes(t) ? [...l, t] : l);
+  return {
+    ...qc,
+    types: [...qc.types, ...missing.map(t => ({ ...t }))],
+    checks: qc.checks.map(c => (c.id === "decoration" ? missing.reduce((x, t) => ({ ...x, full: add(x.full, t.id), look: add(x.look, t.id) }), c) : c)),
+  };
+}
 // The form's STOCK box: the garment comes from the stock room (in stock), not made to order.
 export const STOCK_BOX = "STOCK";
 // The app's own checks keep what each asked before, on a full inspection and a quick look alike:

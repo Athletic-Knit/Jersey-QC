@@ -13,6 +13,7 @@
 // and dialogs write through `hub` (src/lib/hub.js) and call `refresh` / `onChanged` so the next poll shows the change.
 // Which dialog is open is plain state here (`assign`, `start`, `pick`, `panel`, `openOrder` …), never a route.
 // Guide: docs/features/BOARD.md.
+import { toggleFull as toggleFullKept } from "../lib/fullscreen.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hub } from "../lib/hub.js";
 import { playTone } from "../lib/audio.js";
@@ -122,7 +123,7 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
   };
   const sheet = o => downloadOrderSheet(o, setMsg);
   const goHome = () => { setTab("floor"); setPanel(null); setPick(null); };
-  const toggleFull = () => { if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); else document.documentElement.requestFullscreen?.()?.catch(() => {}); };
+  const toggleFull = toggleFullKept;   // remembered (fullscreen.js): the next tap puts it back after a print, a file chooser or a reload
 
   const waitingCount = rosters.filter(r => !r.takenBy && !r.planned).length;
   // A new order, for a station or for any: Start an order asks where it comes from (the owner, 9 Dec 2026).

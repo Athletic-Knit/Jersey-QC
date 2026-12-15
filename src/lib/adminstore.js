@@ -255,7 +255,7 @@ export function cleanPrices(obj) {
 // asked on that many too); a spot check after `every` clean; the camera's self-check reads the
 // next `selfCheck` garments twice after the app is corrected. Blank = the app's own (5, 10, 5,
 // vigilance.js). A station takes them at its next order start, never mid-order.
-export const INSPECTION_RULES = { full: [1, 20], every: [1, 50], selfCheck: [1, 20] };
+export const INSPECTION_RULES = { full: [1, 20], every: [1, 50], selfCheck: [1, 20], marks: [1, 9] };   // marks: the damage spots an operator may put on a garment (UAT, 15 Dec 2026)
 export function cleanInspection(obj) {
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return { map: {}, error: "The inspection counts must be a map." };
   const out = {};

@@ -84,13 +84,14 @@ const T = (o) => ({ board: false, added: D, updated: D, next: [], words: [], ...
 export const HELP_TOPICS = [
   // ── On my screen now ───────────────────────────────────────────────────────────────
   T({
-    id: "green", group: "screen", screens: ["green"], picture: "green", updated: "2026-12-14",
+    id: "green", group: "screen", screens: ["green"], picture: "green", updated: "2026-12-15",
     title: "Green screen: one garment fits",
     when: "The camera read the garment and one roster line fits. The number, name and team are on the left; the SIZE and the BOX are on the right.",
     steps: [
       "Look at the pill in the header: **Inspect fully** or **Quick look**.",
       "Inspect fully: tick every check (Decoration, Size tag, Fabric damage, Holes, Thread damage). Each press of the **pedal** ticks the next one, or tap a check.",
       "Quick look: look at Decoration and Size tag (shown big). Usually there is nothing to tick.",
+      "Order set up with a **Hand tag**? **Hand tag** is a tick on every garment, a quick look too: tick it once the tag is on.",
       "When every check is ticked, **✓ Confirm** unlocks. Press the **pedal** or tap it.",
       "Put the garment in the BOX shown on the screen. No BOX on the screen? Put it on its team's (or size's) spot on the table.",
       "The order notes are in the header, not on this screen. A goalie size reads **AG-XL** (YG-M for youth).",
@@ -202,12 +203,12 @@ export const HELP_TOPICS = [
     words: ["ticket", "photo", "damage", "continue", "damaged box"],
   }),
   T({
-    id: "locate", group: "screen", screens: ["flag"], picture: "locate",
+    id: "locate", group: "screen", screens: ["flag"], picture: "locate", updated: "2026-12-15",
     title: "Where is the damage",
     when: "After a reason you can point to, the garment is drawn from the FRONT and from the BACK, side by side.",
     steps: [
       "Tap the garment where the damage is. A red numbered spot appears. Left and right are as you look at that side on the table.",
-      "Up to 3 spots, on the front, the back or both. Under the drawing they are written out (\"Front: left sleeve\").",
+      "Up to 5 spots (the admin panel can set another number), on the front, the back or both. Under the drawing they are written out (\"Front: left sleeve\").",
       "Wrong place? Tap the spot to take it off, or press **↶ Undo last mark**.",
       "Press **✓ Done · N marked**. The tickets print with the spots.",
       "Cannot point to it? **Skip — no mark**. The garment is still flagged.",
@@ -276,14 +277,14 @@ export const HELP_TOPICS = [
 
   // ── How do I… ──────────────────────────────────────────────────────────────────────
   T({
-    id: "signin", group: "howto", screens: ["signin"],
+    id: "signin", group: "howto", screens: ["signin"], updated: "2026-12-15",
     title: "Sign in",
     when: "The station shows the sign-in screen (at the start of a shift, or after Sign out).",
     steps: [
       "Pick your role: **Inspector** (checks and packs) or **Sorter** (sorts only). **Supervisor** opens the board.",
       "Pick the station you are at. A station shown in red is in use on another PC.",
       "Pick your name. Not there? Pick **Other** and type it on the screen's keys.",
-      "Type the station's PIN (your supervisor gives it) and press **Sign in**.",
+      "Type **your own PIN** (the box says \"Your name's PIN\"; your supervisor sets it) and press **Sign in**. A name with no PIN yet, or **Other**, uses the station's PIN.",
     ],
     watch: "**Sign out** (top right) ends your shift at this station. The order stays saved.",
     next: ["setup", "sorter"],
@@ -304,6 +305,8 @@ export const HELP_TOPICS = [
       "**Boxes**: By team, By size or Not sorted (it may say \"set by the supervisor\").",
       "**Garment type**: ECHL, ECHL replica, Cut & Sew (inspected as ECHL) or Sublimated. It decides the flag reasons offered.",
       "**Tacking**: **🧵 Has tacking** when the garments have the stitching round the neck. The flag menu then offers **Bad or missing tacking** under Thread damage.",
+      "**Hand tag**: **🏷 Hand tag** when each garment gets a hand tag. Every garment then has a **Hand tag** tick on its green screen.",
+      "Logos pressed on? Pick **Pressed Logos** under how it is decorated: the Decoration check is asked.",
       "**How it is made**: filled from Paragon when the order was found (check it). Not found? Tap **📄 Paragon order form (PDF)** and pick the order's PDF: it ticks how the garment is made (Cut & Sew, Knitted), how it is decorated (Tackle Twill, DTF, …) and Stock, and fills the order number and customer when they are empty. Tap a line to change it. It decides the checks on the green screen.",
       "**STOP sign**: only when the garments carry the red STOP patch.",
       "**Garment**: the outline you tap when you flag (picked from the file when it has a Style column).",
@@ -555,7 +558,7 @@ export const HELP_TOPICS = [
     words: ["fill", "full", "short", "add", "also put in", "remove", "take out", "put back", "what is in", "contents", "box size", "change size", "bigger box", "empty box", "take a size out", "size out", "move a size", "new box", "weigh", "scale", "count", "it is", "by weight", "put in", "how many", "keypad", "over the limit", "too heavy", "lost count"],
   }),
   T({
-    id: "boxdone", group: "howto", screens: ["packing"], updated: "2026-12-11",
+    id: "boxdone", group: "howto", screens: ["packing"], updated: "2026-12-15",
     title: "Close a box: Box done",
     when: "A box is full, or its teams are all in it.",
     steps: [
@@ -564,8 +567,8 @@ export const HELP_TOPICS = [
       "Put the box on the scale and type its weight, then **Close the box**. No scale? **No scale right now** (the weight is left blank on the outside label, to write in).",
       "Once the app has learnt enough weighed boxes, the weight says how many garments are in the box (\"≈ 25 by weight · 25 put in\"; amber when they differ). Counted something else? **✎ Type the count**, type your count, **Use my count**: it is kept with the box (\"Packer counted 26\" on its row) and teaches the app. The packing list still names what the screen has.",
       "**How full is it?** (optional): tap **Room left**, **About right** or **Too full** before **Close the box**. It teaches the app what each size of box really holds; tap it again to take it back.",
-      "Its **packing list** prints now: put it in the box, then tape it. The two **outside labels** do not print yet: they wait until every box of the order is closed, so they can say **Box 1 of 3**.",
-      "The **last** box of a complete order (nothing to scan, nothing on the table, nothing flagged or missing): after its packing list, **every** box's outside labels print, one pair a box, **Box 1 of 3**, **Box 2 of 3**… with the weight in its square. Stick each pair on its box.",
+      "Its **packing list** prints now: put it in the box, then tape it. Its two **outside labels** print with it, as **Box 1** (with the weight in its square): stick them on.",
+      "At **🏁 Finish order** every box's outside labels print again, **Box 1 of 3**, **Box 2 of 3**…: put those on in place of the first ones.",
       "The packing list names a flagged garment put in anyway (**FLAGGED, TICKET STAYS ON**) and the extras and duplicates put in it (**EXTRA**, **DUPLICATE**, **IN PLACE OF A DAMAGED ONE**).",
       "• On a team's last box that still lacks garments, a **NOT IN BOX** list prints too: it goes with the order form, never in the box.",
     ],
@@ -574,7 +577,7 @@ export const HELP_TOPICS = [
     words: ["close", "seal", "weight", "scale", "full", "count", "sealed", "un-check", "repair", "put it in", "took it out", "by weight", "it is", "my count", "how full", "room left", "about right", "too full"],
   }),
   T({
-    id: "boxlabels", group: "howto", screens: ["packing", "print", "setout"], picture: "boxlabel", updated: "2026-12-08",
+    id: "boxlabels", group: "howto", screens: ["packing", "print", "setout"], picture: "boxlabel", updated: "2026-12-15",
     title: "The labels a box gets",
     when: "The 2 x 3 in roll. Everything prints sideways except the flag ticket and the packing list, which print upright.",
     steps: [
@@ -582,7 +585,7 @@ export const HELP_TOPICS = [
       "**Packing list** (one copy, upright): it goes inside the box; it has the names in a grid: up to three sizes side by side, each with its heading and its garments on lines that run straight across; the next sizes start under the longest. A size of more than 13 takes two or three columns. A box of several teams has each team's name in black with a thin line under it. Need another? **🖨 Print** → the box → Packing list, or **🖨 Print again** on the closed box.",
       "**Outside labels**, two: the ID label (ORDER, the weight, the customer) and the detail label (the box and, on the right, \"128 of 1500 pcs\": the garments in this box of the whole order; each team and each size in its own little box). Stick both on the **outside**. No names of players on them. A box with many teams or sizes gets a second detail label.",
       "On the detail label, what the order is packed by reads **in this box / in the order**: packed by team, each team reads \"8/14\" (8 of its garments here, 14 in the whole order) and each size how many are here; packed by size, each size reads \"12/30\" and each team how many are here; not sorted, every little box just says how many are here. A little box with its **bottom half black** and white numbers means the rest of that team or size is in another box, or not packed yet.",
-      "The packing list prints when the box is closed (**Box done**), so it goes in before the box is taped; the two outside labels print once every box of the order is closed, as \"Box X of Y\": at the Box done that closes the last box of a complete order, or at **🏁 Finish order** (again only for a box whose garments or weight changed since). On an order that ships with others, Y counts their boxes too, and the order finished first has the first numbers (Box 1, 2, 3; the next one Box 4 on). On an order of one kind of garment with no names (blank hockey jerseys), the packing list is a size and its count a line, big, and neither label names the garment. A team in more than one box says on its packing list where the rest is (\"4 more in Box 2\").",
+      "At **Box done** the packing list prints (it goes in before the box is taped) and the box's two outside labels, as \"Box 3\": stick them on. At **🏁 Finish order** every box's outside labels print again, as \"Box 3 of 5\", also when the order is not complete: put those on in place of the first ones. On an order that ships with others, Y counts their boxes too, and the order finished first has the first numbers (Box 1, 2, 3; the next one Box 4 on). On an order of one kind of garment with no names (blank hockey jerseys), the packing list is a size and its count a line, big, and neither label names the garment. A team in more than one box says on its packing list where the rest is (\"4 more in Box 2\").",
       "**NOT IN BOX** list (with a team's last box) and the **MISSING**, **DAMAGED** and **EXTRAS** lists: the company's, for the order form. Never put them in a box.",
       "An order keeps the labels it started with. If an admin changes a label's words or fields while your order is open, your order's labels stay as they were; the next order starts with the new ones.",
       "Admins can see and change the labels under **Admin panel → Labels**: each one's mark, when it prints, its words, corner mark, copies, on or off, and which fields show (and, for some, their order: tick a field, use the arrows; a padlock is a field it always has). The draft is drawn beside today's label and checked before it can be saved; the picture is approximate (the printer's letters are not in a browser), so a paper sample proves a label. A change applies to the next order; an order that is open keeps the labels it started with.",
@@ -997,13 +1000,14 @@ export const HELP_TOPICS = [
     title: "Assign an order",
     when: "**＋ Assign an order** in the header, **Assign an order** on a station's tile, or **＋ A new order** in a station's panel.",
     steps: [
-      "**Start an order** opens first: three rows; point at one (or Tab to it) and it grows and says where it leads. **🔎 Pull an order from Paragon and the website** (most orders): the form opens with the **Order number** first; type it and check what fills in. **📂 Add an order by hand**: not in Paragon or on the website; drop a roster file or type the sizes. **⏳ Orders waiting for a station**: the planned and the unfinished orders, with how many of each; pick one of the two. A station's tile or panel carries its station through.",
+      "**Start an order** opens first: three rows; point at one (or Tab to it) and it grows and says where it leads. **🔎 Pull an order from Paragon and the website** (most orders): the form opens with the **Order number** first; type it and check what fills in. **📂 Add an order by hand**: not in Paragon or on the website; **Upload roster** or **Type sizes**. **⏳ Orders waiting for a station**: the planned and the unfinished orders, with how many of each; pick one of the two. A station's tile or panel carries its station through.",
       "**1 · The order**: drop the roster file on the box, or tap it to choose one. It fills the order number, ships with and the garment when the file has them. Check the **Order number**, then **Customer**, **Ships with** and **Notes for the station**.",
       "**Ships with**: each number turns green (in Jersey QC, or **packed by hand** when it was typed in as packed outside Jersey QC), blue (**not sent to a station yet**: in Paragon or on the website only) or amber **no roster found** (in neither: a stock order). Amber goes too. Under Ships with, one row an order: **📦 type its boxes** (packed outside Jersey QC) or **📂 Upload its roster** (a roster file the website did not have: it goes to the planned orders as that order, shipping with this one). Amber **not checked**: this server cannot look orders up, so the number goes as typed.",
       "On a server with the order lookup, type the **Order number** first: a green box shows what was found (customer, team, colours, the roster by size) and the drop box reads **✓ The website's roster of order N**, so no file is needed. A file chosen after it replaces it.",
-      "No roster file (socks and the like)? **✎ No roster: type the sizes**: pick a size, type how many, **Add**; again for each size (**Goalie** for a goalie size, ✕ to take one off). They are the garment you pick in step 2; the order is sorted by size.",
+      "Under the order number: **📂 Upload roster** (or drop the file on it) or **✎ Type sizes**.",
+      "**✎ Type sizes** opens a grid like the order form: a row a style and colour, tick **A**, **Y** or **L** (and **G** for goalie), type how many under each size (**OSFA** needs no range). **TOTAL UNITS** adds up. **✓ Use these sizes**; **✎ Change the sizes** opens it again. They are the garment you pick in step 2; the order is sorted by size.",
       "**Also in this order** (laces and the like): the item, its length, its colour and how many, then **Add**. Length and colour offer every value typed before; type a new one if it is not there. The station counts them and boxes them by quantity; the box list says **24x Laces 84\" White**.",
-      "**2 · The garment**: the garment type, the garment, the **STOP sign** (**🛑 Has a STOP sign** when the garments carry the STOP patch: the station then checks each one), how it is made (**▸ Set it / read the order form** reads the Paragon PDF) and how the boxes are sorted.",
+      "**2 · The garment**: the garment type, the garment, the **STOP sign** (**🛑 Has a STOP sign** when the garments carry the STOP patch: the station then checks each one), **Tacking**, **Hand tag** (**🏷 Hand tag**: a Hand tag tick on every garment), how it is made (**Pressed Logos** is one of the ways to decorate) (**▸ Set it / read the order form** reads the Paragon PDF) and how the boxes are sorted.",
       "**3 · Send to**: **Any station**, one station, or **📋 Plan it for later** with a day (see Planned orders).",
       "Tick **First in line** to put it at the top of that station's queue; otherwise it goes at the end.",
       "**No inspection (sort only)**: a returned order, or any order only to be sorted. The station sorts and counts it, whoever signs in: no inspection, no damage photo, only the sorter's flags.",
@@ -1186,17 +1190,18 @@ export const HELP_TOPICS = [
     words: ["unfinished", "pile", "settle", "ship short", "assign"],
   }),
   T({
-    id: "board-operators", board: true, group: "howto", screens: ["board"], added: "2026-12-14", updated: "2026-12-14",
-    title: "Operator names",
+    id: "board-operators", board: true, group: "howto", screens: ["board"], added: "2026-12-14", updated: "2026-12-15",
+    title: "Operator names and PINs",
     when: "**👥 Operators** in the header: the names offered when an operator signs in at a station.",
     steps: [
-      "Change a name in its box to rename it; **✕** removes it; **▲ ▼** put the list in order.",
-      "Type a new name and **＋ Add**.",
+      "Change a name in its box to rename it (its PIN goes with it); **✕** removes it; **▲ ▼** put the list in order.",
+      "Type a new name and **their PIN** (4 to 8 digits), then **＋ Add**. A name cannot be added without a PIN.",
+      "To change someone's PIN, type the new one in their PIN box. A PIN is never shown: **✓ set** means they have one; amber means no PIN yet (they sign in with the station's PIN until you set one).",
       "Type the **Supervisor PIN** and press **Save**. Each station shows the new list at its next sign-in.",
     ],
-    watch: "\"Other\" is always offered at sign-in for a name not on the list. Remove every name to go back to the server's own list. The admin panel's Operators section edits the same list.",
+    watch: "Operators sign in at any station with their own PIN. \"Other\" is always offered at sign-in for a name not on the list, with the station's PIN. Remove every name to go back to the server's own list. The admin panel's Operators section edits the same list.",
     next: ["board-station"],
-    words: ["operators", "names", "sign in", "rename", "add", "remove", "people"],
+    words: ["operators", "names", "sign in", "rename", "add", "remove", "people", "pin", "password"],
   }),
   T({
     id: "board-notconfirmed", board: true, group: "words", screens: ["board"], updated: "2026-12-04",

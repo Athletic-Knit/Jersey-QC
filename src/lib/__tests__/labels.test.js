@@ -188,12 +188,13 @@ describe("flagLabel", () => {
       orderNumber: "264247", station: "St 1", garment: "", spots: [],
     });
   });
-  it("the garment and the spots: a known kind, at most three spots, each { side, x, y } in 0–1", () => {
+  it("the garment and the spots: a known kind, at most MARKS_LIMIT (9) spots, each { side, x, y } in 0–1", () => {
     const spots = [{ side: "front", x: 0.2, y: 0.5, extra: 1 }, { side: "top", x: 0.5, y: 0.5 }, { side: "back", x: 1.2, y: 0.5 },
       { side: "back", x: NaN, y: 0.1 }, { side: "back", x: "0.3", y: 0.1 }, { side: "back", x: 0, y: 1 }, { side: "front", x: 0.5, y: 0.5 }, { side: "back", x: 0.9, y: 0.9 }];
     const l = flagLabel({ ...entry, garment: "socks", spots }, byTeam);
     expect(l.garment).toBe("socks");
-    expect(l.spots).toEqual([{ side: "front", x: 0.2, y: 0.5 }, { side: "back", x: 0, y: 1 }, { side: "front", x: 0.5, y: 0.5 }]);
+    expect(l.spots).toEqual([{ side: "front", x: 0.2, y: 0.5 }, { side: "back", x: 0, y: 1 }, { side: "front", x: 0.5, y: 0.5 }, { side: "back", x: 0.9, y: 0.9 }]);
+    expect(flagLabel({ ...entry, garment: "socks", spots: Array(12).fill({ side: "front", x: 0.5, y: 0.5 }) }, byTeam).spots).toHaveLength(9);
     expect(flagLabel({ ...entry, garment: "constructor" }, byTeam).garment).toBe("");
     expect(flagLabel({ ...entry, garment: 7, spots: "x" }, byTeam)).toMatchObject({ garment: "", spots: [] });
   });

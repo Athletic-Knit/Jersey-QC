@@ -211,6 +211,9 @@ export function boxFaceLabel(pack, b, boxes = packBoxes(pack)) {
     total = Math.max(total, closed + open);
   } else if (!(pack?.finished || pack?.past || pack?.final) && pack?.plan === null) {
     total = 0;   // boxes started by the operator (30 Nov 2026): nobody knows N before Finish, so "Box 3" alone
+    // At Box done of an order that ships with others (UAT, 15 Dec 2026) the box's own number is its place in the shipment
+    // (the station numbers new boxes after the ship-with orders' boxes, setBinBase): "Box 5", as the Packing screen says.
+    if (pack?.numbered && /^\d+$/.test(String(b?.bin ?? ""))) boxNo = Number(b.bin);
   }
   // Nothing about flagged or missing garments on the outside (the owner, 25 Nov 2026): the NOT IN BOX list says that.
   // The weight typed at Box done (the owner, 30 Nov 2026) goes in the WEIGHT square; none: the square is left to write in.

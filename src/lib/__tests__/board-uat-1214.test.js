@@ -24,11 +24,37 @@ describe("the supervisors' operator list", () => {
     const { handle } = createAdmin({ dataFile: path.join(dir, "hub.json"), stage: "production", env: { JQC_PIN_SUPERVISOR: "7777" }, git: () => ({}) });
     expect((await call(handle, "PUT", "/board/operators", { body: { operators: ["Ann"], pin: "1234" } })).status).toBe(401);
     expect((await call(handle, "GET", "/config")).body.operators).toEqual([]);
-    const r = await call(handle, "PUT", "/board/operators", { body: { operators: ["Ann", " Bob ", "Cy"], pin: "7777", by: "Sam" } });
+    const r = await call(handle, "PUT", "/board/operators", { body: { operators: ["Ann", " Bob ", "Cy"], pin: "7777", by: "Sam", pins: { Ann: "1111", Bob: "2222", Cy: "3333" } } });
     expect(r.status).toBe(200);
     expect(r.body.operators).toEqual(["Ann", "Bob", "Cy"]);
     expect((await call(handle, "GET", "/config")).body.operators).toEqual(["Ann", "Bob", "Cy"]);
     expect((await call(handle, "PUT", "/board/operators", { body: { operators: ["Other"], pin: "7777" } })).status).toBe(400);
+  });
+  // A PIN for each operator (UAT, 15 Dec 2026).
+  it("a name added needs its PIN; the station signs that name in with it, never the station's; the PIN is never served", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jqc-oppin-"));
+    const { handle } = createAdmin({ dataFile: path.join(dir, "hub.json"), stage: "production", env: { JQC_PIN_SUPERVISOR: "7777", JQC_PIN_STATION1: "1001" }, git: () => ({}) });
+    await call(handle, "PUT", "/board/operators", { body: { operators: ["Ann"], pin: "7777", pins: { Ann: "4321" } } });
+    const add = await call(handle, "PUT", "/board/operators", { body: { operators: ["Ann", "Bob"], pin: "7777" } });
+    expect(add.status).toBe(400);
+    expect(add.body.missing).toEqual(["Bob"]);
+    expect((await call(handle, "PUT", "/board/operators", { body: { operators: ["Ann", "Bob"], pin: "7777", pins: { Bob: "12" } } })).status).toBe(400);   // 4 to 8 digits
+    expect((await call(handle, "PUT", "/board/operators", { body: { operators: ["Ann", "Bob"], pin: "7777", pins: { Bob: "5555" } } })).status).toBe(200);
+    const cfg = (await call(handle, "GET", "/config")).body;
+    expect(cfg.pinNames).toEqual(["Ann", "Bob"]);
+    expect(JSON.stringify(cfg)).not.toMatch(/4321|5555|hash|salt/);
+    expect((await call(handle, "POST", "/pin", { body: { operator: "bob", pin: "5555" } })).body.ok).toBe(true);
+    expect((await call(handle, "POST", "/pin", { body: { operator: "Bob", pin: "1001" } })).body.ok).toBe(false);   // not the station's
+    expect((await call(handle, "POST", "/pin", { body: { operator: "Cy", pin: "1001" } })).status).toBe(400);
+    // Renamed: the PIN goes with it; removed: gone.
+    expect((await call(handle, "PUT", "/board/operators", { body: { operators: ["Annie", "Bob"], pin: "7777", renames: { Annie: "Ann" } } })).status).toBe(200);
+    expect((await call(handle, "POST", "/pin", { body: { operator: "Annie", pin: "4321" } })).body.ok).toBe(true);
+    await call(handle, "PUT", "/board/operators", { body: { operators: ["Annie"], pin: "7777" } });
+    expect((await call(handle, "GET", "/config")).body.pinNames).toEqual(["Annie"]);
+    // A PIN changed: the old one no longer works.
+    await call(handle, "PUT", "/board/operators", { body: { operators: ["Annie"], pin: "7777", pins: { Annie: "8888" } } });
+    expect((await call(handle, "POST", "/pin", { body: { operator: "Annie", pin: "4321" } })).body.ok).toBe(false);
+    expect((await call(handle, "POST", "/pin", { body: { operator: "Annie", pin: "8888" } })).body.ok).toBe(true);
   });
 });
 

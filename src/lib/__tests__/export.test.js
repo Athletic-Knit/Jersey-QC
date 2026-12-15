@@ -2,7 +2,7 @@
 // formula injection, file names and local dates, the roster sheet, and the
 // day sheet's counts (an un-check takes back a pass only when it undid one).
 import { describe, it, expect } from "vitest";
-import { csvCell, safeFilename, buildLogCSV, buildRosterSheet, localDateStamp, buildDaySheets, undidPass } from "../export.js";
+import { csvCell, safeFilename, buildLogCSV, buildRosterSheet, localDateStamp, buildDaySheets, undidPass, summarise } from "../export.js";
 
 describe("csv", () => {
   it("quotes commas and doubles quotes", () => {
@@ -71,6 +71,7 @@ describe("day sheet", () => {
     expect(col("Active minutes")).toBe(2);
     expect(col("Garments per active hour")).toBe(60);
     expect(col("Median seconds per garment")).toBe(45);
+    expect(summarise(ledger.events).avgSec).toBe(60);   // the hourly rate's own figure: 3600 / 60 (UAT, 15 Dec 2026)
     expect(s.flags[1]).toEqual(["Stitching or seam", 1]);
     expect(s.orders[1][0]).toBe("Line 1");
     expect(s.events).toHaveLength(6);

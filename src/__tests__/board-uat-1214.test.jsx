@@ -20,7 +20,7 @@ vi.mock("../lib/hub.js", async orig => {
       learned: async () => ({}),
       ledger: async () => ({ orders: [{ station: "st-station1", order: "100", run: 1, customer: "Northside", operator: "Ann", lastSeen: 2, finishedAt: Date.now(), counts: { total: 10, pass: 9, flag: 1, remaining: 0 } }], events: [{ station: "st-station1", status: "flag", reason: "Twill peeling" }], days: [] }),
       orderLedger: async q => { views.push(q); return { rec: null, events: [] }; },
-      boardOperators: async (operators, pin, by) => { saved.push({ operators, pin, by }); if (pin !== "3333") { const e = new Error("Wrong supervisor PIN."); e.status = 401; throw e; } return { operators }; },
+      boardOperators: async (operators, pin, by, extra = {}) => { saved.push({ operators, pin, by, ...extra }); if (pin !== "3333") { const e = new Error("Wrong supervisor PIN."); e.status = 401; throw e; } return { operators }; },
     } };
 });
 import Board from "../board/Board.jsx";
@@ -38,13 +38,16 @@ describe("the board, UAT 14 Dec 2026", () => {
     fireEvent.click(within(dlg).getByLabelText("Remove Bob"));
     fireEvent.change(within(dlg).getByLabelText("New operator name"), { target: { value: "Cy" } });
     fireEvent.click(within(dlg).getByTestId("operators-add"));
+    expect((await within(dlg).findByRole("alert")).textContent).toMatch(/Give Cy a PIN/);   // a name added needs its PIN (15 Dec 2026)
+    fireEvent.change(within(dlg).getByLabelText("New operator PIN"), { target: { value: "2468" } });
+    fireEvent.click(within(dlg).getByTestId("operators-add"));
     fireEvent.change(within(dlg).getByLabelText("Supervisor PIN"), { target: { value: "1" } });
     fireEvent.click(within(dlg).getByTestId("operators-save"));
     expect((await within(dlg).findByRole("alert")).textContent).toMatch(/Wrong supervisor PIN/);
     fireEvent.change(within(dlg).getByLabelText("Supervisor PIN"), { target: { value: "3333" } });
     fireEvent.click(within(dlg).getByTestId("operators-save"));
     await waitFor(() => expect(screen.queryByTestId("operators-dialog")).toBeNull());
-    expect(saved.at(-1)).toEqual({ operators: ["Annie", "Cy"], pin: "3333", by: "Sam" });
+    expect(saved.at(-1)).toEqual({ operators: ["Annie", "Cy"], pin: "3333", by: "Sam", pins: { Cy: "2468" }, renames: { Annie: "Ann" } });
   });
   it("a station's panel opens its summary: today's orders, the top flag reason; Open opens the order", async () => {
     board();

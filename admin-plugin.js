@@ -76,6 +76,32 @@ function gitReader(root) {
 
 const sha = s => crypto.createHash("sha256").update(String(s)).digest();
 const same = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
+// An operator's own PIN (UAT, 15 Dec 2026: "pins for operators and not station wise"): set by the supervisor on the board's
+// Operators dialog, kept hashed in the admin file (`settings.operatorPins`: { name in lower case: { salt, hash } }), never
+// sent to a page. A station's sign-in asks /pin with { operator, pin } for a name that has one; a name with none still
+// signs in with its station's PIN.
+export const OP_PIN = /^\d{4,8}$/;
+export const opKey = n => String(n ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+export const hashPin = (pin, salt = crypto.randomBytes(16).toString("hex")) => ({ salt, hash: crypto.scryptSync(String(pin), salt, 32).toString("hex") });
+export const pinMatches = (rec, pin) => {
+  if (!rec || typeof rec.salt !== "string" || typeof rec.hash !== "string" || rec.hash.length !== 64) return false;
+  return crypto.timingSafeEqual(Buffer.from(hashPin(pin, rec.salt).hash, "hex"), Buffer.from(rec.hash, "hex"));
+};
+// The PINs kept after a list change: each name's own (or the PIN of the name it was renamed from), the new ones set, the
+// names gone dropped. { pins, missing: [names with no PIN that must have one], bad: name with a PIN that is not 4-8 digits }.
+export function nextOperatorPins(before, list, { pins = {}, renames = {}, need = [] } = {}) {
+  const old = before && typeof before === "object" ? before : {}, out = {};
+  const given = new Map(Object.entries(pins && typeof pins === "object" ? pins : {}).map(([k, v]) => [opKey(k), String(v ?? "").trim()]));
+  const from = new Map(Object.entries(renames && typeof renames === "object" ? renames : {}).map(([k, v]) => [opKey(k), opKey(v)]));
+  const needs = new Set((need || []).map(opKey)), missing = [];
+  for (const name of list) {
+    const k = opKey(name), typed = given.get(k);
+    if (typed) { if (!OP_PIN.test(typed)) return { pins: old, missing: [], bad: name }; out[k] = hashPin(typed); continue; }
+    const kept = Object.prototype.hasOwnProperty.call(old, k) ? old[k] : from.has(k) && Object.prototype.hasOwnProperty.call(old, from.get(k)) ? old[from.get(k)] : null;
+    if (kept) out[k] = kept; else if (needs.has(k)) missing.push(name);
+  }
+  return { pins: out, missing, bad: "" };
+}
 const ipOf = req => String(req.socket?.remoteAddress || "").replace(/^::ffff:/, "");
 const send = (res, code, body, headers = {}) => { res.statusCode = code; res.setHeader("Content-Type", "application/json"); res.setHeader("Cache-Control", "no-store"); for (const [k, v] of Object.entries(headers)) res.setHeader(k, v); res.end(JSON.stringify(body)); };
 const cookieOf = (req, name) => { const m = new RegExp(`(?:^|;\\s*)${name}=([A-Za-z0-9_-]+)`).exec(String(req.headers?.cookie || "")); return m ? m[1] : ""; };
@@ -111,7 +137,10 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
   const fallbackOperators = String(env.VITE_OPERATORS || "Person 1,Person 2,Person 3").split(",").map(x => x.trim()).filter(Boolean);
   // The model settings reach stations on development and testing only (phase 6): a production station never takes them.
   const aiFor = () => (stage === "production" ? {} : store.data.settings.ai || {});
-  const floorConfig = () => ({ configVersion: store.data.configVersion || 0, operators: store.data.settings.operators || [], defaults: store.data.settings.defaults || {}, ai: aiFor(), inspection: store.data.settings.inspection || {},
+  const opPins = () => (store.data.settings.operatorPins && typeof store.data.settings.operatorPins === "object" ? store.data.settings.operatorPins : {});
+  const floorConfig = () => ({ configVersion: store.data.configVersion || 0, operators: store.data.settings.operators || [],
+    // The names that sign in with a PIN of their own (never the PINs): the station asks for that name's PIN.
+    pinNames: (store.data.settings.operators || []).filter(n => Object.prototype.hasOwnProperty.call(opPins(), opKey(n))), defaults: store.data.settings.defaults || {}, ai: aiFor(), inspection: store.data.settings.inspection || {},
     // Trials an admin turns on for the whole floor (11 Dec 2026): `measure`, the camera's measuring lines. Off unless saved on.
     trials: { measure: store.data.settings.trials?.measure === true },
     // The flag catalogue (2 Dec 2026) when the admin panel saved one: the stations' menu, and their
@@ -262,6 +291,18 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
       if (route === "/pin" && req.method === "POST") {
         const ip = ipOf(req);
         const body = await readJson(req);
+        // An operator's own PIN (UAT, 15 Dec 2026): counted per PC and per name, as a role's.
+        if (body.operator !== undefined) {
+          const k = opKey(body.operator), rec = Object.prototype.hasOwnProperty.call(opPins(), k) ? opPins()[k] : null;
+          if (!k || !rec) return send(res, 400, { ok: false, error: "That name has no PIN of its own." });
+          const slot = `${ip}|op:${k}`, f = pinFails.get(slot);
+          if (f && f.until > now()) return send(res, 429, { ok: false, error: `Too many wrong PINs from this PC. Try again in ${Math.ceil((f.until - now()) / 1000)} s.` });
+          if (pinMatches(rec, String(body.pin ?? ""))) { pinFails.delete(slot); return send(res, 200, { ok: true }); }
+          const n = (f?.n || 0) + 1;
+          pinFails.set(slot, n >= PIN_TRIES ? { n: 0, until: now() + PIN_LOCK_MS } : { n, until: 0 });
+          console.log(`[admin] wrong PIN for an operator from ${ip || "?"}`);   // never the name or the PIN typed
+          return send(res, 401, { ok: false, error: n >= PIN_TRIES ? "Wrong PIN. This PC must wait a minute." : "Wrong PIN." });
+        }
         const id = String(body.id || "");
         if (!PIN_IDS.includes(id)) return send(res, 400, { ok: false, error: "No such role or station." });
         const slot = `${ip}|${id}`, f = pinFails.get(slot);
@@ -288,11 +329,20 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
         const { list, error } = cleanOperators(body.operators);
         if (error) return send(res, 400, { error });
         const before = store.data.settings.operators || [];
-        if (JSON.stringify(before) === JSON.stringify(list)) return send(res, 200, { operators: list.length ? list : fallbackOperators, unchanged: true });
+        // Each operator's PIN (UAT, 15 Dec 2026): a name added (or renamed to) must be given one; a name kept keeps its own.
+        const was = new Set((before.length ? before : fallbackOperators).map(opKey)), renamed = body.renames && typeof body.renames === "object" ? body.renames : {};
+        const need = list.filter(n => !was.has(opKey(n)) && !Object.keys(renamed).some(k => opKey(k) === opKey(n) && was.has(opKey(renamed[k]))));
+        const p = nextOperatorPins(opPins(), list, { pins: body.pins, renames: renamed, need });
+        if (p.bad) return send(res, 400, { error: `The PIN for ${p.bad} must be 4 to 8 digits.` });
+        if (p.missing.length) return send(res, 400, { error: `Set a PIN for ${p.missing.join(", ")}: every operator added needs one.`, missing: p.missing });
+        const pinsSet = Object.keys(body.pins || {}).filter(k => String(body.pins[k] ?? "").trim());
+        if (JSON.stringify(before) === JSON.stringify(list) && !pinsSet.length) return send(res, 200, { operators: list.length ? list : fallbackOperators, unchanged: true });
         const settings = { ...store.data.settings };
         if (list.length) settings.operators = list; else delete settings.operators;
+        if (Object.keys(p.pins).length) settings.operatorPins = p.pins; else delete settings.operatorPins;
         const who = `${String(body.by || "supervisor").trim().slice(0, 40) || "supervisor"} (board)`;
-        const bad = change(req, { name: who }, "operator names (from the board)", settings, before.length ? before : `(.env.local) ${fallbackOperators.join(", ")}`, list.length ? list : `(.env.local) ${fallbackOperators.join(", ")}`, { anyStage: true });
+        const what = `operator names (from the board)${pinsSet.length ? `; PIN set for ${pinsSet.join(", ")}` : ""}`;   // the names whose PIN changed, never the PIN
+        const bad = change(req, { name: who }, what, settings, before.length ? before : `(.env.local) ${fallbackOperators.join(", ")}`, list.length ? list : `(.env.local) ${fallbackOperators.join(", ")}`, { anyStage: true });
         if (bad) return send(res, bad.code, { error: bad.error });
         return send(res, 200, { operators: list.length ? list : fallbackOperators, configVersion: store.data.configVersion || 0 });
       }
@@ -333,6 +383,7 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
         if (JSON.stringify(before) === JSON.stringify(list)) return send(res, 200, { ...floorConfig(), fallbackOperators, writable, unchanged: true });
         const settings = { ...store.data.settings };
         if (list.length) settings.operators = list; else delete settings.operators;
+        { const p = nextOperatorPins(opPins(), list); if (Object.keys(p.pins).length) settings.operatorPins = p.pins; else delete settings.operatorPins; }   // a name gone takes its PIN with it
         const bad = change(req, me, list.length ? "operator names" : "operator names: back to the .env.local list", settings, before.length ? before : `(.env.local) ${fallbackOperators.join(", ")}`, list.length ? list : `(.env.local) ${fallbackOperators.join(", ")}`);
         if (bad) return send(res, bad.code, { error: bad.error });
         return send(res, 200, { ...floorConfig(), fallbackOperators, writable });

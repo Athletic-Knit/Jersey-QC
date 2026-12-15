@@ -33,16 +33,17 @@
 // answer (`look`) and what it filled (`filled`) are kept apart from what the supervisor typed, so a new number can
 // replace the lookup's values without touching the supervisor's own.
 // Guides: docs/features/BOARD.md (the form), docs/features/ORDER-SOURCES.md (where the order comes from).
+import SizeGrid from "./SizeGrid.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cleanAlso, alsoRows, alsoText, baseRows, EDIT_WHEN_TAKEN } from "../lib/rosteredit.js";
 import { hub } from "../lib/hub.js";
-import { parseCSV, parseExcel, orderNumberOf, shipWithOf, shipNorm, orderList, typedRoster, typedLines, allBlank, teamKey, fieldKey, shortSize, asGoalie, bySize, SIZE_GROUPS, normaliseRosterRows } from "../lib/roster.js";
+import { parseCSV, parseExcel, orderNumberOf, shipWithOf, shipNorm, orderList, typedRoster, typedLines, allBlank, fieldKey, shortSize, normaliseRosterRows } from "../lib/roster.js";
 import { rosterGarment, styleKind, garment as garmentShape, orderGarmentOf } from "../lib/garments.js";
 import { STATIONS, DEFAULT_ORDER_GARMENT } from "../config.js";
 import { cleanOrderCounts, typesOf, typeLabel, constructionFromParagon } from "../lib/construction.js";
 import { lookupNotes } from "../lib/orderlookup.js";
 import { useShipCheck } from "./useShipCheck.js";
-import { JerseyTypePicker, GarmentPicker, ConstructionPicker, OrderCountsPicker, BinByPicker, ShipWithField, StopSignPicker, TackingPicker, OrderLookupNote, PackedOutsideButtons } from "../App.jsx";
+import { JerseyTypePicker, GarmentPicker, ConstructionPicker, OrderCountsPicker, BinByPicker, ShipWithField, StopSignPicker, TackingPicker, HandTagPicker, OrderLookupNote, PackedOutsideButtons } from "../App.jsx";
 import OutsideOrderDialog from "./OutsideOrderDialog.jsx";
 import { constructionStop, qcInUse, stationLabel, FONT_DISPLAY } from "../shared.js";
 import { Dialog, Btn, Field, Status } from "./ui.jsx";
@@ -53,55 +54,8 @@ const PLAN = "__plan";   // the Send-to choice that keeps the order off the floo
 
 const readRoster = async f => (/\.(xlsx|xls)$/i.test(f.name) ? parseExcel(f) : parseCSV(await f.text()));
 
-// A non-rostered order on the board (the co-op, 4 Dec 2026: "there's no way to assign unrostered orders"): the sizes
-// and how many of each, as the station types them (TypedSizesModal), with a keyboard here. A size again changes its
-// count; Goalie makes it "A-XL Goalie", a size of its own.
-function TypedSizes({ lines, item, onChange }) {
-  const [size, setSize] = useState(""), [qty, setQty] = useState(""), [goalie, setGoalie] = useState(false);
-  const full = size ? (goalie ? asGoalie(size) : size) : "";   // AG-XL (UAT, 14 Dec 2026)
-  const n = parseInt(qty, 10), had = full ? lines.find(l => teamKey(l.size) === teamKey(full)) : null;
-  const add = () => {
-    if (!full || !(n > 0)) return;
-    onChange([...lines.filter(l => teamKey(l.size) !== teamKey(full)), { size: full, qty: Math.min(n, 1000) }].sort((a, b) => bySize(a.size, b.size)));
-    setSize(""); setQty("");
-  };
-  const pcs = lines.reduce((t, l) => t + l.qty, 0);
-  const chip = on => ({ padding: "5px 10px", borderRadius: 8, fontSize: 15, fontWeight: 800, cursor: "pointer", fontFamily: "inherit", minWidth: 44,
-    border: `2px solid ${on ? "var(--k-blue)" : "var(--k-rule-3)"}`, background: on ? "var(--k-tint-blue)" : "var(--k-card)", color: "var(--k-ink-1)" });
-  return (
-    <div data-testid="assign-typed" style={{ border: "2px solid var(--k-blue)", borderRadius: 14, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
-      <div style={{ fontSize: 15, color: "var(--k-ink-2)" }}>Pick a size, type how many, <strong>Add</strong>. They are <strong>{item}</strong> (the garment in step 2).</div>
-      {SIZE_GROUPS.map(g => (
-        <div key={g.key} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ width: 54, fontSize: 13, fontWeight: 700, color: "var(--k-ink-3)" }}>{g.label}</span>
-          {g.sizes.map(x => { const v = `${g.key}-${x}`; return <button key={v} type="button" aria-label={v} aria-pressed={size === v} onClick={() => setSize(v)} style={chip(size === v)}>{x}</button>; })}
-        </div>
-      ))}
-      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-        <span style={{ width: 54, fontSize: 13, fontWeight: 700, color: "var(--k-ink-3)" }}>Other</span>
-        <button type="button" aria-label="OSFA" aria-pressed={size === "OSFA"} onClick={() => setSize("OSFA")} style={chip(size === "OSFA")} title="One size fits all">OSFA</button>
-        <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 15, marginLeft: 8, cursor: "pointer" }}><input type="checkbox" checked={goalie} onChange={e => setGoalie(e.target.checked)} /> Goalie</label>
-      </div>
-      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-        <input type="number" min={1} max={1000} value={qty} aria-label="How many" placeholder={full ? `How many ${shortSize(full)}?` : "Pick a size first"}
-          onChange={e => setQty(e.target.value.replace(/\D/g, ""))} onKeyDown={e => { if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); add(); } }}
-          style={{ ...input, width: 190 }} data-testid="assign-typed-qty" />
-        <Btn kind="primary" size="sm" onClick={add} disabled={!full || !(n > 0)} data-testid="assign-typed-add">{had ? `Change ${shortSize(full)}` : full ? `Add ${shortSize(full)}` : "Add"}{n > 0 ? ` × ${n}` : ""}</Btn>
-      </div>
-      {lines.length > 0 && (
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-          {lines.map(l => (
-            <span key={l.size} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 6px 4px 10px", borderRadius: 999, border: "1px solid var(--k-rule-3)", fontSize: 15, fontWeight: 700 }}>
-              {shortSize(l.size)} × {l.qty}
-              <button type="button" aria-label={`Remove ${shortSize(l.size)}`} onClick={() => onChange(lines.filter(x => x !== l))} style={{ border: 0, background: "transparent", cursor: "pointer", color: "var(--k-red-ink)", fontSize: 16, fontWeight: 800 }}>✕</button>
-            </span>
-          ))}
-          <span style={{ fontSize: 15, color: "var(--k-ink-3)" }}>{lines.length} {lines.length === 1 ? "size" : "sizes"} · {pcs} pcs</span>
-        </div>
-      )}
-    </div>
-  );
-}
+// A non-rostered order on the board (the co-op, 4 Dec 2026: "there's no way to assign unrostered orders"): typed in the
+// order-form grid since 15 Dec 2026 (SizeGrid.jsx, opened by ✎ Type sizes).
 
 // "Also in this order" (note 27): an item, its length and colour (free text, with every value typed before offered),
 // how many. Each line goes to the station as that many garments of a counted kind.
@@ -180,6 +134,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
   const [notes, setNotes] = useState(edit?.notes || "");
   const [jerseyType, setJerseyType] = useState(edit?.jerseyType || "");
   const [stopSign, setStopSign] = useState(edit?.stopSign === true);
+  const [handTag, setHandTag] = useState(edit?.handTag === true);   // a Hand tag tick on every garment (UAT, 15 Dec 2026)
   const [tacking, setTacking] = useState(edit?.tacking === true);   // stitching round the neck (UAT, 14 Dec 2026)   // the garments carry the STOP patch below the collar
   const [typed, setTyped] = useState(editTyped);          // no roster: the sizes typed
   const [lines, setLines] = useState(editTyped ? typedLines(editBase) : []);             // [{ size, qty }] when typed
@@ -205,7 +160,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
   const sending = useRef(false);
   const fileRef = useRef(null);
   const [drag, setDrag] = useState(false);
-  const [fileOpen, setFileOpen] = useState(false);   // lookup mode: "or use a roster file" unfolded
+  const [gridOpen, setGridOpen] = useState(false);   // the order-form size grid (SizeGrid.jsx, UAT 15 Dec 2026)
 
   // The lookup by order number (see the header). `look`: { number, state: looking | found | none | error | unavailable };
   // `filled`: what the last lookup put in each box, so another number replaces it and a value typed since stays.
@@ -336,13 +291,13 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
     if (sending.current) return;
     if (!order.trim()) { setErr("The order number cannot be empty: stations list orders by it."); return; }
     if (shipStop) { setErr(shipStop); return; }
-    if (!locked && !theRows?.length) { setErr(typed ? "Type the sizes first: a size, how many, Add." : "Choose a roster file, or No roster: type the sizes."); return; }
+    if (!locked && !theRows?.length) { setErr(typed ? "Type the sizes first: ✎ Type sizes." : "Upload a roster, or ✎ Type sizes."); return; }
     if (!locked && stop) { setErr(stop); return; }
     sending.current = true; setBusy(true); setErr("");
     try {
       const shipWith = shipNums;
       const allowed = { orderNumber: order.trim(), customer: customer.trim(), shipWith, notes: notes.trim(), stopSign, tacking, inspection: cleanOrderCounts(counts), noInspection };
-      const body = locked ? allowed : { ...allowed, jerseyType, construction, garment, binBy, rows: theRows, also,
+      const body = locked ? allowed : { ...allowed, handTag, jerseyType, construction, garment, binBy, rows: theRows, also,
         fileName: typed ? `${item}: typed sizes (${(ownRows || []).length} pcs)` : file ? file.name : edit.fileName };
       const r = await hub.editRoster(edit.id, { ...body, by });
       // Not started yet: Send to may move it as well (another station, any station, or back to the planned orders).
@@ -361,13 +316,13 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
     if (edit) return save();
     if (sending.current) return;
     if (shipStop) { setErr(shipStop); return; }
-    if (!theRows?.length) { setErr(typed ? "Type the sizes first: a size, how many, Add." : "Choose a roster file first, or No roster: type the sizes."); return; }
+    if (!theRows?.length) { setErr(typed ? "Type the sizes first: ✎ Type sizes." : "Upload a roster first, or ✎ Type sizes."); return; }
     if (!order.trim()) { setErr("Type the order number first: stations list orders by it."); return; }
     if (stop) { setErr(stop); return; }
     sending.current = true; setBusy(true); setErr("");
     try {
       const station = planning ? "" : target;
-      await hub.sendRoster({ orderNumber: order.trim(), notes: notes.trim(), customer: customer.trim(), jerseyType, construction, inspection: cleanOrderCounts(counts), garment, binBy, stopSign, tacking, noInspection, also,
+      await hub.sendRoster({ orderNumber: order.trim(), notes: notes.trim(), customer: customer.trim(), jerseyType, construction, inspection: cleanOrderCounts(counts), garment, binBy, stopSign, tacking, handTag, noInspection, also,
         fileName: typed ? `${item}: typed sizes (${ownRows.length} pcs)` : file ? file.name : `website roster of ${order.trim()} (${ownRows.length} garments)`, rows: theRows, by, forStation: station,
         ...(planning ? { plan: true, planFor } : { first: !!(station && firstIt) }), shipWith: shipNums });
       // Its place in the station's queue: first when asked, else after the ones waiting already.
@@ -380,7 +335,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
   const again = () => {
     setFile(null); setRows(null); setTyped(false); setLines([]); setStopSign(false); setOrder(""); setCustomer(""); setShipText(""); setNotes(""); setJerseyType(""); setGarment(DEFAULT_ORDER_GARMENT);
     garmentByHand.current = false; setConstruction(null); setShowMade(false); setBinBy("size"); setCounts({}); setNoInspection(false); setAlso([]); setMore(false); setTarget(sent?.planned ? PLAN : initialStation || ""); setFirstIt(false); setSent(null); setErr("");
-    setLooked(null); setLook(null); lookedNumber.current = ""; filled.current = {}; typedByHand.current = false; setFileOpen(false);
+    setLooked(null); setLook(null); lookedNumber.current = ""; filled.current = {}; typedByHand.current = false;
   };
   // Enter in a text box does not send by accident; Ctrl+Enter does.
   useEffect(() => {
@@ -434,43 +389,51 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
       </>}>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: 28, alignItems: "start" }}>
         <Step n={1} title="The order">
-          {lookupFirst && orderField}
+          {orderField}
           {/* A running order's garments never change (note 22): the file and the sizes are shown, not offered. */}
           <fieldset disabled={locked} data-testid="assign-rows" style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: "flex", flexDirection: "column", gap: 12, opacity: locked ? 0.6 : 1 }}>
-          {lookupFirst && !(fileOpen || typed || file || lookedRows) ? (
-            // An order found with no roster on the website (278186 in the ship-with try-out, 9 Dec 2026) was offered "Not found?".
-            <div><Btn size="sm" kind="quiet" onClick={() => setFileOpen(true)} data-testid="assign-file-open" style={{ paddingLeft: 0 }}>{lookedNow ? "▸ No roster on the website: use a roster file, or type the sizes" : "▸ Not found? Or use a roster file, or type the sizes"}</Btn></div>
-          ) : <>
-          {typed ?<TypedSizes lines={lines} item={item} onChange={setLines} /> : <div onClick={() => { if (!locked) fileRef.current?.click(); }} onDragOver={e => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
-            onDrop={e => { e.preventDefault(); setDrag(false); choose(e.dataTransfer.files?.[0]); }} data-testid="assign-drop"
-            style={{ border: `2px dashed ${rows || lookedRows ? "var(--k-green)" : drag ? "var(--k-blue)" : "var(--k-rule-3)"}`, background: rows || lookedRows ? "var(--k-tint-green-faint)" : drag ? "var(--k-tint-blue-faint)" : "var(--k-card)", borderRadius: 14, padding: "14px 16px", cursor: "pointer", textAlign: "center" }}>
-            {rows ? (
-              <>
-                <div style={{ fontSize: 17, fontWeight: 800, color: "var(--k-green-ink)" }}>✓ {file ? file.name : edit?.fileName || "The roster sent"}</div>
-                <div style={{ fontSize: 16, color: "var(--k-ink-2)", marginTop: 4 }}>{rosterPreview(rows)}</div>
-                {!locked && <div style={{ fontSize: 14, color: "var(--k-ink-4)", marginTop: 4 }}>Click to choose another file</div>}
-              </>
-            ) : lookedRows ? (
-              <div data-testid="assign-website-roster">
-                <div style={{ fontSize: 17, fontWeight: 800, color: "var(--k-green-ink)" }}>✓ The website's roster of order {lookedNow.number}</div>
-                <div style={{ fontSize: 16, color: "var(--k-ink-2)", marginTop: 4 }}>{rosterPreview(lookedRows)}</div>
-                <div style={{ fontSize: 14, color: "var(--k-ink-4)", marginTop: 4 }}>Click to use a roster file instead</div>
-              </div>
-            ) : (
-              <>
-                <div style={{ fontSize: 28 }}>📂</div>
-                <div style={{ fontSize: 17, fontWeight: 700 }}>Drop the roster file here, or click to choose</div>
-                <div style={{ fontSize: 14, color: "var(--k-ink-4)", marginTop: 2 }}>Excel or CSV</div>
-              </>
-            )}
-            {fileErr && <div role="alert" style={{ color: "var(--k-red-ink)", fontSize: 15, fontWeight: 700, marginTop: 6 }}>{fileErr}</div>}
+          {/* Two ways in, side by side under the order number (UAT, 15 Dec 2026: "Not found? Or use a roster file, or type
+              the sizes" and then "No roster: type the sizes" were hard to find). Upload roster takes a dropped file too. */}
+          {!locked && <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            <button type="button" onClick={() => fileRef.current?.click()} onDragOver={e => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+              onDrop={e => { e.preventDefault(); setDrag(false); setTyped(false); choose(e.dataTransfer.files?.[0]); }} data-testid="assign-upload"
+              style={{ border: `2px ${drag ? "solid var(--k-blue)" : rows ? "solid var(--k-green)" : "dashed var(--k-rule-3)"}`, background: rows ? "var(--k-tint-green-faint)" : drag ? "var(--k-tint-blue-faint)" : "var(--k-card)", borderRadius: 14, padding: "14px 10px", cursor: "pointer", fontFamily: "inherit", color: "var(--k-ink-1)" }}>
+              <div style={{ fontSize: 26 }}>📂</div>
+              <div style={{ fontSize: 18, fontWeight: 800 }}>Upload roster</div>
+              <div style={{ fontSize: 13, color: "var(--k-ink-4)" }}>Excel or CSV · or drop it here</div>
+            </button>
+            <button type="button" onClick={() => setGridOpen(true)} data-testid="assign-type-sizes"
+              style={{ border: `2px ${typed && lines.length ? "solid var(--k-green)" : "dashed var(--k-rule-3)"}`, background: typed && lines.length ? "var(--k-tint-green-faint)" : "var(--k-card)", borderRadius: 14, padding: "14px 10px", cursor: "pointer", fontFamily: "inherit", color: "var(--k-ink-1)" }}>
+              <div style={{ fontSize: 26 }}>✎</div>
+              <div style={{ fontSize: 18, fontWeight: 800 }}>Type sizes</div>
+              <div style={{ fontSize: 13, color: "var(--k-ink-4)" }}>as on the order form: no roster</div>
+            </button>
           </div>}
-          {!locked && <div><Btn size="sm" kind="quiet" onClick={() => toTyped(!typed)} data-testid="assign-typed-toggle" style={{ paddingLeft: 0 }}>{typed ? "📂 A roster file instead" : "✎ No roster: type the sizes (socks and the like)"}</Btn></div>}
-          </>}
-          <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.tsv,.txt" style={{ display: "none" }} data-testid="assign-file" onChange={e => { choose(e.target.files?.[0]); e.target.value = ""; }} />
+          {typed && lines.length > 0 ? (
+            <div data-testid="assign-typed" style={{ border: "2px solid var(--k-green)", background: "var(--k-tint-green-faint)", borderRadius: 14, padding: "10px 14px" }}>
+              <div style={{ fontSize: 17, fontWeight: 800, color: "var(--k-green-ink)" }}>✓ Sizes typed: {lines.reduce((t, l) => t + l.qty, 0)} {item}</div>
+              {[...lines.reduce((m, l) => { const k = [l.style, l.colour].filter(Boolean).join(" "); m.set(k, [...(m.get(k) || []), `${shortSize(l.size)} ${l.qty}`]); return m; }, new Map())].map(([k, v]) => (
+                <div key={k} style={{ fontSize: 15, color: "var(--k-ink-2)", marginTop: 4 }}>{k ? <strong>{k}: </strong> : null}{v.join(" · ")}</div>
+              ))}
+              {!locked && <div style={{ display: "flex", gap: 6, marginTop: 6 }}><Btn size="sm" onClick={() => setGridOpen(true)} data-testid="assign-typed-change">✎ Change the sizes</Btn><Btn size="sm" kind="quiet" onClick={() => { setTyped(false); setLines([]); }}>✕ Clear</Btn></div>}
+            </div>
+          ) : rows ? (
+            <div data-testid="assign-drop" style={{ border: "2px solid var(--k-green)", background: "var(--k-tint-green-faint)", borderRadius: 14, padding: "10px 14px" }}>
+              <div style={{ fontSize: 17, fontWeight: 800, color: "var(--k-green-ink)" }}>✓ {file ? file.name : edit?.fileName || "The roster sent"}</div>
+              <div style={{ fontSize: 16, color: "var(--k-ink-2)", marginTop: 4 }}>{rosterPreview(rows)}</div>
+            </div>
+          ) : lookedRows ? (
+            <div data-testid="assign-website-roster" style={{ border: "2px solid var(--k-green)", background: "var(--k-tint-green-faint)", borderRadius: 14, padding: "10px 14px" }}>
+              <div style={{ fontSize: 17, fontWeight: 800, color: "var(--k-green-ink)" }}>✓ The website's roster of order {lookedNow.number}</div>
+              <div style={{ fontSize: 16, color: "var(--k-ink-2)", marginTop: 4 }}>{rosterPreview(lookedRows)}</div>
+              <div style={{ fontSize: 14, color: "var(--k-ink-4)", marginTop: 4 }}>Upload a roster or type the sizes to use those instead.</div>
+            </div>
+          ) : null}
+          {fileErr && <div role="alert" style={{ color: "var(--k-red-ink)", fontSize: 15, fontWeight: 700 }}>{fileErr}</div>}
+          <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.tsv,.txt" style={{ display: "none" }} data-testid="assign-file" onChange={e => { setTyped(false); choose(e.target.files?.[0]); e.target.value = ""; }} />
           <Field label="Also in this order" hint="laces and the like: counted at the station, packed by quantity"><AlsoLines lines={also} onChange={setAlso} learned={learned} disabled={locked} /></Field>
           </fieldset>
-          {!lookupFirst && orderField}
+          {gridOpen && <SizeGrid lines={lines} item={item} onClose={() => setGridOpen(false)} onDone={out => { setLines(out); toTyped(true); setFile(null); setRows(null); setGridOpen(false); }} />}
           <Field label="Customer" hint="on the box's outside label"><input value={customer} onChange={e => setCustomer(e.target.value)} placeholder="e.g. Source for Sports" style={input} /></Field>
           <Field label="Ships with" hint="other order numbers, boxed together"><ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" screenKeys={false} chips={shipChips} /><PackedOutsideButtons numbers={outsideNums} done={outsideDone} onOpen={(n, how) => { setOutsideHow(how || null); setOutsideFor(n); }} /></Field>
           <Field label="Notes for the station"><textarea value={notes} onChange={e => setNotes(e.target.value)} rows={1} placeholder="remarks from the order paper" style={{ ...input, resize: "vertical" }} /></Field>
@@ -481,7 +444,10 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
           <Field label="Garment" hint="the outline the damage is marked on"><GarmentPicker value={garment} onChange={g => { garmentByHand.current = true; setGarment(g); }} /></Field>
           </fieldset>
           <Field label="STOP sign" hint="the STOP patch below the collar: the station checks each garment has it"><div data-testid="assign-stop"><StopSignPicker value={stopSign} onChange={setStopSign} /></div></Field>
-          <Field label="Tacking" hint="stitching round the neck: Yes adds a tacking flag under Thread damage"><div data-testid="assign-tacking"><TackingPicker value={tacking} onChange={setTacking} /></div></Field>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>{/* side by side, so step 2 still fits 1080p (15 Dec 2026) */}
+            <Field label="Tacking" hint="round the neck: a flag"><div data-testid="assign-tacking"><TackingPicker value={tacking} onChange={setTacking} /></div></Field>
+            <Field label="Hand tag" hint="a tick on every garment"><div data-testid="assign-handtag"><HandTagPicker value={handTag} onChange={setHandTag} /></div></Field>
+          </div>
           <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, opacity: locked ? 0.6 : 1 }}>
           <div>
             <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>

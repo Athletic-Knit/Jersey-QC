@@ -272,19 +272,23 @@ export function lastPassedText(s) {
 // limits: MAX_QUANTITY a line, MAX_ROSTER in all), carrying `item` (what the
 // garments are, "Socks") and `style` when given. Lines of the same size add up;
 // a line with no size or no quantity is dropped. Sizes in rack order.
+// A line may carry its own `style` and `colour` (the board's order-form grid, UAT 15 Dec 2026: a row a style and colour,
+// as on the Paragon form); lines of one style, colour and size add up.
 export function typedRoster(lines, { item = "", style = "" } = {}) {
   const qty = new Map();
   for (const l of lines || []) {
     const size = String(l?.size ?? "").trim(), n = Math.floor(Number(l?.qty));
     if (!size || !Number.isFinite(n) || n <= 0) continue;
-    const k = teamKey(size), had = qty.get(k);
-    qty.set(k, { size: had ? had.size : size, n: (had ? had.n : 0) + n });
+    const ls = String(l?.style ?? "").trim().slice(0, 40), lc = String(l?.colour ?? "").trim().slice(0, 40);
+    const k = `${teamKey(ls)}|${teamKey(lc)}|${teamKey(size)}`, had = qty.get(k);
+    qty.set(k, { size: had ? had.size : size, n: (had ? had.n : 0) + n, style: ls, colour: lc });
   }
-  const it = String(item || "").trim(), st = String(style || "").trim(), rows = [];
-  for (const { size, n } of [...qty.values()].sort((a, b) => bySize(a.size, b.size))) {
+  const it = String(item || "").trim(), rows = [];
+  for (const { size, n, style: ls, colour: lc } of [...qty.values()].sort((a, b) => bySize(a.size, b.size) || a.style.localeCompare(b.style) || a.colour.localeCompare(b.colour))) {
     const copies = Math.min(n, MAX_QUANTITY, MAX_ROSTER - rows.length);
     const goalie = isGoalieSize(size);   // "AG-XL" (or "A-XL Goalie"): a goalie garment
-    for (let i = 0; i < copies; i++) rows.push({ name: "", number: "", team: "", size, ...(it ? { item: it } : {}), ...(st ? { style: st } : {}), ...(goalie ? { goalie: true } : {}) });
+    const st = ls || String(style || "").trim();
+    for (let i = 0; i < copies; i++) rows.push({ name: "", number: "", team: "", size, ...(it ? { item: it } : {}), ...(st ? { style: st } : {}), ...(lc ? { colour: lc } : {}), ...(goalie ? { goalie: true } : {}) });
     if (rows.length >= MAX_ROSTER) break;
   }
   return normaliseRosterRows(rows);
@@ -292,7 +296,10 @@ export function typedRoster(lines, { item = "", style = "" } = {}) {
 // The typed lines again from such a roster: [{ size, qty }] in rack order.
 export function typedLines(roster) {
   const m = new Map();
-  (roster || []).filter(isBlankRow).forEach(r => { const k = teamKey(r.size); const had = m.get(k); m.set(k, { size: had ? had.size : r.size, qty: (had ? had.qty : 0) + 1 }); });
+  (roster || []).filter(isBlankRow).forEach(r => {
+    const style = String(r.style ?? "").trim(), colour = String(r.colour ?? "").trim(), k = `${teamKey(style)}|${teamKey(colour)}|${teamKey(r.size)}`, had = m.get(k);
+    m.set(k, { size: had ? had.size : r.size, qty: (had ? had.qty : 0) + 1, ...(style ? { style } : {}), ...(colour ? { colour } : {}) });
+  });
   return [...m.values()].sort((a, b) => bySize(a.size, b.size));
 }
 

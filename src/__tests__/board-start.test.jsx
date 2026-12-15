@@ -3,7 +3,7 @@
 // and the website opens Assign an order with the order number first; Add by hand opens it with the drop box; Orders
 // waiting shows the planned and unfinished counts and leads to them. A station chosen on its tile reaches Send to.
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, waitFor, fireEvent, within } from "@testing-library/react";
+import { render, screen, cleanup, waitFor, fireEvent, within, act } from "@testing-library/react";
 import { createElement } from "react";
 
 const planned = [
@@ -44,20 +44,19 @@ describe("Start an order on the board", () => {
     expect(screen.queryByTestId("start-order")).toBeNull();
     const order = screen.getByTestId("assign-order");
     expect(document.activeElement).toBe(order);
-    // The drop box is folded under "or use a roster file" until asked for.
-    expect(screen.queryByTestId("assign-drop")).toBeNull();
-    fireEvent.click(screen.getByTestId("assign-file-open"));
-    expect(screen.getByTestId("assign-drop")).toBeTruthy();
-    expect(screen.getByTestId("assign-typed-toggle")).toBeTruthy();
+    // Under the order number: Upload roster and Type sizes, side by side (UAT, 15 Dec 2026).
+    const up = screen.getByTestId("assign-upload"), ty = screen.getByTestId("assign-type-sizes");
+    expect(order.compareDocumentPosition(up) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(ty).toBeTruthy();
   });
 
-  it("Add an order by hand opens the form with the drop box first, as before", async () => {
+  it("Add an order by hand opens the form with the order number, then Upload roster and Type sizes", async () => {
     board();
     fireEvent.click(screen.getByTestId("assign-open"));
     fireEvent.click(screen.getByTestId("start-manual"));
-    const drop = screen.getByTestId("assign-drop"), order = screen.getByTestId("assign-order");
-    expect(drop.compareDocumentPosition(order) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.queryByTestId("assign-file-open")).toBeNull();
+    const up = screen.getByTestId("assign-upload"), order = screen.getByTestId("assign-order");
+    expect(order.compareDocumentPosition(up) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId("assign-type-sizes")).toBeTruthy();
     expect(document.activeElement).not.toBe(order);
   });
 
@@ -113,15 +112,15 @@ describe("Start an order on the board", () => {
   });
 });
 
-describe("Pull from Paragon: the fold under the order number", () => {
-  it("says the website has no roster when the order was found without one, and Not found? when it was not found", async () => {
+describe("Pull from Paragon: the two buttons under the order number", () => {
+  it("stay there whether the order was found or not", async () => {
     board();
     fireEvent.click(screen.getByTestId("assign-open"));
     fireEvent.click(screen.getByTestId("start-lookup"));
-    expect(screen.getByTestId("assign-file-open").textContent).toMatch(/Not found\?/);
+    expect(screen.getByTestId("assign-upload")).toBeTruthy();
     fireEvent.change(screen.getByTestId("assign-order"), { target: { value: "900186" } });
-    await waitFor(() => expect(screen.getByTestId("assign-file-open").textContent).toMatch(/No roster on the website/), { timeout: 2000 });
-    fireEvent.change(screen.getByTestId("assign-order"), { target: { value: "900187" } });
-    await waitFor(() => expect(screen.getByTestId("assign-file-open").textContent).toMatch(/Not found\?/), { timeout: 2000 });
+    await act(async () => { await new Promise(r => setTimeout(r, 600)); });
+    expect(screen.getByTestId("assign-type-sizes")).toBeTruthy();
   });
 });
+

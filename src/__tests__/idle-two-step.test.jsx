@@ -16,7 +16,7 @@ function draw(more = {}) {
   const onSpell = vi.fn(), onIdle = vi.fn(), onLeft = vi.fn(), behind = vi.fn();
   window.addEventListener("keydown", behind);   // the station's own keys, added after the idle screen's
   render(createElement(IdleWatch, { pulse: 0, onSpell, onIdle, onLeft, ...more }));
-  act(() => { vi.advanceTimersByTime(4 * 60000); });
+  act(() => { vi.advanceTimersByTime(6 * 60000); });   // past the 5 minutes (UAT, 15 Dec 2026)
   return { onSpell, onIdle, onLeft, behind, done: () => window.removeEventListener("keydown", behind) };
 }
 const enter = () => act(() => { fireEvent.keyDown(window, { key: "Enter", code: "Enter" }); });

@@ -10,7 +10,7 @@ import akLogo from "../assets/ak-logo.jpg";
 import { THEMES, loadTheme, saveTheme } from "../lib/theme.js";
 import { DEFAULT_SETTINGS, MODEL, EFFORT, THINKING, SEND_MAX_PX, CHECKS, APP_CATALOGUE } from "../config.js";
 import { cleanCatalogue, flatFlags, fromChecks, withHistory, idFor, allIds, isLocked, isAppRaised, IN_PLACE_IDS, ROUTES, DEFECT_CATEGORIES, MAX_CATS, CAT_LABEL_MAX, FLAG_LABEL_MAX } from "../lib/flags.js";
-import { defaultQc, cleanQc, uncovered } from "../lib/construction.js";
+import { defaultQc, cleanQc, uncovered, withAddedTypes } from "../lib/construction.js";
 import { APP_BREAKS, cleanBreaks, allowed, SHIFT_MIN } from "../lib/dayclock.js";
 import { checkIdFor, MAX_CHECKS } from "../lib/checks.js";
 import { SIZE_CLASSES, FEATURES, ALL_FEATURES, ITEM_FEATURES, PRIOR, BOXES, WEIGHT_READY, typeOfFeature, typeLabel } from "../lib/boxmodel.js";
@@ -596,6 +596,7 @@ const COUNT_ROWS = [
   ["full", "Inspect fully", "The first garments of an order, and the next ones after a defect, are inspected fully. A flag's related check (Decoration, Size tag …) is asked on that many too.", 5, 1, 20],
   ["every", "Spot check after", "Clean garments on a quick look before one is inspected fully.", 10, 1, 50],
   ["selfCheck", "Camera self-check", "After the operator corrects the app, the next garments are read twice and must agree before a green.", 5, 1, 20],
+  ["marks", "Damage marks", "The most spots an operator may tap on the garment on Where is the damage. A station takes a change at once.", 5, 1, 9],
 ];
 const PIN_LABEL = { inspector: "Inspector", sorter: "Sorter", packer: "Packer", supervisor: "Supervisor", station1: "Station 1", station2: "Station 2", station3: "Station 3" };
 // ── Flags and checks (the owner, 2 Dec 2026; src/lib/flags.js) ─────────────────────────────────
@@ -781,7 +782,7 @@ export function FlagEditor({ cfg, onSaved, setMsg }) {
 // When a check runs: red on a full inspection, blue on a quick look (military) (the owner, 2 Dec 2026).
 const QC_ROWS = [["full", "On a full inspection", "var(--fail)", "var(--fail-bg)", "var(--fail-text)"], ["look", "On a quick look (military)", "var(--accent)", "var(--info-bg, var(--surface-2))", "var(--accent)"]];
 export function QcEditor({ cfg, onSaved, setMsg }) {
-  const start = useMemo(() => (cfg.qc ? cleanQc(cfg.qc).qc || cfg.qc : null) || defaultQc(cfg.flags || APP_CATALOGUE), [cfg]);   // a saved one in today's shape (cleanQc: full / look, prefixes)
+  const start = useMemo(() => (cfg.qc ? withAddedTypes(cleanQc(cfg.qc).qc || cfg.qc) : null) || defaultQc(cfg.flags || APP_CATALOGUE), [cfg]);   // a saved one in today's shape (cleanQc: full / look, prefixes)
   const [draft, setDraft] = useState(() => copyOf(start));
   const [busy, setBusy] = useState(false);
   const [find, setFind] = useState("");

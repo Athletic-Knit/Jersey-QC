@@ -58,14 +58,16 @@ describe("no idle screen while busy", () => {
     const t = draw(true);
     act(() => { vi.advanceTimersByTime(10 * 60000); });
     t.rerender(false);
-    act(() => { vi.advanceTimersByTime(2 * 60000); });
+    act(() => { vi.advanceTimersByTime(4 * 60000); });
     expect(screen.queryByTestId("idle-screen")).toBeNull();
-    act(() => { vi.advanceTimersByTime(2 * 60000); });
+    act(() => { vi.advanceTimersByTime(2 * 60000); });   // 5 minutes untouched (UAT, 15 Dec 2026)
     expect(screen.getByTestId("idle-screen")).toBeTruthy();
   });
   it("comes up as before when not busy", () => {
     draw(false);
     act(() => { vi.advanceTimersByTime(4 * 60000); });
+    expect(screen.queryByTestId("idle-screen")).toBeNull();   // not before 5 minutes (UAT, 15 Dec 2026)
+    act(() => { vi.advanceTimersByTime(2 * 60000); });
     expect(screen.getByTestId("idle-screen")).toBeTruthy();
   });
 });

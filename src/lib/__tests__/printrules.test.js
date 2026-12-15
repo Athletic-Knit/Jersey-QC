@@ -17,7 +17,7 @@ describe("the app's own rules", () => {
     expect(r.teamSpot).toEqual(["setOut"]);
     expect(r.packList).toEqual(["boxDone"]);
     for (const gone of ["boxLabel", "countLabel", "passedList", "summary", "boxList"]) expect(r[gone], gone).toBeUndefined();
-    expect(r.boxFace).toEqual(["boxDone", "finishComplete"]);   // the Box done that closes the last box of a complete order, as "Box X of Y" (note 30, 8 Dec 2026)
+    expect(r.boxFace).toEqual(["boxDone", "finishComplete", "finishIncomplete"]);   // its Box done as "Box N", every box at Finish as "Box N of Y" (UAT, 15 Dec 2026)
     expect(r.notInBox).toEqual(["boxDone"]);
     expect(r.missing.slice().sort()).toEqual(["finishComplete", "finishIncomplete"]);
     expect(r.extras.slice().sort()).toEqual(["finishComplete", "finishIncomplete"]);
@@ -87,7 +87,8 @@ describe("labelsFor", () => {
   });
   it("drops a label on an event it does not print on, keeps a label that has no rule, and survives junk", () => {
     const rule = ["packList", "boxFace"];
-    expect(labelsFor(labels, "finishIncomplete", null).filter(l => rule.includes(labelTypeOf(l, "binlist")))).toEqual([]);
+    expect(types(labelsFor(labels, "finishIncomplete", null).filter(l => rule.includes(labelTypeOf(l, "binlist"))))).toEqual(types(outside));   // the outside pair at Finish of an incomplete order too (UAT, 15 Dec 2026), never the packing list
+    expect(labelsFor(labels, "flag", null).filter(l => rule.includes(labelTypeOf(l, "binlist")))).toEqual([]);
     expect(labelsFor([{ bin: "1" }, null, 4, {}], "finishComplete", null).length).toBe(4);
     expect(labelsFor(undefined, "flag", null)).toEqual([]);
   });

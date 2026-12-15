@@ -38,8 +38,11 @@ import { SHAPES } from "./garment-shapes.js";
 // its own, `sides`: the baseball pants' "Right side" / "Left side").
 export const SIDES = ["front", "back"];
 export const SIDE_LABELS = { front: "Front", back: "Back" };
-// The operator marks at most this many spots; then Done (the owner, 23 Nov 2026).
-export const MAX_SPOTS = 3;
+// The operator marks at most this many spots; then Done (the owner, 23 Nov 2026: 3; UAT, 15 Dec 2026: 5).
+// The admin panel's Floor rules → Inspection counts → Damage marks sets it for the floor (1 to MARKS_LIMIT).
+export const MAX_SPOTS = 5;
+// The most any floor setting may allow: one digit in each spot's circle on the ticket. Stored and printed spots are cut here.
+export const MARKS_LIMIT = 9;
 // The most common order (the owner, 24 Nov 2026); also what an unknown kind draws.
 export const DEFAULT_GARMENT = "hockey";
 
@@ -291,7 +294,7 @@ export function regionOf(kind, side, x, y) {
 // "Front: left sleeve · Back: lower middle". Front first, the spots of a side
 // in the order they were marked, the same words once. "" with no spots.
 export function spotWords(kind, spots) {
-  const list = Array.isArray(spots) ? spots.slice(0, MAX_SPOTS) : [];
+  const list = Array.isArray(spots) ? spots.slice(0, MARKS_LIMIT) : [];
   return SIDES.map(side => {
     const words = [];
     for (const s of list) {
