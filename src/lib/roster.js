@@ -870,14 +870,20 @@ export function binOfRow(binMap, closed, row) {
 // The box that follows `bin` for the same team or size: the next free whole number, one more than any
 // box of the order has had, open or closed (3 → 7 when 6 is the highest). An order still on two-number
 // names carries on with them: 5.1 → 5.2.
-export function nextBinNumber(binMap, closed = [], bin) {
+// One numbering for a whole shipment (the user, 15 Dec 2026: order 272764 took Box 5 of 272765 and its next box came out as
+// Box 3): a new box's number is above every box the orders it ships with already have. `setBinBase(n)` (App.jsx, from the
+// ship-with orders' boxes on the hub) sets that floor for the order on this station; 0 with no ship-with order.
+let binBase = 0;
+export const setBinBase = n => { binBase = Math.max(0, Math.floor(Number(n) || 0)); };
+export const getBinBase = () => binBase;
+export function nextBinNumber(binMap, closed = [], bin, base = binBase) {
   const all = [...openBins(binMap), ...closed.map(c => c.bin)];
   if (twoPartBox(bin)) {
     const g = groupOf(bin);
     const last = all.filter(b => groupOf(b) === g).reduce((m, b) => Math.max(m, boxParts(b)[1]), 0);
     return `${g}.${Math.max(1, last) + 1}`;
   }
-  const top = all.map(b => boxParts(b)[0]).filter(n => n < 1e9).reduce((m, n) => Math.max(m, n), 0);
+  const top = all.map(b => boxParts(b)[0]).filter(n => n < 1e9).reduce((m, n) => Math.max(m, n), base || 0);
   return `${top + 1}`;
 }
 

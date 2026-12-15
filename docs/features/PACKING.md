@@ -224,3 +224,7 @@ Run all of them with `npx vitest run` in the development folder.
 - **Start a box**: each team and size says how many of its garments are flagged or missing (`flagged`, `missing` on each `teamPlan` part; `start-short-<id>` in `StartBoxModal`).
 - **Finish later** prints the MISSING list only (`parkPrintGroups`), no packing lists. **Finish order** prints no sign-off ticket by itself.
 - Packing's 🚚 panel edits Ships with on a running order (SHIP-WITH.md).
+
+## One box numbering for a shipment (the user, 15 Dec 2026)
+
+Order 272764 shipped with 272762 (packed outside Jersey QC, Box 1-3) and 272765 (packed outside, Box 4 and Box 5 left open). The station took Box 5 and showed it as Box 2, and its next box as Box 3. Now the numbers run across the shipment: an order packed outside Jersey QC is saved under the numbers its form shows (Box 4, 5), and a station whose order has ship-with orders starts its new boxes after their boxes (`setBinBase` / `nextBinNumber` in roster.js, set in App.jsx from `shipInfo`), so 272764 has Box 5 and then Box 6, 7 … A box taken from another order keeps its number. Orders and boxes saved before this keep the numbers they had.

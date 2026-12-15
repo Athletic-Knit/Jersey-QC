@@ -47,8 +47,9 @@ describe("Packed outside Jersey QC", () => {
     await waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0]).toMatchObject({ order: "278190", customer: "Eagle Beaver Sports", shipWith: ["278185"], by: "Sam" });
     expect(saved[0].boxes).toEqual([
-      { team: "Navy", style: "", sizes: [{ size: "A-M", qty: 10 }], open: false, into: "", bin: "" },
-      { team: "Red", style: "", sizes: [{ size: "A-L", qty: 4 }], open: false, into: "", bin: "" },
+      // Its own boxes are saved under the numbers the form shows (15 Dec 2026): after the box it went into, Box 2 and 3.
+      { team: "Navy", style: "", sizes: [{ size: "A-M", qty: 10 }], open: false, into: "", bin: "2" },
+      { team: "Red", style: "", sizes: [{ size: "A-L", qty: 4 }], open: false, into: "", bin: "3" },
       { team: "Navy", style: "", sizes: [{ size: "A-L", qty: 2 }], open: false, into: "pb1", bin: "" },
     ]);
     expect(await screen.findByTestId("outside-done")).toBeTruthy();

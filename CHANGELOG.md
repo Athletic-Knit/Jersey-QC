@@ -2287,3 +2287,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** the replays packed no boxes (the floor's box steps are not in the ledger); not on testing or production.
 - **Docs:** CLAUDE.md, docs/features/STATION-UI.md.
 - **Help:** none — the same questions, now drawn in the page instead of the browser's box
+
+## 2026-12-15 · One box numbering across a shipment
+- **Asked (the user, 15 Dec 2026):** 272764 ships with 272762 (3 boxes) and 272765 (Box 4, and Box 5 left open). Station 2 took Box 5 and showed it as Box 2, and the next box as Box 3; they ship together, so it should be Box 5, then 6, 7 …
+- **Changed:** `nextBinNumber` (roster.js) takes a floor, `setBinBase`, which App.jsx sets to the ship-with orders' boxes on the hub (`shipInfo`, now asked as soon as an order with ship-with orders is open, every 60 s, and every 20 s on Packing). OutsideOrderDialog.jsx sends each own box's `bin` as the number it shows (firstOwn onward); a box a station already took keeps its number; boxes it went into are numbered by the record as before.
+- **Tests:** `shipwith-fixes.test.js` (the floor, a taken box keeps its number, an outside record keeps the numbers sent), `board-outside.test.jsx` (the bins sent).
+- **Not done:** orders saved before keep their numbers (272765's Box 5 is saved as its Box 2 on the dev server; save it again, or try a new shipment). The floor only counts boxes the hub knows when the order's station asks; an order in the shipment that has not started yet is numbered after.
+- **Docs:** CLAUDE.md, docs/features/SHIP-WITH.md, PACKING.md.
+- **Help:** packing, board-outside

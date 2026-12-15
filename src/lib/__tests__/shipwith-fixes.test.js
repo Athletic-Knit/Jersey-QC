@@ -278,3 +278,24 @@ describe("a box packed outside Jersey QC of a size the order lacks (15 Dec 2026)
     expect(twin[0]).not.toBe(k[0]);                     // two such boxes are both taken
   });
 });
+
+describe("one box numbering for a shipment (15 Dec 2026)", () => {
+  it("a new box goes on after the ship-with orders' boxes; a box taken from one keeps its number", async () => {
+    const { nextBinNumber, addCarriedBox, setBinBase } = await import("../roster.js");
+    // 272762: 3 boxes, 272765: 2 boxes (its Box 5 left open). 272764 takes Box 5, then starts another.
+    const { binMap, bin } = addCarriedBox({ __by: "size", __boxes: [] }, [], { bin: "5", from: "272765" }, ["@x"]);
+    expect(bin).toBe("5");
+    expect(nextBinNumber(binMap, [], null, 5)).toBe("6");
+    expect(nextBinNumber({ __boxes: [] }, [], null, 5)).toBe("6");    // nothing taken: still after the shipment's 5
+    expect(nextBinNumber({ __boxes: [] }, [], null, 0)).toBe("1");    // no ship-with order: from 1, as before
+    setBinBase(5); expect(nextBinNumber({ __boxes: [] }, [])).toBe("6"); setBinBase(0);
+  });
+  it("an order packed outside Jersey QC keeps the numbers it was saved under", async () => {
+    const { outsideRecord, outsidePoolBoxes } = await import("../outside.js");
+    const o = { order: "272765", customer: "", shipWith: ["272764", "272762"], by: "", binBy: "size",
+      boxes: [{ team: "", style: "", sizes: [{ size: "A-S", qty: 20 }], open: false, into: "", bin: "4" }, { team: "", style: "", sizes: [{ size: "A-L Goalie", qty: 1 }], open: true, into: "", bin: "5" }] };
+    const rec = outsideRecord(o, { at: 1 });
+    expect(rec.closedBins.map(c => c.bin)).toEqual(["4", "5"]);
+    expect(outsidePoolBoxes(o, rec)[0].bin).toBe("5");
+  });
+});

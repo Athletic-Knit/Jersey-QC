@@ -25,7 +25,7 @@
 //                                    order start and finish, the station layout
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo, Fragment, lazy, Suspense, createContext, useContext } from "react";
 import { flushSync } from "react-dom";
-import { countWords, lastPassedText, isBlankRow, SCAN_WORDS, COUNT_WORDS, parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, binCount, binFieldOf, binOfRow, binContents, closeBin, boxNameWithCarried, bySize, dropFromClosed, listReprinted, putInClosed, clearLeft, inBin, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, carriedParts, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, goalieSize, asGoalie, isGoalieSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS, subsOf, boxOfPart, subKeyOfRow, moveBox, mapEntries, partFieldOf, packable, withBoxes, explicitBins, putInBox, openBoxWith, outOfBox, packCounts, addCarriedBox } from "./lib/roster.js";
+import { setBinBase, countWords, lastPassedText, isBlankRow, SCAN_WORDS, COUNT_WORDS, parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, binCount, binFieldOf, binOfRow, binContents, closeBin, boxNameWithCarried, bySize, dropFromClosed, listReprinted, putInClosed, clearLeft, inBin, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, carriedParts, blankGroups, sortCandidates, lastSizeRank, lastSizeLetter, shortSize, goalieSize, asGoalie, isGoalieSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS, subsOf, boxOfPart, subKeyOfRow, moveBox, mapEntries, partFieldOf, packable, withBoxes, explicitBins, putInBox, openBoxWith, outOfBox, packCounts, addCarriedBox } from "./lib/roster.js";
 import { repeatsOfOrder, repeatLine } from "./lib/repeats.js";
 import MeasureOverlay from "./MeasureOverlay.jsx";
 import { learnTable, loadTable, calibrate as calibrateCamera } from "./lib/measurecam.js";
@@ -6999,8 +6999,9 @@ export default function App() {
   // 20 s. An order the hub has no record or roster of is "not in Jersey QC"; no answer at all says so.
   const [shipInfo, setShipInfo] = useState([]);
   const [shipTick, setShipTick] = useState(0);   // a ship-with order saved as packed outside Jersey QC from Packing: ask again now
+  // Asked as soon as an order with ship-with orders is open too (15 Dec 2026), so its new boxes are numbered after theirs.
   useEffect(() => {
-    if (!showPacking || !shipWith.length) return;
+    if (!shipWith.length || (!showPacking && !orderNumber)) { setShipInfo([]); return; }
     let on = true;
     const load = async () => {
       const rosters = await hub.rosters().then(r => r.rosters || []).catch(() => []);
@@ -7009,9 +7010,12 @@ export default function App() {
         .catch(() => ({ ...shipWithInfo(n, { rosters }), state: "unknown" }))));
       if (on) setShipInfo(infos);
     };
-    load(); const t = setInterval(load, 20000);
+    load(); const t = setInterval(load, showPacking ? 20000 : 60000);
     return () => { on = false; clearInterval(t); };
-  }, [showPacking, shipWith, shipTick]);
+  }, [showPacking, shipWith, shipTick, orderNumber]);
+  // One numbering for the shipment (the user, 15 Dec 2026): this order's new boxes go on after the boxes the orders it
+  // ships with have (a box taken from one keeps its number). No ship-with order: from 1, as before.
+  useEffect(() => { setBinBase(shipWith.length ? shipInfo.reduce((t, i) => t + (Number(i?.boxes) || 0), 0) : 0); }, [shipWith, shipInfo]);
   const shipPanel = useMemo(() => {
     const infos = shipWith.map(n => shipInfo.find(i => i.order === String(n)) || { order: String(n), inJqc: false, state: "loading", boxes: 0 });
     const own = packBoxes({ roster, binMap, closedBins, carried, flags: [] }).filter(b => b.count > 0).length;

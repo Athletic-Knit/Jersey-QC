@@ -337,7 +337,11 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
         boxes: clean.map((b, i) => {
           const m = boxes[i];
           const own = multi(m) ? m.teams.flatMap(t => b.sizes.map(x => ({ size: x.size, qty: qtyOf(m.split?.[t]?.[x.size]), team: t })).filter(x => x.qty > 0)) : b.sizes.filter(x => x.qty > 0);
-          return { team: multi(m) ? "" : b.team.trim(), style: b.style.trim(), sizes: [...own, ...b.extras.map(x => ({ ...x, extra: true }))], open: !!b.open, into: b.into, bin: b.bin || "" };
+          // Saved under the number the form shows (the user, 15 Dec 2026): Box 4 and 5 after the shipment's 3, so a box left
+          // open keeps "Box 5" at the station that takes it, and that station numbers on from there. A box it went into is
+          // numbered by the record; one a station already took keeps the number it was taken under.
+          const shipNo = m.takenBy ? (b.bin || "") : b.into ? (b.bin || "") : String(firstOwn - 1 + boxes.slice(0, i + 1).filter(x => !x.into).length);
+          return { team: multi(m) ? "" : b.team.trim(), style: b.style.trim(), sizes: [...own, ...b.extras.map(x => ({ ...x, extra: true }))], open: !!b.open, into: b.into, bin: shipNo };
         }) });
       setDone(r); onSaved?.(r);
     } catch (e) { setErr("Could not save: " + (e?.message || "no answer")); }
