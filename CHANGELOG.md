@@ -2312,3 +2312,12 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** the scan button (hardware, the co-op is looking at others). Whether a browser leaves full screen for a download or the print dialog depends on the browser; the keeper only puts it back on the next touch.
 - **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, docs/features/STATION-UI.md, PACKING.md, LABELS.md, BOARD.md.
 - **Help:** locate, green, setup, board-assign, boxlabels, boxdone, signin, board-operators
+
+## 2026-12-15 · Type sizes grid: ladies goalie, and more size columns
+- **Asked (the co-op, 15 Dec 2026):** Ladies and Goalie could not be ticked together; add a way to add size columns such as 5XL, 6XL, 7XL.
+- **Changed:** `goalieSize` (roster.js) reads ladies goalie as **LG-M** ("L-M Goalie", "Ladies M Goalie", "lg-m"), `asGoalie("L-M")` gives LG-M, `sizeRank` puts LG- after the ladies (group 2.5); `SIZE_ORDER` knows 6XL, 7XL, 8XL. The grid (SizeGrid.jsx, sizegrid.js): G works on L rows; "Another size:" **＋ 5XL … 8XL** or a typed size and **＋ Add column** (`EXTRA_SIZES`, `cleanColumn`, `columnsOf`), ✕ on an added column; `rowTotal` and `linesFromRows` take every column; `rowsFromLines` gives back the columns its lines need (`extra`).
+- **Tests:** `sizegrid.test.js` (LG-, the columns, rack order to 7XL).
+- **Tried:** on the feature server: L + G row M 4 and A 5XL 2, 6XL 1 → "LG-M 4 · A-5XL 2 · A-6XL 1".
+- **Not done:** the station's own typed-sizes screen still offers goalie for adult and youth tiles only.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, docs/features/BOARD.md.
+- **Help:** board-assign, green

@@ -1100,7 +1100,7 @@ function TypedSizesModal({ lines, item, onChange, onClose }) {
   const remove = s0 => { onChange(lines.filter(l => teamKey(l.size) !== teamKey(s0))); setSize(""); setQty(""); };
   const total = lines.reduce((t, l) => t + l.qty, 0);
   // A size on the tiles, a goalie one too ("A-XL Goalie" shows on the XL tile with Goalie on): not a tile of its own.
-  const onTiles = v => { const k = teamKey(goalieSize(v) ? goalieSize(v).replace(/^([AY])G-/, "$1-") : v).replace(/\s+goalie$/, ""); return SIZE_GROUPS.some(g => g.sizes.some(x => teamKey(`${g.key}-${x}`) === k)) || k === "osfa"; };
+  const onTiles = v => { const k = teamKey(goalieSize(v) ? goalieSize(v).replace(/^([AYL])G-/, "$1-") : v).replace(/\s+goalie$/, ""); return SIZE_GROUPS.some(g => g.sizes.some(x => teamKey(`${g.key}-${x}`) === k)) || k === "osfa"; };
   const tile = (value, label) => {
     const on = !other && teamKey(size) === teamKey(value), had = lines.find(l => teamKey(l.size) === teamKey(goalie ? asGoalie(value) : value));
     return (

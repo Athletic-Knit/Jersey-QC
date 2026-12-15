@@ -543,7 +543,7 @@ export function moveBox(binMap, roster, bin, to) {
 
 // Sizes in the order they sit on a rack: youth before adult before ladies, XS … 3XL.
 // Ladies is "L-" with the dash ("L-M" is ladies medium; a bare "L" is large).
-const SIZE_ORDER = ["xs", "s", "m", "l", "xl", "2xl", "xxl", "3xl", "xxxl", "4xl", "5xl"];
+const SIZE_ORDER = ["xs", "s", "m", "l", "xl", "2xl", "xxl", "3xl", "xxxl", "4xl", "5xl", "6xl", "7xl", "8xl"];   // 6XL-8XL: the board's size grid can add them (15 Dec 2026)
 // A size → [group (0 youth, 1 adult, 2 ladies, 3 other), place in SIZE_ORDER, its key].
 // Goalie sizes (YG-, AG-) come right after their family: youth, youth goalie, adult, adult goalie, ladies (packing
 // audit, 3 Dec 2026: "AG-M" was read as adult "g-m" and sorted by name, AG-3XL before AG-M). A garment word after the
@@ -556,9 +556,9 @@ export function sizeRank(size) {
   const inch = k.match(/(\d+(?:\.\d+)?)\s*(?:"|''|in(?:ch(?:es)?)?)$/);
   if (inch) return [3, 50 + Number(inch[1]), k];
   const read = s => {
-    const m = s.match(/^(youth|adult|ladies|women|yg|ag|y|a|l(?=[-/])|w(?=[-/]))?[-/]?(.*)$/);
+    const m = s.match(/^(youth|adult|ladies|women|yg|ag|lg(?=[-/])|y|a|l(?=[-/])|w(?=[-/]))?[-/]?(.*)$/);
     const p = m?.[1] || "";
-    const group = p === "yg" ? 0.5 : p === "ag" ? 1.5 : /^y/.test(p) ? 0 : /^a/.test(p) ? 1 : /^[lw]/.test(p) ? 2 : 3;
+    const group = p === "yg" ? 0.5 : p === "ag" ? 1.5 : p === "lg" ? 2.5 : /^y/.test(p) ? 0 : /^a/.test(p) ? 1 : /^[lw]/.test(p) ? 2 : 3;
     return [group, SIZE_ORDER.indexOf(m?.[2] || s)];
   };
   let [group, i] = read(k);
@@ -573,20 +573,21 @@ export function sizeRank(size) {
 const SIZE_WORDS = { small: "s", medium: "m", large: "l", xlarge: "xl", extralarge: "xl", xxlarge: "2xl", "2xlarge": "2xl", xxxlarge: "3xl", "3xlarge": "3xl" };
 // A goalie size in the floor's short form (UAT, 14 Dec 2026: "AG-XL, not Goalie", everywhere):
 // "A-XL Goalie", "Goalie A-XL", "Adult XL Goalie" and "ag-xl" are AG-XL, "Y-M Goalie" YG-M, a bare
-// "XL Goalie" AG-XL. Null for a size that is not a goalie one (or a ladies goalie size, which stays as written).
+// "XL Goalie" AG-XL. Ladies goalie (UAT, 15 Dec 2026: "I can't do Ladies and Goalie at the same time"): "L-M Goalie",
+// "Ladies M Goalie" and "lg-m" are LG-M. Null for a size that is not a goalie one.
 export function goalieSize(size) {
   const s = String(size ?? "").trim();
-  const ag = s.match(/^([ay])g[-\s/]*(\w+)$/i);
+  const ag = s.match(/^([ayl])g[-\s/]+(\w+)$/i) || s.match(/^([ay])g(\w+)$/i);
   if (ag && SIZE_ORDER.includes((SIZE_WORDS[ag[2].toLowerCase()] || ag[2]).toLowerCase())) return `${ag[1].toUpperCase()}G-${(SIZE_WORDS[ag[2].toLowerCase()] || ag[2]).toUpperCase()}`;
   if (!/\bgoalie\b/i.test(s)) return null;
   const base = plainShort(s.replace(/\s*\bgoalie\b\s*/ig, " ").trim());
-  const m = base.match(/^([AY])-(.+)$/);
+  const m = base.match(/^([AYL])-(.+)$/);
   if (m) return `${m[1]}G-${m[2]}`;
   const bare = SIZE_WORDS[base.toLowerCase()] || base.toLowerCase();
   if (SIZE_ORDER.includes(bare)) return `AG-${bare.toUpperCase()}`;
   return null;
 }
-// The goalie size of a size picked with Goalie on: "A-XL" → "AG-XL", "Y-M" → "YG-M" (else "<size> Goalie").
+// The goalie size of a size picked with Goalie on: "A-XL" → "AG-XL", "Y-M" → "YG-M", "L-M" → "LG-M" (else "<size> Goalie").
 export const asGoalie = size => { const s = String(size ?? "").trim(); return goalieSize(`${s} Goalie`) || `${s} Goalie`; };
 export const isGoalieSize = size => goalieSize(size) !== null || /\bgoalie\b/i.test(String(size ?? ""));
 export function shortSize(size) {

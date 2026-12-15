@@ -7,10 +7,17 @@ import { useMemo, useState } from "react";
 import { Dialog, Btn } from "./ui.jsx";
 import { input } from "./util.js";
 
-import { GRID_SIZES, RANGES, blankRow, rowTotal, rowsFromLines, linesFromRows } from "../lib/sizegrid.js";
+import { EXTRA_SIZES, RANGES, blankRow, rowTotal, rowsFromLines, linesFromRows, columnsOf, cleanColumn } from "../lib/sizegrid.js";
 
 export default function SizeGrid({ lines = [], item = "", onDone, onClose }) {
-  const [rows, setRows] = useState(() => { const r = rowsFromLines(lines); while (r.length < 3) r.push(blankRow()); return r; });
+  const [start] = useState(() => rowsFromLines(lines));
+  const [rows, setRows] = useState(() => { const r = [...start]; while (r.length < 3) r.push(blankRow()); return r; });
+  // Size columns added past the form's own (15 Dec 2026: 5XL, 6XL, 7XL …); a column taken off loses its quantities.
+  const [extra, setExtra] = useState(() => start.extra || []);
+  const [newCol, setNewCol] = useState("");
+  const cols = columnsOf(extra);
+  const addCol = v => { const z = cleanColumn(v); if (!z) { setErr("A size column is letters and digits, like 5XL."); return; } if (!cols.includes(z)) setExtra(x => [...x, z]); setNewCol(""); setErr(""); };
+  const dropCol = z => { setExtra(x => x.filter(c => c !== z)); setRows(rs => rs.map(r => { const { [z]: _gone, ...qty } = r.qty; return { ...r, qty }; })); };
   const [err, setErr] = useState("");
   const set = (i, patch) => setRows(rs => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const setQty = (i, z, v) => setRows(rs => rs.map((r, j) => (j === i ? { ...r, qty: { ...r.qty, [z]: v.replace(/\D/g, "").slice(0, 4) } } : r)));
@@ -41,13 +48,13 @@ export default function SizeGrid({ lines = [], item = "", onDone, onClose }) {
               <th rowSpan={2} style={{ ...th, width: 120 }}>STYLE</th>
               <th rowSpan={2} style={{ ...th, width: 120 }}>COLOUR</th>
               <th colSpan={4} style={th}>SIZE RANGE</th>
-              <th colSpan={GRID_SIZES.length} style={th}>SIZES</th>
+              <th colSpan={cols.length} style={th}>SIZES</th>
               <th rowSpan={2} style={th}>TOTAL UNITS</th>
               <th rowSpan={2} style={{ ...th, width: 34 }} />
             </tr>
             <tr>
               {[...RANGES.map(r => r.label), "G"].map(x => <th key={x} style={th}>{x}</th>)}
-              {GRID_SIZES.map(z => <th key={z} style={th}>{z}</th>)}
+              {cols.map(z => <th key={z} style={th}>{z}{extra.includes(z) && <button type="button" onClick={() => dropCol(z)} aria-label={`Take off the ${z} column`} title={`Take off the ${z} column`} style={{ marginLeft: 4, border: 0, background: "transparent", cursor: "pointer", color: "var(--k-red-ink)", fontWeight: 800 }}>✕</button>}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -56,10 +63,10 @@ export default function SizeGrid({ lines = [], item = "", onDone, onClose }) {
                 <td style={td}><input value={r.style} onChange={e => set(i, { style: e.target.value })} aria-label={`Row ${i + 1} style`} placeholder="H845A" maxLength={40} style={{ ...input, width: "100%", padding: "6px 8px", boxSizing: "border-box" }} /></td>
                 <td style={td}><input value={r.colour} onChange={e => set(i, { colour: e.target.value })} aria-label={`Row ${i + 1} colour`} placeholder="Black" maxLength={40} style={{ ...input, width: "100%", padding: "6px 8px", boxSizing: "border-box" }} /></td>
                 {RANGES.map(g => (
-                  <td key={g.id} style={td}><button type="button" title={g.title} aria-label={`Row ${i + 1} ${g.title}`} aria-pressed={r.range === g.id} onClick={() => set(i, { range: r.range === g.id ? "" : g.id, ...(g.id === "L" ? { goalie: false } : {}) })} style={box(r.range === g.id)}>{r.range === g.id ? "✕" : ""}</button></td>
+                  <td key={g.id} style={td}><button type="button" title={g.title} aria-label={`Row ${i + 1} ${g.title}`} aria-pressed={r.range === g.id} onClick={() => set(i, { range: r.range === g.id ? "" : g.id })} style={box(r.range === g.id)}>{r.range === g.id ? "✕" : ""}</button></td>
                 ))}
-                <td style={td}><button type="button" title="Goalie" aria-label={`Row ${i + 1} goalie`} aria-pressed={r.goalie} disabled={r.range === "L"} onClick={() => set(i, { goalie: !r.goalie })} style={box(r.goalie, r.range === "L")}>{r.goalie ? "✕" : ""}</button></td>
-                {GRID_SIZES.map(z => (
+                <td style={td}><button type="button" title="Goalie" aria-label={`Row ${i + 1} goalie`} aria-pressed={r.goalie} onClick={() => set(i, { goalie: !r.goalie })} style={box(r.goalie)}>{r.goalie ? "✕" : ""}</button></td>
+                {cols.map(z => (
                   <td key={z} style={td}><input inputMode="numeric" value={r.qty[z] || ""} onChange={e => setQty(i, z, e.target.value)} aria-label={`Row ${i + 1} ${z}`} style={cell} /></td>
                 ))}
                 <td style={{ ...td, fontSize: 18, fontWeight: 800, minWidth: 64 }} data-testid={`size-grid-row-total-${i}`}>{rowTotal(r)}</td>
@@ -71,7 +78,13 @@ export default function SizeGrid({ lines = [], item = "", onDone, onClose }) {
       </div>
       <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 10 }}>
         <Btn onClick={() => setRows(rs => [...rs, blankRow()])} data-testid="size-grid-add-row">＋ Add a row</Btn>
-        <span style={{ fontSize: 14, color: "var(--k-ink-3)" }}>Style and colour are optional. A goalie row (G) reads AG-XL / YG-M. Tab moves along the row.</span>
+        <span style={{ fontSize: 14, color: "var(--k-ink-3)" }}>Style and colour are optional. A goalie row (G) reads AG-XL / YG-M / LG-M. Tab moves along the row.</span>
+      </div>
+      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 10 }} data-testid="size-grid-columns">
+        <span style={{ fontSize: 15, fontWeight: 700 }}>Another size:</span>
+        {EXTRA_SIZES.filter(z => !cols.includes(z)).map(z => <Btn key={z} size="sm" onClick={() => addCol(z)} data-testid={`size-grid-col-${z}`}>＋ {z}</Btn>)}
+        <input value={newCol} onChange={e => setNewCol(e.target.value)} onKeyDown={e => { if (e.key === "Enter") addCol(newCol); }} placeholder="or type one" aria-label="New size column" maxLength={6} style={{ ...input, width: 110, padding: "6px 8px" }} />
+        <Btn size="sm" onClick={() => addCol(newCol)} disabled={!newCol.trim()} data-testid="size-grid-add-col">＋ Add column</Btn>
       </div>
       {err && <div role="alert" style={{ color: "var(--k-red-ink)", fontWeight: 700, marginTop: 10 }}>{err}</div>}
     </Dialog>
