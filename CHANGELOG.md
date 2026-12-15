@@ -2269,3 +2269,12 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** not on testing or production.
 - **Docs:** CLAUDE.md, docs/features/OUTSIDE-ORDERS.md, SHIP-WITH.md, docs/OPERATOR-GUIDE.md.
 - **Help:** setup, packing, board-outside, board-assign
+
+## 2026-12-15 · A box packed outside Jersey QC and left open may hold any size
+- **Asked (the user, 15 Dec 2026):** a box left open for 272764 with A-XL in it could not be saved ("None of this box's sizes is in that order: its station would never take it"): any size should go in a box, even one the ship-with order lacks; and which other cases stop a save.
+- **Changed:** `boxFit` (outside.js) returns a box of its own (`own`, amber) instead of refusing for: no size of the order, a team the order lacks, no team picked, a second box for one team or size. `takeOpenBoxes` (App.jsx) takes a box packed outside Jersey QC (`manual`) with `anyBy`; `openBoxKeys` (roster.js) keys such a box by its label, order and box number, so two are both taken. Its garments are carried in it; the operator puts this order's garments in by hand.
+- **Still refused:** order number not 6-7 digits, a Ships with number still being checked, nothing typed, Extras with no size; on the hub, a box another order took meanwhile, changing a box a station already took, over 300 boxes / 20 orders / 5000 pieces a box.
+- **Tests:** `shipwith-fixes.test.js` (boxFit's own boxes, the station's key for such a box), `outside.test.js`.
+- **Not done:** not tried on a station with a real ship-with order; not on testing or production.
+- **Docs:** CLAUDE.md, docs/features/OUTSIDE-ORDERS.md.
+- **Help:** board-outside

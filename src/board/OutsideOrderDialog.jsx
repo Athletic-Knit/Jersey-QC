@@ -325,7 +325,8 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
     if (!total) { setErr("Type how many of each size went in each box."); return; }
     const noSize = boxes.findIndex(b => (b.extras || []).some(x => !x.size && qtyOf(x.qty)));
     if (noSize >= 0) { setErr(`Box ${noSize + 1}: pick the size of its extras.`); return; }
-    // A box left open that the Jersey QC order's station would never take is a stop, not a note (the user's test of
+    // Only a box whose order's sorting is not known stops the save now: since 15 Dec 2026 (the user) a size or team that
+    // order lacks is taken as a box of its own (boxFit `own`, said in amber). Before (the user's test of
     // 10 Dec 2026: it was saved anyway and stayed open with nobody to close it).
     const lost = fits.findIndex(f => f && !f.ok);
     if (lost >= 0) { setErr(`Box ${lost + 1}: ${fits[lost].words} Or untick "Left open".`); return; }
@@ -590,7 +591,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
             </fieldset>
             {locked && <div data-testid={`outside-taken-${i}`} style={{ marginTop: 8, fontSize: 15, fontWeight: 700, color: "var(--k-ink-2)" }}>🔒 Taken by {stationName(b.takenStation)} (order {b.takenBy}): it is in that station's hands now, so it can't change here.</div>}
             {!locked && b.open && shipNums.length > 0 && <div style={{ marginTop: 8, fontSize: 14, color: "var(--k-ink-3)" }}>Left open: order {shipNums.join(", ")}'s jerseys go into this same box, and its station closes and labels it. Not the same jerseys? Untick it.</div>}
-            {!locked && fit && <div data-testid={`outside-fit-${i}`} style={{ marginTop: 6, fontSize: 15, fontWeight: 700, color: fit.ok ? "var(--k-green-ink)" : "var(--k-red-ink)" }}>{fit.ok ? `✓ ${shipNums[0]}'s station will take this box ${fit.words}.` : `✗ ${fit.words} Or untick "Left open". It can't be saved like this.`}</div>}
+            {!locked && fit && <div data-testid={`outside-fit-${i}`} style={{ marginTop: 6, fontSize: 15, fontWeight: 700, color: fit.own ? "var(--k-amber-ink-2)" : fit.ok ? "var(--k-green-ink)" : "var(--k-red-ink)" }}>{fit.ok ? `✓ ${shipNums[0]}'s station will take this box ${fit.words}.` : `✗ ${fit.words} Or untick "Left open". It can't be saved like this.`}</div>}
           </div>
         );
       })}

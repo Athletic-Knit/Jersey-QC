@@ -225,3 +225,10 @@ All of these passed on 11 Dec 2026 (92 tests in the first three lines).
 - **Not yet**: `sendShipRows` (src/lib/shiproster.js) sends the garments (the file's rows, or the typed sizes as blank rows, `rowsOfTotals`) to the hub as a planned roster of that order, `shipWith` the shipment; the form says "not packed yet" (`outside-planned`). Nothing is saved as packed outside.
 - **← Back** on the boxes goes to the question, and **← Back to the quantities** on the question to the quantities, keeping what was typed.
 - Tests: `packed-outside-from-ship.test.jsx` ("Type its Qnty and Roster"), `board-shipcheck.test.jsx`.
+
+## A box left open may hold any size (the user, 15 Dec 2026)
+
+- `boxFit` (outside.js) no longer refuses a box left open whose sizes or team the Jersey QC order lacks, with no team picked, or a second box for the same team or size: it returns `{ ok: true, own: true, keys: [] }` and the form says in amber that its station takes it **as a box of its own**, filled by hand.
+- The station takes it: `takeOpenBoxes` (App.jsx) passes `anyBy` for a pool box with `manual` (packed outside Jersey QC), and `openBoxKeys` (roster.js) gives such a box a key of its own, `carriedKey("<label> · <from> · Box <bin>")`, so two of them are both taken. A box arriving mid-order already took any box (`takeWaitingBox`). A box left open by a Jersey QC order keeps the old rule.
+- What still stops a save: an order number that is not 6 or 7 digits; a Ships with number still being checked; nothing typed; an Extras line with a quantity and no size; and on the hub, a box it went into that another order took meanwhile, changing or removing a box a station already took, more than 300 boxes or 20 orders, or over 5000 pieces in one box. A quantity over the order's is not refused: it is cut to what the order has, the rest under ＋ Extras.
+- Tests: `shipwith-fixes.test.js`, `outside.test.js`.

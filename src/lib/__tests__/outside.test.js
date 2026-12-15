@@ -168,7 +168,7 @@ describe("a box of several teams", () => {
     expect(rec.closedBins[0].keys).toEqual([fieldKey("team", "PURP"), fieldKey("team", "BK")]);
     const { boxFit, boxesOfRecord } = await import("../outside.js");
     expect(boxFit({ team: "", teams: ["PURP", "BK"], sizes: [{ size: "A-M", qty: 3 }] }, { binBy: "team", teams: ["PURP", "BK"], sizes: [] })).toMatchObject({ ok: true, words: "for PURP + BK" });
-    expect(boxFit({ team: "", teams: ["PURP", "GOLD"], sizes: [{ size: "A-M", qty: 3 }] }, { binBy: "team", teams: ["PURP", "BK"], sizes: [] }).ok).toBe(false);
+    expect(boxFit({ team: "", teams: ["PURP", "GOLD"], sizes: [{ size: "A-M", qty: 3 }] }, { binBy: "team", teams: ["PURP", "BK"], sizes: [] })).toMatchObject({ ok: true, own: true, keys: [] });   // a team that order lacks: a box of its own (15 Dec 2026)
     expect(boxesOfRecord(rec)[0]).toMatchObject({ team: "", teams: ["PURP", "BK"], split: { PURP: { "A-M": "2" }, BK: { "A-M": "1" } } });
 
     const { call } = makeHub();

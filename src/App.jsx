@@ -4561,7 +4561,9 @@ async function takeOpenBoxes({ order, shipWith = [], rows = [], binBy = "team", 
   const keys = new Set(field === "all" ? [ALL_KEY] : rows.map(r => teamKey(r[field]) || BLANK_KEY));
   const out = [], used = new Set();
   for (const b of boxes) {
-    const bk = openBoxKeys(b, { field, keys, used, anyBy }); if (!bk) continue;
+    // A box packed outside Jersey QC is taken whatever its sizes or team (15 Dec 2026): under a key of its own when this
+    // order has none of them (the form said so when it was saved).
+    const bk = openBoxKeys(b, { field, keys, used, anyBy: anyBy || !!b.manual }); if (!bk) continue;
     try { const r = await hub.takeOpenBox(b.id, { station, order }); out.push({ ...r.box, keys: bk }); bk.forEach(k => used.add(k)); } catch { /* another station took it first */ }
   }
   return out;

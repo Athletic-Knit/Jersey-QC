@@ -163,17 +163,21 @@ export function boxFit(box, target, used = new Set()) {
   if (!target?.binBy) return { ok: false, keys: [], words: "Pick how the order is sorted first." };
   const teams = S(box?.team) ? [S(box.team)] : [...new Set([...(box?.teams || []), ...(box?.sizes || []).map(x => x?.team)].map(t => S(t)).filter(Boolean))];
   const keys = outsideBoxKeys({ team: teams.length === 1 ? teams[0] : "", sizes: (box?.sizes || []).filter(x => Number(x.qty) > 0).map(x => ({ ...x, team: teams.length > 1 ? x.team || "" : "" })), ...(teams.length > 1 ? { teamList: teams } : {}) }, target.binBy);
+  // A box the order's station has no team or size for is still taken (the user, 15 Dec 2026: "I should be able to put
+  // whatever size I want in a box"): as a box of its own, its garments carried, which the operator fills by hand
+  // (takeOpenBoxes takes a box packed outside Jersey QC with `anyBy`). Said, never refused.
+  const own = why => ({ ok: true, own: true, keys: [], words: `as a box of its own (${why}): its operator puts that order's garments in it by hand.` });
   if (target.binBy === "team") {
-    if (!teams.length) return { ok: false, keys: [], words: "Pick the team this box is for." };
+    if (!teams.length) return own("no team picked");
     const strange = teams.filter(t => target.teams.length && !target.teams.some(u => fieldKey("team", u) === fieldKey("team", t)));
-    if (strange.length) return { ok: false, keys, words: `${strange.join(", ")} ${strange.length === 1 ? "is not a team" : "are not teams"} of that order: its station would never take this box.` };
+    if (strange.length) return own(`${strange.join(", ")} ${strange.length === 1 ? "is not a team" : "are not teams"} of that order`);
   }
   if (target.binBy === "size") {
     const mine = keys.filter(k => !target.sizes.length || target.sizes.some(s => fieldKey("size", s) === k));
-    if (!mine.length) return { ok: false, keys, words: "None of this box's sizes is in that order: its station would never take it." };
+    if (!mine.length) return own("none of its sizes is in that order");
   }
   const free = keys.filter(k => !used.has(k));
-  if (!free.length) return { ok: false, keys, words: "Another box left open for that order is already for the same " + (target.binBy === "all" ? "order" : target.binBy) + ": its station takes only one of them." };
+  if (!free.length) return own(`another box left open is already for the same ${target.binBy === "all" ? "order" : target.binBy}`);
   // The sizes as they are written ("A-L", not the key "a-l"): the order's, else the box's own.
   const written = [...target.sizes, ...(box?.sizes || []).map(x => S(x.size))].filter((s, i, a) => s && free.includes(fieldKey("size", s)) && a.findIndex(t => fieldKey("size", t) === fieldKey("size", s)) === i);
   const what = target.binBy === "all" ? "as its box for the whole order" : target.binBy === "team" ? `for ${teams.join(" + ")}` : `for ${written.join(", ") || free.join(", ")}`;

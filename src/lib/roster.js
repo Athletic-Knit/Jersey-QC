@@ -785,7 +785,8 @@ export function openBoxKeys(b, { field, keys, used = new Set(), anyBy = false })
   const bk = (Array.isArray(b?.keys) && b.keys.length ? b.keys : [b?.key]).filter(k => keys.has(k) && !used.has(k));
   if (by === field && bk.length) return bk;
   if (!anyBy) return null;
-  const k = field === "all" ? ALL_KEY : carriedKey(`${b?.label || `Box ${b?.bin}`}${b?.from ? ` · ${b.from}` : ""}`);
+  // A box packed outside Jersey QC (`manual`) keeps its own key per box, so two of them with the same label are both taken.
+  const k = field === "all" && !b?.manual ? ALL_KEY : carriedKey(`${b?.label || `Box ${b?.bin}`}${b?.from ? ` · ${b.from}` : ""}${b?.manual ? ` · Box ${b?.bin}` : ""}`);
   return used.has(k) ? null : [k];
 }
 // The keys a box holds: the open box's keys in the map, else the closed entry's (`keys`, or `key` on an older one).

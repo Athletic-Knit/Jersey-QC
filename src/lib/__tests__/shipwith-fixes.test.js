@@ -57,8 +57,10 @@ describe("fixes 2 and 3: a box is keyed the way the Jersey QC order is sorted", 
     const target = targetOf([{ team: "U13", size: "A-S" }, { team: "U11", size: "Y-L" }, { team: "u13", size: "A-M" }], "team");
     expect(target.teams).toEqual(["U13", "U11"]);
     expect(boxFit({ team: "U13", sizes: [{ size: "A-S", qty: 3 }] }, target)).toMatchObject({ ok: true, words: "for U13" });
-    expect(boxFit({ team: "U-13", sizes: [{ size: "A-S", qty: 3 }] }, target)).toMatchObject({ ok: false });
-    expect(boxFit({ team: "U13", sizes: [{ size: "A-S", qty: 3 }] }, target, new Set(["u13"])).words).toMatch(/takes only one/);
+    // Since 15 Dec 2026 (the user) a team or size the order lacks, or a second box for one team, is a box of its own, not a stop.
+    expect(boxFit({ team: "U-13", sizes: [{ size: "A-S", qty: 3 }] }, target)).toMatchObject({ ok: true, own: true, keys: [] });
+    expect(boxFit({ team: "U13", sizes: [{ size: "A-S", qty: 3 }] }, target, new Set(["u13"]))).toMatchObject({ ok: true, own: true, words: expect.stringMatching(/already for the same team/) });
+    expect(boxFit({ team: "", sizes: [{ size: "A-S", qty: 3 }] }, target)).toMatchObject({ ok: true, own: true });
     expect(boxFit({ team: "X", sizes: [] }, { ...target, binBy: null }).ok).toBe(false);
   });
 });
@@ -260,5 +262,19 @@ describe("fitting again, and a taken box", () => {
     expect(boxes[0]).toBe(taken);
     expect(boxes[1].sizes.find(x => x.size === "A-L").qty).toBe("2");
     expect(boxes[1].extras).toEqual([{ size: "A-L", qty: "2" }]);
+  });
+});
+
+describe("a box packed outside Jersey QC of a size the order lacks (15 Dec 2026)", () => {
+  it("the station takes it under a key of its own; a Jersey QC box of a strange size is still left", async () => {
+    const { openBoxKeys } = await import("../roster.js");
+    const keys = new Set(["y-l", "a-s"]);
+    const outside = { by: "size", keys: ["a-xl"], key: "a-xl", label: "A-XL", bin: "3", from: "278144", manual: true };
+    expect(openBoxKeys(outside, { field: "size", keys, anyBy: false })).toBeNull();
+    const k = openBoxKeys(outside, { field: "size", keys, anyBy: true });
+    expect(k).toHaveLength(1);
+    expect(k[0]).toMatch(/A-XL · 278144 · Box 3/);
+    const twin = openBoxKeys({ ...outside, bin: "4" }, { field: "size", keys, used: new Set(k), anyBy: true });
+    expect(twin[0]).not.toBe(k[0]);                     // two such boxes are both taken
   });
 });
