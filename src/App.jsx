@@ -110,6 +110,7 @@ const printedOf = (p, s = null) => {
 };
 import { photoSet, photoCaption } from "./lib/photoset.js";
 import { A4_SECTIONS, a4Sections, a4Html } from "./lib/a4.js";
+import { shipmentFaces, shipmentWhereJobs, shipmentWhereLines } from "./lib/shipfaces.js";
 import { shipWithInfo, shipBoxTotal, shipWithWords, shipPlace, shipWithFromCarried, shipWaitJobs } from "./lib/shipwith.js";
 import { packBoxes, teamLabelJobs, boxListJobs, boxListLabels, boxFaceJobs, flagJobs, packFromRecord, damagedItems, damagedBoxLabel, orderSummary, missingJobs, notInBox, notInBoxJobs, teamsNotInBoxJobs, extrasJobs, extraItems, damagedListJobs, isLastBox, openParts, openWords } from "./lib/printjobs.js";
 import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, JERSEY_TYPES, jerseyTypeOf, jerseyTypeLabel, reasonGroupsFor, reasonsFor, setFlagCatalogue, flagOf, ROLES, STATIONS, stationOf, PIN_REQUIRED, DEFAULT_SETTINGS, severityOf, reasonCategory, FIXED_AT_STATION, GARMENT_MENU, DEFAULT_ORDER_GARMENT, LABEL_ROLLS } from "./config.js";
@@ -4651,6 +4652,33 @@ function PackCounts({ label, c }) {
 // done (red when full), or Remove this empty box. `counts`: { part id: packCounts } for the note 3 line of each size.
 // `tableN`: garments on the table; `stillTo`: garments of the order still to scan (nothing on the table: they land there).
 const LIST_CAP = 30;
+// The shipment complete (step 3, 16 Dec 2026): what printed, and where every box is, so each gets its "Box N of Y".
+function ShipmentCompleteCard({ c, placeName, onReprint, onClose }) {
+  useEffect(() => {
+    const h = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); } };
+    window.addEventListener("keydown", h, true);
+    return () => window.removeEventListener("keydown", h, true);
+  }, [onClose]);
+  const lines = shipmentWhereLines(c.plan, { placeName });
+  return (
+    <div style={{ ...modalBg, zIndex: 2700 }}>
+      <div data-testid="shipment-complete" style={{ ...modalCard, position: "relative", maxWidth: 720, width: "92vw", maxHeight: "92%", display: "flex", flexDirection: "column" }}>
+        <CardBrand />
+        <div style={{ ...titleSt, fontSize: 30, marginBottom: 6 }}>🚚 Shipment complete · {c.plan.y} {c.plan.y === 1 ? "box" : "boxes"}</div>
+        <div role="status" style={{ fontSize: 17, color: c.status === "error" ? "var(--k-red-ink)" : "var(--k-ink-2)", marginBottom: 10 }}>{c.status === "printing" ? "Printing every box's outside labels…" : c.text}</div>
+        <div style={{ fontSize: 15, fontWeight: 800, color: "var(--k-ink-3)", textTransform: "uppercase", letterSpacing: 0.5 }}>Where each box is: stick its labels on</div>
+        <div data-testid="shipment-where" style={{ overflowY: "auto", minHeight: 0, display: "grid", gap: 4, margin: "6px 0 14px" }}>
+          {lines.map(l => <div key={l.who} style={{ fontSize: 17, padding: "5px 10px", borderRadius: 8, background: "var(--k-field)" }}><strong style={{ fontFamily: FONT_DISPLAY, fontSize: 21 }}>{l.who}</strong>{l.why ? ` · ${l.why}` : ""}</div>)}
+        </div>
+        <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>
+          {c.status !== "printing" && c.labels?.length > 0 && <button data-click-only onClick={onReprint} style={{ ...btnGhost, fontSize: 17, padding: "12px 20px" }}>🖨 Print them again</button>}
+          <button onClick={onClose} style={{ ...btnPri, fontSize: 17, padding: "12px 24px" }}>OK</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // Where a box of the shipment is (16 Dec 2026): ● Here, At Station 2, or let go (nobody has it on a screen).
 function WhereTag({ holder, me }) {
   const st = holder === me ? ["● Here", "var(--k-green-ink)", "var(--k-tint-green)", "var(--k-green)"]
@@ -6573,11 +6601,11 @@ export function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, coun
           {/* Shipping short (the owner, 3 Dec 2026): the supervisor let the order go without some garments. */}
           {complete && counts?.short > 0 ? ` Shipping short: ${counts.short} ${counts.short === 1 ? "garment follows" : "garments follow"} later (${counts.total - counts.short} ship now), and the MISSING list names what follows.` : ""}
           {binLists > 0 ? (complete
-            ? (shipCard && shipCard.orders.length > 1
-              ? ` The boxes' outside labels (Box N of Y) print once the whole shipment is complete; now a box that changed since its Box done prints its list again: ${binLists} ${binLists === 1 ? "label" : "labels"}.`
+            ? (shipCard
+              ? ` The boxes' outside labels (Box N of Y) print once the whole shipment is complete: every order finished and every box closed. Now a box that changed since its Box done prints its list again: ${binLists} ${binLists === 1 ? "label" : "labels"}.`
               : ` Every box's outside labels print now (the packing lists printed at Box done; a box that changed since, or was never closed, prints its list again), with the sign-off ticket for the order form: ${binLists} ${binLists === 1 ? "label" : "labels"}.`)
-            : shipCard && shipCard.orders.length > 1
-              ? ` The order is not complete: what it waits for (missing, damaged, extras) prints for the order form: ${binLists} ${binLists === 1 ? "label" : "labels"}. The boxes' outside labels (Box N of Y) print once the whole shipment is complete. Finish later keeps the order until they are sorted out.`
+            : shipCard
+              ? ` The order is not complete: what it waits for (missing, damaged, extras) prints for the order form: ${binLists} ${binLists === 1 ? "label" : "labels"}. The boxes' outside labels (Box N of Y) print once the whole shipment is complete: every order finished and every box closed. Finish later keeps the order until they are sorted out.`
               : ` The order is not complete: every box's outside labels print as Box N of Y, with what it waits for (missing, damaged, extras) for the order form: ${binLists} ${binLists === 1 ? "label" : "labels"}. Finish later keeps the order until they are sorted out.`) + (onRequest.length ? ` By the floor's print rules ${onRequest.join(", ")} ${onRequest.length === 1 ? "prints" : "print"} only on request: use the Print menu.` : "") : ""}
         </div>
         </div>
@@ -6663,7 +6691,7 @@ export function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, coun
         </div>
         {open > 0 && openLine && <div data-open-line="1" style={{ fontSize: 16, color: "var(--k-ink-2)", marginBottom: 16 }}>Open: {openLine}</div>}
         <div style={{ display: "flex", gap: 12, justifyContent: "center" }}>
-          <button onClick={confirm} disabled={waiting.length > 0 || mustClose} title={mustClose ? "Close every open box of the shipment first" : waiting.length ? "First take the box waiting for this order, or say it is not for this order" : undefined} data-testid="finish-confirm" style={{ ...btnPri, fontSize: 19, padding: "14px 32px", background: remaining ? "var(--k-amber)" : "var(--k-green)", color: "var(--k-page)", ...(waiting.length ? { opacity: 0.45, cursor: "not-allowed" } : {}) }}>✓ Finish order</button>
+          <button onClick={confirm} disabled={waiting.length > 0 || mustClose} title={mustClose ? "Close every open box of the shipment first" : waiting.length ? "First take the box waiting for this order, or say it is not for this order" : undefined} data-testid="finish-confirm" style={{ ...btnPri, fontSize: 19, padding: "14px 32px", background: remaining ? "var(--k-amber)" : "var(--k-green)", color: "var(--k-page)", ...(waiting.length || mustClose ? { opacity: 0.45, cursor: "not-allowed" } : {}) }}>✓ Finish order</button>
           {onSummary && <button onClick={onSummary} title="The Packing screen: the boxes, their lists and the summary, on screen before anything prints (the owner, 24 and 25 Nov 2026)" style={{ ...btnGhost, fontSize: 17, padding: "14px 22px", borderColor: "var(--k-blue)", color: "var(--k-blue-ink-2)" }}>📋 See the summary first</button>}
           <button onClick={onCancel} style={{ ...btnGhost, fontSize: 17, padding: "14px 22px" }}>← Keep going <Kbd light>Esc</Kbd></button>
         </div>
@@ -7101,11 +7129,15 @@ export default function App() {
   const [shipCard, setShipCard] = useState(null);
   const [peek, setPeek] = useState([]);
   const [shipNote, setShipNote] = useState("");
-  const [packDoneFirst, setPackDoneFirst] = useState("");   // Packing opened from Finish order to close this box first
+  const [packDoneFirst, setPackDoneFirst] = useState("");
+  const [shipComplete, setShipComplete] = useState(null);   // the shipment completed here: { plan, status, text, labels }   // Packing opened from Finish order to close this box first
   const shipOn = shipMode && !!shipCard;
-  // A shipment of several orders: its "Box N of Y" waits for the whole shipment to be complete (step 3), so Finish order
-  // of one of its orders prints no outside labels (16 Dec 2026). A shipment of this order alone prints them as before.
-  const faceHeld = shipOn && shipCard.orders.length > 1;
+  const me = stationId();   // this station, as the shipment's boxes name where they are
+  const completeShipmentRef = useRef(() => {});
+  const claiming = useRef(new Set());   // shipments whose labels this station is claiming right now   // completeShipment, for what is defined before it (removeEmptyBox)
+  // An order of a shipment: its boxes' "Box N of Y" print when the whole shipment is complete (completeShipment, step 3),
+  // once, at the station that completed it; Finish order's own groups print no outside labels (16 Dec 2026).
+  const faceHeld = shipOn;
   const [shipInfo, setShipInfo] = useState([]);
   const [shipTick, setShipTick] = useState(0);   // a ship-with order saved as packed outside Jersey QC from Packing: ask again now
   // Asked as soon as an order with ship-with orders is open too (15 Dec 2026), so its new boxes are numbered after theirs.
@@ -7665,7 +7697,7 @@ export default function App() {
     gateRef.current.disarm(); setArmed(false); setCameraOn(false);
     rosterVersion.current++;
     setSessionStarted(false); setResumeDecided(true); setPickedUp(null); setOrderRole("");
-    setRoster([]); setRosterFile(null); setOrderNumber(""); setOrderRun(0); setFinishedAt(null); setHubRosterId(null); setNotes(""); setStopSign(false); setOrderGarment(DEFAULT_ORDER_GARMENT); setOrderCustomer(""); setLog([]); setJournal([]); setShowNotConfirmed(false); setShowFinishCheck(false); setMissingAsk(null); setBinMap(null); setClosedBins([]); setBoxInfo({}); setShipWith([]); setCarried([]); setShipMode(false); setShipCard(null); setPeek([]); setShipNote(""); keptOpen.current = new Set(); shipNums.current = null; shipInfos.current = null; setBoxLabelled([]); setPrinted(NO_PRINTED); setBinPrint(null); setShowPacking(false); setFirstScanTime(null); setIdleSpells([]); setAwaySpells([]); setNewRosters([]); setOrderSetBy(null); setHandsFreePaused(false); setNoInspection(false); setRosterEditAt(0); setRosterNotice(null); setWaitingBoxes([]); setBoxNote(""); notThisOrder.current = new Set();
+    setRoster([]); setRosterFile(null); setOrderNumber(""); setOrderRun(0); setFinishedAt(null); setHubRosterId(null); setNotes(""); setStopSign(false); setOrderGarment(DEFAULT_ORDER_GARMENT); setOrderCustomer(""); setLog([]); setJournal([]); setShowNotConfirmed(false); setShowFinishCheck(false); setMissingAsk(null); setBinMap(null); setClosedBins([]); setBoxInfo({}); setShipWith([]); setCarried([]); setShipMode(false); setShipCard(null); setPeek([]); setShipNote(""); setShipComplete(null); keptOpen.current = new Set(); shipNums.current = null; shipInfos.current = null; setBoxLabelled([]); setPrinted(NO_PRINTED); setBinPrint(null); setShowPacking(false); setFirstScanTime(null); setIdleSpells([]); setAwaySpells([]); setNewRosters([]); setOrderSetBy(null); setHandsFreePaused(false); setNoInspection(false); setRosterEditAt(0); setRosterNotice(null); setWaitingBoxes([]); setBoxNote(""); notThisOrder.current = new Set();
     setLastResult(null); setLastConfirmed(null); setOverlay(null); setThumb(null); setShowRosterComplete(false); setRetried(null);
     // the Packing screen, opened on the done screen, must not come back over the next order (review, 24 Nov 2026; setShowPacking above)
     waitPedalRef.current = false; setWaitPedal(false);
@@ -7953,7 +7985,7 @@ export default function App() {
     setBinMap(moveBox(binMap, roster, bin, null));
     setBoxInfo(prev => { const { [bin]: _gone, ...rest } = prev; return rest; });
     setBinPrint({ status: "done", text: `Box ${bin} taken away: it had nothing in it.` });
-    if (shipOn) hub.shipRemoveBox(shipCard.id, bin).then(r => r?.card && setShipCard(r.card)).catch(() => {});   // its number goes to the next box started
+    if (shipOn) hub.shipRemoveBox(shipCard.id, bin).then(r => { if (r?.card) setShipCard(r.card); if (r?.completed) completeShipmentRef.current(r.card.id, r.labels); }).catch(() => {});   // its number goes to the next box started
   }, [binMap, inBox, roster, shipOn, shipCard]);
   // The box size, changed while it is open (a medium swapped for a large): the fill bar and Box done follow it.
   const setOpenBoxSize = useCallback((bin, size) => {
@@ -8170,6 +8202,44 @@ export default function App() {
   }, [shipOn, shipCard, ensureShipBox]);
   // ＋ Put in / Box done on a box held at another station: shown here in full, still held there.
   const peekBox = useCallback(async n => { const bin = await ensureShipBox(n); if (bin) setPeek(p => (p.includes(bin) ? p : [...p, bin])); return bin; }, [ensureShipBox]);
+  // The shipment is complete, and this station made it so (the last Box done, the last Finish, the last empty box taken
+  // away): every box's "Box N of Y" prints here, once, with a list of where each box is (step 3, 16 Dec 2026). The print
+  // is claimed on the hub first (POST /shipments/:sid/labels), so it happens once whatever two stations do at the same
+  // moment; a shipment opened again by a late order says so and prints nothing. A failed print can be printed again from
+  // the card (it is claimed already).
+  const completeShipment = useCallback(async (sid, plan) => {
+    if (!sid || !plan || claiming.current.has(sid)) return;
+    claiming.current.add(sid);
+    try { await hub.shipLabels(sid, { station: me }); }
+    catch (e) { claiming.current.delete(sid); if (e?.body?.printedBy !== me) setShipNote(e?.body?.printedBy ? `The shipment's labels printed already at ${stationLabel(e.body.printedBy)}.` : `The shipment's labels did not print: ${e?.message || "no answer from the server"}.`); return; }
+    claiming.current.delete(sid);
+    const boxes = {};
+    await Promise.all(plan.boxes.map(p => hub.shipBox(sid, p.n).then(r => { boxes[p.n] = r.box; }).catch(() => {})));
+    const orders = [...new Set(plan.boxes.flatMap(p => p.orders || []))];
+    const faces = labelsFor(shipmentFaces(plan, boxes, { customer: orderCustomer, me: String(orderNumber) }), "finishComplete", stationPrintRules());
+    const where = orders.length > 1 ? shipmentWhereJobs(plan, { orders, placeName: stationLabel }) : [];
+    const labels = [...faces, ...where];
+    const again = plan.was ? ` The shipment was ${plan.was} ${plan.was === 1 ? "box" : "boxes"} when its labels printed before: stick these over the old ones.` : "";
+    const head = `Shipment complete: ${plan.y} ${plan.y === 1 ? "box" : "boxes"}${orders.length > 1 ? ` (orders ${orders.join(", ")})` : ""}.${again}`;
+    setShipComplete({ plan, labels, status: "printing", text: head });
+    if (!settings.binLists || !labels.length) { setShipComplete({ plan, labels, status: "done", text: `${head} Box lists are off in Settings: nothing printed.` }); return; }
+    printOnTicketRoll(labels, "binlist")
+      .then(r => setShipComplete({ plan, labels, status: "done", text: `${head} Printed every box's outside labels${where.length ? " and where each box is" : ""}: ${r.count} ${r.count === 1 ? "label" : "labels"} on ${r.printer}.` }))
+      .catch(e => setShipComplete({ plan, labels, status: "error", text: `${head} The labels did not print: ${printProblem(e)} Fix the printer and press Print them again.` }));
+  }, [me, orderCustomer, orderNumber, settings.binLists, printOnTicketRoll]);
+  completeShipmentRef.current = completeShipment;
+  // However the shipment completed (this station's last Box done or Finish, or its 5-second report telling the hub the
+  // order finished), the card says so: completed here, labels not printed yet → print them.
+  useEffect(() => {
+    if (shipOn && shipCard.complete && !shipCard.labelsPrinted && shipCard.completedBy === me && shipCard.labels) completeShipment(shipCard.id, shipCard.labels);
+  }, [shipOn, shipCard, me, completeShipment]);
+  const reprintShipment = useCallback(() => {
+    const c = shipComplete; if (!c?.labels?.length) return;
+    setShipComplete({ ...c, status: "printing" });
+    printOnTicketRoll(c.labels, "binlist")
+      .then(r => setShipComplete({ ...c, status: "done", text: `${c.text.split(" Printed ")[0].split(" The labels did not")[0]} Printed again: ${r.count} ${r.count === 1 ? "label" : "labels"} on ${r.printer}.` }))
+      .catch(e => setShipComplete({ ...c, status: "error", text: `The labels did not print: ${printProblem(e)}` }));
+  }, [shipComplete, printOnTicketRoll]);
   // Box done on a box of the shipment: closed on the hub first (it may have closed at another station a moment ago), then
   // here with the other orders' garments read from the hub, so its packing list lists everything in it.
   const closeShared = useCallback(async (bin, opts = {}) => {
@@ -8183,9 +8253,10 @@ export default function App() {
       if (out.length) await hub.shipBoxDo(shipCard.id, bin, "out", { keys: out }).catch(() => {});
     }
     closingHere.current.add(String(bin));
+    let closed = null;
     try {
-      const r = await hub.shipBoxDo(shipCard.id, bin, "close", { station: stationId(), order: String(orderNumber), weight: opts.weight, size: opts.size || boxInfo[bin]?.size || "" });
-      if (r?.card) setShipCard(r.card);
+      closed = await hub.shipBoxDo(shipCard.id, bin, "close", { station: stationId(), order: String(orderNumber), weight: opts.weight, size: opts.size || boxInfo[bin]?.size || "" });
+      if (closed?.card) setShipCard(closed.card);
     } catch (e) {
       closingHere.current.delete(String(bin));
       if (e?.body?.closed) { refreshShip(); return; }   // closed at another station a moment ago: the card sync closes it here and says where
@@ -8197,10 +8268,10 @@ export default function App() {
     sentOwn.current[bin] = undefined;
     binFull(bin, { ...opts, carriedNow });
     setTimeout(() => closingHere.current.delete(String(bin)), 0);
-  }, [shipOn, shipCard, binFull, orderNumber, boxInfo, carried, refreshShip]);
+    if (closed?.completed) completeShipment(closed.card?.id || shipCard.id, closed.labels);   // the last box of a complete shipment
+  }, [shipOn, shipCard, binFull, orderNumber, boxInfo, carried, refreshShip, completeShipment]);
   // Which open boxes this station shows in full (held here, peeked, or new and not on the card yet), and the rest of the
   // shipment's open boxes as small cards ("At Station 2", "let go").
-  const me = stationId();
   const holderOf = useMemo(() => Object.fromEntries((shipCard?.boxes || []).map(b => [String(b.n), b])), [shipCard]);
   const openShown = useMemo(() => (shipOn ? openBins.filter(b => { const c = holderOf[String(b.bin)]; return !c || c.holder === me || peek.includes(String(b.bin)); }).map(b => ({ ...b, where: holderOf[String(b.bin)]?.holder || "" })) : openBins), [shipOn, openBins, holderOf, peek, me]);
   const awayBoxes = useMemo(() => {
@@ -8326,6 +8397,7 @@ export default function App() {
       keptOpen.current = kept;
       shipNums.current = null;
       const toCome = (r?.card || shipCard).orders.filter(o => o.order !== String(orderNumber) && o.state !== "finished").map(o => o.order);
+      if (r?.completed) completeShipment(r.card.id, r.labels);   // this order was the last of the shipment, every box closed
       printFinishLists(kept.size ? `${[...kept].map(b => `Box ${b}`).join(", ")} ${kept.size === 1 ? "stays" : "stay"} open for the shipment${toCome.length ? ` (${toCome.join(", ")} still to come)` : ""}: ${kept.size === 1 ? "its labels print" : "their labels print"} where ${kept.size === 1 ? "it is" : "they are"} closed.` : "");
       return;
     }
@@ -8357,7 +8429,7 @@ export default function App() {
     // A ship-with order asks the hub at every Finish: what its ship-with orders still owe prints as STILL TO COME (9 Dec 2026).
     if (complete || shipWith.length) { const place = await shipNumbers(); if (complete) shipNums.current = place; }
     printFinishLists(note);
-  }, [printFinishLists, openBins, carried, roster, binMap, closedBins, orderNumber, orderRun, shipWith, boxInfo, complete, shipNumbers, stitched, shipOn, shipCard, holderOf, me, shipPath]);
+  }, [printFinishLists, openBins, carried, roster, binMap, closedBins, orderNumber, orderRun, shipWith, boxInfo, complete, shipNumbers, stitched, shipOn, shipCard, holderOf, me, shipPath, completeShipment]);
   // New order clears the order from this station, so it first sends one last report and waits
   // for the hub to answer: with the hub away the station held the only full copy and New order
   // deleted it (code review M16; Finish later already waited the same way). The hub away, the
@@ -8726,7 +8798,8 @@ export default function App() {
     || showFinishCheck                      // Finish order's check of the reads not confirmed
     || !!missingAsk                         // "Wait — is #N really missing?" (the garment was read)
     || !!showHelp                           // Help (it also takes every key while it is open: see HelpModal)
-    || !!bigPhoto;                          // a flag photo shown large
+    || !!bigPhoto                           // a flag photo shown large
+    || !!shipComplete;                      // the shipment complete: Box N of Y printed, where each box is
   // Blanks is the one dialog kept out of dialogOverResult: a result screen opened from it (its own "Flag one", History's
   // Flag it) is drawn as a card OVER it (countUnder, 14 Dec 2026) and takes the keys, while the count screen is paused
   // (countPaused); with showBlanks in dialogOverResult the result screen would be paused too.
@@ -9949,12 +10022,14 @@ export default function App() {
         <FinishOrderModal orderNumber={orderNumber} roster={roster} offRosterFlags={summaryNow.counts.extra} counts={summaryNow.counts} scans={log.length} complete={complete} binLists={finishCount} onRequest={finishOnRequest} bins={binSummary.filter(b => b.count > 0)} sortBy={binFieldOf(binMap) || "team"} short={shortList} shipWith={shipWith} waiting={waitingBoxes} onTakeWaiting={takeWaitingBox} onSkipWaiting={skipWaitingBox} unboxed={[...teamPlan.filter(g => g.onTable > 0), ...openBins.filter(b => (b.takenOut || []).length).map(b => ({ key: `out:${b.bin}`, label: `taken out of Box ${b.bin}`, onTable: b.takenOut.length }))]}
           shipCard={shipOn ? shipCard : null} me={me} onCloseBox={shipOn ? async (n, count) => {
             setShowFinish(false);
-            if (!count) { if (binMap && binEntries(roster, binMap).some(e => String(e.bin) === String(n))) removeEmptyBox(String(n)); else hub.shipRemoveBox(shipCard.id, n).then(r => r?.card && setShipCard(r.card)).catch(() => {}); return; }
+            if (!count) { if (binMap && binEntries(roster, binMap).some(e => String(e.bin) === String(n))) removeEmptyBox(String(n)); else hub.shipRemoveBox(shipCard.id, n).then(r => { if (r?.card) setShipCard(r.card); if (r?.completed) completeShipment(r.card.id, r.labels); }).catch(() => {}); return; }
             if (!(await peekBox(n))) return;
             setPackDoneFirst(String(n)); setShowPacking(true);
           } : null}
           onConfirm={finishOrder} onCancel={() => closeDialog(() => setShowFinish(false))} onSummary={() => { setShowFinish(false); setShowPacking("summary"); }} onPack={() => { setShowFinish(false); setShowPacking(true); }} />
       )}
+
+      {shipComplete && <ShipmentCompleteCard c={shipComplete} placeName={stationLabel} onReprint={reprintShipment} onClose={() => closeDialog(() => setShipComplete(null))} />}
 
       {/* Header: a dark brand band (the co-op, 27 Nov 2026) so the buttons and pills, white chips on it, stand out.
           Inside it --k-card is the chip colour, so every Pill picks it up. */}

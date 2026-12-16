@@ -2359,3 +2359,12 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** "Box N of Y" for the whole shipment (step 3); the board's outside-order form still uses the open-box pool (step 6); not tried on a real station or printer.
 - **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, docs/features/SHIP-WITH.md, docs/features/PACKING.md.
 - **Help:** shared-boxes, packing, finish, socks-in-box
+
+## 2026-12-16 · Box N of Y printed once, when the shipment is complete (step 3 of shipments and a Packer role)
+- **Asked (Arshil, 16 Dec 2026):** when every order of a shipment is finished and every box closed, "Box N of Y" prints once for every box, at the station that completed it, with a list of where each box is; Y never before it is known.
+- **Changed:** `src/lib/shipfaces.js` (new): `shipmentFaces` (every box's outside label with the final X/Y on `boxFaceLabel`), `shipmentWhereLines` / `shipmentWhereJobs` (the SHIPMENT list). shipments.js: the card carries `labels` once complete. App.jsx: `completeShipment` (claim on the hub, read the boxes, print faces and the list), `reprintShipment`, an effect on the card for a completion from the station's report, `ShipmentCompleteCard` (in `dialogOverResult`), calls from the last Box done, Finish and an empty box taken away; in shipment mode Finish order prints no outside labels; the Finish confirm's ✓ is greyed while a box must be closed.
+- **Tests:** `shipfaces.test.js` (4: X/Y and Y final, the other orders and weights, the pair on 2 x 3 in, where-lines and the list, nothing before complete), `shipment-packing.test.jsx` (the last Finish completes it: one print with Box 1 of 1, the card's list, labelsPrinted on the hub, nothing more on the next look), `shipment-sim.test.js` (no label plan before complete).
+- **Tried:** feature server (5176), Station 2 finishing 9999999 after 8888888: the confirm asked for Box 2, Box done, Finish, "Shipment complete · 2 boxes" with where each is. The print itself was held by the replay.
+- **Not done:** the board's outside form completing a shipment prints nowhere (step 6); not tried on the Zebra.
+- **Docs:** CLAUDE.md, README, docs/OPERATOR-GUIDE.md, docs/features/SHIP-WITH.md, docs/features/LABELS.md.
+- **Help:** boxlabels, shared-boxes, finish

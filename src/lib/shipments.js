@@ -368,6 +368,7 @@ export function shipmentCard(sh) {
     complete: isComplete(sh), completedAt: sh.completedAt || 0, completedBy: sh.completedAt_station || "",
     y: isComplete(sh) ? sh.labels.y : null,
     labelsPrinted: isComplete(sh) ? !!sh.labels.printedAt : false,
+    labels: isComplete(sh) ? labelPlan(sh) : null,   // "Box N of Y" of every box, once complete (null before: Y is not known)
     ...(sh.stale ? { stale: { y: sh.stale.y, printedBy: sh.stale.printedBy } } : {}),
   };
 }

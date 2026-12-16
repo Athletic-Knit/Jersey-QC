@@ -495,7 +495,7 @@ export const HELP_TOPICS = [
     words: ["search", "filter", "sort", "roster", "table"],
   }),
   T({
-    id: "shared-boxes", group: "howto", screens: ["packing", "finish"], added: "2026-12-16", updated: "2026-12-16",
+    id: "shared-boxes", group: "howto", screens: ["packing", "finish", "done"], added: "2026-12-16", updated: "2026-12-16",
     title: "Boxes shared by a shipment",
     when: "This order ships with other orders. Their boxes and yours are the shipment's: **Open in the shipment** on **📦 Packing** shows every open one.",
     steps: [
@@ -506,7 +506,7 @@ export const HELP_TOPICS = [
       "**Box done** works from any station. The station that presses it weighs it and prints its packing list, with every order's garments in it. The other station's screen says **Box 3 was closed at Station 1**.",
       "New boxes get the shipment's next number: the button says **▶ Start Box 5**.",
     ],
-    watch: "Two stations press Box done on the same box at once: only one closes it; the other is told where it was closed. The outside labels with **Box N of Y** print once every order of the shipment is finished and every box is closed.",
+    watch: "Two stations press Box done on the same box at once: only one closes it; the other is told where it was closed. The outside labels with **Box N of Y** print once every order of the shipment is finished and every box is closed, at the station that did the last of it: a card **🚚 Shipment complete** lists where each box is, to stick its labels on. An order that names a shipment already complete joins it; its labels print again, with the new Y, when it completes again: stick them over the old ones.",
     next: ["packing", "boxdone", "finish"],
     words: ["shipment", "shared box", "let it go", "take it over", "another station", "box closed", "ships with", "open in the shipment"],
   }),
@@ -594,7 +594,7 @@ export const HELP_TOPICS = [
     words: ["close", "seal", "weight", "scale", "full", "count", "sealed", "un-check", "repair", "put it in", "took it out", "by weight", "it is", "my count", "how full", "room left", "about right", "too full"],
   }),
   T({
-    id: "boxlabels", group: "howto", screens: ["packing", "print", "setout"], picture: "boxlabel", updated: "2026-12-15",
+    id: "boxlabels", group: "howto", screens: ["packing", "print", "setout"], picture: "boxlabel", updated: "2026-12-16",
     title: "The labels a box gets",
     when: "The 2 x 3 in roll. Everything prints sideways except the flag ticket and the packing list, which print upright.",
     steps: [
@@ -603,6 +603,7 @@ export const HELP_TOPICS = [
       "**Outside labels**, two: the ID label (ORDER, the weight, the customer) and the detail label (the box and, on the right, \"128 of 1500 pcs\": the garments in this box of the whole order; each team and each size in its own little box). Stick both on the **outside**. No names of players on them. A box with many teams or sizes gets a second detail label.",
       "On the detail label, what the order is packed by reads **in this box / in the order**: packed by team, each team reads \"8/14\" (8 of its garments here, 14 in the whole order) and each size how many are here; packed by size, each size reads \"12/30\" and each team how many are here; not sorted, every little box just says how many are here. A little box with its **bottom half black** and white numbers means the rest of that team or size is in another box, or not packed yet.",
       "At **Box done** the packing list prints (it goes in before the box is taped) and the box's two outside labels, as \"Box 3\": stick them on. At **🏁 Finish order** every box's outside labels print again, as \"Box 3 of 5\", also when the order is not complete: put those on in place of the first ones. On an order that ships with others, Y counts their boxes too, and the order finished first has the first numbers (Box 1, 2, 3; the next one Box 4 on). On an order of one kind of garment with no names (blank hockey jerseys), the packing list is a size and its count a line, big, and neither label names the garment. A team in more than one box says on its packing list where the rest is (\"4 more in Box 2\").",
+      "**Box N of Y** (16 Dec 2026): when the whole shipment is complete (every order of it finished, every box closed), the station that completed it prints every box's outside labels once, as \"Box 3 of 7\", and a **SHIPMENT** list of where each box is; a card on screen shows the same list (**🖨 Print them again** if the printer stopped). Finish order of one order of a shipment prints no outside labels.",
       "**NOT IN BOX** list (with a team's last box) and the **MISSING**, **DAMAGED** and **EXTRAS** lists: the company's, for the order form. Never put them in a box.",
       "An order keeps the labels it started with. If an admin changes a label's words or fields while your order is open, your order's labels stay as they were; the next order starts with the new ones.",
       "Admins can see and change the labels under **Admin panel → Labels**: each one's mark, when it prints, its words, corner mark, copies, on or off, and which fields show (and, for some, their order: tick a field, use the arrows; a padlock is a field it always has). The draft is drawn beside today's label and checked before it can be saved; the picture is approximate (the printer's letters are not in a browser), so a paper sample proves a label. A change applies to the next order; an order that is open keeps the labels it started with.",
@@ -670,7 +671,7 @@ export const HELP_TOPICS = [
       "Garments read but never passed or flagged come first: **Check them**, or **Finish anyway**.",
       "Read the confirm: the counts; a red block of garments **still on the table** (**📦 Pack them first** opens Packing; finished anyway, they go on the MISSING list as \"passed, in no box\"); an amber block of garments in no box.",
       "Ships with other orders? Nothing to choose: while another order of the shipment is still to come, the open boxes stay open for the shipment (the confirm names them) and leave this screen; whoever closes them prints their labels. When no order is left to come, every box must be closed first: the confirm lists them with **Box done** and **✓ Finish order** waits.",
-      "• A shipment of several orders: its outside labels (**Box N of Y**) print once the whole shipment is complete, not at this Finish.",
+      "• An order of a shipment (every order started since 16 Dec 2026): its boxes' outside labels (**Box N of Y**) print once the whole shipment is complete, at the station that completes it, with a card that lists where each box is. When this Finish completes it, the card comes up here.",
       "Press **✓ Finish order** (a tap: the pedal does nothing here). It asks nothing more: Finish order means the order is done and good. The not-in-box list is offered on **⏸ Finish later** instead.",
       "• Ships with other orders: a **STILL TO COME** list prints too, what the shipment still waits for: a line per other order (not started, to scan, flagged, on table, or not in Jersey QC yet) and a line per box left open for them.",
       "The confirm says what prints:",

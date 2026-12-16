@@ -118,4 +118,28 @@ describe("shared boxes on the Packing screen", () => {
     expect(screen.queryByTestId("letgo-1")).toBeNull();
     expect(globalThis.fetch.mock.calls.filter(c => String(c[0]).includes("/api/hub/print")).length).toBe(printsBefore);
   }, 60000);
+
+  it("the last order's Finish completes the shipment: every box's Box N of Y and where it is print here, once", async () => {
+    // 990778 is done: its Box 1 closed at Station 2 (with one of 990777's garments in it too), its order finished.
+    await hubCall("POST", "/shipments/order", { order: "990778", state: "running", station: "st-station2", shipWith: ["990777"] });
+    const s = (await hubCall("POST", "/shipments/boxes", { order: "990778", station: "st-station2", ref: "a" })).body;
+    await hubCall("POST", `/shipments/${s.id}/boxes/1/put`, { items: [{ order: "990778", id: "r1", number: "4", name: "Ross", size: "A-L", team: "Navy" }] });
+    await hubCall("POST", `/shipments/${s.id}/boxes/1/close`, { station: "st-station2", order: "990778", weight: 8.5 });
+    await hubCall("POST", "/shipments/order", { order: "990778", state: "finished", station: "st-station2" });
+    await startOrder();
+    await act(async () => { await new Promise(r => setTimeout(r, 300)); });
+    await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: /Finish order/ })[0]); });
+    await act(async () => { fireEvent.click(await screen.findByTestId("finish-confirm")); });
+    const card = await screen.findByTestId("shipment-complete", {}, { timeout: 8000 });
+    expect(card.textContent).toMatch(/Shipment complete · 1 box/);
+    expect(within(card).getByTestId("shipment-where").textContent).toMatch(/Box 1 of 1 · at Station 2 · 990778 · 8.5 lb/);
+    const prints = () => globalThis.fetch.mock.calls.filter(c => String(c[0]).includes("/api/hub/print") && JSON.parse(c[1].body).labels.some(l => l.kind === "boxface"));
+    await waitFor(() => expect(prints()).toHaveLength(1));
+    const faces = JSON.parse(prints()[0][1].body).labels.filter(l => l.kind === "boxface");
+    expect(faces.map(f => [f.bin, f.boxNo, f.boxes, f.orderNumber, f.weight])).toEqual([["1", 1, 1, "990778", 8.5]]);
+    expect((await hubCall("GET", "/shipments?order=990777")).body.card).toMatchObject({ complete: true, y: 1, labelsPrinted: true });
+    // Once: the next look at the shipment prints nothing more.
+    await act(async () => { await new Promise(r => setTimeout(r, 5500)); });
+    expect(prints()).toHaveLength(1);
+  }, 60000);
 });

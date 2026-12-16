@@ -140,6 +140,7 @@ Other simulations (packing, recognition stress, replay of a real order) are desc
 | `src/lib/audio.js` | The sounds (pass, flag, scan, retry) |
 | `src/lib/a4.js` | The supervisor's Letter pages (8.5 × 11 in; the file keeps its old name): order summary, Missing list, DAMAGED list, extras and duplicates, every garment by box (`jerseysByBox`) |
 | `src/lib/rosteredit.js` | What the supervisor may change on a sent order (Edit), the "Also in this order" lines and the values the hub learns from them |
+| `src/lib/shipfaces.js` | A complete shipment's outside labels (Box N of Y for every box) and its SHIPMENT list of where each box is (16 Dec 2026) |
 | `src/lib/shipments.js` | Shipments on the hub (16 Dec 2026): the orders that ship together, one box counter for all of them, boxes any of them can fill, complete and "Box N of Y" (no screen uses it yet) |
 | `src/lib/shipwith.js` | The orders an order ships with, for the Packing screen, `shipBoxTotal` (the boxes of the whole shipment), and `shipWithFromCarried` (an order that takes a box left open by another ships with it) |
 | `src/lib/adminstore.js`, `floorsettings.js`, `checks.js`, `pins.js`, `keydefaults.js` | The admin panel's file, the floor's settings layered over the app's defaults, the inspector's checklist, the PINs, the default keys |

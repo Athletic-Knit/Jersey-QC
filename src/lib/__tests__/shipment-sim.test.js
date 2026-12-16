@@ -237,7 +237,7 @@ async function runShipment(sim, plan, r, totals) {
     if (r() < 0.02) {
       const any = workers.find(w => w.arrived);
       const card = any && await cardOf(any.o.order);
-      if (card && !card.complete) { labelTries.push(card.id); const t = await call("POST", `/shipments/${card.id}/labels`, { station: "st-station1" }); if (t.status !== 409) fail('"Box N of Y" handed out before the shipment was complete'); if (card.y !== null) fail("Y shown before the shipment was complete"); }
+      if (card && !card.complete) { labelTries.push(card.id); const t = await call("POST", `/shipments/${card.id}/labels`, { station: "st-station1" }); if (t.status !== 409) fail('"Box N of Y" handed out before the shipment was complete'); if (card.y !== null || card.labels !== null) fail("Y shown before the shipment was complete"); }
     }
     tick(1000 + Math.floor(r() * 60000));
   }

@@ -81,6 +81,8 @@ Box paperwork of an order packed outside Jersey QC (development only, 10 Dec 202
 
 ### "Box k" and "Box X of Y"
 
+**Since 16 Dec 2026 (shipments, step 3):** for every order started in shipment mode the outside labels' "Box X of Y" print once, for every box of the shipment, at the station that completes the shipment (`shipmentFaces` in `src/lib/shipfaces.js`), with a SHIPMENT list label of where each box is; Finish order of such an order prints no outside labels. Box done still prints "Box N". See SHIP-WITH.md. What follows is how it worked before.
+
 From 4 to 8 Dec 2026 Box done printed each box's outside pair at once, as "Box k" with no "of N" (cabef53). Since 8 Dec 2026 (floor note 30, 1c36530) the outside pair prints once, when every box is closed, as "Box X of Y": X is the box's place by box number (`boxSequence`), Y counts the boxes of the orders it ships with (`shipPlace` in shipwith.js; orders of a shipment are numbered in the order they finish). The numbers are kept (`printed.ship`) so a reprint says the same. Known limit: an order of the shipment still running counts only the boxes it has so far, so Y can come out short.
 
 ### Labels retired
