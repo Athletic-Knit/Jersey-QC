@@ -183,3 +183,13 @@ Noam's note on `node-server` (`b626446`, "reviewed to 8 Dec 2026", items 12-19) 
 - 18: the order records' `shipWith` linked into ship groups.
 Item 13 was done as `box_item` rows (not `flag.box_id`) and with `into` / `standsFor` sent by the station; item 16 as
 `no_inspection` on the order and the run. Tests: `db/__tests__/floor-notes-dec8.test.js`.
+
+## Shipments in the database copy (Arshil, 16 Dec 2026)
+
+Migration 011 (`db/migrations/011_shipment_boxes.sql`): `shipment`, `shipment_order`, `shipment_box`, `shipment_box_item`
+and `reporting.shipment_boxes` (granted to `jqc_reader`). `db/import-hub.js` copies `state.shipments` whole at every copy
+and joins every order of a shipment into one ship group; `db/compare.js` compares each shipment, its orders, its boxes
+and their garments order by order. Tests: `src/lib/__tests__/shipment-scenarios.test.js` (the three-order shipment, five
+ways, against PGlite) and the shipment simulation (the database compared every 250 shipments: 12,000 shipments, 48
+comparisons, about 2.8 million values, all equal). Not yet: the open-box pool's boxes and the new shipment boxes are two
+tables of boxes (`box` holds what each order's record says; `shipment_box` what the shipment says).

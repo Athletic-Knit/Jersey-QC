@@ -371,6 +371,9 @@ export function saveOutside(store, order, { shipWith = [], own = [], into = [], 
   if (blocking.length) return fail(409, `Box ${blocking.map(b => b.n).join(", ")} ${blocking.length === 1 ? "is" : "are"} in another order's hands now: ${blocking.length === 1 ? "it" : "they"} can't change here.`, { locked: blocking.map(b => b.n) });
   for (const n of into) { const b = sh.boxes[Number(n.n)]; if (!b || (b.state !== "open" && !b.items.some(it => it.order === order))) return fail(409, `Box ${n.n} of the shipment is not open any more.`); }
   if (isComplete(sh)) reopen(sh);
+  // The order is being packed again until its last box is back: no box closed here may complete the shipment midway
+  // (the simulation of 16 Dec 2026: a save again of a complete shipment completed it after its first box).
+  sh.orders[order].state = "running"; sh.orders[order].finishedAt = 0;
   // Take this order's garments out everywhere; its own boxes (nothing else in them) go, their numbers freed.
   for (const b of mine) {
     b.items = b.items.filter(it => it.order !== order);
@@ -393,7 +396,7 @@ export function saveOutside(store, order, { shipWith = [], own = [], into = [], 
   }
   const f = setOrderState(store, order, "finished", { station: "outside", path: "outside", at });
   if (!f.ok) return f;
-  return { ok: true, id: sh.id, own: ownNs, into: intoOut, ...(f.completed ? { completed: true, labels: f.labels } : {}) };
+  return { ok: true, id: sh.id, own: ownNs, into: intoOut, ...(f.completed ? { completed: true, labels: f.labels } : {}), ...(f.mustClose ? { mustClose: f.mustClose } : {}) };
 }
 
 // An order typed in on the board removed (DELETE /api/hub/outside/:order): its boxes leave the shipment and their numbers

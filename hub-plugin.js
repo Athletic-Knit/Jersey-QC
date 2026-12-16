@@ -1353,7 +1353,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         }).filter(Boolean);
         save();
         console.log(`[hub] ${new Date(at).toLocaleTimeString()} board: order ${o.order} packed outside Jersey QC, ${rec.rows.length} garments in ${rec.closedBins.length} box${rec.closedBins.length === 1 ? "" : "es"}${ids.length ? `, ${ids.length} left open` : ""}${keptTaken.length ? `, ${keptTaken.length} already taken` : ""}`);
-        return json(res, 200, { ok: true, garments: rec.rows.length, boxes: rec.closedBins.length, open: ids, taken: keptTaken });
+        return json(res, 200, { ok: true, garments: rec.rows.length, boxes: rec.closedBins.length, open: ids, taken: keptTaken, ...(saved.mustClose ? { mustClose: saved.mustClose } : {}), ...(saved.completed ? { completed: true } : {}) });
       }
       // Boxes left open for an order that ships with this one (the owner, 20 Nov 2026: a
       // half-full box waits for the ship-with order, of the same team or customer, and is

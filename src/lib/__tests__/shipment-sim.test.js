@@ -18,10 +18,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 import { createHub } from "../../../hub-plugin.js";
+import { openDb } from "../../../db/client.js";
+import { migrate } from "../../../db/migrate.js";
+import { importHub } from "../../../db/import-hub.js";
+import { reference } from "../../../db/reference.js";
+import { compareHubWithDb } from "../../../db/compare.js";
 
 const SHIPMENTS = Number(process.env.SIM_SHIPMENTS) || 250;
 const SEED = Number(process.env.SIM_SEED) || 20261216;
 const TRACE = !!process.env.SIM_TRACE;
+const DB_EVERY = process.env.SIM_DB === "0" ? 0 : Number(process.env.SIM_DB_EVERY) || 250;   // the database copy compared with the hub every N shipments and at the end
 
 // The floor's real shipments (website ship_with + the floor hub), as shapes: how many orders, and what each is.
 // j = jerseys (inspected), s = stock or blanks (counted or packed only), p = pant shells, o = packed outside.
@@ -129,6 +135,47 @@ async function runShipment(sim, plan, r, totals) {
     if (r() < 0.3) { const again = await call("POST", `/shipments/${body.card.id}/labels`, { station: "st-station9" }); if (again.status !== 409) fail("the labels printed twice"); }
   };
 
+  // A shipment an order typed in on the board completed has no station to print it: the board's Shipment card does.
+  const boardPrints = async order => {
+    let card = (await call("GET", `/shipments?order=${order}`)).body.card;
+    // Every order finished, boxes still open (the last order was typed in on the board): the supervisor closes them from
+    // the Shipment card ("Box done here").
+    if (!card.complete && card.mustClose?.length) {
+      for (const n of card.mustClose) {
+        const b = card.boxes.find(x => x.n === n);
+        if (!b.count) { const d = await call("DELETE", `/shipments/${card.id}/boxes/${n}`); if (d.status === 200 && b.ref) live.delete(b.ref); continue; }
+        const c = await call("POST", `/shipments/${card.id}/boxes/${n}/close`, { station: "board", weight: 10 });
+        if (c.status !== 200 && !c.body.closed) fail(`the board could not close Box ${n}: ${c.body.error}`);
+        totals.boardClosed++;
+      }
+      card = (await call("GET", `/shipments?order=${order}`)).body.card;
+    }
+    if (!card?.complete || card.labelsPrinted) return;
+    if (card.waiting.length || card.boxes.some(b => b.state !== "closed")) fail("the board saw a complete shipment with an order to come or a box open");
+    const done = { id: card.id, labels: card.labels, by: "board", printed: false };
+    if (completions.some(c => c.id === card.id && c.printed) && !card.labels.boxes.every(b => b.reprint)) fail(`${card.id} opened again after its labels printed, but the new labels do not say reprint`);
+    completions.push(done);
+    const p = await call("POST", `/shipments/${card.id}/labels`, { station: "board" });
+    if (p.status === 409 && p.body.printedBy) { completions.splice(completions.indexOf(done), 1); totals.printedElsewhere++; return; }   // two boards at once: the other printed
+    if (p.status !== 200) fail(`the board could not print the labels: ${p.body.error}`);
+    done.printed = true; totals.labels++; totals.boardPrints++;
+  };
+  // The board saves an outside order again, unchanged: the same numbers, nothing lost; refused only when a station has
+  // taken over one of its boxes or put garments in it.
+  const saveAgain = async w => {
+    w.saveAgain = false;
+    const before = (await call("GET", `/shipments?order=${w.o.order}`)).body.card;
+    const mine = before.boxes.filter(b => b.orders.includes(w.o.order)).map(b => b.n).sort((a, b) => a - b);
+    const res = await call("POST", "/outside", w.outsideBody);
+    if (res.status === 409 && res.body.locked) { totals.saveAgainLocked++; return; }
+    if (res.status !== 200) fail(`save again ${w.o.order}: ${res.body.error}`);
+    const after = (await call("GET", `/shipments?order=${w.o.order}`)).body.card;
+    const now = after.boxes.filter(b => b.orders.includes(w.o.order)).map(b => b.n).sort((a, b) => a - b);
+    if (now.join() !== mine.join()) fail(`saved again, ${w.o.order}'s boxes moved: ${mine.join()} → ${now.join()}`);
+    totals.savedAgain++;
+    await boardPrints(w.o.order);
+  };
+
   const closeBox = async (w, id, b) => {
     const res = await call("POST", `/shipments/${id}/boxes/${b.n}/close`, { station: w.o.station, order: w.o.order, weight: 5 + r() * 40 });
     if (res.status === 200) { say(`  ${w.o.station} closed Box ${b.n}`); totals.closed++; await handleCompleted(res.body, w); }
@@ -141,15 +188,21 @@ async function runShipment(sim, plan, r, totals) {
     const { o } = w;
     if (o.daysLater) tick(3 * 86400000);
     if (o.path === "outside") {
-      // Typed in afterwards: each box with what went in it; some left open for an order to come.
+      // Typed in afterwards on the board's form (POST /api/hub/outside, the real route): each box with how many of each
+      // team and size went in it; some left open for an order to come. Sometimes saved again later, unchanged.
       const boxes = []; let rest = [...o.garments];
-      while (rest.length) { const n = 1 + Math.floor(r() * 15); boxes.push({ items: items(rest.slice(0, n)), weight: 3 + r() * 30, open: r() < 0.25 }); rest = rest.slice(n); }
-      const res = await call("POST", "/shipments/outside", { order: o.order, shipWith: shipWithText(r, o.names), boxes });
-      if (res.status !== 200) { if (/complete/.test(res.body.error)) { w.late = true; totals.lateLinks++; w.arrived = w.finished = true; w.table = []; say(`  ${o.order} typed in after its shipment shipped: refused`); return; } fail(`outside ${o.order}: ${res.body.error}`); }
-      say(`  ${o.order} typed in: boxes ${res.body.boxes.join(", ")}`);
-      w.arrived = w.finished = true; w.table = [];
-      await handleCompleted(res.body, w);
-      if (res.body.mustClose) await closeLeft(w, res.body.card);
+      while (rest.length) {
+        const n = 1 + Math.floor(r() * 15), part = rest.slice(0, n); rest = rest.slice(n);
+        const by = new Map(); for (const g of part) { const k = `${g.team}|${g.size}`; by.set(k, (by.get(k) || 0) + 1); }
+        boxes.push({ team: "", sizes: [...by].map(([k, qty]) => ({ team: k.split("|")[0], size: k.split("|")[1], qty })), open: r() < 0.25 });
+      }
+      w.outsideBody = { order: o.order, shipWith: [...o.names], by: "Board", boxes };
+      const res = await call("POST", "/outside", w.outsideBody);
+      if (res.status !== 200) fail(`outside ${o.order}: ${res.body.error}`);
+      say(`  ${o.order} typed in on the board: ${res.body.boxes} boxes`);
+      w.arrived = w.finished = true; w.table = []; w.outsideCount = o.garments.length; totals.outside++;
+      await boardPrints(o.order);
+      if (r() < 0.3) w.saveAgain = true;
       return;
     }
     const res = await call("POST", "/shipments/order", { order: o.order, state: "running", station: o.station, path: o.path, shipWith: shipWithText(r, o.names) });
@@ -233,6 +286,7 @@ async function runShipment(sim, plan, r, totals) {
       const a = ready[Math.floor(r() * ready.length)], b = ready.filter(x => x !== a)[Math.floor(r() * (ready.length - 1))];
       await Promise.all([step(a), step(b)]); totals.together++;
     } else await step(ready[Math.floor(r() * ready.length)]);
+    { const again = workers.filter(w => w.saveAgain); if (again.length && r() < 0.2) await saveAgain(again[0]); }
     // "of Y" never handed out early: a station trying the labels of a shipment not yet complete is refused.
     if (r() < 0.02) {
       const any = workers.find(w => w.arrived);
@@ -257,6 +311,7 @@ async function runShipment(sim, plan, r, totals) {
     for (const [, b] of boxes) for (const it of b.items) { const k = `${it.order}|${it.id}`; if (seen.has(k)) fail(`${k} in Box ${seen.get(k)} and Box ${b.n}`); seen.set(k, b.n); }
     for (const ord of Object.keys(sh.orders)) {
       const w = byOrder.get(ord); if (!w) fail(`order ${ord} from nowhere`);
+      if (w.o.path === "outside") { const n = [...seen.keys()].filter(k => k.startsWith(`${ord}|`)).length; if (n !== w.outsideCount) fail(`${ord}: ${n} garments in boxes, it typed ${w.outsideCount}`); continue; }
       for (const g of w.o.garments) if (!seen.has(`${ord}|${g.id}`) && !w.late) fail(`${ord}|${g.id} in no box`);
     }
     if (!sh.completedAt) {
@@ -291,13 +346,26 @@ describe("shipment simulation", () => {
   it(`${SHIPMENTS} random shipments, every path and timing`, async () => {
     const sim = makeHub();
     const r = rng(SEED);
-    const totals = { shipments: 0, boxes: 0, started: 0, closed: 0, labels: 0, together: 0, takeovers: 0, letGo: 0, closeAnywhere: 0, raceClosed: 0, racePut: 0, lateLinks: 0, refused: 0, reopened: 0, reopenedBeforePrint: 0, split: 0, moved: 0, relabel: 0 };
+    const totals = { shipments: 0, boxes: 0, started: 0, closed: 0, labels: 0, together: 0, takeovers: 0, letGo: 0, closeAnywhere: 0, raceClosed: 0, racePut: 0, lateLinks: 0, refused: 0, reopened: 0, reopenedBeforePrint: 0, outside: 0, boardPrints: 0, boardClosed: 0, printedElsewhere: 0, dbCompared: 0, dbValues: 0, savedAgain: 0, saveAgainLocked: 0, split: 0, moved: 0, relabel: 0 };
+    const db = DB_EVERY ? await openDb({ pglite: true, url: "" }) : null;
+    if (db) await migrate(db);
+    const compareDb = async k => {
+      const state = JSON.parse(JSON.stringify(sim.hub.state()));
+      await importHub(db, state, { reference: reference() });
+      const cmp = await compareHubWithDb(db, state);
+      totals.dbCompared++; totals.dbValues += cmp.checked;
+      if (!cmp.ok) throw new Error(`after shipment ${k}: the database differs from the hub: ${JSON.stringify(cmp.differences.slice(0, 5))}`);
+    };
     try {
-      for (let k = 0; k < SHIPMENTS; k++) await runShipment(sim, planShipment(r, k, 3000000 + k * 10), r, totals);
+      for (let k = 0; k < SHIPMENTS; k++) {
+        await runShipment(sim, planShipment(r, k, 3000000 + k * 10), r, totals);
+        if (db && ((k + 1) % DB_EVERY === 0 || k === SHIPMENTS - 1)) await compareDb(k);
+      }
     } finally {
+      await db?.close?.();
       sim.hub.close(); try { fs.unlinkSync(sim.file); } catch { /* never written */ }
     }
-    console.log(`SIM SUMMARY shipments=${SHIPMENTS} hub-shipments=${totals.shipments} boxes=${totals.boxes} started=${totals.started} labels=${totals.labels} two-at-once=${totals.together} takeovers=${totals.takeovers} let-go=${totals.letGo} box-done-elsewhere=${totals.closeAnywhere} closed-under-us=${totals.raceClosed + totals.racePut} late-links-reopened=${totals.lateLinks} refused=${totals.refused} completed-again=${totals.reopened} reopened-while-printing=${totals.reopenedBeforePrint} split=${totals.split} renumbered-after-merge=${totals.relabel} x-not-n=${totals.moved}`);
+    console.log(`SIM SUMMARY shipments=${SHIPMENTS} hub-shipments=${totals.shipments} boxes=${totals.boxes} started=${totals.started} labels=${totals.labels} two-at-once=${totals.together} takeovers=${totals.takeovers} let-go=${totals.letGo} box-done-elsewhere=${totals.closeAnywhere} closed-under-us=${totals.raceClosed + totals.racePut} late-links-reopened=${totals.lateLinks} refused=${totals.refused} completed-again=${totals.reopened} reopened-while-printing=${totals.reopenedBeforePrint} outside-typed=${totals.outside} board-printed=${totals.boardPrints} board-closed=${totals.boardClosed} printed-by-the-other=${totals.printedElsewhere} db-compared=${totals.dbCompared}x/${totals.dbValues}-values saved-again=${totals.savedAgain} save-again-refused=${totals.saveAgainLocked} split=${totals.split} renumbered-after-merge=${totals.relabel} x-not-n=${totals.moved}`);
     expect(totals.labels).toBeGreaterThanOrEqual(totals.shipments);
   }, 600000);
 });

@@ -2386,3 +2386,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** the database does not read `state.shipments`; the board form's Into picker still lists pool boxes.
 - **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, docs/features/SHIP-WITH.md, OUTSIDE-ORDERS.md, BOARD.md.
 - **Help:** board-orders, board-outside, setup, packing
+
+## 2026-12-16 · Shipments in the database copy; every ship-with scenario simulated again
+- **Asked (Arshil, 16 Dec 2026):** add the shipments to the database copy; then simulate the ship-with orders with every scenario again, and in particular: 3 orders, the 1st already done outside and packed, the 2nd done and packed in Jersey QC, the 3rd not done yet, done and packed last.
+- **Changed:** migration 011 (`shipment`, `shipment_order`, `shipment_box`, `shipment_box_item`, `reporting.shipment_boxes`); `db/import-hub.js` (`shipmentsOf`, the copy, ship groups from shipments); `db/compare.js` (shipments compared). Found by the simulation and fixed: the board's Shipment card closes boxes left open when every order is finished (**Box N done here**), `POST /outside` returns `mustClose`; `saveOutside` holds the order running until its boxes are back (a save again in a complete shipment failed halfway).
+- **Tests:** `shipment-scenarios.test.js` (5: the three-order shipment five ways, hub and database); `shipment-sim.test.js` (outside orders through the real route, saves again, the board closing and printing, the database every 250 shipments): 12,000 shipments on 6 seeds pass, 48 database comparisons of about 2.8 million values, all equal; the database tests (137) pass.
+- **Not done:** the open-box pool's boxes and the shipment's boxes are still two sets in the database (`box` and `shipment_box`).
+- **Docs:** CLAUDE.md, docs/DATABASE.md, docs/DATABASE-CHANGES.md, docs/features/SHIP-WITH.md, docs/OPERATOR-GUIDE.md.
+- **Help:** board-orders

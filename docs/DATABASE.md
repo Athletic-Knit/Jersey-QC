@@ -44,6 +44,7 @@ Every `*_at` column is a timestamp with time zone. The `day` columns are the flo
 | | `photo`, `photo_link` | picture on disk | `path` (under `data/photos`), `sha256`, `purged_at` |
 | Packing | `box` | box | `box_no`, `group_key`, `size`, `weight_lb`, `closed_at`, `counted` (Box done's count, kept only when it differed from the list) |
 | | `box_item` | garment's time in a box | `in_at`, `out_at` |
+| Shipments (16 Dec 2026, migration 011) | `shipment`, `shipment_order`, `shipment_box`, `shipment_box_item` | the hub's shipments (src/lib/shipments.js): the orders that go together, their boxes numbered by one counter, the garments in each | `completed_at`, `y`, `labels_printed_at`, `stale_y`; an order's `path` and `state`; a box's `n`, `state`, `holder`, `closed_station`, `weight_lb`; a garment's `order_number`, `item_id`, `outside` |
 | Settings and learning | `inspection_check`, `setting`, `box_answer`, `box_weight` | | |
 | Logs | `attention_spell`, `help_call`, `print_job`, `ai_usage`, `audit_log`, `sync_log` | | |
 
@@ -130,13 +131,20 @@ the same state twice changes nothing.
     not a garment size; `reporting.productivity_garment` has both so a report by size can leave them out); ships with
     typed at the station puts the orders in one ship group.
 
+### Shipments (16 Dec 2026)
+
+`state.shipments` is copied whole at every copy (the hub is the record): `DELETE FROM shipment` and the four tables
+written again in the same transaction, a shipment merged into another left out (`shipmentsOf`). Every order of one
+shipment is put in one `ship_group` too. `reporting.shipment_boxes`: a row a box, its orders, where it is, its
+garments, Box N of Y once known. Not the same as `reporting.shipments` (007), which is about orders that shipped short.
+
 ## Does the database say what the hub says? (`db/compare.js`)
 
 The database runs beside the hub until it is shown to agree (the co-op, 9 Dec 2026; Noam's plan: about a week, then
 compare). `compareHubWithDb(db, hubState)` works the hub's side out with the floor's own code (`summarise`,
 `readUnsettled`, `binOfRow`) and compares it with the reporting views: the day sheet station by station and for the
 day (`pace_day_station`, `pace_day`), each order's garments by status (`order_summary`), the garments in a box, the
-reads not confirmed day by day (`not_confirmed`), and how many scans and reads each holds (the database may hold
+reads not confirmed day by day (`not_confirmed`), each shipment (its orders and their state and path, complete and Y, each box's state, weight and garments order by order; since 16 Dec 2026), and how many scans and reads each holds (the database may hold
 more: it keeps what the hub prunes after 90 days). Demo orders and roster rows with no id are left out on both sides.
 - **On the server:** after every copy (`db-plugin.js`), the log says "the hub and the database agree (N values
   compared …)" or "N of M values differ: …", only when the answer changes. `GET /api/db/compare` gives every

@@ -56,6 +56,8 @@ const STATUS = { pass: "pass", manual: "manual", flag: "flag", missing: "missing
 const own = (map, k) => (typeof k === "string" && Object.hasOwn(map, k) ? map[k] : undefined);   // "constructor" is no status
 const statusOfRow = r => own(STATUS, r?.scanned) || "open";
 const runOfStamp = v => Number(v) || 0;
+// The hub's live shipments (a shipment merged into another is only a pointer to it; src/lib/shipments.js).
+export const shipmentsOf = state => Object.values(state?.shipments?.shipments || {}).filter(sh => sh && typeof sh === "object" && !sh.mergedInto && sh.id && sh.orders && typeof sh.orders === "object");
 const runKeyOf = (station, order, run) => `${S(station)}|${S(order)}|${runOfStamp(run)}`;
 const rowKeyOf = (run, id) => `${runOfStamp(run)}|${S(id)}`;
 // An event with a garment of its own: not on the roster, a duplicate copy, or no row at all. Counted as a
@@ -308,6 +310,8 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
       for (const w of Array.isArray(b.orders) ? b.orders : []) shipPairs.push([S(b.from).trim(), S(w).trim()]);
       if (b.takenBy && typeof b.takenBy === "object") shipPairs.push([S(b.from).trim(), S(b.takenBy.order).trim()]);
     }
+    // The hub's shipments (src/lib/shipments.js, 16 Dec 2026): every order of one shipment is in one group.
+    for (const sh of shipmentsOf(state)) { const os = Object.keys(sh.orders); for (const o of os.slice(1)) shipPairs.push([os[0], o]); }
     const linkPairs = uniqBy(shipPairs.filter(([a, b]) => a && b && a !== b), ([a, b]) => [a, b].sort().join("|"));
     if (linkPairs.length) {
       const nums = [...new Set(linkPairs.flat())];
@@ -320,6 +324,31 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
         await t.query("UPDATE box SET ship_group_id = $1 WHERE ship_group_id = $2", [keep, drop]);
         for (const [n, g] of groups) if (g === drop) groups.set(n, keep);
       }
+    }
+
+    // ── Shipments (16 Dec 2026): copied whole at every copy, as the hub has them now (the hub is the record) ──
+    const ships = shipmentsOf(state);
+    await t.query("DELETE FROM shipment");   // its orders, boxes and their garments go with it (ON DELETE CASCADE)
+    if (ships.length) {
+      await upsert(t, "shipment", { id: "text", created_at: "timestamptz", completed_at: "timestamptz", completed_by: "text", y: "integer", labels_printed_at: "timestamptz", labels_printed_by: "text", stale_y: "integer" },
+        ships.map(sh => ({ id: S(sh.id), created_at: isoOf(sh.at), completed_at: sh.completedAt ? isoOf(sh.completedAt) : null, completed_by: S(sh.completedAt_station),
+          y: sh.completedAt && sh.labels ? Number(sh.labels.y) || 0 : null, labels_printed_at: sh.labels?.printedAt ? isoOf(sh.labels.printedAt) : null,
+          labels_printed_by: S(sh.labels?.printedBy), stale_y: sh.stale ? Number(sh.stale.y) || 0 : null })), { conflict: ["id"] });
+      await upsert(t, "shipment_order", { shipment_id: "text", order_number: "text", path: "text", state: "text", station_id: "text", finished_at: "timestamptz", added_at: "timestamptz" },
+        ships.flatMap(sh => Object.values(sh.orders).filter(plain).map(o => ({ shipment_id: S(sh.id), order_number: S(o.order).trim(), path: S(o.path), state: S(o.state) || "named",
+          station_id: S(o.station), finished_at: o.finishedAt ? isoOf(o.finishedAt) : null, added_at: isoOf(o.at) }))).filter(o => o.order_number), { conflict: ["shipment_id", "order_number"] });
+      const boxesOf = sh => Object.values(sh.boxes || {}).filter(b => plain(b) && Number.isInteger(Number(b.n)));
+      await upsert(t, "shipment_box", { shipment_id: "text", n: "integer", state: "text", holder: "text", place: "text", started_order: "text", started_station: "text", started_at: "timestamptz",
+        closed_at: "timestamptz", closed_station: "text", closed_order: "text", weight_lb: "numeric", size: "text", was: "jsonb", relabel: "boolean" },
+        ships.flatMap(sh => boxesOf(sh).map(b => ({ shipment_id: S(sh.id), n: Number(b.n), state: b.state === "closed" ? "closed" : "open", holder: S(b.holder), place: S(b.place),
+          started_order: S(b.startedBy?.order), started_station: S(b.startedBy?.station), started_at: isoOf(b.at), closed_at: b.closedBy ? isoOf(b.closedBy.at) : null,
+          closed_station: S(b.closedBy?.station), closed_order: S(b.closedBy?.order), weight_lb: Number.isFinite(Number(b.weight)) && b.weight !== null && b.weight !== undefined ? Number(b.weight) : null,
+          size: S(b.size), was: plain(b.was) ? b.was : null, relabel: b.relabel === true }))), { conflict: ["shipment_id", "n"] });
+      // A garment is in one box of its shipment (the hub refuses a second): the first one met wins, in box order, if a damaged file says otherwise.
+      await upsert(t, "shipment_box_item", { shipment_id: "text", n: "integer", order_number: "text", item_id: "text", number: "text", name: "text", size: "text", team: "text", item: "text", style: "text", outside: "boolean", put_in_at: "timestamptz" },
+        uniqBy(ships.flatMap(sh => boxesOf(sh).sort((a, b) => a.n - b.n).flatMap(b => list(b.items).filter(plain).map(it => ({ shipment_id: S(sh.id), n: Number(b.n), order_number: S(it.order).trim(), item_id: S(it.id),
+          number: S(it.number), name: S(it.name), size: S(it.size), team: S(it.team), item: S(it.item), style: S(it.style), outside: it.outside === true, put_in_at: isoOf(it.at) })))).filter(i => i.order_number && i.item_id),
+          i => `${i.shipment_id}|${i.order_number}|${i.item_id}`), { conflict: ["shipment_id", "order_number", "item_id"] });
     }
 
     // ── Runs ──────────────────────────────────────────────────────────────
@@ -701,6 +730,6 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
     }
 
     return { days: days.length, orders: orderId.size, runs: runId.size, garments: garmentId.size, events: eventId.size, reads: readId.size,
-      flags: flags.length, photos: photoId.size, boxes: boxId.size, spells: spells.length, helpCalls: calls.length, stationDays: shifts.length, repairsClosed: closes.length, edits: edits.length, orphans };
+      flags: flags.length, photos: photoId.size, boxes: boxId.size, spells: spells.length, helpCalls: calls.length, stationDays: shifts.length, repairsClosed: closes.length, edits: edits.length, shipments: ships.length, orphans };
   });
 }

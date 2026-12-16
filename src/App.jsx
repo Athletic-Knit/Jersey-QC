@@ -111,6 +111,7 @@ const printedOf = (p, s = null) => {
 import { photoSet, photoCaption } from "./lib/photoset.js";
 import { A4_SECTIONS, a4Sections, a4Html } from "./lib/a4.js";
 import { shipmentFaces, shipmentWhereJobs, shipmentWhereLines } from "./lib/shipfaces.js";
+import { packListLabel } from "./lib/packlabels.js";
 import { shipWithInfo, shipBoxTotal, shipWithWords, shipPlace, shipWithFromCarried, shipWaitJobs } from "./lib/shipwith.js";
 import { packBoxes, teamLabelJobs, boxListJobs, boxListLabels, boxFaceJobs, flagJobs, packFromRecord, damagedItems, damagedBoxLabel, orderSummary, missingJobs, notInBox, notInBoxJobs, teamsNotInBoxJobs, extrasJobs, extraItems, damagedListJobs, isLastBox, openParts, openWords } from "./lib/printjobs.js";
 import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, JERSEY_TYPES, jerseyTypeOf, jerseyTypeLabel, reasonGroupsFor, reasonsFor, setFlagCatalogue, flagOf, ROLES, STATIONS, stationOf, PIN_REQUIRED, DEFAULT_SETTINGS, severityOf, reasonCategory, FIXED_AT_STATION, GARMENT_MENU, DEFAULT_ORDER_GARMENT, LABEL_ROLLS } from "./config.js";
@@ -1910,6 +1911,26 @@ export function ShipmentCard({ order }) {
     } catch (e) { setMsg(e?.body?.printedBy ? `Printed already at ${stationLabel(e.body.printedBy)}.` : `Did not print: ${e?.message || "no answer from the server"}.`); }
     setBusy(false);
   };
+  // Every order finished and boxes still open (the last order was typed in here, or a station let its boxes go): nobody
+  // else will close them. "Box done here": its weight if there is a scale, closed on the hub, its packing list printed on
+  // the picked station; the last one completes the shipment and its Box N of Y print (simulation of 16 Dec 2026).
+  const closeHere = async b => {
+    if (busy) return;
+    const w = await askText(`Weight of Box ${b.n} in lb (leave it blank with no scale)`, "");
+    if (w === null) return;
+    setBusy(true); setMsg("");
+    try {
+      const box = (await hub.shipBox(card.id, b.n)).box;
+      const r = await hub.shipBoxDo(card.id, b.n, "close", { station: "board", weight: Number(w) || null });
+      if (r?.card) setCard(r.card);
+      const rows = (box.items || []).map((it, i) => ({ ...it, _id: `${it.order}|${it.id}|${i}`, scanned: "pass" }));
+      const list = packListLabel(rows, { bin: String(b.n), orderNumber: [...new Set(rows.map(x => x.order))].join("+"), by: "team" });
+      await hub.printLabels([list], { kind: "binlist", station: at }).catch(() => {});
+      setMsg(`Box ${b.n} closed; its packing list printed on ${stationLabel(at)}.`);
+      if (r?.completed) { setBusy(false); setCard(r.card); return; }
+    } catch (e) { setMsg(`Box ${b.n} was not closed: ${e?.message || "no answer from the server"}.`); }
+    setBusy(false);
+  };
   const where = b => b.state === "closed" ? `closed${b.closedBy?.station ? ` at ${stationLabel(b.closedBy.station)}` : ""}` : b.holder ? `open at ${stationLabel(b.holder)}` : "open · let go";
   return (
     <div data-testid="board-shipment" style={{ marginTop: 14, padding: "12px 16px", borderRadius: 12, border: "2px solid var(--k-sky)", display: "grid", gap: 6 }}>
@@ -1940,6 +1961,12 @@ export function ShipmentCard({ order }) {
             ))}
           </tbody>
         </table>
+      )}
+      {!card.complete && card.mustClose?.length > 0 && (
+        <div data-testid="board-shipment-must-close" style={{ padding: "8px 12px", borderRadius: 10, border: "2px solid var(--k-red)", background: "var(--k-tint-red-faint)", display: "grid", gap: 6 }}>
+          <strong style={{ color: "var(--k-red-ink)" }}>Every order is finished, and {card.mustClose.map(n => `Box ${n}`).join(", ")} {card.mustClose.length === 1 ? "is" : "are"} still open: close {card.mustClose.length === 1 ? "it" : "them"} (here, or Box done at a station).</strong>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{card.mustClose.map(n => <button key={n} data-click-only data-testid={`board-shipment-close-${n}`} onClick={() => closeHere(card.boxes.find(b => b.n === n))} disabled={busy} style={{ ...btnGhost, fontSize: 15, padding: "6px 12px" }}>Box {n} done here</button>)}</div>
+        </div>
       )}
       {card.complete && !card.labelsPrinted && <div><button data-click-only data-testid="board-shipment-print" onClick={printAll} disabled={busy} style={{ ...btnGhost, fontSize: 16, padding: "8px 14px" }}>🖨 Print every box's Box N of Y · on {stationLabel(at)}</button></div>}
       {msg && <div role="status" style={{ fontSize: 15, color: "var(--k-ink-2)" }}>{msg}</div>}

@@ -18,7 +18,7 @@
 import { summarise, readUnsettled } from "../src/lib/export.js";
 import { binOfRow, packable } from "../src/lib/roster.js";
 import { DEMO_ORDERS } from "../src/lib/demoorders.js";
-import { saneState } from "./import-hub.js";
+import { saneState, shipmentsOf } from "./import-hub.js";
 
 const DEMO = new Set(DEMO_ORDERS.map(d => String(d.order)));
 const S = v => (v === null || v === undefined ? "" : String(v));
@@ -98,6 +98,29 @@ export async function compareHubWithDb(db, raw) {
     for (const s of shared) same("shared box, garments in it", s.key, { pieces: s.n }, dbn.has(s.key) ? { pieces: dbn.get(s.key) } : null);
   }
 
+  // ── Shipments (16 Dec 2026): each one's orders, complete and Y; each box's state, weight and garments by order ──
+  const ships = shipmentsOf(state);
+  const shipDb = new Map((await db.query("SELECT id, completed_at IS NOT NULL AS complete, y FROM shipment")).rows.map(r => [r.id, r]));
+  const ordDb = group((await db.query("SELECT shipment_id, order_number, state, path FROM shipment_order")).rows, r => r.shipment_id);
+  const boxDb = new Map((await db.query("SELECT shipment_id, n, state, weight_lb, garments, orders FROM reporting.shipment_boxes")).rows.map(r => [`${r.shipment_id}|${r.n}`, r]));
+  const itemDb = new Map((await db.query("SELECT shipment_id, n, order_number, count(*) AS c FROM shipment_box_item GROUP BY shipment_id, n, order_number")).rows.map(r => [`${r.shipment_id}|${r.n}|${r.order_number}`, num(r.c)]));
+  for (const sh of ships) {
+    const d = shipDb.get(S(sh.id));
+    same("shipment", S(sh.id), { complete: !!sh.completedAt, y: sh.completedAt && sh.labels ? Number(sh.labels.y) : null, orders: Object.keys(sh.orders).sort().join(",") },
+      d ? { complete: d.complete, y: d.y === null ? null : num(d.y), orders: (ordDb[S(sh.id)] || []).map(o => o.order_number).sort().join(",") } : null);
+    for (const o of Object.values(sh.orders)) {
+      const od = (ordDb[S(sh.id)] || []).find(x => x.order_number === S(o.order));
+      same("shipment order", `${sh.id}|${o.order}`, { state: S(o.state), path: S(o.path) }, od ? { state: od.state, path: od.path } : null);
+    }
+    for (const b of Object.values(sh.boxes || {})) {
+      const k = `${sh.id}|${b.n}`, bd = boxDb.get(k);
+      const w = b.weight === null || b.weight === undefined ? null : Number(b.weight);
+      same("shipment box", k, { state: b.state, weight: w, garments: (b.items || []).length }, bd ? { state: bd.state, weight: bd.weight_lb === null ? null : num(bd.weight_lb), garments: num(bd.garments) } : null);
+      for (const [o, its] of Object.entries(group(b.items || [], it => S(it.order)))) same("shipment box, garments of an order", `${k}|${o}`, { garments: its.length }, { garments: itemDb.get(`${k}|${o}`) ?? 0 });
+    }
+  }
+  for (const id of shipDb.keys()) if (!ships.some(sh => S(sh.id) === id)) { checked++; differences.push({ what: "shipment", key: id, field: "(only the database has it)", hub: null, db: "1 shipment" }); }
+
   // ── Reads never passed or flagged, day by day ─────────────────────────────
   const open = group(reads.filter(readUnsettled), e => e._day);
   const openDb = new Map((await db.query("SELECT day::text AS day, count(*) AS n FROM reporting.not_confirmed GROUP BY day")).rows.map(r => [S(r.day).slice(0, 10), num(r.n)]));
@@ -111,7 +134,7 @@ export async function compareHubWithDb(db, raw) {
   if (num(held.events) < scans.length) differences.push({ what: "scan events held", key: "all", field: "events", hub: scans.length, db: num(held.events) });
   if (num(held.reads) < reads.length) differences.push({ what: "reads held", key: "all", field: "reads", hub: reads.length, db: num(held.reads) });
 
-  return { ok: differences.length === 0, checked, differences, counts: { days: Object.keys(state.ledger).length, orders: latest.size, events: scans.length, reads: reads.length, rowsWithNoId: noId } };
+  return { ok: differences.length === 0, checked, differences, counts: { days: Object.keys(state.ledger).length, orders: latest.size, events: scans.length, reads: reads.length, rowsWithNoId: noId, shipments: ships.length } };
 }
 
 // The answer in words, for the server's log and the command line.
