@@ -198,6 +198,13 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
   // Box numbers across the shipment (the user, 11 Dec 2026): the boxes of the ship-with orders saved or finished before
   // this one come first (shipPlace, as Box X of Y prints them), so this order's own boxes go on from the next number.
   const [ship, setShip] = useState({ key: "", before: 0, done: [] });
+  const [shipCard, setShipCard] = useState(null);   // the shipment on the hub (src/lib/shipments.js): its next box number
+  useEffect(() => {
+    let on = true;
+    const tries = [num, ...String(shipKey || "").split(",")].filter(n => /^\d{6,7}$/.test(n));
+    (async () => { for (const n of tries) { const c = await hub.shipment(n).then(r => r.card).catch(() => null); if (c) { if (on) setShipCard(c); return; } } if (on) setShipCard(null); })();
+    return () => { on = false; };
+  }, [num, shipKey]);
   const prevAt = prevSave?.at || null;
   useEffect(() => {
     let on = true;
@@ -277,7 +284,10 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
   const before = ship.key === shipKey ? ship.before : 0;
   const doneOrders = new Set(ship.key === shipKey ? ship.done.map(d => String(d.order)) : []);
   const intoNew = boxes.filter(x => x.into && !doneOrders.has(String(pool.find(q => q.id === x.into)?.from || ""))).length;   // boxes it goes into not counted before it
-  const firstOwn = before + intoNew + 1;
+  // The shipment's counter numbers the boxes since 16 Dec 2026 (step 6; the hub's POST /outside): saved again, this order's
+  // boxes keep their numbers; new, they go on from the shipment's next one. With no shipment yet, the count above.
+  const shipFirst = shipCard ? (Math.min(...shipCard.boxes.filter(b => b.orders.includes(num) && !b.orders.some(o => o !== num)).map(b => b.n)) || 0) : 0;
+  const firstOwn = shipCard ? (Number.isFinite(shipFirst) && shipFirst > 0 ? shipFirst : shipCard.next) + intoNew : before + intoNew + 1;
 
   // Closing with something typed asks first (10 Dec 2026: a click beside the form threw the boxes away; that click now does
   // nothing, and ✕, Cancel and Esc ask).
@@ -472,7 +482,8 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
       {shipNums.length > 0 && shipStop && !shipStop.startsWith("Checking") && <div role="alert" style={{ color: "var(--k-red-ink)", fontWeight: 700, fontSize: 15, marginTop: 6 }}>{shipStop}</div>}
 
       <div style={{ fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: 800, margin: "18px 0 8px" }}>Boxes</div>
-      {before > 0 && <div data-testid="outside-numbering" style={{ fontSize: 15, color: "var(--k-ink-2)", margin: "-4px 0 10px" }}>The shipment has {before} box{before === 1 ? "" : "es"} already ({ship.done.map(d => `order ${d.order}: ${d.boxes}`).join(", ")}): this order's own boxes go on from Box {firstOwn}.</div>}
+      {shipCard && shipCard.boxes.length > 0 && <div data-testid="outside-numbering" style={{ fontSize: 15, color: "var(--k-ink-2)", margin: "-4px 0 10px" }}>The shipment has {shipCard.boxes.length} box{shipCard.boxes.length === 1 ? "" : "es"} ({shipCard.orders.map(o => o.order).join(", ")}): this order's own boxes are numbered by the shipment, from Box {firstOwn - intoNew}.</div>}
+      {!shipCard && before > 0 && <div data-testid="outside-numbering" style={{ fontSize: 15, color: "var(--k-ink-2)", margin: "-4px 0 10px" }}>The shipment has {before} box{before === 1 ? "" : "es"} already ({ship.done.map(d => `order ${d.order}: ${d.boxes}`).join(", ")}): this order's own boxes go on from Box {firstOwn}.</div>}
       {boxes.map((b, i) => {
         const p = b.into ? pool.find(x => x.id === b.into) : null;
         const n = [...b.sizes, ...(b.extras || [])].reduce((t, x) => t + qtyOf(x.qty), 0);

@@ -375,7 +375,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
     return Object.values(state.openBoxes || {})
       .filter(b => !b.takenBy && String(b.from) !== ord && (b.orders || []).some(o => want.has(String(o))))
       .sort((a, b) => (a.at || 0) - (b.at || 0))
-      .map(b => ({ id: b.id, from: String(b.from || ""), bin: String(b.bin || ""), label: String(b.label || ""), by: b.by, key: b.key, keys: b.keys || [], count: (b.items || []).length, ...(b.manual ? { manual: true } : {}) }));
+      .map(b => ({ id: b.id, from: String(b.from || ""), bin: String(b.bin || ""), label: String(b.label || ""), by: b.by, key: b.key, keys: b.keys || [], count: (b.items || []).length, ...(b.manual ? { manual: true } : {}), ...(b.inShipment ? { inShipment: true } : {}) }));
   };
   // One exit listener for every hub: a pending write is flushed when the dev server stops.
   if (!globalThis.__jerseyQcExit) { globalThis.__jerseyQcExit = true; globalThis.process?.on?.("exit", () => hubs.forEach(h => h.flush())); }
@@ -1273,6 +1273,8 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         const mine = Object.values(pool).filter(p => p.station === OUTSIDE_STATION && String(p.from) === order);
         const held = mine.find(p => p.takenBy);
         if (held) return json(res, 409, { error: `Box ${held.bin} is already at ${stationWords(held.takenBy.station)} for order ${held.takenBy.order}: it can't be removed here.` });
+        const dropped = SHIP.dropOutside(shipStore(), order);   // its boxes leave the shipment too (16 Dec 2026); refused before anything is removed
+        if (!dropped.ok) return json(res, dropped.status, { error: dropped.error });
         let n = 0;
         for (const d of Object.values(led)) for (const [k, rec] of Object.entries(d.orders || {})) if (rec.station === OUTSIDE_STATION && String(rec.order) === order) { delete d.orders[k]; n++; }
         for (const p of mine) delete pool[p.id];
@@ -1296,7 +1298,25 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         const prevRecs = [];
         for (const d of Object.values(led)) for (const [k, rec] of Object.entries(d.orders || {})) if (rec.station === OUTSIDE_STATION && String(rec.order) === o.order) prevRecs.push([d, k, rec]);
         const prev = prevRecs.map(x => x[2]).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0))[0] || null;
+        // The shipment (step 6, 16 Dec 2026): this order's own boxes are numbered by the shipment's counter, a box left open
+        // stays open in the shipment (let go: any station of it can take it over), and a box of the shipment it went into
+        // gets its garments. Saved again, its earlier boxes are replaced with the same numbers. Only a box it went into that
+        // the shipment does not have (one left in the open-box pool before 16 Dec 2026) still goes through the pool.
+        const store = shipStore(), shOf = SHIP.shipmentOfOrder(store, o.order) || o.shipWith.map(n => SHIP.shipmentOfOrder(store, n)).find(Boolean);
+        const inShip = b => !!(shOf && shOf.boxes[Number(taken[b.into]?.bin)] && taken[b.into] && (shOf.boxes[Number(taken[b.into].bin)].state === "open" || shOf.boxes[Number(taken[b.into].bin)].items.some(it => it.order === o.order)));
+        const piecesOf = (b, i) => b.sizes.flatMap(({ size, qty, team }) => Array.from({ length: qty }, (_, k) => ({ id: `b${i}-${size}-${team || b.team || ""}-${k}`, size, team: team || b.team || "", ...(b.style ? { style: b.style } : {}) })));
+        // A box of the old pool it went into (not in the shipment) is numbered by the shipment too, before its own boxes, as
+        // the record lists it (outsideRecord: the boxes it went into first).
+        const ownList = [...o.boxes.filter(b => b.into && !inShip(b)), ...o.boxes.filter(b => !b.into)], intoList = o.boxes.filter(b => b.into && inShip(b));
+        const saved = SHIP.saveOutside(store, o.order, { shipWith: o.shipWith, at,
+          own: ownList.map((b, i) => ({ items: piecesOf(b, i), open: !!b.open })),
+          into: intoList.map((b, i) => ({ n: Number(taken[b.into].bin), items: piecesOf(b, 1000 + i), open: !!b.open })) });
+        if (!saved.ok) return json(res, saved.status || 400, { error: saved.error, ...(saved.locked ? { locked: saved.locked } : {}) });
+        ownList.forEach((b, i) => { b.bin = String(saved.own[i]); });
+        intoList.forEach(b => { b.bin = String(taken[b.into].bin); });
         const rec = outsideRecord(o, { at, taken });
+        // The open-box pool still gets a box left open, as before: orders saved before 16 Dec 2026 (and the database copy,
+        // db/import-hub.js) read it. An order in shipment mode never takes from the pool: it sees the shipment's box.
         const open = outsidePoolBoxes(o, rec);
         const tooFull = open.find(b => b.items.length > OPEN_BOX_ITEMS);
         if (tooFull) return json(res, 400, { error: `Box ${tooFull.bin} would hold ${tooFull.items.length} pieces: at most ${OPEN_BOX_ITEMS} in one box.` });
@@ -1318,8 +1338,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         const today = new Date(at).toLocaleDateString("en-CA");
         const day = (led[today] ||= { events: {}, orders: {} });
         day.orders[`${OUTSIDE_STATION}|${o.order}`] = rec;
-        linkQuietly(o.order, o.shipWith, { path: "outside", station: OUTSIDE_STATION });
-        try { SHIP.setOrderState(shipStore(), o.order, "finished", { station: OUTSIDE_STATION, path: "outside", at }); } catch (e) { console.error("[hub] shipments:", e.message); }
+
         for (const id of Object.keys(taken)) pool[id].takenBy = { station: OUTSIDE_STATION, order: o.order, at };
         const keptTaken = [];
         const ids = open.map((b, i) => {
@@ -1329,7 +1348,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           // Each item keeps its own marks: this order's pieces are `outside` (outsidePoolBoxes), a Jersey QC jersey carried
           // on in an Into box is not (fix 5: it used to be marked packed by hand with the rest).
           pool[bid] = { run: 0, id: bid, orders: b.orders, by: b.by, key: b.key, keys: b.keys, size: "", label: b.label, bin: b.bin, manual: true,
-            items: b.items.map(openBoxItem), station: OUTSIDE_STATION, from: o.order, at };
+            items: b.items.map(openBoxItem), station: OUTSIDE_STATION, from: o.order, at, ...(saved.own.includes(Number(b.bin)) || saved.into.includes(Number(b.bin)) ? { inShipment: true } : {}) };
           return bid;
         }).filter(Boolean);
         save();

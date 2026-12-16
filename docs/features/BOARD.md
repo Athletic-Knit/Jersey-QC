@@ -251,3 +251,7 @@ Update this file, the board part of `CLAUDE.md` and `docs/OPERATOR-GUIDE.md` (Pa
 - **👥 Operators** in the header (`OperatorsDialog.jsx`): rename, ✕ remove, ▲ ▼ order, ＋ Add; Save sends `hub.boardOperators(list, pin, by)` → `PUT /api/admin/board/operators` (admin-plugin.js): the supervisor PIN (`pinFor(env, "supervisor")`, with `/pin`'s lockout), `cleanOperators`, saved on every stage (production too, `change(..., { anyStage: true })`) and without the admin password; change log "<name> (board)". **Each operator's PIN** (15 Dec 2026): a PIN box a row and beside the new name; `hub.boardOperators(list, pin, by, { pins, renames })`; the server needs a PIN for every name added (400 `missing`), moves a renamed name's PIN, drops a removed one's, keeps them hashed in `settings.operatorPins` and serves only `pinNames`; the station signs such a name in with `POST /pin { operator, pin }`.
 - Assign an order: the Tacking picker, and the Ships with table (see SHIP-WITH.md).
 - Tests: `board-uat-1214.test.jsx`, `src/lib/__tests__/board-uat-1214.test.js`.
+
+## Shipment card (16 Dec 2026)
+
+`ShipmentCard` in the order view's Summary: the shipment's orders and boxes and where each is; complete and not printed, **🖨 Print every box's Box N of Y** on the station picked under 🖨 Print. See SHIP-WITH.md.

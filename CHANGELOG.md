@@ -2377,3 +2377,12 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** the board's Shipment card (step 5); a Packer cannot flag a damaged garment (decided: packs only).
 - **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, docs/features/SHIP-WITH.md, docs/features/PACKING.md.
 - **Help:** packer
+
+## 2026-12-16 · The board's Shipment card, and what shipments replaced (steps 5 and 6 of shipments and a Packer role)
+- **Asked (Arshil, 16 Dec 2026):** step 5, a Shipment card on the board's order (orders, boxes, where they are); step 6, remove what shipments replaced, keeping old saved orders and hub records readable.
+- **Changed:** App.jsx `ShipmentCard` in OrderView (and a print of Box N of Y for a shipment with no station to print it). shipments.js `saveOutside`, `dropOutside`. hub-plugin.js `POST /outside` saves into the shipment (numbers from the counter, open boxes let go), the pool entry marked `inShipment`; `DELETE /outside/:order` takes the boxes out of the shipment first. OutsideOrderDialog numbers by the shipment. Station: the outside form's buttons and `StationOutside` gone; `takeOpenBoxes` and the waiting strip skip `inShipment` boxes; no `setBinBase` in shipment mode, Box done's "Box N" is the shipment number.
+- **Tests:** `board-shipment.test.jsx`; `shipments.test.js` (+5: the outside save, save again, locked, drop, the hub route). The outside, ship-with and 520-jersey database tests pass unchanged.
+- **Tried:** see SHIP-WITH.md.
+- **Not done:** the database does not read `state.shipments`; the board form's Into picker still lists pool boxes.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, docs/features/SHIP-WITH.md, OUTSIDE-ORDERS.md, BOARD.md.
+- **Help:** board-orders, board-outside, setup, packing

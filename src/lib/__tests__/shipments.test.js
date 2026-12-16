@@ -187,3 +187,50 @@ describe("the hub's shipment routes", () => {
     expect((await call("POST", "/shipments/S9/boxes/1/close", {})).status).toBe(404);
   });
 });
+
+describe("an order packed outside Jersey QC in the shipment (step 6)", () => {
+  it("its boxes take the shipment's numbers, a box left open is let go, saved again it keeps its numbers", () => {
+    const st = S.emptyStore();
+    S.link(st, "272764", ["272762"]);
+    S.startBox(st, "272764", { station: "st-station1" });   // Box 1
+    const r = S.saveOutside(st, "272762", { shipWith: ["272764"], own: [{ items: items("272762", 3) }, { items: items("272762", 2, 4), open: true }] });
+    expect(r.own).toEqual([2, 3]);
+    const card = () => S.shipmentCard(S.shipmentOfOrder(st, "272762"));
+    expect(card().boxes.find(b => b.n === 3)).toMatchObject({ state: "open", holder: null, count: 2 });
+    expect(card().orders.find(o => o.order === "272762")).toMatchObject({ path: "outside", state: "finished" });
+    const again = S.saveOutside(st, "272762", { own: [{ items: items("272762", 4) }, { items: items("272762", 1, 5), open: true }] });
+    expect(again.own).toEqual([2, 3]);
+    expect(card().boxes.find(b => b.n === 2).count).toBe(4);
+  });
+  it("a box a station took over, or put garments in, can't change; removing the order frees its numbers", () => {
+    const st = S.emptyStore();
+    const r = S.saveOutside(st, "278144", { shipWith: ["278145"], own: [{ items: items("278144", 2) }, { items: items("278144", 2, 3), open: true }] });
+    S.takeOver(st, r.id, 2, { station: "st-station1" });
+    const no = S.saveOutside(st, "278144", { own: [{ items: items("278144", 1) }] });
+    expect(no.status).toBe(409); expect(no.locked).toEqual([2]);
+    expect(S.dropOutside(st, "278144").status).toBe(409);
+    S.letGo(st, r.id, 2, { station: "st-station1" });
+    expect(S.dropOutside(st, "278144").ok).toBe(true);
+    const sh = S.shipmentOfOrder(st, "278145");
+    expect(Object.keys(sh.boxes)).toEqual([]);
+    expect(S.startBox(st, "278145", {}).n).toBe(1);
+  });
+});
+
+describe("the hub's outside route in the shipment (step 6)", () => {
+  it("numbers the boxes by the shipment and keeps a box left open in it; the pool marks it as the shipment's", async () => {
+    const { call } = makeHub();
+    await call("POST", "/shipments/order", { order: "278185", state: "running", station: "st-station1", shipWith: ["278186"] });
+    await call("POST", "/shipments/boxes", { order: "278185", station: "st-station1", ref: "x" });   // Box 1
+    const r = await call("POST", "/outside", { order: "278186", shipWith: ["278185"], binBy: "team", boxes: [{ team: "Navy", sizes: [{ size: "A-L", qty: 3 }] }, { team: "Navy", sizes: [{ size: "A-M", qty: 2 }], open: true }] });
+    expect(r.status).toBe(200);
+    const rec = (await call("GET", "/orders?q=278186")).body.orders[0];
+    expect(rec.closedBins.map(c => c.bin)).toEqual(["2", "3"]);
+    const card = (await call("GET", "/shipments?order=278185")).body.card;
+    expect(card.boxes.map(b => [b.n, b.state, b.holder])).toEqual([[1, "open", "st-station1"], [2, "closed", null], [3, "open", null]]);
+    const pool = (await call("GET", "/openboxes?orders=278185")).body.boxes;
+    expect(pool).toEqual([expect.objectContaining({ bin: "3", inShipment: true })]);
+    expect((await call("DELETE", "/outside/278186")).status).toBe(200);
+    expect((await call("GET", "/shipments?order=278185")).body.card.boxes.map(b => b.n)).toEqual([1]);
+  });
+});

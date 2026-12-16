@@ -353,6 +353,65 @@ export function addOutside(store, order, boxes, { shipWith = [], at = 0 } = {}) 
   return { ok: true, id: f.id, boxes: ns, ...(f.completed ? { completed: true, labels: f.labels } : {}), ...(f.mustClose ? { mustClose: f.mustClose } : {}) };
 }
 
+// The board's outside-order form saved (again) (step 6, 16 Dec 2026): its boxes become the shipment's. `own`: the boxes it
+// packed, [{ items, weight?, size?, open? }]; `into`: boxes of the shipment it went into, [{ n, items, open? }]. Saved
+// before, its earlier boxes go first and their numbers come back (freed numbers are handed out lowest first, so the same
+// boxes keep the same numbers); a box another order has put garments in since, or a station has taken over, can't change
+// (409, nothing changed). A complete shipment is opened again (its labels print again). → { ok, id, own: [n…], into: [n…] }
+export function saveOutside(store, order, { shipWith = [], own = [], into = [], at = 0 } = {}) {
+  order = String(order ?? "").trim();
+  if (!ORDER_RE.test(order)) return fail(400, "an order number is needed");
+  const l = link(store, order, shipWith, { path: "outside", station: "outside", at });
+  if (!l.ok) return l;
+  const sh = shipmentOfOrder(store, order);
+  const mine = boxList(sh).filter(b => b.items.some(it => it.order === order));
+  const locked = mine.filter(b => b.items.some(it => it.order !== order) || (b.state === "open" && b.holder && b.holder !== "outside"));
+  const intoNs = new Set(into.map(x => Number(x.n)));
+  const blocking = locked.filter(b => !intoNs.has(b.n) || b.holder);
+  if (blocking.length) return fail(409, `Box ${blocking.map(b => b.n).join(", ")} ${blocking.length === 1 ? "is" : "are"} in another order's hands now: ${blocking.length === 1 ? "it" : "they"} can't change here.`, { locked: blocking.map(b => b.n) });
+  for (const n of into) { const b = sh.boxes[Number(n.n)]; if (!b || (b.state !== "open" && !b.items.some(it => it.order === order))) return fail(409, `Box ${n.n} of the shipment is not open any more.`); }
+  if (isComplete(sh)) reopen(sh);
+  // Take this order's garments out everywhere; its own boxes (nothing else in them) go, their numbers freed.
+  for (const b of mine) {
+    b.items = b.items.filter(it => it.order !== order);
+    if (!b.items.length && !intoNs.has(b.n)) { delete sh.boxes[b.n]; sh.free.push(b.n); }
+    else if (intoNs.has(b.n) && b.state === "closed" && b.closedBy?.station === "outside") { b.state = "open"; b.holder = null; delete b.closedBy; }
+  }
+  while (sh.next > 0 && sh.free.includes(sh.next)) { sh.free = sh.free.filter(x => x !== sh.next); sh.next--; }
+  const ownNs = [], intoOut = [];
+  const close = (n, b) => (b.open ? letGo(store, sh.id, n, { station: "outside" }) : closeBox(store, sh.id, n, { station: "outside", order, weight: b.weight, size: b.size, at }));
+  for (const b of into) {
+    const p = putIn(store, sh.id, b.n, (b.items || []).map(it => ({ ...it, order, outside: true })), { station: "outside", at }); if (!p.ok) return p;
+    const c = close(Number(b.n), b); if (!c.ok) return c;
+    intoOut.push(Number(b.n));
+  }
+  for (const b of own) {
+    const st = startBox(store, order, { station: "outside", at }); if (!st.ok) return st;
+    const p = putIn(store, sh.id, st.n, (b.items || []).map(it => ({ ...it, order, outside: true })), { station: "outside", at }); if (!p.ok) { removeBox(store, sh.id, st.n); return p; }
+    const c = close(st.n, b); if (!c.ok) return c;
+    ownNs.push(st.n);
+  }
+  const f = setOrderState(store, order, "finished", { station: "outside", path: "outside", at });
+  if (!f.ok) return f;
+  return { ok: true, id: sh.id, own: ownNs, into: intoOut, ...(f.completed ? { completed: true, labels: f.labels } : {}) };
+}
+
+// An order typed in on the board removed (DELETE /api/hub/outside/:order): its boxes leave the shipment and their numbers
+// are freed, and the order leaves the shipment. Refused (409) when another order's garments are in one of its boxes or a
+// station has one on its screen.
+export function dropOutside(store, order) {
+  order = String(order ?? "");
+  const sh = shipmentOfOrder(store, order);
+  if (!sh) return { ok: true, id: null };
+  const mine = boxList(sh).filter(b => b.items.some(it => it.order === order));
+  const busy = mine.filter(b => b.items.some(it => it.order !== order) || (b.holder && b.holder !== "outside"));
+  if (busy.length) return fail(409, `Box ${busy.map(b => b.n).join(", ")} ${busy.length === 1 ? "is" : "are"} in another order's hands now.`, { locked: busy.map(b => b.n) });
+  for (const b of mine) { delete sh.boxes[b.n]; sh.free.push(b.n); }
+  while (sh.next > 0 && sh.free.includes(sh.next)) { sh.free = sh.free.filter(x => x !== sh.next); sh.next--; }
+  delete sh.orders[order]; delete store.byOrder[order];
+  return { ok: true, id: sh.id };
+}
+
 // What a screen shows of a shipment: its orders and their state, its boxes (where each is, who has it, how many in
 // it), whether it is complete and Y (only then).
 export function shipmentCard(sh) {
