@@ -98,8 +98,10 @@ function merge(store, a, b, at) {
 }
 
 // `order` names `named` (any Ships with value). Every order becomes part of one shipment; shipments of the orders are
-// merged. An order already in a COMPLETE shipment never joins another (that shipment is ready to go: nothing is added
-// after it); it is reported in `refused`, and the rest are linked without it. → { ok, id, merged, renumbered, refused }
+// merged. A shipment is never shipped apart from an order that names it (Arshil, 16 Dec 2026: "it's not gonna be shipped
+// unless it's together"): a link to a COMPLETE shipment joins it and opens it again (`reopen`), and its "Box N of Y"
+// labels, printed with a Y that is now wrong, print again when it completes again (`reprint` on the plan).
+// → { ok, id, merged, renumbered, refused, reopened }
 export function link(store, order, named, { path = "", at = 0, station = "" } = {}) {
   order = String(order ?? "").trim();
   if (!ORDER_RE.test(order)) return fail(400, "an order number is needed");
@@ -109,26 +111,28 @@ export function link(store, order, named, { path = "", at = 0, station = "" } = 
   if (path && ORDER_PATHS.includes(path) && !me.path) me.path = path;
   if (station && !me.station) me.station = String(station);
   me.named = [...new Set([...(me.named || []), ...others])].slice(0, MAX_ORDERS);
-  const refused = [], merged = [], renumbered = [];
-  if (isComplete(sh0)) {
-    for (const n of others) if (shipmentOfOrder(store, n)?.id !== sh0.id) refused.push({ order: n, why: `the shipment of ${order} is complete` });
-    return { ok: true, id: sh0.id, merged, renumbered, refused };
-  }
+  const refused = [], merged = [], renumbered = [], reopened = [];
   let sh = sh0;
   for (const n of others) {
     const theirs = shipmentOfOrder(store, n);
     if (theirs && theirs.id === sh.id) continue;
-    if (theirs && isComplete(theirs)) { refused.push({ order: n, why: `order ${n}'s shipment is complete` }); continue; }
     const count = Object.keys(sh.orders).length + (theirs ? Object.keys(theirs.orders).length : 1);
     if (count > MAX_ORDERS) { refused.push({ order: n, why: `a shipment holds at most ${MAX_ORDERS} orders` }); continue; }
+    for (const x of [sh, theirs]) if (x && isComplete(x)) { reopen(x); reopened.push(x.id); }
     if (!theirs) { addOrder(store, sh, n, at); continue; }
     // The older shipment (the smaller sequence number) keeps its box numbers.
     const [keep, drop] = Number(sh.id.slice(1)) <= Number(theirs.id.slice(1)) ? [sh, theirs] : [theirs, sh];
+    if (drop.stale && !keep.stale) keep.stale = drop.stale;
     renumbered.push(...merge(store, keep, drop, at));
     merged.push(drop.id);
     sh = keep;
   }
-  return { ok: true, id: sh.id, merged, renumbered, refused };
+  return { ok: true, id: sh.id, merged, renumbered, refused, reopened: [...new Set(reopened)].filter(id => shipmentById(store, id)) };
+}
+// A complete shipment taken back: what printed stays known (`stale`), so its labels print again with the new Y.
+function reopen(sh) {
+  if (sh.labels?.printedAt) sh.stale = { y: sh.labels.y, printedAt: sh.labels.printedAt, printedBy: sh.labels.printedBy };
+  sh.completedAt = 0; sh.completedAt_station = ""; sh.labels = null;
 }
 
 // The next box number: a number freed by an empty box first (nothing was ever printed for it), else one more.
@@ -168,6 +172,29 @@ export function startBox(store, order, { station = "", at = 0, ref = "", size = 
 }
 
 const itemKey = it => `${it.order}|${it.id}`;
+// A garment as the hub keeps it: what a packing list prints of it (number, name, size, team, item, style), how it was
+// made (`stitched`, for the box model) and whether it was packed by hand (`outside`). Text cut to sane lengths.
+const txt = (v, n) => String(v ?? "").slice(0, n);
+export function cleanItem(it) {
+  return { order: txt(it.order, 12), id: txt(it.id, 40),
+    ...(it.number !== undefined && it.number !== "" ? { number: txt(it.number, 8) } : {}), ...(it.name ? { name: txt(it.name, 60) } : {}),
+    ...(it.size ? { size: txt(it.size, 30) } : {}), ...(it.team ? { team: txt(it.team, 60) } : {}), ...(it.item ? { item: txt(it.item, 40) } : {}), ...(it.style ? { style: txt(it.style, 60) } : {}),
+    ...(typeof it.stitched === "boolean" ? { stitched: it.stitched } : {}), ...(it.outside ? { outside: true } : {}) };
+}
+// What is in a box, order by order and size by size: [{ order, n, sizes: [{ size, n }] }].
+export function boxParts(box) {
+  const by = new Map();
+  for (const it of box.items || []) {
+    const o = by.get(it.order) || { order: it.order, n: 0, sizes: new Map() };
+    o.n++; const k = it.size || ""; o.sizes.set(k, (o.sizes.get(k) || 0) + 1); by.set(it.order, o);
+  }
+  return [...by.values()].map(o => ({ order: o.order, n: o.n, sizes: [...o.sizes].map(([size, n]) => ({ size, n })) }));
+}
+// One box whole, garments included (a packing list, or a station adding the box to its own screen).
+export function boxWhole(store, id, n) {
+  const [sh, box, err] = boxOf(store, id, n); if (err) return err;
+  return { ok: true, id: sh.id, n: box.n, box: { ...box, items: box.items.map(it => ({ ...it })) } };
+}
 function boxOf(store, id, n) {
   // A box asked for by a shipment that has since joined another: its number may now be another box's. Refused, so the
   // screen reads the shipment again (it never lands in the wrong box).
@@ -192,7 +219,7 @@ export function putIn(store, id, n, items, { station = "", at = 0 } = {}) {
   const [sh, box, err] = boxOf(store, id, n); if (err) return err;
   if (box.state !== "open") return fail(409, `Box ${box.n} is closed${box.closedBy?.station ? ` at ${box.closedBy.station}` : ""}`, { closed: true });
   const list = (Array.isArray(items) ? items : []).filter(it => it && it.id !== undefined && it.id !== "" && it.order !== undefined)
-    .map(it => ({ order: String(it.order), id: String(it.id), ...(it.size ? { size: String(it.size) } : {}), ...(it.team ? { team: String(it.team) } : {}), ...(it.item ? { item: String(it.item) } : {}), ...(it.style ? { style: String(it.style) } : {}) }));
+    .map(cleanItem);
   if (!list.length) return fail(400, "nothing to put in");
   const strangers = [...new Set(list.map(it => it.order).filter(o => !sh.orders[o]))];
   if (strangers.length) return fail(409, `order ${strangers.join(", ")} is not in this shipment`);
@@ -290,7 +317,7 @@ export function labelPlan(sh) {
   if (!isComplete(sh)) return null;
   const boxes = boxList(sh).filter(b => b.state === "closed");
   const y = boxes.length;
-  return { y, boxes: boxes.map((b, i) => ({ n: b.n, x: i + 1, y, place: b.place || "", weight: b.weight ?? null, size: b.size || "", count: b.items.length, orders: [...new Set(b.items.map(it => it.order))], moved: i + 1 !== b.n, ...(b.relabel ? { relabel: true, was: b.was } : {}) })) };
+  return { y, ...(sh.stale ? { was: sh.stale.y } : {}), boxes: boxes.map((b, i) => ({ n: b.n, x: i + 1, y, place: b.place || "", weight: b.weight ?? null, size: b.size || "", count: b.items.length, orders: [...new Set(b.items.map(it => it.order))], moved: i + 1 !== b.n, ...(sh.stale ? { reprint: true } : {}), ...(b.relabel ? { relabel: true, was: b.was } : {}) })) };
 }
 // The station that completed the shipment printed the labels: once. A second call is 409 (they printed already).
 export function labelsPrinted(store, id, { station = "", at = 0 } = {}) {
@@ -299,7 +326,9 @@ export function labelsPrinted(store, id, { station = "", at = 0 } = {}) {
   if (!isComplete(sh)) return fail(409, "the shipment is not complete: Y is not known yet");
   if (sh.labels.printedAt) return fail(409, `the labels printed already at ${sh.labels.printedBy || "a station"}`, { printedBy: sh.labels.printedBy });
   sh.labels.printedAt = at || 1; sh.labels.printedBy = String(station);
-  return { ok: true, id: sh.id, labels: labelPlan(sh) };
+  const labels = labelPlan(sh);
+  delete sh.stale;   // printed again with the right Y
+  return { ok: true, id: sh.id, labels };
 }
 
 // An order packed by hand and typed in afterwards (the board's form): linked, its boxes numbered from the shipment
@@ -333,11 +362,12 @@ export function shipmentCard(sh) {
     id: sh.id,
     orders: Object.values(sh.orders).sort((a, b) => (a.at || 0) - (b.at || 0) || a.order.localeCompare(b.order))
       .map(o => ({ order: o.order, path: o.path || "", state: o.state, station: o.station || "", finishedAt: o.finishedAt || 0 })),
-    boxes: boxList(sh).map(b => ({ n: b.n, state: b.state, holder: b.holder || null, place: b.place || "", count: b.items.length, orders: [...new Set(b.items.map(it => it.order))], weight: b.weight ?? null, size: b.size || "", startedBy: b.startedBy, ...(b.ref ? { ref: b.ref } : {}), ...(b.closedBy ? { closedBy: b.closedBy } : {}), ...(b.relabel ? { relabel: true, was: b.was } : {}) })),
+    boxes: boxList(sh).map(b => ({ n: b.n, state: b.state, holder: b.holder || null, place: b.place || "", count: b.items.length, orders: [...new Set(b.items.map(it => it.order))], parts: boxParts(b), weight: b.weight ?? null, size: b.size || "", startedBy: b.startedBy, ...(b.ref ? { ref: b.ref } : {}), ...(b.closedBy ? { closedBy: b.closedBy } : {}), ...(b.relabel ? { relabel: true, was: b.was } : {}) })),
     next: (sh.free?.length ? Math.min(...sh.free) : sh.next + 1),
     waiting: st.waiting, mustClose: st.mustClose,
     complete: isComplete(sh), completedAt: sh.completedAt || 0, completedBy: sh.completedAt_station || "",
     y: isComplete(sh) ? sh.labels.y : null,
     labelsPrinted: isComplete(sh) ? !!sh.labels.printedAt : false,
+    ...(sh.stale ? { stale: { y: sh.stale.y, printedBy: sh.stale.printedBy } } : {}),
   };
 }

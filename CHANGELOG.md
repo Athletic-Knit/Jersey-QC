@@ -2350,3 +2350,12 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** no screen uses it yet (step 2); the old pool and `setBinBase` still number boxes on the floor.
 - **Docs:** CLAUDE.md (Orders that ship together, the routes, Tests and simulations), README, docs/features/SHIP-WITH.md.
 - **Help:** none — the hub only; nothing on a screen changed
+
+## 2026-12-16 · Boxes shared by a shipment on the Packing screen (step 2 of shipments and a Packer role)
+- **Asked (Arshil, 16 Dec 2026):** from the approved mock-up: every open box of the shipment on every station, Let it go and take over, any order in any box, Box done from any station, no Leave open at Finish. Answers: Box done from anywhere; Finish lets the boxes go; a shipment never ships apart; orders already open keep their numbering.
+- **Changed:** App.jsx: `shipMode` / `shipCard` (the order's shipment from the hub, every 5 s); Start a box takes the shipment's number; one effect keeps the hub's copy of this order's garments in each open box (`ownInBoxes`); `closeShared` (Box done on the hub first, other orders' garments on the packing list); a box closed at another station closes here and says where (`shipNote`); `letGoBox`, `takeOverBox`, `peekBox`; PackingScreen's shipment strip, "Open in the shipment" with `WhereTag`, ⤴ Let it go and `AwayBoxCard`; FinishOrderModal without Leave open (`finish-stay-open`, `finish-must-close`); no outside labels at Finish of a shipment of several orders (step 3). roster.js `openBoxWith(…, given)`. Hub: a late link opens a complete shipment again (`reopen`, `stale`, `reprint`); items keep number and name (`cleanItem`); `parts` on each box; `GET /shipments/:sid/boxes/:n`.
+- **Tests:** `shipment-packing.test.jsx` (2: another station's box as a card, let go, taken over, Finish keeps it open then asks for it closed; Box done at another station closes it here with nothing printed), `shipments.test.js` (late link reopens and reprints), `shipment-sim.test.js` (every shipment ends together; a station whose completion is reopened while printing is refused; 1500 shipments × 5 seeds).
+- **Tried:** feature server (5176), Station 1 and Station 2 on demo orders 8888888 / 9999999: see SHIP-WITH.md.
+- **Not done:** "Box N of Y" for the whole shipment (step 3); the board's outside-order form still uses the open-box pool (step 6); not tried on a real station or printer.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, docs/features/SHIP-WITH.md, docs/features/PACKING.md.
+- **Help:** shared-boxes, packing, finish, socks-in-box

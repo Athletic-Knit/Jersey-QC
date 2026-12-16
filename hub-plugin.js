@@ -49,6 +49,7 @@
 //   POST   /api/hub/shipments/:sid/boxes/:n/out     { keys: ["order|id"] }
 //   POST   /api/hub/shipments/:sid/boxes/:n/close   { station, order, weight, size }; 409 "Box 3 was closed at …" when closed already
 //   POST   /api/hub/shipments/:sid/boxes/:n/letgo   { station } · /takeover { station }
+//   GET    /api/hub/shipments/:sid/boxes/:n          one box with its garments (for its packing list)
 //   DELETE /api/hub/shipments/:sid/boxes/:n          an empty box taken away (its number goes to the next box started)
 //   POST   /api/hub/shipments/:sid/labels   { station } — "Box N of Y" printed: once, only on a complete shipment (409 otherwise)
 //   POST   /api/hub/openboxes/:id/giveback { station, order, items } — the station that took the box gives it back as it was (Back on the set-out screen, 1 Dec 2026); 409 when another station has it
@@ -1236,7 +1237,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           let l = null;
           if (b.shipWith !== undefined) { l = SHIP.link(store, b.order, b.shipWith, { path: String(b.path || ""), station: String(b.station || ""), at }); if (!l.ok) return answer(l); }
           const r = SHIP.setOrderState(store, b.order, String(b.state || ""), { station: String(b.station || ""), path: String(b.path || ""), at });
-          return answer(l && r.ok ? { ...r, merged: l.merged, renumbered: l.renumbered, refused: l.refused } : r);   // what the link did, too (a refused link is the screen's to say)
+          return answer(l && r.ok ? { ...r, merged: l.merged, renumbered: l.renumbered, refused: l.refused, reopened: l.reopened } : r);   // what the link did, too (a refused link is the screen's to say)
         }
         if (req.method === "POST" && id === "outside" && parts.length === 2) {   // an order packed by hand, typed in: its boxes numbered from the counter (the board's form moves onto it in step 6)
           const b = await readBody(req);
@@ -1250,6 +1251,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         if (id && parts[2] === "boxes" && parts[3] && /^\d+$/.test(parts[3])) {
           const n = Number(parts[3]), act = parts[4];
           if (req.method === "DELETE" && !act) return answer(SHIP.removeBox(store, id, n));
+          if (req.method === "GET" && !act) { const r = SHIP.boxWhole(store, id, n); return r.ok ? json(res, 200, r) : json(res, r.status, { error: r.error, ...(r.merged ? { merged: true } : {}) }); }
           if (req.method === "POST") {
             const b = await readBody(req);
             const station = String(b.station || "");

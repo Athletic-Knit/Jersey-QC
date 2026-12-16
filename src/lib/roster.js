@@ -1137,8 +1137,9 @@ export function addCarriedBox(binMap, closed = [], box, keys = []) {
 }
 // Start a box with these garments in it (none: an empty box, `hint` [{ key, sub }] still names what it is for).
 // → { binMap, roster, bin }.
-export function openBoxWith(binMap, closed, roster, ids, hint = []) {
-  const bin = nextBinNumber(binMap, closed, null);
+// `given`: the number the shipment handed out for it (src/lib/shipments.js, 16 Dec 2026), used as it is.
+export function openBoxWith(binMap, closed, roster, ids, hint = [], given = null) {
+  const bin = given !== null && given !== undefined && String(given) !== "" ? String(given) : nextBinNumber(binMap, closed, null);
   let map = { ...withBoxes(binMap), __boxes: [...(withBoxes(binMap)?.__boxes || []), bin] };
   for (const h of hint) if (map[h.key] !== undefined && boxOfPart(map, h.key, h.sub) === null) map = setParts(map, roster, h.key, [h.sub], bin);
   return { ...putInBox(map, roster, bin, ids, { closed }), bin };

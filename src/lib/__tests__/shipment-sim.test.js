@@ -109,15 +109,22 @@ async function runShipment(sim, plan, r, totals) {
 
   const handleCompleted = async (body, w) => {
     if (!body?.completed) return;
-    completions.push({ id: body.card.id, labels: body.labels, by: w.o.station });
+    if (completions.some(c => c.id === body.card.id && c.printed) && !body.labels.boxes.every(b => b.reprint)) fail(`${body.card.id} opened again after its labels printed, but the new labels do not say reprint`);
+    const done = { id: body.card.id, labels: body.labels, by: w.o.station, printed: false };
+    completions.push(done);
     say(`  ✓ shipment ${body.card.id} complete at ${w.o.station}: ${body.labels.y} boxes`);
     // Everything it knows must be finished and every box closed.
     if (body.card.waiting.length) fail(`completed with order ${body.card.waiting.join(", ")} still to come`);
     if (body.card.boxes.some(b => b.state !== "closed")) fail("completed with a box still open");
     for (const ord of body.card.orders) { const ww = byOrder.get(ord.order); if (ww && !ww.finished) fail(`completed while order ${ord.order} had not finished (sim's own record)`); }
     const p = await call("POST", `/shipments/${body.card.id}/labels`, { station: w.o.station });
-    if (p.status !== 200) fail(`the station that completed it could not print the labels: ${p.body.error}`);
-    totals.labels++;
+    if (p.status !== 200) {
+      // Opened again in between (another order of the shipment linked while this station was printing): refused, right.
+      const now = (await call("GET", `/shipments/${body.card.id}`)).body.card;
+      if (now && !now.complete) { totals.reopenedBeforePrint++; return; }
+      fail(`the station that completed it could not print the labels: ${p.body.error}`);
+    }
+    done.printed = true; totals.labels++;
     // Another station trying again prints nothing.
     if (r() < 0.3) { const again = await call("POST", `/shipments/${body.card.id}/labels`, { station: "st-station9" }); if (again.status !== 409) fail("the labels printed twice"); }
   };
@@ -147,7 +154,8 @@ async function runShipment(sim, plan, r, totals) {
     }
     const res = await call("POST", "/shipments/order", { order: o.order, state: "running", station: o.station, path: o.path, shipWith: shipWithText(r, o.names) });
     if (res.status !== 200) fail(`arrive ${o.order}: ${res.body.error}`);
-    if (res.body.refused?.length) { totals.lateLinks++; w.late = true; say(`  ${o.order} links refused: ${res.body.refused.map(x => x.why).join("; ")}`); }
+    if (res.body.reopened?.length) totals.lateLinks++;
+    if (res.body.refused?.length) { totals.refused++; w.late = true; say(`  ${o.order} links refused: ${res.body.refused.map(x => x.why).join("; ")}`); }
     w.arrived = true; say(`  ${o.order} (${o.path}) arrives at ${o.station}, shipment ${res.body.card.id}`);
   };
 
@@ -255,9 +263,13 @@ async function runShipment(sim, plan, r, totals) {
       const left = Object.values(sh.orders).filter(o => o.state !== "finished");
       fail(`the shipment never completed: ${left.length ? `waiting for ${left.map(o => o.order).join(", ")}` : "boxes still open"}`);
     }
-    const done = completions.filter(c => c.id === id);
-    if (done.length !== 1) fail(`completed ${done.length} times`);
-    const { labels } = done[0];
+    const resolve = x => { let i = x, hops = 0; while (store.shipments[i]?.mergedInto && hops++ < 50) i = store.shipments[i].mergedInto; return i; };
+    const done = completions.filter(c => resolve(c.id) === id);
+    if (!done.length) fail("never completed");
+    // Completed more than once: a late link opened it again; every later plan reprints with the new Y.
+    totals.reopened += done.length - 1;
+    const { labels } = done[done.length - 1];
+    if (!done[done.length - 1].printed) fail("its last completion never printed");
     const closed = boxes.filter(([, b]) => b.state === "closed").length;
     if (labels.y !== closed || labels.boxes.length !== closed) fail(`Y is ${labels.y}, the shipment has ${closed} boxes`);
     const xs = labels.boxes.map(b => b.x).sort((a, b) => a - b);
@@ -279,13 +291,13 @@ describe("shipment simulation", () => {
   it(`${SHIPMENTS} random shipments, every path and timing`, async () => {
     const sim = makeHub();
     const r = rng(SEED);
-    const totals = { shipments: 0, boxes: 0, started: 0, closed: 0, labels: 0, together: 0, takeovers: 0, letGo: 0, closeAnywhere: 0, raceClosed: 0, racePut: 0, lateLinks: 0, split: 0, moved: 0, relabel: 0 };
+    const totals = { shipments: 0, boxes: 0, started: 0, closed: 0, labels: 0, together: 0, takeovers: 0, letGo: 0, closeAnywhere: 0, raceClosed: 0, racePut: 0, lateLinks: 0, refused: 0, reopened: 0, reopenedBeforePrint: 0, split: 0, moved: 0, relabel: 0 };
     try {
       for (let k = 0; k < SHIPMENTS; k++) await runShipment(sim, planShipment(r, k, 3000000 + k * 10), r, totals);
     } finally {
       sim.hub.close(); try { fs.unlinkSync(sim.file); } catch { /* never written */ }
     }
-    console.log(`SIM SUMMARY shipments=${SHIPMENTS} hub-shipments=${totals.shipments} boxes=${totals.boxes} started=${totals.started} labels=${totals.labels} two-at-once=${totals.together} takeovers=${totals.takeovers} let-go=${totals.letGo} box-done-elsewhere=${totals.closeAnywhere} closed-under-us=${totals.raceClosed + totals.racePut} late-links=${totals.lateLinks} split=${totals.split} renumbered-after-merge=${totals.relabel} x-not-n=${totals.moved}`);
-    expect(totals.labels).toBe(totals.shipments);
+    console.log(`SIM SUMMARY shipments=${SHIPMENTS} hub-shipments=${totals.shipments} boxes=${totals.boxes} started=${totals.started} labels=${totals.labels} two-at-once=${totals.together} takeovers=${totals.takeovers} let-go=${totals.letGo} box-done-elsewhere=${totals.closeAnywhere} closed-under-us=${totals.raceClosed + totals.racePut} late-links-reopened=${totals.lateLinks} refused=${totals.refused} completed-again=${totals.reopened} reopened-while-printing=${totals.reopenedBeforePrint} split=${totals.split} renumbered-after-merge=${totals.relabel} x-not-n=${totals.moved}`);
+    expect(totals.labels).toBeGreaterThanOrEqual(totals.shipments);
   }, 600000);
 });

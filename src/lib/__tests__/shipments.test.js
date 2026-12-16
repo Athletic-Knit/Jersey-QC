@@ -114,7 +114,23 @@ describe("the shipment model", () => {
     expect(S.labelsPrinted(st, a.id, { station: "st-station2" }).ok).toBe(true);
     expect(S.labelsPrinted(st, a.id, { station: "st-station1" }).status).toBe(409);
     expect(S.startBox(st, "104317", {}).status).toBe(409);
-    expect(S.link(st, "104317", ["555555"]).refused[0].order).toBe("555555");
+  });
+
+  it("an order that names a complete shipment joins it, opens it again, and its labels print again with the new Y", () => {
+    const st = S.emptyStore();
+    const a = S.startBox(st, "278307", { station: "st-station1" }); S.putIn(st, a.id, a.n, items("278307", 3)); S.closeBox(st, a.id, a.n, {});
+    expect(S.setOrderState(st, "278307", "finished").completed).toBe(true);
+    S.labelsPrinted(st, a.id, { station: "st-station1" });
+    const l = S.link(st, "278319", "CUSTOM 278307 + STOCK 278319");
+    expect(l.reopened).toEqual([a.id]); expect(l.refused).toEqual([]);
+    const card = S.shipmentCard(S.shipmentOfOrder(st, "278307"));
+    expect(card).toMatchObject({ complete: false, y: null, stale: { y: 1, printedBy: "st-station1" }, waiting: ["278319"] });
+    const b = S.startBox(st, "278319", { station: "packer" }); S.putIn(st, b.id, b.n, items("278319", 2)); S.closeBox(st, b.id, b.n, {});
+    const f = S.setOrderState(st, "278319", "finished");
+    expect(f.labels).toMatchObject({ y: 2, was: 1 });
+    expect(f.labels.boxes.every(x => x.reprint)).toBe(true);
+    expect(S.labelsPrinted(st, a.id, { station: "packer" }).ok).toBe(true);
+    expect(S.shipmentCard(S.shipmentOfOrder(st, "278307")).stale).toBeUndefined();
   });
 
   it("an order typed in later takes its numbers from the shipment counter", () => {

@@ -179,6 +179,14 @@ export const hub = {
   // The supervisors' operator list (UAT, 14 Dec 2026; admin-plugin.js /board/operators): the supervisor PIN is the gate → { operators }
   boardOperators: (operators, pin, by, { pins = {}, renames = {} } = {}) => call("/api/admin/board/operators", { method: "PUT", body: JSON.stringify({ operators, pin, by, pins, renames }) }),   // pins: { name: "1234" } set or changed; renames: { new name: old name }
   openBoxes:     orders         => call(`/api/hub/openboxes?orders=${encodeURIComponent([].concat(orders || []).join(","))}`),   // boxes left open for orders that ship together → { boxes }
+  // Shipments (src/lib/shipments.js, 16 Dec 2026): the orders that ship together and the boxes they share.
+  shipment:      order          => call(`/api/hub/shipments?order=${encodeURIComponent(order)}`),              // → { card }; 404: in no shipment yet
+  shipOrder:     body           => call("/api/hub/shipments/order", { method: "POST", body: JSON.stringify(body) }),   // { order, state, station, path, shipWith } → { card, completed, labels, mustClose }
+  shipStartBox:  body           => call("/api/hub/shipments/boxes", { method: "POST", body: JSON.stringify(body) }),   // { order, station, ref, size } → { id, n, card }
+  shipBox:       (sid, n)       => call(`/api/hub/shipments/${sid}/boxes/${n}`),                                   // → { box } with its garments
+  shipBoxDo:     (sid, n, act, body = {}) => call(`/api/hub/shipments/${sid}/boxes/${n}/${act}`, { method: "POST", body: JSON.stringify(body) }),   // put, out, close, letgo, takeover
+  shipRemoveBox: (sid, n)       => call(`/api/hub/shipments/${sid}/boxes/${n}`, { method: "DELETE" }),
+  shipLabels:    (sid, body)    => call(`/api/hub/shipments/${sid}/labels`, { method: "POST", body: JSON.stringify(body) }),
   leaveBoxesOpen: body          => call("/api/hub/openboxes", { method: "POST", body: JSON.stringify(body) }),          // { boxes, station, order } → { ids }
   takeOpenBox:   (id, body)     => call(`/api/hub/openboxes/${id}/take`, { method: "POST", body: JSON.stringify(body) }),   // → { box }; 404 when already taken
   dropOpenBox:   id             => call(`/api/hub/openboxes/${id}`, { method: "DELETE" }),

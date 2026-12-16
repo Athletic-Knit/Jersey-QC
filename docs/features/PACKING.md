@@ -229,3 +229,7 @@ Run all of them with `npx vitest run` in the development folder.
 ## One box numbering for a shipment (the user, 15 Dec 2026)
 
 Order 272764 shipped with 272762 (packed outside Jersey QC, Box 1-3) and 272765 (packed outside, Box 4 and Box 5 left open). The station took Box 5 and showed it as Box 2, and its next box as Box 3. Now the numbers run across the shipment: an order packed outside Jersey QC is saved under the numbers its form shows (Box 4, 5), and a station whose order has ship-with orders starts its new boxes after their boxes (`setBinBase` / `nextBinNumber` in roster.js, set in App.jsx from `shipInfo`), so 272764 has Box 5 and then Box 6, 7 … A box taken from another order keeps its number. Orders and boxes saved before this keep the numbers they had.
+
+## Boxes shared by a shipment (Arshil, 16 Dec 2026)
+
+An order that ships with others shares its boxes with them through the hub's shipment: box numbers come from the shipment when a box starts, every open box of the shipment is on every station's Packing screen ("Open in the shipment": ● Here, At Station 2, Let go), any order puts garments in any of them, Box done works from any station, and Finish no longer asks Leave open. The packing list of a shared box lists every order's garments (read from the hub at Box done). See [SHIP-WITH.md](SHIP-WITH.md), "Shared boxes on the Packing screen".
