@@ -54,10 +54,11 @@ describe("Assign an order: a ship-with order packed outside Jersey QC", () => {
     assign("278003, ");
     fireEvent.click(await screen.findByTestId("packed-outside-278003"));
     const form = await screen.findByTestId("outside-dialog");
-    // Type its Qnty (15 Dec 2026): the quantities first, then "boxed yet?", then the boxes capped at them.
-    fireEvent.change(within(form).getByTestId("outside-totals-add"), { target: { value: "A-L" } });
-    fireEvent.change(within(form).getByLabelText("Order A-L"), { target: { value: "3" } });
-    expect(within(form).getByTestId("outside-totals-sum").textContent).toBe("3");
+    // Type its Qnty (15 Dec 2026): the quantities first, then "boxed yet?", then the boxes capped at them. Since 16 Dec 2026
+    // the quantities are the Type sizes grid: a row's size range (A), then how many of each size.
+    fireEvent.click(within(form).getByLabelText("Row 1 Adult"));
+    fireEvent.change(within(form).getByLabelText("Row 1 L"), { target: { value: "3" } });
+    expect(within(form).getByTestId("outside-totals-sum").textContent).toBe("Total units: 3");
     fireEvent.click(within(form).getByTestId("outside-next"));
     expect(within(form).getByTestId("outside-ask").textContent).toMatch(/Typed: 3 garments/);
     fireEvent.click(within(form).getByTestId("outside-boxed-yes"));
@@ -80,19 +81,27 @@ describe("Type its Qnty and Roster (15 Dec 2026)", () => {
     render(createElement(OutsideOrderDialog, { rosters: [], by: "Sam", initialOrder: "278003", initialShipWith: ["278100"], start: "qty", onClose: () => {} }));
     fireEvent.click(screen.getByTestId("outside-next"));
     expect(screen.getByRole("alert").textContent).toMatch(/how many of each size/);
-    fireEvent.change(screen.getByTestId("outside-totals-add"), { target: { value: "A-M" } });
-    fireEvent.change(screen.getByTestId("outside-totals-add"), { target: { value: "Y-L" } });
-    fireEvent.change(screen.getByLabelText("Order A-M"), { target: { value: "4" } });
-    fireEvent.change(screen.getByLabelText("Order Y-L"), { target: { value: "2" } });
+    // The Type sizes grid (16 Dec 2026): row 1 adult HS2100 Black, M × 4; row 2 youth, L × 2. A row with quantities and no
+    // size range is refused.
+    fireEvent.change(screen.getByLabelText("Row 1 M"), { target: { value: "4" } });
     fireEvent.click(screen.getByTestId("outside-next"));
+    expect(screen.getByRole("alert").textContent).toMatch(/Row 1: pick its size range/);
+    fireEvent.click(screen.getByLabelText("Row 1 Adult"));
+    fireEvent.change(screen.getByLabelText("Row 1 style"), { target: { value: "HS2100" } });
+    fireEvent.change(screen.getByLabelText("Row 1 colour"), { target: { value: "Black" } });
+    fireEvent.click(screen.getByLabelText("Row 2 Youth"));
+    fireEvent.change(screen.getByLabelText("Row 2 L"), { target: { value: "2" } });
+    fireEvent.click(screen.getByTestId("outside-next"));
+    expect(screen.getByTestId("outside-ask").textContent).toMatch(/Typed: 6 garments/);
     fireEvent.click(screen.getByTestId("outside-ask-back"));                       // back keeps what was typed
-    expect(screen.getByLabelText("Order A-M").value).toBe("4");
+    expect(screen.getByLabelText("Row 1 M").value).toBe("4");
     fireEvent.click(screen.getByTestId("outside-next"));
     fireEvent.click(screen.getByTestId("outside-boxed-no"));
     await screen.findByTestId("outside-planned");
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ orderNumber: "278003", plan: true, shipWith: ["278100"], binBy: "size" });
     expect(sent[0].rows.map(r => r.size)).toEqual(["Y-L", "Y-L", "A-M", "A-M", "A-M", "A-M"]);
+    expect(sent[0].rows[2]).toMatchObject({ size: "A-M", style: "HS2100", colour: "Black" });   // the row's style and colour go with it
     expect(saved).toHaveLength(0);
   });
 
@@ -128,6 +137,17 @@ describe("the form at a station: on-screen keys", () => {
     expect(screen.getByTestId("outside-customer").value).toBe("A");
     fireEvent.focus(screen.getByLabelText("Box 1 A-M"));             // a quantity box closes the customer's keypad
     expect(screen.queryByTestId("outside-keys")).toBeNull();
+  });
+
+  it("Type its Qnty at a station: the grid's style takes the screen's keys, its quantities only their arrows (16 Dec 2026)", () => {
+    render(createElement(OutsideOrderDialog, { keys: true, rosters: [], by: "Pat", initialOrder: "278003", initialShipWith: ["278100"], start: "qty", onClose: () => {} }));
+    fireEvent.focus(screen.getByLabelText("Row 1 style"));
+    fireEvent.click(within(screen.getByTestId("outside-keys")).getByRole("button", { name: "H" }));
+    expect(screen.getByLabelText("Row 1 style").value).toBe("H");
+    const qty = screen.getByLabelText("Row 1 XL");
+    fireEvent.focus(qty);
+    expect(screen.queryByTestId("outside-keys")).toBeNull();
+    expect(qty.type).toBe("number");
   });
 });
 

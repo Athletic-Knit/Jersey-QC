@@ -30,6 +30,13 @@ export function rowsFromLines(lines) {
   rows.extra = extra;
   return rows;
 }
+// The rows a grid starts with: the lines typed before, at least three rows, and the columns added for them.
+export function gridStart(lines) {
+  const start = rowsFromLines(lines);
+  const rows = [...start];
+  while (rows.length < 3) rows.push(blankRow());
+  return { rows, extra: start.extra || [] };
+}
 // The lines a grid's rows make: one a size with a quantity. A row with quantities and no size range is an error.
 // Goalie on any range: AG-, YG-, LG- (15 Dec 2026: ladies goalie too).
 export function linesFromRows(rows) {

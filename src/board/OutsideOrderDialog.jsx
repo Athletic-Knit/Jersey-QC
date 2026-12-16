@@ -22,7 +22,10 @@ import { FONT_DISPLAY } from "../shared.js";
 import { Dialog, Btn, Field } from "./ui.jsx";
 import { useShipCheck } from "./useShipCheck.js";
 import { shipWithInfo, shipPlace } from "../lib/shipwith.js";
-import { rowsOfFile, rowsOfTotals, sendShipRows } from "../lib/shiproster.js";
+import { rowsOfFile, sendShipRows } from "../lib/shiproster.js";
+import { SizeGridTable } from "./SizeGrid.jsx";
+import { linesFromRows, rowTotal, gridStart } from "../lib/sizegrid.js";
+import { typedRoster } from "../lib/roster.js";
 
 const input = { fontSize: 17, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--k-rule-2)", background: "var(--k-card)", color: "var(--k-ink-1)", width: "100%", boxSizing: "border-box" };
 const qtyBox = { ...input, width: 70, padding: "5px 8px", textAlign: "right" };
@@ -102,7 +105,11 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
   // then "ask" (boxed or packed yet?), then "boxes". `given` = { sizes, teams, styles, rows, fileName } once known: it
   // stands in for the lookup's sizes, so the boxes are capped at what was typed or is on the roster.
   const [step, setStep] = useState(start === "qty" ? "totals" : start === "roster" ? "reading" : "boxes");
-  const [totals, setTotals] = useState({});            // size → quantity typed (step "totals")
+  // Step "totals" is the Type sizes grid (the user, 16 Dec 2026: "the same as how we made the table for Type sizes"): a row a
+  // style and colour, its size range, how many of each size (SizeGrid.jsx). Before, one row of sizes from a drop-down.
+  const [grid, setGrid] = useState(() => gridStart([]));
+  const setGridRows = fn => { totalsTyped.current = true; setGrid(g => ({ ...g, rows: typeof fn === "function" ? fn(g.rows) : fn })); };
+  const setGridExtra = fn => setGrid(g => ({ ...g, extra: typeof fn === "function" ? fn(g.extra) : fn }));
   const totalsTyped = useRef(false);
   const [given, setGiven] = useState(null);
   const givenRef = useRef(start === "qty" || start === "roster");
@@ -146,7 +153,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
         // number moves to Extras, said on the box).
         const w = wantedOf(r);
         // Opened on the quantities: the lookup fills them while nobody has typed any; the boxes wait for the answer.
-        if (givenRef.current) { if (!totalsTyped.current && Object.keys(w.sizes).length) setTotals(Object.fromEntries(Object.entries(w.sizes).map(([k, v]) => [k, String(v)]))); return; }
+        if (givenRef.current) { if (!totalsTyped.current && Object.keys(w.sizes).length) setGrid(gridStart(Object.entries(w.sizes).map(([size, qty]) => ({ size, qty })))); return; }
         wantedSizes.current = { number: num, sizes: w.sizes };
         if (Object.keys(w.sizes).length) setBoxes(bs => fitted(bs, w.sizes));
       }, e => { if (on) setLooked({ number: num, state: e?.status === 404 ? "unavailable" : "none" }); });
@@ -209,7 +216,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
   const [kb, setKb] = useState(null);
   // The quantity boxes take no keypad (the co-op, 14 Dec 2026: "just the arrows that are already there are fine"): they are
   // number boxes with their own ▲ ▼, so focusing one only closes a keypad left open by another box.
-  const arrowsOnly = id => /^(qty|tq|extra|tot):/.test(id);
+  const arrowsOnly = id => /^(qty|tq|extra|gq):/.test(id);
   const keyed = (id, layout, label) => (!keys ? {} : arrowsOnly(id) ? { onFocus: () => setKb(null) } : { onFocus: () => setKb({ id, layout, label }), inputMode: "none" });
   const sizesNow = Object.keys(wanted.sizes);
   const rosterKnown = sizesNow.length > 0;
@@ -274,7 +281,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
 
   // Closing with something typed asks first (10 Dec 2026: a click beside the form threw the boxes away; that click now does
   // nothing, and ✕, Cancel and Esc ask).
-  const typed = !!num || !!customer.trim() || Object.values(totals).some(v => String(v) !== "") || boxes.some(b => b.team || multi(b) || b.style || b.sizes.some(x => String(x.qty) !== "") || (b.extras || []).length);
+  const typed = !!num || !!customer.trim() || grid.rows.some(r => rowTotal(r) || r.style.trim() || r.colour.trim()) || boxes.some(b => b.team || multi(b) || b.style || b.sizes.some(x => String(x.qty) !== "") || (b.extras || []).length);
   const askClose = async () => { if (!typed || await askConfirm("Close without saving? What you typed here is lost.", { ok: "Close", cancel: "Keep typing" })) onClose(); };
   // The teams and styles to pick from: the Jersey QC order's teams (what its station looks for) and the paper order's own.
   const teamsKnown = [...new Map([...(target?.teams || []), ...wanted.teams].map(t => [String(t).trim().toLowerCase(), String(t).trim()])).values()].filter(Boolean);
@@ -287,24 +294,30 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
     else if (what === "team" || what === "style") set(i, { [what]: typeKey(boxes[i]?.[what] || "", k) });
     else if (what === "qty") setQty(i, b, digits(boxes[i]?.sizes.find(x => x.size === b)?.qty));
     else if (what === "tq") { const [, , ti, size] = id.split(":"), t = boxes[i]?.teams?.[Number(ti)]; if (t !== undefined) setTeamQty(i, t, size, digits(boxes[i]?.split?.[t]?.[size])); }
-    else if (what === "tot") { totalsTyped.current = true; setTotals(t => ({ ...t, [a]: digits(t[a]) })); }
+    else if (what === "gs" || what === "gc") { const f = what === "gs" ? "style" : "colour"; setGridRows(rs => rs.map((r, j) => (j === i ? { ...r, [f]: typeKey(r[f] || "", k).slice(0, 40) } : r))); }
     else if (what === "extra") { const e = Number(b); setExtras(i, xs => xs.map((y, n) => (n === e ? { ...y, qty: digits(y.qty) } : y))); }
   };
 
   // Totals typed → the question. The answer: boxed → the boxes, capped at the quantities; not yet → the planned orders.
-  const totalN = Object.values(totals).reduce((t, v) => t + qtyOf(v), 0);
+  const totalN = grid.rows.reduce((t, r) => t + rowTotal(r), 0);
   const nextFromTotals = () => {
     if (!/^\d{6,7}$/.test(num)) { setErr("Type the order number: six or seven digits."); return; }
-    if (!totalN) { setErr("Type how many of each size the order has."); return; }
-    const sizes = Object.keys(totals).filter(k => qtyOf(totals[k]) > 0).sort(bySize);
-    setErr(""); setGiven({ sizes: Object.fromEntries(sizes.map(k => [k, qtyOf(totals[k])])), teams: [], styles: [], rows: null, fileName: "" }); setStep("ask");
+    const { lines, missing } = linesFromRows(grid.rows);
+    if (missing.length) { setErr(`Row ${missing.join(", ")}: pick its size range, A, Y or L.`); return; }
+    if (!lines.length) { setErr("Type how many of each size the order has."); return; }
+    const sums = {};
+    for (const l of lines) sums[l.size] = (sums[l.size] || 0) + l.qty;
+    const sizes = Object.keys(sums).sort(bySize);
+    const styles = [...new Set(lines.map(l => l.style).filter(Boolean))];
+    // The rows keep each line's style and colour, so a planned order (Not yet) carries them as Type sizes does.
+    setErr(""); setGiven({ sizes: Object.fromEntries(sizes.map(k => [k, sums[k]])), teams: [], styles, rows: typedRoster(lines), fileName: "" }); setStep("ask");
   };
   const toBoxes = () => { setErr(""); setBoxes(bs => fitted(bs, given.sizes)); setStep("boxes"); };
   const notPacked = async () => {
     if (!/^\d{6,7}$/.test(num)) { setErr("Type the order number: six or seven digits."); return; }
     setBusy(true); setErr("");
     try {
-      const n = await sendShipRows({ number: num, rows: given.rows || rowsOfTotals(given.sizes), fileName: given.fileName, customer: customer.trim(), shipWith: shipNums, by });
+      const n = await sendShipRows({ number: num, rows: given.rows || typedRoster(Object.entries(given.sizes).map(([size, qty]) => ({ size, qty }))), fileName: given.fileName, customer: customer.trim(), shipWith: shipNums, by });
       setDone({ planned: n }); onSaved?.({ planned: n });
     } catch (e) { setErr("Could not send: " + (e?.message || "no answer")); }
     finally { setBusy(false); }
@@ -390,17 +403,18 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
         )}
       </div>
     )
-    : looked.state === "none" ? <span data-testid="outside-no-roster" style={{ color: "var(--k-amber-ink-2)", fontWeight: 700 }}>No roster found for {num} (a stock order?): type its {step === "totals" ? "quantities" : "boxes and sizes"} below.</span>
+    : looked.state === "none" ? <span data-testid="outside-no-roster" style={{ color: "var(--k-amber-ink-2)", fontWeight: 700 }}>No roster found for {num} (a stock order?): type its {step === "totals" ? "sizes" : "boxes and sizes"} below.</span>
     : null;
   return (
     <Dialog title={step === "boxes" ? "Order packed outside Jersey QC" : `Order ${num || "…"} ships with ${shipNums.join(", ") || "this order"}`}
-      sub={step === "totals" ? "Type how many of each size it has. Then say whether it is boxed yet." : step === "boxes" ? "Ships together with an order done in Jersey QC. Type its boxes: the shipment's box count includes them." : "Its garments, then whether it is boxed yet."}
-      onClose={askClose} keepOpen width={980} testId="outside-dialog" zIndex={zIndex}
+      sub={step === "totals" ? "Type its sizes. Then say whether it is boxed yet." : step === "boxes" ? "Ships together with an order done in Jersey QC. Type its boxes: the shipment's box count includes them." : "Its garments, then whether it is boxed yet."}
+      onClose={askClose} keepOpen width={step === "totals" ? 1160 : 980} testId="outside-dialog" zIndex={zIndex}
       foot={<>
-        {err && <span role="alert" style={{ color: "var(--k-red-ink)", fontWeight: 700, fontSize: 15, marginRight: "auto" }}>{err}</span>}
+        {step === "totals" && <span data-testid="outside-totals-sum" style={{ marginRight: err ? 0 : "auto", fontSize: 18, fontWeight: 800 }}>Total units: {totalN}</span>}
+        {err && <span role="alert" style={{ color: "var(--k-red-ink)", fontWeight: 700, fontSize: 15, marginRight: "auto", marginLeft: step === "totals" ? 16 : 0 }}>{err}</span>}
         <Btn onClick={askClose}>Cancel</Btn>
         {step === "boxes" && given && <Btn onClick={() => { setErr(""); setStep("ask"); }} data-testid="outside-back">← Back</Btn>}
-        {step === "totals" && <Btn kind="primary" size="lg" onClick={nextFromTotals} data-testid="outside-next">{`Save${num ? ` order ${num}` : ""}`}</Btn>}
+        {step === "totals" && <Btn kind="primary" size="lg" onClick={nextFromTotals} data-testid="outside-next">✓ Use these sizes</Btn>}
         {step === "boxes" && <Btn kind="primary" size="lg" onClick={save} disabled={busy} data-testid="outside-save">{busy ? "Saving…" : `Save${num ? ` order ${num}` : ""}`}</Btn>}
       </>}>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1.4fr 1.4fr", gap: 14 }}>
@@ -411,41 +425,13 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
       {lookLine && !given && <div data-testid="outside-lookup" style={{ fontSize: 15, marginTop: 8 }}>{lookLine}</div>}
       {prevSave && <div data-testid="outside-prev" style={{ fontSize: 15, marginTop: 6, color: "var(--k-ink-2)" }}>Saved before{prevSave.at ? ` on ${new Date(prevSave.at).toLocaleString()}` : ""}: its boxes are below as they were saved. Saving again replaces it.</div>}
       {step === "reading" && <div data-testid="outside-reading" style={{ fontSize: 17, marginTop: 14, color: readErr ? "var(--k-red-ink)" : "var(--k-ink-2)", fontWeight: readErr ? 700 : 400 }}>{readErr || `⏳ Reading ${file?.name || "the roster"}…`}</div>}
-      {step === "totals" && (() => {
-        const sizes = Object.keys(totals).sort(bySize);
-        return (
-          <div data-testid="outside-totals" style={{ marginTop: 14 }}>
-            <div style={{ fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: 800, marginBottom: 4 }}>Quantities</div>
-            <div style={{ fontSize: 15, color: "var(--k-ink-3)", marginBottom: 8 }}>How many of each size order {num || "…"} has in all. The boxes come after.</div>
-            <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
-              {sizes.length > 0 && (
-                <table data-testid="outside-totals-table" style={{ borderCollapse: "collapse", fontSize: 15 }}>
-                  <tbody>
-                    <tr>
-                      <th scope="row" style={sizeHead}>Size</th>
-                      {sizes.map(z => <td key={z} style={{ ...sizeCell, fontWeight: 800, background: "var(--k-field)" }}>{z}<button type="button" onClick={() => setTotals(t => { const { [z]: _gone, ...rest } = t; return rest; })} aria-label={`Remove ${z}`} style={{ marginLeft: 6, border: "none", background: "transparent", color: "var(--k-red-ink)", cursor: "pointer", fontSize: 14, padding: 0 }}>✕</button></td>)}
-                      <td style={{ ...sizeCell, fontWeight: 800, background: "var(--k-field)" }}>Total</td>
-                    </tr>
-                    <tr>
-                      <th scope="row" style={sizeHead}>Quantity</th>
-                      {sizes.map(z => (
-                        <td key={z} style={{ ...sizeCell, padding: 3 }}>
-                          <input type="number" min={0} max={5000} value={totals[z]} onChange={e => { totalsTyped.current = true; const v = e.target.value; setTotals(t => ({ ...t, [z]: v })); }} aria-label={`Order ${z}`} {...keyed(`tot:${z}`, "digits", `Order ${z}`)} style={{ ...qtyBox, width: 64, textAlign: "center" }} />
-                        </td>
-                      ))}
-                      <td data-testid="outside-totals-sum" style={{ ...sizeCell, fontWeight: 800 }}>{totalN}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              )}
-              <select value="" onChange={e => { const z = e.target.value; if (z) { totalsTyped.current = true; setTotals(t => (z in t ? t : { ...t, [z]: "" })); } }} aria-label="Add a size" data-testid="outside-totals-add" style={{ ...input, width: 120, padding: "5px 8px", fontSize: 15 }}>
-                <option value="">＋ size</option>
-                {DEFAULT_SIZES.filter(z => !(z in totals)).map(z => <option key={z} value={z}>{z}</option>)}
-              </select>
-            </div>
-          </div>
-        );
-      })()}
+      {step === "totals" && (
+        <div data-testid="outside-totals" style={{ marginTop: 14 }}>
+          <div style={{ fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: 800, marginBottom: 4 }}>Type the sizes</div>
+          <div style={{ fontSize: 15, color: "var(--k-ink-3)", marginBottom: 8 }}>As on the order form: a row a style and colour, its size range (A adult, Y youth, L ladies; G goalie), then how many of each size order {num || "…"} has. The boxes come after.</div>
+          <SizeGridTable rows={grid.rows} setRows={setGridRows} extra={grid.extra} setExtra={setGridExtra} setErr={setErr} numberBoxes={keys} keyed={(id, label) => keyed(id, "search", label)} />
+        </div>
+      )}
       {step === "ask" && given && (() => {
         const sizes = Object.keys(given.sizes), n = sizes.reduce((t, z) => t + given.sizes[z], 0);
         return (
@@ -468,7 +454,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               <Btn kind="primary" size="lg" onClick={toBoxes} data-testid="outside-boxed-yes">✓ Yes: say what went in each box</Btn>
               <Btn size="lg" onClick={notPacked} disabled={busy} data-testid="outside-boxed-no">{busy ? "Sending…" : "Not yet"}</Btn>
-              {start === "qty" && <Btn size="lg" kind="quiet" onClick={() => { setErr(""); setStep("totals"); }} data-testid="outside-ask-back">← Back to the quantities</Btn>}
+              {start === "qty" && <Btn size="lg" kind="quiet" onClick={() => { setErr(""); setStep("totals"); }} data-testid="outside-ask-back">← Back to the sizes</Btn>}
             </div>
             <div style={{ fontSize: 15, color: "var(--k-ink-3)", marginTop: 8 }}>Not yet: it goes to the supervisor's planned orders, shipping with {shipNums.join(", ") || "this order"}, to be sent to a station.</div>
           </div>

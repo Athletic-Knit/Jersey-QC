@@ -2336,3 +2336,9 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `packlist-grid.test.js` (two teams), `packlabels.test.js` (several sizes of several teams); fuzz, golden and grid tests pass.
 - **Docs:** CLAUDE.md, docs/features/PACKING.md.
 - **Help:** none — what the label prints, no screen or button changed
+
+## 2026-12-16 · Ships with: Type its Qnty is the Type sizes grid
+- **Asked (the user, 16 Dec 2026):** the Ships with row's Type its Qnty should be the same table as Type sizes (a row a style and colour, its size range, how many of each size); after **Use these sizes** it asks whether the order is boxed or packed yet, and yes goes to the boxes as now. Approved from a mock-up (today beside proposed).
+- **Changed:** `SizeGrid.jsx` exports `SizeGridTable`, the grid alone with its rows held by the caller (`gridStart` in lib/sizegrid.js); `SizeGrid` (Assign's ✎ Type sizes) uses it unchanged. `OutsideOrderDialog` step `totals` draws it in place of the one row of sizes and the ＋ size drop-down; **✓ Use these sizes** checks every row with quantities has a size range, then the question as before. The typed rows go through `linesFromRows` and `typedRoster`, so Not yet sends the planned order with each row's style and colour. The lookup still fills the grid while nothing is typed. At a station the style and colour boxes take the screen's keys and the quantities keep their ▲ ▼ arrows.
+- **Tests:** `packed-outside-from-ship.test.jsx` types in the grid (size range required, style and colour carried, Back keeps it) and checks the station's keys.
+- **Help:** setup, board-outside
