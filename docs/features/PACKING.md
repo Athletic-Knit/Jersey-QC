@@ -233,3 +233,7 @@ Order 272764 shipped with 272762 (packed outside Jersey QC, Box 1-3) and 272765 
 ## Boxes shared by a shipment (Arshil, 16 Dec 2026)
 
 An order that ships with others shares its boxes with them through the hub's shipment: box numbers come from the shipment when a box starts, every open box of the shipment is on every station's Packing screen ("Open in the shipment": ● Here, At Station 2, Let go), any order puts garments in any of them, Box done works from any station, and Finish no longer asks Leave open. The packing list of a shared box lists every order's garments (read from the hub at Box done). See [SHIP-WITH.md](SHIP-WITH.md), "Shared boxes on the Packing screen".
+
+## The Packer (16 Dec 2026)
+
+A Packer packs an order with nothing to inspect: every garment is on the table from the start, **All N into Box X** puts a whole size in with one tap, a split size goes by **＋ Put in Box N…**, and a split size prints as ×N on its packing list (`namesOfPacked` in printjobs.js). See SHIP-WITH.md, "The Packer".

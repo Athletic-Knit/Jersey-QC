@@ -78,10 +78,20 @@ export function teamLabelJobs(pack, { noBoxOnly = false } = {}) {
 // then on a tall roll the outside label (printed last, so it comes off the printer on top of the strip). The count
 // label that came between them was retired on 3 Dec 2026 (the owner): Box done prints the packing list alone.
 // `b.rows` are the garments in the box.
+// An order the Packer packed (16 Dec 2026): nobody saw which garment of a size went in which box when the size was split
+// between boxes, so those print as "A-L ×8"; a size (of a team) that went in whole keeps its names and numbers.
+export function namesOfPacked(pack, rows) {
+  if (!pack?.packedOnly) return rows;
+  const key = r => `${String(r.team ?? "").trim().toLowerCase()}|${shortSize(String(r.size ?? "").trim())}`;
+  const total = new Map(), here = new Map();
+  for (const r of pack.roster || []) total.set(key(r), (total.get(key(r)) || 0) + 1);
+  for (const r of rows) if (!r.carried) here.set(key(r), (here.get(key(r)) || 0) + 1);
+  return rows.map(r => (r.carried || here.get(key(r)) >= (total.get(key(r)) || 0) ? r : { ...r, number: "", name: "" }));
+}
 export function boxListLabels(pack, b, { tall = false, boxes } = {}) {
   if (!b || !b.rows?.length) return [];
   const by = binFieldOf(pack?.binMap), orderNumber = ordersInBox(pack, b.bin, b.rows);
-  const list = packListLabel(b.rows, { bin: b.bin, label: b.label, orderNumber, by, rest: restOf(pack, b, boxes) });
+  const list = packListLabel(namesOfPacked(pack, b.rows), { bin: b.bin, label: b.label, orderNumber, by, rest: restOf(pack, b, boxes) });
   return tall ? [list, boxFaceLabel(pack, b, boxes)] : [list];
 }
 

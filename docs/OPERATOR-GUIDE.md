@@ -46,7 +46,7 @@ Every screen shows the Athletic Knit logo and "Jersey QC".
 2. Pick your **role**:
    - **Inspector**: checks every garment and packs it.
    - **Sorter**: sorts only. No inspection checklist, no damage photos. A sorter can only flag "No size tag", "Duplicate" and "Not on the roster".
-   - **Packer** is shown but greyed out: it is not built yet.
+   - **Packer** (16 Dec 2026): packs orders that need no inspection. See "The Packer" at the end of Part 1.
    - **Supervisor** opens the supervisor board (Part 2).
    - **Admin** is the developers' admin panel, not a floor role.
 3. Pick the **station** you are at (Station 1, 2 or 3). A station already in use on another PC is shown in red with the name of the person using it.
@@ -528,6 +528,22 @@ The DAMAGED list and the extras and duplicates are not in this menu: **🖨 Prin
 | **The camera shows nothing** | Press **■** to stop the camera and **Start camera** again. Check the camera in Settings |
 
 ---
+
+## The Packer (16 Dec 2026)
+
+The Packer packs an order with nothing to inspect: a stock order, blanks, garments already inspected. Nothing is scanned.
+
+1. Sign in: **Packer**, your name, the Packer's PIN. There is no station to pick.
+2. **📦 Pack an order**: type the order number on the keys. Under it:
+   - **🚚 Shipment**: every order of its shipment and where it is ("✓ 278307 finished · 3 boxes", "● 278311 on Station 1", "○ 278319 not started · this one") and its boxes, closed with their weight, open with where they are and how many are in them.
+   - **Its garments**: from the roster the board sent, else the website's roster, else Paragon's sizes ("24 garments · A-M 10 · A-L 6 …"). Found nowhere, or not what came: **✎ Type the sizes** opens the order-form grid. Typed sizes can't be more than Paragon has.
+   - An order running on a station says **Order 278311 is on Station 1: pack it there**, and offers no Pack.
+3. **▶ Pack 278319**: the Packing screen opens, every garment on the table. It says **Packed, not inspected** where Close would be: this screen stays up until the order is finished or put aside.
+4. Pack:
+   - A whole size into a box: **All 8 into Box 4** on the size's card, one tap. It works for a box of the shipment at another station too (Box 4 at Station 1 half full: fill it first).
+   - A size split between boxes: **＋ Put in Box 5…** and type how many.
+   - A new box: **▶ Start Box 5** (the shipment's next number). **Box done**, the weight, and its packing list prints. A size packed whole keeps its names on the list; a split size prints as "A-L ×8".
+5. **🏁 Finish order**: the order is recorded as packed, not inspected in Jersey QC. Boxes with room stay open for the shipment while an order of it is still to come; the outside labels (Box N of Y) print when the whole shipment is complete. Then **New order** for the next one.
 
 ## Part 2: the supervisor board
 

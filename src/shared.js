@@ -24,7 +24,7 @@ export const STICKY_HEAD = { display: "flex", alignItems: "baseline", gap: 14, f
 
 // ── Stations and the weight of a flag ────────────────────────────────────────
 // "st-station1" or "station1" → "Station 1"; also the packing and outside-order pseudo-stations.
-export const stationLabel = id => { const n = String(id || "").replace(/^st-/, ""); const st = stationOf(n); if (st) return st.label; if (n === "packing") return "Packing"; if (n === "outside") return "Outside Jersey QC"; const m = n.match(/^line[-_ ]?(\d+)$/i); return m ? `Line ${m[1]}` : n || "station"; };
+export const stationLabel = id => { const n = String(id || "").replace(/^st-/, ""); const st = stationOf(n); if (st) return st.label; if (n === "packing") return "the Packer"; if (n === "outside") return "Outside Jersey QC"; const m = n.match(/^line[-_ ]?(\d+)$/i); return m ? `Line ${m[1]}` : n || "station"; };
 // A board item (a station's open flag, by-hand pass, missing or short) as an icon, a colour and a
 // weight; bySeverity sorts open before resolved, then heaviest, then newest.
 export const attnIcon   = s => s === "manual" ? "✍" : s === "missing" ? "❓" : s === "short" ? "📦" : "🛑";

@@ -2368,3 +2368,12 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** the board's outside form completing a shipment prints nowhere (step 6); not tried on the Zebra.
 - **Docs:** CLAUDE.md, README, docs/OPERATOR-GUIDE.md, docs/features/SHIP-WITH.md, docs/features/LABELS.md.
 - **Help:** boxlabels, shared-boxes, finish
+
+## 2026-12-16 · The Packer (step 4 of shipments and a Packer role)
+- **Asked (Arshil, 16 Dec 2026):** the Packer role from the approved mock-up: sign in, an order number, its shipment card, its garments from the board's roster / website / Paragon / Type sizes capped at the order's quantities, Packing in packer mode (the shipment's open boxes first, a whole size in one tap, a number when a size is split), Box done → weight → labels, Finish recorded as packed, not inspected; an order on a station is packed there. Open questions taken the simplest way: one Packer; a short order may finish; no flags; whole sizes named, split ×N.
+- **Changed:** App.jsx: `BLOCKED_ROLES` empty; `PackerStartModal`; `startPacked` (rows passed and `packed`, no scan events, `packedOnly`, shipment path "packed"); `packingUp` keeps Packing up for the Packer; PackingScreen `packer` (no Close, "Packed, not inspected", **All N into Box X** with `allInto`, also into a box held elsewhere); `FinishOrderModal` `packed`. printjobs.js `namesOfPacked`. hub.js / hub-plugin.js `packedOnly` on the report and the order record. shared.js `stationLabel("st-packing")` is "the Packer".
+- **Tests:** `packer.test.jsx` (3: the order's shipment and Paragon's sizes, Pack, All 3 into Box 1 held at Station 1 lands on the hub; an order on a station is refused; split sizes ×N, whole sizes named).
+- **Tried:** see SHIP-WITH.md.
+- **Not done:** the board's Shipment card (step 5); a Packer cannot flag a damaged garment (decided: packs only).
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, docs/features/SHIP-WITH.md, docs/features/PACKING.md.
+- **Help:** packer
