@@ -39,6 +39,18 @@
 //   POST   /api/hub/openboxes/:id/take  { station, order } — the next order takes the box (it is then that order's); 404 when another station took it first → { box }
 //   DELETE /api/hub/openboxes/:id       the supervisor (or a station) gives the box up
 //   POST   /api/hub/outside             { order, customer, shipWith, by, boxes: [{ team, style, sizes: [{ size, qty }], open, into }] } — an order packed outside Jersey QC (src/lib/outside.js) → { garments, boxes, open }
+//   GET    /api/hub/shipments?order=N      the shipment card of an order (src/lib/shipments.js; 16 Dec 2026, step 1): its orders, its boxes, complete, Y
+//   GET    /api/hub/shipments/:sid          the same by the shipment's id
+//   POST   /api/hub/shipments/link          { order, shipWith, path, station } — the order names these (a list or the website's free text); shipments merge
+//   POST   /api/hub/shipments/order         { order, state: running | finished, station, path } → the card, `completed` + `labels` when this made it complete, `mustClose`
+//   POST   /api/hub/shipments/outside       { order, shipWith, boxes: [{ items, weight, open }] } — an order packed by hand, numbered from the counter
+//   POST   /api/hub/shipments/boxes         { order, station, ref, size } — a box is started: the shipment's next number → { id, n }
+//   POST   /api/hub/shipments/:sid/boxes/:n/put     { items: [{ order, id, size, team }], station }; 409 when a garment is in another box
+//   POST   /api/hub/shipments/:sid/boxes/:n/out     { keys: ["order|id"] }
+//   POST   /api/hub/shipments/:sid/boxes/:n/close   { station, order, weight, size }; 409 "Box 3 was closed at …" when closed already
+//   POST   /api/hub/shipments/:sid/boxes/:n/letgo   { station } · /takeover { station }
+//   DELETE /api/hub/shipments/:sid/boxes/:n          an empty box taken away (its number goes to the next box started)
+//   POST   /api/hub/shipments/:sid/labels   { station } — "Box N of Y" printed: once, only on a complete shipment (409 otherwise)
 //   POST   /api/hub/openboxes/:id/giveback { station, order, items } — the station that took the box gives it back as it was (Back on the set-out screen, 1 Dec 2026); 409 when another station has it
 //   GET    /api/hub/help                { now, calls } — the stations calling the supervisor from Help (the owner, 1 Dec 2026), oldest first
 //   POST   /api/hub/help                { station, operator, order, screen, topic } — a station calls the supervisor (one call a station: calling again keeps the first time)
@@ -71,6 +83,7 @@ import { cleanOutside, outsideRecord, outsidePoolBoxes, OUTSIDE_STATION } from "
 import { cleanAlso, learnAlso, rosterChanges, refusedWhenTaken, changesText, LEARN_FIELDS } from "./src/lib/rosteredit.js";
 import { PRIOR as BOX_PRIOR, FEATURES as BOX_FEATURES, ALL_FEATURES as BOX_ALL_FEATURES, BOXES, MORE, fitBoxModel, boxAccuracy, fitWeightModel, withLearntWeights, featureOf } from "./src/lib/boxmodel.js";
 import { measureSummary } from "./src/lib/measure.js";
+import * as SHIP from "./src/lib/shipments.js";
 
 // The rolls a station may choose for its labels (rolls.js; LABEL_ROLLS in src/config.js, which the hub does not import).
 // 2 x 4 in was taken out on 2 Dec 2026: a request for it is laid out for 2 x 3 in (currentRoll).
@@ -329,6 +342,19 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
     catch (e) { console.error("[hub] could not save:", e.message); }
   };
   const save = () => { if (!saveTimer && !closed) saveTimer = setTimeout(writeNow, 1500); };
+  // The shipments (src/lib/shipments.js): kept in the data file, put right once if missing or damaged.
+  let shipStoreSeen = null;
+  const shipStore = () => { if (state.shipments !== shipStoreSeen) { state.shipments = SHIP.storeOf(state.shipments); shipStoreSeen = state.shipments; } return state.shipments; };
+  // Orders name each other in many places (a roster sent, a station's report, the outside form): each links them, so
+  // the shipment exists before anyone starts a box. Never fails a request: a refused link is only logged.
+  const linkQuietly = (order, shipWith, opts) => {
+    if (!order) return;
+    try {
+      const r = SHIP.link(shipStore(), String(order), shipWith || [], { at: now_(), ...opts });
+      if (r.ok && r.refused?.length) console.log(`[hub] shipments: ${order} not linked with ${r.refused.map(x => `${x.order} (${x.why})`).join(", ")}`);
+      if (r.ok && r.renumbered?.length) console.log(`[hub] shipments: ${order} joined shipments; boxes renumbered ${r.renumbered.map(x => `${x.from}→${x.to}`).join(", ")}`);
+    } catch (e) { console.error("[hub] shipments:", e.message); }
+  };
   // The boxes an order run left open at its Finish for a ship-with order (the ship-with try-out, 9 Dec 2026): its record
   // still has them open, so the Print menu and the order view said "open" after the next order had filled and closed
   // them. → [{ bin, for: [the other orders], takenBy? }], `takenBy` the order that took it. Empty: no such box.
@@ -755,6 +781,11 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           // Boxes waiting for the order this station runs (fix 1, 10 Dec 2026): a box another order of the shipment left
           // open after this one started (a box packed outside Jersey QC typed in late, most often). The station only looked
           // at the start, so such a box waited for ever. Slim (no pieces): the station takes it whole when the operator says.
+          // The order's place in its shipment (shipments.js): linked with what it names, running or finished.
+          if (body.orderNumber) {
+            linkQuietly(body.orderNumber, body.shipWith, { station: id });
+            if ("finishedAt" in body) { try { SHIP.setOrderState(shipStore(), String(body.orderNumber), body.finishedAt ? "finished" : "running", { station: id, at: now }); } catch (e) { console.error("[hub] shipments:", e.message); } }
+          }
           const waitingBoxes = waitingBoxesFor(body.orderNumber, body.shipWith);
           return json(res, 200, { ok: true, ...(setOrder ? { setOrder } : {}), ...(rosterEdits.length ? { rosterEdits } : {}), ...(waitingBoxes.length ? { waitingBoxes } : {}), ...(admin ? { configVersion: admin.version?.() || 0 } : {}) });   // 0 too, so a reset admin file is noticed (Fable's review, L9)
         }
@@ -896,6 +927,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           const pos = plan ? null : placeIn(stationQueue(Object.values(state.rosters), station), body.first === true || body.rush === true);
           state.rosters[newId] = { id: newId, shipWith: (Array.isArray(body.shipWith) ? body.shipWith : []).map(String).filter(Boolean).slice(0, 20), orderNumber: String(body.orderNumber ?? ""), notes: String(body.notes ?? ""), jerseyType: String(body.jerseyType ?? ""), construction: cleanOrderConstruction(body.construction), inspection: cleanOrderCounts(body.inspection), garment: knownGarment(body.garment), customer: String(body.customer ?? "").trim().slice(0, 80), binBy: String(body.binBy ?? ""), stopSign: body.stopSign === true, tacking: body.tacking === true, handTag: body.handTag === true, fileName: String(body.fileName ?? ""), rows: body.rows, by: String(body.by ?? ""), forStation: station, createdAt: now_(), noInspection: body.noInspection === true, also: cleanAlso(body.also), ...(plan ? { planned: true, planFor: planDate(body.planFor) } : { queuePos: pos }) };
           state.learned = learnAlso(state.learned, state.rosters[newId].also);
+          linkQuietly(state.rosters[newId].orderNumber, state.rosters[newId].shipWith);
           save();
           return json(res, 200, { id: newId });
         }
@@ -1179,6 +1211,61 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
       // Removed (UAT, 14 Dec 2026: two of a size typed by mistake in an order's only box could not be taken off, and the
       // other order's outside label said Box 2 of 2): its record goes, the boxes it left open that nobody took go, and a box
       // it went into is given back. Refused while a station has one of its boxes.
+      // Shipments (src/lib/shipments.js; Arshil, 16 Dec 2026, step 1): one box counter for every order that ships
+      // together, boxes that belong to the shipment, and "Box N of Y" once the shipment is complete. No screen uses
+      // these yet (step 2 moves the Packing screen onto them); every call is one synchronous change of the store.
+      if (kind === "shipments") {
+        const store = shipStore();
+        const at = now_();
+        const answer = r => { if (!r.ok) { const { ok: _ok, status, ...rest } = r; return json(res, status || 400, rest); } save(); const { ok: _ok, shipment: _s, ...rest } = r; return json(res, 200, { ok: true, ...rest, card: SHIP.shipmentCard(SHIP.shipmentById(store, r.id)) }); };
+        if (req.method === "GET" && !id) {
+          const order = new URL(req.url, "http://hub").searchParams.get("order") || "";
+          const sh = SHIP.shipmentOfOrder(store, order.trim());
+          return sh ? json(res, 200, { card: SHIP.shipmentCard(sh) }) : json(res, 404, { error: `order ${order} is in no shipment yet` });
+        }
+        if (req.method === "GET" && id && parts.length === 2) {
+          const sh = SHIP.shipmentById(store, id);
+          return sh ? json(res, 200, { card: SHIP.shipmentCard(sh) }) : json(res, 404, { error: "no such shipment" });
+        }
+        if (req.method === "POST" && id === "link" && parts.length === 2) {
+          const b = await readBody(req);
+          return answer(SHIP.link(store, b.order, b.shipWith, { path: String(b.path || ""), station: String(b.station || ""), at }));
+        }
+        if (req.method === "POST" && id === "order" && parts.length === 2) {
+          const b = await readBody(req);
+          let l = null;
+          if (b.shipWith !== undefined) { l = SHIP.link(store, b.order, b.shipWith, { path: String(b.path || ""), station: String(b.station || ""), at }); if (!l.ok) return answer(l); }
+          const r = SHIP.setOrderState(store, b.order, String(b.state || ""), { station: String(b.station || ""), path: String(b.path || ""), at });
+          return answer(l && r.ok ? { ...r, merged: l.merged, renumbered: l.renumbered, refused: l.refused } : r);   // what the link did, too (a refused link is the screen's to say)
+        }
+        if (req.method === "POST" && id === "outside" && parts.length === 2) {   // an order packed by hand, typed in: its boxes numbered from the counter (the board's form moves onto it in step 6)
+          const b = await readBody(req);
+          if (!Array.isArray(b.boxes) || b.boxes.length > 300) return json(res, 400, { error: "boxes: a list of at most 300" });
+          return answer(SHIP.addOutside(store, String(b.order ?? ""), b.boxes, { shipWith: b.shipWith || [], at }));
+        }
+        if (req.method === "POST" && id === "boxes" && parts.length === 2) {
+          const b = await readBody(req);
+          return answer(SHIP.startBox(store, String(b.order ?? ""), { station: String(b.station || ""), ref: String(b.ref || ""), size: String(b.size || ""), at }));
+        }
+        if (id && parts[2] === "boxes" && parts[3] && /^\d+$/.test(parts[3])) {
+          const n = Number(parts[3]), act = parts[4];
+          if (req.method === "DELETE" && !act) return answer(SHIP.removeBox(store, id, n));
+          if (req.method === "POST") {
+            const b = await readBody(req);
+            const station = String(b.station || "");
+            if (act === "put") return answer(SHIP.putIn(store, id, n, b.items, { station, at }));
+            if (act === "out") return answer(SHIP.takeOut(store, id, n, b.keys));
+            if (act === "close") return answer(SHIP.closeBox(store, id, n, { station, order: String(b.order || ""), weight: b.weight, size: String(b.size || ""), at }));
+            if (act === "letgo") return answer(SHIP.letGo(store, id, n, { station }));
+            if (act === "takeover") return answer(SHIP.takeOver(store, id, n, { station }));
+          }
+        }
+        if (req.method === "POST" && id && parts[2] === "labels") {
+          const b = await readBody(req);
+          return answer(SHIP.labelsPrinted(store, id, { station: String(b.station || ""), at }));
+        }
+        return json(res, 404, { error: "no such shipment route" });
+      }
       if (kind === "outside" && req.method === "DELETE" && id) {
         const order = String(id), pool = (state.openBoxes ||= {}), led = (state.ledger ||= {});
         const mine = Object.values(pool).filter(p => p.station === OUTSIDE_STATION && String(p.from) === order);
@@ -1229,6 +1316,8 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         const today = new Date(at).toLocaleDateString("en-CA");
         const day = (led[today] ||= { events: {}, orders: {} });
         day.orders[`${OUTSIDE_STATION}|${o.order}`] = rec;
+        linkQuietly(o.order, o.shipWith, { path: "outside", station: OUTSIDE_STATION });
+        try { SHIP.setOrderState(shipStore(), o.order, "finished", { station: OUTSIDE_STATION, path: "outside", at }); } catch (e) { console.error("[hub] shipments:", e.message); }
         for (const id of Object.keys(taken)) pool[id].takenBy = { station: OUTSIDE_STATION, order: o.order, at };
         const keptTaken = [];
         const ids = open.map((b, i) => {

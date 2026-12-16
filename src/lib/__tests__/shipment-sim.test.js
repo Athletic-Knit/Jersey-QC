@@ -1,0 +1,291 @@
+// Shipment simulation (Arshil, 16 Dec 2026, step 1 of "shipments and a Packer role"). Random shipments of 2–6 orders,
+// shaped like the floor's real ones, are worked through the hub's /api/hub/shipments routes by simulated stations, a
+// Packer and the board: every path (inspected, counted, packed only, packed outside and typed in later), every timing
+// (one first, the other first, both at once on two stations, one days later), links from one side only, free-text
+// Ships with, sorts that do not match, mixed garments, Let it go, Box done from either screen, requests that race.
+// No API calls, no screens: the hub's own code on a temporary file.
+//
+//   SIM_SHIPMENTS=2000 npx vitest run shipment-sim
+//   SIM_SEED=7 SIM_TRACE=1 npx vitest run shipment-sim     (prints each shipment's story)
+//
+// It fails on: two boxes with one number, a garment in no box or in two, "of Y" handed out before the shipment is
+// complete (or twice), Y wrong at the end, a shipment completed while an order it knows is still to come or a box is
+// still open, a box started and then lost.
+/* global process */
+import { describe, it, expect } from "vitest";
+import os from "node:os";
+import fs from "node:fs";
+import path from "node:path";
+import { EventEmitter } from "node:events";
+import { createHub } from "../../../hub-plugin.js";
+
+const SHIPMENTS = Number(process.env.SIM_SHIPMENTS) || 250;
+const SEED = Number(process.env.SIM_SEED) || 20261216;
+const TRACE = !!process.env.SIM_TRACE;
+
+// The floor's real shipments (website ship_with + the floor hub), as shapes: how many orders, and what each is.
+// j = jerseys (inspected), s = stock or blanks (counted or packed only), p = pant shells, o = packed outside.
+const SHAPES = [
+  ["266025 Jonco", "jj"], ["262598 Trudy", "jj"], ["278307", "jjs"], ["269167", "jjs"], ["272762", "ojo"],
+  ["262181 blanks", "ss"], ["278436 Rapid City", "jjj"], ["267076 Cookes", "jjjs"], ["264616 Time Out", "jjjjjj"],
+  ["262586", "jjp"], ["104317 Front Row", "jj"],
+];
+const SIZES = ["Y-M", "Y-L", "A-S", "A-M", "A-L", "A-XL", "A-2XL", "L-M"];
+const TEAMS = ["Hawks", "Wolves", "U-11", "U-13", "Red", "Navy"];
+
+function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+function makeHub() {
+  let t = 1_765_900_000_000;
+  const file = path.join(os.tmpdir(), `hub-shipsim-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}.json`);
+  const hub = createHub({ file, now: () => t });
+  const call = (method, url, body) => new Promise(resolve => {
+    const req = new EventEmitter(); req.method = method; req.url = url;
+    const res = { statusCode: 200, setHeader() {}, end(s) { resolve({ status: res.statusCode, body: JSON.parse(s) }); } };
+    hub.handle(req, res);
+    if (body !== undefined) req.emit("data", JSON.stringify(body));
+    req.emit("end");
+  });
+  return { call, hub, file, tick: ms => { t += ms; } };
+}
+
+// One simulated shipment: its orders, who names whom, when each arrives, and how each is done.
+function planShipment(r, k, base) {
+  const [, shape] = SHAPES[Math.floor(r() * SHAPES.length)];
+  let kinds = shape.split("");
+  if (r() < 0.3) { const n = 2 + Math.floor(r() * 5); kinds = Array.from({ length: n }, () => "jjsop"[Math.floor(r() * 5)]); }   // a random mix, 2–6 orders
+  const orders = kinds.map((kind, i) => {
+    const order = String(base + i);
+    const path = kind === "o" ? "outside" : kind === "s" ? (r() < 0.5 ? "counted" : "packed") : kind === "p" ? (r() < 0.5 ? "inspected" : "packed") : (r() < 0.85 ? "inspected" : "packed");
+    const by = ["team", "size", "all"][Math.floor(r() * 3)];   // sorts that do not match one another
+    const n = path === "outside" ? 5 + Math.floor(r() * 40) : 3 + Math.floor(r() * (kind === "j" ? 70 : 50));
+    const teams = TEAMS.slice(0, 1 + Math.floor(r() * 3));
+    const item = kind === "s" ? "Hockey socks" : kind === "p" ? "Pant shell" : "";
+    const garments = Array.from({ length: n }, (_, g) => ({ order, id: `g${g + 1}`, size: SIZES[Math.floor(r() * SIZES.length)], team: teams[Math.floor(r() * teams.length)], ...(item ? { item } : {}) }));
+    return { order, kind, path, by, garments, names: new Set(), station: path === "packed" ? "packer" : path === "outside" ? "outside" : `st-station${1 + (i % 3)}` };
+  });
+  // Who names whom: a chain that joins them all (each link from one side, picked at random), plus extra links.
+  const idx = orders.map((_, i) => i).sort(() => r() - 0.5);
+  for (let i = 1; i < idx.length; i++) {
+    const a = orders[idx[i]], b = orders[idx[Math.floor(r() * i)]];
+    if (r() < 0.5) a.names.add(b.order); else b.names.add(a.order);
+    if (r() < 0.35) { a.names.add(b.order); b.names.add(a.order); }   // both sides know (the website's ship_with on both)
+  }
+  // Timing: one by one in either order, all at once, or one coming days later.
+  const timing = ["first-first", "all-at-once", "days-later", "mixed"][Math.floor(r() * 4)];
+  const order = [...orders].sort(() => r() - 0.5);
+  order.forEach((o, i) => {
+    o.after = timing === "first-first" && i ? order[i - 1] : timing === "days-later" && i === order.length - 1 ? order[i - 1] : timing === "mixed" && i && r() < 0.5 ? order[Math.floor(r() * i)] : null;
+    o.daysLater = timing === "days-later" && i === order.length - 1;
+  });
+  return { k, orders, timing };
+}
+
+// Ships with as each source writes it: a list, the website's free text, or both orders run together.
+function shipWithText(r, names) {
+  const list = [...names];
+  const pick = r();
+  if (pick < 0.4) return list;
+  if (pick < 0.7) return list.map((n, i) => (i ? "STOCK " : "CUSTOM ") + n).join(" + ");
+  if (pick < 0.85) return list.join("/");
+  return `Ship w/ #${list.join(" & ")}`;
+}
+
+const items = list => list.map(g => ({ order: g.order, id: g.id, size: g.size, team: g.team, ...(g.item ? { item: g.item } : {}) }));
+
+async function runShipment(sim, plan, r, totals) {
+  const { call, tick } = sim;
+  const story = [];
+  const say = s => { if (TRACE) story.push(s); };
+  const fail = msg => { throw new Error(`shipment ${plan.k} (${plan.orders.map(o => `${o.order}:${o.path}`).join(" ")}, ${plan.timing}): ${msg}\n${story.join("\n")}`); };
+  const cardOf = async order => (await call("GET", `/shipments?order=${order}`)).body.card;
+  const completions = [];   // { id, labels, by }
+  const labelTries = [];
+  let refs = 0;
+  const live = new Set();   // box refs started and not removed
+
+  const workers = plan.orders.map(o => ({ o, arrived: false, finished: false, table: [...o.garments], packed: new Set(), late: false }));
+  const byOrder = new Map(workers.map(w => [w.o.order, w]));
+
+  const handleCompleted = async (body, w) => {
+    if (!body?.completed) return;
+    completions.push({ id: body.card.id, labels: body.labels, by: w.o.station });
+    say(`  ✓ shipment ${body.card.id} complete at ${w.o.station}: ${body.labels.y} boxes`);
+    // Everything it knows must be finished and every box closed.
+    if (body.card.waiting.length) fail(`completed with order ${body.card.waiting.join(", ")} still to come`);
+    if (body.card.boxes.some(b => b.state !== "closed")) fail("completed with a box still open");
+    for (const ord of body.card.orders) { const ww = byOrder.get(ord.order); if (ww && !ww.finished) fail(`completed while order ${ord.order} had not finished (sim's own record)`); }
+    const p = await call("POST", `/shipments/${body.card.id}/labels`, { station: w.o.station });
+    if (p.status !== 200) fail(`the station that completed it could not print the labels: ${p.body.error}`);
+    totals.labels++;
+    // Another station trying again prints nothing.
+    if (r() < 0.3) { const again = await call("POST", `/shipments/${body.card.id}/labels`, { station: "st-station9" }); if (again.status !== 409) fail("the labels printed twice"); }
+  };
+
+  const closeBox = async (w, id, b) => {
+    const res = await call("POST", `/shipments/${id}/boxes/${b.n}/close`, { station: w.o.station, order: w.o.order, weight: 5 + r() * 40 });
+    if (res.status === 200) { say(`  ${w.o.station} closed Box ${b.n}`); totals.closed++; await handleCompleted(res.body, w); }
+    else if (res.body.closed || res.body.merged || /no Box/.test(res.body.error)) totals.raceClosed++;
+    else if (/empty/.test(res.body.error)) { const d = await call("DELETE", `/shipments/${id}/boxes/${b.n}`); if (d.status === 200) { live.delete(b.ref); await handleCompleted(d.body, w); } }
+    else fail(`close Box ${b.n}: ${res.body.error}`);
+  };
+
+  const arrive = async w => {
+    const { o } = w;
+    if (o.daysLater) tick(3 * 86400000);
+    if (o.path === "outside") {
+      // Typed in afterwards: each box with what went in it; some left open for an order to come.
+      const boxes = []; let rest = [...o.garments];
+      while (rest.length) { const n = 1 + Math.floor(r() * 15); boxes.push({ items: items(rest.slice(0, n)), weight: 3 + r() * 30, open: r() < 0.25 }); rest = rest.slice(n); }
+      const res = await call("POST", "/shipments/outside", { order: o.order, shipWith: shipWithText(r, o.names), boxes });
+      if (res.status !== 200) { if (/complete/.test(res.body.error)) { w.late = true; totals.lateLinks++; w.arrived = w.finished = true; w.table = []; say(`  ${o.order} typed in after its shipment shipped: refused`); return; } fail(`outside ${o.order}: ${res.body.error}`); }
+      say(`  ${o.order} typed in: boxes ${res.body.boxes.join(", ")}`);
+      w.arrived = w.finished = true; w.table = [];
+      await handleCompleted(res.body, w);
+      if (res.body.mustClose) await closeLeft(w, res.body.card);
+      return;
+    }
+    const res = await call("POST", "/shipments/order", { order: o.order, state: "running", station: o.station, path: o.path, shipWith: shipWithText(r, o.names) });
+    if (res.status !== 200) fail(`arrive ${o.order}: ${res.body.error}`);
+    if (res.body.refused?.length) { totals.lateLinks++; w.late = true; say(`  ${o.order} links refused: ${res.body.refused.map(x => x.why).join("; ")}`); }
+    w.arrived = true; say(`  ${o.order} (${o.path}) arrives at ${o.station}, shipment ${res.body.card.id}`);
+  };
+
+  // Every box still open is closed (or taken away when empty) by the station that finished last.
+  const closeLeft = async (w, card) => {
+    for (const b of card.boxes.filter(x => x.state === "open")) await closeBox(w, card.id, b);
+  };
+
+  const step = async w => {
+    const { o } = w;
+    if (!w.arrived) return arrive(w);
+    if (w.finished) return;
+    const card = await cardOf(o.order);
+    const open = card.boxes.filter(b => b.state === "open");
+    const mine = open.filter(b => b.holder === o.station);
+    const free = open.filter(b => !b.holder);
+    const x = r();
+    if (!w.table.length) {
+      // Everything packed: finish. Boxes with room stay open while orders are to come; some are let go.
+      for (const b of mine) if (r() < 0.4) await call("POST", `/shipments/${card.id}/boxes/${b.n}/letgo`, { station: o.station });
+      const f = await call("POST", "/shipments/order", { order: o.order, state: "finished", station: o.station, path: o.path });
+      if (f.status !== 200) fail(`finish ${o.order}: ${f.body.error}`);
+      w.finished = true; say(`  ${o.order} finished`);
+      await handleCompleted(f.body, w);
+      if (f.body.mustClose) await closeLeft(w, f.body.card);
+      return;
+    }
+    if (x < 0.04 && free.length) { const b = free[0]; const t = await call("POST", `/shipments/${card.id}/boxes/${b.n}/takeover`, { station: o.station }); if (t.status === 200) { totals.takeovers++; say(`  ${o.station} took over Box ${b.n}`); } return; }
+    if (x < 0.07 && mine.length) { await call("POST", `/shipments/${card.id}/boxes/${mine[0].n}/letgo`, { station: o.station }); totals.letGo++; return; }
+    if (x < 0.11 && open.some(b => b.count)) { const b = open.filter(y => y.count)[Math.floor(r() * open.filter(y => y.count).length)]; totals.closeAnywhere++; return closeBox(w, card.id, b); }
+    if (x < 0.13 && w.packed.size) {
+      // Some garments come back out onto the table.
+      const back = [...w.packed].slice(0, 1 + Math.floor(r() * 3));
+      const inBox = open.find(b => b.orders.includes(o.order));
+      if (inBox) {
+        const res = await call("POST", `/shipments/${card.id}/boxes/${inBox.n}/out`, { keys: back.map(id => `${o.order}|${id}`) });
+        if (res.status === 200 && res.body.removed) {
+          const st = sim.hub.state().shipments; const sh = Object.values(st.shipments).find(s => s.id === card.id);
+          const still = new Set(Object.values(sh.boxes).flatMap(b => b.items.filter(it => it.order === o.order).map(it => it.id)));
+          for (const id of back) if (!still.has(id)) { w.packed.delete(id); w.table.push(o.garments.find(g => g.id === id)); }
+        }
+      }
+      return;
+    }
+    let target = mine[Math.floor(r() * mine.length)] || (r() < 0.5 ? free[0] : null) || (r() < 0.2 ? open[Math.floor(r() * open.length)] : null);
+    if (!target || x > 0.93) {
+      const ref = `${o.order}-${++refs}`;
+      const s = await call("POST", "/shipments/boxes", { order: o.order, station: o.station, ref });
+      if (s.status !== 200) fail(`start a box for ${o.order}: ${s.body.error}`);
+      if (r() < 0.05) { const again = await call("POST", "/shipments/boxes", { order: o.order, station: o.station, ref }); if (again.body.n !== s.body.n) fail("a press sent twice made two boxes"); }
+      live.add(ref); totals.started++;
+      say(`  ${o.station} starts Box ${s.body.n} for ${o.order}`);
+      target = { n: s.body.n, ref }; card.id = s.body.id;
+    }
+    // What goes in: a whole size at once (packed only), a handful (counted), or one to three garments (inspected).
+    let pick;
+    if (o.path === "packed") { const size = w.table[0].size; pick = w.table.filter(g => g.size === size); if (pick.length > 12 && r() < 0.5) pick = pick.slice(0, 1 + Math.floor(r() * pick.length)); }
+    else pick = w.table.slice(0, o.path === "counted" ? 1 + Math.floor(r() * 5) : 1 + Math.floor(r() * 3));
+    const res = await call("POST", `/shipments/${card.id}/boxes/${target.n}/put`, { items: items(pick), station: o.station });
+    if (res.status === 200) {
+      for (const g of pick) w.packed.add(g.id);
+      const ids = new Set(pick.map(g => g.id)); w.table = w.table.filter(g => !ids.has(g.id));
+      if (res.body.count >= 20 + Math.floor(r() * 30)) await closeBox(w, card.id, { n: target.n, ref: target.ref });   // full
+    } else if (res.body.closed || res.body.merged || /no Box/.test(res.body.error)) totals.racePut++;   // closed (or renumbered by a merge) under us: read again
+    else fail(`put in Box ${target.n}: ${res.body.error}`);
+  };
+
+  let guard = 0;
+  while (workers.some(w => !w.finished)) {
+    if (++guard > 20000) fail("did not end");
+    const ready = workers.filter(w => !w.finished && (!w.o.after || byOrder.get(w.o.after.order).finished));
+    if (!ready.length) fail("no order can go on");
+    // Now and then two stations act at the same moment (both start a box, both press Box done …).
+    if (ready.length > 1 && r() < 0.25) {
+      const a = ready[Math.floor(r() * ready.length)], b = ready.filter(x => x !== a)[Math.floor(r() * (ready.length - 1))];
+      await Promise.all([step(a), step(b)]); totals.together++;
+    } else await step(ready[Math.floor(r() * ready.length)]);
+    // "of Y" never handed out early: a station trying the labels of a shipment not yet complete is refused.
+    if (r() < 0.02) {
+      const any = workers.find(w => w.arrived);
+      const card = any && await cardOf(any.o.order);
+      if (card && !card.complete) { labelTries.push(card.id); const t = await call("POST", `/shipments/${card.id}/labels`, { station: "st-station1" }); if (t.status !== 409) fail('"Box N of Y" handed out before the shipment was complete'); if (card.y !== null) fail("Y shown before the shipment was complete"); }
+    }
+    tick(1000 + Math.floor(r() * 60000));
+  }
+
+  // The end: every shipment these orders ended in.
+  const store = sim.hub.state().shipments;
+  const ids = new Set(plan.orders.map(o => (Object.values(store.shipments).find(s => !s.mergedInto && s.orders[o.order]) || {}).id));
+  for (const id of ids) {
+    const sh = store.shipments[id];
+    if (!sh) fail("an order is in no shipment");
+    const boxes = Object.entries(sh.boxes);
+    for (const [key, b] of boxes) if (Number(key) !== b.n) fail(`Box ${b.n} kept under ${key}`);
+    const ns = boxes.map(([, b]) => b.n);
+    if (new Set(ns).size !== ns.length) fail("two boxes with one number");
+    // Every garment of every order of the shipment in exactly one box.
+    const seen = new Map();
+    for (const [, b] of boxes) for (const it of b.items) { const k = `${it.order}|${it.id}`; if (seen.has(k)) fail(`${k} in Box ${seen.get(k)} and Box ${b.n}`); seen.set(k, b.n); }
+    for (const ord of Object.keys(sh.orders)) {
+      const w = byOrder.get(ord); if (!w) fail(`order ${ord} from nowhere`);
+      for (const g of w.o.garments) if (!seen.has(`${ord}|${g.id}`) && !w.late) fail(`${ord}|${g.id} in no box`);
+    }
+    if (!sh.completedAt) {
+      const left = Object.values(sh.orders).filter(o => o.state !== "finished");
+      fail(`the shipment never completed: ${left.length ? `waiting for ${left.map(o => o.order).join(", ")}` : "boxes still open"}`);
+    }
+    const done = completions.filter(c => c.id === id);
+    if (done.length !== 1) fail(`completed ${done.length} times`);
+    const { labels } = done[0];
+    const closed = boxes.filter(([, b]) => b.state === "closed").length;
+    if (labels.y !== closed || labels.boxes.length !== closed) fail(`Y is ${labels.y}, the shipment has ${closed} boxes`);
+    const xs = labels.boxes.map(b => b.x).sort((a, b) => a - b);
+    if (xs.some((x, i) => x !== i + 1)) fail(`X is not 1..${closed}`);
+    if (!sh.labels.printedAt) fail("the labels never printed");
+    totals.moved += labels.boxes.filter(b => b.moved).length;
+    totals.relabel += labels.boxes.filter(b => b.relabel).length;
+    totals.boxes += closed;
+  }
+  // No box started and lost (every ref still live is in the final shipments).
+  const refsNow = new Set(Object.values(store.shipments).flatMap(s => Object.values(s.boxes).map(b => b.ref)));
+  for (const ref of live) if (!refsNow.has(ref)) fail(`box ${ref} started and lost`);
+  totals.shipments += ids.size;
+  if (ids.size > 1) totals.split++;
+  if (TRACE) console.log(`shipment ${plan.k} ${plan.timing}: ${plan.orders.map(o => `${o.order}:${o.path}/${o.by} names ${[...o.names].join(",") || "-"}`).join(" · ")}\n${story.join("\n")}`);
+}
+
+describe("shipment simulation", () => {
+  it(`${SHIPMENTS} random shipments, every path and timing`, async () => {
+    const sim = makeHub();
+    const r = rng(SEED);
+    const totals = { shipments: 0, boxes: 0, started: 0, closed: 0, labels: 0, together: 0, takeovers: 0, letGo: 0, closeAnywhere: 0, raceClosed: 0, racePut: 0, lateLinks: 0, split: 0, moved: 0, relabel: 0 };
+    try {
+      for (let k = 0; k < SHIPMENTS; k++) await runShipment(sim, planShipment(r, k, 3000000 + k * 10), r, totals);
+    } finally {
+      sim.hub.close(); try { fs.unlinkSync(sim.file); } catch { /* never written */ }
+    }
+    console.log(`SIM SUMMARY shipments=${SHIPMENTS} hub-shipments=${totals.shipments} boxes=${totals.boxes} started=${totals.started} labels=${totals.labels} two-at-once=${totals.together} takeovers=${totals.takeovers} let-go=${totals.letGo} box-done-elsewhere=${totals.closeAnywhere} closed-under-us=${totals.raceClosed + totals.racePut} late-links=${totals.lateLinks} split=${totals.split} renumbered-after-merge=${totals.relabel} x-not-n=${totals.moved}`);
+    expect(totals.labels).toBe(totals.shipments);
+  }, 600000);
+});
