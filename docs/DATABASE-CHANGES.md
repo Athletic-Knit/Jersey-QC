@@ -8,11 +8,11 @@ It is kept up to date by a daily check of the repository (see "How this note is 
 
 | Branch | Commit | Merged into development? |
 |---|---|---|
-| `development` | `18184ab` (15 Dec 2026) | — |
+| `development` | `117ae57` (16 Dec 2026) | — |
 | `feature/database` | `29cad9c` (9 Dec 2026) | yes: `development` is at `feature/database`'s last commit (`29cad9c`, 9 Dec 2026), and `origin/database` and `origin/database-start-order` are merged too. The database is on `development` now (migrations 008 to 010) |
 | `Shiv_feature` | `88a0bd9` (11 Dec 2026) | yes (not a `feature/*` branch; nothing new since 11 Dec) |
 | `Shiv_feature-outside-box` | `6bf45db` (10 Dec 2026) | yes (new on 10 Dec, not a `feature/*` branch; all of it is in `development`) |
-| `Arshil_feature` | `18184ab` (15 Dec 2026) | yes: it is `development`'s last commit (not a `feature/*` branch; the 21 commits of 14 and 15 Dec are the UAT changes, items 25 to 29) |
+| `Arshil_feature` | `4e6f4a3` (15 Dec 2026) | yes (not a `feature/*` branch; the 21 commits of 14 and 15 Dec are the UAT changes, items 25 to 29; the 7 after `18184ab` are the UAT of 15 Dec, items 30 to 33; `development` has one more, `117ae57`) |
 | `feature/supervisor-board` | `3a5064e` (4 Dec 2026) | yes (`1f789ae`, 4 Dec 2026) |
 | `feature/box-done-weight-only` | `538481f` (3 Dec 2026) | yes, through `feature/packing-sizes` |
 | `feature/packing` | `987d7f7` (4 Dec 2026) | yes |
@@ -21,13 +21,13 @@ It is kept up to date by a daily check of the repository (see "How this note is 
 | `feature/packing-floor-fixes` | `cabef53` (4 Dec 2026) | yes |
 | `feature/configurable-labels`, `feature/packing-fixes`, `feature/label-marks`, `feature/remove-sticker`, `feature/print-at-complete`, `feature/packlist-grid` | — | yes, through `e71823a` |
 
-The other `feature/*` branches were merged into `development` and deleted from GitHub (checked 9 Dec 2026). `feature/database` is the only one left, and it is merged too (checked 15 Dec 2026: no new `feature/*` branch).
+The other `feature/*` branches were merged into `development` and deleted from GitHub (checked 9 Dec 2026). `feature/database` is the only one left, and it is merged too (checked 16 Dec 2026: no new `feature/*` branch).
 
 `development` keeps its own copy of this note (changed in `d452439` and `5e34394`, 9 Dec 2026, with the sections "The floor notes of 7-8 Dec" and "Noam's review of the 8 Dec features"). On 11 Dec 2026 (`88a0bd9`) it also got a "Status" paragraph naming four things not reviewed yet (outside-order records, `fill` on box answers, `state.measures`, `repeats`): they are items 20 to 23 here. The two copies differ: when `node-server` and `development` meet, keep one.
 
 `node-server` last took `development` at `db73a85` (2 Dec 2026).
 
-Nothing in `db/` changed between `88a0bd9` and `18184ab`: `development` still ends at migration 010. Production and testing run the Node server since 14 Dec 2026 (`502e0d4`, first promotion `f987ace`).
+Nothing in `db/` changed between `88a0bd9` and `117ae57`: `development` still ends at migration 010. Production and testing run the Node server since 14 Dec 2026 (`502e0d4`, first promotion `f987ace`). On 16 Dec 2026 `origin/testing` and `origin/production` are both at `4e6f4a3`: the UAT changes of 14 and 15 Dec (items 25 to 33, but not `117ae57`) are on the floor, and none of their database work is built yet.
 
 ## The changes
 
@@ -204,6 +204,8 @@ Since then (11 Dec 2026, `d56c464`, `d007b7f`, `787f8a5`; still not built: `deve
 
 Since then (14 Dec 2026, `483dc8a`): an outside order can be removed. See item 25, which is a must.
 
+Update, 15 Dec 2026 (`9ec7f90`, `cb6d27b`): the form now saves an outside order's boxes under the numbers it shows, which go on after the boxes of the orders it ships with (Box 4 and 5 after the shipment's 3), not 1, 2. A station does the same: its new boxes are numbered above the ship-with orders' boxes (`setBinBase`, `nextBinNumber` in roster.js). So an order's `bin` numbers need not start at 1, and an outside order saved again can come back with other numbers. For the import: a saved-again outside order's boxes are replaced, not upserted by `bin`, or the old numbers stay as empty boxes. No view may take the highest `bin` as the number of boxes. And a box left open by an outside order is now taken whatever its team or size, under a key of its own that ends in its number (`openBoxKeys` with `manual`: `carriedKey("label · order · Box N")`), and `boxFit` no longer refuses such a box. Check that item 19's code finds the first order's box from that key.
+
 ### 21. How full a box was (`development`, 11 Dec 2026, `701f9f6`, `ac60f9f`): must, small
 
 What changed: stations send box answers again. Since Start a box (30 Nov 2026) nothing called `POST /api/hub/boxes`; now Box done asks "How full is it?" and an answered close is sent with `fill`: `ok` (about right), `room` (room left) or `tight` (too full), beside `counts`, `box`, `suggested`, `shown`, `station`, `order`, `bin`. The hub keeps `fill` on the row in `state.boxAnswers` (the newest 3000). `fitBoxModel` reads it: `ok` says the load is this box's, `room` only that the load is under this box's size, `tight` that it is at or over it. `boxAccuracy` scores only `ok` answers and answers from before `fill`.
@@ -250,6 +252,8 @@ The database: `garment.size` is the stored text, and the size views group by it.
 - A test: a typed order with a goalie size and a file with "A-XL Goalie" give one size in `reporting`'s size views.
 - Question for Noam: normalise at the import (stored text changes) or in the views (stored text stays as the file had it)?
 
+Update, 15 Dec 2026 (`b340056`, `149ddcb`): ladies goalie sizes exist now, written `LG-M` (`goalieSize` reads "L-M Goalie", "Ladies M Goalie" and "lg-m"; `sizeRank` puts them after ladies). The size grid can also add columns 5XL to 8XL or a typed one (`EXTRA_SIZES`, `cleanColumn` in `src/lib/sizegrid.js`), and `SIZE_ORDER` knows 6XL to 8XL. So the normalising here covers `LG-` too, and `paragonSize` and `sizeOf` should write it. Any size order the views keep by hand needs the three new sizes and the ladies goalie group. To check on the floor's side: `featureOf` in boxmodel.js for `LG-M` and for 6XL to 8XL (boxmodel.js did not change).
+
 ### 27. Tacking on an order (`development`, 14 Dec 2026, `07ca8eb`): should
 
 What changed: an order can be set up with tacking (the stitching round the neck): Tacking yes/no on the station's order setup and on the board's Assign. A sent roster carries `tacking` (`POST /rosters`, `POST /rosters/:id/edit`, in `summary`; `EDIT_WHEN_TAKEN` in rosteredit.js has it, so it can change on a taken order). The station keeps it in its saved session and the parked order. It is NOT in the station's report (`snapshotOf`), so the ledger's order record does not have it: an order started at a station from a file leaves no trace of its tacking on the hub. A new flag, `tacking` "Bad or missing tacking" (route stitcher, category Sewing, asked where, `needs: "tacking"`), is offered only on such an order; the Thread damage check catches it. Also a new garment type, `cut_sew` "Cut & Sew" in `JERSEY_TYPES` (construction stitched, inspected as ECHL).
@@ -277,6 +281,44 @@ What changed: `PUT /api/admin/board/operators` (`hub.boardOperators`): the board
 
 The database: `operator` rows are made from the names on events and records. A renamed operator becomes a second `operator` row, and the reports by operator (`pace_day_operator`, the Operators sheet) show one person as two, split at the day of the rename. The change log has the two lists but not which name became which. If someone asks for it: copy `settings.operators` into `setting` (key `operators`) so the current list is known, and an `operator.same_as` column a person fills in. Renames were rare while only developers could make them. Now a supervisor can, on the floor.
 - Question for Noam: is one person under two names in the operator reports acceptable, or should a rename on the board ask "is this the same person?" and store the old name (a floor change for Shiv and Arshil)?
+
+Update, 15 Dec 2026 (`149ddcb`): the board's Operators dialog now sends `renames` ({ new name: old name }) with the list, so the server knows which name became which. It uses that only to carry the PIN over (item 31); the change log line still has the two lists and no pairs. So the question above has a cheap answer on the floor's side: write the pairs in the change log line, or keep them in `settings`. Ask Shiv and Arshil.
+
+### 30. Hand tag on an order (`development`, 15 Dec 2026, `149ddcb`): should, small
+
+What changed: an order can be set up with a hand tag, a tick on every garment (`HandTagPicker` on the station's order setup and the board's Assign). A sent roster carries `handTag` (`POST /rosters`, `POST /rosters/:id/edit`, in `summary`). It is in `EDIT_FIELDS` but not in `EDIT_WHEN_TAKEN` (rosteredit.js), so it cannot change once a station took the order. The station keeps it in its saved session and the parked order. Like `tacking` (item 27) it is NOT in the station's report, so the ledger's order record does not have it. The order's checks get one more, `hand_tag` (`HAND_TAG_CHECK`, `withHandTag` in vigilance.js, `always: true`: ticked on every garment, a quick look too). No flag goes with it, and the ticks are not stored.
+
+The database:
+- `orders.has_hand_tag boolean` (migration 011), filled from sent rosters as `has_stop_sign` is, beside `has_tacking`. An edit is in `order_edit` already.
+- `inspection_check`: the import fills it from the checks in use. `hand_tag` is added per order at the station and is in no saved list, so it will not be there. Add it by hand in `reference` only if a report lists the checks.
+- The same question as item 27 for Shiv and Arshil: send `handTag` (and `tacking`) in the station's report, so an order started from a file has them too.
+
+### 31. A PIN for each operator (`development`, 15 Dec 2026, `149ddcb`): must, as a rule; nothing to build
+
+What changed: the supervisor sets a PIN of 4 to 8 digits for each operator on the board's Operators dialog (`PUT /api/admin/board/operators` with `pins` and `renames`). The admin file keeps them salted and hashed in `settings.operatorPins` ({ name in lower case: { salt, hash } }; `hashPin`, `nextOperatorPins` in admin-plugin.js). `/config` serves `pinNames`, the names that have one, never the PINs. `POST /api/admin/pin` takes `{ operator, pin }`. A name removed loses its PIN; a renamed one keeps it.
+
+The database: `import-hub.js` copies only the settings it names (`break_times`, `flag_catalogue`, `construction_types`, `label_set`, `print_rules`), so the hashes are not copied today. That must stay so: `operatorPins` never goes into `setting`, a view, a backup of `setting` handed to a reader, or a log. If the admin file is ever copied whole (the cut-over from `hub.json`), leave this key out, and add a test that the database has no `operatorPins` after a copy. Good for the reports: a name signed in with its own PIN is a surer operator name than one picked from a list. Nothing stored says which sign-ins used one.
+
+### 32. Typed sizes carry a style and a colour (`development`, 15 and 16 Dec 2026, `149ddcb`, `b340056`, `117ae57`): should
+
+What changed: Type sizes is now a grid like the Paragon form's SIZES block (`src/board/SizeGrid.jsx`, `src/lib/sizegrid.js`): a row a style and colour, its size range (A, Y, L, and G for goalie), how many of each size. `linesFromRows` gives lines `{ size, qty, style, colour }`. `typedRoster` (roster.js) keeps lines of one style, colour and size apart and writes `style` and `colour` on each row; `typedLines` reads them back. The board's Assign, the station's typed order and, since `117ae57`, the Ships with "Type its Qnty" step all use it, and a planned order sent from there (`sendShipRows`, `POST /rosters` with `plan: true`) keeps each row's style and colour. Before, a typed order had one style for all its rows and no colour.
+
+The database:
+- `garment.style` is filled from the row already. `colour` is not in `ROW_KEYS`, so it lands in `garment.extra` (`{"colour": "Black"}`), as a roster file's colour column does. Nothing is lost.
+- The size views group by size. A typed order of two styles now has two kinds of garment in one size, as Paragon's lines do. A view that sets Jersey QC's counts beside Paragon's lines (ordered against passed, by style) can now match by `style` and size for typed orders. Check the views that join `roster_line` or the Paragon lines to `garment` use the style when the garment has one.
+- `roster_line` has `style` and `extra`: if typed orders are written there, the colour goes in `extra` too.
+- If a report needs the colour as a column (the 4D-MPC handover lists colours), `garment.colour text` in migration 011, filled from the row's `colour`. Else nothing.
+- A test: a typed order with two rows of one size (two styles, one with a colour) gives garments with both styles and the colour in `extra`.
+
+### 33. Seconds a garment, and idle after 5 minutes (`development`, 15 Dec 2026, `149ddcb`): should
+
+What changed, two things about time:
+- `summarise` (export.js) has a new figure, `avgSec`: the active time divided by the garments passed, blank under two active minutes, the same rule as `perHour`. The screens now show it as "seconds a garment" in place of the median gap (58 an hour reads as 62 s, not 45 s). The order sheet has both ("Average seconds per garment", "Median seconds per garment").
+- The idle screen comes after 5 minutes untouched, not 3 (`IDLE_AFTER_MIN` in App.jsx), and never while the operator packs, works Still out, cleans, sets out or finishes. So the stored idle spells (`idle` on the order record, `shift.idle` in the day clock) are fewer and start later from 15 Dec on.
+
+The database:
+- The pace views are built to give what `summarise` gives (`db/gen-reporting.mjs`, `reporting.test.js`). Add `avg_seconds` beside `median_seconds`: active seconds / passed, rounded with `reporting.js_round`, NULL under two active minutes or with nothing passed. Add it to the test's comparison with `summarise`. 4D-MPC takes the timing data, so tell them which of the two they get. No migration, the views are generated.
+- Idle: nothing to build. A note in `docs/DATABASE.md` for anyone who compares idle minutes over weeks: before 15 Dec 2026 a spell started at 3 minutes and packing time could count as idle.
 
 ### 24. Changes that need nothing
 
@@ -318,6 +360,9 @@ The database: `operator` rows are made from the names on events and records. A r
 - The board's 👁 View on an unfinished order and 📊 Station summary (`StationSummary.jsx`, `stationDay` and `orderLine` in `src/board/util.js`, `c965688`): read from the ledger routes that exist, nothing stored. The summary's numbers are the record's `counts`; `reporting`'s pace views are the database's version.
 - The outside-order form's steps (the quantities first, then "boxed or packed yet?", `18184ab`) and a stock order saved as typed: the same `POST /api/hub/outside` body (`src/lib/outside.js` did not change). What is new is the removal, item 25.
 - The server's build swap retried on Windows (`f987ace`), `Development server.bat` without a Y (`e6931df`): servers only.
+- Up to 5 damage marks, set in the admin panel (1 to 9: `settings.inspection.marks`, `MAX_SPOTS` 5, `MARKS_LIMIT` 9 in garments.js, `cleanSpots` in labels.js; `149ddcb`): `flag_spot` has no limit on `n` and the import takes 10 spots a flag. A view or test that assumes 3 spots at most is wrong now. `settings.inspection` is not copied into `setting`.
+- Pressed Logos, a new decoration type (`pressed_logo` in `APP_TYPES`, `ADDED_TYPES` and `withAddedTypes` in construction.js; `149ddcb`): `run.construction` and `orders.construction` are stored as sent and take it. A saved `settings.qc` gets the type only when it is read, so `setting` `construction_types` can lack it until someone saves the admin panel: a report that names an order's types takes the label from the app's list when the saved one has none.
+- The UAT changes of 15 Dec 2026 that store nothing: questions asked in the page instead of the browser's box (`src/lib/ask.js`, `AskHost.jsx`, `f3c7c44`), full screen kept (`src/lib/fullscreen.js`), outside labels at Box done as "Box N" and at Finish as "Box N of Y" (`PRINT_RULES.boxFace`, `pack.numbered`), the packing list's layouts for a box sorted by size (`f2d0b9f`, `4e6f4a3`), the replay counting blank garments (`replay.js`). Print and screens. A saved `settings.printRules` is copied whole as before.
 
 ## Order of work for the week of 7 Dec
 
@@ -331,6 +376,9 @@ Steps 1 to 6 are done on `feature/database` (see "Done on feature/database" belo
 19. Item 28 with it (the newest `shipWith` wins; a group that lost its pairs goes): the same part of `import-hub.js`.
 20. Migration 011 also takes `orders.has_tacking` (item 27) and the one-time goalie size update (item 26), once Noam has said where the size is normalised. Run `reference` for the `tacking` reason and `cut_sew`.
 21. Item 29 only if the operator reports are used by name over weeks.
+22. Migration 011 also takes `orders.has_hand_tag` (item 30), beside `has_tacking`. `garment.colour` only if a report needs it (item 32).
+23. Item 33: `avg_seconds` in the generated pace views and in `reporting.test.js`. Small, no migration.
+24. Item 31: a test that no copy puts `operatorPins` in the database. With item 20's updates of 15 Dec (boxes replaced on a saved-again outside order, box numbers that do not start at 1).
 
 Done (9 Dec 2026):
 
