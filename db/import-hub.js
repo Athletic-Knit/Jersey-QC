@@ -589,7 +589,7 @@ export async function importHub(db, raw, { reference = null, photosDir = null, n
     const carriedRecs = garmentRecs.filter(r => list(r.carried).length).sort((a, b) => (a.firstSeen || 0) - (b.firstSeen || 0));
     for (const rec of carriedRecs) {
       const oid = oidOf(rec.order); if (!oid) continue;
-      for (const c of list(rec.carried).filter(plain)) {
+      for (const c of list(rec.carried).filter(plain).filter(c => !c.shipment)) {   // a shipment's box stays an order's own box here (the shipment tables keep it as one box)
         const fromKey = `${S(c.from).trim()}|${runOfStamp(c.fromRun)}|${S(c.fromBin ?? c.bin)}`, toKey = `${S(rec.order).trim()}|${runOfStamp(rec.run)}|${S(c.bin)}`;
         if (!S(c.from).trim() || fromKey === toKey) continue;
         let moved = 0;

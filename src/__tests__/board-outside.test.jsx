@@ -6,21 +6,22 @@ import { render, screen, cleanup, waitFor, fireEvent, act } from "@testing-libra
 import { createElement } from "react";
 
 const saved = [], removed = [];
-let lookup = {}, records = [];
+let lookup = {}, records = [], card = null;
 vi.mock("../lib/hub.js", async orig => {
   const m = await orig();
   return { ...m, hub: { ...m.hub,
     orderLookup: async n => lookup[n] || { found: false },
     orders: async () => ({ orders: records }),
+    shipment: async () => ({ card }),
     removeOutside: async order => { removed.push(order); return { ok: true }; },
     openBoxes: async () => ({ boxes: [{ id: "pb1", from: "278185", bin: "3", label: "Navy", by: "team", key: "Navy", items: [{ size: "A-L" }] }] }),
     outside: async body => { saved.push(body); return { ok: true, garments: 34, boxes: 2, open: [] }; },
   } };
 });
 import OutsideOrderDialog from "../board/OutsideOrderDialog.jsx";
-import { wantedOf } from "../lib/outside.js";
+import { wantedOf, outsideRecord } from "../lib/outside.js";
 
-beforeEach(() => { saved.length = 0; removed.length = 0; lookup = {}; records = []; });
+beforeEach(() => { saved.length = 0; removed.length = 0; lookup = {}; records = []; card = null; });
 afterEach(() => { cleanup(); });
 const rosters = [{ id: "x", orderNumber: "278185", customer: "Eagle Beaver" }];
 const roster = [...Array(17)].map((_, i) => ({ name: "P" + i, number: String(i), team: i < 12 ? "Navy" : "Red", size: i < 10 ? "A-M" : "A-L" }));
@@ -47,9 +48,9 @@ describe("Packed outside Jersey QC", () => {
     await waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0]).toMatchObject({ order: "278190", customer: "Eagle Beaver Sports", shipWith: ["278185"], by: "Sam" });
     expect(saved[0].boxes).toEqual([
-      // Its own boxes are saved under the numbers the form shows (15 Dec 2026): after the box it went into, Box 2 and 3.
-      { team: "Navy", style: "", sizes: [{ size: "A-M", qty: 10 }], open: false, into: "", bin: "2" },
-      { team: "Red", style: "", sizes: [{ size: "A-L", qty: 4 }], open: false, into: "", bin: "3" },
+      // New boxes send no number: the hub numbers them by the shipment's counter (formBoxBin, 16 Dec 2026).
+      { team: "Navy", style: "", sizes: [{ size: "A-M", qty: 10 }], open: false, into: "", bin: "" },
+      { team: "Red", style: "", sizes: [{ size: "A-L", qty: 4 }], open: false, into: "", bin: "" },
       { team: "Navy", style: "", sizes: [{ size: "A-L", qty: 2 }], open: false, into: "pb1", bin: "" },
     ]);
     expect(await screen.findByTestId("outside-done")).toBeTruthy();
@@ -82,6 +83,26 @@ describe("Packed outside Jersey QC", () => {
     expect(await screen.findByTestId("outside-removed")).toBeTruthy();
     expect(saved).toHaveLength(0);
     confirm.mockRestore();
+  });
+
+  // Fable's review, 16 Dec 2026: saved again, a box sends the number it was saved under, not the number the form shows. Here
+  // the box left open (Box 1) holds another order's garment, so the form shows the boxes from Box 2; the hub must still get
+  // 1 and 2, or it can't find Box 1 at the station and refuses every save.
+  it("an order saved before sends each box's saved number, a new box none", async () => {
+    records = [{ ...outsideRecord({ order: "400001", customer: "C", shipWith: ["400002"], by: "", binBy: "team", boxes: [
+      { team: "Hawks", style: "", sizes: [{ size: "A-S", qty: 5 }], open: true, into: "", bin: "1" },
+      { team: "Hawks", style: "", sizes: [{ size: "A-L", qty: 8 }], open: false, into: "", bin: "2" } ] }, { at: 1 }), lastSeen: 1 }];
+    card = { id: "s1", next: 3, orders: [{ order: "400001" }, { order: "400002" }], boxes: [
+      { n: 1, state: "open", holder: "st-station2", orders: ["400001", "400002"] }, { n: 2, state: "closed", holder: null, orders: ["400001"] }] };
+    render(createElement(OutsideOrderDialog, { rosters, by: "Sam", onClose() {} }));
+    fireEvent.change(screen.getByTestId("outside-order"), { target: { value: "400001" } });
+    await waitFor(() => expect(screen.getByLabelText("Box 2 A-L").value).toBe("8"), { timeout: 2000 });
+    fireEvent.click(screen.getByTestId("outside-add"));
+    fireEvent.change(screen.getByLabelText("Box 3 add a size"), { target: { value: "A-M" } });
+    fireEvent.change(screen.getByLabelText("Box 3 A-M"), { target: { value: "2" } });
+    fireEvent.click(screen.getByTestId("outside-save"));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0].boxes.map(b => b.bin)).toEqual(["1", "2", ""]);
   });
 
   it("wantedOf: Paragon's garments when the website has no roster", () => {

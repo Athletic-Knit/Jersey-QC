@@ -6,14 +6,16 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
 import { createElement } from "react";
 
-const sent = [];
+const sent = [], asked = [];
 vi.mock("../lib/hub.js", async orig => {
   const m = await orig();
   return { ...m, hub: { ...m.hub,
     orderLookup: async () => ({ found: false }),
     orders: async n => ({ orders: n === "262598" ? [{ order: "262598", station: "outside", customer: "Trudy" }] : [] }),
-    openBoxes: async orders => ({ boxes: [].concat(orders).includes("262604")
-      ? [{ id: "pb9", from: "262598", bin: "1", by: "team", key: "quinte red devils", label: "Quinte Red Devils", orders: ["262598", "262604"], items: Array(15).fill({}), manual: true }] : [] }),
+    openBoxes: async orders => { asked.push([].concat(orders)); return { boxes: [].concat(orders).includes("262604")
+      ? [{ id: "pb9", from: "262598", bin: "1", by: "team", key: "quinte red devils", label: "Quinte Red Devils", orders: ["262598", "262604"], items: Array(15).fill({}), manual: true }]
+      : [].concat(orders).includes("264604")
+        ? [{ id: "pb7", from: "264597", bin: "7", by: "team", key: "time out", label: "Time Out", orders: ["264597", "264604"], items: Array(5).fill({}), manual: true, inShipment: true }] : [] }; },
     sendRoster: async body => { sent.push(body); return { ok: true, id: "r1" }; },
     learned: async () => ({}),
     ledger: async () => ({ orders: [], days: [] }),
@@ -21,7 +23,7 @@ vi.mock("../lib/hub.js", async orig => {
 });
 import AssignOrderDialog from "../board/AssignOrderDialog.jsx";
 
-afterEach(() => { cleanup(); sent.length = 0; });
+afterEach(() => { cleanup(); sent.length = 0; asked.length = 0; });
 const sortBtn = w => [...document.querySelectorAll("button[aria-pressed]")].find(b => b.textContent.startsWith(w));
 
 describe("Assign an order: a box left open for it", () => {
@@ -36,5 +38,16 @@ describe("Assign an order: a box left open for it", () => {
     expect(screen.getByTestId("assign-waiting-pb9").textContent).not.toMatch(/takes it at the start/);
     fireEvent.click(screen.getByTestId("assign-waiting-sort-pb9"));
     expect(sortBtn("By team").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  // S09 (16 Dec 2026): a box the outside-order form also put in the shipment is the shipment's (taken over and closed on
+  // Packing); no station takes it at the start, so it is not named and the order's sort does not follow it.
+  it("a box of the shipment (inShipment) is not named, and the sort does not follow it", async () => {
+    render(createElement(AssignOrderDialog, { stations: [], age: () => 0, rosters: [], by: "Sam", onClose: () => {} }));
+    fireEvent.change(screen.getByTestId("assign-order"), { target: { value: "264604" } });
+    await waitFor(() => expect(asked.some(o => o.includes("264604"))).toBe(true));
+    await new Promise(r => setTimeout(r, 50));
+    expect(screen.queryByTestId("assign-waiting-pb7")).toBeNull();
+    expect(sortBtn("By size").getAttribute("aria-pressed")).toBe("true");
   });
 });

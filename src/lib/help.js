@@ -718,7 +718,7 @@ export const HELP_TOPICS = [
     words: ["unconfirmed", "not confirmed", "journal", "read"],
   }),
   T({
-    id: "later", group: "howto", screens: ["later", "packing"], updated: "2026-12-14",
+    id: "later", group: "howto", screens: ["later", "packing"], updated: "2026-12-16",
     title: "Finish later",
     when: "The order cannot be finished today (garments out for repair, missing, not scanned), or the done screen reads \"Order N is waiting\".",
     steps: [
@@ -727,7 +727,7 @@ export const HELP_TOPICS = [
       "**🖨 Print the missing list and finish later** prints what is in no box, and why (the MISSING list; no packing lists), then saves the order. **⏸ Finish later, no print** saves it without printing.",
       "The whole order is saved on the server and the station is free. A printer that fails stops before saving, with the order still open, and says so.",
     ],
-    watch: "The boxes' labels have not printed yet: they print when the order is picked up and finished complete. What already printed (the open-items lists, the sign-off) is remembered and prints again only if it changed.",
+    watch: "The boxes' labels have not printed yet: they print when the order is picked up and finished complete. What already printed (the open-items lists, the sign-off) is remembered and prints again only if it changed. A box of a shipment that is still open stays open, let go: whoever picks the order up, or any station, taps ✋ Take it over on Packing.",
     next: ["pickup"],
     words: ["pause", "park", "tomorrow", "set aside", "unfinished", "not in box", "print the lists", "missing list"],
   }),

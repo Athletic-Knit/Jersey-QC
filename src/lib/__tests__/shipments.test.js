@@ -181,6 +181,37 @@ describe("the hub's shipment routes", () => {
     expect((await call("GET", "/shipments?order=267113")).body.card.orders.find(o => o.order === "267113").state).toBe("finished");
   });
 
+  // Fable's review (16 Dec 2026, scenario 11): Finish later let the boxes go only from the station page's parkOrder, after
+  // the shipment card had loaded; the Resume dialog's set-aside (setAsideSaved) and a park before the card came released
+  // nothing. The hub's park route lets go every open box of the order's shipment that the parking station holds.
+  it("putting an order aside (POST /unfinished) lets go the boxes the parking station holds, and only those", async () => {
+    const { call } = makeHub();
+    await call("POST", "/shipments/order", { order: "104317", state: "running", station: "st-station1", shipWith: ["104318"] });
+    await call("POST", "/shipments/order", { order: "104318", state: "running", station: "st-station3" });
+    const a = (await call("POST", "/shipments/boxes", { order: "104318", station: "st-station3", ref: "s3" })).body;
+    const b = (await call("POST", "/shipments/boxes", { order: "104317", station: "st-station1", ref: "s1" })).body;
+    await call("POST", `/shipments/${b.id}/boxes/${b.n}/put`, { items: items("104317", 2), station: "st-station1" });
+    const closed = (await call("POST", "/shipments/boxes", { order: "104317", station: "st-station1", ref: "s1b" })).body;
+    await call("POST", `/shipments/${b.id}/boxes/${closed.n}/put`, { items: items("104317", 1, 3), station: "st-station1" });
+    await call("POST", `/shipments/${b.id}/boxes/${closed.n}/close`, { station: "st-station1", weight: 5 });
+    // No shipment card on the page, no shipMode in the session: the hub does it from the order and the station alone.
+    const park = await call("POST", "/unfinished", { station: "st-station1", order: "104317", run: 1, out: [{ id: "4", status: "todo" }], session: { orderNumber: "104317" } });
+    expect(park.status).toBe(200);
+    const card = (await call("GET", "/shipments?order=104317")).body.card;
+    const of = n => card.boxes.find(x => x.n === n);
+    expect(of(b.n)).toMatchObject({ state: "open" });
+    expect(of(b.n).holder || null).toBeNull();                       // let go: any station may take it over
+    expect(of(a.n).holder).toBe("st-station3");                      // another station's box is not touched
+    expect(of(closed.n).state).toBe("closed");                       // a closed box stays closed
+    expect((await call("POST", `/shipments/${b.id}/boxes/${b.n}/takeover`, { station: "st-station2" })).status).toBe(200);
+  });
+
+  it("parking an order that is in no shipment changes nothing and still parks", async () => {
+    const { call } = makeHub();
+    const park = await call("POST", "/unfinished", { station: "st-station1", order: "555001", run: 1, out: [], session: { orderNumber: "555001" } });
+    expect(park.status).toBe(200);
+  });
+
   it("unknown orders and shipments are 404", async () => {
     const { call } = makeHub();
     expect((await call("GET", "/shipments?order=111111")).status).toBe(404);
@@ -232,5 +263,240 @@ describe("the hub's outside route in the shipment (step 6)", () => {
     expect(pool).toEqual([expect.objectContaining({ bin: "3", inShipment: true })]);
     expect((await call("DELETE", "/outside/278186")).status).toBe(200);
     expect((await call("GET", "/shipments?order=278185")).body.card.boxes.map(b => b.n)).toEqual([1]);
+  });
+
+  it("an order typed in on the board and then started at a station is refused whole: its record and boxes stay", async () => {
+    const { call } = makeHub();
+    await call("POST", "/outside", { order: "310001", shipWith: ["310002"], boxes: [{ team: "H", sizes: [{ size: "A-L", qty: 5 }] }] });
+    await call("POST", "/shipments/order", { order: "310001", state: "running", station: "st-station1", path: "inspected" });
+    const del = await call("DELETE", "/outside/310001");
+    expect(del.status).toBe(409);
+    expect((await call("GET", "/orders?q=310001")).body.orders.filter(r => r.station === "outside")).toHaveLength(1);
+    const card = (await call("GET", "/shipments?order=310001")).body.card;
+    expect(card.boxes.map(b => [b.n, b.state, b.count])).toEqual([[1, "closed", 5]]);
+    expect(card.orders.map(o => o.order)).toContain("310001");
+  });
+});
+
+// Removing an outside order on the board (dropOutside), round 2 of Fable's review (16 Dec 2026). The board's removal wins
+// over a Ships with of an order that was in the shipment then (its roster, sent again with every report); a NEW naming
+// after the removal is a real Ships with; and the order coming back by itself joins the orders that named it again, so
+// orders that named each other never ship apart. Labels: the same Y keeps what printed, the completing station is kept.
+describe("removing an outside order (dropOutside)", () => {
+  const A = "300021", B = "300022", C = "300023";
+  const closedBox = (st, order, n = 2) => { const s = S.startBox(st, order, { station: "st-station1" }); S.putIn(st, s.id, s.n, items(order, n)); S.closeBox(st, s.id, s.n, { station: "st-station1", order }); return s; };
+
+  it("a new order that names the removed order after the removal keeps it in its shipment; started, it is there", () => {
+    const st = S.emptyStore();
+    S.saveOutside(st, A, { shipWith: [B], own: [{ items: items(A, 3) }] });
+    S.link(st, B, [A], { station: "st-station1" });
+    expect(S.dropOutside(st, A).ok).toBe(true);
+    S.link(st, B, [A]);                                   // B's roster, sent again: A stays out
+    expect(Object.keys(S.shipmentOfOrder(st, B).orders)).toEqual([B]);
+    S.saveOutside(st, C, { shipWith: [A, B], own: [{ items: items(C, 2) }] });   // typed in after the removal: a real naming
+    const sh = S.shipmentOfOrder(st, C);
+    expect(Object.keys(sh.orders).sort()).toEqual([A, B, C]);
+    expect(sh.orders[A].state).toBe("named");
+    S.link(st, A, []);                                    // A really starts, naming nobody
+    expect(S.shipmentOfOrder(st, A).id).toBe(S.shipmentOfOrder(st, C).id);
+  });
+
+  it("the removed order coming back with no Ships with of its own joins the order that named it, and Box N of Y prints again", () => {
+    const st = S.emptyStore();
+    S.saveOutside(st, A, { shipWith: [B], own: [{ items: items(A, 3) }] });
+    S.link(st, B, [A], { station: "st-station1" });
+    S.setOrderState(st, B, "running", { station: "st-station1" });
+    S.dropOutside(st, A);
+    const s = closedBox(st, B);
+    S.link(st, B, [A]);
+    expect(S.setOrderState(st, B, "finished", { station: "st-station1" }).completed).toBe(true);
+    expect(S.labelsPrinted(st, s.id, { station: "st-station1" }).ok).toBe(true);
+    S.setOrderState(st, A, "running", { station: "st-station2" });   // sent to a station after all
+    const sh = S.shipmentOfOrder(st, B);
+    expect(S.shipmentOfOrder(st, A).id).toBe(sh.id);
+    expect(S.isComplete(sh)).toBe(false);
+    expect(S.shipmentCard(sh).waiting).toEqual([A]);
+    expect(sh.stale).toMatchObject({ y: 1 });
+  });
+
+  it("a complete shipment whose labels were not claimed yet keeps the station that completed it", () => {
+    const st = S.emptyStore();
+    S.saveOutside(st, A, { shipWith: [B], own: [{ items: items(A, 3) }] });
+    S.link(st, B, [A], { station: "st-station1" });
+    closedBox(st, B);
+    expect(S.setOrderState(st, B, "finished", { station: "st-station1" }).completed).toBe(true);
+    const d = S.dropOutside(st, A);
+    expect(d.completed).toBe(true);
+    const card = S.shipmentCard(S.shipmentOfOrder(st, B));
+    expect([card.complete, card.y, card.completedBy, card.labelsPrinted]).toEqual([true, 1, "st-station1", false]);
+  });
+
+  it("removing an order with no box of its own keeps the labels printed with the same Y", () => {
+    const st = S.emptyStore();
+    S.saveOutside(st, A, { shipWith: [B], own: [] });
+    S.link(st, B, [A], { station: "st-station1" });
+    const s = closedBox(st, B);
+    S.setOrderState(st, B, "finished", { station: "st-station1" });
+    expect(S.labelsPrinted(st, s.id, { station: "st-station1", at: 5 }).ok).toBe(true);
+    S.dropOutside(st, A);
+    const card = S.shipmentCard(S.shipmentOfOrder(st, B));
+    expect([card.complete, card.y, card.labelsPrinted, card.stale]).toEqual([true, 1, true, undefined]);
+    expect(card.labels.boxes[0].reprint).toBeUndefined();
+  });
+
+  it("removing the only order of a complete, printed shipment leaves no empty shipment behind", () => {
+    const st = S.emptyStore();
+    const r = S.saveOutside(st, A, { own: [{ items: items(A, 3) }] });
+    expect(S.labelsPrinted(st, r.id, { station: "board" }).ok).toBe(true);
+    expect(S.dropOutside(st, A).ok).toBe(true);
+    expect(S.shipmentOfOrder(st, A)).toBe(null);
+    expect(st.shipments[r.id]).toBeUndefined();
+  });
+
+  it("every order left finished but no box closed: not complete, waiting for nobody, nothing to close", () => {
+    const st = S.emptyStore();
+    S.saveOutside(st, A, { shipWith: [B], own: [{ items: items(A, 3) }] });
+    S.link(st, B, [A], { station: "st-station1" });
+    S.setOrderState(st, B, "finished", { station: "st-station1" });
+    expect(S.dropOutside(st, A).completed).toBeUndefined();
+    const card = S.shipmentCard(S.shipmentOfOrder(st, B));
+    expect([card.complete, card.waiting, card.mustClose, card.boxes]).toEqual([false, [], [], []]);
+  });
+
+  it("only an outside order is removed: an inspected order is left as it is", () => {
+    const st = S.emptyStore();
+    S.link(st, B, [A], { station: "st-station1" });
+    S.setOrderState(st, B, "running", { station: "st-station1" });
+    expect(S.dropOutside(st, B)).toMatchObject({ ok: true, dropped: false });
+    expect(S.shipmentOfOrder(st, B).orders[B].state).toBe("running");
+  });
+
+  it("what was removed, and by whom it was named, survives the data file", () => {
+    const st = S.emptyStore();
+    S.saveOutside(st, A, { shipWith: [B], own: [{ items: items(A, 3) }] });
+    S.link(st, B, [A]);
+    S.dropOutside(st, A, { at: 7 });
+    const back = S.storeOf(JSON.parse(JSON.stringify(st)));
+    S.link(back, B, [A]);
+    expect(Object.keys(S.shipmentOfOrder(back, B).orders)).toEqual([B]);
+    S.link(back, A, []);
+    expect(S.shipmentOfOrder(back, A).id).toBe(S.shipmentOfOrder(back, B).id);
+  });
+});
+
+// Fable's review of the S08 save-again fix (16 Dec 2026): saveOutside changed the store step by step, so a save refused
+// midway left a complete, printed shipment opened again (labels gone), the order running and its garments out of boxes.
+describe("saving an outside order again is all or nothing", () => {
+  it("a save refused at a late step leaves a complete, printed shipment exactly as it was", () => {
+    const st = S.emptyStore();
+    const A = "278144", B = "278145";
+    expect(S.saveOutside(st, A, { shipWith: [B], own: [{ items: items(A, 3) }, { items: items(A, 2, 4) }] }).ok).toBe(true);
+    expect(S.setOrderState(st, B, "running", { station: "st-station1", path: "inspected" }).ok).toBe(true);
+    const s = S.startBox(st, B, { station: "st-station1" });
+    expect(S.putIn(st, s.id, s.n, items(B, 4), { station: "st-station1" }).ok).toBe(true);
+    expect(S.closeBox(st, s.id, s.n, { station: "st-station1", order: B }).ok).toBe(true);
+    const done = S.setOrderState(st, B, "finished", { station: "st-station1", path: "inspected" });
+    expect(done.completed).toBe(true);
+    expect(S.labelsPrinted(st, s.id, { station: "st-station1", at: 5 }).ok).toBe(true);
+    const before = JSON.stringify(st);
+    // Box 1 kept, then a second box with nothing in it: refused at its putIn, after the order's other box was rebuilt.
+    const r = S.saveOutside(st, A, { own: [{ items: items(A, 3) }, { items: [] }] });
+    expect(r.ok).toBe(false);
+    expect(JSON.stringify(st)).toBe(before);
+  });
+});
+
+describe("followRenumber: the station's boxes after a merge (Fable's review, 16 Dec 2026)", () => {
+  const card = boxes => ({ boxes });
+  it("moves an open and a closed box together, also onto each other's old names (1 → 2 while 2 → 3)", () => {
+    const refs = { 1: "a", 2: "b" };
+    expect(S.followRenumber(["1", "2"], b => refs[b], card([{ n: 1, ref: "x" }, { n: 2, ref: "a" }, { n: 3, ref: "b" }])))
+      .toEqual({ moves: [["1", "2"], ["2", "3"]], stuck: [] });
+  });
+  it("never onto a name a box without a ref keeps: that move, and any move landing on it, stays put", () => {
+    const refs = { 1: "a", 2: "", 5: "c" };   // Box 2: from a saved order, no ref; Box 5 wants Box 1, which wants Box 2
+    expect(S.followRenumber(["1", "2", "5"], b => refs[b], card([{ n: 2, ref: "a" }, { n: 1, ref: "c" }])))
+      .toEqual({ moves: [], stuck: ["1", "5"] });
+  });
+  it("nothing to do when no ref moved, or the card has no refs", () => {
+    expect(S.followRenumber(["1"], () => "a", card([{ n: 1, ref: "a" }]))).toEqual({ moves: [], stuck: [] });
+    expect(S.followRenumber(["1"], () => "a", card([{ n: 2 }]))).toEqual({ moves: [], stuck: [] });
+    expect(S.followRenumber([], () => "", null)).toEqual({ moves: [], stuck: [] });
+  });
+});
+
+describe("every box has a ref (Fable's review, 16 Dec 2026: an outside box taken over could not follow a merge)", () => {
+  it("a box started with no ref (the board's outside form) gets one, kept through a takeover and a merge, so the station follows it", () => {
+    const st = S.emptyStore();
+    S.link(st, "262181", [], { at: 1 });
+    const a = S.startBox(st, "262181", { station: "st-station1", ref: "s1-a", at: 1 });
+    S.putIn(st, a.id, a.n, [{ order: "262181", id: "1", size: "A-M" }], { station: "st-station1", at: 1 });
+    S.addOutside(st, "262195", [{ items: [{ id: "1", size: "A-L" }], open: true }], { shipWith: ["262196"], at: 2 });
+    S.link(st, "262196", ["262195"], { at: 3 });
+    const sid = S.shipmentOfOrder(st, "262196").id;
+    expect(S.takeOver(st, sid, 1, { station: "st-station2" }).ok).toBe(true);
+    const ref = S.shipmentCard(S.shipmentOfOrder(st, "262196")).boxes[0].ref;
+    expect(ref).toMatch(/^hub-/);
+    expect(S.link(st, "262196", ["262181"], { at: 4 }).renumbered).toEqual([{ from: 1, to: 2, shipment: sid }]);
+    const card = S.shipmentCard(S.shipmentOfOrder(st, "262196"));
+    expect(card.boxes.map(b => [b.n, b.holder, b.ref])).toEqual([[1, "st-station1", "s1-a"], [2, "st-station2", ref]]);
+    expect(S.followRenumber(["1"], () => ref, card)).toEqual({ moves: [["1", "2"]], stuck: [] });
+  });
+  it("a store saved before refs: every box gets one, all different, and a box sent with its own ref keeps it", () => {
+    const old = { seq: 2, byOrder: {}, shipments: {
+      S1: { id: "S1", orders: {}, boxes: { 1: { n: 1, state: "open", items: [] }, 2: { n: 2, state: "closed", items: [], ref: "st-x" } } },
+      S2: { id: "S2", orders: {}, boxes: { 1: { n: 1, state: "open", items: [] } } } } };
+    const s = S.storeOf(old);
+    const refs = [s.shipments.S1.boxes[1].ref, s.shipments.S1.boxes[2].ref, s.shipments.S2.boxes[1].ref];
+    expect(refs[1]).toBe("st-x");
+    expect(new Set(refs).size).toBe(3);
+    expect(S.storeOf(s).shipments.S1.boxes[1].ref).toBe(refs[0]);   // read again: the same refs
+  });
+});
+
+// Fable's review of the S09 `was` fix (16 Dec 2026): a box keeps the `was` of an earlier merge only while its packing
+// list still says that number. A box opened again (the board removed the outside order that had closed it) and closed
+// at a station prints a new list with the number it has then: that is the number a later merge must name.
+describe("`was` across two merges names the number on the box's packing list", () => {
+  const closedBox = (st, order) => {
+    S.link(st, order, [], { at: 1 });
+    const b = S.startBox(st, order, { station: "st-station1", at: 1 });
+    S.putIn(st, b.id, b.n, items(order, 1), { station: "st-station1", at: 1 });
+    expect(S.closeBox(st, b.id, b.n, { station: "st-station1", order, at: 1 }).ok).toBe(true);
+  };
+  const boxOf = (st, order, n) => S.shipmentOfOrder(st, order).boxes[n];
+
+  it("closed, merged, opened again by dropOutside, closed at a station, merged again: was = the number at the second close", () => {
+    const st = S.emptyStore();
+    closedBox(st, "300000");   // the oldest shipment
+    closedBox(st, "300001");   // the middle one
+    const b = S.startBox(st, "200001", { station: "st-station1", at: 2 });
+    S.putIn(st, b.id, b.n, items("200001", 1), { station: "st-station1", at: 2 });
+    S.letGo(st, b.id, b.n, { station: "st-station1" });
+    expect(S.saveOutside(st, "200002", { shipWith: ["200001"], into: [{ n: 1, items: items("200002", 1, 5) }], at: 3 }).ok).toBe(true);
+    expect(boxOf(st, "200001", 1).state).toBe("closed");
+    S.link(st, "200001", ["300001"], { at: 4 });            // merge 1: Box 1 becomes Box 2
+    expect(boxOf(st, "200001", 2)).toMatchObject({ relabel: true, was: { n: 1 } });
+    expect(S.dropOutside(st, "200002", { at: 5 }).ok).toBe(true);
+    const sid = S.shipmentOfOrder(st, "200001").id;
+    expect(boxOf(st, "200001", 2).state).toBe("open");
+    expect(S.takeOver(st, sid, 2, { station: "st-station2" }).ok).toBe(true);
+    expect(S.closeBox(st, sid, 2, { station: "st-station2", order: "200001", at: 6 }).ok).toBe(true);   // its list says Box 2
+    S.link(st, "300001", ["300000"], { at: 7 });            // merge 2: Box 2 becomes Box 3
+    expect(boxOf(st, "200001", 3)).toMatchObject({ relabel: true, was: { n: 2 } });
+  });
+
+  it("open at the first merge, closed after it, merged again: was = the number the first merge gave it", () => {
+    const st = S.emptyStore();
+    closedBox(st, "300010");
+    closedBox(st, "300011");
+    const b = S.startBox(st, "200011", { station: "st-station1", at: 2 });
+    S.putIn(st, b.id, b.n, items("200011", 1), { station: "st-station1", at: 2 });
+    S.link(st, "200011", ["300011"], { at: 3 });            // merge 1 while open: Box 1 becomes Box 2, nothing printed yet
+    const sid = S.shipmentOfOrder(st, "200011").id;
+    expect(boxOf(st, "200011", 2).relabel).toBeFalsy();
+    expect(S.closeBox(st, sid, 2, { station: "st-station1", order: "200011", at: 4 }).ok).toBe(true);   // its list says Box 2
+    S.link(st, "300011", ["300010"], { at: 5 });            // merge 2: Box 2 becomes Box 3
+    expect(boxOf(st, "200011", 3)).toMatchObject({ relabel: true, was: { n: 2 } });
   });
 });

@@ -275,7 +275,10 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
     let on = true;
     hub.openBoxes(waitKey.split(",")).then(r => {
       if (!on) return;
-      const boxes = (r?.boxes || []).filter(b => !b.takenBy && String(b.from) !== ordNum && (b.orders || []).map(String).includes(ordNum));
+      // A box the outside-order form also put in the shipment (inShipment) is the shipment's: no station takes it at the
+      // start (takeOpenBoxes skips it), it shows on Packing, so it is not named here and the sort does not follow it (S09,
+      // 16 Dec 2026: the dialog said it was waiting, and sorted the order for it, after the shipment had closed it).
+      const boxes = (r?.boxes || []).filter(b => !b.takenBy && !b.inShipment && String(b.from) !== ordNum && (b.orders || []).map(String).includes(ordNum));
       setWaitFound({ key: waitKey, boxes });
       const by = boxes.find(b => ["team", "size", "all"].includes(b.by))?.by;
       if (by && !sortByHand.current) setBinBy(by);

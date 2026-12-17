@@ -58,6 +58,7 @@ export function packBoxes(pack) {
 export function boxStateWords(b) {
   if (!b?.open) return "closed";
   const lo = b.leftOpen; if (!lo) return "open";
+  if (lo.shipment) return `closed in the shipment as Box ${lo.shipBin || b.bin}`;
   if (lo.takenBy) return `went on with order ${lo.takenBy}`;
   return (lo.for || []).length ? `left open for order ${lo.for.join(", ")}` : "left open";
 }

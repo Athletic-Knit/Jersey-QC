@@ -111,10 +111,12 @@ const stationWords = s => { const m = /^(?:st-)?station(\d+)$/i.exec(String(s ||
 // list and outside label left the other order out).
 // `fromBin` / `fromRun`: the box's number and the run in the order it came from (10 Dec 2026), so the database can say the
 // two orders' boxes are one box (db/import-hub.js); a box taken at an order's start keeps its number (fromBin = bin).
+// `shipment`: a box of a shipment (16 Dec 2026), whose garments the shipment itself keeps by order; the database leaves them
+// in their own orders' boxes.
 const carriedBoxes = list => capped(list, CARRIED_BOXES, "boxes taken from ship-with orders").map(c => ({ bin: String(c?.bin ?? ""), from: String(c?.from ?? ""), label: String(c?.label ?? "").slice(0, 200),
   fromBin: String(c?.fromBin ?? c?.bin ?? ""), fromRun: Number(c?.fromRun ?? c?.run) || 0,
   orders: capped(c?.orders, BOX_ORDERS, "orders of a carried box").map(String), keys: capped(c?.keys, BOX_KEYS, "keys of a carried box").map(String),
-  items: capped(c?.items, OPEN_BOX_ITEMS, `pieces in carried box ${c?.bin}`).map(openBoxItem) }));
+  items: capped(c?.items, OPEN_BOX_ITEMS, `pieces in carried box ${c?.bin}`).map(openBoxItem), ...(c?.shipment ? { shipment: true } : {}) }));
 // Where the damage is on a flag (24 Nov 2026): the garment and up to three
 // spots ride on the flag's event. Like a photo, the newest spots that are not
 // empty win, and a re-send without them never wipes them (an older station, or
@@ -344,7 +346,9 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
   };
   const save = () => { if (!saveTimer && !closed) saveTimer = setTimeout(writeNow, 1500); };
   // The shipments (src/lib/shipments.js): kept in the data file, put right once if missing or damaged.
-  let shipStoreSeen = null;
+  // `shipStoreSeen` starts as an object no file can hold, so a section that is null or missing is put right too
+  // (it started as null, and `"shipments": null` was never repaired: every shipment route answered 400).
+  let shipStoreSeen = {};
   const shipStore = () => { if (state.shipments !== shipStoreSeen) { state.shipments = SHIP.storeOf(state.shipments); shipStoreSeen = state.shipments; } return state.shipments; };
   // Orders name each other in many places (a roster sent, a station's report, the outside form): each links them, so
   // the shipment exists before anyone starts a box. Never fails a request: a refused link is only logged.
@@ -356,12 +360,58 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
       if (r.ok && r.renumbered?.length) console.log(`[hub] shipments: ${order} joined shipments; boxes renumbered ${r.renumbered.map(x => `${x.from}→${x.to}`).join(", ")}`);
     } catch (e) { console.error("[hub] shipments:", e.message); }
   };
+  // A pool entry marked inShipment (a box an order typed in on the board left open, 16 Dec 2026) is a picture of a box of
+  // the shipment, for the board's forms and the database copy. Whether it still waits for an order is read from that box
+  // every time, never copied onto the entry (Fable's review, 16 Dec 2026: a mark set when a station took the box over
+  // stayed after the station let it go, so the box was never offered again). The box is found by its `ref` (shipRef,
+  // given as the entry is written), which survives a merge that renumbers the boxes; an entry written before has none and
+  // is found by its number. → { sh, box } or null.
+  const shipBoxOfPool = p => {
+    if (!p?.inShipment) return null;
+    const sh = SHIP.shipmentOfOrder(shipStore(), String(p.from));
+    if (!sh) return null;
+    const box = p.shipRef ? Object.values(sh.boxes).find(b => b.ref === p.shipRef) : sh.boxes[Number(p.bin)];
+    return box ? { sh, box } : null;
+  };
+  // The number such an entry shows (the board's Into picker, the reports' waitingBoxes): the shipment box's number now,
+  // which a merge may have changed since the entry was written (Fable's review, 16 Dec 2026: the picker said Box 2 for
+  // what had become Box 4). Any other entry keeps its own.
+  const poolBin = p => { const s = shipBoxOfPool(p); return s ? String(s.box.n) : String(p.bin ?? ""); };
+  const poolView = p => { const bin = poolBin(p); return bin === String(p.bin ?? "") ? p : { ...p, bin }; };
+  // A shipment box an order outside shipment mode took through the pool's own take (an older station page, the 10 Dec
+  // flow): that station has its garments as a carried box, so the shipment hands the box to nobody else, and does not
+  // close or empty it either (that would count the same garments twice in Box N of Y). The outside form's own Into mark
+  // and the shipment's close mark are not such a take.
+  const poolTakeOf = (sh, box) => sh && box && Object.values(state.openBoxes || {}).find(p => p.inShipment && p.takenBy && !p.takenBy.shipment
+    && p.takenBy.station !== OUTSIDE_STATION && shipBoxOfPool(p)?.box === box) || null;
+  // Offered to an order (GET /openboxes, the reports' waitingBoxes): not taken, and a shipment's box only while it is open
+  // with no station holding it.
+  const poolOffered = p => {
+    if (p.takenBy) return false;
+    const s = shipBoxOfPool(p);
+    // An inShipment entry whose box the shipment no longer has (emptied and taken away at a station) stands for nothing:
+    // its items are a stale copy, never offered (Fable's review, 16 Dec 2026).
+    if (p.inShipment && !s) return false;
+    return !s || (s.box.state === "open" && !s.box.holder);
+  };
   // The boxes an order run left open at its Finish for a ship-with order (the ship-with try-out, 9 Dec 2026): its record
   // still has them open, so the Print menu and the order view said "open" after the next order had filled and closed
   // them. → [{ bin, for: [the other orders], takenBy? }], `takenBy` the order that took it. Empty: no such box.
+  // A box the shipment closed (`takenBy.shipment`, poolClosed below) is the shipment's box now, labelled with the
+  // shipment's Box N of Y: its entry says so (`shipment: true`, `shipBin` its number in the shipment now), so the board's
+  // Box labels for an order packed outside (outsidePack in shipwith.js) and boxesOfRecord do not read it as still left
+  // open for the next order (S09, 16 Dec 2026). It stays listed: the record's closedBins still marks it left open, and the
+  // two must agree (Fable's review of round 1). `takenBy` only when the close named its order.
   const leftOpenOf = o => Object.values(state.openBoxes || {})
     .filter(b => o && String(b.from) === String(o.order) && b.station === o.station && (Number(b.run) || 0) === (Number(o.run) || 0))
-    .map(b => ({ bin: String(b.bin), for: (b.orders || []).map(String).filter(x => x !== String(o.order)), ...(b.takenBy ? { takenBy: String(b.takenBy.order ?? ""), takenStation: String(b.takenBy.station ?? "") } : {}) }));
+    .map(b => {
+      const base = { bin: String(b.bin), for: (b.orders || []).map(String).filter(x => x !== String(o.order)) };
+      if (b.takenBy?.shipment) {
+        const by = String(b.takenBy.order ?? "");
+        return { ...base, shipment: true, shipBin: poolBin(b), ...(by ? { takenBy: by, takenStation: String(b.takenBy.station ?? "") } : {}) };
+      }
+      return { ...base, ...(b.takenBy ? { takenBy: String(b.takenBy.order ?? ""), takenStation: String(b.takenBy.station ?? "") } : {}) };
+    });
   const withLeftOpen = o => { const lo = leftOpenOf(o); return lo.length ? { ...o, leftOpen: lo } : o; };
   // The open boxes an order still running could take (fix 1, 10 Dec 2026): not taken, not left by this order itself, and
   // for this order or one it ships with (as takeOpenBoxes asks at an order's start). → [{ id, from, bin, label, by, key,
@@ -373,9 +423,9 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
     if (!ord) return [];
     const want = new Set([ord, ...(Array.isArray(shipWith) ? shipWith : []).map(s => String(s).trim())].filter(Boolean));
     return Object.values(state.openBoxes || {})
-      .filter(b => !b.takenBy && String(b.from) !== ord && (b.orders || []).some(o => want.has(String(o))))
+      .filter(b => poolOffered(b) && String(b.from) !== ord && (b.orders || []).some(o => want.has(String(o))))
       .sort((a, b) => (a.at || 0) - (b.at || 0))
-      .map(b => ({ id: b.id, from: String(b.from || ""), bin: String(b.bin || ""), label: String(b.label || ""), by: b.by, key: b.key, keys: b.keys || [], count: (b.items || []).length, ...(b.manual ? { manual: true } : {}), ...(b.inShipment ? { inShipment: true } : {}) }));
+      .map(b => ({ id: b.id, from: String(b.from || ""), bin: poolBin(b), label: String(b.label || ""), by: b.by, key: b.key, keys: b.keys || [], count: (b.items || []).length, ...(b.manual ? { manual: true } : {}), ...(b.inShipment ? { inShipment: true } : {}) }));
   };
   // One exit listener for every hub: a pending write is flushed when the dev server stops.
   if (!globalThis.__jerseyQcExit) { globalThis.__jerseyQcExit = true; globalThis.process?.on?.("exit", () => hubs.forEach(h => h.flush())); }
@@ -1003,6 +1053,9 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           if (!changes.length) return json(res, 200, { ok: true, changes: [] });
           for (const c of changes) r[c.field] = next[c.field];
           if (next.also) state.learned = learnAlso(state.learned, next.also);
+          // Ships with added (or the order renamed) by Edit links the shipment now, as the send does: a complete shipment
+          // the order names opens again at once, not only when a station starts the order.
+          if (changes.some(c => c.field === "shipWith" || c.field === "orderNumber")) linkQuietly(r.orderNumber, r.shipWith);
           const by = String(body.by ?? "").slice(0, 40), at = now_();
           // What the station is told: the fields a running order takes, with their new values.
           // Two edits between two reports both reach it: the fields of an earlier edit of the running order are kept.
@@ -1017,7 +1070,21 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           delete r.takenBy; save();
           return json(res, 200, { ok: true });
         }
-        if (req.method === "DELETE" && id) { delete state.rosters[id]; save(); return json(res, 200, { ok: true }); }
+        if (req.method === "DELETE" && id) {
+          const r = state.rosters[id];
+          delete state.rosters[id];
+          // Removed before any station took it (the board's Remove): the order leaves the shipment it was only named in,
+          // so a shipment the send had opened again is not kept waiting for good (shipments.js unname). An order a station
+          // took (its Finish removes the roster too), or another roster of the same number, keeps it.
+          const order = String(r?.orderNumber ?? "").trim();
+          if (r && !r.takenBy && order && !Object.values(state.rosters).some(x => String(x.orderNumber ?? "").trim() === order)) {
+            try {
+              const u = SHIP.unname(shipStore(), order, { at: now_() });
+              if (u.dropped) console.log(`[hub] shipments: ${order} removed before it started, taken out of ${u.id || "its shipment (now empty, removed)"}${u.completed ? " (complete again)" : ""}`);
+            } catch (e) { console.error("[hub] shipments:", e.message); }
+          }
+          save(); return json(res, 200, { ok: true });
+        }
       }
       if (kind === "unfinished") {
         pruneUnfinished();
@@ -1074,7 +1141,15 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
             assignedTo: prev?.assignedTo || "", assignedBy: prev?.assignedBy || "", assignedAt: prev?.assignedAt || 0,
             checkedOff: prev?.checkedOff || [], closed: out.length ? null : (prev?.closed ?? null),
           };
-          pool[entry.id] = entry; save();
+          pool[entry.id] = entry;
+          // The order leaves this station, so the shipment boxes it holds leave it too (let go, open for the shipment), from
+          // whatever page parked it: Finish later before the station had read its shipment card, or the Resume dialog's
+          // set-aside of the other role's order, which never had one (Fable's review, 16 Dec 2026).
+          try {
+            const gone = SHIP.letGoHeldBy(shipStore(), order, station);
+            if (gone.length) console.log(`[hub] shipments: ${order} put aside at ${station}, Box ${gone.join(", ")} let go`);
+          } catch (e) { console.error("[hub] shipments:", e.message); }
+          save();
           console.log(`[hub] ${time} ${station}: parked order ${order} unfinished, ${out.length} garment${out.length === 1 ? "" : "s"} out${prev ? " (again)" : ""}`);
           return json(res, 200, { id: entry.id, entry });
         }
@@ -1250,14 +1325,32 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         }
         if (id && parts[2] === "boxes" && parts[3] && /^\d+$/.test(parts[3])) {
           const n = Number(parts[3]), act = parts[4];
-          if (req.method === "DELETE" && !act) return answer(SHIP.removeBox(store, id, n));
+          if (req.method === "DELETE" && !act) return answer(SHIP.removeBox(store, id, n, { station: new URL(req.url, "http://hub").searchParams.get("station") || "", at }));
           if (req.method === "GET" && !act) { const r = SHIP.boxWhole(store, id, n); return r.ok ? json(res, 200, r) : json(res, r.status, { error: r.error, ...(r.merged ? { merged: true } : {}) }); }
           if (req.method === "POST") {
             const b = await readBody(req);
             const station = String(b.station || "");
+            // A box an order packed outside Jersey QC left open is also in the open-box pool (marked inShipment, for the
+            // board's forms and the database copy). While it is open the pool reads its state from the shipment (poolOffered);
+            // once it is closed it is the shipment's for good: the entry is marked taken, so the board no longer offers it,
+            // no report names it in waitingBoxes and the order's record no longer says it was left open (S08, 16 Dec 2026).
+            const poolClosed = r => {
+              if (!r.ok) return r;
+              const sh = SHIP.shipmentById(store, r.id ?? id), box = sh?.boxes[Number(r.n ?? n)];
+              for (const p of Object.values(state.openBoxes || {})) if (!p.takenBy && box && shipBoxOfPool(p)?.box === box) p.takenBy = { station: station || "board", order: String(b.order || ""), at, shipment: true };
+              return r;
+            };
+            // The other way round: a box the pool's take already gave to an order (an older station's carried box, not
+            // the shipment's own takeover) is that station's now; the shipment does not hand the same garments out again,
+            // and does not close or empty them behind it.
+            if (["put", "takeover", "close", "out"].includes(act)) {
+              const sh = SHIP.shipmentById(store, id), box = sh?.boxes[n];
+              const gone = box?.state === "open" && poolTakeOf(sh, box);
+              if (gone) return json(res, 409, { error: `Box ${n} went with order ${gone.takenBy.order || "?"} at ${gone.takenBy.station || "another station"}`, takenBy: gone.takenBy });
+            }
             if (act === "put") return answer(SHIP.putIn(store, id, n, b.items, { station, at }));
             if (act === "out") return answer(SHIP.takeOut(store, id, n, b.keys));
-            if (act === "close") return answer(SHIP.closeBox(store, id, n, { station, order: String(b.order || ""), weight: b.weight, size: String(b.size || ""), at }));
+            if (act === "close") return answer(poolClosed(SHIP.closeBox(store, id, n, { station, order: String(b.order || ""), weight: b.weight, size: String(b.size || ""), at })));
             if (act === "letgo") return answer(SHIP.letGo(store, id, n, { station }));
             if (act === "takeover") return answer(SHIP.takeOver(store, id, n, { station }));
           }
@@ -1271,18 +1364,22 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
       if (kind === "outside" && req.method === "DELETE" && id) {
         const order = String(id), pool = (state.openBoxes ||= {}), led = (state.ledger ||= {});
         const mine = Object.values(pool).filter(p => p.station === OUTSIDE_STATION && String(p.from) === order);
-        const held = mine.find(p => p.takenBy);
+        const held = mine.find(p => p.takenBy && !p.takenBy.shipment);   // a box the shipment holds: dropOutside says why (S08)
         if (held) return json(res, 409, { error: `Box ${held.bin} is already at ${stationWords(held.takenBy.station)} for order ${held.takenBy.order}: it can't be removed here.` });
-        const dropped = SHIP.dropOutside(shipStore(), order);   // its boxes leave the shipment too (16 Dec 2026); refused before anything is removed
+        // Nothing of this order packed outside Jersey QC: 404 before anything is changed (Fable's review, 16 Dec 2026: the
+        // shipment was changed in memory, not saved, while the board heard 404).
+        const recs = Object.values(led).some(d => Object.values(d.orders || {}).some(rec => rec.station === OUTSIDE_STATION && String(rec.order) === order));
+        const inShip = SHIP.shipmentOfOrder(shipStore(), order)?.orders[order]?.path === "outside";
+        if (!recs && !mine.length && !inShip) return json(res, 404, { error: `Order ${order} has no boxes packed outside Jersey QC.` });
+        const dropped = SHIP.dropOutside(shipStore(), order, { at: now_() });   // its boxes leave the shipment too (16 Dec 2026); refused before anything is removed
         if (!dropped.ok) return json(res, dropped.status, { error: dropped.error });
-        let n = 0;
-        for (const d of Object.values(led)) for (const [k, rec] of Object.entries(d.orders || {})) if (rec.station === OUTSIDE_STATION && String(rec.order) === order) { delete d.orders[k]; n++; }
+        for (const d of Object.values(led)) for (const [k, rec] of Object.entries(d.orders || {})) if (rec.station === OUTSIDE_STATION && String(rec.order) === order) delete d.orders[k];
         for (const p of mine) delete pool[p.id];
         for (const p of Object.values(pool)) if (p.takenBy?.station === OUTSIDE_STATION && String(p.takenBy.order) === order) delete p.takenBy;
-        if (!n && !mine.length) return json(res, 404, { error: `Order ${order} has no boxes packed outside Jersey QC.` });
         save();
-        console.log(`[hub] ${new Date(now_()).toLocaleTimeString()} board: order ${order}'s boxes packed outside Jersey QC removed`);
-        return json(res, 200, { ok: true });
+        console.log(`[hub] ${new Date(now_()).toLocaleTimeString()} board: order ${order}'s boxes packed outside Jersey QC removed${dropped.completed ? `; shipment ${dropped.id} is complete now (Box N of Y from the board's Shipment card)` : ""}`);
+        // What is left of the shipment may be complete now, or have only boxes to close: the board's card shows it.
+        return json(res, 200, { ok: true, ...(dropped.completed ? { completed: true } : {}), ...(dropped.mustClose ? { mustClose: dropped.mustClose } : {}) });
       }
       if (kind === "outside" && req.method === "POST") {
         const o = cleanOutside(await readBody(req));
@@ -1303,37 +1400,53 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         // gets its garments. Saved again, its earlier boxes are replaced with the same numbers. Only a box it went into that
         // the shipment does not have (one left in the open-box pool before 16 Dec 2026) still goes through the pool.
         const store = shipStore(), shOf = SHIP.shipmentOfOrder(store, o.order) || o.shipWith.map(n => SHIP.shipmentOfOrder(store, n)).find(Boolean);
-        const inShip = b => !!(shOf && shOf.boxes[Number(taken[b.into]?.bin)] && taken[b.into] && (shOf.boxes[Number(taken[b.into].bin)].state === "open" || shOf.boxes[Number(taken[b.into].bin)].items.some(it => it.order === o.order)));
+        // Only a pool entry marked inShipment is the shipment's box: a box of the old pool whose number happens to be the
+        // number of a shipment box is another box (S08), so it still goes through the pool.
+        // The box is found as the pool finds it (shipBoxOfPool: by its ref), never by the number the entry was written
+        // under: a merge since may have given that number to another order's box (Fable's review, 16 Dec 2026: 267083's
+        // garments were filed in 267500's closed Box 2 while the box they were in, now Box 4, stayed open).
+        const intoBox = b => { const s = shOf && taken[b.into]?.inShipment ? shipBoxOfPool(taken[b.into]) : null; return s && s.sh === shOf ? s.box : null; };
+        const inShip = b => { const box = intoBox(b); return !!(box && (box.state === "open" || box.items.some(it => it.order === o.order))); };
         const piecesOf = (b, i) => b.sizes.flatMap(({ size, qty, team }) => Array.from({ length: qty }, (_, k) => ({ id: `b${i}-${size}-${team || b.team || ""}-${k}`, size, team: team || b.team || "", ...(b.style ? { style: b.style } : {}) })));
         // A box of the old pool it went into (not in the shipment) is numbered by the shipment too, before its own boxes, as
         // the record lists it (outsideRecord: the boxes it went into first).
         const ownList = [...o.boxes.filter(b => b.into && !inShip(b)), ...o.boxes.filter(b => !b.into)], intoList = o.boxes.filter(b => b.into && inShip(b));
+        // The shipment as it was, put back if the save is refused after saveOutside (the pool's checks below): all or nothing.
+        const shipBefore = SHIP.storeSnapshot(store);
+        const refuse = (status, body) => { SHIP.storeRestore(store, shipBefore); return json(res, status, body); };
+        // Each own box carries the number it was saved under (its `bin`, formBoxBin), so a box in a station's hands is matched by it.
         const saved = SHIP.saveOutside(store, o.order, { shipWith: o.shipWith, at,
-          own: ownList.map((b, i) => ({ items: piecesOf(b, i), open: !!b.open })),
-          into: intoList.map((b, i) => ({ n: Number(taken[b.into].bin), items: piecesOf(b, 1000 + i), open: !!b.open })) });
-        if (!saved.ok) return json(res, saved.status || 400, { error: saved.error, ...(saved.locked ? { locked: saved.locked } : {}) });
+          own: ownList.map((b, i) => ({ items: piecesOf(b, i), open: !!b.open, ...(b.bin ? { n: Number(b.bin) } : {}) })),
+          into: intoList.map((b, i) => ({ n: intoBox(b).n, items: piecesOf(b, 1000 + i), open: !!b.open })) });
+        if (!saved.ok) {
+          // A locked box that a station took through the pool's own take (it holds the box in the shipment since 16 Dec
+          // 2026) is said as before: which station has it, for which order.
+          const held = saved.locked && Object.values(pool).find(p => p.station === OUTSIDE_STATION && String(p.from) === o.order && p.takenBy && !p.takenBy.shipment && saved.locked.includes(shipBoxOfPool(p)?.box.n));
+          if (held) return json(res, 409, { error: `Box ${held.bin} is already at ${stationWords(held.takenBy.station)} for order ${held.takenBy.order}: its contents can't change here.`, locked: saved.locked, taken: [{ bin: held.bin, order: held.takenBy.order, station: held.takenBy.station }] });
+          return json(res, saved.status || 400, { error: saved.error, ...(saved.locked ? { locked: saved.locked } : {}) });
+        }
         ownList.forEach((b, i) => { b.bin = String(saved.own[i]); });
-        intoList.forEach(b => { b.bin = String(taken[b.into].bin); });
+        intoList.forEach(b => { b.bin = String(intoBox(b).n); });
         const rec = outsideRecord(o, { at, taken });
         // The open-box pool still gets a box left open, as before: orders saved before 16 Dec 2026 (and the database copy,
         // db/import-hub.js) read it. An order in shipment mode never takes from the pool: it sees the shipment's box.
         const open = outsidePoolBoxes(o, rec);
         const tooFull = open.find(b => b.items.length > OPEN_BOX_ITEMS);
-        if (tooFull) return json(res, 400, { error: `Box ${tooFull.bin} would hold ${tooFull.items.length} pieces: at most ${OPEN_BOX_ITEMS} in one box.` });
+        if (tooFull) return refuse(400, { error: `Box ${tooFull.bin} would hold ${tooFull.items.length} pieces: at most ${OPEN_BOX_ITEMS} in one box.` });
         // Saved again after a station took one of its open boxes (fix 4, 10 Dec 2026): that box is in the station's hands.
         // It stays taken and is never offered again; a save that changes what is in it, or drops it, is refused, because
         // the station holds those garments now. Checked before anything is changed.
         const mine = Object.values(pool).filter(p => p.station === OUTSIDE_STATION && String(p.from) === o.order);
         const sigOf = (r, bin) => { const c = r?.closedBins?.find(x => x.bin === bin); if (!c) return null; const ids = new Set(c.ids); const n = {}; for (const row of r.rows || []) if (ids.has(row._id)) { const k = `${row.size}|${row.team || ""}|${row.style || ""}`; n[k] = (n[k] || 0) + 1; } return JSON.stringify(Object.entries(n).sort()); };
-        for (const p of mine.filter(x => x.takenBy)) {
+        for (const p of mine.filter(x => x.takenBy && !x.takenBy.shipment)) {   // a box the shipment holds: saveOutside already decided (S08)
           const now = rec.closedBins.find(c => c.bin === p.bin && c.leftOpen);
-          if (!now || (prev && sigOf(prev, p.bin) !== sigOf(rec, p.bin))) return json(res, 409, { error: `Box ${p.bin} is already at ${stationWords(p.takenBy.station)} for order ${p.takenBy.order}: its contents can't change here.`, taken: [{ bin: p.bin, order: p.takenBy.order, station: p.takenBy.station }] });
+          if (!now || (prev && sigOf(prev, p.bin) !== sigOf(rec, p.bin))) return refuse(409, { error: `Box ${p.bin} is already at ${stationWords(p.takenBy.station)} for order ${p.takenBy.order}: its contents can't change here.`, taken: [{ bin: p.bin, order: p.takenBy.order, station: p.takenBy.station }] });
         }
         // Saved before: its record goes; the boxes it left open and nobody took are replaced; boxes it went into and no
         // longer names are given back.
         for (const [d, k] of prevRecs) delete d.orders[k];
         const openBins = new Set(open.map(b => b.bin));
-        for (const p of mine) if (!p.takenBy && !openBins.has(p.bin)) delete pool[p.id];
+        for (const p of mine) if (!p.takenBy && !openBins.has(poolBin(p))) delete pool[p.id];
         for (const [k, p] of Object.entries(pool)) if (p.takenBy?.station === OUTSIDE_STATION && String(p.takenBy.order) === o.order && !taken[k]) delete p.takenBy;
         const today = new Date(at).toLocaleDateString("en-CA");
         const day = (led[today] ||= { events: {}, orders: {} });
@@ -1341,14 +1454,17 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
 
         for (const id of Object.keys(taken)) pool[id].takenBy = { station: OUTSIDE_STATION, order: o.order, at };
         const keptTaken = [];
+        // The shipment box an entry stands for gets a ref if it has none (a box the board's form started), so the entry
+        // finds it again after a merge renumbers the shipment's boxes (shipBoxOfPool).
+        const shipRefOf = (n, bid) => { const box = SHIP.shipmentOfOrder(store, o.order)?.boxes[n]; if (!box) return undefined; box.ref ||= `pool-${bid}`; return box.ref; };
         const ids = open.map((b, i) => {
-          const same = mine.find(x => x.bin === b.bin);
+          const same = mine.find(x => poolBin(x) === b.bin);
           if (same?.takenBy) { keptTaken.push({ bin: same.bin, order: same.takenBy.order, station: same.takenBy.station }); return null; }
           const bid = same?.id || at.toString(36) + "o" + i.toString(36) + Math.random().toString(36).slice(2, 5);
           // Each item keeps its own marks: this order's pieces are `outside` (outsidePoolBoxes), a Jersey QC jersey carried
           // on in an Into box is not (fix 5: it used to be marked packed by hand with the rest).
           pool[bid] = { run: 0, id: bid, orders: b.orders, by: b.by, key: b.key, keys: b.keys, size: "", label: b.label, bin: b.bin, manual: true,
-            items: b.items.map(openBoxItem), station: OUTSIDE_STATION, from: o.order, at, ...(saved.own.includes(Number(b.bin)) || saved.into.includes(Number(b.bin)) ? { inShipment: true } : {}) };
+            items: b.items.map(openBoxItem), station: OUTSIDE_STATION, from: o.order, at, ...(saved.own.includes(Number(b.bin)) || saved.into.includes(Number(b.bin)) ? { inShipment: true, shipRef: shipRefOf(Number(b.bin), bid) } : {}) };
           return bid;
         }).filter(Boolean);
         save();
@@ -1364,7 +1480,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         for (const [k, b] of Object.entries(pool)) if (now_() - (b.at || 0) > 90 * 86400000) delete pool[k];   // 90 days, like the ledger
         if (req.method === "GET" && !id) {
           const want = new Set(String(new URL(req.url, "http://hub").searchParams.get("orders") || "").split(",").map(s => s.trim()).filter(Boolean));
-          const boxes = Object.values(pool).filter(b => !b.takenBy && (!want.size || (b.orders || []).some(o => want.has(String(o))))).sort((a, b) => (a.at || 0) - (b.at || 0));   // a box taken by the next order is kept only as a mark (below), never offered
+          const boxes = Object.values(pool).filter(b => poolOffered(b) && (!want.size || (b.orders || []).some(o => want.has(String(o))))).sort((a, b) => (a.at || 0) - (b.at || 0)).map(poolView);   // a box taken by the next order is kept only as a mark (below), never offered
           return json(res, 200, { boxes });
         }
         if (req.method === "POST" && !id) {
@@ -1403,6 +1519,9 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           const body = await readBody(req);
           if (!b.takenBy || b.takenBy.station !== String(body.station ?? "")) return json(res, 409, { error: "this box is not taken by this station" });
           delete b.takenBy;
+          // The shipment's box it stands for is let go too: offered again, any station of the shipment may take it over.
+          const s = shipBoxOfPool(b);
+          if (s && s.box.state === "open" && s.box.holder === String(body.station ?? "")) SHIP.letGo(shipStore(), s.sh.id, s.box.n, { station: s.box.holder });
           b.items = capped(body.items, OPEN_BOX_ITEMS, `pieces given back in open box ${b.bin}`).map(openBoxItem);
           save();
           console.log(`[hub] ${time} ${body.station || "?"}: gave back open box ${b.bin} (${b.label}, ${b.items.length} in it) for order ${b.from}`);
@@ -1411,9 +1530,28 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         if (id && (!b || (b.takenBy && req.method !== "DELETE"))) return json(res, 404, { error: "no such open box (another station may have taken it)" });
         if (req.method === "POST" && parts[2] === "take") {
           const body = await readBody(req);
+          // A box an outside order left open in a shipment (inShipment) is the shipment's for an order that runs through the
+          // shipment (a station in shipment mode: its `path` is set) and once a station holds it: such a station takes it over
+          // on the Packing screen (POST /shipments/:id/boxes/:n/takeover). Taken here as well, the same garments would be a
+          // carried box at one station and the shipment's box at another (S08, 16 Dec 2026: a station page not reloaded since).
+          // An order outside shipment mode (the pool's own flow of 10 Dec) still takes it here; the shipment's routes then
+          // refuse to hand that box out again (put, takeover).
+          // Taken here by such an order, the shipment's box goes to that station (holder) as it would on a takeover: the card
+          // says where it is, and the shipment's routes refuse it to everyone else until the station gives it back
+          // (poolTakeOf; Fable's review, 16 Dec 2026: the card showed it open with nobody holding it, and closing it there
+          // counted the same garments twice). A box the shipment has closed is no longer anybody's to take.
+          const s = shipBoxOfPool(b);
+          if (b.inShipment && !s) return json(res, 409, { error: `Box ${b.bin} of order ${b.from} is no longer in the shipment`, inShipment: true });
+          if (s) {
+            const taker = s.sh.orders[String(body.order ?? "").trim()];
+            if (s.box.state !== "open" || s.box.holder || taker?.path)
+              return json(res, 409, { error: `Box ${b.bin} of order ${b.from} is the shipment's box: take it over on the Packing screen`, inShipment: true });
+            const t = SHIP.takeOver(shipStore(), s.sh.id, s.box.n, { station: String(body.station ?? "") });
+            if (!t.ok) return json(res, t.status || 400, { error: t.error });
+          }
           // Kept as a mark (not offered again) until the 90 days are up, so a Finish of the order
           // that left it does not make it again (M15).
-          const box = { ...b };   // what the taking station gets: everything in it
+          const box = poolView({ ...b });   // what the taking station gets: everything in it, under the box's number now
           b.takenBy = { station: String(body.station ?? ""), order: String(body.order ?? ""), at: now_() }; b.items = []; save();
           console.log(`[hub] ${time} ${body.station || "?"}: order ${body.order || "?"} took open box ${box.bin} (${box.label}, ${box.items.length} in it, from order ${box.from})`);
           return json(res, 200, { box });

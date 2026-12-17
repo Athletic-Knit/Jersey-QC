@@ -89,6 +89,7 @@ export async function compareHubWithDb(db, raw) {
   // ── A box shared by two orders (ship-with, 10 Dec 2026): everything in it, this order's and the other's ──
   const shared = [];
   for (const rec of latest.values()) for (const c of Array.isArray(rec.carried) ? rec.carried : []) {
+    if (c && c.shipment) continue;   // a shipment's box: its garments by order are the Shipments check's (below)
     const own = rec.rows.filter(r => packable(r) && S(binOfRow(rec.bins, rec.closedBins || [], r)) === S(c.bin)).length;
     shared.push({ key: `${S(rec.order).trim()}|${Number(rec.run) || 0}|${S(c.bin)}`, n: own + (Array.isArray(c.items) ? c.items.length : 0) });
   }

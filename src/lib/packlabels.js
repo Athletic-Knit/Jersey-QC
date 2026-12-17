@@ -200,7 +200,8 @@ export function packListLabel(rows, { bin, label = "", orderNumber = "", by = "t
     }
     if (teams.size > 1) {
       const byTeam = [...teams.values()].sort((a, b) => a.team.localeCompare(b.team, undefined, { sensitivity: "base" }))
-        .map(t => ({ team: t.team, pcs: t.sizes.reduce((n, s) => n + s.rows.length, 0), sizes: t.sizes.sort((a, b) => bySize(a.size, b.size)) }));
+        // The sizes have been through qtyRows: a "×N" row is N garments (it counted 1, so 6 shells read "2 pcs").
+        .map(t => ({ team: t.team, pcs: t.sizes.reduce((n, s) => n + s.rows.reduce((m, x) => m + (x.qty || 1), 0), 0), sizes: t.sizes.sort((a, b) => bySize(a.size, b.size)) }));
       return { type: "packList", kind: "packlist", bin, team: String(label || byTeam[0].team), orderNumber: String(orderNumber ?? ""), pcs: all.length, ...(copies === undefined ? {} : { copies }), groups: [...byTeam, ...outside] };
     }
   }

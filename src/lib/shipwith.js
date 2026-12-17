@@ -133,10 +133,14 @@ export function outsidePack(rec, records = []) {
   const goneBins = (rec?.closedBins || []).filter(c => c?.leftOpen).map(c => String(c.bin));
   const gone = Object.fromEntries(goneBins.map(b => {
     const l = lo.get(b);
+    if (l?.shipment) return [b, `closed in the shipment as Box ${l.shipBin || b}: labelled with the shipment`];
     return [b, l?.takenBy ? `went on with order ${l.takenBy}: labelled there` : `left open for order ${(l?.for?.length ? l.for : rec?.shipWith || []).join(", ")}: labelled where it is closed`];
   }));
   const mates = shipmentOf(rec, records);
   const place = shipPlace(mates.map(n => shipWithInfo(n, { records })), rec?.carried || [], me, { finishedAt: Number(rec?.finishedAt || rec?.lastSeen) || null });
+  // A box that no order's record holds counts in Y here: one left open that nobody has taken yet, and one the shipment
+  // closed with no order named (the board's "Box N done here" closes as station "board": `shipment` on the leftOpen
+  // entry, no `takenBy`). A box an order took (`takenBy`, a station's close names its order) is counted by that order.
   const waiting = goneBins.filter(b => !lo.get(b)?.takenBy).length;
   return { ...pack, roster, gone, final: true, ship: { before: place.before, others: place.others + waiting } };
 }

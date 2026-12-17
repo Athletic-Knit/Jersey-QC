@@ -185,7 +185,7 @@ export const hub = {
   shipStartBox:  body           => call("/api/hub/shipments/boxes", { method: "POST", body: JSON.stringify(body) }),   // { order, station, ref, size } → { id, n, card }
   shipBox:       (sid, n)       => call(`/api/hub/shipments/${sid}/boxes/${n}`),                                   // → { box } with its garments
   shipBoxDo:     (sid, n, act, body = {}) => call(`/api/hub/shipments/${sid}/boxes/${n}/${act}`, { method: "POST", body: JSON.stringify(body) }),   // put, out, close, letgo, takeover
-  shipRemoveBox: (sid, n)       => call(`/api/hub/shipments/${sid}/boxes/${n}`, { method: "DELETE" }),
+  shipRemoveBox: (sid, n, station = "") => call(`/api/hub/shipments/${sid}/boxes/${n}${station ? `?station=${encodeURIComponent(station)}` : ""}`, { method: "DELETE" }),   // the station: a removal that completes the shipment is its to print
   shipLabels:    (sid, body)    => call(`/api/hub/shipments/${sid}/labels`, { method: "POST", body: JSON.stringify(body) }),
   leaveBoxesOpen: body          => call("/api/hub/openboxes", { method: "POST", body: JSON.stringify(body) }),          // { boxes, station, order } → { ids }
   takeOpenBox:   (id, body)     => call(`/api/hub/openboxes/${id}/take`, { method: "POST", body: JSON.stringify(body) }),   // → { box }; 404 when already taken
@@ -287,11 +287,12 @@ export function snapshotOf({ operatorName, role, orderNumber, orderRun = 0, note
     ...(noInspection ? { noInspection: true } : {}), ...(packedOnly ? { packedOnly: true } : {}), ...(Array.isArray(shipWith) && shipWith.length ? { shipWith: shipWith.map(String) } : {}),
     // The boxes this order took from a ship-with order, with what was in them (9 Dec 2026): on the ledger record, so a
     // reprint of a past order's box lists the other order's garments too. Sent whenever given, an empty list as well
-    // (a box given back clears it); left out, the hub keeps what it had.
+    // (a box given back clears it); left out, the hub keeps what it had. A box of a shipment (16 Dec 2026) keeps its
+    // `shipment` mark: its other orders' garments stay in their own orders' records, and the shipment says the box is one.
     // Where this order's boxes stood in the shipment when their outside labels printed ("Box 2 of 2": shipwith.js shipPlace),
     // so a reprint from the record numbers them the same.
     ...(ship && Number.isFinite(ship.before) && Number.isFinite(ship.others) ? { ship: { before: ship.before, others: ship.others } } : {}),
-    ...(Array.isArray(carried) ? { carried: carried.map(c => ({ bin: String(c?.bin ?? ""), from: String(c?.from ?? ""), fromBin: String(c?.fromBin ?? c?.bin ?? ""), fromRun: Number(c?.fromRun ?? c?.run) || 0, label: String(c?.label ?? ""), orders: (c?.orders || []).map(String), keys: (c?.keys || []).map(String), items: c?.items || [] })) } : {}),
+    ...(Array.isArray(carried) ? { carried: carried.map(c => ({ bin: String(c?.bin ?? ""), from: String(c?.from ?? ""), fromBin: String(c?.fromBin ?? c?.bin ?? ""), fromRun: Number(c?.fromRun ?? c?.run) || 0, label: String(c?.label ?? ""), orders: (c?.orders || []).map(String), keys: (c?.keys || []).map(String), items: c?.items || [], ...(c?.shipment ? { shipment: true } : {}) })) } : {}),
     // The label set this order started with (its id, or "none"): on the ledger record, so a reprint of the order lays out the same way.
     ...(labelsVersion ? { labelsVersion } : {}),
     // When Finish order was pressed (null while the order is open): the board shows

@@ -207,6 +207,13 @@ export function boxesOfRecord(rec) {
   });
 }
 
+// The number the form sends for a box on Save (`bin`): a box loaded from the earlier save (boxesOfRecord) or one it goes
+// into sends the number it was saved under, a box new on the form none. The hub matches a box in a station's hands to the
+// form by that number (saveOutside, its `savedAs`), so it must be the saved one: the number the form SHOWS is worked out
+// from the shipment card and was another box's whenever the box left open came first (Fable's review, 16 Dec 2026: every
+// save of 400001 was refused once a station had its Box 1).
+export const formBoxBin = box => String(box?.bin || "");
+
 // The boxes refitted to the order found (the user, 10 Dec 2026: a box kept the sizes typed for the order number typed before,
 // A-L, A-XL, A-2XL, A-4XL Goalie, under a table of A-S, A-M, A-L, A-4XL Goalie). Each box's size boxes become the order's
 // sizes, in its order; a number typed for a size the order does not have, or beyond what the order has over all the boxes

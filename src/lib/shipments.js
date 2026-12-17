@@ -25,13 +25,35 @@ export const MAX_ITEMS = 5000;    // garments in one box (the open-box pool's li
 export const MAX_BOXES = 500;     // boxes in one shipment
 
 const ORDER_RE = /^\d{3,9}$/;
+const REMOVED_KEPT = 500;         // outside orders the board removed, remembered so a Ships with does not take them back in
 const fail = (status, error, more = {}) => ({ ok: false, status, error, ...more });
 
+const isPlain = v => !!v && typeof v === "object" && !Array.isArray(v);
 export function emptyStore() { return { seq: 0, shipments: {}, byOrder: {} }; }
 // The hub's saved store, put right: an old file has none, a damaged one is started again rather than trusted.
 export function storeOf(v) {
   if (!v || typeof v !== "object" || typeof v.shipments !== "object" || typeof v.byOrder !== "object") return emptyStore();
-  return { seq: Number.isFinite(v.seq) ? v.seq : 0, shipments: v.shipments || {}, byOrder: v.byOrder || {} };
+  for (const sh of Object.values(v.shipments || {})) if (isPlain(sh) && isPlain(sh.boxes)) for (const b of Object.values(sh.boxes)) if (isPlain(b) && !b.ref) b.ref = hubRef(sh);
+  return { seq: seqOf(v), shipments: v.shipments || {}, byOrder: v.byOrder || {}, ...(isPlain(v.removed) ? { removed: v.removed } : {}) };
+}
+// Every box has a `ref`, the one name that never changes when a merge renumbers it (Fable's review, 16 Dec 2026: a box
+// the board's outside form started had none, and a station that took it over could not follow it through a merge, so its
+// garments went into, and its Box done closed, another station's box of the old number). A station's press sends its
+// own; a box started without one (the outside form, a box from a file saved before) gets one here. The shipment's id is in
+// it, so a box keeps a name no box of the shipment it merges into can have.
+function hubRef(sh) {
+  sh.refSeq = (Number.isFinite(sh.refSeq) ? sh.refSeq : 0) + 1;
+  return `hub-${sh.id}-${sh.refSeq}`;
+}
+// The counter is never below the highest S<n> already kept: a section whose seq was lost or is behind (a hand edit, a
+// copy merged without it) would hand out an id in use and write over that shipment.
+function seqOf(v) {
+  let seq = Number.isFinite(v.seq) ? v.seq : 0;
+  for (const id of Object.keys(v.shipments || {})) {
+    const m = /^S(\d+)$/.exec(id);
+    if (m) seq = Math.max(seq, Number(m[1]));
+  }
+  return seq;
 }
 
 // The order numbers in a Ships with value: a list, or free text as the website writes it ("CUSTOM 278307 + STOCK
@@ -59,7 +81,8 @@ export function shipmentOfOrder(store, order) {
 }
 
 function newShipment(store, at) {
-  const id = `S${++store.seq}`;
+  let id = `S${++store.seq}`;
+  while (store.shipments[id]) id = `S${++store.seq}`;   // never one in use
   store.shipments[id] = { id, at, orders: {}, boxes: {}, next: 0, free: [], completedAt: 0, completedAt_station: "", labels: null };
   return store.shipments[id];
 }
@@ -69,28 +92,64 @@ function addOrder(store, sh, order, at) {
   return sh.orders[order];
 }
 // The order's shipment, made (a shipment of one) when it has none.
+// Only the order itself comes here (link as itself, a state, a box started): an order the board removed (dropOutside)
+// is back. It joins again the orders of its old shipment that still name it, so orders that named each other never ship
+// apart (a complete shipment it joins is opened again and its Box N of Y prints again).
 export function ensureOrder(store, order, at = 0) {
   order = String(order ?? "").trim();
   if (!ORDER_RE.test(order)) return null;
-  const have = shipmentOfOrder(store, order);
-  if (have) return have;
-  const sh = newShipment(store, at);
-  addOrder(store, sh, order, at);
+  const back = store.removed?.[order];
+  if (back) delete store.removed[order];
+  let sh = shipmentOfOrder(store, order);
+  if (!sh) { sh = newShipment(store, at); addOrder(store, sh, order, at); }
+  if (back) {
+    for (const namer of removedBy(back) || []) {
+      const theirs = shipmentOfOrder(store, namer);
+      if (theirs && (theirs.orders[namer]?.named || []).includes(order)) link(store, namer, [order], { at });
+    }
+    sh = shipmentOfOrder(store, order);
+  }
   return sh;
+}
+// The orders of the shipment an order was removed from (null: an entry from before `by` was kept, which held it out
+// against every Ships with).
+const removedBy = e => (e && typeof e === "object" && Array.isArray(e.by) ? e.by : null);
+const removedAt = e => (e && typeof e === "object" ? Number(e.at) || 0 : Number(e) || 0);
+// A Ships with from `namer` naming `n`, which the board removed while `namer` was in its shipment: the roster sent again,
+// not a new naming, so it does not take `n` back in. Any other order naming `n` after the removal really ships with it.
+function heldOut(store, n, namer) {
+  const e = store.removed?.[n];
+  if (!e) return false;
+  const by = removedBy(e);
+  return !by || by.includes(namer);
 }
 
 const boxList = sh => Object.values(sh.boxes).sort((a, b) => a.n - b.n);
 const openBoxes = sh => boxList(sh).filter(b => b.state === "open");
 export const isComplete = sh => !!sh?.completedAt;
 
+// A closed box opened again (the board took back the outside order that had closed it) will be closed again and print a
+// new packing list with the number it has then, so it is no longer to be labelled again (`relabel` goes; `was` stays as
+// the record of the renumbering, as on a box that was open at a merge, and the next merge writes its own) (Fable's
+// review of the S09 fix, 16 Dec 2026: a box closed as Box 1, renumbered Box 2, opened again and closed at a station as
+// Box 2 was named "was Box 1" by the next merge, a number no label in it carries).
+function openAgain(b) {
+  b.state = "open"; b.holder = null; delete b.closedBy;
+  delete b.relabel;
+}
+
 // b's orders and boxes go into a (the older shipment keeps its numbers). b's boxes are numbered after a's: a box of
 // b that already printed "Box N" at its Box done says so (`was`, `relabel`), so a screen can ask for a new label.
+// A box already marked by an earlier merge keeps that `was`: its packing list still says the number it closed with, not
+// the one the first merge gave it (S09, 16 Dec 2026: a second merge wrote "was Box 5" for a box whose list says Box 1).
+// The mark goes when the box is opened again (openAgain): the list it prints when it closes again has its new number.
 function merge(store, a, b, at) {
   const renumbered = [];
   for (const o of Object.values(b.orders)) { a.orders[o.order] = o; store.byOrder[o.order] = a.id; }
   for (const box of boxList(b)) {
     const n = takeNumber(a);
-    a.boxes[n] = { ...box, n, was: { shipment: b.id, n: box.n }, relabel: box.state === "closed" || !!box.printedN };
+    const was = box.relabel && box.was ? box.was : { shipment: b.id, n: box.n };
+    a.boxes[n] = { ...box, n, was, relabel: box.state === "closed" || !!box.printedN };
     renumbered.push({ from: box.n, to: n, shipment: b.id });
   }
   b.mergedInto = a.id; b.orders = {}; b.boxes = {}; b.mergedAt = at;
@@ -105,12 +164,15 @@ function merge(store, a, b, at) {
 export function link(store, order, named, { path = "", at = 0, station = "" } = {}) {
   order = String(order ?? "").trim();
   if (!ORDER_RE.test(order)) return fail(400, "an order number is needed");
-  const others = shipNumbersOf(named).filter(n => n !== order);
+  // An outside order the board removed (dropOutside) is not taken back in by the Ships with of an order that was in
+  // its shipment then (`heldOut`); the namer keeps the number in `named`, so it joins again when the order comes back.
+  const all = shipNumbersOf(named).filter(n => n !== order);
+  const others = all.filter(n => !heldOut(store, n, order));
   const sh0 = ensureOrder(store, order, at);
   const me = sh0.orders[order];
   if (path && ORDER_PATHS.includes(path) && !me.path) me.path = path;
   if (station && !me.station) me.station = String(station);
-  me.named = [...new Set([...(me.named || []), ...others])].slice(0, MAX_ORDERS);
+  me.named = [...new Set([...(me.named || []), ...all])].slice(0, MAX_ORDERS);
   const refused = [], merged = [], renumbered = [], reopened = [];
   let sh = sh0;
   for (const n of others) {
@@ -133,6 +195,56 @@ export function link(store, order, named, { path = "", at = 0, station = "" } = 
 function reopen(sh) {
   if (sh.labels?.printedAt) sh.stale = { y: sh.labels.y, printedAt: sh.labels.printedAt, printedBy: sh.labels.printedBy };
   sh.completedAt = 0; sh.completedAt_station = ""; sh.labels = null;
+}
+
+// An order the board sent and then removed before any station started it (DELETE /api/hub/rosters/:id): named only,
+// it leaves its shipment, unless another order of the shipment still names it. A shipment it had opened again is
+// complete again when what is left is ready; if the boxes are the ones its labels printed with (the same Y), those
+// labels stand (`stale` is put back as printed), else they print again. An order that ran, or has a garment in a
+// box, or started one, stays. So does an order that was the only link between the others (its send merged two
+// shipments that named nothing of each other): splitting them again is not done, and completing them as one would
+// print "Box N of Y" across orders nothing links any more, so the shipment keeps waiting for it, as before the
+// removal. A shipment left with no order and no box is taken out of the store. → { ok, id, dropped, completed? }
+export function unname(store, order, { at = 0 } = {}) {
+  order = String(order ?? "").trim();
+  const sh = shipmentOfOrder(store, order);
+  if (!sh) return { ok: true, id: null, dropped: false };
+  const o = sh.orders[order];
+  const kept = !o || o.state !== "named"
+    || Object.values(sh.orders).some(x => x.order !== order && (x.named || []).includes(order))
+    || boxList(sh).some(b => b.startedBy?.order === order || b.items.some(it => it.order === order))
+    || !linkedWithout(sh, order);
+  if (kept) return { ok: true, id: sh.id, dropped: false };
+  delete sh.orders[order]; delete store.byOrder[order];
+  for (const x of Object.values(sh.orders)) if (x.named?.length) x.named = x.named.filter(n => n !== order);
+  if (!Object.keys(sh.orders).length && !Object.keys(sh.boxes).length
+    && !Object.values(store.shipments).some(x => x.mergedInto === sh.id)) {
+    delete store.shipments[sh.id];
+    return { ok: true, id: null, dropped: true };
+  }
+  const done = completeIfDone(sh, at, sh.stale?.printedBy || "");
+  if (done.completed && sh.stale && sh.stale.y === sh.labels.y) {
+    sh.labels.printedAt = sh.stale.printedAt; sh.labels.printedBy = sh.stale.printedBy;
+    delete sh.stale;
+  }
+  return { ok: true, id: sh.id, dropped: true, ...(done.completed ? { completed: true } : {}) };
+}
+
+// Whether the shipment's other orders still hang together without `order`: each one reached from the first through
+// a Ships with (`named`, either way) or a box holding garments of both (or started by one, filled by the other).
+function linkedWithout(sh, order) {
+  const rest = Object.keys(sh.orders).filter(n => n !== order);
+  if (rest.length < 2) return true;
+  const near = new Map(rest.map(n => [n, new Set()]));
+  const tie = (a, b) => { if (a !== b && near.has(a) && near.has(b)) { near.get(a).add(b); near.get(b).add(a); } };
+  for (const n of rest) for (const m of sh.orders[n].named || []) tie(n, m);
+  for (const b of boxList(sh)) {
+    const inIt = [...new Set([b.startedBy?.order, ...b.items.map(it => it.order)].filter(Boolean).map(String))];
+    for (const m of inIt.slice(1)) tie(inIt[0], m);
+  }
+  const seen = new Set([rest[0]]), todo = [rest[0]];
+  while (todo.length) for (const m of near.get(todo.pop())) if (!seen.has(m)) { seen.add(m); todo.push(m); }
+  return seen.size === rest.length;
 }
 
 // The next box number: a number freed by an empty box first (nothing was ever printed for it), else one more.
@@ -167,7 +279,7 @@ export function startBox(store, order, { station = "", at = 0, ref = "", size = 
   const o = sh.orders[String(order)];
   if (o.state === "named") o.state = "running";
   if (station && !o.station) o.station = String(station);
-  sh.boxes[n] = { n, state: "open", items: [], holder: String(station), place: String(station), startedBy: { order: String(order), station: String(station) }, at, size: String(size || ""), ...(ref ? { ref: String(ref) } : {}) };
+  sh.boxes[n] = { n, state: "open", items: [], holder: String(station), place: String(station), startedBy: { order: String(order), station: String(station) }, at, size: String(size || ""), ref: ref ? String(ref) : hubRef(sh) };
   return { ok: true, id: sh.id, n, box: sh.boxes[n] };
 }
 
@@ -263,15 +375,16 @@ export function closeBox(store, id, n, { station = "", order = "", weight = null
 }
 
 // An empty open box is taken away. Its number goes to the next box started (nothing ever printed it), so the boxes of
-// a shipment stay numbered 1..Y.
-export function removeBox(store, id, n) {
+// a shipment stay numbered 1..Y. The station that removed it is kept when that completes the shipment, so its recovery
+// print still fires after a lost answer or a reload (S07, 16 Dec 2026: it completed with no station and no time).
+export function removeBox(store, id, n, { station = "", at = 0 } = {}) {
   const [sh, box, err] = boxOf(store, id, n); if (err) return err;
   if (box.state !== "open") return fail(409, `Box ${box.n} is closed`);
   if (box.items.length) return fail(409, `Box ${box.n} has garments in it`);
   delete sh.boxes[box.n];
   if (box.n === sh.next) { sh.next--; while (sh.next > 0 && sh.free.includes(sh.next)) { sh.free = sh.free.filter(x => x !== sh.next); sh.next--; } }
   else sh.free.push(box.n);
-  return { ok: true, id: sh.id, n: box.n, ...completeIfDone(sh, 0, "") };
+  return { ok: true, id: sh.id, n: box.n, ...completeIfDone(sh, at, station) };
 }
 
 // "Let it go": the box leaves this station's Packing screen; another station or the Packer takes it over.
@@ -281,6 +394,17 @@ export function letGo(store, id, n, { station = "" } = {}) {
   if (box.holder && station && box.holder !== String(station)) return fail(409, `Box ${box.n} is held at ${box.holder}`, { holder: box.holder });
   box.holder = null;
   return { ok: true, id: sh.id, n: box.n };
+}
+// An order put aside (Finish later, or the Resume dialog's set-aside) leaves the station that parked it, so every open
+// box of its shipment that station holds is let go, as Finish does (Fable's review of 16 Dec 2026, scenario 11). Released,
+// not handed to whoever picks the order up: that station, or any other, takes them over (the owner may still choose the
+// hand-over). Only the parking station's own boxes, only open ones. → the box numbers let go ([] when none or no shipment).
+export function letGoHeldBy(store, order, station) {
+  const sh = shipmentOfOrder(store, String(order ?? "")), st = String(station ?? "");
+  if (!sh || !st) return [];
+  const gone = [];
+  for (const b of boxList(sh)) if (b.state === "open" && b.holder === st) { b.holder = null; gone.push(b.n); }
+  return gone;
 }
 export function takeOver(store, id, n, { station = "" } = {}) {
   const [sh, box, err] = boxOf(store, id, n); if (err) return err;
@@ -357,62 +481,189 @@ export function addOutside(store, order, boxes, { shipWith = [], at = 0 } = {}) 
 // packed, [{ items, weight?, size?, open? }]; `into`: boxes of the shipment it went into, [{ n, items, open? }]. Saved
 // before, its earlier boxes go first and their numbers come back (freed numbers are handed out lowest first, so the same
 // boxes keep the same numbers); a box another order has put garments in since, or a station has taken over, can't change
-// (409, nothing changed). A complete shipment is opened again (its labels print again). → { ok, id, own: [n…], into: [n…] }
-export function saveOutside(store, order, { shipWith = [], own = [], into = [], at = 0 } = {}) {
+// (409, nothing changed). A box it went into and no longer names is given back (givesBack). A complete shipment is opened again (its labels print again).
+// `own` entries may carry `n`, the number the box was saved under (its `bin` in the record, `savedAs` here): a box in
+// other hands is matched to the form by that number first. → { ok, id, own: [n…], into: [n…] }
+// All or nothing: a save refused at any step leaves the store exactly as it was (Fable's review, 16 Dec 2026: a save that
+// failed midway had reopened a complete shipment, taken the order's garments out of a box and left the order running).
+export function saveOutside(store, order, opts = {}) {
+  const before = storeSnapshot(store);
+  const r = saveOutsideSteps(store, order, opts);
+  if (!r.ok) storeRestore(store, before);
+  return r;
+}
+// The store as it is now, and put back in place (the same object: the hub keeps it as state.shipments). For a change made
+// in several steps, any of which may still be refused (saveOutside, and the hub's outside route after it).
+export function storeSnapshot(store) { return JSON.stringify(store); }
+export function storeRestore(store, snap) {
+  const back = JSON.parse(snap);
+  for (const k of Object.keys(store)) delete store[k];
+  Object.assign(store, back);
+}
+function saveOutsideSteps(store, order, { shipWith = [], own = [], into = [], at = 0 } = {}) {
   order = String(order ?? "").trim();
   if (!ORDER_RE.test(order)) return fail(400, "an order number is needed");
   const l = link(store, order, shipWith, { path: "outside", station: "outside", at });
   if (!l.ok) return l;
   const sh = shipmentOfOrder(store, order);
   const mine = boxList(sh).filter(b => b.items.some(it => it.order === order));
-  const locked = mine.filter(b => b.items.some(it => it.order !== order) || (b.state === "open" && b.holder && b.holder !== "outside"));
+  // In a station's hands: on its screen now, or closed there (its packing list printed; Fable's review, 16 Dec 2026: an
+  // Into box a station had closed was emptied of this order's garments and then refused, so the order could never be
+  // saved again and lost its garments on the try).
+  const atStation = b => (b.state === "open" && b.holder && b.holder !== "outside") || (b.state === "closed" && !!b.closedBy?.station && b.closedBy.station !== "outside");
+  const locked = mine.filter(b => b.items.some(it => it.order !== order) || atStation(b));
   const intoNs = new Set(into.map(x => Number(x.n)));
-  const blocking = locked.filter(b => !intoNs.has(b.n) || b.holder);
+  // A locked box must be named as it is, or the save is refused: it is at a station, or it is one of this order's own boxes
+  // (another order's garments in it) that the form drops or rebuilds. A box it went into that is still open for anyone
+  // (or given back) takes the form's garments as before.
+  const mustKeep = b => atStation(b) || (!intoNs.has(b.n) && !givesBack(b, order));
+  // Such a box can't change, but a save that names it as it is keeps it (fix 4 of 10 Dec 2026: only a save that changes
+  // or drops it is refused; S08, 16 Dec 2026: any save was refused once a station had touched one of its boxes, so the
+  // board could not put another box or a quantity right). Matched by what this order has in it, size, team and style.
+  const sigOf = items => JSON.stringify(Object.entries(items.reduce((n, it) => { const k = `${it.order}|${it.size || ""}|${it.team || ""}|${it.style || ""}`; n[k] = (n[k] || 0) + 1; return n; }, {})).sort());
+  const mineSig = b => sigOf(b.items.filter(it => it.order === order)), formSig = x => sigOf((x.items || []).map(it => cleanItem({ ...it, order })));
+  const keptOwn = new Map(), keptInto = new Map();   // index in own / into → the box kept for it
+  // An own box is matched by the number the form shows for it; only a form entry with no number of this order's own boxes
+  // (an older page, a number gone stale) is matched by what is in it. Matched by contents alone, a change to the locked
+  // box went to another box of the same contents (Fable's review, 16 Dec 2026: Box 2, at a station, 8 → 7 changed Box 1).
+  // The number the form knows a box by is the one it was saved under (`savedAs`, the number in the order's record): a merge
+  // since may have renumbered the shipment's boxes, but not the record (Fable's review, 16 Dec 2026: after a merge, Box 3
+  // at a station was looked for as "3", the form said "2", and a change to it was applied to Box 2). A box saved before
+  // savedAs was kept goes by its number. A numbered entry is that box or no box: its contents differing from the box is a
+  // change to it, refused, never a reason to try the entry on another box. Only an entry with no number (an older page)
+  // is matched by what is in it.
+  const numberOf = x => (Number.isInteger(Number(x?.n)) && Number(x.n) > 0 ? Number(x.n) : 0);
+  const savedNo = b => Number(b.savedAs) || b.n;
+  for (const b of locked.filter(mustKeep)) {
+    if (intoNs.has(b.n)) { const i = into.findIndex(x => Number(x.n) === b.n); if (formSig(into[i]) === mineSig(b)) keptInto.set(i, b.n); }
+    else if (b.startedBy?.order === order) {
+      const byNumber = own.findIndex(x => numberOf(x) === savedNo(b));
+      const i = byNumber >= 0 ? byNumber : own.findIndex((x, j) => !keptOwn.has(j) && !numberOf(x) && formSig(x) === mineSig(b));
+      if (i >= 0 && !keptOwn.has(i) && formSig(own[i]) === mineSig(b)) keptOwn.set(i, b.n);
+    }
+  }
+  const kept = new Set([...keptOwn.values(), ...keptInto.values()]);
+  const blocking = locked.filter(b => !kept.has(b.n) && mustKeep(b));
   if (blocking.length) return fail(409, `Box ${blocking.map(b => b.n).join(", ")} ${blocking.length === 1 ? "is" : "are"} in another order's hands now: ${blocking.length === 1 ? "it" : "they"} can't change here.`, { locked: blocking.map(b => b.n) });
   for (const n of into) { const b = sh.boxes[Number(n.n)]; if (!b || (b.state !== "open" && !b.items.some(it => it.order === order))) return fail(409, `Box ${n.n} of the shipment is not open any more.`); }
+  // A complete shipment saved again with nothing changed stays as it was: complete, its labels printed (see the end).
+  const allSig = () => JSON.stringify(boxList(sh).map(b => [b.n, b.state, sigOf(b.items)]));
+  const wasDone = isComplete(sh) ? { sig: allSig(), completedAt: sh.completedAt, station: sh.completedAt_station, labels: sh.labels, stale: sh.stale, finishedAt: sh.orders[order].finishedAt } : null;
+  // A kept box keeps its garments' ids: a garment of the form with the same id (the route numbers them by place on the
+  // form) gets another, so it is not "in another box already".
+  const keptKeys = new Set(boxList(sh).filter(b => kept.has(b.n)).flatMap(b => b.items.filter(it => it.order === order).map(it => it.id)));
+  const fresh = it => (keptKeys.has(String(it.id)) ? { ...it, id: `${it.id}~${(at || 1).toString(36)}` } : it);
   if (isComplete(sh)) reopen(sh);
   // The order is being packed again until its last box is back: no box closed here may complete the shipment midway
   // (the simulation of 16 Dec 2026: a save again of a complete shipment completed it after its first box).
   sh.orders[order].state = "running"; sh.orders[order].finishedAt = 0;
   // Take this order's garments out everywhere; its own boxes (nothing else in them) go, their numbers freed.
   for (const b of mine) {
+    if (kept.has(b.n)) continue;
     b.items = b.items.filter(it => it.order !== order);
     if (!b.items.length && !intoNs.has(b.n)) { delete sh.boxes[b.n]; sh.free.push(b.n); }
-    else if (intoNs.has(b.n) && b.state === "closed" && b.closedBy?.station === "outside") { b.state = "open"; b.holder = null; delete b.closedBy; }
+    else if ((intoNs.has(b.n) || givesBack(b, order)) && b.state === "closed" && b.closedBy?.station === "outside") openAgain(b);
   }
   while (sh.next > 0 && sh.free.includes(sh.next)) { sh.free = sh.free.filter(x => x !== sh.next); sh.next--; }
   const ownNs = [], intoOut = [];
   const close = (n, b) => (b.open ? letGo(store, sh.id, n, { station: "outside" }) : closeBox(store, sh.id, n, { station: "outside", order, weight: b.weight, size: b.size, at }));
-  for (const b of into) {
-    const p = putIn(store, sh.id, b.n, (b.items || []).map(it => ({ ...it, order, outside: true })), { station: "outside", at }); if (!p.ok) return p;
+  for (const [i, b] of into.entries()) {
+    if (keptInto.has(i)) { intoOut.push(keptInto.get(i)); continue; }
+    const p = putIn(store, sh.id, b.n, (b.items || []).map(it => fresh({ ...it, order, outside: true })), { station: "outside", at }); if (!p.ok) return p;
     const c = close(Number(b.n), b); if (!c.ok) return c;
     intoOut.push(Number(b.n));
   }
-  for (const b of own) {
+  for (const [i, b] of own.entries()) {
+    if (keptOwn.has(i)) { ownNs.push(keptOwn.get(i)); continue; }
     const st = startBox(store, order, { station: "outside", at }); if (!st.ok) return st;
-    const p = putIn(store, sh.id, st.n, (b.items || []).map(it => ({ ...it, order, outside: true })), { station: "outside", at }); if (!p.ok) { removeBox(store, sh.id, st.n); return p; }
+    const p = putIn(store, sh.id, st.n, (b.items || []).map(it => fresh({ ...it, order, outside: true })), { station: "outside", at }); if (!p.ok) { removeBox(store, sh.id, st.n); return p; }
     const c = close(st.n, b); if (!c.ok) return c;
     ownNs.push(st.n);
   }
+  // Every box of the order remembers the number this save gives it: the route writes the same numbers into the record,
+  // and the form sends them back next time (formBoxBin in outside.js).
+  for (const n of ownNs) if (sh.boxes[n]) sh.boxes[n].savedAs = n;
   const f = setOrderState(store, order, "finished", { station: "outside", path: "outside", at });
   if (!f.ok) return f;
+  if (wasDone && f.completed && allSig() === wasDone.sig) {
+    sh.completedAt = wasDone.completedAt; sh.completedAt_station = wasDone.station; sh.labels = wasDone.labels; sh.orders[order].finishedAt = wasDone.finishedAt;
+    if (wasDone.stale) sh.stale = wasDone.stale; else delete sh.stale;
+    return { ok: true, id: sh.id, own: ownNs, into: intoOut };
+  }
   return { ok: true, id: sh.id, own: ownNs, into: intoOut, ...(f.completed ? { completed: true, labels: f.labels } : {}), ...(f.mustClose ? { mustClose: f.mustClose } : {}) };
 }
 
 // An order typed in on the board removed (DELETE /api/hub/outside/:order): its boxes leave the shipment and their numbers
-// are freed, and the order leaves the shipment. Refused (409) when another order's garments are in one of its boxes or a
-// station has one on its screen.
-export function dropOutside(store, order) {
+// are freed, and the order leaves the shipment; a box of another order it went into is given back (givesBack). Refused
+// (409) when another order's garments are in one of its own boxes, or a station has one on its screen or closed a box it
+// went into. It stays out: a Ships with that still names it does not take it back in (`removed`).
+// A complete shipment is opened again first and completes again with what is left
+// (as `unname` does): the same Y keeps its printed labels, another Y prints them again (`stale`, `reprint` on the plan).
+// A shipment that was not complete completes too when the order's boxes were all it waited for (its Box 2 left open,
+// every other order finished and every other box closed): nobody else would ever complete it.
+// → { ok, id, completed? }
+// A box another order started that this order typed in on the board went INTO, and nobody has closed or taken since:
+// still open, or closed by the board's form for this order. Removing the order, or saving it again without that box,
+// gives it back (its garments out, open again); a box a station closed or holds stays in that station's hands.
+function givesBack(b, order) {
+  if (!b.startedBy || b.startedBy.order === order || (b.holder && b.holder !== "outside")) return false;
+  return b.state === "open" || (b.closedBy?.station === "outside" && b.closedBy?.order === order);
+}
+export function dropOutside(store, order, { at = 0 } = {}) {
   order = String(order ?? "");
   const sh = shipmentOfOrder(store, order);
-  if (!sh) return { ok: true, id: null };
+  if (!sh) return { ok: true, id: null, dropped: false };
+  // Only an order typed in on the board is removed here: an order a station inspected or packed is never taken out of
+  // its shipment by this route (the route answers 404 for it). An order typed in on the board and then started at a
+  // station (the same number) still has the boxes the board typed: refused whole, so the route does not delete its
+  // record and pool boxes while those boxes stay in Box N of Y with nothing left to take them out (Fable's review,
+  // 16 Dec 2026).
+  if (sh.orders[order]?.path !== "outside") {
+    const held = boxList(sh).filter(b => b.items.some(it => it.order === order));
+    if (held.length) return fail(409, `Order ${order} is at a station now: its Box ${held.map(b => b.n).join(", ")} can't be removed here.`, { locked: held.map(b => b.n) });
+    return { ok: true, id: sh.id, dropped: false };
+  }
   const mine = boxList(sh).filter(b => b.items.some(it => it.order === order));
-  const busy = mine.filter(b => b.items.some(it => it.order !== order) || (b.holder && b.holder !== "outside"));
+  const busy = mine.filter(b => (b.items.some(it => it.order !== order) && !givesBack(b, order)) || (b.holder && b.holder !== "outside"));
   if (busy.length) return fail(409, `Box ${busy.map(b => b.n).join(", ")} ${busy.length === 1 ? "is" : "are"} in another order's hands now.`, { locked: busy.map(b => b.n) });
-  for (const b of mine) { delete sh.boxes[b.n]; sh.free.push(b.n); }
+  // The station that completed it is kept: if Y comes out the same and its labels were not claimed yet, that station's
+  // screen still prints them by itself (it prints only when the card names it).
+  const completedBy = sh.completedAt_station;
+  if (isComplete(sh)) reopen(sh);
+  // Its own boxes go; a box of another order it went into is given back as it was before: its garments out, open again
+  // (it was left open for this order), held by nobody (UAT, 14 Dec 2026: removing the order gives back the boxes it
+  // went into).
+  for (const b of mine) {
+    if (givesBack(b, order)) {
+      b.items = b.items.filter(it => it.order !== order);
+      if (b.state === "closed") openAgain(b);
+      if (b.items.length) continue;
+    }
+    delete sh.boxes[b.n]; sh.free.push(b.n);
+  }
   while (sh.next > 0 && sh.free.includes(sh.next)) { sh.free = sh.free.filter(x => x !== sh.next); sh.next--; }
   delete sh.orders[order]; delete store.byOrder[order];
-  return { ok: true, id: sh.id };
+  // The board's removal wins over the Ships with of the orders that were in the shipment with it (their rosters, sent
+  // again with every station report, 16 Dec 2026): without this the order came back "named" on the next report and the
+  // shipment waited for it, while a finish sent without Ships with completed without it. Remembered (`store.removed`,
+  // with those orders in `by`) until the order itself comes back (typed in again, sent, started: ensureOrder), when it
+  // joins again the ones that still name it. A new order naming it after the removal is a real Ships with (Fable's
+  // review, 16 Dec 2026: held out against everyone, an order typed in later naming it shipped apart from it).
+  store.removed = { ...(store.removed || {}), [order]: { at: at || 1, by: Object.keys(sh.orders) } };
+  const keep = Object.entries(store.removed).sort((a, b) => removedAt(b[1]) - removedAt(a[1])).slice(0, REMOVED_KEPT);
+  store.removed = Object.fromEntries(keep);
+  // Nothing left in it (the order was its only order, its boxes gone): no empty shipment stays behind (as `unname`).
+  if (!Object.keys(sh.orders).length && !Object.keys(sh.boxes).length
+    && !Object.values(store.shipments).some(x => x.mergedInto === sh.id)) {
+    delete store.shipments[sh.id];
+    return { ok: true, id: null, dropped: true };
+  }
+  const done = completeIfDone(sh, at, sh.stale?.printedBy || completedBy || "");
+  if (done.completed && sh.stale && sh.stale.y === sh.labels.y) {
+    sh.labels.printedAt = sh.stale.printedAt; sh.labels.printedBy = sh.stale.printedBy;
+    delete sh.stale;
+  }
+  return { ok: true, id: sh.id, dropped: true, ...(done.completed ? { completed: true } : {}), ...(done.mustClose ? { mustClose: done.mustClose } : {}) };
 }
 
 // What a screen shows of a shipment: its orders and their state, its boxes (where each is, who has it, how many in
@@ -433,4 +684,23 @@ export function shipmentCard(sh) {
     labels: isComplete(sh) ? labelPlan(sh) : null,   // "Box N of Y" of every box, once complete (null before: Y is not known)
     ...(sh.stale ? { stale: { y: sh.stale.y, printedBy: sh.stale.printedBy } } : {}),
   };
+}
+
+// A station's screen after its shipment merged into another (Fable's review, 16 Dec 2026). `local`: the screen's box
+// names, open and closed; `refOf(bin)`: the ref the screen kept for each (or ""); `card`: the shipment's card as read now.
+// → { moves: [[bin, new number]], stuck: [bins] }. A box moves to the number the card gives its ref. A move onto a name
+// another box of the screen keeps (one that does not move: no ref, or the same number) is dropped, and so is any move
+// that then lands on that one: two boxes never become one. `stuck`: the boxes that should move and cannot.
+export function followRenumber(local, refOf, card) {
+  const names = new Set((local || []).map(String));
+  const byRef = new Map(((card && card.boxes) || []).filter(b => b.ref).map(b => [b.ref, String(b.n)]));
+  const want = [...names].map(bin => [bin, byRef.get(refOf(bin) || "")]).filter(([bin, to]) => to && to !== bin);
+  let moves = want;
+  for (;;) {
+    const moving = new Set(moves.map(([bin]) => bin)), ok = moves.filter(([, n]) => !names.has(n) || moving.has(n));
+    if (ok.length === moves.length) break;
+    moves = ok;
+  }
+  const moved = new Set(moves.map(([bin]) => bin));
+  return { moves, stuck: want.map(([bin]) => bin).filter(bin => !moved.has(bin)) };
 }
