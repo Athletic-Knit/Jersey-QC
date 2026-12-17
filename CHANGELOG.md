@@ -2484,3 +2484,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `src/__tests__/green-team.test.jsx` (the layout, the badge with and without a box, by-size and unsorted unchanged, `greenTeamFit`).
 - **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, docs/features/STATION-UI.md.
 - **Help:** green
+
+## 2026-12-17 · The green's SIZE TAG caption no longer touches its box's border
+- **Asked (Arshil, 17 Dec 2026, on a full-screen 27" station):** on an order sorted by team, "SIZE TAG" rode up into the size box's top border.
+- **Changed:** `ScanOverlay` (App.jsx), the by-team SIZE TAG box: the size is `min(32cqh, …)` (was 38cqh, which with the caption was taller than the box, so the centred pair pushed the caption up), the box has 2cqh padding on top and clips, the caption 1cqh below it. At 2560 x 1440 the caption sits 35 px under the border and the size 18 px above the bottom.
+- **Tests:** `green-team.test.jsx` unchanged and passing; tried on the feature server at 2560 x 1440.
+- **Docs:** none (the layout's description is unchanged).
+- **Help:** none — the screen's content is the same; only the spacing changed.

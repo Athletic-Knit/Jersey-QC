@@ -3270,9 +3270,10 @@ export function ScanOverlay({ state, actions, binMap, extraCols, jerseyType = ""
                   {binNum !== null && <div data-testid="green-box-badge" style={{ position: "absolute", top: "1.5cqh", right: "1.5cqw", padding: "0.5cqh 1.6cqw", borderRadius: 12, background: "var(--k-blue)", color: "var(--k-on-blue)", fontFamily: FONT_DISPLAY, fontWeight: 900, fontSize: "min(7cqh, 6cqw)", lineHeight: 1.1 }}>BOX {binNum}</div>}
                 </div>
                 {hasSize && (
-                  <div data-testid="green-size" style={{ flex: 1, minHeight: 0, borderRadius: 24, border: "5px solid var(--k-green)", background: "var(--k-tint-green)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "0 4cqw", boxSizing: "border-box" }}>
-                    <div style={{ fontSize: "min(6cqh, 12cqw)", color: "var(--k-green-ink-2)", fontWeight: 900, letterSpacing: 3, lineHeight: 1 }}>SIZE TAG</div>
-                    <div style={{ fontFamily: FONT_DISPLAY, fontSize: `min(38cqh, ${Math.min(80, Math.floor(130 / Math.max(1, String(shortSize(match.size)).length)))}cqw)`, fontWeight: 900, color: "var(--k-strong)", letterSpacing: 1, lineHeight: 1, whiteSpace: "nowrap" }}>{shortSize(match.size)}</div>
+                  <div data-testid="green-size" style={{ flex: 1, minHeight: 0, borderRadius: 24, border: "5px solid var(--k-green)", background: "var(--k-tint-green)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "2cqh 4cqw 0", boxSizing: "border-box", overflow: "hidden" }}>
+                    {/* caption + size kept under the box height (about 45cqh), so the caption never rides up into the border (Arshil, 17 Dec 2026, on a 27" screen) */}
+                    <div style={{ fontSize: "min(6cqh, 12cqw)", color: "var(--k-green-ink-2)", fontWeight: 900, letterSpacing: 3, lineHeight: 1, marginBottom: "1cqh" }}>SIZE TAG</div>
+                    <div style={{ fontFamily: FONT_DISPLAY, fontSize: `min(32cqh, ${Math.min(80, Math.floor(130 / Math.max(1, String(shortSize(match.size)).length)))}cqw)`, fontWeight: 900, color: "var(--k-strong)", letterSpacing: 1, lineHeight: 1, whiteSpace: "nowrap" }}>{shortSize(match.size)}</div>
                   </div>
                 )}
               </div>
