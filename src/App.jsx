@@ -5502,7 +5502,7 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team", on = f
 // a box of that size (Start packing marks the ones that fit).
 function PackingScreen({ orderNumber, by = "team", waitingBoxes = [], onTakeWaiting, onSkipWaiting, open, closed, short = {}, damaged = [], toScan = 0, summary, stats, status, openLabels = 0, paperDone = [], finished = false, startTab = "packing",
   groups = [], extras = [], onStart, onMove, onAnyway, onStandIn, onUndo, onSize, onFull, onReprint, onLabels, onExport, onPrintOpen, onFinish, onFinishLater, onClose, onPutInClosed, onTookOut, onRemove, reasons = {}, ship = null,
-  onWeigh = null, estimateFor = null, weighOn = false, weighCap = 0, pieceFor = null, planFor = null, shipList = [], onEditShip = null,
+  onWeigh = null, estimateFor = null, weighOn = false, weighCap = 0, pieceFor = null, planFor = null, shipList = [], onEditShip = null, packOthers = [], onPackOther = null,
   shipCard = null, away = [], me = "", onLetGo = null, onTakeOver = null, onPeek = null, shipNote = "", doneFirst = "", packer = false }) {
   const words = useWords();
   const [shipEdit, setShipEdit] = useState(null);   // ✎ Change Ships with on a running order (UAT, 14 Dec 2026): the text being typed, or null
@@ -5667,6 +5667,15 @@ function PackingScreen({ orderNumber, by = "team", waitingBoxes = [], onTakeWait
               </span>
             ))}
             {onEditShip && <button type="button" data-testid="ship-edit" onClick={() => setShipEdit(shipNorm(shipList.join(", ")))} style={{ ...btnGhost, fontSize: 16, padding: "4px 12px" }}>✎ Change</button>}
+          </div>
+        )}
+        {/* Pack order Y (the user, 17 Dec 2026): an order of the shipment nobody has started yet is packed at this station
+            next, on any role; its boxes and this order's stay open in the shipment, so whichever is packed first lends its
+            open boxes to the other. */}
+        {onPackOther && packOthers.length > 0 && (
+          <div data-testid="pack-other-row" style={{ marginTop: 10, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 17, color: "var(--k-ink-2)" }}>
+            <span>Not packed yet:</span>
+            {packOthers.map(n => <button key={n} type="button" data-click-only data-testid={`pack-other-${n}`} onClick={() => onPackOther(n)} style={{ ...btnGhost, fontSize: 17, padding: "6px 14px", borderColor: "var(--k-blue)", color: "var(--k-blue-ink)", fontWeight: 800 }}>📦 Pack order {n}</button>)}
           </div>
         )}
         {/* Ships with (note 25, 8 Dec 2026): the orders boxed with this one, done in Jersey QC or not, and the boxes of the
@@ -6893,31 +6902,35 @@ const SizeGrid = lazy(() => import("./board/SizeGrid.jsx"));
 // Sizes counted: { "A-L": 6 }.
 const sizeTotals = rows => rows.reduce((m, r) => { const k = shortSize(String(r.size ?? "").trim()) || "?"; m[k] = (m[k] || 0) + 1; return m; }, {});
 const sizesWords = rows => Object.entries(sizeTotals(rows)).sort((a, b) => bySize(a[0], b[0])).map(([s, n]) => `${s} ${n}`).join(" · ");
-export function PackerStartModal({ operatorName = "", onStart, onSignOut }) {
-  const [order, setOrder] = useState("");
+// `from` (17 Dec 2026, the user): opened from a station's Packing screen with "📦 Pack order Y", on any role. The order
+// number comes filled in, ← Back returns to order `from.order` untouched, and `from.note` says what happens to it.
+export function PackerStartModal({ operatorName = "", onStart, onSignOut, initialOrder = "", from = null, onPickUp = null }) {
+  const [order, setOrder] = useState(String(initialOrder || ""));
   const [state, setState] = useState(null);   // null; { order, loading }; { order, card, roster, look, err }
   const [typed, setTyped] = useState(null);   // the sizes typed in the grid: lines, or null
   const [grid, setGrid] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const seq = useRef(0);
+  const canPick = !!onPickUp;
   const num = order.trim(), ready = /^\d{6,7}$/.test(num);
   useEffect(() => {
     const my = ++seq.current;
     if (!ready) return;
     const t = setTimeout(async () => {
       setState({ order: num, loading: true }); setTyped(null); setErr("");
-      const [card, rosters, look] = await Promise.all([
+      const [card, rosters, look, parked] = await Promise.all([
         hub.shipment(num).then(r => r.card).catch(() => null),
         hub.rosters(true).then(r => r.rosters || []).catch(() => []),
         hub.orderLookup(num).catch(() => null),
+        canPick ? hub.unfinished({ q: num }).then(r => (r.orders || []).find(e => String(e.order) === num && kindOfEntry(e) === "inspector") || null).catch(() => null) : null,
       ]);
       const sum = rosters.find(r => String(r.orderNumber) === num) || null;
       const roster = sum ? await hub.roster(sum.id).catch(() => null) : null;
-      if (my === seq.current) setState({ order: num, card, roster, look: look?.found ? look : null });
+      if (my === seq.current) setState({ order: num, card, roster, look: look?.found ? look : null, parked });
     }, 400);
     return () => clearTimeout(t);
-  }, [num, ready]);
+  }, [num, ready, canPick]);
   const s = state && state.order === num && !state.loading ? state : null;
   // Running on a station (its shipment says so, or a station took the roster): packed there, not here.
   const there = s && (s.card?.orders.find(o => o.order === num && o.state === "running" && o.station && o.station !== PACKER_ID)?.station
@@ -6944,14 +6957,17 @@ export function PackerStartModal({ operatorName = "", onStart, onSignOut }) {
   };
   const others = s?.card ? s.card.orders.filter(o => o.order !== num) : [];
   return (
-    <div style={modalBg}>
+    <div style={{ ...modalBg, ...(from ? { zIndex: 2600 } : {}) }}>
       <div data-testid="packer-start" style={{ ...modalCard, position: "relative", width: 1180, maxWidth: "96vw", padding: "22px 28px", margin: "auto" }}>
         <CardBrand />
         <div style={{ display: "flex", alignItems: "baseline", gap: 14, marginTop: 18 }}>
           <div style={{ ...titleSt, fontSize: 34 }}>📦 Pack an order</div>
-          <span style={{ fontSize: 17, color: "var(--k-ink-2)" }}>Packer · {operatorName}</span>
-          <button onClick={onSignOut} style={{ ...btnGhost, marginLeft: "auto", fontSize: 16, padding: "8px 16px" }}>Sign out</button>
+          <span style={{ fontSize: 17, color: "var(--k-ink-2)" }}>{from ? "" : "Packer · "}{operatorName}</span>
+          {from
+            ? <button data-testid="packer-back" onClick={from.onBack} disabled={busy} style={{ ...btnGhost, marginLeft: "auto", fontSize: 16, padding: "8px 16px" }}>{from.back || `← Back to order ${from.order}`}</button>
+            : <button onClick={onSignOut} style={{ ...btnGhost, marginLeft: "auto", fontSize: 16, padding: "8px 16px" }}>Sign out</button>}
         </div>
+        {from?.note && <div data-testid="packer-from-note" style={{ marginTop: 10, padding: "8px 14px", borderRadius: 10, background: "var(--k-tint-blue)", border: "1px solid var(--k-blue)", fontSize: 17 }}>{from.note}</div>}
         <div style={{ display: "flex", gap: 24, marginTop: 14, alignItems: "flex-start", flexWrap: "wrap" }}>
           <div style={{ width: 300 }}>
             <label style={labelSt}>Order number</label>
@@ -6973,9 +6989,16 @@ export function PackerStartModal({ operatorName = "", onStart, onSignOut }) {
               </div>
             )}
             {s && !s.card && others.length === 0 && <div style={{ fontSize: 16, color: "var(--k-ink-2)" }}>Order {num} ships on its own (no other order names it yet).</div>}
+            {/* Put aside earlier (Finish later, or "📦 Pack order Y" on another order, 17 Dec 2026): picked up whole, as it was left. */}
+            {s?.parked && onPickUp && (
+              <div data-testid="packer-parked" style={{ padding: "10px 14px", borderRadius: 12, border: "2px solid var(--k-amber)", background: "var(--k-tint-amber)", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                <strong style={{ fontSize: 18, flex: 1, minWidth: 260 }}>⏸ Order {num} was put aside{s.parked.station ? ` at ${stationLabel(s.parked.station)}` : ""}: pick it up to carry on where it was left.</strong>
+                <button data-click-only data-testid="packer-pick-up" disabled={busy} onClick={async () => { setBusy(true); setErr(""); try { await onPickUp({ hubEntry: s.parked }); } catch (e) { setErr(e.message); } setBusy(false); }} style={bigBtn}>⏸ Pick up {num}</button>
+              </div>
+            )}
             {there && <div role="alert" data-testid="packer-there" style={{ ...errSt, fontSize: 18 }}>Order {num} is on {stationLabel(there)}: pack it there.</div>}
             {finished && !there && <div role="alert" style={{ ...errSt, fontSize: 18 }}>Order {num} is finished already.</div>}
-            {s && !there && !finished && (
+            {s && !there && !finished && !(s.parked && onPickUp) && (
               <div data-testid="packer-source" style={{ padding: "10px 14px", borderRadius: 12, border: `2px solid ${source ? "var(--k-green)" : "var(--k-amber)"}`, background: source ? "var(--k-tint-green-faint)" : "var(--k-tint-amber)" }}>
                 {source ? <>
                   <strong style={{ fontSize: 18 }}>{num}'s garments: from {source.words}</strong>
@@ -6988,12 +7011,12 @@ export function PackerStartModal({ operatorName = "", onStart, onSignOut }) {
                 {over.length > 0 && <div role="alert" style={{ ...errSt, marginTop: 8 }}>More than the order has: {over.join(", ")}.</div>}
               </div>
             )}
-            {s && !there && !finished && <div><button data-testid="packer-pack" onClick={start} disabled={!source?.rows.length || over.length > 0 || busy} style={{ ...bigBtn, opacity: !source?.rows.length || over.length ? 0.45 : 1 }}>▶ Pack {num}</button></div>}
+            {s && !there && !finished && !(s.parked && onPickUp) && <div><button data-testid="packer-pack" onClick={start} disabled={!source?.rows.length || over.length > 0 || busy} style={{ ...bigBtn, opacity: !source?.rows.length || over.length ? 0.45 : 1 }}>▶ Pack {num}</button></div>}
             {err && <div role="alert" style={errSt}>{err}</div>}
           </div>
         </div>
       </div>
-      {grid && <Suspense fallback={null}><SizeGrid lines={typed || []} onClose={() => setGrid(false)} onDone={lines => { setTyped(lines); setGrid(false); }} /></Suspense>}
+      {grid && <Suspense fallback={null}><SizeGrid zIndex={from ? 2700 : 2300} lines={typed || []} onClose={() => setGrid(false)} onDone={lines => { setTyped(lines); setGrid(false); }} /></Suspense>}
     </div>
   );
 }
@@ -8745,7 +8768,7 @@ export default function App() {
       setSendingLast(true);
       // At most 10 s: a server that takes the call and never answers must not leave the screen stuck.
       try { await Promise.race([reportNow({ journal: lastJournal }), new Promise((_, no) => setTimeout(() => no(new Error("no answer in 10 s")), 10000))]); }
-      catch (e) { setSendingLast(false); document.activeElement?.blur?.(); setUnsent(`The server did not answer (${e.message}), so it may not have this order's last scans. New order would delete the order from this station. Check the network and press New order again.`); return; }
+      catch (e) { setSendingLast(false); document.activeElement?.blur?.(); setUnsent(`The server did not answer (${e.message}), so it may not have this order's last scans. New order would delete the order from this station. Check the network and press New order again.`); return false; }
       setSendingLast(false);
     }
     setUnsent("");
@@ -8753,9 +8776,11 @@ export default function App() {
     if (hubRosterId) hub.removeRoster(hubRosterId).catch(() => {});   // the hub keeps the order's record and sheets in its ledger
     if (pickedUp) { dropOrder(pickedUp.key).catch(() => {}); if (pickedUp.hubId) hub.dropUnfinished(pickedUp.hubId).catch(() => {}); }   // finished: out of the unfinished pile, and its file off the server's disk
     resetOrder();
+    return true;
   }, [resetOrder, hubRosterId, pickedUp, reportNow, journal]);
   // ── Finish later (23, 24): the order, whole, goes to the server's disk; any station picks it up ──
   const [showPark, setShowPark] = useState(false);
+  const [packNext, setPackNext] = useState(null);   // "📦 Pack order Y": { n, from, done } while the Pack an order screen is up over Packing, else null
   const [parkErr,  setParkErr]  = useState("");
   const [parking,  setParking]  = useState(false);
   // What Finish later prints when asked (the owner, 9 Dec 2026: an order put aside has something flagged or missing, so
@@ -8780,7 +8805,7 @@ export default function App() {
     setParking(true); setParkErr("");
     await Promise.race([reportNow({ journal: parkedJournal }), new Promise((_, no) => setTimeout(() => no(new Error("no answer in 10 s")), 10000))]).catch(() => {});   // the park below says whether the server is there
     try { await hub.parkOrder({ id: pickedUp?.hubId || undefined, station: st, order: orderNumber, run: orderRun, operator: operatorName, jerseyType, kind: kind === "sorter" ? "sorter" : "", ...summary, out: outList(roster, log), session }); }
-    catch (e) { setParkErr(`The order could NOT be saved on the server (${e.message}). Nothing was lost: it is still open here. Try again, or call the supervisor.`); return; }
+    catch (e) { setParkErr(`The order could NOT be saved on the server (${e.message}). Nothing was lost: it is still open here. Try again, or call the supervisor.`); return false; }
     finally { setParking(false); }
     // The shipment boxes this station holds are let go by the hub's park route itself (16 Dec 2026, scenario 11), so they
     // go also when the shipment card has not loaded yet, and from the Resume dialog's set-aside too.
@@ -8788,6 +8813,7 @@ export default function App() {
     if (hubRosterId) hub.removeRoster(hubRosterId).catch(() => {});
     setShowPark(false); setParkErr("");
     resetOrder();
+    return true;
   }, [roster, role, orderRole, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, construction, stopSign, tacking, handTag, orderGarment, orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, resetOrder, reportNow, noInspection, shipMode, packedOnly]);
   // Pick an unfinished order up again, at any station: the server says this station has it
   // now (another station gets "open on Station N"), then sends the whole order. One put
@@ -9088,6 +9114,7 @@ export default function App() {
   const packingUp = showPacking || (role === "packer" && sessionStarted && !finished && !showFinish && !showPark && !showPrint && !shipComplete && !showBinSetup && !showHelp);
   const dialogOverResult = showBinSetup     // "Set out the boxes" screen
     || showRosterComplete                   // all jerseys scanned: export / finish
+    || !!packNext                           // "📦 Pack order Y": the Pack an order screen over Packing (17 Dec 2026)
     || showSettings                         // Settings
     || showResume                           // "resume the saved order?" at sign-in
     || showSupervisor                       // the supervisor board
@@ -10105,8 +10132,8 @@ export default function App() {
     try {
       await refreshFloorConfig().catch(() => {});
       if (rid) {
-        try { await hub.takeRoster(rid, { station: stationId(), operator: operatorName }); }
-        catch (e) { if (e.status === 409) throw new Error(`${stationLabel(e.body?.takenBy?.station)} is already working on order ${num}`); }
+        try { await hub.takeRoster(rid, { station: stationId(), operator: operatorName, packed: true }); }
+        catch (e) { if (e.status === 409) throw new Error(e.body?.takenBy ? `${stationLabel(e.body.takenBy.station)} is already working on order ${num}` : `order ${num} could not be taken (${e.body?.error || e.message})`); }
       }
       setBinMap(null);
       applyRoster(rows, file, { binBy });
@@ -10119,6 +10146,33 @@ export default function App() {
       setSessionStarted(true); setResumeDecided(true);
     } finally { startingOrder.current = false; }
   };
+
+  // "📦 Pack order Y" on the Packing screen (the user, 17 Dec 2026; any role, not only the Packer): another order of the
+  // shipment, not started anywhere, is packed at this station next. The Pack an order screen opens over Packing with Y
+  // filled in; ← Back leaves this order as it was. Pack: this order is ended first (New order when it is finished, else
+  // put aside, Finish later, so any station picks it up), then Y starts packed only, in the shipment. The boxes either
+  // leaves open stay open in the shipment, so whichever is packed first lends them to the other.
+  const packOthers = useMemo(() => {
+    if (!sessionStarted) return [];
+    const me = String(orderNumber), named = new Set(shipWith.map(String));
+    const out = [];
+    for (const o of shipCard?.orders || []) { named.delete(o.order); if (o.order !== me && o.state !== "running" && o.state !== "finished") out.push(o.order); }
+    for (const n of named) if (n !== me) out.push(n);
+    return out;
+  }, [sessionStarted, orderNumber, shipWith, shipCard]);
+  // X is ended once: a start of Y that fails keeps the screen up with the reason (X is already finished or put aside, so
+  // a second press only tries Y again, and ← Back goes to the order screen).
+  const packOther = useCallback(async args => {
+    if (!packNext?.ended) {
+      const ok = packNext?.done ? await newOrder() : await parkOrder();
+      if (!ok) throw new Error(`The server did not answer, so order ${packNext?.from} is still open here. Try again, or press ← Back.`);
+      setPackNext(p => (p ? { ...p, ended: true } : p));
+    }
+    try { await startPacked(args); }
+    catch (e) { throw new Error(`Order ${packNext?.from} is ${packNext?.done ? "finished" : "put aside"}, but ${e.message}. Try again, or ← Back.`); }
+    setPackNext(null);
+    if (role !== "packer") setShowPacking(true);
+  }, [packNext, newOrder, parkOrder, role]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
@@ -10147,7 +10201,7 @@ export default function App() {
         away={onBreak} onAway={setOnBreak} busy={idleBusy} />}
 
       {!showResume && signedIn && !sessionStarted && !showSupervisor && role === "packer" && (
-        <PackerStartModal operatorName={operatorName} onSignOut={signOut} onStart={startPacked} />
+        <PackerStartModal operatorName={operatorName} onSignOut={signOut} onStart={startPacked} onPickUp={pickUpOrder} />
       )}
       {!showResume && signedIn && !sessionStarted && !showSupervisor && role !== "packer" && (
         <OrderSetupModal operatorName={operatorName} role={role} xlsxReady={xlsxReady} onSignOut={signOut} onPrint={() => setShowPrint(true)} stationLabel={stationLabel} onPickUp={pickUpOrder}
@@ -10231,6 +10285,7 @@ export default function App() {
           toScan={summaryNow.counts.notScanned} summary={summaryNow} stats={summaryStats} status={binPrint} openLabels={openLabelCount} paperDone={[...new Set([...Object.keys(printed.paper), ...Object.keys(printed.inside || {})])]} finished={!!finished}
           groups={teamPlan} extras={extrasPlan} onStart={startPacking} onMove={moveGarments} onAnyway={putAnyway} onStandIn={allBlank(roster) ? standIn : null} onUndo={undoMove} onPutInClosed={putInClosedBox} onTookOut={tookOut} onRemove={removeEmptyBox} reasons={flagReasons}
           onSize={setOpenBoxSize} outsideBy={operatorName} customer={orderCustomer} onShipSaved={() => setShipTick(t => t + 1)} shipList={shipWith} onEditShip={list => { setShipWith(list); setShipTick(t => t + 1); }}
+          packOthers={packOthers} onPackOther={n => { if (role !== "packer") setShowPacking(false); setPackNext({ n, from: String(orderNumber), done: !!finished }); }}
           waitingBoxes={waitingBoxes} onSkipWaiting={skipWaitingBox} onTakeWaiting={w => { if (finished) { setFinished(null); setFinishedAt(null); setUnsent(""); } takeWaitingBox(w); }} ship={shipWith.length || waitingBoxes.length ? shipPanel : null} onWeigh={weighOpen} estimateFor={estimateFor} weighOn={weighOn} weighCap={weighCap} pieceFor={pieceFor} planFor={boxReady ? planFor : null}
           onFull={closeShared} onReprint={reprintBinList}
           shipCard={shipOn ? shipCard : null} away={awayBoxes} me={me} onLetGo={shipOn ? letGoBox : null} onTakeOver={shipOn ? takeOverBox : null} onPeek={shipOn ? peekBox : null} shipNote={shipNote} doneFirst={packDoneFirst}
@@ -10241,6 +10296,13 @@ export default function App() {
           onFinishLater={finished ? null : () => { setShowPacking(false); setShowBlanks(false); setShowPark(true); }}
           packer={packedOnly} onClose={() => closeDialog(() => { setShowPacking(false); setPackDoneFirst(""); })} />
       </WordsContext.Provider>)}
+      {packNext && (
+        <PackerStartModal operatorName={operatorName} initialOrder={packNext.n} onStart={packOther}
+          from={{ order: packNext.from, onBack: () => { const back = !packNext.ended; setPackNext(null); if (back && role !== "packer") setShowPacking(true); }, back: packNext.ended ? "← Back" : `← Back to order ${packNext.from}`,
+            note: packNext.ended ? `Order ${packNext.from} is ${packNext.done ? "finished" : "put aside: pick it up again from ⏸ Unfinished orders"}.` : packNext.done
+              ? `Order ${packNext.from} is finished. Its boxes left open stay open in the shipment, for order ${packNext.n} to use.`
+              : `Order ${packNext.from} is not finished: Pack puts it aside (Finish later) and its open boxes stay open in the shipment, for order ${packNext.n} to use. Pick ${packNext.from} up again afterwards from ⏸ Unfinished orders${role === "packer" ? " (type its number on Pack an order)" : ""}.` }} />
+      )}
       {showPark && (
         <div style={modalBg}>
           <div style={{ ...modalCard, position: "relative", maxWidth: 640, width: "92vw" }}>

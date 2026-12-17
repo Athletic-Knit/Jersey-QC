@@ -237,3 +237,5 @@ An order that ships with others shares its boxes with them through the hub's shi
 ## The Packer (16 Dec 2026)
 
 A Packer packs an order with nothing to inspect: every garment is on the table from the start, **All N into Box X** puts a whole size in with one tap, a split size goes by **＋ Put in Box N…**, and a split size prints as ×N on its packing list (`namesOfPacked` in printjobs.js). See SHIP-WITH.md, "The Packer".
+
+**📦 Pack order Y** (17 Dec 2026): on any role, the Packing screen offers to pack an order of the shipment not started yet at this station next; the order on the station is finished or put aside first, its open boxes stay open in the shipment. See SHIP-WITH.md.

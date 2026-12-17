@@ -990,7 +990,10 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           const r = state.rosters[id]; if (!r) return json(res, 404, { error: "no such roster" });
           const station = String(body.station ?? "").trim(); if (!station) return json(res, 400, { error: "station required" });
           if (r.takenBy && r.takenBy.station !== station) return json(res, 409, { error: "already taken", takenBy: r.takenBy });
-          if (r.planned) return json(res, 409, { error: "planned: the supervisor has not assigned it yet" });
+          // A planned order is taken only to be packed (the Packer, or "📦 Pack order Y" on a station, 17 Dec 2026): the
+          // operator chose it by its number, so it leaves the planned list; a station's Assigned orders never offers it.
+          if (r.planned && body.packed !== true) return json(res, 409, { error: "planned: the supervisor has not assigned it yet" });
+          if (r.planned) { delete r.planned; r.forStation = station; }
           r.takenBy = { station, operator: String(body.operator ?? ""), at: now_() }; save();
           console.log(`[hub] ${new Date().toLocaleTimeString()} ${station}: took order ${r.orderNumber || r.id}`);
           return json(res, 200, { ok: true, takenBy: r.takenBy });

@@ -78,7 +78,7 @@ export function SizeGridTable({ rows, setRows, extra, setExtra, setErr = () => {
   );
 }
 
-export default function SizeGrid({ lines = [], item = "", onDone, onClose }) {
+export default function SizeGrid({ lines = [], item = "", onDone, onClose, zIndex = 2300 }) {
   const [start] = useState(() => gridStart(lines));
   const [rows, setRows] = useState(start.rows);
   // Size columns added past the form's own (15 Dec 2026: 5XL, 6XL, 7XL …); a column taken off loses its quantities.
@@ -93,7 +93,7 @@ export default function SizeGrid({ lines = [], item = "", onDone, onClose }) {
   };
   return (
     <Dialog title="Type the sizes" sub={`As on the order form: a row a style and colour, its size range (A adult, Y youth, L ladies; G goalie), then how many of each size.${item ? ` They are ${item}.` : ""}`}
-      onClose={onClose} width={1120} testId="size-grid" keepOpen zIndex={2300}
+      onClose={onClose} width={1120} testId="size-grid" keepOpen zIndex={zIndex}
       foot={<>
         <span data-testid="size-grid-total" style={{ marginRight: "auto", fontSize: 18, fontWeight: 800 }}>Total units: {total}</span>
         <Btn onClick={onClose}>Cancel</Btn>

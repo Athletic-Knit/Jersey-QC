@@ -323,6 +323,10 @@ Under the sentence: "39 of 41 passed · 2 flagged · 0 unscanned" (and "· 1 mar
 - **At Station 2**: another station has it. **＋ Put in here** shows it in full on your screen to put your garments in (it stays at Station 2); **Box done** closes it from here.
 - **Let go · nobody has it**: **✋ Take it over** makes it yours.
 
+**📦 Pack order Y** (17 Dec 2026, every role, not only the Packer): under the shipment line, each order of the shipment that nobody has started yet has a button **📦 Pack order 278468**. Tap it to pack that order here next. The **Pack an order** screen opens with 278468 filled in: check where its garments come from and press **▶ Pack 278468**. The order you were on is finished (New order), or if it is not finished it is put aside (Finish later) and its open boxes stay open in the shipment. **← Back to order N** changes nothing. So either order can go first:
+- Pack 278468 first, then pick your order up again from **⏸ Unfinished orders** (the Packer: type its number on Pack an order, **⏸ Pick up**) and fill the boxes 278468 left open.
+- Or pack your order first, then **📦 Pack order 278468**: it fills the boxes your order left open.
+
 **🚚 Shipment complete** (16 Dec 2026): when the last order of the shipment finishes and every box is closed, the station that did the last of it prints every box's two outside labels once, as **Box 3 of 7**, and a **SHIPMENT** list (for the order form) of where each box is. A card shows the same list: go to each box and stick its labels on. **🖨 Print them again** if the printer stopped; **OK** closes it. Finish order of one order of a shipment no longer prints outside labels by itself. If an order names a shipment that was already complete, it joins it and the labels print again with the new Y when it completes again: stick them over the old ones.
 
 Box numbers come from the shipment: the server gives each new box the next number, and the button says so (**▶ Start Box 5**), so two stations never both make Box 4. **Box done** works from any station: the one that presses it weighs the box and prints its packing list with every order's garments in it, and the other station's screen says **Box 3 was closed at Station 1: its packing list printed there**. If both press it at once, only one closes it.
@@ -538,6 +542,7 @@ The Packer packs an order with nothing to inspect: a stock order, blanks, garmen
    - **🚚 Shipment**: every order of its shipment and where it is ("✓ 278307 finished · 3 boxes", "● 278311 on Station 1", "○ 278319 not started · this one") and its boxes, closed with their weight, open with where they are and how many are in them.
    - **Its garments**: from the roster the board sent, else the website's roster, else Paragon's sizes ("24 garments · A-M 10 · A-L 6 …"). Found nowhere, or not what came: **✎ Type the sizes** opens the order-form grid. Typed sizes can't be more than Paragon has.
    - An order running on a station says **Order 278311 is on Station 1: pack it there**, and offers no Pack.
+   - An order put aside earlier (Finish later, or **📦 Pack order Y** on another order) says **⏸ Order N was put aside**: **⏸ Pick up N** carries on where it was left.
 3. **▶ Pack 278319**: the Packing screen opens, every garment on the table. It says **Packed, not inspected** where Close would be: this screen stays up until the order is finished or put aside.
 4. Pack:
    - A whole size into a box: **All 8 into Box 4** on the size's card, one tap. It works for a box of the shipment at another station too (Box 4 at Station 1 half full: fill it first).

@@ -495,7 +495,7 @@ export const HELP_TOPICS = [
     words: ["search", "filter", "sort", "roster", "table"],
   }),
   T({
-    id: "packer", group: "howto", screens: ["packing", "signin"], added: "2026-12-16", updated: "2026-12-16",
+    id: "packer", group: "howto", screens: ["packing", "signin"], added: "2026-12-16", updated: "2026-12-17",
     title: "Pack an order (the Packer)",
     when: "An order with nothing to inspect (stock, blanks, garments already inspected): the Packer packs it.",
     steps: [
@@ -503,6 +503,7 @@ export const HELP_TOPICS = [
       "Type the order number on the keys. Its **🚚 Shipment** shows: every order of it and where it is, and its boxes (closed with their weight, open with where they are and how many are in them).",
       "Its garments come from the first place that has them: the roster the board sent, the website's roster, Paragon's sizes. Nowhere? **✎ Type the sizes** (the order-form grid). Typed sizes can't be more than Paragon has.",
       "An order running on a station says **Order N is on Station 1: pack it there**.",
+      "An order put aside earlier says **⏸ Order N was put aside**: **⏸ Pick up N** carries on where it was left (its boxes, what is in them).",
       "**▶ Pack N**: the Packing screen opens with every garment on the table (nothing to scan).",
       "A whole size into a box: **All 8 into Box 4**, one tap (also a box of the shipment at another station). A size split between boxes: **＋ Put in Box N…** and type how many.",
       "No box with room? **▶ Start Box N** (the shipment's next number). **Box done** → weight → its packing list prints.",
@@ -513,7 +514,7 @@ export const HELP_TOPICS = [
     words: ["packer", "pack", "stock", "packing table", "not inspected", "all into", "split size"],
   }),
   T({
-    id: "shared-boxes", group: "howto", screens: ["packing", "finish", "done"], added: "2026-12-16", updated: "2026-12-16",
+    id: "shared-boxes", group: "howto", screens: ["packing", "finish", "done"], added: "2026-12-16", updated: "2026-12-17",
     title: "Boxes shared by a shipment",
     when: "This order ships with other orders. Their boxes and yours are the shipment's: **Open in the shipment** on **📦 Packing** shows every open one.",
     steps: [
@@ -523,10 +524,12 @@ export const HELP_TOPICS = [
       "A box let go: **✋ Take it over** makes it yours.",
       "**Box done** works from any station. The station that presses it weighs it and prints its packing list, with every order's garments in it. The other station's screen says **Box 3 was closed at Station 1**.",
       "New boxes get the shipment's next number: the button says **▶ Start Box 5**.",
+      "Another order of the shipment not packed yet: **📦 Pack order 278468** (under the shipment line, at any station, not only the Packer) packs it here next. The Pack an order screen opens with its number filled in: check where its garments come from and press **▶ Pack 278468**. This order is finished, or else put aside (Finish later) with its boxes left open in the shipment. **← Back to order N** changes nothing.",
+      "So either order can go first: pack 278468, then pick this order up again from **⏸ Unfinished orders** and fill the boxes 278468 left open; or pack this order, then 278468 uses its open boxes.",
     ],
     watch: "Two stations press Box done on the same box at once: only one closes it; the other is told where it was closed. The outside labels with **Box N of Y** print once every order of the shipment is finished and every box is closed, at the station that did the last of it: a card **🚚 Shipment complete** lists where each box is, to stick its labels on. An order that names a shipment already complete joins it; its labels print again, with the new Y, when it completes again: stick them over the old ones.",
     next: ["packing", "boxdone", "finish"],
-    words: ["shipment", "shared box", "let it go", "take it over", "another station", "box closed", "ships with", "open in the shipment"],
+    words: ["shipment", "shared box", "let it go", "take it over", "another station", "box closed", "ships with", "open in the shipment", "pack order", "pack the other order first"],
   }),
   T({
     id: "packing", group: "howto", screens: ["packing"], picture: "packing", updated: "2026-12-16",
