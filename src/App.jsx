@@ -110,7 +110,7 @@ const printedOf = (p, s = null) => {
 };
 import { photoSet, photoCaption } from "./lib/photoset.js";
 import { A4_SECTIONS, a4Sections, a4Html } from "./lib/a4.js";
-import { shipmentFaces, shipmentWhereJobs, shipmentWhereLines } from "./lib/shipfaces.js";
+import { shipmentFaces, shipmentWhereJobs, shipmentWhereLines, shipmentBoxList, shipmentFaceJobs } from "./lib/shipfaces.js";
 import { followRenumber } from "./lib/shipments.js";
 import { packListLabel } from "./lib/packlabels.js";
 import { shipWithInfo, shipBoxTotal, shipWithWords, shipPlace, shipWithFromCarried, shipWaitJobs } from "./lib/shipwith.js";
@@ -6336,7 +6336,11 @@ export function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onC
 // anything here: the pedal must not start a new order.
 // `unsent`: New order could not reach the server (M16): the order is kept, and starting a new
 // one anyway (losing this one from the station) is a separate button, clicked, never a key.
-function FinishedModal({ orderNumber, status, onReprint, onRetry, onPrint, onPacking, onFinishLater, onNew,onBack, onNewAnyway, unsent = "", sendingLast = false }) {
+// `ship` (the user, 17 Dec 2026): an order of a shipment of several orders: { ready, why, onPrint } — "🖨 Print outside
+// labels" prints every box's outside labels of the whole shipment (Box N of Y), once the shipment is complete.
+function FinishedModal({ orderNumber, status, onReprint, onRetry, onPrint, onPacking, onFinishLater, onNew,onBack, onNewAnyway, unsent = "", sendingLast = false, ship = null }) {
+  const [shipMsg, setShipMsg] = useState("");
+  const [shipBusy, setShipBusy] = useState(false);
   const colour = { printing: "var(--k-ink-3)", done: "var(--k-green-ink)", error: "var(--k-red-ink)", none: "var(--k-amber-ink)" }[status?.status] || "var(--k-ink-3)";
   const busy = status?.status === "printing" || sendingLast;
   const [sureNew, setSureNew] = useState(false);
@@ -6354,8 +6358,10 @@ function FinishedModal({ orderNumber, status, onReprint, onRetry, onPrint, onPac
             : <button data-click-only onClick={onReprint} disabled={busy} style={{ ...btnGhost, fontSize: 18, padding: "14px 22px", opacity: busy ? 0.5 : 1 }} title={status?.waiting ? "The open-items lists and the sign-off ticket, all again" : "Every box's labels and the sign-off ticket, all again"}>🖨 Print the lists again</button>}
           {status?.waiting && onFinishLater && <button onClick={onFinishLater} disabled={busy} title="Put the order aside until the damaged and missing garments are sorted out: its boxes' outside labels print when it is finished complete" style={{ ...btnPri, fontSize: 18, padding: "14px 22px", background: "var(--k-amber)", color: "var(--k-page)", opacity: busy ? 0.5 : 1 }}>⏸ Finish later</button>}
           {onPacking && <button onClick={onPacking} style={{ ...btnGhost, fontSize: 18, padding: "14px 22px", borderColor: "var(--k-green)", color: "var(--k-green-ink-2)" }}>📦 Packing</button>}
+          {ship && <button data-click-only data-testid="done-ship-labels" disabled={!ship.ready || shipBusy || busy} title={ship.ready ? "Every box of the shipment: its two outside labels, Box N of Y" : ship.why} onClick={async () => { setShipBusy(true); setShipMsg("🖨 Printing the shipment's outside labels…"); setShipMsg(await ship.onPrint()); setShipBusy(false); }} style={{ ...btnGhost, fontSize: 18, padding: "14px 22px", borderColor: "var(--k-blue)", color: "var(--k-blue-ink)", opacity: ship.ready ? 1 : 0.45 }}>🖨 Print outside labels</button>}
           <button onClick={onPrint} style={{ ...btnGhost, fontSize: 18, padding: "14px 22px" }}>🖨 Print something else</button>
         </div>
+        {ship && (shipMsg || !ship.ready) && <div data-testid="done-ship-msg" style={{ fontSize: 16, color: "var(--k-ink-2)", marginBottom: 14 }}>{shipMsg || ship.why}</div>}
         <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
           {/* An order that is waiting: New order is not the big button, and takes a second tap (the review of 2 Dec 2026:
               one habitual tap cleared an order whose boxes' labels had not printed). Finish later is the way on. */}
@@ -6413,6 +6419,25 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
   const [keys,   setKeys]   = useState(null);   // whether the on-screen keys are under the order box: "order" | null (no keyboard at a station)
   const leave = () => document.activeElement?.blur?.();
   const pack = past || current;
+  // The order's shipment (the user, 17 Dec 2026): every box of it, whichever order or station packed it, with its packing
+  // list and, once the shipment is complete, its outside labels as Box N of Y.
+  const [shipGot, setShipGot] = useState({ order: "", card: null });
+  const shipOrder = pack?.orderNumber ? String(pack.orderNumber) : "";
+  useEffect(() => {
+    let on = true;
+    if (shipOrder) hub.shipment(shipOrder).then(r => { if (on) setShipGot({ order: shipOrder, card: r?.card || null }); }).catch(() => {});
+    return () => { on = false; };
+  }, [shipOrder]);
+  const shipCard = shipGot.order === shipOrder ? shipGot.card : null;
+  const shipBoxes = async ns => {
+    const got = {};
+    await Promise.all(ns.map(n => hub.shipBox(shipCard.id, n).then(r => { got[n] = r.box; }).catch(() => {})));
+    return got;
+  };
+  const shipFaces = async only => {
+    const ns = only === undefined ? shipCard.labels.boxes.map(p => p.n) : [only];
+    return shipmentFaceJobs(shipCard, await shipBoxes(ns), { customer: pack?.customer || "", me: String(pack?.orderNumber || ""), only: only === undefined ? null : only });
+  };
   // "Another order" is laid out with the labels it was printed with (its ledger record's labelsVersion; an order from before
   // labels were configurable has none: the app's own). Its counts need the same set: fetched once.
   const pastVersion = past ? (past.labelsVersion || LABELS_NONE) : "";
@@ -6583,6 +6608,27 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
               ))}
             </div>
           </>
+        )}
+
+        {pack && shipCard && (shipCard.orders.length > 1 || shipCard.boxes.some(b => (b.orders || []).some(o => String(o) !== String(pack.orderNumber)))) && (
+          <div data-testid="print-shipment">
+            <div style={secSt}>🚚 The shipment · {shipCard.orders.map(o => o.order).join(" + ")} · {shipCard.boxes.length} {shipCard.boxes.length === 1 ? "box" : "boxes"}{shipCard.complete ? " · complete" : ""}</div>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+              <button data-testid="print-shipment-faces" style={{ ...bigBtn, opacity: shipCard.complete ? 1 : 0.4 }} disabled={!shipCard.complete} onClick={async () => { const l = await shipFaces(); if (await many(l.length * (tall ? 2 : 1), "outside labels")) send([[l, "binlist"]], "every outside label of the shipment"); }}>Outside labels · every box{shipCard.complete ? ` · Box 1–${shipCard.y} of ${shipCard.y}` : ""}</button>
+              {shipCard.complete && shipCard.orders.length > 1 && <button style={smBtn} onClick={() => send([[shipmentWhereJobs(shipCard.labels, { orders: shipCard.orders.map(o => o.order), placeName: stationLabel }), "binlist"]], "where each box is")}>Where each box is</button>}
+              {!shipCard.complete && <span style={{ fontSize: 15, color: "var(--k-ink-2)" }}>The outside labels (Box N of Y) print once every order is finished and every box closed{shipCard.waiting?.length ? `: waiting for ${shipCard.waiting.join(", ")}` : shipCard.mustClose?.length ? `: Box ${shipCard.mustClose.join(", ")} still open` : ""}.</span>}
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
+              {shipCard.boxes.map(b => (
+                <div key={b.n} style={rowSt} data-testid={`print-shipment-box-${b.n}`}>
+                  <div style={{ fontFamily: FONT_DISPLAY, fontSize: 26, fontWeight: 900, color: b.state === "open" ? "var(--k-blue-ink)" : "var(--k-ink-3b)", minWidth: 130, lineHeight: 1, whiteSpace: "nowrap" }}>Box {b.n}{shipCard.complete ? ` of ${shipCard.y}` : ""}</div>
+                  <div style={{ flex: 1, fontSize: 16, color: "var(--k-ink-1)" }}>{(b.parts || []).map(p => `${p.order} · ${p.n}`).join(" + ") || `${b.count} in it`} <span style={{ color: "var(--k-ink-3)" }}>· {b.state === "closed" ? `closed${b.closedBy?.station ? ` at ${stationLabel(b.closedBy.station)}` : ""}${b.weight !== null && b.weight !== undefined ? ` · ${b.weight} lb` : ""}` : b.holder ? `open at ${stationLabel(b.holder)}` : "open · let go"}</span></div>
+                  <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} onClick={async () => send([[shipmentBoxList(b.n, (await shipBoxes([b.n]))[b.n]), "binlist"]], `the Box ${b.n} packing list`)}>Packing list</button>
+                  <button style={{ ...smBtn, opacity: shipCard.complete ? 1 : 0.4 }} disabled={!shipCard.complete} title={shipCard.complete ? "Its two outside labels, Box N of Y" : "Prints once the shipment is complete"} onClick={async () => send([[await shipFaces(b.n), "binlist"]], `the Box ${b.n} outside labels`)}>Outside label</button>
+                </div>
+              ))}
+            </div>
+          </div>
         )}
 
         {pack && (
@@ -7016,7 +7062,7 @@ export function PackerStartModal({ operatorName = "", onStart, onSignOut, initia
           </div>
         </div>
       </div>
-      {grid && <Suspense fallback={null}><SizeGrid zIndex={from ? 2700 : 2300} lines={typed || []} onClose={() => setGrid(false)} onDone={lines => { setTyped(lines); setGrid(false); }} /></Suspense>}
+      {grid && <Suspense fallback={null}><SizeGrid keys zIndex={from ? 2700 : 2300} lines={typed || []} onClose={() => setGrid(false)} onDone={lines => { setTyped(lines); setGrid(false); }} /></Suspense>}
     </div>
   );
 }
@@ -7142,6 +7188,12 @@ export default function App() {
   // Note 23 (8 Dec 2026): the supervisor sent this order as "No inspection (sort only)": the sorter's rules, whoever signs in.
   const [noInspection, setNoInspection] = useState(false);
   const [packedOnly, setPackedOnly] = useState(false);   // an order the Packer packs: nothing inspected, every garment passed as it comes (16 Dec 2026)
+  // Back to order X once order Y is done (the user, 17 Dec 2026): `returnTo` { order, id } is kept with Y (its saved
+  // session too); Y's New order or Finish later sets `goBackTo`, and order X is picked up from the unfinished orders with
+  // its Packing screen open.
+  const [returnTo, setReturnTo] = useState(null);
+  const [goBackTo, setGoBackTo] = useState(null);
+  const [goBackErr, setGoBackErr] = useState("");
   // Note 22: the supervisor changed this order on the board. `rosterEditAt`: the newest edit taken (kept in the session, so a
   // reload does not take it again); `rosterNotice`: { words, by } for the strip "The supervisor changed this order: …".
   const [rosterEditAt, setRosterEditAt] = useState(0);
@@ -7711,12 +7763,12 @@ export default function App() {
   // Persist the session after every change; warn before leaving mid-order.
   useEffect(() => {
     if (!sessionStarted) return;
-    const s = { sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, tacking, handTag, garment: orderGarment, customer: orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole: orderRole || kindOfRole(role), vigil: vigilRef.current.state(), inspect: inspectRef.current.state(), flags: flagsRef.current, construction, labels: orderLabelState(), ...(noInspection ? { noInspection: true } : {}), ...(rosterEditAt ? { rosterEditAt } : {}), ...(shipMode ? { shipMode: true } : {}), ...(packedOnly ? { packedOnly: true } : {}) };
+    const s = { sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, tacking, handTag, garment: orderGarment, customer: orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole: orderRole || kindOfRole(role), vigil: vigilRef.current.state(), inspect: inspectRef.current.state(), flags: flagsRef.current, construction, labels: orderLabelState(), ...(noInspection ? { noInspection: true } : {}), ...(rosterEditAt ? { rosterEditAt } : {}), ...(shipMode ? { shipMode: true } : {}), ...(packedOnly ? { packedOnly: true } : {}), ...(returnTo ? { returnTo } : {}) };
     savedRef.current = s;   // Sign out saves it once more, with the read on screen ended "signout"
     const saved = saveSession(s);
     const t = setTimeout(() => setSaveOk(prev => (prev === saved ? prev : saved)), 0);   // said in the header when it fails
     return () => clearTimeout(t);
-  }, [shipMode, packedOnly, sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, tacking, handTag, orderGarment, orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole, checksLeft, inspect, construction, noInspection, rosterEditAt]);
+  }, [returnTo, shipMode, packedOnly, sessionStarted, role, roster, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, stopSign, tacking, handTag, orderGarment, orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, finishedAt, orderRole, checksLeft, inspect, construction, noInspection, rosterEditAt]);
 
   // An order with scans in it asks "Leave site?" before the tab closes or reloads; so does one with a
   // result on screen or reads not confirmed (the scan journal, 30 Nov 2026), though nothing is lost:
@@ -7882,7 +7934,7 @@ export default function App() {
     const loaded = (s.log || []).map(l => { if (!l?.locating) return l; const { locating: _locating, ...rest } = l; return { ...rest, spots: [] }; });
     heldTickets.current = new Set(wasLocating);
     setJournal(resumeJournal(s.journal, s.savedAt || Date.now()));   // a result that was up when the page went: ended "reload", kept under Not confirmed
-    setLog(loaded); setOrderGarment(orderGarmentOf(s.garment)); setOrderCustomer(s.customer || ""); setBinMap(packed.binMap); setClosedBins(s.closedBins || []); setShipWith(s.shipWith || []); setCarried(s.carried || []); setShipMode(s.shipMode === true); setPackedOnly(s.packedOnly === true); setShipCard(null); setPeek([]); setShipNote(""); setBoxLabelled(s.boxLabelled || []); setBoxInfo(s.boxInfo || {}); setPrinted(printedOf(s.printed, s)); setFirstScanTime(s.firstScanTime || null); setIdleSpells(s.idleSpells || []); setAwaySpells(s.awaySpells || []);
+    setLog(loaded); setOrderGarment(orderGarmentOf(s.garment)); setOrderCustomer(s.customer || ""); setBinMap(packed.binMap); setClosedBins(s.closedBins || []); setShipWith(s.shipWith || []); setCarried(s.carried || []); setShipMode(s.shipMode === true); setPackedOnly(s.packedOnly === true); setReturnTo(s.returnTo?.order ? { order: String(s.returnTo.order), id: s.returnTo.id || null } : null); setShipCard(null); setPeek([]); setShipNote(""); setBoxLabelled(s.boxLabelled || []); setBoxInfo(s.boxInfo || {}); setPrinted(printedOf(s.printed, s)); setFirstScanTime(s.firstScanTime || null); setIdleSpells(s.idleSpells || []); setAwaySpells(s.awaySpells || []);
     ticketPrinted.current = new Set((s.log || []).filter(l => l && !l.locating).map(l => l.id));   // printed when they happened
     damagedLabelled.current = (s.log || []).some(l => l?.status === S_FLAGGED);   // the DAMAGED box's label went with the first flag, if the floor's rules print it
     vigilRef.current.load(s.vigil); setChecksLeft(vigilRef.current.remaining);
@@ -8541,6 +8593,19 @@ export default function App() {
       .then(r => setShipComplete({ ...c, status: "done", text: `${c.text.split(" Printed ")[0].split(" The labels did not")[0]} Printed again: ${r.count} ${r.count === 1 ? "label" : "labels"} on ${r.printer}.` }))
       .catch(e => setShipComplete({ ...c, status: "error", text: `The labels did not print: ${printProblem(e)}` }));
   }, [shipComplete, printOnTicketRoll]);
+  // "🖨 Print outside labels" on the done screen (the user, 17 Dec 2026): every box of the complete shipment, Box N of Y, and
+  // where each box is; the operator's own print (it does not claim the hub's one print: that one is the automatic print).
+  const printShipmentOutside = useCallback(async () => {
+    const card = shipCard;
+    if (!card?.complete || !card.labels) return "The shipment is not complete yet.";
+    const boxes = {};
+    await Promise.all(card.labels.boxes.map(p => hub.shipBox(card.id, p.n).then(r => { boxes[p.n] = r.box; }).catch(() => {})));
+    const orders = card.orders.map(o => o.order);
+    const labels = [...shipmentFaceJobs(card, boxes, { customer: orderCustomer, me: String(orderNumber) }), ...(orders.length > 1 ? shipmentWhereJobs(card.labels, { orders, placeName: stationLabel }) : [])];
+    if (!labels.length) return "Nothing to print.";
+    try { const r = await printOnTicketRoll(labels, "binlist"); return `Printed the outside labels of all ${card.y} ${card.y === 1 ? "box" : "boxes"} and where each box is: ${r.count} ${r.count === 1 ? "label" : "labels"} on ${r.printer}.`; }
+    catch (e) { return `The outside labels did not print: ${printProblem(e)}`; }
+  }, [shipCard, orderCustomer, orderNumber, printOnTicketRoll]);
   // Box done on a box of the shipment: closed on the hub first (it may have closed at another station a moment ago), then
   // here with the other orders' garments read from the hub, so its packing list lists everything in it.
   const closeSharedNow = useCallback(async (bin, opts = {}) => {
@@ -8776,8 +8841,9 @@ export default function App() {
     if (hubRosterId) hub.removeRoster(hubRosterId).catch(() => {});   // the hub keeps the order's record and sheets in its ledger
     if (pickedUp) { dropOrder(pickedUp.key).catch(() => {}); if (pickedUp.hubId) hub.dropUnfinished(pickedUp.hubId).catch(() => {}); }   // finished: out of the unfinished pile, and its file off the server's disk
     resetOrder();
+    if (returnTo && returnTo.order !== String(orderNumber)) setGoBackTo(returnTo);   // order Y done: back to order X (17 Dec 2026)
     return true;
-  }, [resetOrder, hubRosterId, pickedUp, reportNow, journal]);
+  }, [resetOrder, hubRosterId, pickedUp, reportNow, journal, returnTo, orderNumber]);
   // ── Finish later (23, 24): the order, whole, goes to the server's disk; any station picks it up ──
   const [showPark, setShowPark] = useState(false);
   const [packNext, setPackNext] = useState(null);   // "📦 Pack order Y": { n, from, done } while the Pack an order screen is up over Packing, else null
@@ -8804,7 +8870,8 @@ export default function App() {
     const session = { sessionStarted: true, role, orderRole: kind, roster, rosterFile, orderNumber, orderRun, hubRosterId: null, operatorName, notes, jerseyType, stopSign, tacking, handTag, garment: orderGarment, customer: orderCustomer, log, journal: trimJournal(parkedJournal, 1), binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed: printedNow || printed, firstScanTime, idleSpells, awaySpells, vigil: vigilRef.current.state(), inspect: inspectRef.current.state(), flags: flagsRef.current, construction, labels: orderLabelState(), ...(noInspection ? { noInspection: true } : {}), ...(shipMode ? { shipMode: true } : {}), ...(packedOnly ? { packedOnly: true } : {}) };   // shipMode and packedOnly as the saved session keeps them, so the order picked up is still in its shipment (16 Dec 2026)
     setParking(true); setParkErr("");
     await Promise.race([reportNow({ journal: parkedJournal }), new Promise((_, no) => setTimeout(() => no(new Error("no answer in 10 s")), 10000))]).catch(() => {});   // the park below says whether the server is there
-    try { await hub.parkOrder({ id: pickedUp?.hubId || undefined, station: st, order: orderNumber, run: orderRun, operator: operatorName, jerseyType, kind: kind === "sorter" ? "sorter" : "", ...summary, out: outList(roster, log), session }); }
+    let parkedId = null;
+    try { parkedId = (await hub.parkOrder({ id: pickedUp?.hubId || undefined, station: st, order: orderNumber, run: orderRun, operator: operatorName, jerseyType, kind: kind === "sorter" ? "sorter" : "", ...summary, out: outList(roster, log), session }))?.id || null; }
     catch (e) { setParkErr(`The order could NOT be saved on the server (${e.message}). Nothing was lost: it is still open here. Try again, or call the supervisor.`); return false; }
     finally { setParking(false); }
     // The shipment boxes this station holds are let go by the hub's park route itself (16 Dec 2026, scenario 11), so they
@@ -8813,8 +8880,9 @@ export default function App() {
     if (hubRosterId) hub.removeRoster(hubRosterId).catch(() => {});
     setShowPark(false); setParkErr("");
     resetOrder();
-    return true;
-  }, [roster, role, orderRole, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, construction, stopSign, tacking, handTag, orderGarment, orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, resetOrder, reportNow, noInspection, shipMode, packedOnly]);
+    if (returnTo && returnTo.order !== String(orderNumber)) setGoBackTo(returnTo);   // order Y put aside: back to order X (17 Dec 2026)
+    return parkedId || true;
+  }, [returnTo, roster, role, orderRole, rosterFile, orderNumber, orderRun, hubRosterId, operatorName, notes, jerseyType, construction, stopSign, tacking, handTag, orderGarment, orderCustomer, log, journal, binMap, closedBins, shipWith, carried, boxLabelled, boxInfo, printed, firstScanTime, idleSpells, awaySpells, pickedUp, resetOrder, reportNow, noInspection, shipMode, packedOnly]);
   // Pick an unfinished order up again, at any station: the server says this station has it
   // now (another station gets "open on Station N"), then sends the whole order. One put
   // aside before the server kept them is taken from this PC, or rebuilt from the order's record.
@@ -10163,16 +10231,36 @@ export default function App() {
   // X is ended once: a start of Y that fails keeps the screen up with the reason (X is already finished or put aside, so
   // a second press only tries Y again, and ← Back goes to the order screen).
   const packOther = useCallback(async args => {
+    let back = packNext?.back || null;
     if (!packNext?.ended) {
       const ok = packNext?.done ? await newOrder() : await parkOrder();
       if (!ok) throw new Error(`The server did not answer, so order ${packNext?.from} is still open here. Try again, or press ← Back.`);
-      setPackNext(p => (p ? { ...p, ended: true } : p));
+      back = packNext?.done ? null : { order: packNext.from, id: typeof ok === "string" ? ok : null };   // a finished order X has nothing to go back to
+      setPackNext(p => (p ? { ...p, ended: true, back } : p));
     }
     try { await startPacked(args); }
     catch (e) { throw new Error(`Order ${packNext?.from} is ${packNext?.done ? "finished" : "put aside"}, but ${e.message}. Try again, or ← Back.`); }
+    setReturnTo(back);
     setPackNext(null);
     if (role !== "packer") setShowPacking(true);
   }, [packNext, newOrder, parkOrder, role]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Order Y done: order X picked up again, on its Packing screen.
+  useEffect(() => {
+    if (!goBackTo || sessionStarted || !signedIn) return;
+    const to = goBackTo;
+    setGoBackTo(null); setReturnTo(null);
+    (async () => {
+      try {
+        const list = (await hub.unfinished({ q: to.order })).orders || [];
+        const entry = list.find(e => e.id === to.id) || list.find(e => String(e.order) === to.order && !e.closed);
+        if (!entry) throw new Error(`order ${to.order} is not among the unfinished orders any more`);
+        await pickUpOrder({ hubEntry: entry });
+        if (role !== "packer") setShowPacking(true);
+        setGoBackErr("");
+      } catch (e) { setGoBackErr(`Could not go back to order ${to.order}: ${e.message}. Pick it up from ⏸ Unfinished orders.`); }
+    })();
+  }, [goBackTo, sessionStarted, signedIn, pickUpOrder, role]);
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
@@ -10296,6 +10384,9 @@ export default function App() {
           onFinishLater={finished ? null : () => { setShowPacking(false); setShowBlanks(false); setShowPark(true); }}
           packer={packedOnly} onClose={() => closeDialog(() => { setShowPacking(false); setPackDoneFirst(""); })} />
       </WordsContext.Provider>)}
+      {goBackErr && !sessionStarted && (
+        <div role="alert" data-testid="go-back-err" onClick={() => setGoBackErr("")} style={{ position: "fixed", left: "50%", top: 16, transform: "translateX(-50%)", zIndex: 2650, ...errSt, background: "var(--k-card)", padding: "10px 18px", borderRadius: 10, fontSize: 17, cursor: "pointer" }}>{goBackErr} ✕</div>
+      )}
       {packNext && (
         <PackerStartModal operatorName={operatorName} initialOrder={packNext.n} onStart={packOther}
           from={{ order: packNext.from, onBack: () => { const back = !packNext.ended; setPackNext(null); if (back && role !== "packer") setShowPacking(true); }, back: packNext.ended ? "← Back" : `← Back to order ${packNext.from}`,
@@ -10348,12 +10439,13 @@ export default function App() {
                 🖨 <strong>Print the missing list:</strong> {missing ? "what is in no box, and why" : ""}.
               </div>
             ); })()}
+            {returnTo && returnTo.order !== String(orderNumber) && <div data-testid="park-return" style={{ fontSize: 17, marginBottom: 12, padding: "8px 14px", borderRadius: 10, background: "var(--k-tint-blue)", border: "1px solid var(--k-blue)" }}>Then order <strong>{returnTo.order}</strong> opens again here, on its Packing screen: it was put aside to pack this one.</div>}
             {parkErr && <div style={{ ...errSt, marginBottom: 12 }}>{parkErr}</div>}
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               {parkPrintGroups().length > 0
                 ? <><button data-testid="park-print-yes" onClick={parkWithLists} disabled={parking} style={{ ...bigBtn, background: "var(--k-amber)", color: "var(--k-page)", flex: 1, opacity: parking ? 0.6 : 1 }}>{parking ? "Working…" : "🖨 Print the missing list and finish later"}</button>
                   <button data-testid="park-print-no" onClick={() => parkOrder()} disabled={parking} style={{ ...btnGhost, fontSize: 17, padding: "14px 18px" }}>⏸ Finish later, no print</button></>
-                : <button onClick={() => parkOrder()} disabled={parking} style={{ ...bigBtn, background: "var(--k-amber)", color: "var(--k-page)", flex: 1, opacity: parking ? 0.6 : 1 }}>{parking ? "Saving on the server…" : "⏸ Finish later"}</button>}
+                : <button data-testid="park-go" onClick={() => parkOrder()} disabled={parking} style={{ ...bigBtn, background: "var(--k-amber)", color: "var(--k-page)", flex: 1, opacity: parking ? 0.6 : 1 }}>{parking ? "Saving on the server…" : "⏸ Finish later"}</button>}
               <button onClick={() => closeDialog(() => { setShowPark(false); setParkErr(""); })} style={{ ...btnGhost, fontSize: 17, padding: "14px 22px" }}>Keep going</button>
             </div>
           </div>
@@ -10393,7 +10485,7 @@ export default function App() {
           onDismiss={() => closeDialog(() => setShowRosterComplete(false))} onFinish={askFinish} />
       )}
       {finished && (
-        <FinishedModal orderNumber={orderNumber} status={finished} onReprint={() => printFinishLists("", true)} onRetry={() => printFinishLists("", false)} onFinishLater={() => closeDialog(() => { setFinished(null); setFinishedAt(null); setUnsent(""); setShowPark(true); })} onPrint={() => setShowPrint(true)} onPacking={() => setShowPacking(true)} onNew={() => newOrder()} onNewAnyway={() => newOrder(true)} unsent={unsent} sendingLast={sendingLast} onBack={() => closeDialog(() => { setFinished(null); setFinishedAt(null); setUnsent(""); })} />
+        <FinishedModal orderNumber={orderNumber} status={finished} onReprint={() => printFinishLists("", true)} onRetry={() => printFinishLists("", false)} onFinishLater={() => closeDialog(() => { setFinished(null); setFinishedAt(null); setUnsent(""); setShowPark(true); })} onPrint={() => setShowPrint(true)} onPacking={() => setShowPacking(true)} onNew={() => newOrder()} onNewAnyway={() => newOrder(true)} unsent={unsent} sendingLast={sendingLast} ship={shipOn && shipCard.orders.length > 1 ? { ready: !!(shipCard.complete && shipCard.labels), why: shipCard.complete ? "" : `The outside labels print once every order of the shipment is finished and every box is closed${shipCard.waiting?.length ? `: waiting for ${shipCard.waiting.join(", ")}` : shipCard.mustClose?.length ? `: Box ${shipCard.mustClose.join(", ")} still open` : ""}.`, onPrint: printShipmentOutside } : null} onBack={() => closeDialog(() => { setFinished(null); setFinishedAt(null); setUnsent(""); })} />
       )}
       {countUnder && (
         <BlanksModal groups={blanks} boxOf={binOf} scanKey={scanKey} passLock={settings.passLock} lastFlag={blankLastFlag} last={lastConfirmed && isBlank(lastConfirmed.match) ? lastConfirmed : null}

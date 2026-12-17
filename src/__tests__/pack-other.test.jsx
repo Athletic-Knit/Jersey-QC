@@ -86,7 +86,22 @@ describe("Pack order Y from the Packing screen", () => {
     expect(parked.map(e => e.order)).toEqual(["278436"]);
     const card = (await hubCall("GET", "/shipments?order=278468")).body.card;
     expect(card.orders.find(o => o.order === "278468")).toMatchObject({ path: "packed", state: "running" });
-    // 278436 is not offered to pack again: it is put aside, its pick-up is on the Pack an order screen.
+
+    // 278468 put aside (Finish later): 278436 opens again here, on its Packing screen (the user, 17 Dec 2026).
+    const later = (await screen.findAllByRole("button", { name: "⏸ Finish later" })).at(-1);
+    await act(async () => { fireEvent.click(later); });
+    expect((await screen.findByTestId("park-return")).textContent).toMatch(/order 278436 opens again here/);
+    const go = screen.queryByTestId("park-go") || screen.getByTestId("park-print-no");
+    await act(async () => { fireEvent.click(go); });
+    await waitFor(async () => {
+      const list = (await hubCall("GET", "/unfinished")).body.orders;
+      expect(list.map(e => e.order).sort()).toEqual(["278436", "278468"]);
+      expect(list.find(e => e.order === "278436").openOn?.station).toBe("st-packing");   // picked up again here
+    }, { timeout: 10000 });
+    await waitFor(() => expect(screen.getByTestId("packer-tag")).toBeTruthy(), { timeout: 10000 });
+    expect(document.body.textContent).toMatch(/Order 278436/);
+    expect(screen.queryByTestId("packer-start")).toBeNull();
+    expect(screen.queryByTestId("go-back-err")).toBeNull();
   }, 60000);
 
   it("the Pack an order screen picks up an order put aside", async () => {

@@ -4,6 +4,7 @@
 // labelled. Pure: built from the hub's label plan (`labelPlan`) and each box's garments (`GET /shipments/:sid/boxes/:n`).
 import { boxFaceLabel } from "./printjobs.js";
 import { listLabels } from "./labels.js";
+import { packListLabel } from "./packlabels.js";
 
 // The order a box is labelled for: the station's own order when it has garments in it, else the order with most in it.
 function mainOrder(items, me) {
@@ -42,4 +43,21 @@ export function shipmentWhereJobs(plan, { orders = [], placeName } = {}) {
   const lines = shipmentWhereLines(plan, { placeName });
   if (!lines.length) return [];
   return listLabels(lines, { title: `SHIPMENT ${plan.y} BOXES`, orderNumber: orders.join("+"), type: "missing" });
+}
+
+// A box of the shipment as the Print menu prints it again (the user, 17 Dec 2026: "Print something else" showed only this
+// order's boxes; it shows every box of the shipment). `box`: the hub's box ({ items }); its packing list lists every order's
+// garments in it, under the box's shipment number.
+export function shipmentBoxList(n, box = {}) {
+  const rows = (box.items || []).map((it, i) => ({ ...it, _id: `${it.order}|${it.id}|${i}`, scanned: "pass" }));
+  if (!rows.length) return [];
+  return [packListLabel(rows, { bin: String(n), orderNumber: [...new Set(rows.map(x => String(x.order)))].join("+"), by: "team" })];
+}
+// The outside labels of the whole shipment, or of one box (`only`), with Box N of Y: only once the shipment is complete
+// (`card.labels`, the hub's label plan); before, Y is not known and nothing is given.
+export function shipmentFaceJobs(card, boxes = {}, { customer = "", me = "", only = null } = {}) {
+  const plan = card?.complete ? card.labels : null;
+  if (!plan) return [];
+  const part = only === null ? plan : { ...plan, boxes: plan.boxes.filter(p => String(p.n) === String(only)) };
+  return shipmentFaces(part, boxes, { customer, me });
 }
