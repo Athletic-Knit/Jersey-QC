@@ -2452,3 +2452,12 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** an order Y put aside is not offered by Pack order Y again (it shows as running): pick it up from Unfinished orders. Going back after an X that was finished.
 - **Docs:** CLAUDE.md, docs/features/SHIP-WITH.md, docs/OPERATOR-GUIDE.md.
 - **Help:** shared-boxes, packer, print
+
+## 2026-12-17 · Finish the shipment's other packed orders with the last one; outside labels once every box is closed
+- **Asked (Arshil, 17 Dec 2026):** the outside labels would not print ("every order needs to be finished"). Packing order Z with X and Y packed but not finished (Finish order never pressed), Finish order of Z should finish all of them and print the outside labels; the Print menu's outside labels too.
+- **Changed:** Finish order on an order of a shipment whose other orders are not finished shows them with how many of their garments are in boxes and **✓ … packed: finish them too** (`finish-others`, `onFinishOthers`). The hub's `POST /api/hub/shipments/:sid/finish-orders { orders, station, by }` finishes each: its unfinished entry and file go, its newest ledger record gets `finishedAt`, the shipment marks it finished; refused (and said) for an order a station is reporting right now (finish it there) and one never started in Jersey QC. Then the boxes are closed as before and Finish of the last order completes the shipment (its automatic print as before). The outside labels (done screen's **🖨 Print outside labels**, the Print menu's shipment section) print once every box of the shipment is closed, also before every order is finished (`shipmentPlanNow` in shipfaces.js: the hub's plan once complete, else Y = the boxes closed now, with a line saying which orders are not finished).
+- **Tests:** `shipment-print.test.jsx` (the route: a put-aside order finished and off the list, one open on another station and one never started refused; the plan once every box is closed, none with a box open).
+- **Tried** on 5176: 278500 (Station 1) with 278501 put aside: Finish order offered "278501 is packed: finish it too"; it was finished and left the unfinished list.
+- **Not done:** an order finished this way keeps whatever it had not printed (its own Finish paperwork is not printed).
+- **Docs:** CLAUDE.md, docs/features/SHIP-WITH.md, docs/OPERATOR-GUIDE.md.
+- **Help:** shared-boxes, print

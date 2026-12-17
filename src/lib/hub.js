@@ -187,6 +187,7 @@ export const hub = {
   shipBoxDo:     (sid, n, act, body = {}) => call(`/api/hub/shipments/${sid}/boxes/${n}/${act}`, { method: "POST", body: JSON.stringify(body) }),   // put, out, close, letgo, takeover
   shipRemoveBox: (sid, n, station = "") => call(`/api/hub/shipments/${sid}/boxes/${n}${station ? `?station=${encodeURIComponent(station)}` : ""}`, { method: "DELETE" }),   // the station: a removal that completes the shipment is its to print
   shipLabels:    (sid, body)    => call(`/api/hub/shipments/${sid}/labels`, { method: "POST", body: JSON.stringify(body) }),
+  shipFinishOrders: (sid, body) => call(`/api/hub/shipments/${sid}/finish-orders`, { method: "POST", body: JSON.stringify(body) }),   // { orders, station, by } → { finished, refused, card }: the shipment's other packed orders finished with this one (17 Dec 2026)
   leaveBoxesOpen: body          => call("/api/hub/openboxes", { method: "POST", body: JSON.stringify(body) }),          // { boxes, station, order } → { ids }
   takeOpenBox:   (id, body)     => call(`/api/hub/openboxes/${id}/take`, { method: "POST", body: JSON.stringify(body) }),   // → { box }; 404 when already taken
   dropOpenBox:   id             => call(`/api/hub/openboxes/${id}`, { method: "DELETE" }),

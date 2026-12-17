@@ -55,8 +55,18 @@ export function shipmentBoxList(n, box = {}) {
 }
 // The outside labels of the whole shipment, or of one box (`only`), with Box N of Y: only once the shipment is complete
 // (`card.labels`, the hub's label plan); before, Y is not known and nothing is given.
+// The plan the outside labels print with: the hub's once complete; else, once every box of the shipment is closed (the
+// user, 17 Dec 2026: "I don't necessarily need to finish all the orders"), Y = the boxes closed now. Null while a box is open.
+export function shipmentPlanNow(card) {
+  if (!card) return null;
+  if (card.complete && card.labels) return card.labels;
+  const boxes = (card.boxes || []).filter(b => b.state === "closed").sort((a, b) => a.n - b.n);
+  if (!boxes.length || (card.boxes || []).some(b => b.state === "open")) return null;
+  const y = boxes.length;
+  return { y, early: true, boxes: boxes.map((b, i) => ({ n: b.n, x: i + 1, y, place: b.place || b.closedBy?.station || "", weight: b.weight ?? null, size: b.size || "", count: b.count || 0, orders: b.orders || [], moved: i + 1 !== b.n })) };
+}
 export function shipmentFaceJobs(card, boxes = {}, { customer = "", me = "", only = null } = {}) {
-  const plan = card?.complete ? card.labels : null;
+  const plan = shipmentPlanNow(card);
   if (!plan) return [];
   const part = only === null ? plan : { ...plan, boxes: plan.boxes.filter(p => String(p.n) === String(only)) };
   return shipmentFaces(part, boxes, { customer, me });

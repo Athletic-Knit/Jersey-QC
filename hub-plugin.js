@@ -1322,6 +1322,39 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
           if (!Array.isArray(b.boxes) || b.boxes.length > 300) return json(res, 400, { error: "boxes: a list of at most 300" });
           return answer(SHIP.addOutside(store, String(b.order ?? ""), b.boxes, { shipWith: b.shipWith || [], at }));
         }
+        // Finish the shipment's other orders (the user, 17 Dec 2026: X and Y are packed but nobody pressed Finish order;
+        // Finish order of Z finishes them too). { orders, station, by } → { finished, refused: [{ order, why }], card }.
+        // An order open on another station that is reporting it now is refused (finish it there); one never started
+        // in Jersey QC is refused (nothing of it was packed here). Otherwise its unfinished entry and file go, its newest
+        // ledger record gets finishedAt, and the shipment marks it finished (which may complete the shipment).
+        if (req.method === "POST" && id && parts[2] === "finish-orders") {
+          const b = await readBody(req);
+          const sh = SHIP.shipmentById(store, id); if (!sh) return json(res, 404, { error: "no such shipment" });
+          const me = String(b.station || ""), want = (Array.isArray(b.orders) ? b.orders : []).map(String);
+          const finished = [], refused = [];
+          let last = null;
+          for (const order of want) {
+            const o = sh.orders[order];
+            if (!o) { refused.push({ order, why: "not in this shipment" }); continue; }
+            if (o.state === "finished") continue;
+            const live = Object.values(state.stations || {}).find(st => st.id !== me && String(st.orderNumber || "") === order && !st.signedOut && at - (st.updatedAt || 0) < 20000);
+            if (live) { refused.push({ order, why: `open on ${live.id}: finish it there` }); continue; }
+            const parked = Object.values(state.unfinished || {}).filter(u => String(u.order) === order && !u.closed);
+            const recs = [];
+            const lg = state.ledger || {};
+            for (const d of Object.keys(lg)) for (const rec of Object.values(lg[d]?.orders || {})) if (String(rec.order) === order) recs.push(rec);
+            if (!parked.length && !recs.length && o.path !== "outside") { refused.push({ order, why: "never started in Jersey QC" }); continue; }
+            for (const u of parked) { delete state.unfinished[u.id]; dropOrderFile(u.id); }
+            const newest = recs.sort((x, y) => (y.lastSeen || 0) - (x.lastSeen || 0))[0];
+            if (newest && !newest.finishedAt) newest.finishedAt = at;
+            const r = SHIP.setOrderState(store, order, "finished", { station: me, at });
+            if (!r.ok) { refused.push({ order, why: r.error || "could not be finished" }); continue; }
+            last = r; finished.push(order);
+            console.log(`[hub] ${new Date(at).toLocaleTimeString()} ${me}: finished order ${order} of its shipment${b.by ? ` (${String(b.by).slice(0, 40)})` : ""}${parked.length ? ", off the unfinished list" : ""}`);
+          }
+          save();
+          return json(res, 200, { ok: true, finished, refused, ...(last?.completed ? { completed: true, labels: last.labels } : {}), ...(last?.mustClose ? { mustClose: last.mustClose } : {}), card: SHIP.shipmentCard(SHIP.shipmentById(store, id)) });
+        }
         if (req.method === "POST" && id === "boxes" && parts.length === 2) {
           const b = await readBody(req);
           return answer(SHIP.startBox(store, String(b.order ?? ""), { station: String(b.station || ""), ref: String(b.ref || ""), size: String(b.size || ""), at }));

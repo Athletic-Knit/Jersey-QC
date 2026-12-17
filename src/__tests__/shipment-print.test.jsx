@@ -14,7 +14,7 @@ vi.mock("../lib/audio.js", () => ({ playTone: () => {} }));
 import { PrintModal } from "../App.jsx";
 import SizeGrid from "../board/SizeGrid.jsx";
 import { createHub } from "../../hub-plugin.js";
-import { shipmentBoxList, shipmentFaceJobs } from "../lib/shipfaces.js";
+import { shipmentBoxList, shipmentFaceJobs, shipmentPlanNow } from "../lib/shipfaces.js";
 
 let hubCall, printed;
 beforeEach(() => {
@@ -58,7 +58,7 @@ async function completeShipment() {
 }
 
 describe("the shipment's labels from a station", () => {
-  it("the helpers: a box's packing list lists every order's garments; outside labels only once complete", async () => {
+  it("the helpers: a box's packing list lists every order's garments; outside labels once every box is closed", async () => {
     const card = await completeShipment();
     expect(card.complete).toBe(true);
     const box1 = (await hubCall("GET", `/shipments/${card.id}/boxes/1`)).body.box;
@@ -67,7 +67,7 @@ describe("the shipment's labels from a station", () => {
     expect(list[0].orderNumber).toBe("278436+278468");
     const faces = shipmentFaceJobs(card, { 1: box1, 2: (await hubCall("GET", `/shipments/${card.id}/boxes/2`)).body.box }, { me: "278436" });
     expect(faces.map(f => `${f.boxNo}/${f.boxes}`)).toEqual(["1/2", "2/2"]);
-    expect(shipmentFaceJobs({ ...card, complete: false }, {}, {})).toEqual([]);
+    expect(shipmentFaceJobs({ ...card, complete: false, boxes: [...card.boxes, { n: 9, state: "open" }] }, {}, {})).toEqual([]);   // a box still open: Y not known
     expect(shipmentFaceJobs(card, { 2: {} }, { only: 2 }).map(f => f.boxNo)).toEqual([2]);
   });
 
@@ -83,6 +83,33 @@ describe("the shipment's labels from a station", () => {
     await act(async () => { fireEvent.click(within(sec).getByTestId("print-shipment-faces")); });
     await waitFor(() => expect(printed.filter(l => l.kind === "boxface").map(l => `${l.boxNo} of ${l.boxes}`)).toEqual(["1 of 2", "2 of 2"]));
   }, 30000);
+
+  it("the hub finishes the shipment's other packed orders: put aside, never started, open on another station", async () => {
+    // 278436 put aside with its box closed; 278468 running here (Station 2); 278500 open on Station 3 now; 278999 named only.
+    await hubCall("POST", "/shipments/order", { order: "278468", state: "running", station: "st-station2", shipWith: "278436, 278500, 278999" });
+    await hubCall("POST", "/shipments/order", { order: "278436", state: "running", station: "st-station1" });
+    await hubCall("POST", "/shipments/order", { order: "278500", state: "running", station: "st-station3" });
+    const b = (await hubCall("POST", "/shipments/boxes", { order: "278436", station: "st-station1", ref: "x" })).body;
+    await hubCall("POST", `/shipments/${b.id}/boxes/1/put`, { station: "st-station1", items: [{ order: "278436", id: "1", size: "A-M" }] });
+    await hubCall("POST", `/shipments/${b.id}/boxes/1/close`, { station: "st-station1" });
+    const parked = (await hubCall("POST", "/unfinished", { station: "st-station1", order: "278436", run: 5, total: 1, done: 1, out: [], session: { orderNumber: "278436" } })).body.id;
+    await hubCall("POST", "/stations/st-station3", { orderNumber: "278500", orderRun: 1, operatorName: "Kim", log: [], roster: [] });
+    const r = (await hubCall("POST", `/shipments/${b.id}/finish-orders`, { orders: ["278436", "278500", "278999"], station: "st-station2", by: "Pat" })).body;
+    expect(r.finished).toEqual(["278436"]);
+    expect(r.refused.map(x => x.order)).toEqual(["278500", "278999"]);
+    expect(r.refused[0].why).toMatch(/open on st-station3/);
+    expect(r.card.orders.find(o => o.order === "278436").state).toBe("finished");
+    expect((await hubCall("GET", "/unfinished")).body.orders.find(e => e.id === parked)).toBeUndefined();
+  });
+
+  it("outside labels once every box is closed, before every order is finished: Y counts the boxes closed now", () => {
+    const card = { complete: false, waiting: ["278468"], boxes: [{ n: 1, state: "closed", orders: ["278436"], weight: 9 }, { n: 3, state: "closed", orders: ["278468"] }] };
+    const plan = shipmentPlanNow(card);
+    expect(plan).toMatchObject({ y: 2, early: true });
+    expect(plan.boxes.map(p => `${p.n}:${p.x}/${p.y}`)).toEqual(["1:1/2", "3:2/2"]);
+    expect(shipmentPlanNow({ ...card, boxes: [...card.boxes, { n: 4, state: "open" }] })).toBeNull();
+    expect(shipmentFaceJobs(card, { 1: { items: [{ order: "278436", id: "1", size: "A-M" }] }, 3: { items: [{ order: "278468", id: "2", size: "A-S" }] } }).map(f => `${f.boxNo} of ${f.boxes}`)).toEqual(["1 of 2", "2 of 2"]);
+  });
 
   it("the station's Type the sizes grid types with the keys under the table", async () => {
     let got = null;

@@ -110,7 +110,7 @@ const printedOf = (p, s = null) => {
 };
 import { photoSet, photoCaption } from "./lib/photoset.js";
 import { A4_SECTIONS, a4Sections, a4Html } from "./lib/a4.js";
-import { shipmentFaces, shipmentWhereJobs, shipmentWhereLines, shipmentBoxList, shipmentFaceJobs } from "./lib/shipfaces.js";
+import { shipmentFaces, shipmentWhereJobs, shipmentWhereLines, shipmentBoxList, shipmentFaceJobs, shipmentPlanNow } from "./lib/shipfaces.js";
 import { followRenumber } from "./lib/shipments.js";
 import { packListLabel } from "./lib/packlabels.js";
 import { shipWithInfo, shipBoxTotal, shipWithWords, shipPlace, shipWithFromCarried, shipWaitJobs } from "./lib/shipwith.js";
@@ -6434,8 +6434,9 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
     await Promise.all(ns.map(n => hub.shipBox(shipCard.id, n).then(r => { got[n] = r.box; }).catch(() => {})));
     return got;
   };
+  const shipPlan = shipmentPlanNow(shipCard);
   const shipFaces = async only => {
-    const ns = only === undefined ? shipCard.labels.boxes.map(p => p.n) : [only];
+    const ns = only === undefined ? shipPlan.boxes.map(p => p.n) : [only];
     return shipmentFaceJobs(shipCard, await shipBoxes(ns), { customer: pack?.customer || "", me: String(pack?.orderNumber || ""), only: only === undefined ? null : only });
   };
   // "Another order" is laid out with the labels it was printed with (its ledger record's labelsVersion; an order from before
@@ -6614,17 +6615,18 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
           <div data-testid="print-shipment">
             <div style={secSt}>🚚 The shipment · {shipCard.orders.map(o => o.order).join(" + ")} · {shipCard.boxes.length} {shipCard.boxes.length === 1 ? "box" : "boxes"}{shipCard.complete ? " · complete" : ""}</div>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-              <button data-testid="print-shipment-faces" style={{ ...bigBtn, opacity: shipCard.complete ? 1 : 0.4 }} disabled={!shipCard.complete} onClick={async () => { const l = await shipFaces(); if (await many(l.length * (tall ? 2 : 1), "outside labels")) send([[l, "binlist"]], "every outside label of the shipment"); }}>Outside labels · every box{shipCard.complete ? ` · Box 1–${shipCard.y} of ${shipCard.y}` : ""}</button>
-              {shipCard.complete && shipCard.orders.length > 1 && <button style={smBtn} onClick={() => send([[shipmentWhereJobs(shipCard.labels, { orders: shipCard.orders.map(o => o.order), placeName: stationLabel }), "binlist"]], "where each box is")}>Where each box is</button>}
-              {!shipCard.complete && <span style={{ fontSize: 15, color: "var(--k-ink-2)" }}>The outside labels (Box N of Y) print once every order is finished and every box closed{shipCard.waiting?.length ? `: waiting for ${shipCard.waiting.join(", ")}` : shipCard.mustClose?.length ? `: Box ${shipCard.mustClose.join(", ")} still open` : ""}.</span>}
+              <button data-testid="print-shipment-faces" style={{ ...bigBtn, opacity: shipPlan ? 1 : 0.4 }} disabled={!shipPlan} onClick={async () => { const l = await shipFaces(); if (await many(l.length * (tall ? 2 : 1), "outside labels")) send([[l, "binlist"]], "every outside label of the shipment"); }}>Outside labels · every box{shipPlan ? ` · Box 1–${shipPlan.y} of ${shipPlan.y}` : ""}</button>
+              {shipPlan && shipCard.orders.length > 1 && <button style={smBtn} onClick={() => send([[shipmentWhereJobs(shipPlan, { orders: shipCard.orders.map(o => o.order), placeName: stationLabel }), "binlist"]], "where each box is")}>Where each box is</button>}
+              {!shipPlan && <span style={{ fontSize: 15, color: "var(--k-ink-2)" }}>The outside labels (Box N of Y) print once every box of the shipment is closed: {shipCard.boxes.filter(b => b.state === "open").map(b => `Box ${b.n}`).join(", ") || "no box closed yet"}{shipCard.boxes.some(b => b.state === "open") ? " still open" : ""}.</span>}
+              {shipPlan?.early && <span data-testid="print-shipment-early" style={{ fontSize: 15, color: "var(--k-amber-ink-2)" }}>Every box is closed, but {shipCard.waiting.join(", ")} {shipCard.waiting.length === 1 ? "is" : "are"} not finished: Y counts the {shipPlan.y} {shipPlan.y === 1 ? "box" : "boxes"} closed now.</span>}
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
               {shipCard.boxes.map(b => (
                 <div key={b.n} style={rowSt} data-testid={`print-shipment-box-${b.n}`}>
-                  <div style={{ fontFamily: FONT_DISPLAY, fontSize: 26, fontWeight: 900, color: b.state === "open" ? "var(--k-blue-ink)" : "var(--k-ink-3b)", minWidth: 130, lineHeight: 1, whiteSpace: "nowrap" }}>Box {b.n}{shipCard.complete ? ` of ${shipCard.y}` : ""}</div>
+                  <div style={{ fontFamily: FONT_DISPLAY, fontSize: 26, fontWeight: 900, color: b.state === "open" ? "var(--k-blue-ink)" : "var(--k-ink-3b)", minWidth: 130, lineHeight: 1, whiteSpace: "nowrap" }}>Box {shipPlan ? `${shipPlan.boxes.find(p => p.n === b.n)?.x ?? b.n} of ${shipPlan.y}` : b.n}</div>
                   <div style={{ flex: 1, fontSize: 16, color: "var(--k-ink-1)" }}>{(b.parts || []).map(p => `${p.order} · ${p.n}`).join(" + ") || `${b.count} in it`} <span style={{ color: "var(--k-ink-3)" }}>· {b.state === "closed" ? `closed${b.closedBy?.station ? ` at ${stationLabel(b.closedBy.station)}` : ""}${b.weight !== null && b.weight !== undefined ? ` · ${b.weight} lb` : ""}` : b.holder ? `open at ${stationLabel(b.holder)}` : "open · let go"}</span></div>
                   <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} onClick={async () => send([[shipmentBoxList(b.n, (await shipBoxes([b.n]))[b.n]), "binlist"]], `the Box ${b.n} packing list`)}>Packing list</button>
-                  <button style={{ ...smBtn, opacity: shipCard.complete ? 1 : 0.4 }} disabled={!shipCard.complete} title={shipCard.complete ? "Its two outside labels, Box N of Y" : "Prints once the shipment is complete"} onClick={async () => send([[await shipFaces(b.n), "binlist"]], `the Box ${b.n} outside labels`)}>Outside label</button>
+                  <button style={{ ...smBtn, opacity: shipPlan ? 1 : 0.4 }} disabled={!shipPlan} title={shipPlan ? "Its two outside labels, Box N of Y" : "Prints once every box of the shipment is closed"} onClick={async () => send([[await shipFaces(b.n), "binlist"]], `the Box ${b.n} outside labels`)}>Outside label</button>
                 </div>
               ))}
             </div>
@@ -6691,7 +6693,7 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
 // ── Finish order: one look at where it stands, then confirm ─────────────────
 // Confirm clears the order and the station goes back to "waiting for an
 // order"; the hub keeps the order's record and sheets. Keep going closes it.
-export function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, counts = null, scans = 0, complete = false, binLists = 0, onRequest = [], bins = [], short = [], shipWith = [], unboxed = [], sortBy = "team", waiting = [], onTakeWaiting, onSkipWaiting, onConfirm, onCancel, onSummary, onPack, shipCard = null, me = "", onCloseBox = null, packed = false }) {
+export function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, counts = null, scans = 0, complete = false, binLists = 0, onRequest = [], bins = [], short = [], shipWith = [], unboxed = [], sortBy = "team", waiting = [], onTakeWaiting, onSkipWaiting, onConfirm, onCancel, onSummary, onPack, shipCard = null, me = "", onCloseBox = null, packed = false, onFinishOthers = null }) {
   const words = countWords(roster);   // an order of garments with no name and no number is counted, not scanned
   const lacking = short.reduce((t, x) => t + x.toScan + x.short.length, 0);
   // Ships with another order (the owner, 20 Nov 2026): a box that is not full stays open for it
@@ -6704,6 +6706,20 @@ export function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, coun
   const shipOpen = shipCard ? shipCard.boxes.filter(b => b.state === "open") : [];
   const toCome = shipCard ? shipCard.orders.filter(o => o.order !== String(orderNumber) && o.state !== "finished") : [];
   const mustClose = !!shipCard && !toCome.length && shipOpen.length > 0;
+  // The shipment's other orders, packed and not finished (the user, 17 Dec 2026): finished with this one, so its outside
+  // labels can print now. An order open on another station, or never started here, is refused by the hub and said so.
+  const [othersMsg, setOthersMsg] = useState("");
+  const [othersBusy, setOthersBusy] = useState(false);
+  const inBoxes = o => (shipCard?.boxes || []).reduce((t, b) => t + (b.parts || []).filter(p => String(p.order) === o).reduce((u, p) => u + (Number(p.n) || 0), 0), 0);
+  const finishOthers = async () => {
+    if (!onFinishOthers || othersBusy) return;
+    setOthersBusy(true); setOthersMsg("");
+    try {
+      const r = await onFinishOthers(toCome.map(o => o.order));
+      setOthersMsg([r.finished?.length ? `Finished ${r.finished.join(", ")}.` : "", ...(r.refused || []).map(x => `${x.order} not finished: ${x.why.replace(/st-(\w+)/, (_, s) => stationLabel(`st-${s}`))}.`)].filter(Boolean).join(" "));
+    } catch (e) { setOthersMsg(`Not finished: ${e?.message || "no answer from the server"}.`); }
+    setOthersBusy(false);
+  };
   const [keep, setKeep] = useState(() => new Set(shipWith.length ? openOnes.filter(b => !(b.room >= 0.85 && b.suggestId === "large") && !(b.heavy >= 0.9) && b.suggestId !== "more").map(b => b.bin) : []));
   // Finish order asks nothing more (the owner, 9 Dec 2026: "finish order assumes the order is done and everything is
   // good"): the question of floor note 26, "Print the not-in-box list?", moved to Finish later (`parkPrintGroups` / `parkWithLists`, the choice drawn under `showPark`).
@@ -6790,6 +6806,13 @@ export function FinishOrderModal({ orderNumber, roster, offRosterFlags = 0, coun
             ))}
           </div>
         )}
+        {shipCard && toCome.length > 0 && onFinishOthers && (
+          <div data-testid="finish-others" style={{ marginBottom: 12, padding: "10px 14px", borderRadius: 10, border: "2px solid var(--k-blue)", background: "var(--k-tint-blue-faint)", textAlign: "left" }}>
+            <div style={{ fontSize: 17, color: "var(--k-ink-1)", marginBottom: 8 }}>The shipment's other {toCome.length === 1 ? "order is" : "orders are"} not finished: {toCome.map(o => `${o.order} (${o.station ? `last at ${stationLabel(o.station)}` : o.state === "named" ? "not started" : o.state}, ${inBoxes(o.order)} in boxes)`).join(", ")}. Packed already? Finish {toCome.length === 1 ? "it" : "them"} here with this one: then every box can be closed and the outside labels print.</div>
+            <button data-click-only data-testid="finish-others-go" onClick={finishOthers} disabled={othersBusy} style={{ ...btnGhost, fontSize: 17, padding: "10px 18px", borderColor: "var(--k-blue)", color: "var(--k-blue-ink)", fontWeight: 800, opacity: othersBusy ? 0.5 : 1 }}>✓ {toCome.map(o => o.order).join(" and ")} {toCome.length === 1 ? "is" : "are"} packed: finish {toCome.length === 1 ? "it" : "them"} too</button>
+          </div>
+        )}
+        {othersMsg && <div data-testid="finish-others-msg" style={{ marginBottom: 12, fontSize: 16, color: "var(--k-ink-2)", textAlign: "left" }}>{othersMsg}</div>}
         {shipCard && shipOpen.length > 0 && (mustClose ? (
           <div data-testid="finish-must-close" style={{ marginBottom: 12, padding: "12px 14px", borderRadius: 10, border: "2px solid var(--k-red)", background: "var(--k-tint-red-faint)", textAlign: "left" }}>
             <div style={{ fontSize: 18, fontWeight: 800, color: "var(--k-red-ink)", marginBottom: 8 }}>No order of the shipment is left to come, so every box must be closed first: {shipOpen.map(b => `Box ${b.n}`).join(", ")}.</div>
@@ -8596,14 +8619,14 @@ export default function App() {
   // "🖨 Print outside labels" on the done screen (the user, 17 Dec 2026): every box of the complete shipment, Box N of Y, and
   // where each box is; the operator's own print (it does not claim the hub's one print: that one is the automatic print).
   const printShipmentOutside = useCallback(async () => {
-    const card = shipCard;
-    if (!card?.complete || !card.labels) return "The shipment is not complete yet.";
+    const card = shipCard, plan = shipmentPlanNow(card);
+    if (!plan) return "A box of the shipment is still open: close it first.";
     const boxes = {};
-    await Promise.all(card.labels.boxes.map(p => hub.shipBox(card.id, p.n).then(r => { boxes[p.n] = r.box; }).catch(() => {})));
+    await Promise.all(plan.boxes.map(p => hub.shipBox(card.id, p.n).then(r => { boxes[p.n] = r.box; }).catch(() => {})));
     const orders = card.orders.map(o => o.order);
-    const labels = [...shipmentFaceJobs(card, boxes, { customer: orderCustomer, me: String(orderNumber) }), ...(orders.length > 1 ? shipmentWhereJobs(card.labels, { orders, placeName: stationLabel }) : [])];
+    const labels = [...shipmentFaceJobs(card, boxes, { customer: orderCustomer, me: String(orderNumber) }), ...(orders.length > 1 ? shipmentWhereJobs(plan, { orders, placeName: stationLabel }) : [])];
     if (!labels.length) return "Nothing to print.";
-    try { const r = await printOnTicketRoll(labels, "binlist"); return `Printed the outside labels of all ${card.y} ${card.y === 1 ? "box" : "boxes"} and where each box is: ${r.count} ${r.count === 1 ? "label" : "labels"} on ${r.printer}.`; }
+    try { const r = await printOnTicketRoll(labels, "binlist"); return `Printed the outside labels of all ${plan.y} ${plan.y === 1 ? "box" : "boxes"} and where each box is: ${r.count} ${r.count === 1 ? "label" : "labels"} on ${r.printer}.`; }
     catch (e) { return `The outside labels did not print: ${printProblem(e)}`; }
   }, [shipCard, orderCustomer, orderNumber, printOnTicketRoll]);
   // Box done on a box of the shipment: closed on the hub first (it may have closed at another station a moment ago), then
@@ -10485,7 +10508,7 @@ export default function App() {
           onDismiss={() => closeDialog(() => setShowRosterComplete(false))} onFinish={askFinish} />
       )}
       {finished && (
-        <FinishedModal orderNumber={orderNumber} status={finished} onReprint={() => printFinishLists("", true)} onRetry={() => printFinishLists("", false)} onFinishLater={() => closeDialog(() => { setFinished(null); setFinishedAt(null); setUnsent(""); setShowPark(true); })} onPrint={() => setShowPrint(true)} onPacking={() => setShowPacking(true)} onNew={() => newOrder()} onNewAnyway={() => newOrder(true)} unsent={unsent} sendingLast={sendingLast} ship={shipOn && shipCard.orders.length > 1 ? { ready: !!(shipCard.complete && shipCard.labels), why: shipCard.complete ? "" : `The outside labels print once every order of the shipment is finished and every box is closed${shipCard.waiting?.length ? `: waiting for ${shipCard.waiting.join(", ")}` : shipCard.mustClose?.length ? `: Box ${shipCard.mustClose.join(", ")} still open` : ""}.`, onPrint: printShipmentOutside } : null} onBack={() => closeDialog(() => { setFinished(null); setFinishedAt(null); setUnsent(""); })} />
+        <FinishedModal orderNumber={orderNumber} status={finished} onReprint={() => printFinishLists("", true)} onRetry={() => printFinishLists("", false)} onFinishLater={() => closeDialog(() => { setFinished(null); setFinishedAt(null); setUnsent(""); setShowPark(true); })} onPrint={() => setShowPrint(true)} onPacking={() => setShowPacking(true)} onNew={() => newOrder()} onNewAnyway={() => newOrder(true)} unsent={unsent} sendingLast={sendingLast} ship={shipOn && shipCard.orders.length > 1 ? (() => { const plan = shipmentPlanNow(shipCard), open = shipCard.boxes.filter(b => b.state === "open").map(b => `Box ${b.n}`); return { ready: !!plan, why: plan ? (plan.early ? `Every box is closed; ${shipCard.waiting.join(", ")} not finished: Y counts the ${plan.y} boxes closed now.` : "") : `The outside labels print once every box of the shipment is closed${open.length ? `: ${open.join(", ")} still open` : ""}.`, onPrint: printShipmentOutside }; })() : null} onBack={() => closeDialog(() => { setFinished(null); setFinishedAt(null); setUnsent(""); })} />
       )}
       {countUnder && (
         <BlanksModal groups={blanks} boxOf={binOf} scanKey={scanKey} passLock={settings.passLock} lastFlag={blankLastFlag} last={lastConfirmed && isBlank(lastConfirmed.match) ? lastConfirmed : null}
@@ -10505,7 +10528,7 @@ export default function App() {
       )}
       {showFinish && (
         <FinishOrderModal orderNumber={orderNumber} roster={roster} offRosterFlags={summaryNow.counts.extra} counts={summaryNow.counts} scans={log.length} complete={complete} binLists={finishCount} onRequest={finishOnRequest} bins={binSummary.filter(b => b.count > 0)} sortBy={binFieldOf(binMap) || "team"} short={shortList} shipWith={shipWith} waiting={waitingBoxes} onTakeWaiting={takeWaitingBox} onSkipWaiting={skipWaitingBox} unboxed={[...teamPlan.filter(g => g.onTable > 0), ...openBins.filter(b => (b.takenOut || []).length).map(b => ({ key: `out:${b.bin}`, label: `taken out of Box ${b.bin}`, onTable: b.takenOut.length }))]}
-          packed={packedOnly} shipCard={shipOn ? shipCard : null} me={me} onCloseBox={shipOn ? async (n, count) => {
+          packed={packedOnly} shipCard={shipOn ? shipCard : null} me={me} onFinishOthers={shipOn ? async orders => { const r = await hub.shipFinishOrders(shipCard.id, { orders, station: me, by: operatorName }); if (r?.card) setShipCard(r.card); return r; } : null} onCloseBox={shipOn ? async (n, count) => {
             setShowFinish(false);
             if (!count) { if (binMap && binEntries(roster, binMap).some(e => String(e.bin) === String(n))) removeEmptyBox(String(n)); else hub.shipRemoveBox(shipCard.id, n, me).then(r => { if (r?.card) setShipCard(r.card); if (r?.completed) completeShipment(r.card.id, r.labels); }).catch(() => {}); return; }
             if (!(await peekBox(n))) return;
