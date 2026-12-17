@@ -236,3 +236,7 @@ All of these passed on 11 Dec 2026 (92 tests in the first three lines).
 ## In the shipment (16 Dec 2026, shipments step 6)
 
 Saved, the order's boxes go into its shipment (`saveOutside` in src/lib/shipments.js, called by `POST /api/hub/outside`): its own boxes take the shipment's next numbers (the form says from which, `outside-numbering`), a box left open stays open in the shipment, let go, and the stations of the other orders take it over from their Packing screen; saved again, the same numbers; a box a station has taken over or put garments in can't change (409). The pool entry is still written for orders saved before (`inShipment: true`). The station no longer opens this form (the Packer packs such orders). A shipment this order completes prints its Box N of Y from the board's Shipment card. See SHIP-WITH.md.
+
+## Into the shipment's open boxes (17 Dec 2026)
+
+The form lists every open box of the shipment that holds another order's garments (from the shipment card, `shipOpen`): **＋ Into Box N**. It is sent as `into: "ship:N"`; the hub (`POST /api/hub/outside`) checks the box is still open and `saveOutside` (src/lib/shipments.js) puts the garments in. A box a station holds stays open and held there (that station closes it with Box done); one let go is closed by the save, or left open when ticked. The record keeps it as a box it went into (`carried`, `poolId: "ship:N"`), so a save again finds it. Test: `src/__tests__/shipment-print.test.jsx`.

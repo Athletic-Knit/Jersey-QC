@@ -2469,3 +2469,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** a roster of Y planned on the board stays planned after Y is saved as packed (the supervisor removes it).
 - **Docs:** CLAUDE.md, docs/features/SHIP-WITH.md, docs/OPERATOR-GUIDE.md.
 - **Help:** shared-boxes
+
+## 2026-12-17 · An order packed already goes into the shipment's open boxes
+- **Asked (Arshil, 17 Dec 2026):** X and Y packed in Jersey QC, Z added to the shipment and packed already: "Yes: say what went in each box" did not offer the open boxes of X and Y, so Z could not be put in them.
+- **Changed:** the order-packed-outside form lists the shipment's open boxes of other orders (`shipOpen` from its shipment card; one the old open-box pool lists already is offered there, once) as **＋ Into Box N (278436 · 12, open at Station 1)** (`outside-into-ship-N`), sent as `into: "ship:N"`. The hub's `POST /api/hub/outside` takes such a box from the shipment (409 when it is not open any more), and `saveOutside` puts the garments in; a box a station holds stays open there, held and where it is (that station closes it with Box done), one let go is closed by the save or left open when ticked. The record keeps it as a box it went into (`carried` with `poolId` "ship:N"), so a save again finds it.
+- **Tests:** `shipment-print.test.jsx` (the form lists X's held box and Y's let-go box; the save fills both, X's stays open at Station 1 and Y's closes, Z finished outside; saved again as it is, nothing doubled).
+- **Not done:** the station holding the box sees the other order's garments in it when it presses Box done (its packing list has them), not before on its open box card.
+- **Docs:** CLAUDE.md, docs/features/SHIP-WITH.md, docs/features/OUTSIDE-ORDERS.md, docs/OPERATOR-GUIDE.md.
+- **Help:** shared-boxes

@@ -289,9 +289,15 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
   const total = rows.reduce((t, x) => t + x.packed, 0) + extrasN, want = rows.reduce((t, x) => t + (x.want || 0), 0);
   const boxCount = clean.filter(b => b.sizes.some(x => x.qty > 0) || b.extras.length).length;
   const intoIds = new Set(boxes.map(b => b.into).filter(Boolean));
+  // The shipment's open boxes (the user, 17 Dec 2026: Z packed already, its garments went into the boxes X and Y left
+  // open, which a station started and no pool lists): each a choice "Into Box N", `ship:N` to the hub. A box the pool
+  // lists already (an outside order's box left open) is offered there, once.
+  const shipOpen = (shipCard?.boxes || []).filter(b => b.state === "open" && (b.orders || []).some(o => String(o) !== num) && !pool.some(q => String(q.bin) === String(b.n)))
+    .map(b => ({ id: `ship:${b.n}`, ship: true, bin: String(b.n), from: (b.orders || []).filter(o => String(o) !== num).join(" + "), label: (b.parts || []).filter(x => String(x.order) !== num).map(x => `${x.order} · ${x.n}`).join("; "), holder: b.holder || "", items: Array.from({ length: b.count || 0 }) }));
+  const intoOf = id => pool.find(x => x.id === id) || shipOpen.find(x => x.id === id) || (/^ship:\d+$/.test(id || "") ? { id, ship: true, bin: id.slice(5), from: "the shipment", label: "", holder: "", items: [] } : null);
   const before = ship.key === shipKey ? ship.before : 0;
   const doneOrders = new Set(ship.key === shipKey ? ship.done.map(d => String(d.order)) : []);
-  const intoNew = boxes.filter(x => x.into && !doneOrders.has(String(pool.find(q => q.id === x.into)?.from || ""))).length;   // boxes it goes into not counted before it
+  const intoNew = boxes.filter(x => x.into && !/^ship:/.test(x.into) && !doneOrders.has(String(pool.find(q => q.id === x.into)?.from || ""))).length;   // a shipment box has its number already   // boxes it goes into not counted before it
   // The shipment's counter numbers the boxes since 16 Dec 2026 (step 6; the hub's POST /outside): saved again, this order's
   // boxes keep their numbers; new, they go on from the shipment's next one. With no shipment yet, the count above.
   const shipFirst = shipCard ? (Math.min(...shipCard.boxes.filter(b => b.orders.includes(num) && !b.orders.some(o => o !== num)).map(b => b.n)) || 0) : 0;
@@ -493,7 +499,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
       {shipCard && shipCard.boxes.length > 0 && <div data-testid="outside-numbering" style={{ fontSize: 15, color: "var(--k-ink-2)", margin: "-4px 0 10px" }}>The shipment has {shipCard.boxes.length} box{shipCard.boxes.length === 1 ? "" : "es"} ({shipCard.orders.map(o => o.order).join(", ")}): this order's own boxes are numbered by the shipment, from Box {firstOwn - intoNew}.</div>}
       {!shipCard && before > 0 && <div data-testid="outside-numbering" style={{ fontSize: 15, color: "var(--k-ink-2)", margin: "-4px 0 10px" }}>The shipment has {before} box{before === 1 ? "" : "es"} already ({ship.done.map(d => `order ${d.order}: ${d.boxes}`).join(", ")}): this order's own boxes go on from Box {firstOwn}.</div>}
       {boxes.map((b, i) => {
-        const p = b.into ? pool.find(x => x.id === b.into) : null;
+        const p = b.into ? intoOf(b.into) : null;
         const n = [...b.sizes, ...(b.extras || [])].reduce((t, x) => t + qtyOf(x.qty), 0);
         // Its own boxes go on after the shipment's boxes before it, and after a box it went into that is not one of them.
         const ownNo = firstOwn - 1 + boxes.slice(0, i + 1).filter(x => !x.into).length;
@@ -506,14 +512,14 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
             <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
               <span style={{ fontFamily: FONT_DISPLAY, fontSize: 20, fontWeight: 800 }}>{p || (b.into && !p) ? `Into Box ${p?.bin ?? b.bin} of ${p?.from ?? "another order"}` : `Box ${ownNo}`}</span>
-              {p && <span style={{ fontSize: 14, color: "var(--k-ink-3)" }}>left open there · {p.label} · {(p.items || []).length} in it</span>}
+              {p && <span style={{ fontSize: 14, color: "var(--k-ink-3)" }}>{p.ship ? (p.holder ? `open at ${stationName(p.holder)}` : "open · let go") : "left open there"}{p.label ? ` · ${p.label}` : ""} · {(p.items || []).length} in it</span>}
               {!teamButtons && !multi(b) && <PickOrType value={b.team} options={teamsKnown} onChange={v => set(i, { team: v })} word="Team" label={`Box ${i + 1} team`} width={170} keyed={keyed(`team:${i}`, "search", `Box ${i + 1} team`)}
                 more={teamsKnown.length > 1 ? [{ value: ALL_TEAMS, label: "All teams" }, { value: SEVERAL, label: "Several teams…" }] : []}
                 onMore={v => setTeams(i, v === ALL_TEAMS ? teamsKnown : [b.team || teamsKnown[0], teamsKnown.find(t => t !== (b.team || teamsKnown[0]))])} />}
               {!teamButtons && multi(b) && <span data-testid={`outside-teams-${i}`} style={{ fontWeight: 700, fontSize: 16 }}>{b.teams.length === teamsKnown.length && teamsKnown.length ? "All teams" : `${b.teams.length} teams`}</span>}
               <PickOrType value={b.style} options={wanted.styles} onChange={v => set(i, { style: v })} word="Style" label={`Box ${i + 1} style`} width={150} keyed={keyed(`style:${i}`, "search", `Box ${i + 1} style`)} />
               <span style={{ flex: 1 }} />
-              {shipNums.length > 0 && <label title={`Tick only if order ${shipNums.join(", ")}'s jerseys go into this same box`} style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 15, cursor: "pointer" }}>
+              {p?.ship && p.holder ? <span data-testid={`outside-held-${i}`} style={{ fontSize: 15, color: "var(--k-ink-2)" }}>stays open at {stationName(p.holder)}: Box done there</span> : shipNums.length > 0 && <label title={`Tick only if order ${shipNums.join(", ")}'s jerseys go into this same box`} style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 15, cursor: "pointer" }}>
                 <input type="checkbox" checked={!!b.open} onChange={e => set(i, { open: e.target.checked })} data-testid={`outside-open-${i}`} /> {b.into ? "Still not full: leave it open for" : "Left open for"} {shipNums.join(", ")}</label>}
               <span style={{ fontSize: 15, color: "var(--k-ink-3)" }}>{n} pcs</span>
               {!locked && <Btn size="sm" kind="quiet" onClick={() => remove(i)} aria-label={`Remove box ${i + 1}`}>✕</Btn>}
@@ -608,6 +614,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
         <Btn onClick={() => addBox()} data-testid="outside-add">＋ Add a box</Btn>
         {pool.filter(p => !intoIds.has(p.id)).map(p => <Btn key={p.id} onClick={() => addBox(p)} data-testid={`outside-into-${p.id}`}>＋ Into Box {p.bin} of {p.from} ({p.label}, left open)</Btn>)}
+        {shipOpen.filter(p => !intoIds.has(p.id)).map(p => <Btn key={p.id} onClick={() => addBox(p)} data-testid={`outside-into-ship-${p.bin}`}>＋ Into Box {p.bin} ({p.label || p.from}, open{p.holder ? ` at ${stationName(p.holder)}` : ""})</Btn>)}
       </div>
 
       <div data-testid="outside-total" style={{ display: "flex", gap: 16, flexWrap: "wrap", marginTop: 14, padding: "10px 14px", background: "var(--k-tint-blue-faint)", borderRadius: 10, fontSize: 16 }}>

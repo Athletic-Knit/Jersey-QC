@@ -569,8 +569,11 @@ function saveOutsideSteps(store, order, { shipWith = [], own = [], into = [], at
   const close = (n, b) => (b.open ? letGo(store, sh.id, n, { station: "outside" }) : closeBox(store, sh.id, n, { station: "outside", order, weight: b.weight, size: b.size, at }));
   for (const [i, b] of into.entries()) {
     if (keptInto.has(i)) { intoOut.push(keptInto.get(i)); continue; }
-    const p = putIn(store, sh.id, b.n, (b.items || []).map(it => fresh({ ...it, order, outside: true })), { station: "outside", at }); if (!p.ok) return p;
-    const c = close(Number(b.n), b); if (!c.ok) return c;
+    // A box a station holds open (its order is being packed there: the user, 17 Dec 2026, Z's garments into X's box) takes
+    // the garments and stays as it is, held there, where it is: that station closes it with Box done.
+    const held = !!(sh.boxes[Number(b.n)]?.holder && sh.boxes[Number(b.n)].holder !== "outside");
+    const p = putIn(store, sh.id, b.n, (b.items || []).map(it => fresh({ ...it, order, outside: true })), { station: held ? "" : "outside", at }); if (!p.ok) return p;
+    if (!held) { const c = close(Number(b.n), b); if (!c.ok) return c; }
     intoOut.push(Number(b.n));
   }
   for (const [i, b] of own.entries()) {

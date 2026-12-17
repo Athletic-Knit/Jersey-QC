@@ -13,6 +13,7 @@ vi.mock("../lib/audio.js", () => ({ playTone: () => {} }));
 
 import { PrintModal } from "../App.jsx";
 import SizeGrid from "../board/SizeGrid.jsx";
+import OutsideOrderDialog from "../board/OutsideOrderDialog.jsx";
 import { createHub } from "../../hub-plugin.js";
 import { shipmentBoxList, shipmentFaceJobs, shipmentPlanNow } from "../lib/shipfaces.js";
 
@@ -32,7 +33,7 @@ beforeEach(() => {
   globalThis.fetch = vi.fn(async (url, opts = {}) => {
     const u = String(url);
     if (u.startsWith("/api/hub/print") && (opts.method || "GET") === "POST") { const b = JSON.parse(opts.body); printed.push(...b.labels); return { ok: true, status: 200, json: async () => ({ ok: true, printer: "Zebra", count: b.labels.length }) }; }
-    if (u.startsWith("/api/hub/shipments")) {
+    if (/^\/api\/hub\/(shipments|outside|openboxes|orders)/.test(u)) {
       const r = await hubCall(opts.method || "GET", u.replace("/api/hub", ""), opts.body);
       return { ok: r.status < 400, status: r.status, json: async () => r.body };
     }
@@ -110,6 +111,35 @@ describe("the shipment's labels from a station", () => {
     expect(shipmentPlanNow({ ...card, boxes: [...card.boxes, { n: 4, state: "open" }] })).toBeNull();
     expect(shipmentFaceJobs(card, { 1: { items: [{ order: "278436", id: "1", size: "A-M" }] }, 3: { items: [{ order: "278468", id: "2", size: "A-S" }] } }).map(f => `${f.boxNo} of ${f.boxes}`)).toEqual(["1 of 2", "2 of 2"]);
   });
+
+  it("an order packed already goes into the shipment's open boxes: one a station holds stays open there, one let go is closed", async () => {
+    // X (278436) holds Box 1 open at Station 1; Y (278468) left Box 2 open, let go; Z (278500) was packed into both.
+    await hubCall("POST", "/shipments/order", { order: "278436", state: "running", station: "st-station1", shipWith: "278468, 278500" });
+    const b1 = (await hubCall("POST", "/shipments/boxes", { order: "278436", station: "st-station1", ref: "x1" })).body;
+    await hubCall("POST", `/shipments/${b1.id}/boxes/1/put`, { station: "st-station1", items: [{ order: "278436", id: "1", size: "A-M" }] });
+    const b2 = (await hubCall("POST", "/shipments/boxes", { order: "278468", station: "st-station2", ref: "y1" })).body;
+    await hubCall("POST", `/shipments/${b1.id}/boxes/${b2.n}/put`, { station: "st-station2", items: [{ order: "278468", id: "1", size: "A-S" }] });
+    await hubCall("POST", `/shipments/${b1.id}/boxes/${b2.n}/letgo`, { station: "st-station2" });
+
+    // The station's form lists both as Into boxes.
+    render(createElement(OutsideOrderDialog, { keys: true, initialOrder: "278500", initialShipWith: ["278436"], givenRows: [{ size: "A-L" }, { size: "A-L" }, { size: "A-L" }], onClose: () => {} }));
+    const dlg = await screen.findByTestId("outside-dialog");
+    expect((await within(dlg).findByTestId("outside-into-ship-1", {}, { timeout: 5000 })).textContent).toMatch(/Into Box 1 \(278436 · 1, open at Station 1\)/);
+    expect(within(dlg).getByTestId(`outside-into-ship-${b2.n}`).textContent).toMatch(/278468 · 1, open\)/);
+    cleanup();
+
+    const body = { order: "278500", shipWith: ["278436"], by: "Pat", boxes: [{ team: "", style: "", sizes: [{ size: "A-L", qty: 2 }], open: false, into: "ship:1" }, { team: "", style: "", sizes: [{ size: "A-L", qty: 1 }], open: false, into: `ship:${b2.n}` }] };
+    const r = await hubCall("POST", "/outside", body);
+    expect(r.status).toBe(200);
+    const card = (await hubCall("GET", "/shipments?order=278500")).body.card;
+    const box1 = card.boxes.find(b => b.n === 1), box2 = card.boxes.find(b => b.n === b2.n);
+    expect(box1).toMatchObject({ state: "open", holder: "st-station1", count: 3 });   // still X's, at Station 1
+    expect(box2).toMatchObject({ state: "closed", count: 2 });
+    expect(card.orders.find(o => o.order === "278500")).toMatchObject({ state: "finished", path: "outside" });
+    // Saved again as it is: accepted, nothing doubled.
+    expect((await hubCall("POST", "/outside", body)).status).toBe(200);
+    expect((await hubCall("GET", "/shipments?order=278500")).body.card.boxes.find(b => b.n === 1).count).toBe(3);
+  }, 30000);
 
   it("the station's Type the sizes grid types with the keys under the table", async () => {
     let got = null;

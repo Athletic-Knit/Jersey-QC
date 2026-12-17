@@ -1422,7 +1422,16 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         if (o.error) return json(res, 400, { error: o.error });
         const pool = (state.openBoxes ||= {}), at = now_();
         const taken = {};
-        for (const b of o.boxes.filter(b => b.into)) {
+        // An open box of the shipment named by its number (`ship:N`, the station's form since 17 Dec 2026: a box a station
+        // started, which is in no pool): it must be open, or already hold this order's garments (a save again).
+        const shipNow = SHIP.shipmentOfOrder(shipStore(), o.order) || o.shipWith.map(n => SHIP.shipmentOfOrder(shipStore(), n)).find(Boolean);
+        for (const b of o.boxes.filter(b => /^ship:\d+$/.test(b.into || ""))) {
+          const n = Number(b.into.slice(5)), box = shipNow?.boxes[n];
+          if (!box || (box.state !== "open" && !box.items.some(it => it.order === o.order))) return json(res, 409, { error: `Box ${n} of the shipment is not open any more.` });
+          const orders = [...new Set(box.items.map(it => String(it.order)).filter(x => x !== o.order))];
+          taken[b.into] = { ship: true, n, inShipment: true, from: orders.join(" + ") || "the shipment", bin: String(n), label: `Box ${n}`, orders, items: [] };
+        }
+        for (const b of o.boxes.filter(b => b.into && !taken[b.into])) {
           const p = pool[b.into];
           if (!p || (p.takenBy && !(p.takenBy.station === OUTSIDE_STATION && String(p.takenBy.order) === o.order))) return json(res, 409, { error: "That open box is gone: another order took it, or it was given up." });
           taken[b.into] = p;
@@ -1441,7 +1450,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         // The box is found as the pool finds it (shipBoxOfPool: by its ref), never by the number the entry was written
         // under: a merge since may have given that number to another order's box (Fable's review, 16 Dec 2026: 267083's
         // garments were filed in 267500's closed Box 2 while the box they were in, now Box 4, stayed open).
-        const intoBox = b => { const s = shOf && taken[b.into]?.inShipment ? shipBoxOfPool(taken[b.into]) : null; return s && s.sh === shOf ? s.box : null; };
+        const intoBox = b => { if (taken[b.into]?.ship) return shOf ? shOf.boxes[taken[b.into].n] || null : null; const s = shOf && taken[b.into]?.inShipment ? shipBoxOfPool(taken[b.into]) : null; return s && s.sh === shOf ? s.box : null; };
         const inShip = b => { const box = intoBox(b); return !!(box && (box.state === "open" || box.items.some(it => it.order === o.order))); };
         const piecesOf = (b, i) => b.sizes.flatMap(({ size, qty, team }) => Array.from({ length: qty }, (_, k) => ({ id: `b${i}-${size}-${team || b.team || ""}-${k}`, size, team: team || b.team || "", ...(b.style ? { style: b.style } : {}) })));
         // A box of the old pool it went into (not in the shipment) is numbered by the shipment too, before its own boxes, as
@@ -1488,7 +1497,7 @@ export function createHub({ file = path.resolve("data/hub.json"), now = () => Da
         const day = (led[today] ||= { events: {}, orders: {} });
         day.orders[`${OUTSIDE_STATION}|${o.order}`] = rec;
 
-        for (const id of Object.keys(taken)) pool[id].takenBy = { station: OUTSIDE_STATION, order: o.order, at };
+        for (const id of Object.keys(taken)) if (pool[id]) pool[id].takenBy = { station: OUTSIDE_STATION, order: o.order, at };
         const keptTaken = [];
         // The shipment box an entry stands for gets a ref if it has none (a box the board's form started), so the entry
         // finds it again after a merge renumbers the shipment's boxes (shipBoxOfPool).
