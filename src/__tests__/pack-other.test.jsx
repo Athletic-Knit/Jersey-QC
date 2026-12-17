@@ -32,7 +32,7 @@ beforeEach(() => {
   });
   globalThis.fetch = vi.fn(async (url, opts = {}) => {
     const u = String(url);
-    if (/^\/api\/hub\/(shipments|rosters|unfinished|stations)/.test(u)) {
+    if (/^\/api\/hub\/(shipments|rosters|unfinished|stations|outside|orders|openboxes)/.test(u)) {
       const r = await hubCall(opts.method || "GET", u.replace("/api/hub", ""), opts.body);
       return { ok: r.status < 400, status: r.status, json: async () => r.body };
     }
@@ -77,6 +77,8 @@ describe("Pack order Y from the Packing screen", () => {
     await act(async () => { fireEvent.click(screen.getByTestId("pack-other-278468")); });
     expect((await screen.findByTestId("packer-source", {}, { timeout: 5000 })).textContent).toMatch(/from the roster the board sent.*A-S 2/);
     await act(async () => { fireEvent.click(screen.getByTestId("packer-pack")); });
+    expect(screen.getByTestId("packer-ask").textContent).toMatch(/Is order 278468 packed yet\?/);
+    await act(async () => { fireEvent.click(screen.getByTestId("packer-packed-no")); });
     await waitFor(() => expect(screen.queryByTestId("packer-start")).toBeNull(), { timeout: 10000 });
     await screen.findByTestId("packer-tag");
     const taken = (await hubCall("GET", `/rosters/${planned}`)).body.roster || (await hubCall("GET", `/rosters/${planned}`)).body;
@@ -102,6 +104,35 @@ describe("Pack order Y from the Packing screen", () => {
     expect(document.body.textContent).toMatch(/Order 278436/);
     expect(screen.queryByTestId("packer-start")).toBeNull();
     expect(screen.queryByTestId("go-back-err")).toBeNull();
+  }, 60000);
+
+  it("Y packed already: its boxes are typed, they join the shipment, and order X stays open", async () => {
+    await hubCall("POST", "/shipments/link", { order: "278436", shipWith: "278468" });
+    saveSignIn({ role: "packer", name: "Pat" });
+    render(createElement(App));
+    await screen.findByTestId("packer-start");
+    await typeOrder("278436");
+    await screen.findByTestId("packer-source", {}, { timeout: 5000 });
+    await act(async () => { fireEvent.click(screen.getByTestId("packer-pack")); });
+    await screen.findByTestId("packer-tag");
+    await act(async () => { fireEvent.click(await screen.findByTestId("pack-other-278468", {}, { timeout: 10000 })); });
+    await screen.findByTestId("packer-source", {}, { timeout: 5000 });
+    await act(async () => { fireEvent.click(screen.getByTestId("packer-pack")); });
+    await act(async () => { fireEvent.click(screen.getByTestId("packer-packed-yes")); });
+    // The boxes form opens on its boxes, capped at Paragon's A-S 2.
+    const dlg = await screen.findByTestId("outside-dialog", {}, { timeout: 10000 });
+    expect(within(dlg).queryByTestId("outside-ask")).toBeNull();
+    fireEvent.change(within(dlg).getByLabelText("Box 1 A-S"), { target: { value: "2" } });
+    await act(async () => { fireEvent.click(within(dlg).getByTestId("outside-save")); });
+    await screen.findByTestId("outside-done", {}, { timeout: 10000 });
+    await act(async () => { fireEvent.click(within(screen.getByTestId("outside-dialog")).getByRole("button", { name: "Close" })); });
+    await waitFor(() => expect(screen.queryByTestId("packer-start")).toBeNull());
+    // Order X is still open here and was never put aside; Y's box is in the shipment, Y finished as packed outside.
+    expect((await hubCall("GET", "/unfinished")).body.orders).toEqual([]);
+    expect(document.body.textContent).toMatch(/Order 278436/);
+    const card = (await hubCall("GET", "/shipments?order=278436")).body.card;
+    expect(card.orders.find(o => o.order === "278468")).toMatchObject({ state: "finished", path: "outside" });
+    expect(card.boxes.find(b => b.orders.includes("278468"))?.count).toBe(2);
   }, 60000);
 
   it("the Pack an order screen picks up an order put aside", async () => {

@@ -87,12 +87,20 @@ const chip = on => ({ padding: "5px 12px", borderRadius: 999, border: `1px solid
 // screen open it with `initialOrder` = the order packed outside, `initialShipWith` = the Jersey QC order, its customer and
 // how it is sorted (`initialBinBy`, when nobody else knows yet). `keys`: the station has no keyboard, so every box brings
 // up on-screen keys at the foot of the form.
-export default function OutsideOrderDialog({ rosters = [], by, initialOrder = "", initialShipWith = [], initialCustomer = "", initialBinBy = "", keys = false, zIndex, onClose, onSaved, onPrint, start = "", file = null }) {
+// `givenRows` (a station's "📦 Pack order Y", the user, 17 Dec 2026): the order's garments are known already (typed sizes, a
+// roster) and the station asked "packed yet?" itself: the form opens on its boxes, capped at those garments, with no
+// question and no way back to one.
+function givenOfRows(rows) {
+  const sizes = {}, teams = new Set(), styles = new Set();
+  for (const r of rows) { const sz = String(r.size ?? "").trim(); if (sz) sizes[sz] = (sizes[sz] || 0) + 1; if (String(r.team ?? "").trim()) teams.add(String(r.team).trim()); if (String(r.style ?? "").trim()) styles.add(String(r.style).trim()); }
+  return { sizes: Object.fromEntries(Object.keys(sizes).sort(bySize).map(k => [k, sizes[k]])), teams: [...teams], styles: [...styles], rows, fileName: "" };
+}
+export default function OutsideOrderDialog({ rosters = [], by, initialOrder = "", initialShipWith = [], initialCustomer = "", initialBinBy = "", keys = false, zIndex, onClose, onSaved, onPrint, start = "", file = null, givenRows = null }) {
   const [order, setOrder] = useState(initialOrder);
   const [customer, setCustomer] = useState(initialCustomer);
   const [shipText, setShipText] = useState(shipNorm(initialShipWith.join(", ")));
   const [looked, setLooked] = useState(null);           // { number, state: looking | found | none | unavailable, r }
-  const [boxes, setBoxes] = useState([newBox([])]);
+  const [boxes, setBoxes] = useState(() => (givenRows?.length ? fitted([newBox(Object.keys(givenOfRows(givenRows).sizes))], givenOfRows(givenRows).sizes) : [newBox([])]));
   const [pool, setPool] = useState([]);                 // boxes the ship-with orders left open
   const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [done, setDone] = useState(null);
   const customerTyped = useRef(false);
@@ -111,8 +119,8 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
   const setGridRows = fn => { totalsTyped.current = true; setGrid(g => ({ ...g, rows: typeof fn === "function" ? fn(g.rows) : fn })); };
   const setGridExtra = fn => setGrid(g => ({ ...g, extra: typeof fn === "function" ? fn(g.extra) : fn }));
   const totalsTyped = useRef(false);
-  const [given, setGiven] = useState(null);
-  const givenRef = useRef(start === "qty" || start === "roster");
+  const [given, setGiven] = useState(() => (givenRows?.length ? givenOfRows(givenRows) : null));
+  const givenRef = useRef(start === "qty" || start === "roster" || !!givenRows?.length);
   const lookedWanted = looked?.number === num && looked.r ? wantedOf(looked.r) : { sizes: {}, teams: [], styles: [] };
   const wanted = given || lookedWanted;
   // The Jersey QC order the boxes left open are for (the first of Ships with): its teams, sizes and how it is sorted.
@@ -423,7 +431,7 @@ export default function OutsideOrderDialog({ rosters = [], by, initialOrder = ""
         {step === "totals" && <span data-testid="outside-totals-sum" style={{ marginRight: err ? 0 : "auto", fontSize: 18, fontWeight: 800 }}>Total units: {totalN}</span>}
         {err && <span role="alert" style={{ color: "var(--k-red-ink)", fontWeight: 700, fontSize: 15, marginRight: "auto", marginLeft: step === "totals" ? 16 : 0 }}>{err}</span>}
         <Btn onClick={askClose}>Cancel</Btn>
-        {step === "boxes" && given && <Btn onClick={() => { setErr(""); setStep("ask"); }} data-testid="outside-back">← Back</Btn>}
+        {step === "boxes" && given && !givenRows && <Btn onClick={() => { setErr(""); setStep("ask"); }} data-testid="outside-back">← Back</Btn>}
         {step === "totals" && <Btn kind="primary" size="lg" onClick={nextFromTotals} data-testid="outside-next">✓ Use these sizes</Btn>}
         {step === "boxes" && <Btn kind="primary" size="lg" onClick={save} disabled={busy} data-testid="outside-save">{busy ? "Saving…" : `Save${num ? ` order ${num}` : ""}`}</Btn>}
       </>}>

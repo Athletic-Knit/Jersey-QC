@@ -2461,3 +2461,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** an order finished this way keeps whatever it had not printed (its own Finish paperwork is not printed).
 - **Docs:** CLAUDE.md, docs/features/SHIP-WITH.md, docs/OPERATOR-GUIDE.md.
 - **Help:** shared-boxes, print
+
+## 2026-12-17 · Pack order Y: "Is order Y packed yet?"
+- **Asked (Arshil, 17 Dec 2026):** from order X, Pack order Y with its sizes typed (no roster): do not go straight to Packing, ask whether Y is packed yet. Packed already: say what is in each box, then back to X's Packing screen (Y's boxes are known now). Not yet: pack Y.
+- **Changed:** the Pack an order screen opened from Pack order Y (`from.onPacked`) says **▶ Next: order Y**, then asks **Is order Y packed yet?** (`packer-ask`): **✓ Yes: say what went in each box** (`packer-packed-yes`) opens the order-packed-outside form (`OutsideOrderDialog`, lazy, with the station's keys, `givenRows`: it opens on its boxes capped at the garments found or typed, no question, no Back to one; ships with X); its Save puts Y's boxes in the shipment (Y finished, packed outside) and Close goes back to X's Packing screen, X never put aside. **Not yet: pack it here** (`packer-packed-no`) is the flow before (X put aside, Y packed here, back to X).
+- **Tests:** `pack-other.test.jsx` (Yes: the form on its boxes, saved, X still open and not put aside, Y finished outside with its box in the shipment; Not yet as before).
+- **Not done:** a roster of Y planned on the board stays planned after Y is saved as packed (the supervisor removes it).
+- **Docs:** CLAUDE.md, docs/features/SHIP-WITH.md, docs/OPERATOR-GUIDE.md.
+- **Help:** shared-boxes

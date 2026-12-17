@@ -6968,6 +6968,7 @@ const printProblem = e => e.status === 503 ? "No label printer for this station"
 // event, so the day's inspection counts do not change; the order's record says packed, not inspected (`packedOnly`).
 export const PACKER_ID = "st-packing";
 const SizeGrid = lazy(() => import("./board/SizeGrid.jsx"));
+const OutsideOrderDialog = lazy(() => import("./board/OutsideOrderDialog.jsx"));   // "📦 Pack order Y" packed already: its boxes (17 Dec 2026)
 // Sizes counted: { "A-L": 6 }.
 const sizeTotals = rows => rows.reduce((m, r) => { const k = shortSize(String(r.size ?? "").trim()) || "?"; m[k] = (m[k] || 0) + 1; return m; }, {});
 const sizesWords = rows => Object.entries(sizeTotals(rows)).sort((a, b) => bySize(a[0], b[0])).map(([s, n]) => `${s} ${n}`).join(" · ");
@@ -6980,6 +6981,7 @@ export function PackerStartModal({ operatorName = "", onStart, onSignOut, initia
   const [grid, setGrid] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);   // from Pack order Y: "Is order Y packed yet?" (the user, 17 Dec 2026)
   const seq = useRef(0);
   const canPick = !!onPickUp;
   const num = order.trim(), ready = /^\d{6,7}$/.test(num);
@@ -7080,7 +7082,19 @@ export function PackerStartModal({ operatorName = "", onStart, onSignOut, initia
                 {over.length > 0 && <div role="alert" style={{ ...errSt, marginTop: 8 }}>More than the order has: {over.join(", ")}.</div>}
               </div>
             )}
-            {s && !there && !finished && !(s.parked && onPickUp) && <div><button data-testid="packer-pack" onClick={start} disabled={!source?.rows.length || over.length > 0 || busy} style={{ ...bigBtn, opacity: !source?.rows.length || over.length ? 0.45 : 1 }}>▶ Pack {num}</button></div>}
+            {s && !there && !finished && !(s.parked && onPickUp) && !asking && <div><button data-testid="packer-pack" onClick={from?.onPacked ? () => setAsking(true) : start} disabled={!source?.rows.length || over.length > 0 || busy} style={{ ...bigBtn, opacity: !source?.rows.length || over.length ? 0.45 : 1 }}>{from?.onPacked ? `▶ Next: order ${num}` : `▶ Pack ${num}`}</button></div>}
+            {/* From Pack order Y: packed already → its boxes (what went in each), then back to order X; not yet → pack it here. */}
+            {s && asking && source?.rows.length > 0 && (
+              <div data-testid="packer-ask" style={{ padding: "12px 16px", borderRadius: 12, border: "2px solid var(--k-blue)", background: "var(--k-tint-blue-faint)", display: "grid", gap: 10 }}>
+                <div style={{ fontFamily: FONT_DISPLAY, fontSize: 28, fontWeight: 800 }}>Is order {num} packed yet?</div>
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                  <button data-click-only data-testid="packer-packed-yes" disabled={busy} onClick={() => from.onPacked({ order: num, rows: source.rows, customer })} style={bigBtn}>✓ Yes: say what went in each box</button>
+                  <button data-click-only data-testid="packer-packed-no" disabled={busy} onClick={start} style={{ ...btnGhost, fontSize: 18, padding: "12px 20px" }}>Not yet: pack it here</button>
+                  <button data-click-only onClick={() => setAsking(false)} disabled={busy} style={{ ...btnGhost, fontSize: 16, padding: "10px 14px" }}>← Back</button>
+                </div>
+                <div style={{ fontSize: 15, color: "var(--k-ink-2)" }}>Yes: its boxes join the shipment and you go back to order {from.order}, which stays open. Not yet: order {from.order} is put aside, {num} is packed here, then {from.order} opens again.</div>
+              </div>
+            )}
             {err && <div role="alert" style={errSt}>{err}</div>}
           </div>
         </div>
@@ -7217,6 +7231,8 @@ export default function App() {
   const [returnTo, setReturnTo] = useState(null);
   const [goBackTo, setGoBackTo] = useState(null);
   const [goBackErr, setGoBackErr] = useState("");
+  const [outsideFor, setOutsideFor] = useState(null);   // Pack order Y, packed already: { order, rows, customer } while its boxes are typed
+  const outsideSaved = useRef(false);
   // Note 22: the supervisor changed this order on the board. `rosterEditAt`: the newest edit taken (kept in the session, so a
   // reload does not take it again); `rosterNotice`: { words, by } for the strip "The supervisor changed this order: …".
   const [rosterEditAt, setRosterEditAt] = useState(0);
@@ -9205,7 +9221,7 @@ export default function App() {
   const packingUp = showPacking || (role === "packer" && sessionStarted && !finished && !showFinish && !showPark && !showPrint && !shipComplete && !showBinSetup && !showHelp);
   const dialogOverResult = showBinSetup     // "Set out the boxes" screen
     || showRosterComplete                   // all jerseys scanned: export / finish
-    || !!packNext                           // "📦 Pack order Y": the Pack an order screen over Packing (17 Dec 2026)
+    || !!packNext || !!outsideFor           // "📦 Pack order Y": the Pack an order screen over Packing, and its boxes form (17 Dec 2026)
     || showSettings                         // Settings
     || showResume                           // "resume the saved order?" at sign-in
     || showSupervisor                       // the supervisor board
@@ -10407,12 +10423,19 @@ export default function App() {
           onFinishLater={finished ? null : () => { setShowPacking(false); setShowBlanks(false); setShowPark(true); }}
           packer={packedOnly} onClose={() => closeDialog(() => { setShowPacking(false); setPackDoneFirst(""); })} />
       </WordsContext.Provider>)}
+      {outsideFor && packNext && (
+        <Suspense fallback={null}>
+          <OutsideOrderDialog keys by={operatorName} zIndex={2700} initialOrder={outsideFor.order} initialShipWith={[packNext.from]} initialCustomer={outsideFor.customer || orderCustomer} initialBinBy={binFieldOf(binMap) || "size"} givenRows={outsideFor.rows}
+            onSaved={r => { if (!r?.removed) outsideSaved.current = true; }}
+            onClose={() => { const saved = outsideSaved.current; setOutsideFor(null); if (!saved) return; setPackNext(null); setShipTick(t => t + 1); refreshShip?.(); if (role !== "packer") setShowPacking(true); }} />
+        </Suspense>
+      )}
       {goBackErr && !sessionStarted && (
         <div role="alert" data-testid="go-back-err" onClick={() => setGoBackErr("")} style={{ position: "fixed", left: "50%", top: 16, transform: "translateX(-50%)", zIndex: 2650, ...errSt, background: "var(--k-card)", padding: "10px 18px", borderRadius: 10, fontSize: 17, cursor: "pointer" }}>{goBackErr} ✕</div>
       )}
       {packNext && (
         <PackerStartModal operatorName={operatorName} initialOrder={packNext.n} onStart={packOther}
-          from={{ order: packNext.from, onBack: () => { const back = !packNext.ended; setPackNext(null); if (back && role !== "packer") setShowPacking(true); }, back: packNext.ended ? "← Back" : `← Back to order ${packNext.from}`,
+          from={{ order: packNext.from, onPacked: packNext.ended ? null : y => { outsideSaved.current = false; setOutsideFor(y); }, onBack: () => { const back = !packNext.ended; setPackNext(null); if (back && role !== "packer") setShowPacking(true); }, back: packNext.ended ? "← Back" : `← Back to order ${packNext.from}`,
             note: packNext.ended ? `Order ${packNext.from} is ${packNext.done ? "finished" : "put aside: pick it up again from ⏸ Unfinished orders"}.` : packNext.done
               ? `Order ${packNext.from} is finished. Its boxes left open stay open in the shipment, for order ${packNext.n} to use.`
               : `Order ${packNext.from} is not finished: Pack puts it aside (Finish later) and its open boxes stay open in the shipment, for order ${packNext.n} to use. Pick ${packNext.from} up again afterwards from ⏸ Unfinished orders${role === "packer" ? " (type its number on Pack an order)" : ""}.` }} />
