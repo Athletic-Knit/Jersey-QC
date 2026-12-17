@@ -91,7 +91,7 @@ All components are in `src/App.jsx` unless another file is named. The top-level 
 
 | Mode | What the operator sees | Notes |
 |---|---|---|
-| `confirm` | GREEN: number, name, team on the left; SIZE and BOX on the right; the checklist; ✓ Confirm | Each column is its own size container. `numberDoubt` adds the amber "Camera could not see the whole number" line |
+| `confirm` | GREEN: number, name, team on the left; SIZE and BOX on the right; the checklist; ✓ Confirm. On an order sorted by team: a big TEAM box (with a BOX badge) over a big SIZE TAG box (`teamBig`, `greenTeamFit`, 17 Dec 2026) | Each column is its own size container. `numberDoubt` adds the amber "Camera could not see the whole number" line |
 | `done` | GREEN after a confirm (the pass shown) | |
 | `pick`, `close` | YELLOW list: the number read big at the top, one tile a row (`CandidateRow`), Retry, 🚩 Flag | Tiles stretch to their row (`twoColumns`); the highlighted tile has the arrow (`hintSt`) and grows 1% (`liftSt`) |
 | `flag` | RED: SCAN FAILED, COULD NOT READ, NOT FOUND | Retry and Flag only |

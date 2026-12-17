@@ -2477,3 +2477,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** the station holding the box sees the other order's garments in it when it presses Box done (its packing list has them), not before on its open box card.
 - **Docs:** CLAUDE.md, docs/features/SHIP-WITH.md, docs/features/OUTSIDE-ORDERS.md, docs/OPERATOR-GUIDE.md.
 - **Help:** shared-boxes
+
+## 2026-12-17 · The green screen of an order sorted by team: team and size tag big
+- **Asked (Arshil, 17 Dec 2026):** on a by-team order the team name was small on the green screen; the size tag and team should be big and visible. Chose the second of two mock-ups.
+- **Changed:** `ScanOverlay` (App.jsx): on an order sorted by team (`teamBig`: the match has a team and `binFieldOf(binMap) === "team"`) the right half is wider (0.8fr / 1.2fr) and holds a big TEAM box (violet tokens, the name in capitals on one to three lines, whichever is biggest, `greenTeamFit`, exported) over a big SIZE TAG box; the box number is a blue "BOX N" badge in the team box's corner, shown only when the team has a box. The small team line under the name is gone on such orders. Orders by size or not sorted are unchanged.
+- **Tests:** `src/__tests__/green-team.test.jsx` (the layout, the badge with and without a box, by-size and unsorted unchanged, `greenTeamFit`).
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, docs/features/STATION-UI.md.
+- **Help:** green

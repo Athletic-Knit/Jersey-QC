@@ -161,6 +161,8 @@ A card clears by itself when that garment is passed or flagged later. The pedal 
 
 The screen shows the number, name and team on the left, and the **SIZE** and **BOX** on the right. **BOX** shows only when the garment's team (or size) is already in an open box. Until then there is no box number: the garment goes on its team's spot on the table.
 
+On an order **sorted by team**, the right side is a big **TEAM** box with the team's name, and under it a big **SIZE TAG** box. Check both against the garment. When the team already has an open box, a blue **BOX 3** badge sits in the corner of the team box.
+
 1. Check the garment. The pill in the header says which look you are on:
    - **Inspect fully** (the first 5 garments of an order, the 5 after a flag for "Other" or "Wrong order form", and a spot check after every 10): every check is a button you tick: Decoration, Size tag, Fabric damage, Holes, Thread damage.
    - **Quick look** (the rest): nothing to tick. "Look at: Decoration · Size tag" shows big, the other three small. After a flag, the check that goes with it (a Decoration or Sublimation fault → Decoration, Wrong label and Missing label → Size tag, Holes in garment → Holes, a Sewing fault → Thread damage, Spill or dirty or Marker or pen → Fabric damage …) is a tick button on the next 5 garments.

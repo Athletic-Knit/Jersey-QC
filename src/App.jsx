@@ -2826,6 +2826,44 @@ function GarmentMap({ kind, spots = [], onTap, onRemove, fit = null, stackFit = 
 // counts.
 const STOP_CHECK = { id: "stopsign", label: "STOP sign", quick: true, reasons: [] };
 
+// The team name in the green's TEAM box (Arshil, 17 Dec 2026): on one, two or three
+// lines, whichever draws it biggest. Barlow Condensed capitals are about half an em
+// wide, so a line of n letters fits the box at 170 / n cqw; the height caps leave the
+// TEAM caption and the box badge their room. The right half is about 1.5 times as wide
+// as it is tall, which is how the cqw and cqh sizes are compared. Words are never split.
+// eslint-disable-next-line react-refresh/only-export-components
+export function greenTeamFit(team) {
+  const words = String(team ?? "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return { lines: [""], cqh: 30, cqw: 40 };
+  const CAP = [30, 17, 12];
+  const linesOf = k => {
+    if (k === 1 || words.length < k) return k === 1 ? [words.join(" ")] : null;
+    // the split into k lines whose longest line is shortest
+    let best = null;
+    const walk = (start, left, acc) => {
+      if (left === 1) {
+        const all = [...acc, words.slice(start).join(" ")];
+        const m = Math.max(...all.map(l => l.length));
+        if (!best || m < best.m) best = { lines: all, m };
+        return;
+      }
+      for (let i = start + 1; i <= words.length - left + 1; i++) walk(i, left - 1, [...acc, words.slice(start, i).join(" ")]);
+    };
+    walk(0, k, []);
+    return best.lines;
+  };
+  let pick = null;
+  for (let k = 1; k <= 3; k++) {
+    const lines = linesOf(k);
+    if (!lines) continue;
+    const longest = Math.max(4, ...lines.map(l => l.length));
+    const cqw = Math.min(40, Math.floor(170 / longest));
+    const size = Math.min(CAP[k - 1], cqw * 1.5);
+    if (!pick || size > pick.size + 0.5) pick = { lines, cqh: CAP[k - 1], cqw, size };
+  }
+  return { lines: pick.lines, cqh: pick.cqh, cqw: pick.cqw };
+}
+
 export function ScanOverlay({ state, actions, binMap, extraCols, jerseyType = "", rosterHas = null, tacking = false, stopSign = false, inspect = null, sorter = false, confirmKey, cancelKey, upKey = "ArrowUp", retryKey, byHandKey, stream, rotation, embedded, canPhoto = false, ticket = null, reprintTicket, listSort = "size", lastSize = "", paused = false, onHelp = null }) {
   // The flag menu by area (the owner, 1 Dec 2026): Sewing, Decoration, Sublimation (sublimated
   // orders only), General; the order's type decides which faults each holds. Missing name,
@@ -3150,6 +3188,10 @@ export function ScanOverlay({ state, actions, binMap, extraCols, jerseyType = ""
 
   const binNum  = match ? binFor(binMap, match) : null;
   const hasSize = !!(match?.size);
+  // An order sorted by team (Arshil, 17 Dec 2026: the team was one small line under the name):
+  // the green's right half is a big TEAM box over a big SIZE TAG box, the box number a badge.
+  const teamBig = !!(match?.team && binMap && binFieldOf(binMap) === "team");
+  const teamFit = teamBig ? greenTeamFit(match.team) : null;
   // No style on the green (UAT, 14 Dec 2026: not needed there); the other extra columns stay.
   const extras  = match ? extraCols.filter(k => match[k] && !/^style$/i.test(k)).map(k => `${cap(k)}: ${match[k]}`) : [];
 
@@ -3206,7 +3248,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, jerseyType = ""
           {/* Two halves that take the room above the buttons: the number and
               name on the left, SIZE and BIN on the right, each half a size
               container so its text is sized by the half itself. */}
-          <div style={{ flex: 1, minHeight: 0, width: "100%", display: "grid", gridTemplateColumns: hasSize || binNum !== null ? "1fr 1fr" : "1fr", gap: 16, padding: "0 20px", boxSizing: "border-box", alignItems: "stretch" }}>
+          <div data-testid={teamBig ? "green-team-layout" : undefined} style={{ flex: 1, minHeight: 0, width: "100%", display: "grid", gridTemplateColumns: teamBig ? "0.8fr 1.2fr" : hasSize || binNum !== null ? "1fr 1fr" : "1fr", gap: 16, padding: "0 20px", boxSizing: "border-box", alignItems: "stretch" }}>
             <div style={{ containerType: "size", minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center" }}>
               <div style={{ fontFamily: FONT_DISPLAY, fontSize: `min(${match.name ? 52 : 70}cqh, ${String(match.number ?? "").length > 2 ? 40 : 52}cqw)`, fontWeight: 900, color: accent, lineHeight: 0.9, maxWidth: "100%" }}>
                 #{match.number}
@@ -3216,9 +3258,26 @@ export function ScanOverlay({ state, actions, binMap, extraCols, jerseyType = ""
                   {match.name}
                 </div>
               )}
-              {match.team && <div style={{ fontSize: "min(9cqh, 8cqw)", color: "var(--k-green-ink-2)", marginTop: "2cqh", fontWeight: 700, lineHeight: 1.1, maxWidth: "100%", overflowWrap: "anywhere" }}>{match.team}</div>}
+              {match.team && !teamBig && <div style={{ fontSize: "min(9cqh, 8cqw)", color: "var(--k-green-ink-2)", marginTop: "2cqh", fontWeight: 700, lineHeight: 1.1, maxWidth: "100%", overflowWrap: "anywhere" }}>{match.team}</div>}
             </div>
-            {(hasSize || binNum !== null) && (
+            {teamBig && (
+              <div style={{ containerType: "size", minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", gap: "3cqh" }}>
+                <div data-testid="green-team" style={{ flex: 1.15, minHeight: 0, position: "relative", borderRadius: 24, border: "5px solid var(--k-violet)", background: "var(--k-tint-violet)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "0 3cqw", boxSizing: "border-box", textAlign: "center" }}>
+                  <div style={{ fontSize: "min(6cqh, 12cqw)", color: "var(--k-violet-ink-2)", fontWeight: 900, letterSpacing: 3, lineHeight: 1 }}>TEAM</div>
+                  <div style={{ fontFamily: FONT_DISPLAY, fontSize: `min(${teamFit.cqh}cqh, ${teamFit.cqw}cqw)`, fontWeight: 900, color: "var(--k-strong)", lineHeight: 1, marginTop: "1cqh", maxWidth: "100%", overflowWrap: "anywhere", textTransform: "uppercase", letterSpacing: 1 }}>
+                    {teamFit.lines.map((l, i) => <div key={i}>{l}</div>)}
+                  </div>
+                  {binNum !== null && <div data-testid="green-box-badge" style={{ position: "absolute", top: "1.5cqh", right: "1.5cqw", padding: "0.5cqh 1.6cqw", borderRadius: 12, background: "var(--k-blue)", color: "var(--k-on-blue)", fontFamily: FONT_DISPLAY, fontWeight: 900, fontSize: "min(7cqh, 6cqw)", lineHeight: 1.1 }}>BOX {binNum}</div>}
+                </div>
+                {hasSize && (
+                  <div data-testid="green-size" style={{ flex: 1, minHeight: 0, borderRadius: 24, border: "5px solid var(--k-green)", background: "var(--k-tint-green)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "0 4cqw", boxSizing: "border-box" }}>
+                    <div style={{ fontSize: "min(6cqh, 12cqw)", color: "var(--k-green-ink-2)", fontWeight: 900, letterSpacing: 3, lineHeight: 1 }}>SIZE TAG</div>
+                    <div style={{ fontFamily: FONT_DISPLAY, fontSize: `min(38cqh, ${Math.min(80, Math.floor(130 / Math.max(1, String(shortSize(match.size)).length)))}cqw)`, fontWeight: 900, color: "var(--k-strong)", letterSpacing: 1, lineHeight: 1, whiteSpace: "nowrap" }}>{shortSize(match.size)}</div>
+                  </div>
+                )}
+              </div>
+            )}
+            {!teamBig && (hasSize || binNum !== null) && (
               <div style={{ containerType: "size", minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", gap: "3cqh" }}>
                 {hasSize && (
                   <div style={{ flex: 1, minHeight: 0, borderRadius: 24, border: "5px solid var(--k-green)", background: "var(--k-tint-green)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "0 4cqw", boxSizing: "border-box" }}>
