@@ -8,11 +8,11 @@ It is kept up to date by a daily check of the repository (see "How this note is 
 
 | Branch | Commit | Merged into development? |
 |---|---|---|
-| `development` | `117ae57` (16 Dec 2026) | — |
+| `development` | `ba59db1` (16 Dec 2026) | — |
 | `feature/database` | `29cad9c` (9 Dec 2026) | yes: `development` is at `feature/database`'s last commit (`29cad9c`, 9 Dec 2026), and `origin/database` and `origin/database-start-order` are merged too. The database is on `development` now (migrations 008 to 010) |
 | `Shiv_feature` | `88a0bd9` (11 Dec 2026) | yes (not a `feature/*` branch; nothing new since 11 Dec) |
 | `Shiv_feature-outside-box` | `6bf45db` (10 Dec 2026) | yes (new on 10 Dec, not a `feature/*` branch; all of it is in `development`) |
-| `Arshil_feature` | `4e6f4a3` (15 Dec 2026) | yes (not a `feature/*` branch; the 21 commits of 14 and 15 Dec are the UAT changes, items 25 to 29; the 7 after `18184ab` are the UAT of 15 Dec, items 30 to 33; `development` has one more, `117ae57`) |
+| `Arshil_feature` | `ba59db1` (16 Dec 2026) | yes (not a `feature/*` branch; it is at `development`'s last commit. The 21 commits of 14 and 15 Dec are items 25 to 29, the 7 after `18184ab` items 30 to 33, and the 7 of 16 Dec after `117ae57` are the shipments, items 34 to 37) |
 | `feature/supervisor-board` | `3a5064e` (4 Dec 2026) | yes (`1f789ae`, 4 Dec 2026) |
 | `feature/box-done-weight-only` | `538481f` (3 Dec 2026) | yes, through `feature/packing-sizes` |
 | `feature/packing` | `987d7f7` (4 Dec 2026) | yes |
@@ -21,13 +21,13 @@ It is kept up to date by a daily check of the repository (see "How this note is 
 | `feature/packing-floor-fixes` | `cabef53` (4 Dec 2026) | yes |
 | `feature/configurable-labels`, `feature/packing-fixes`, `feature/label-marks`, `feature/remove-sticker`, `feature/print-at-complete`, `feature/packlist-grid` | — | yes, through `e71823a` |
 
-The other `feature/*` branches were merged into `development` and deleted from GitHub (checked 9 Dec 2026). `feature/database` is the only one left, and it is merged too (checked 16 Dec 2026: no new `feature/*` branch).
+The other `feature/*` branches were merged into `development` and deleted from GitHub (checked 9 Dec 2026). `feature/database` is the only one left, and it is merged too (checked 17 Dec 2026: no new `feature/*` branch).
 
 `development` keeps its own copy of this note (changed in `d452439` and `5e34394`, 9 Dec 2026, with the sections "The floor notes of 7-8 Dec" and "Noam's review of the 8 Dec features"). On 11 Dec 2026 (`88a0bd9`) it also got a "Status" paragraph naming four things not reviewed yet (outside-order records, `fill` on box answers, `state.measures`, `repeats`): they are items 20 to 23 here. The two copies differ: when `node-server` and `development` meet, keep one.
 
 `node-server` last took `development` at `db73a85` (2 Dec 2026).
 
-Nothing in `db/` changed between `88a0bd9` and `117ae57`: `development` still ends at migration 010. Production and testing run the Node server since 14 Dec 2026 (`502e0d4`, first promotion `f987ace`). On 16 Dec 2026 `origin/testing` and `origin/production` are both at `4e6f4a3`: the UAT changes of 14 and 15 Dec (items 25 to 33, but not `117ae57`) are on the floor, and none of their database work is built yet.
+Nothing in `db/` changed between `88a0bd9` and `117ae57`. On 16 Dec 2026 (`32d93dc`, `ba59db1`) `development` got **migration 011** (`011_shipment_boxes.sql`, the shipments, item 34), with `db/import-hub.js` and `db/compare.js` changed for it. So the number 011 is taken: everything this note planned for "migration 011" (items 20, 21, 22, 27, 30, 32) goes in **migration 012**. `node-server` itself still ends at migration 005. Production and testing run the Node server since 14 Dec 2026 (`502e0d4`, first promotion `f987ace`). On 17 Dec 2026 `origin/testing` and `origin/production` are both at `4e6f4a3`: the UAT changes of 14 and 15 Dec (items 25 to 33) are on the floor, the shipments of 16 Dec (items 34 to 37) are not, and of all that only item 34's database work is built.
 
 ## The changes
 
@@ -320,6 +320,51 @@ The database:
 - The pace views are built to give what `summarise` gives (`db/gen-reporting.mjs`, `reporting.test.js`). Add `avg_seconds` beside `median_seconds`: active seconds / passed, rounded with `reporting.js_round`, NULL under two active minutes or with nothing passed. Add it to the test's comparison with `summarise`. 4D-MPC takes the timing data, so tell them which of the two they get. No migration, the views are generated.
 - Idle: nothing to build. A note in `docs/DATABASE.md` for anyone who compares idle minutes over weeks: before 15 Dec 2026 a spell started at 3 minutes and packing time could count as idle.
 
+### 34. Shipments on the hub (`development`, 16 Dec 2026, `4b49eac`, `a530663`, `3daaaf2`, `8536a3c`, `32d93dc`, `ba59db1`): must · **mostly done** (migration 011, on `development`)
+
+What changed: the hub keeps a new section, `state.shipments` (`src/lib/shipments.js`: `{ seq, shipments, byOrder, removed }`). Every order is in one shipment (alone, or with the orders it ships with). A shipment has `orders` (each with `path`: inspected, counted, packed, outside; `state`: named, running, finished; `station`, `finishedAt`), `boxes` numbered by one counter (`n`, `state`, `holder`, `place`, `startedBy`, `closedBy`, `weight`, `size`, `ref`, `savedAs`, `was`, `relabel`, `items`), `completedAt`, `completedAt_station`, `labels` (`y`, `printedAt`, `printedBy`) and `stale`. Two shipments linked become one: the newer keeps only `mergedInto`, and its boxes are renumbered after the older's. New routes under `/api/hub/shipments` (`link`, `order`, `outside`, `boxes`, `boxes/:n/put|out|close|letgo|takeover`, `labels`). Sent rosters, station reports, the outside form, a roster's removal (`unname`) and Finish later (`letGoHeldBy`) all write to it.
+
+Done on `development` (Arshil, `32d93dc`, `ba59db1`):
+- Migration 011: `shipment`, `shipment_order`, `shipment_box`, `shipment_box_item` and the view `reporting.shipment_boxes` (granted to `jqc_reader`).
+- `import-hub.js` (`shipmentsOf`): the four tables are deleted and written again at every copy, a merged shipment left out; every order of a shipment goes in one `ship_group`.
+- `db/compare.js` compares each shipment, its orders, its boxes and their garments order by order. Tests: `shipment-scenarios.test.js` and the shipment simulation against PGlite.
+
+Left, for migration 012 or the import:
+- **Two tables of boxes (must).** An order in shipment mode still has its own `box` rows from its ledger record, and a box two orders fill is a `box` row in each of them, with the same number. The record's `carried` entry of such a box has `shipment: true` and the import now skips it, so nothing joins the two rows. A count of boxes or a sum of weights over `box` counts the cardboard box once per order. Also, a box the order let go at Finish gets `box.closed_at` = the run's finish (it is in no pool entry, so not in `leftOpen`), not the time another station closed it, and its weight is only on `shipment_box`. Needed: one view of "the boxes that shipped" that takes `shipment_box` for an order in a shipment with boxes and `box` for the rest, and every box count, box weight and shipment report read that view. A link from `box` to its shipment box (`box.shipment_id`, `box.shipment_n`) would help; the join is the order's shipment and `box_no` = `n`, but a merge renumbers the shipment's boxes and not a finished order's record (`was` has the old number).
+- `shipment_box` does not keep `ref` (what a station follows a box by across a renumbering) or `savedAs` (the number the outside form saved it under). `ref` is the only stable name of a box: add `ref text` so a box can be followed from one copy to the next. `savedAs`: may.
+- The tables are written again whole, so the database keeps no history: a merged shipment (`mergedInto`, `mergedAt`), a box taken away (`removeBox`), an outside order removed (`store.removed`) leave no trace, and `stale` keeps only `y` (not `printedAt`, `printedBy`). The hub keeps shipments with no 90-day rule seen in the diff; if it ever prunes them, the delete-and-write would drop them from the database too. Decide whether the database should keep finished shipments the hub no longer has (then upsert, and delete only what the hub still names). Should.
+- `shipment_box_item` has `order_number` and `item_id` as text, with no link to `orders` or `garment`. A view that joins them to `garment` (by the order's newest run and the row id) would let a report say which box a garment shipped in. Items of an outside order have the form's own ids (`b0-A-M--3`), and split sizes of a Packer's order have no name or number: those join by order and size only. Should.
+- `reporting.shipment_boxes` is not in `db/gen-reporting.mjs` or `reporting.test.js`; `compare.js` covers it. Fine as it is.
+- Check: what `hub.boxWeight` sends for a shared box closed from another station (`closeSharedNow` in App.jsx). If `counts` holds only the closing order's garments while the weight is the whole box, the weight regression learns a wrong box (item 14). Ask Arshil.
+
+### 35. The Packer: an order packed and not inspected (`development`, 16 Dec 2026, `d33274d`): should
+
+What changed: a Packer signs in with no station (id `st-packing`) and packs an order with nothing to inspect. Its ledger record carries `packedOnly: true` (`snapshotOf`, the hub's report route), its rows are passed with no scan events, and its path in the shipment is `packed`. A size split between boxes prints as a count (`namesOfPacked` in printjobs.js): which garment went in which box is not known.
+
+The database: `import-hub.js` does not read `packedOnly`, so these garments are `garment` rows with status `pass` under a run of station `st-packing`, like any inspected garment. The same need as item 20 (`run.packed_outside`), so build them together in migration 012:
+- `run.packed_only boolean` from the record. Views that count passes or pass rates from `run.counts` or `garment.status` (`order_summary` and those built on it) leave these runs out or show them apart, as for outside orders. The pace views count events and are not touched.
+- A `station` row for `st-packing` with a label ("The Packer").
+- `shipment_order.path` already says `packed` (and `outside`): a view can use it, but the run is what the pass counts hang on.
+- A test: a Packer's order of 5 garments changes no day's pass count and no operator's numbers.
+- Question for Noam, with item 20's: do the manager's reports show packed-only orders?
+
+### 36. The open-box pool follows the shipment (`development`, 16 Dec 2026, `8536a3c`, `ba59db1`): should
+
+What changed: a box the outside form leaves open is now also a shipment box. Its pool entry (`state.openBoxes`) carries `inShipment` and `shipRef`; once the shipment closes it, `takenBy` is `{ station, order, at, shipment: true }` (`order` may be "" when the board closed it). `GET /orders` gives `leftOpen[]` entries `shipment` and `shipBin`. The record's `carried[]` entries carry `shipment: true`. An outside order's removal (`DELETE /api/hub/outside/:order`) now also takes its boxes out of the shipment (`dropOutside`), is refused when the order has since run at a station, and is remembered in `store.removed`.
+
+The database:
+- Done: the import skips a `carried` entry with `shipment` (no garments moved between `box` rows), and `compare.js` leaves it out of the shared-box check.
+- The pool entry's `bin` is the number it was written under; the box's number now comes from the shipment (`poolBin`). The import builds `leftOpen` keys from the entry's `bin`, so after a merge renumbers the box the key can miss the record's box, and that box is closed at the run's finish. Follow `shipRef` to the shipment box, or leave boxes of shipment orders to item 34's view.
+- `takenBy.order` "" (closed by the board) is dropped from `shipPairs` by the empty check: right.
+- Item 25 (an outside order removed leaves the database) still stands, and now also for its shipment rows: those go by themselves (written again whole). A removal that is refused changes nothing on the hub, so nothing here.
+- A test: an outside order with a box left open, a station takes it over and closes it; one box in the shipped-boxes view, closed at the station's time.
+
+### 37. Box numbers handed out by the shipment (`development`, 16 Dec 2026, `a530663`): may
+
+What changed: in shipment mode a box's number comes from the hub when it is started (`openBoxWith(..., given)` in roster.js, `POST /shipments/boxes`), not from the order's own count. So an order's boxes can be 5, 6 and 9, and `box_no` no longer runs 1..N within an order (item 20's note of 15 Dec said the same for outside orders). An order saved before 16 Dec keeps the old numbering (`shipMode` in the saved session, not on the record).
+
+The database: `box.box_no` is text and takes it. Check that no view or test works out "boxes in the order" from the highest `box_no`, or expects the first box to be 1. `shipMode` is not on the ledger record: whether an order is in shipment mode is read from `shipment_order` (it has boxes in `shipment_box`). No migration.
+
 ### 24. Changes that need nothing
 
 - The jersey sticker is gone (`feature/remove-sticker`): no sticker data was kept.
@@ -363,6 +408,7 @@ The database:
 - Up to 5 damage marks, set in the admin panel (1 to 9: `settings.inspection.marks`, `MAX_SPOTS` 5, `MARKS_LIMIT` 9 in garments.js, `cleanSpots` in labels.js; `149ddcb`): `flag_spot` has no limit on `n` and the import takes 10 spots a flag. A view or test that assumes 3 spots at most is wrong now. `settings.inspection` is not copied into `setting`.
 - Pressed Logos, a new decoration type (`pressed_logo` in `APP_TYPES`, `ADDED_TYPES` and `withAddedTypes` in construction.js; `149ddcb`): `run.construction` and `orders.construction` are stored as sent and take it. A saved `settings.qc` gets the type only when it is read, so `setting` `construction_types` can lack it until someone saves the admin panel: a report that names an order's types takes the label from the app's list when the saved one has none.
 - The UAT changes of 15 Dec 2026 that store nothing: questions asked in the page instead of the browser's box (`src/lib/ask.js`, `AskHost.jsx`, `f3c7c44`), full screen kept (`src/lib/fullscreen.js`), outside labels at Box done as "Box N" and at Finish as "Box N of Y" (`PRINT_RULES.boxFace`, `pack.numbered`), the packing list's layouts for a box sorted by size (`f2d0b9f`, `4e6f4a3`), the replay counting blank garments (`replay.js`). Print and screens. A saved `settings.printRules` is copied whole as before.
+- The shipment changes of 16 Dec 2026 that store nothing: the Packing screen's shared boxes (Here, Let it go, Take it over, Put in here), `boxInfo[bin].ref` and `shipMode` in the saved session, the Shipment complete card and the SHIPMENT list label (`src/lib/shipfaces.js`), the board's Shipment card and its print, `formBoxBin` in outside.js, `boxStateWords` and `outsidePack`'s words for a box closed in the shipment, the twelve scenario tests and the shipment simulation. Screens, print and tests. What is stored is in items 34 to 37.
 
 ## Order of work for the week of 7 Dec
 
@@ -379,6 +425,11 @@ Steps 1 to 6 are done on `feature/database` (see "Done on feature/database" belo
 22. Migration 011 also takes `orders.has_hand_tag` (item 30), beside `has_tacking`. `garment.colour` only if a report needs it (item 32).
 23. Item 33: `avg_seconds` in the generated pace views and in `reporting.test.js`. Small, no migration.
 24. Item 31: a test that no copy puts `operatorPins` in the database. With item 20's updates of 15 Dec (boxes replaced on a saved-again outside order, box numbers that do not start at 1).
+25. Migration 011 is the shipments' (item 34, on `development`). Steps 16, 17, 20 and 22 above say "migration 011": read **012**. `node-server` must take `development` (migrations 006 to 011) before any of it is built.
+26. Item 34's must, first of the shipment work: one view of the boxes that shipped (`shipment_box` for shipment orders, `box` for the rest), and the box counts, weights and shipment reports moved onto it. `shipment_box.ref` in migration 012. Ask Arshil what a shared box's weighing sends.
+27. Item 35 with item 20, in migration 012: `run.packed_only` beside `run.packed_outside`, the `st-packing` and `outside` station rows, the pass-count views leave both out, one test each.
+28. Item 36 with item 34's view (a pool box followed by `shipRef`). Item 37: only the check.
+29. Decide whether the database keeps shipments the hub has dropped or merged (item 34). Until then the copy is whole and has no history.
 
 Done (9 Dec 2026):
 
