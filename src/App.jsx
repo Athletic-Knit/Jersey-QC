@@ -6267,9 +6267,10 @@ export function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onC
               )}
               {flagStep === null ? <>
                 <div data-testid="count-big" style={{ gridColumn: 2, gridRow: 1, display: "flex", alignItems: "center", gap: H(5, 40), padding: `${H(0.6, 6)} ${H(3.5, 28)}`, borderRadius: 14, background: flash ? "var(--k-tint-green)" : "var(--k-card)", border: `3px solid ${flash ? "var(--k-green)" : "var(--k-rule-3)"}`, transition: "background 200ms, border-color 200ms" }}>
-                  {/* By team the size in hand sits on the far left of this row, the count on the far right (18 Dec 2026). */}
+                  {/* By team the size in hand sits on the far left of this row, the count on the far right (18 Dec 2026); the blue fills the
+                      row's corner to its border (a negative margin as calc(): "-min(…)" is not CSS and left a white edge). */}
                   {byTeam && <>
-                    <div data-testid="count-size" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flexShrink: 0, alignSelf: "stretch", margin: `-${H(0.6, 6)} 0 -${H(0.6, 6)} -${H(3.5, 28)}`, padding: `0 ${H(3, 24)}`, borderRadius: 11, background: "var(--k-blue)", color: "var(--k-on-blue)" }}>
+                    <div data-testid="count-size" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flexShrink: 0, alignSelf: "stretch", margin: `calc(-1 * ${H(0.6, 6)}) 0 calc(-1 * ${H(0.6, 6)}) calc(-1 * ${H(3.5, 28)})`, padding: `0 ${H(3, 24)}`, borderRadius: "11px 0 0 11px", background: "var(--k-blue)", color: "var(--k-on-blue)" }}>
                       <span style={{ fontSize: H(2.2, 18), fontWeight: 800, textTransform: "uppercase", letterSpacing: 2 }}>Working on</span>
                       <span style={{ fontFamily: FONT_DISPLAY, fontSize: H(14, 110), fontWeight: 900, lineHeight: 0.95, whiteSpace: "nowrap" }}>{sizeOf(cur)}</span>
                     </div>

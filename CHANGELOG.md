@@ -2521,3 +2521,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** an order started before this keeps its "BOX N" team names on the Packing screen (start it again from the file).
 - **Docs:** CLAUDE.md.
 - **Help:** none — the Help already says a "Box 1" team shows as Team 1; now it does on every screen.
+
+## 2026-12-18 · The count screen's size box fills its corner of the row
+- **Asked (Arshil, 18 Dec 2026, with a screenshot):** on an order sorted by team the blue WORKING ON box left a white edge on the left and a little at the top and bottom of the count row.
+- **Changed:** `BlanksModal` (App.jsx): the size box's negative margin is `calc(-1 * …)` (it was `-min(…)`, which is not CSS, so the browser dropped it and the row's padding showed); its left corners follow the row's (11 px), the right ones square.
+- **Tests:** `team-numbers-screens.test.jsx`, `count-size-only.test.jsx` unchanged and passing.
+- **Docs:** none (the layout's description is unchanged).
+- **Help:** none — only the spacing changed.
