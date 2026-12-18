@@ -116,12 +116,12 @@ export const HELP_TOPICS = [
     words: ["stop", "patch", "red"],
   }),
   T({
-    id: "yellow", group: "screen", screens: ["yellow"], picture: "yellow", updated: "2026-12-14",
+    id: "yellow", group: "screen", screens: ["yellow"], picture: "yellow", updated: "2026-12-18",
     title: "Yellow screen: pick the garment",
     when: "The camera was not sure, or more than one roster line fits (two #23s on different teams). The number read is at the top; a ? beside it means the camera doubted it.",
     steps: [
       "Look at the garment's size tag and its name.",
-      "Find the row with the same size and name. The size is big on the right of every row (a goalie size reads **AG-XL**); what tells the rows apart is in amber. On an order sorted by size the rows show no team or style: any row of that number and size will do.",
+      "Find the row with the same size and name. The size is big on the right of every row (a goalie size reads **AG-XL**); what tells the rows apart is in amber. On an order sorted by size the rows show no team or style: any row of that number and size will do. When many garments carry the same name and number, the list shows at most 2 of each size: pick either one of that size.",
       "A name almost the same as the one read has the letters that differ marked in amber, with a line under it: \"roster has an extra E\" (the roster says STEPHEENSON, the garment STEPHENSON). Check the garment; if it is that player, pick the row.",
       "Tap the row, or move the highlight with **↑** (or A) and press the **pedal**.",
       "You get the green screen for that garment. Check it and confirm.",

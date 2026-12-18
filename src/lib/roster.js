@@ -653,6 +653,24 @@ export const lastSizeRank = (size, lastSize) => {
   return sameSize(size, lastSize) ? 0 : fam < 3 && sizeRank(size || "")[0] === fam ? 1 : 2;
 };
 export const lastSizeLetter = lastSize => { const g = SIZE_GROUPS[sizeRank(lastSize || "")[0]]; return g ? `${g.key}-` : ""; };
+// The same garment many times on the yellow list (Arshil, 18 Dec 2026: a 300-garment order whose
+// every row has the same name and number listed 60 identical tiles a size). Rows alike in name,
+// number (as written: 07 is not 7), size and colour are one choice, so at most `max` of each are
+// kept, the first in the list's order; the team is left out, as on a by-team order the same
+// number and size on two teams can go in either box. A row still out (back from repair, found)
+// and a done row are never merged with fresh ones. Order kept; rows with no name and no number
+// are left alone (the count screen's, not a list's).
+export function capSameRows(rows, max = 2) {
+  const seen = new Map();
+  return (rows || []).filter(r => {
+    const name = teamKey(r?.name), num = String(r?.number ?? "").trim();
+    if (!name && !num) return true;
+    const k = [name, num, teamKey(shortSize(r?.size)), teamKey(r?.colour), r?.cameBack ? "back" : "", r?.scanned || ""].join("|");
+    const n = seen.get(k) || 0;
+    seen.set(k, n + 1);
+    return n < max;
+  });
+}
 // `after` (a row test): those rows come after all the others — a 6/9 list keeps
 // the number read first and its upside-down twin after it (the owner, 25 Nov
 // 2026). Each number's part is then the last confirmed size first and every

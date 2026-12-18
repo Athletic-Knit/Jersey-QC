@@ -2491,3 +2491,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `green-team.test.jsx` unchanged and passing; tried on the feature server at 2560 x 1440.
 - **Docs:** none (the layout's description is unchanged).
 - **Help:** none — the screen's content is the same; only the spacing changed.
+
+## 2026-12-18 · The yellow list shows at most 2 of the same garment
+- **Asked (Arshil, 18 Dec 2026):** an order with no names or numbers on the roster but one name and number on every garment, typed into every row; each scan listed every row (60 identical tiles a size on a 300-garment order of 5 sizes). Show at most 2 of a size.
+- **Changed:** `capSameRows(rows, max = 2)` in roster.js: rows alike in name, number (as written), size (`shortSize`) and colour are one choice, the first 2 kept in the list's order; the team is left out; rows still out or done stay apart; rows with no name and no number untouched. `ScanOverlay` applies it after `sortCandidates`. The matcher and the green rules are unchanged.
+- **Tests:** `src/lib/__tests__/cap-same-rows.test.js`.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
+- **Help:** yellow
