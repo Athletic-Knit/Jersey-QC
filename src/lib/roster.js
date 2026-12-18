@@ -213,12 +213,27 @@ export const isBlankRow = r => !!r && !String(r.name ?? "").trim() && !String(r.
 // garments ("Socks"; the co-op, 1 Dec 2026), "" on a roster file. In item and
 // team order, sizes in rack order.
 // `binOf` (optional: the box a row is in, null none): `inBoxes` and `onTable` of the passed ones (note 3, 7 Dec 2026).
-export function blankGroups(roster, binOf = null) {
+// `teamNums` (an unrostered order sorted by team, UAT of 274167, the co-op, 18 Dec 2026): nobody can tell which team a blank
+// garment is for, so the sizes are counted together, whatever the team (the key leaves the team out), and the next garment
+// of a size goes to the first team, by team number, that still needs that size (`next`, `open` in that order). Each group
+// then carries `teams`: [{ team, no, total, done, open }] in team-number order.
+export function blankGroups(roster, binOf = null, { teamNums = null } = {}) {
   const groups = new Map();
-  (roster || []).filter(isBlankRow).forEach(r => {
-    const item = String(r.item ?? "").trim(), team = String(r.team ?? "").trim(), size = String(r.size ?? "").trim(), style = String(r.style ?? "").trim();
+  const noOf = r => teamNums?.get(teamKey(r.team))?.n ?? 1e9;
+  let rows = (roster || []).filter(isBlankRow);
+  if (teamNums) rows = rows.map((r, i) => [r, i]).sort((a, b) => noOf(a[0]) - noOf(b[0]) || a[1] - b[1]).map(x => x[0]);
+  rows.forEach(r => {
+    const item = String(r.item ?? "").trim(), team = teamNums ? "" : String(r.team ?? "").trim(), size = String(r.size ?? "").trim(), style = String(r.style ?? "").trim();
     const key = [item, team, size, style].map(x => x.toLowerCase()).join("|");
-    const g = groups.get(key) || { key, item, team, size, style, total: 0, done: 0, flagged: 0, missing: 0, inBoxes: 0, onTable: 0, next: null, open: [], gone: [] };
+    const g = groups.get(key) || { key, item, team, size, style, total: 0, done: 0, flagged: 0, missing: 0, inBoxes: 0, onTable: 0, next: null, open: [], gone: [], ...(teamNums ? { teams: [] } : {}) };
+    if (teamNums) {
+      const tn = String(r.team ?? "").trim();
+      let t = g.teams.find(x => teamKey(x.team) === teamKey(tn));
+      if (!t) { const e = teamNums.get(teamKey(tn)); t = { team: tn, no: e?.n ?? null, boxName: !!e?.boxName, total: 0, done: 0, open: 0 }; g.teams.push(t); }
+      t.total++;
+      if (r.scanned === "pass" || r.scanned === "manual") t.done++;
+      else if (!r.scanned) t.open++;
+    }
     g.total++;
     if (binOf && (r.scanned === "pass" || r.scanned === "manual")) { const b = binOf(r); if (b !== null && b !== undefined) g.inBoxes++; else g.onTable++; }
     if (r.scanned === "pass" || r.scanned === "manual") g.done++;
@@ -279,16 +294,16 @@ export function typedRoster(lines, { item = "", style = "" } = {}) {
   for (const l of lines || []) {
     const size = String(l?.size ?? "").trim(), n = Math.floor(Number(l?.qty));
     if (!size || !Number.isFinite(n) || n <= 0) continue;
-    const ls = String(l?.style ?? "").trim().slice(0, 40), lc = String(l?.colour ?? "").trim().slice(0, 40);
-    const k = `${teamKey(ls)}|${teamKey(lc)}|${teamKey(size)}`, had = qty.get(k);
-    qty.set(k, { size: had ? had.size : size, n: (had ? had.n : 0) + n, style: ls, colour: lc });
+    const ls = String(l?.style ?? "").trim().slice(0, 40), lc = String(l?.colour ?? "").trim().slice(0, 40), lt = String(l?.team ?? "").trim().slice(0, 60);
+    const k = `${teamKey(lt)}|${teamKey(ls)}|${teamKey(lc)}|${teamKey(size)}`, had = qty.get(k);
+    qty.set(k, { size: had ? had.size : size, n: (had ? had.n : 0) + n, style: ls, colour: lc, team: had ? had.team : lt });
   }
   const it = String(item || "").trim(), rows = [];
-  for (const { size, n, style: ls, colour: lc } of [...qty.values()].sort((a, b) => bySize(a.size, b.size) || a.style.localeCompare(b.style) || a.colour.localeCompare(b.colour))) {
+  for (const { size, n, style: ls, colour: lc, team: lt } of [...qty.values()].sort((a, b) => a.team.localeCompare(b.team, undefined, { sensitivity: "base" }) || bySize(a.size, b.size) || a.style.localeCompare(b.style) || a.colour.localeCompare(b.colour))) {
     const copies = Math.min(n, MAX_QUANTITY, MAX_ROSTER - rows.length);
     const goalie = isGoalieSize(size);   // "AG-XL" (or "A-XL Goalie"): a goalie garment
     const st = ls || String(style || "").trim();
-    for (let i = 0; i < copies; i++) rows.push({ name: "", number: "", team: "", size, ...(it ? { item: it } : {}), ...(st ? { style: st } : {}), ...(lc ? { colour: lc } : {}), ...(goalie ? { goalie: true } : {}) });
+    for (let i = 0; i < copies; i++) rows.push({ name: "", number: "", team: lt, size, ...(it ? { item: it } : {}), ...(st ? { style: st } : {}), ...(lc ? { colour: lc } : {}), ...(goalie ? { goalie: true } : {}) });
     if (rows.length >= MAX_ROSTER) break;
   }
   return normaliseRosterRows(rows);
@@ -297,8 +312,8 @@ export function typedRoster(lines, { item = "", style = "" } = {}) {
 export function typedLines(roster) {
   const m = new Map();
   (roster || []).filter(isBlankRow).forEach(r => {
-    const style = String(r.style ?? "").trim(), colour = String(r.colour ?? "").trim(), k = `${teamKey(style)}|${teamKey(colour)}|${teamKey(r.size)}`, had = m.get(k);
-    m.set(k, { size: had ? had.size : r.size, qty: (had ? had.qty : 0) + 1, ...(style ? { style } : {}), ...(colour ? { colour } : {}) });
+    const style = String(r.style ?? "").trim(), colour = String(r.colour ?? "").trim(), team = String(r.team ?? "").trim(), k = `${teamKey(team)}|${teamKey(style)}|${teamKey(colour)}|${teamKey(r.size)}`, had = m.get(k);
+    m.set(k, { size: had ? had.size : r.size, qty: (had ? had.qty : 0) + 1, ...(team ? { team } : {}), ...(style ? { style } : {}), ...(colour ? { colour } : {}) });
   });
   return [...m.values()].sort((a, b) => bySize(a.size, b.size));
 }
@@ -417,6 +432,43 @@ export function normaliseRosterRows(rows) {
 // session, so replacing the roster never renumbers physical bins.
 export function teamKey(t) { return String(t ?? "").trim().toLowerCase(); }
 
+// ── Team numbers (UAT of order 274167, the co-op, 18 Dec 2026) ───────────────
+// On an order sorted by team each team gets a number: the team with the most garments is Team 1, then the next, a tie
+// by name. Worked out from the whole roster, so it is the same on every screen and label of the order. A roster whose
+// teams are all named "Box 1", "Box 2" … (which read like the packing's boxes) keeps the roster's own numbers and shows
+// them as "Team 1", "Team 2", on any order. Map teamKey → { n, name, boxName }; null when there is nothing to number.
+const BOX_TEAM = /^\s*box\s*#?\s*(\d{1,3})\s*$/i;
+export function teamNumbers(roster, { byTeam = false } = {}) {
+  const seen = new Map();
+  for (const r of roster || []) {
+    const name = String(r?.team ?? "").trim(), k = teamKey(name);
+    if (!k) continue;
+    const t = seen.get(k) || { name, n: 0 }; t.n++; seen.set(k, t);
+  }
+  if (!seen.size) return null;
+  const all = [...seen.entries()];
+  const boxNos = all.map(([, t]) => BOX_TEAM.exec(t.name)?.[1]);
+  if (boxNos.every(Boolean) && new Set(boxNos.map(Number)).size === boxNos.length)
+    return new Map(all.map(([k, t], i) => [k, { n: Number(boxNos[i]), name: t.name, boxName: true }]));
+  if (!byTeam) return null;
+  all.sort(([, a], [, b]) => b.n - a.n || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  return new Map(all.map(([k, t], i) => [k, { n: i + 1, name: t.name, boxName: false }]));
+}
+// A team as the screens and labels show it: "Team 1 · Storms" ("1 · Storms" short), "Team 1" for a team named "Box 1",
+// the team as written when it has no number. Teams joined with " + " are each named.
+// `boxOnly`: only the "Box N" teams are renamed, no number put in front (the labels that go to the customer, who does not
+// know the floor's team numbers).
+export function teamLabel(team, nums, { short = false, boxOnly = false } = {}) {
+  const t = String(team ?? "").trim();
+  if (!t || !nums) return t;
+  if (t.includes(" + ")) return t.split(" + ").map(x => teamLabel(x, nums, { short, boxOnly })).join(" + ");
+  const e = nums.get(teamKey(t));
+  if (!e) return t;
+  if (e.boxName) return `Team ${e.n}`;
+  if (boxOnly) return t;
+  return short ? `${e.n} · ${t}` : `Team ${e.n} · ${t}`;
+}
+
 // ── Bins ──────────────────────────────────────────────────────────────────────
 // The order is sorted into bins by team (the default) or by size, the
 // supervisor's choice. A map keyed by team is flat, as it always was; a map
@@ -484,6 +536,8 @@ export const mapEntries = binMap => Object.entries(binMap || {}).filter(([k]) =>
 // `binMap.__parts = { [key]: { [sub]: "3" | null } }`: a part's box, which wins over the key's own box for the
 // rows of that sub; the key's own value is the box of its other subs. Kept normalised (normParts): no part equal to
 // its key's own box, no part map when all of a key's subs share one box. A map saved before this has no parts.
+// The team numbers of an order as its bin map sorts it (team numbers only on an order sorted by team).
+export const orderTeamNumbers = (roster, binMap) => teamNumbers(roster, { byTeam: !!binMap && binFieldOf(binMap) === "team" });
 export const partFieldOf = binMap => (binFieldOf(binMap) === "size" ? "team" : "size");
 export const subKeyOfRow = (binMap, row) => fieldKey(partFieldOf(binMap), row?.[partFieldOf(binMap)]) || BLANK_KEY;
 // The box of a key's sub (a part), or null on the table.
@@ -705,6 +759,7 @@ export const ROSTER_SORTS = [
   { id: "number", label: "Number" },
   { id: "team",   label: "Team" },
   { id: "bin",    label: "Box" },
+  { id: "scanned", label: "Last scanned" },   // the newest scan first (UAT of 274167, the co-op, 18 Dec 2026)
 ];
 // Status, to-do first (the co-op, 3 Dec 2026): still to scan, then missing (and short-shipped), then flagged,
 // then passed (by hand, then by the camera). Done first is the same turned round.
@@ -715,14 +770,18 @@ const byNumber = (a, b) => numOf(a) - numOf(b) || String(a.number ?? "").localeC
 const byText = k => (a, b) => String(a[k] ?? "").localeCompare(String(b[k] ?? ""), undefined, { sensitivity: "base" });
 // `binOf(row)`: the box a row is in or will go in (the station passes its own,
 // which knows the closed boxes); without it, the open box of the row's team or size.
-export function sortRoster(roster, by = "size", binMap = null, { doneFirst = true, binOf = row => binFor(binMap, row) } = {}) {
+// `scanRank`: Map row id → its newest scan's place in the log (0 the latest), for Last scanned: the latest first, the oldest
+// first with `oldestFirst`; rows never scanned after them either way, in size order.
+export function sortRoster(roster, by = "size", binMap = null, { doneFirst = true, binOf = row => binFor(binMap, row), scanRank = null, oldestFirst = false } = {}) {
   const order = doneFirst ? DONE_FIRST : TODO_FIRST;
+  const rank = r => { const v = scanRank?.get(r._id); return v === undefined ? null : v; };
   const cmp = {
     size:   (a, b) => bySize(a.size, b.size) || byNumber(a, b),
     status: (a, b) => (order[a.scanned] ?? 5) - (order[b.scanned] ?? 5) || bySize(a.size, b.size) || byNumber(a, b),
     name:   (a, b) => byText("name")(a, b) || byNumber(a, b),
     number: (a, b) => byNumber(a, b) || byText("name")(a, b),
     team:   (a, b) => byText("team")(a, b) || bySize(a.size, b.size) || byNumber(a, b),
+    scanned: (a, b) => { const x = rank(a), y = rank(b); return x === null || y === null ? (x === null) - (y === null) || bySize(a.size, b.size) || byNumber(a, b) : oldestFirst ? y - x : x - y; },
     bin:    (a, b) => binOrder(binOf(a), binOf(b)) || (order[a.scanned] ?? 5) - (order[b.scanned] ?? 5) || bySize(a.size, b.size) || byNumber(a, b),
   }[by];
   return cmp ? roster.slice().sort(cmp) : roster;

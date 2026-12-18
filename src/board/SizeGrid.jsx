@@ -15,7 +15,7 @@ import { EXTRA_SIZES, RANGES, blankRow, rowTotal, linesFromRows, columnsOf, clea
 // `rows` / `setRows`, `extra` / `setExtra` (the size columns added past the form's own), `setErr` for a column typed wrong.
 // `keyed(id, label)`: props for the style and colour boxes (a station's on-screen keys; ids "gs:i" and "gc:i").
 // `numberBoxes`: the quantity boxes are number boxes with their own ▲ ▼ (a station, which has no keyboard).
-export function SizeGridTable({ rows, setRows, extra, setExtra, setErr = () => {}, keyed = () => ({}), numberBoxes = false, onQty, newCol: colIn, setNewCol: setColIn }) {
+export function SizeGridTable({ rows, setRows, extra, setExtra, setErr = () => {}, keyed = () => ({}), numberBoxes = false, onQty, newCol: colIn, setNewCol: setColIn, teamCol = false }) {
   const [colOwn, setColOwn] = useState("");
   const newCol = colIn ?? colOwn, setNewCol = setColIn || setColOwn;
   const cols = columnsOf(extra);
@@ -35,6 +35,7 @@ export function SizeGridTable({ rows, setRows, extra, setExtra, setErr = () => {
         <table style={{ borderCollapse: "collapse", width: "100%" }}>
           <thead>
             <tr>
+              {teamCol && <th rowSpan={2} style={{ ...th, width: 150 }}>TEAM</th>}
               <th rowSpan={2} style={{ ...th, width: 120 }}>STYLE</th>
               <th rowSpan={2} style={{ ...th, width: 120 }}>COLOUR</th>
               <th colSpan={4} style={th}>SIZE RANGE</th>
@@ -50,6 +51,7 @@ export function SizeGridTable({ rows, setRows, extra, setExtra, setErr = () => {
           <tbody>
             {rows.map((r, i) => (
               <tr key={i} data-testid={`size-grid-row-${i}`}>
+                {teamCol && <td style={td}><input value={r.team || ""} onChange={e => set(i, { team: e.target.value })} aria-label={`Row ${i + 1} team`} placeholder="Storms" maxLength={60} style={{ ...input, width: "100%", padding: "6px 8px", boxSizing: "border-box" }} /></td>}
                 <td style={td}><input value={r.style} onChange={e => set(i, { style: e.target.value })} aria-label={`Row ${i + 1} style`} placeholder="H845A" maxLength={40} style={{ ...input, width: "100%", padding: "6px 8px", boxSizing: "border-box" }} {...keyed(`gs:${i}`, `Row ${i + 1} style`)} /></td>
                 <td style={td}><input value={r.colour} onChange={e => set(i, { colour: e.target.value })} aria-label={`Row ${i + 1} colour`} placeholder="Black" maxLength={40} style={{ ...input, width: "100%", padding: "6px 8px", boxSizing: "border-box" }} {...keyed(`gc:${i}`, `Row ${i + 1} colour`)} /></td>
                 {RANGES.map(g => (
@@ -68,7 +70,7 @@ export function SizeGridTable({ rows, setRows, extra, setExtra, setErr = () => {
       </div>
       <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 10 }}>
         <Btn onClick={() => setRows(rs => [...rs, blankRow()])} data-testid="size-grid-add-row">＋ Add a row</Btn>
-        <span style={{ fontSize: 14, color: "var(--k-ink-3)" }}>Style and colour are optional. A goalie row (G) reads AG-XL / YG-M / LG-M. Tab moves along the row.</span>
+        <span style={{ fontSize: 14, color: "var(--k-ink-3)" }}>{teamCol ? "Team, style and colour are optional (a team: the order can be sorted by team). " : "Style and colour are optional. "} A goalie row (G) reads AG-XL / YG-M / LG-M. Tab moves along the row.</span>
       </div>
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 10 }} data-testid="size-grid-columns">
         <span style={{ fontSize: 15, fontWeight: 700 }}>Another size:</span>
@@ -82,7 +84,7 @@ export function SizeGridTable({ rows, setRows, extra, setExtra, setErr = () => {
 
 // `keys` (a station, which has no keyboard; the user, 17 Dec 2026): the on-screen keys are always under the table and type
 // into the box last tapped (`kb`, outlined); ⏎ moves to the next box along the row, as Tab does.
-export default function SizeGrid({ lines = [], item = "", onDone, onClose, zIndex = 2300, keys = false }) {
+export default function SizeGrid({ lines = [], item = "", onDone, onClose, zIndex = 2300, keys = false, teamCol = false }) {
   const [start] = useState(() => gridStart(lines));
   const [rows, setRows] = useState(start.rows);
   // Size columns added past the form's own (15 Dec 2026: 5XL, 6XL, 7XL …); a column taken off loses its quantities.
@@ -129,7 +131,7 @@ export default function SizeGrid({ lines = [], item = "", onDone, onClose, zInde
         <Btn kind="primary" onClick={done} data-testid="size-grid-done">✓ Use these sizes</Btn>
       </>}>
       {keys && <style>{`[data-testid="size-grid"] [data-kb-on="1"] { outline: 3px solid var(--k-blue); outline-offset: 1px; background: var(--k-tint-blue, var(--k-field)); }`}</style>}
-      <SizeGridTable rows={rows} setRows={setRows} extra={extra} setExtra={setExtra} setErr={setErr} keyed={keyed} newCol={newCol} setNewCol={setNewCol} />
+      <SizeGridTable rows={rows} setRows={setRows} extra={extra} setExtra={setExtra} setErr={setErr} keyed={keyed} newCol={newCol} setNewCol={setNewCol} teamCol={teamCol} />
       {err && <div role="alert" style={{ color: "var(--k-red-ink)", fontWeight: 700, marginTop: 10 }}>{err}</div>}
       {keys && (
         <div data-testid="size-grid-keys" style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--k-rule-2)" }}>

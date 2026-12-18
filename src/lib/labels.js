@@ -490,7 +490,7 @@ export function binLabelZPL(l, size = labelSize(), cfg = null) {
   const mid   = Math.round(a * 0.27);                             // the team (by size: "BOX 5.1")
   const footer = !shows(cfg, wd.T, "footer") ? "" : (wide
     ? [l.orderNumber ? `${wd.order} ${l.orderNumber}` : "", l.by === "size" ? wd.bySize : l.by === "team" ? wd.byTeam : ""]
-    : [l.orderNumber ? `${wd.order} ${l.orderNumber}` : ""]).filter(Boolean).join("   ");
+    : [l.orderNumber ? `${wd.order} ${l.orderNumber}` : ""]).concat(l.qty ? [`${l.qty} pcs`] : []).filter(Boolean).join("   ");
   // A by-size box is found by its size: the size takes the big line and
   // "BOX 6.1" the one under it (the owner, 25 Nov 2026). By team, and the
   // DAMAGED box, the box first.
@@ -499,6 +499,9 @@ export function binLabelZPL(l, size = labelSize(), cfg = null) {
   const bySize = l.by === "size" && !l.title, saved = Array.isArray(typeCfg(cfg, wd.T)?.order);
   const texts = { box: wd.box, label: bySize ? l.label : wd.sub };
   const pair = (saved ? fieldOrder(cfg, wd.T, TICKET_LINES).filter(k => k !== "footer") : bySize ? ["label", "box"] : ["box", "label"]).filter(k => k !== "label" || shows(cfg, wd.T, "label"));
+  // A team spot label's number ("TEAM 1") takes the empty line under the team, and its garments ("40 pcs") end the
+  // footer (UAT of 274167, 18 Dec 2026). Labels without them print as before.
+  if (l.kicker && !texts.label) texts.label = String(l.kicker);
   const head = texts[pair[0]], sub = texts[pair[1]], second = pair.length > 1;   // a label object with no team or size still draws its (empty) second line, as it always did: only a set that hides the line leaves it out
   // No mark on these rolls, as ever (a tall roll prints the label turned, with its mark).
   return [
@@ -532,14 +535,20 @@ function binLabelTurnedZPL(l, size, cfg, wd) {
   // or size line and put the three lines (the box or title, the team or size, the footer) in another order: the first
   // of the two big lines is as big as it was, the second as the line under it was, the footer small, wherever they are.
   const footer = !shows(cfg, wd.T, "footer") ? "" : [l.orderNumber ? `${wd.order} ${l.orderNumber}` : "", l.by === "size" ? wd.bySize : l.by === "team" ? wd.byTeam : ""].filter(Boolean).join("   ");
-  const texts = { box: wd.box, label: l.by === "size" && !l.title && l.label ? l.label : wd.sub || "", footer };
+  // A team spot label (UAT of 274167, 18 Dec 2026): "TEAM 1" small over the team (`kicker`), and the garments of the team
+  // or size ("40 pcs", `qty`) small in the bottom-right corner, on the footer's line; the footer stays centred while it
+  // clears the corner, else it moves to the left.
+  const pcs = l.qty ? `${l.qty} pcs` : "";
+  const texts = { box: wd.box, label: l.by === "size" && !l.title && l.label ? l.label : wd.sub || "", footer: footer || pcs };
   const seq = Array.isArray(typeCfg(cfg, wd.T)?.order) ? fieldOrder(cfg, wd.T, TICKET_LINES) : l.by === "size" && !l.title && l.label ? ["label", "box", "footer"] : TICKET_LINES;
   // The heights, each as big as its share of the width across and its text's length allow.
   let rank = 0;
   const lines = seq.filter(k => k !== "label" || shows(cfg, wd.T, "label")).map(k => {
     const text = texts[k], share = k === "footer" ? 0.13 : [0.48, 0.3][rank++] ?? 0.3;
-    return { text, h: text ? fit(text, len, Math.round(across * share)) : 0 };
+    const sized = k === "footer" && pcs && footer ? `${footer}      ${pcs}` : text;   // the footer and the pieces share its line
+    return { k, text, h: text ? fit(sized, len, Math.round(across * share)) : 0 };
   }).filter(x => x.h > 0);
+  if (l.kicker) { const t = String(l.kicker); lines.unshift({ k: "kicker", text: t, h: fit(t, len, Math.round(across * 0.1)) }); }
   // Spread them evenly over the width across: the room left over goes in equal gaps.
   const gap = Math.max(0, Math.floor((across - lines.reduce((t, x) => t + x.h, 0)) / (lines.length + 1)));
   let y = m + gap;
@@ -550,7 +559,13 @@ function binLabelTurnedZPL(l, size, cfg, wd) {
   out.push(...markZPL(markOf(cfg, wd.T, mark), L - m - mk.w, m, { turned: true, S }));
   for (const x of lines) {
     const beside = y < m + mk.h + 6, room = beside ? len - mk.w - 12 : len;
-    out.push(turnedLine(S, m, y, x.h, room, "C", x.text)); y += x.h + gap;   // as tall as before, its letters a little narrower
+    if (x.k === "footer" && pcs) {
+      // Each in a block of its own on the line: the pieces at the right-hand end, the footer centred in what is left.
+      const wP = Math.ceil(textUnits(pcs) * x.h / FB_ROOM) + 4, gapP = Math.round(x.h / 2);
+      if (footer) out.push(turnedLine(S, m, y, x.h, Math.max(10, room - wP - gapP), "C", footer));
+      out.push(turnedLine(S, m + room - wP, y, x.h, wP, "R", pcs));
+    } else out.push(turnedLine(S, m, y, x.h, room, "C", x.text));
+    y += x.h + gap;   // as tall as before, its letters a little narrower
   }
   out.push("^PQ1", "^XZ");
   return out.join("\n");

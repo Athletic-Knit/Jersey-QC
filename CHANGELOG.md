@@ -2498,3 +2498,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `src/lib/__tests__/cap-same-rows.test.js`, `src/__tests__/cap-same-list.test.jsx` (the real yellow screen: 300 rows, 10 tiles; 12 different rows, 12 tiles).
 - **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
 - **Help:** yellow
+
+## 2026-12-18 · UAT of order 274167: team numbers, "Box N" teams, Last scanned, label totals, an unrostered order counted by team
+- **Asked (Arshil, 18 Dec 2026, after the UAT of order 274167 on production):** Last passed and History to name the team a garment went to; a roster sort by the latest scan; teams named "Box 1", "Box 2" to read "Team 1" on screens and labels; a number for each team (the most garments Team 1) on the green screen and the labels; the total of a team or size on its spot label; and a permanent workflow for an unrostered order sorted by team on the count screen (mock-ups approved the same day).
+- **Changed:** `teamNumbers` / `orderTeamNumbers` / `teamLabel` (roster.js); the green screen's TEAM caption, the yellow tiles, the roster table, the set-out screen, Last passed and History (App.jsx); `ROSTER_SORTS` `scanned` and `sortRoster`'s `scanRank` / `oldestFirst`; `teamLabelJobs` `kicker` and `qty`, drawn by `binLabelZPL` / `binLabelTurnedZPL`; "Box N" teams renamed on the packing list and outside label (`teamsNumbered`, the team tiles), the floor's team numbers kept off them; `blankGroups` `teamNums` and the count screen's THIS ONE GOES TO box; the board's Type sizes grid TEAM column (`SizeGrid` `teamCol`, sizegrid.js, `typedRoster` / `typedLines`).
+- **Tests:** `src/lib/__tests__/team-numbers.test.js`, `src/__tests__/team-numbers-screens.test.jsx`; golden `golden-656565-team-spot.zpl` and `golden-walk-team-spot.zpl` rewritten (TEAM N line, total). Tried on the feature server: a typed socks order by team, three passes to Storms then the box turned to Thunder; Last passed, History and Last scanned.
+- **Not done:** the Packing screen's cards still name a team without its number.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, docs/features/UNROSTERED-COUNT.md.
+- **Help:** green, blanks, setout, history, find, board-assign

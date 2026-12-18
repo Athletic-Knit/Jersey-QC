@@ -84,7 +84,7 @@ const T = (o) => ({ board: false, added: D, updated: D, next: [], words: [], ...
 export const HELP_TOPICS = [
   // ── On my screen now ───────────────────────────────────────────────────────────────
   T({
-    id: "green", group: "screen", screens: ["green"], picture: "green", updated: "2026-12-17",
+    id: "green", group: "screen", screens: ["green"], picture: "green", updated: "2026-12-18",
     title: "Green screen: one garment fits",
     when: "The camera read the garment and one roster line fits. The number, name and team are on the left; the SIZE and the BOX are on the right. On an order sorted by team, the right side is a big TEAM box (with a BOX badge once the team has a box) over a big SIZE TAG box.",
     steps: [
@@ -95,6 +95,7 @@ export const HELP_TOPICS = [
       "When every check is ticked, **✓ Confirm** unlocks. Press the **pedal** or tap it.",
       "Put the garment in the BOX shown on the screen. No BOX on the screen? Put it on its team's (or size's) spot on the table.",
       "The order notes are in the header, not on this screen. A goalie size reads **AG-XL** (YG-M for youth, LG-M for ladies).",
+      "On an order sorted by team each team has a number: the team with the most garments is **TEAM 1**, the next TEAM 2, and so on. The TEAM box says it over the team's name. A team named \"Box 1\" on the roster shows as **TEAM 1**, so it is never taken for a box.",
     ],
     watch: "Something wrong with the garment? Press **🚩 Flag**, never Confirm. An amber line \"Camera could not see the whole number — check it is #N\" means: look at the number yourself before you confirm. Retry on this screen is a mouse click only, so a stray key never passes a garment.",
     next: ["flag", "inspect", "stopsign", "wrong-green"],
@@ -245,12 +246,12 @@ export const HELP_TOPICS = [
     words: ["empty", "nothing", "no name", "no number"],
   }),
   T({
-    id: "setout", group: "screen", screens: ["setout"], picture: "setout", updated: "2026-12-02",
+    id: "setout", group: "screen", screens: ["setout"], picture: "setout", updated: "2026-12-18",
     title: "Set out the teams",
     when: "The first screen of an order: Set out N teams (or sizes, or The whole order in one place). Each row shows the team's (or size's) name, as on its label. No box is opened yet.",
     steps: [
       "Press **🖨 Print team labels** (Print size labels on an order sorted by size).",
-      "Stick each label on the table where that team's (or size's) garments will wait.",
+      "Stick each label on the table where that team's (or size's) garments will wait. Each label says how many garments it is for (**40 pcs**, small in the bottom-right corner); a team's label has its number over the name (**TEAM 1**: the team with the most garments).",
       "Put a **DAMAGED** box to the side for flagged garments.",
       "Press **Teams ready — start scanning** (Sizes ready on an order sorted by size).",
     ],
@@ -363,11 +364,12 @@ export const HELP_TOPICS = [
     words: ["type", "manual", "keyboard", "hand"],
   }),
   T({
-    id: "blanks", group: "howto", screens: ["blanks", "main"], updated: "2026-12-14",
+    id: "blanks", group: "howto", screens: ["blanks", "main"], updated: "2026-12-18",
     title: "Count garments with no name or number (socks, blanks)",
     when: "The count screen: a non-rostered order (socks and the like) opens it by itself; on another order the green **✋ Count garments · N** button beside Start camera opens it.",
     steps: [
       "Tap the size you are working on in the row at the top, or turn the mouse wheel: down for the next size, up for the one before. Each tab shows the size alone (two tabs of the same size say the team and style under it). Three boxes: the size big on the left (**Working on**), the count top right (**7 / 24** with Passed, On the table, In boxes, To count), what to check bottom right.",
+      "Order sorted by team? There is one tab a size, whatever the team (nobody can tell a team's sock from another's). The big box on the left says **THIS ONE GOES TO · TEAM 1 · STORMS · needs 5 more A-M**: put the garment you pass on that team's spot. When a team has all of that size, the box turns to the next team, in another colour. The size you are working on is on the left of the count row, the count on the right; **✓ Pass** says the team too.",
       "Inspect the garment in your hand. On Inspect fully, tick every check; on a quick look, just look at what it lists.",
       "Press **✓ Pass** (or the pedal: it ticks the next check first, then passes). One garment a press.",
       "Every pass turns the right side of the screen green for a second: **✓ PASSED · A-L · 7 of 24**. No green flash, nothing passed.",
@@ -482,13 +484,13 @@ export const HELP_TOPICS = [
     words: ["missing", "uncheck", "mark", "short"],
   }),
   T({
-    id: "find", group: "howto", screens: ["main"],
+    id: "find", group: "howto", screens: ["main"], updated: "2026-12-18",
     title: "Find a garment in the roster",
     when: "The roster table under the camera is long and you need one garment.",
     steps: [
       "Tap **Number or name** above the table and type on the screen's keys. A number finds that number exactly (7 is not 70).",
       "**Filters**: by box, done or to do, size and team.",
-      "The sort menu: Size, Status, Name, Number, Team or Box.",
+      "The sort menu: Size, Status, Name, Number, Team, Box or **Last scanned** (the newest scan on top; **⇅ Newest first / Oldest first** turns it round; garments not scanned yet at the bottom).",
       "**Show all** clears the search and the filters.",
     ],
     next: ["missing"],
@@ -767,11 +769,11 @@ export const HELP_TOPICS = [
     words: ["still out", "waiting", "repair"],
   }),
   T({
-    id: "history", group: "howto", screens: ["history"],
+    id: "history", group: "howto", screens: ["history"], updated: "2026-12-18",
     title: "History",
     when: "**🕘 History**: every garment scanned in this order, newest first.",
     steps: [
-      "Find the garment in the list.",
+      "Find the garment in the list. On an order sorted by team each line says the team it went to (**Team 1 · Storms**), and so does **Last passed** under the camera.",
       "**Flag it** to flag a garment after it passed.",
     ],
     next: ["flag-passed"],
@@ -1041,7 +1043,7 @@ export const HELP_TOPICS = [
     words: ["station", "panel", "pace", "idle", "order number", "remove"],
   }),
   T({
-    id: "board-assign", board: true, group: "howto", screens: ["board"], added: "2026-12-04", updated: "2026-12-15",
+    id: "board-assign", board: true, group: "howto", screens: ["board"], added: "2026-12-04", updated: "2026-12-18",
     title: "Assign an order",
     when: "**＋ Assign an order** in the header, **Assign an order** on a station's tile, or **＋ A new order** in a station's panel.",
     steps: [
@@ -1050,7 +1052,7 @@ export const HELP_TOPICS = [
       "**Ships with**: each number turns green (in Jersey QC, or **packed by hand** when it was typed in as packed outside Jersey QC), blue (**not sent to a station yet**: in Paragon or on the website only) or amber **no roster found** (in neither: a stock order). Amber goes too. Under Ships with, one row an order: **📦 type its boxes** (packed outside Jersey QC) or **📂 Upload its roster** (a roster file the website did not have: it goes to the planned orders as that order, shipping with this one). Amber **not checked**: this server cannot look orders up, so the number goes as typed.",
       "On a server with the order lookup, type the **Order number** first: a green box shows what was found (customer, team, colours, the roster by size) and the drop box reads **✓ The website's roster of order N**, so no file is needed. A file chosen after it replaces it.",
       "Under the order number: **📂 Upload roster** (or drop the file on it) or **✎ Type sizes**.",
-      "**✎ Type sizes** opens a grid like the order form: a row a style and colour, tick **A**, **Y** or **L** (and **G** for goalie, ladies too: LG-M), type how many under each size (**OSFA** needs no range). A size the form has no column for (5XL, 6XL…): **＋ 5XL** under the grid, or type it and **＋ Add column**. **TOTAL UNITS** adds up. **✓ Use these sizes**; **✎ Change the sizes** opens it again. They are the garment you pick in step 2; the order is sorted by size.",
+      "**✎ Type sizes** opens a grid like the order form: a row a team (optional: type it when an order with no roster is sorted by team; Boxes then turns to by team), style and colour, tick **A**, **Y** or **L** (and **G** for goalie, ladies too: LG-M), type how many under each size (**OSFA** needs no range). A size the form has no column for (5XL, 6XL…): **＋ 5XL** under the grid, or type it and **＋ Add column**. **TOTAL UNITS** adds up. **✓ Use these sizes**; **✎ Change the sizes** opens it again. They are the garment you pick in step 2; the order is sorted by size.",
       "**Also in this order** (laces and the like): the item, its length, its colour and how many, then **Add**. Length and colour offer every value typed before; type a new one if it is not there. The station counts them and boxes them by quantity; the box list says **24x Laces 84\" White**.",
       "**2 · The garment**: the garment type, the garment, the **STOP sign** (**🛑 Has a STOP sign** when the garments carry the STOP patch: the station then checks each one), **Tacking**, **Hand tag** (**🏷 Hand tag**: a Hand tag tick on every garment), how it is made (**Pressed Logos** is one of the ways to decorate) (**▸ Set it / read the order form** reads the Paragon PDF) and how the boxes are sorted.",
       "**3 · Send to**: **Any station**, one station, or **📋 Plan it for later** with a day (see Planned orders).",

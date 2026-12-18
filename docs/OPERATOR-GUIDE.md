@@ -20,6 +20,14 @@ Every screen shows the Athletic Knit logo and "Jersey QC".
 
 ## Part 1: at the station
 
+### What changed on 18 Dec 2026 (UAT of order 274167)
+
+- **Team numbers**: on an order sorted by team, the team with the most garments is **Team 1**, the next Team 2, and so on. The green screen's TEAM box says **TEAM 1** over the team; the roster table, the yellow list and the set-out screen read **1 · Storms**; **Last passed** and **🕘 History** name the team each garment went to (**Team 1 · Storms**).
+- **A team called "Box 1"** on the roster shows and prints as **Team 1**, so it is never taken for a packing box.
+- **Team and size labels** on the table: the team's number above the name (**TEAM 1**) and how many garments it is for (**40 pcs**, small, bottom right). The packing list and the outside labels go to the customer and do not carry the team numbers (a "Box 1" team reads "Team 1" there too).
+- **The roster table's sort** has **Last scanned**: the newest scan on top, then the one before; **⇅ Newest first / Oldest first** turns it round; garments not scanned yet are at the bottom.
+- **An order with no roster, sorted by team** (socks for several teams): the count screen has one tab a size. The big box on the left says **THIS ONE GOES TO · TEAM 1 · STORMS · needs 5 more A-M**: put the garment you pass on that team's spot. When a team has all of that size the box turns to the next team, in another colour. The size you are working on is on the left of the count row, the count on the right; **✓ Pass A-M → Team 1 · Storms**. The supervisor types such an order on the board with the new **Team** column of **✎ Type sizes** (Boxes then turns to by team), or sends a file with Team, Size and Qty columns.
+
 ### What changed on 15 Dec 2026 (UAT)
 
 - **Set up the order**: **Hand tag**: tap **🏷 Hand tag** when each garment gets one; every green screen then has a **Hand tag** tick, on a quick look too: tick it once the tag is on. **Pressed Logos** is a new way to decorate under how it is made.

@@ -25,7 +25,7 @@
 //                                    order start and finish, the station layout
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo, Fragment, lazy, Suspense, createContext, useContext } from "react";
 import { flushSync } from "react-dom";
-import { setBinBase, getBinBase, countWords, lastPassedText, isBlankRow, SCAN_WORDS, COUNT_WORDS, parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, binCount, binFieldOf, binOfRow, binContents, closeBin, boxNameWithCarried, bySize, dropFromClosed, listReprinted, putInClosed, clearLeft, inBin, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, carriedParts, blankGroups, sortCandidates, capSameRows, lastSizeRank, lastSizeLetter, shortSize, goalieSize, asGoalie, isGoalieSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS, subsOf, boxOfPart, subKeyOfRow, moveBox, mapEntries, partFieldOf, packable, withBoxes, explicitBins, putInBox, openBoxWith, outOfBox, packCounts, addCarriedBox } from "./lib/roster.js";
+import { setBinBase, getBinBase, teamLabel, orderTeamNumbers, countWords, lastPassedText, isBlankRow, SCAN_WORDS, COUNT_WORDS, parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, binCount, binFieldOf, binOfRow, binContents, closeBin, boxNameWithCarried, bySize, dropFromClosed, listReprinted, putInClosed, clearLeft, inBin, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, carriedParts, blankGroups, sortCandidates, capSameRows, lastSizeRank, lastSizeLetter, shortSize, goalieSize, asGoalie, isGoalieSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS, subsOf, boxOfPart, subKeyOfRow, moveBox, mapEntries, partFieldOf, packable, withBoxes, explicitBins, putInBox, openBoxWith, outOfBox, packCounts, addCarriedBox } from "./lib/roster.js";
 import { repeatsOfOrder, repeatLine } from "./lib/repeats.js";
 import MeasureOverlay from "./MeasureOverlay.jsx";
 import { learnTable, loadTable, calibrate as calibrateCamera } from "./lib/measurecam.js";
@@ -467,7 +467,7 @@ function IdleWatch({ pulse, onSpell, onIdle = null, left = null, onLeft = null, 
 // Each row is coloured by its status and striped, every other row a shade darker, so a long roster reads like
 // a spreadsheet (the co-op, 27 Nov 2026): green passed (by hand too), red flagged, sky missing, greys not scanned.
 const rowTone = s => (s === "pass" || s === "manual" ? "pass" : s === "flag" ? "flag" : s === "missing" || s === "short" ? "miss" : "todo");
-const RosterRow = memo(function RosterRow({ r, cols, hasBins, bin, canSupervise, onMark, alt = false }) {
+const RosterRow = memo(function RosterRow({ r, cols, hasBins, bin, canSupervise, onMark, alt = false, teamName = null }) {
   return (
     <tr style={{
       background: `var(--k-row-${rowTone(r.scanned)}${alt ? "-alt" : ""})`,
@@ -477,7 +477,7 @@ const RosterRow = memo(function RosterRow({ r, cols, hasBins, bin, canSupervise,
         {r.scanned === "pass" ? "✅" : r.scanned === "flag" ? "🛑" : r.scanned === "manual" ? "✍" : r.scanned === "missing" ? "❓" : r.scanned === "short" ? "📦" : <span style={{ color: "var(--k-ink-5)" }}>—</span>}
       </td>
       {cols.map(c => (
-        <td key={c} style={{ ...tdSt, fontFamily: FONT_READ, fontWeight: c === "size" || c === "number" ? 700 : 400, color: c === "size" ? "var(--k-amber-ink)" : "var(--k-ink-1)" }}>{c === "size" ? shortSize(r[c]) : r[c]}</td>
+        <td key={c} style={{ ...tdSt, fontFamily: FONT_READ, fontWeight: c === "size" || c === "number" ? 700 : 400, color: c === "size" ? "var(--k-amber-ink)" : "var(--k-ink-1)" }}>{c === "size" ? shortSize(r[c]) : c === "team" && teamName ? teamName(r[c], true) : r[c]}</td>
       ))}
       {hasBins && <td style={{ ...tdSt, color: r.scanned === "flag" ? "var(--k-red-ink)" : "var(--k-blue-ink)", fontWeight: 700, whiteSpace: "nowrap" }}>{r.scanned === "flag" ? "Damaged" : bin !== null ? `Box ${bin}` : "—"}</td>}
       <td style={{ ...tdSt, padding: "2px 6px" }}>
@@ -2674,12 +2674,12 @@ const liftSt = on => ({ transform: on ? "scale(1.012)" : "none", transition: "tr
 // small line says what differs (`letterDiff` in text.js; the co-op, 2 Dec 2026:
 // a roster STEPHEENSON for a garment STEPHENSON gave no hint of what was wrong).
 // Exported for its test (src/__tests__/candidate-row.test.jsx).
-export function CandidateRow({ c, diff = [], extraCols = [], selected, disabled, accent, big = false, sizeBig = false, seenName = "", seenBy = "camera", onClick, onHover }) {
+export function CandidateRow({ c, diff = [], extraCols = [], selected, disabled, accent, big = false, sizeBig = false, seenName = "", seenBy = "camera", onClick, onHover, teamName = null }) {
   const number = String(c.number ?? "").trim();
   const name   = String(c.name ?? "").trim();
   // UAT, 14 Dec 2026: on an order sorted by size the tile shows no team and no style (any row of the number and
   // size will do there), and an extra column (style, colour…) shows only when it tells the rows on the list apart.
-  const team   = sizeBig ? "" : String(c.team ?? "").trim();
+  const team   = sizeBig ? "" : teamName ? teamName(c.team) : String(c.team ?? "").trim();   // "1 · Storms" (team numbers, 18 Dec 2026)
   const extras = sizeBig ? [] : extraCols.filter(k => c[k] && diff.includes(k));
   const size   = shortSize(String(c.size || "").trim());
   const px  = n => Math.round(n * (big ? 1.2 : 1));
@@ -2864,7 +2864,7 @@ export function greenTeamFit(team) {
   return { lines: pick.lines, cqh: pick.cqh, cqw: pick.cqw };
 }
 
-export function ScanOverlay({ state, actions, binMap, extraCols, jerseyType = "", rosterHas = null, tacking = false, stopSign = false, inspect = null, sorter = false, confirmKey, cancelKey, upKey = "ArrowUp", retryKey, byHandKey, stream, rotation, embedded, canPhoto = false, ticket = null, reprintTicket, listSort = "size", lastSize = "", paused = false, onHelp = null }) {
+export function ScanOverlay({ state, actions, binMap, extraCols, jerseyType = "", rosterHas = null, tacking = false, stopSign = false, inspect = null, sorter = false, confirmKey, cancelKey, upKey = "ArrowUp", retryKey, byHandKey, stream, rotation, embedded, canPhoto = false, ticket = null, reprintTicket, listSort = "size", lastSize = "", paused = false, onHelp = null, teamNums = null }) {
   // The flag menu by area (the owner, 1 Dec 2026): Sewing, Decoration, Sublimation (sublimated
   // orders only), General; the order's type decides which faults each holds. Missing name,
   // Missing number and Names and numbers mismatch only for a garment whose row has a name / a
@@ -3192,7 +3192,10 @@ export function ScanOverlay({ state, actions, binMap, extraCols, jerseyType = ""
   // An order sorted by team (Arshil, 17 Dec 2026: the team was one small line under the name):
   // the green's right half is a big TEAM box over a big SIZE TAG box, the box number a badge.
   const teamBig = !!(match?.team && binMap && binFieldOf(binMap) === "team");
-  const teamFit = teamBig ? greenTeamFit(match.team) : null;
+  // Its number (UAT of 274167, 18 Dec 2026): "TEAM 1" over the team; a team named "Box 1" is "TEAM 1" itself.
+  const teamNo = teamBig ? teamNums?.get(teamKey(match.team)) : null;
+  const teamShown = teamNo?.boxName ? `Team ${teamNo.n}` : match?.team;
+  const teamFit = teamBig ? greenTeamFit(teamShown) : null;
   // No style on the green (UAT, 14 Dec 2026: not needed there); the other extra columns stay.
   const extras  = match ? extraCols.filter(k => match[k] && !/^style$/i.test(k)).map(k => `${cap(k)}: ${match[k]}`) : [];
 
@@ -3264,7 +3267,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, jerseyType = ""
             {teamBig && (
               <div style={{ containerType: "size", minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", gap: "3cqh" }}>
                 <div data-testid="green-team" style={{ flex: 1.15, minHeight: 0, position: "relative", borderRadius: 24, border: "5px solid var(--k-violet)", background: "var(--k-tint-violet)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "0 3cqw", boxSizing: "border-box", textAlign: "center" }}>
-                  <div style={{ fontSize: "min(6cqh, 12cqw)", color: "var(--k-violet-ink-2)", fontWeight: 900, letterSpacing: 3, lineHeight: 1 }}>TEAM</div>
+                  <div style={{ fontSize: "min(6cqh, 12cqw)", color: "var(--k-violet-ink-2)", fontWeight: 900, letterSpacing: 3, lineHeight: 1 }} data-testid="green-team-caption">{teamNo && !teamNo.boxName ? `TEAM ${teamNo.n}` : "TEAM"}</div>
                   <div style={{ fontFamily: FONT_DISPLAY, fontSize: `min(${teamFit.cqh}cqh, ${teamFit.cqw}cqw)`, fontWeight: 900, color: "var(--k-strong)", lineHeight: 1, marginTop: "1cqh", maxWidth: "100%", overflowWrap: "anywhere", textTransform: "uppercase", letterSpacing: 1 }}>
                     {teamFit.lines.map((l, i) => <div key={i}>{l}</div>)}
                   </div>
@@ -3391,7 +3394,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, jerseyType = ""
             )}
             <div style={twoColumns(candidates.length)}>
               {options.map((o, i) => o.candidate && (
-                <CandidateRow key={o.id} c={o.candidate} diff={diff} extraCols={extraCols} selected={i === selectedIdx} disabled={o.disabled} accent={accent} big={oneColBig} sizeBig={binFieldOf(binMap) === "size"}
+                <CandidateRow key={o.id} c={o.candidate} diff={diff} extraCols={extraCols} selected={i === selectedIdx} disabled={o.disabled} accent={accent} big={oneColBig} sizeBig={binFieldOf(binMap) === "size"} teamName={teamNums ? t => teamLabel(t, teamNums, { short: true }) : null}
                   seenName={state.typed ? state.typed.name : detected?.name_complete === false ? "" : detected?.name} seenBy={state.typed ? "typed" : "camera"} /* a name cut off by the camera ("STEPHEN…") is not marked: its missing end is not a misspelling */
                   onClick={() => fire(o)} onHover={() => hover(i)} />
               ))}
@@ -4237,7 +4240,7 @@ function SettingsPanel({ settings, cameras, onSave, onClose, measureTools = null
 // onBack: opened from Packing, it goes back there. onBackToSetup: opened as the order starts, "← Back" (and Esc) undoes
 // the start and returns to the order form, filled in as it was (the owner, 1 Dec 2026: there was no way back but to
 // start scanning, sign out and sign in again).
-function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, onPrinted, onConfirm, onBack = null, onBackToSetup = null }) {
+function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, onPrinted, onConfirm, onBack = null, onBackToSetup = null, teamName = null }) {
   useEffect(() => {
     const back = onBack || onBackToSetup;
     if (!back) return;
@@ -4283,14 +4286,16 @@ function BinSetupModal({ entries, by = "team", labels = [], autoPrint = false, o
             // No box yet: the big word is where the garments wait, the name on its label: the garment's size ("A-M") on an
             // order sorted by size (30 Nov 2026), the team's name on one sorted by team (the owner, 1 Dec 2026: no "Spot"
             // on either). A long team name gets smaller letters and may take two lines.
-            const noBox = bin === null || bin === undefined, name = String(label || "");
+            // Team numbers (UAT of 274167, 18 Dec 2026): "Team 1 · Storms" under the name; a team named "Box 1" is "Team 1".
+            const shown = by === "team" && teamName ? teamName(String(label || "")) : "";
+            const noBox = bin === null || bin === undefined, name = shown && !shown.includes(" · ") ? shown : String(label || "");
             const bigSize = !noBox || name.length <= 6 ? 44 : name.length <= 10 ? 34 : name.length <= 16 ? 28 : 24;
             const word = by === "size" ? "Size" : by === "team" ? "Team" : "";
             return (
             <div key={key ?? bin} style={{ display: "flex", alignItems: "center", gap: 18, padding: "14px 22px", borderRadius: 12, background: "var(--k-field)", border: "1px solid var(--k-rule-3)" }}>
               <div style={{ fontFamily: FONT_DISPLAY, fontSize: bigSize, fontWeight: 900, color: "var(--k-blue-ink)", width: 190, flexShrink: 0, textAlign: "center", lineHeight: 1.05, overflowWrap: "anywhere", whiteSpace: noBox ? "normal" : "nowrap" }}>{noBox ? name : `Box ${bin}`}</div>
               <div style={{ textAlign: "left", minWidth: 0 }}>
-                <div style={{ fontSize: 26, fontWeight: 700, color: "var(--k-ink-1)" }}>{noBox && word ? `${word} ${name}` : name}</div>
+                <div style={{ fontSize: 26, fontWeight: 700, color: "var(--k-ink-1)" }}>{shown && shown.includes(" · ") ? shown : noBox && word && !shown ? `${word} ${name}` : name}</div>
                 <div style={{ fontSize: 16, color: "var(--k-ink-3)" }}>{total} {total === 1 ? "garment" : "garments"} to go{bin === null || bin === undefined ? " · no box yet" : boxes === 1 ? " · 1 box" : twoPartBox(bin) ? ` · ${boxes} boxes: ${bin} to ${boxParts(bin)[0]}.${boxParts(bin)[1] + boxes - 1}` : ""}</div>
                 {carried > 0 && <div style={{ fontSize: 16, fontWeight: 800, color: "var(--k-sky-ink)" }}>📦 Already open: {carried} from order {from} in it. Use that box, no new label.</div>}
               </div>
@@ -6007,7 +6012,7 @@ export function SummaryCounts({ summary, stats = null }) {
 // One line per jersey (its latest log entry). A passed jersey can be flagged
 // from here when a problem is found later; a flagged one is with the
 // supervisor. Esc or Close goes back to the camera.
-function HistoryModal({ log, roster, binOf, onFlag, onClose }) {
+function HistoryModal({ log, roster, binOf, onFlag, onClose, teamName = null }) {
   useEffect(() => { const h = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } }; window.addEventListener("keydown", h, true); return () => window.removeEventListener("keydown", h, true); }, [onClose]);
   const seen = new Set();
   const rows = log.filter(l => l.match && l.match._id !== undefined && [S_PASS, S_FLAGGED, S_MANUAL].includes(l.status) && !seen.has(l.match._id) && seen.add(l.match._id));
@@ -6028,6 +6033,7 @@ function HistoryModal({ log, roster, binOf, onFlag, onClose }) {
               {l.thumb && <img src={l.thumb} alt="" style={{ width: 56, height: 42, objectFit: "cover", borderRadius: 4, flexShrink: 0 }} />}
               <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 800, fontSize: 28, lineHeight: 1 }}>#{l.match.number}{l.match.name ? <span style={{ fontFamily: FONT_READ, fontWeight: 700 }}>{` · ${l.match.name}`}</span> : ""}</span>
               {l.match.size && <span style={{ fontFamily: FONT_DISPLAY, fontSize: 22, color: "var(--k-green-ink)", fontWeight: 800 }}>{shortSize(l.match.size)}</span>}
+              {teamName && l.match.team && <span data-testid="history-team" style={{ fontFamily: FONT_DISPLAY, fontSize: 22, color: "var(--k-violet-ink)", fontWeight: 800 }}>{teamName(l.match.team)}</span>}
               {binOf(l.match) !== null && <span style={{ fontFamily: FONT_DISPLAY, fontSize: 22, color: "var(--k-blue-ink)", fontWeight: 800 }}>Box {binOf(l.match)}</span>}
               {/* A flag's reason and, when it was marked, where the damage is. */}
               {l.status === S_FLAGGED && (l.reason || l.spots?.length > 0) && (
@@ -6085,7 +6091,7 @@ function HistoryModal({ log, roster, binOf, onFlag, onClose }) {
 // a flag came after the last pass (`lastFlag`); then the count's Undo is not offered (it would take back an older pass).
 const PASS_FLASH_MS = 1200;
 const clockMs = () => Date.now();
-export function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, onUndo, onFlag, onDuplicate, onExtra, onMissing = () => {}, onFound = () => {}, onClose, onPacking, onLater, onHistory, onStillOut, onPrint, counts = null, title = "Count garments", inspect = null, passLock = 0, paused = false }) {
+export function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onCount, onUndo, onFlag, onDuplicate, onExtra, onMissing = () => {}, onFound = () => {}, onClose, onPacking, onLater, onHistory, onStillOut, onPrint, counts = null, title = "Count garments", inspect = null, passLock = 0, paused = false, teamName = null }) {
   const items = new Set(groups.map(g => g.item).filter(Boolean));
   const name = g => [items.size > 1 ? g.item : "", g.team, shortSize(g.size), g.style].filter(Boolean).join(" · ") || "Blank garment";
   // The size tabs and Working on show the size alone (the co-op, 14 Dec 2026: "White Butte Broncos · A-L · ZBA11-DESIGN-
@@ -6098,6 +6104,11 @@ export function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onC
   // (the co-op, 1 Dec 2026: finishing a size must not jump to the next one by itself).
   const [pick, setPick] = useState(() => (groups.find(g => g.next) || groups[0])?.key ?? null);
   const cur = groups.find(g => g.key === pick) || groups.find(g => g.next) || groups[0] || null;
+  // An unrostered order sorted by team (UAT of 274167, 18 Dec 2026): the sizes are counted together and each pass goes to the
+  // first team, by number, that still needs that size (blankGroups' `teams`). The big box says where THIS one goes.
+  const byTeam = !!cur?.teams;
+  const goesTo = byTeam && cur.next ? cur.teams.find(t => teamKey(t.team) === teamKey(cur.next.team)) || null : null;
+  const teamWords = t => (t ? (teamName ? teamName(t.team) : t.team) : "");
   const [flagStep, setFlagStep] = useState(null);   // null | "menu" | "extra" | "missing"
   const [goalie, setGoalie] = useState(false);       // an extra goalie garment: "A-XL Goalie"
   const checkList = (inspect?.checks || CHECKS).filter(c => c.id !== "size" && !/size tag/i.test(c.label));
@@ -6127,17 +6138,17 @@ export function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onC
     if (!cur?.next) return;
     if (toTick.length) { tick(toTick[0].id); return; }
     if (lockUntil.current > clockMs()) { setBlocked(b => b + 1); playTone("retry"); return; }
-    const n = cur.done + 1;
+    const n = cur.done + 1, to = goesTo;
     onCount(cur);
     clearTimeout(flashT.current);
     flashN.current += 1;
-    setFlash({ k: flashN.current, n, of: cur.total, what: name(cur) });
+    setFlash({ k: flashN.current, n, of: cur.total, what: to ? `${name(cur)} → ${teamWords(to)}` : name(cur) });
     flashT.current = setTimeout(() => setFlash(null), PASS_FLASH_MS);
     if (lockSec) { lockUntil.current = clockMs() + lockSec * 1000; setLockLeft(Math.ceil(lockSec)); setBlocked(0); }
   };
   const blockMsg = blocked && lockLeft ? `Already passed: take the next garment. Pass again in ${lockLeft} s.` : "";
   // The last pass is of the size in hand: Undo sits beside its count.
-  const lastHere = !lastFlag && !!(last?.match && cur && [last.match.item, last.match.team, last.match.size, last.match.style].map(x => String(x ?? "").trim().toLowerCase()).join("|") === cur.key);
+  const lastHere = !lastFlag && !!(last?.match && cur && [last.match.item, byTeam ? "" : last.match.team, last.match.size, last.match.style].map(x => String(x ?? "").trim().toLowerCase()).join("|") === cur.key);
   const undo = () => { clearTimeout(flashT.current); setFlash(null); lockUntil.current = 0; setLockLeft(0); setBlocked(0); onUndo(last.match._id); };
   useEffect(() => {
     const h = e => {
@@ -6229,6 +6240,21 @@ export function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onC
             {/* Three boxes (the co-op, 8 Dec 2026): the size on the left, the count top right, the checks bottom right.
                 The flash of a pass covers the right side; a flag step takes the right side too. Nothing spills on the buttons. */}
             <div data-testid="count-boxes" style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 2.2fr)", gridTemplateRows: "auto minmax(0, 1fr)", gap: H(1.4, 14), overflow: "hidden" }}>
+              {byTeam ? (() => {
+                // The team this garment goes to (UAT of 274167, 18 Dec 2026): violet for an odd team number, sky for an even
+                // one, so the box changes colour when the size moves on to the next team.
+                const even = goesTo?.no && goesTo.no % 2 === 0, big = goesTo ? (goesTo.boxName ? `Team ${goesTo.no}` : goesTo.team) : "", longest = Math.max(4, ...String(big).split(/\s+/).map(w => w.length));
+                return (
+                  <div data-testid="count-team" data-team-no={goesTo?.no ?? ""} style={{ gridColumn: 1, gridRow: "1 / span 2", minHeight: 0, containerType: "size", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", borderRadius: 14, border: `5px solid var(${even ? "--k-sky" : "--k-violet"})`, background: `var(${even ? "--k-tint-sky" : "--k-tint-violet"})`, color: "var(--k-strong)", overflow: "hidden", textAlign: "center", padding: "0 4cqw", boxSizing: "border-box", transition: "background 200ms, border-color 200ms" }}>
+                    <span style={{ fontSize: "min(28px, 7cqh)", fontWeight: 800, textTransform: "uppercase", letterSpacing: 3, color: `var(${even ? "--k-sky-ink-2" : "--k-violet-ink-2"})` }}>This one goes to</span>
+                    {goesTo ? <>
+                      {goesTo.no && !goesTo.boxName && <span data-testid="count-team-no" style={{ fontSize: "min(40px, 9cqh)", fontWeight: 900, letterSpacing: 2, marginTop: "2cqh", color: `var(${even ? "--k-sky-ink-2" : "--k-violet-ink-2"})` }}>TEAM {goesTo.no}</span>}
+                      <span data-testid="count-team-name" style={{ fontFamily: FONT_DISPLAY, fontSize: `min(150px, 34cqh, ${Math.round(150 / longest)}cqw)`, fontWeight: 900, lineHeight: 0.95, textTransform: "uppercase", overflowWrap: "anywhere", marginTop: "1cqh" }}>{big}</span>
+                      <span data-testid="count-team-needs" style={{ fontSize: "min(36px, 8cqh, 8cqw)", fontWeight: 700, marginTop: "3cqh", color: "var(--k-ink-2)" }}>needs {goesTo.open} more {shortSize(cur.size)}</span>
+                    </> : <span style={{ fontFamily: FONT_DISPLAY, fontSize: "min(90px, 22cqh, 14cqw)", fontWeight: 900, marginTop: "2cqh", color: "var(--k-green-ink)" }}>✓ {shortSize(cur.size)} done</span>}
+                  </div>
+                );
+              })() : (
               <div data-testid="count-size" style={{ gridColumn: 1, gridRow: "1 / span 2", minHeight: 0, containerType: "size", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", borderRadius: 14, background: "var(--k-blue)", color: "var(--k-on-blue)", overflow: "hidden", textAlign: "center" }}>
                 <span style={{ fontSize: "min(28px, 8cqh)", fontWeight: 800, textTransform: "uppercase", letterSpacing: 3 }}>Working on</span>
                 {/* The size big and the garment under it, also with two garments (socks and laces): their full name in
@@ -6238,8 +6264,17 @@ export function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onC
                   {under && <span style={{ fontSize: "min(44px, 12cqh, 9cqw)", fontWeight: 700, marginTop: "2cqh", padding: "0 4cqw", lineHeight: 1.1 }}>{under}</span>}
                 </>; })()}
               </div>
+              )}
               {flagStep === null ? <>
                 <div data-testid="count-big" style={{ gridColumn: 2, gridRow: 1, display: "flex", alignItems: "center", gap: H(5, 40), padding: `${H(0.6, 6)} ${H(3.5, 28)}`, borderRadius: 14, background: flash ? "var(--k-tint-green)" : "var(--k-card)", border: `3px solid ${flash ? "var(--k-green)" : "var(--k-rule-3)"}`, transition: "background 200ms, border-color 200ms" }}>
+                  {/* By team the size in hand sits on the far left of this row, the count on the far right (18 Dec 2026). */}
+                  {byTeam && <>
+                    <div data-testid="count-size" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flexShrink: 0, alignSelf: "stretch", margin: `-${H(0.6, 6)} 0 -${H(0.6, 6)} -${H(3.5, 28)}`, padding: `0 ${H(3, 24)}`, borderRadius: 11, background: "var(--k-blue)", color: "var(--k-on-blue)" }}>
+                      <span style={{ fontSize: H(2.2, 18), fontWeight: 800, textTransform: "uppercase", letterSpacing: 2 }}>Working on</span>
+                      <span style={{ fontFamily: FONT_DISPLAY, fontSize: H(14, 110), fontWeight: 900, lineHeight: 0.95, whiteSpace: "nowrap" }}>{sizeOf(cur)}</span>
+                    </div>
+                    <div style={{ flex: 1 }} />
+                  </>}
                   <div style={{ display: "flex", alignItems: "baseline", gap: 10, lineHeight: 0.9, flexShrink: 0 }}>
                     <span style={{ fontFamily: FONT_DISPLAY, fontSize: H(19, 150), fontWeight: 900, color: "var(--k-green-ink)" }}>{cur.done}</span>
                     <span style={{ fontFamily: FONT_DISPLAY, fontSize: H(8.9, 70), fontWeight: 800, color: "var(--k-ink-3)" }}>/ {cur.total}</span>
@@ -6350,7 +6385,7 @@ export function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onC
                   </button>
                 ) : (
                   <button type="button" onClick={pass} style={bigBtn(toTick.length ? "var(--k-green-locked)" : "var(--k-green)", "var(--k-page)")}>
-                    ✓ Pass {shortSize(cur.size)}{toTick.length ? ` · ${toTick.length} to check` : ""} <Kbd>{formatKey(scanKey)}</Kbd>
+                    ✓ Pass {shortSize(cur.size)}{goesTo ? ` → ${teamWords(goesTo)}` : ""}{toTick.length ? ` · ${toTick.length} to check` : ""} <Kbd>{formatKey(scanKey)}</Kbd>
                   </button>
                 )) : (
                   <div style={{ fontSize: H(3.2, 30), fontWeight: 800, color: "var(--k-green-ink)" }}>✓ Every {name(cur)} is done: tap the next size above.</div>
@@ -6373,7 +6408,7 @@ export function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onC
                   <span data-testid="last-flagged" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><strong style={{ color: "var(--k-red-ink)" }}>🚩 Last flagged:</strong> {[lastFlag.match?.item, lastFlag.match?.team, shortSize(lastFlag.match?.size), lastFlag.match?.style].filter(Boolean).join(" · ")}{lastFlag.reason ? <> · <strong style={{ color: "var(--k-red-ink)" }}>{lastFlag.reason}</strong></> : null}{lastFlag.resolution ? ` → ${lastFlag.resolution}` : ""}</span>
                 )
               : last ? <>
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><strong style={{ color: "var(--k-green-ink)" }}>Last passed:</strong> {[last.match?.item, last.match?.team, shortSize(last.match?.size), last.match?.style].filter(Boolean).join(" · ")}{boxOf(last.match) !== null ? <> → <strong style={{ color: "var(--k-blue-ink)" }}>Box {boxOf(last.match)}</strong></> : null}</span>
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><strong style={{ color: "var(--k-green-ink)" }}>Last passed:</strong> {[last.match?.item, teamName && last.match?.team ? teamName(last.match.team) : last.match?.team, shortSize(last.match?.size), last.match?.style].filter(Boolean).join(" · ")}{boxOf(last.match) !== null ? <> → <strong style={{ color: "var(--k-blue-ink)" }}>Box {boxOf(last.match)}</strong></> : null}</span>
                   <button onClick={() => onUndo(last.match._id)} style={{ ...btnGhost, fontSize: 15, padding: "6px 12px", flexShrink: 0 }}>Undo</button>
                 </> : null}
           </div>
@@ -7800,6 +7835,13 @@ export default function App() {
   // The roster table: the header pill's status, then the size, team, box and
   // done / to do filters, in the chosen order. A box is the one the jersey is
   // IN (a closed box too), or the open one it will go in.
+  // Last scanned (UAT of 274167, 18 Dec 2026): each row's place in the log, newest scan 0; only worked out for that sort.
+  const scanRank = useMemo(() => {
+    if (rosterSort !== "scanned") return null;
+    const m = new Map();
+    log.forEach((l, i) => { const id = l.match?._id; if (id !== undefined && !m.has(id) && [S_PASS, S_FLAGGED, S_MANUAL].includes(l.status)) m.set(id, i); });
+    return m;
+  }, [rosterSort, log]);
   const shownRows = useMemo(() => sortRoster(roster.filter(r =>
     (!rosterFilter || r.scanned === rosterFilter)
     && rosterMatches(r, rosterSearch)
@@ -7807,7 +7849,7 @@ export default function App() {
     && (!teamFilter || String(r.team ?? "").trim() === teamFilter)
     && (!boxFilter || String(binOf(r) ?? "") === boxFilter)
     && (!doneFilter || (doneFilter === "done" ? (r.scanned === "pass" || r.scanned === "manual") : !r.scanned))),
-  rosterSort, binMap, { doneFirst, binOf }), [roster, rosterFilter, rosterSearch, sizeFilter, teamFilter, boxFilter, doneFilter, rosterSort, binMap, doneFirst, binOf]);
+  rosterSort, binMap, { doneFirst, binOf, scanRank, oldestFirst: doneFirst }), [roster, rosterFilter, rosterSearch, sizeFilter, teamFilter, boxFilter, doneFilter, rosterSort, binMap, doneFirst, binOf, scanRank]);
   // Rate and time left from working time (src/lib/pace.js): a night with the
   // order left open on screen is not working time, so a resumed order does not
   // come back with an ETA in the thousands.
@@ -7878,6 +7920,11 @@ export default function App() {
   const unanswered = !!overlay && !isRecordedScreen(overlay);
   // Whether the order's roster has names and numbers at all: the flag menu's name and number faults
   // for a flag with no row (ScanOverlay `rosterHas`; a row decides by itself).
+  // The order's team numbers (UAT of 274167, 18 Dec 2026): Team 1 the biggest team on an order sorted by team, "Box N"
+  // teams shown as "Team N". Kept the same object while the numbers do not change, so the roster's rows do not redraw.
+  const teamNumSig = useMemo(() => JSON.stringify([...(orderTeamNumbers(roster, binMap) || [])]), [roster, binMap]);
+  const teamNums = useMemo(() => { const a = JSON.parse(teamNumSig); return a.length ? new Map(a) : null; }, [teamNumSig]);
+  const teamName = useCallback((t, short = false) => teamLabel(t, teamNums, { short }), [teamNums]);
   const rosterHas = useMemo(() => ({ name: roster.some(r => String(r.name ?? "").trim()), number: roster.some(r => String(r.number ?? "").trim()) }), [roster]);
   // The flag menu's stitched and sublimated faults: the jersey type when set, else what the order's construction says.
   const flagMenuType = useMemo(() => jerseyType || (typesOf(construction).length ? menuKinds(qcInUse(), typesOf(construction)) : ""), [jerseyType, construction]);
@@ -9998,7 +10045,9 @@ export default function App() {
     const f = log.find(e => e.status === S_FLAGGED && isBlank(e.match) && !e.locating);
     return f && (!lastConfirmed || (f.id || 0) > (lastConfirmed.id || 0)) ? f : null;
   })();
-  const blanks = useMemo(() => blankGroups(roster, binOf), [roster, binOf]);
+  // An unrostered order sorted by team is counted by size, each garment going to the first team that needs it (18 Dec 2026).
+  const countByTeam = !!(teamNums && binMap && binFieldOf(binMap) === "team");
+  const blanks = useMemo(() => blankGroups(roster, binOf, { teamNums: countByTeam ? teamNums : null }), [roster, binOf, countByTeam, teamNums]);
   // The count screen is up (an order with no names or numbers): a flag screen then opens over it, not in the right half.
   const countUnder = showBlanks && blanks.length > 0;
   const historyCount = useMemo(() => new Set(log.filter(l => l.match && l.match._id !== undefined && (l.status === S_PASS || l.status === S_FLAGGED || l.status === S_MANUAL)).map(l => l.match._id)).size, [log]);
@@ -10230,7 +10279,7 @@ export default function App() {
       if (replayStep.kind === "count") {
         if (scanning || overlay || dialogOverResult) return;
         if (!showBlanks) { setShowBlanks(true); return; }
-        const g = blanks.find(x => x.next && shortSize(x.size || "") === shortSize(replayStep.size) && teamKey(x.team || "") === teamKey(replayStep.team));
+        const g = blanks.find(x => x.next && shortSize(x.size || "") === shortSize(replayStep.size) && (x.teams ? true : teamKey(x.team || "") === teamKey(replayStep.team)));
         if (g) countBlankRef.current(g);
         setReplay(r => ({ ...r, phase: "act", tally: { ...r.tally, counted: (r.tally.counted || 0) + (g ? 1 : 0), skipped: (r.tally.skipped || 0) + (g ? 0 : 1) } }));   // "act" with no screen: on to the next after a moment
         return;
@@ -10412,7 +10461,7 @@ export default function App() {
       )}
 
       {showBinSetup && binMap && (
-        <BinSetupModal entries={teamPlan} by={binFieldOf(binMap)} labels={teamLabels} autoPrint={boxAuto && teamLabelsDone !== teamSig && printsOn(stationPrintRules(), "teamSpot", "setOut")} onPrinted={boxesLabelled} onConfirm={() => { setShowBinSetup(false); setBoxAuto(false); if (typedOrder && blanks.some(g => g.next)) setShowBlanks(true); }}
+        <BinSetupModal teamName={teamNums ? teamName : null} entries={teamPlan} by={binFieldOf(binMap)} labels={teamLabels} autoPrint={boxAuto && teamLabelsDone !== teamSig && printsOn(stationPrintRules(), "teamSpot", "setOut")} onPrinted={boxesLabelled} onConfirm={() => { setShowBinSetup(false); setBoxAuto(false); if (typedOrder && blanks.some(g => g.next)) setShowBlanks(true); }}
           onBack={showBinSetup === "packing" ? () => { setShowBinSetup(false); setShowPacking(true); } : null}
           onBackToSetup={showBinSetup !== "packing" && canBackToSetup ? backToSetup : null} />
       )}
@@ -10582,7 +10631,7 @@ export default function App() {
       )}
       {showIssues && <IssuesModal missing={issues.missing} dups={issues.dups} flagged={issues.flagged} binOf={binOf} onClose={() => closeDialog(() => { setShowIssues(false); })} />}
       {showHistory && (
-        <HistoryModal log={log} roster={roster} binOf={binOf} onClose={() => closeDialog(() => { setShowHistory(false); })}
+        <HistoryModal log={log} roster={roster} binOf={binOf} teamName={teamNums ? teamName : null} onClose={() => closeDialog(() => { setShowHistory(false); })}
           onFlag={l => { if (resultUp) return; setShowHistory(false); actions.reopen(l); }} />
       )}
       {showRosterComplete && (
@@ -10595,7 +10644,7 @@ export default function App() {
         <FinishedModal orderNumber={orderNumber} status={finished} onReprint={() => printFinishLists("", true)} onRetry={() => printFinishLists("", false)} onFinishLater={() => closeDialog(() => { setFinished(null); setFinishedAt(null); setUnsent(""); setShowPark(true); })} onPrint={() => setShowPrint(true)} onPacking={() => setShowPacking(true)} onNew={() => newOrder()} onNewAnyway={() => newOrder(true)} unsent={unsent} sendingLast={sendingLast} ship={shipOn && shipCard.orders.length > 1 ? (() => { const plan = shipmentPlanNow(shipCard), open = shipCard.boxes.filter(b => b.state === "open").map(b => `Box ${b.n}`); return { ready: !!plan, why: plan ? (plan.early ? `Every box is closed; ${shipCard.waiting.join(", ")} not finished: Y counts the ${plan.y} boxes closed now.` : "") : `The outside labels print once every box of the shipment is closed${open.length ? `: ${open.join(", ")} still open` : ""}.`, onPrint: printShipmentOutside }; })() : null} onBack={() => closeDialog(() => { setFinished(null); setFinishedAt(null); setUnsent(""); })} />
       )}
       {countUnder && (
-        <BlanksModal groups={blanks} boxOf={binOf} scanKey={scanKey} passLock={settings.passLock} lastFlag={blankLastFlag} last={lastConfirmed && isBlank(lastConfirmed.match) ? lastConfirmed : null}
+        <BlanksModal groups={blanks} boxOf={binOf} teamName={countByTeam ? teamName : null} scanKey={scanKey} passLock={settings.passLock} lastFlag={blankLastFlag} last={lastConfirmed && isBlank(lastConfirmed.match) ? lastConfirmed : null}
           onCount={countBlank} title={typedOrder ? `Count the ${typedItem.toLowerCase()}` : ""} inspect={sorting ? null : inspect}
           counts={{ pass: passCount, total: roster.length, mis: issues.missing.length, dup: issues.dups.length, flag: issues.flagged.length,
             onPass: () => setShowHistory(true), onIssues: () => setShowIssues(true) }}
@@ -10864,6 +10913,7 @@ export default function App() {
                   <span style={{ fontSize: 14, color: "var(--k-ink-3)", whiteSpace: "nowrap" }}>Last passed</span>
                   <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 800, fontSize: 30, lineHeight: 1 }}>#{lastConfirmed.match?.number}{lastConfirmed.match?.name ? <span style={{ fontFamily: FONT_READ, fontWeight: 700 }}>{` · ${lastConfirmed.match.name}`}</span> : ""}</span>
                   {lastConfirmed.match?.size && <span style={{ fontFamily: FONT_DISPLAY, fontSize: 26, lineHeight: 1, color: "var(--k-green-ink)", fontWeight: 800 }}>{shortSize(lastConfirmed.match.size)}</span>}
+                  {teamNums && lastConfirmed.match?.team && <span data-testid="last-passed-team" style={{ fontFamily: FONT_DISPLAY, fontSize: 26, lineHeight: 1, color: "var(--k-violet-ink)", fontWeight: 800 }}>{teamName(lastConfirmed.match.team)}</span>}
                   {binOf(lastConfirmed.match) !== null && <span style={{ fontFamily: FONT_DISPLAY, fontSize: 26, lineHeight: 1, color: "var(--k-blue-ink)", fontWeight: 800 }}>Box {binOf(lastConfirmed.match)}</span>}
                   {lastConfirmed.match?._id !== undefined && roster.some(r => r._id === lastConfirmed.match._id && r.scanned) && (
                     <button onClick={() => unscan(lastConfirmed.match._id)} title="Un-check it; it must be scanned again" style={{ ...btnGhost, padding: "5px 12px", fontSize: 14, borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)", whiteSpace: "nowrap" }}>↶ Undo</button>
@@ -10901,7 +10951,7 @@ export default function App() {
                screen, not in the station's right half with the roster behind. display: contents keeps it in this half otherwise. */
             <div style={countUnder ? { position: "fixed", inset: 0, zIndex: 1700, background: "var(--k-scrim)", display: "flex", alignItems: "center", justifyContent: "center" } : { display: "contents" }}>
               <div data-testid={countUnder ? "count-flag-card" : undefined} style={countUnder ? { position: "relative", width: "min(1200px, 64vw)", height: "84%", borderRadius: 16, overflow: "hidden", border: "2px solid var(--k-blue)" } : { display: "contents" }}>
-            <ScanOverlay key={overlayKey} inspect={sorting ? null : inspect} sorter={sorting} embedded state={overlay} actions={actions} binMap={binMap} extraCols={extraCols} jerseyType={flagMenuType} rosterHas={rosterHas} tacking={tacking} stopSign={stopSign} confirmKey={confirmKey} cancelKey={cancelKey} upKey={upKey} retryKey={retryKey} byHandKey={byHandKey} ticket={overlay?.mode === "supervisor" ? ticketFor(overlay.entryId) : null} reprintTicket={reprintTicket} listSort={settings.listSort} lastSize={lastConfirmed?.match?.size || ""} paused={overlayPaused} onHelp={setShowHelp}
+            <ScanOverlay key={overlayKey} inspect={sorting ? null : inspect} sorter={sorting} embedded state={overlay} actions={actions} binMap={binMap} extraCols={extraCols} jerseyType={flagMenuType} rosterHas={rosterHas} tacking={tacking} stopSign={stopSign} confirmKey={confirmKey} cancelKey={cancelKey} upKey={upKey} retryKey={retryKey} byHandKey={byHandKey} ticket={overlay?.mode === "supervisor" ? ticketFor(overlay.entryId) : null} reprintTicket={reprintTicket} listSort={settings.listSort} lastSize={lastConfirmed?.match?.size || ""} paused={overlayPaused} onHelp={setShowHelp} teamNums={teamNums}
               stream={cameraOn ? streamRef.current : null} rotation={settings.rotation} canPhoto={cameraOn && inputMode === "camera" && !sorting} />
             </div></div>
           )}
@@ -10976,8 +11026,8 @@ export default function App() {
                       {ROSTER_SORTS.filter(x => x.id !== "bin" || binMap).map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
                     </select>
                   </label>
-                  {(rosterSort === "status" || rosterSort === "bin") && (
-                    <button onClick={() => setDoneFirst(d => !d)} title="Which end the finished garments sit at" style={{ ...btnGhost, padding: "3px 10px", fontSize: 14, borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }}>⇅ {doneFirst ? "Done first" : "To do first"}</button>
+                  {(rosterSort === "status" || rosterSort === "bin" || rosterSort === "scanned") && (
+                    <button onClick={() => setDoneFirst(d => !d)} title={rosterSort === "scanned" ? "The newest scan on top, or the oldest" : "Which end the finished garments sit at"} style={{ ...btnGhost, padding: "3px 10px", fontSize: 14, borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }}>⇅ {rosterSort === "scanned" ? (doneFirst ? "Oldest first" : "Newest first") : doneFirst ? "Done first" : "To do first"}</button>
                   )}
                   {(() => {
                     // The filters sit behind one funnel button, like a shop's search page: the
@@ -11051,7 +11101,7 @@ export default function App() {
                       </tr>
                     </thead>
                     <tbody>
-                      {shownRows.map((r, i) => <RosterRow key={r._id} alt={i % 2 === 1} r={r} cols={rosterColsStable} hasBins={!!binMap} bin={binMap ? binOf(r) : null} canSupervise={canSupervise} onMark={onMarkRow} />)}
+                      {shownRows.map((r, i) => <RosterRow key={r._id} alt={i % 2 === 1} r={r} cols={rosterColsStable} hasBins={!!binMap} bin={binMap ? binOf(r) : null} canSupervise={canSupervise} onMark={onMarkRow} teamName={teamNums ? teamName : null} />)}
                       {shownRows.length === 0 && !(rosterFilter === "flag" && offRosterFlags > 0) && (
                         <tr><td colSpan={rosterColsStable.length + (binMap ? 3 : 2)} style={{ ...tdSt, textAlign: "center", color: "var(--k-ink-3)", padding: "28px 12px", fontSize: 17 }}>
                           No garment on this order matches{rosterSearch.trim() ? ` “${rosterSearch.trim()}”` : " these filters"}. Press Show all to see the whole roster.

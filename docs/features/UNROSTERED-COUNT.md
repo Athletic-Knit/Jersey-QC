@@ -59,6 +59,12 @@ The floor packs socks and similar garments with jersey orders. They arrive with 
 
 The flag and missing steps open on the right side; Esc brings the boxes back.
 
+### An order sorted by team (UAT of order 274167, 18 Dec 2026)
+
+Nobody can tell which team a blank garment is for, so the operator counts by size and the app decides the team. `blankGroups(roster, binOf, { teamNums })` makes one group a size (the team is left out of the key) with its rows in team-number order (`teamNumbers`: the most garments is Team 1), so the group's `next` row is the first team that still needs that size; `teams` lists each team's total, done and open. The station passes `teamNums` only on an order sorted by team (`countByTeam` in App.jsx).
+
+On screen (`BlanksModal`, `teamName`): the left box is `count-team`, "THIS ONE GOES TO", TEAM 1, the team big, "needs N more A-M" (violet for an odd team number, sky for an even one, so it changes when the size moves on to the next team); the size in hand (`count-size`) is at the left of the count row and the count at its right; Pass reads "Pass A-M → Team 1 · Storms" and the green flash names the team. The supervisor types such an order in the board's Type sizes grid, which has a TEAM column on Assign an order (`teamCol`), or sends a Team / Size / Qty file.
+
 ## 5. The words: count, not scan
 
 `countWords(rows)` in `src/lib/roster.js` returns `COUNT_WORDS` when every row is blank, else `SCAN_WORDS` ("Still to count" / "Still to scan", "to count" / "to scan", "not counted" / "unscanned", "all counted" / "all scanned"). `App` hands the right set down with `WordsContext` (`useWords()`; `orderWords`) to Packing, its Summary and Still out. Finish order, the board's order view, station panel and unfinished lists call `countWords` on their own rows. **A new screen that talks about the order's garments must take its words from there.**

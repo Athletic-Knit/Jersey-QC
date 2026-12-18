@@ -7,7 +7,7 @@ export const GRID_SIZES = ["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "OSFA
 export const EXTRA_SIZES = ["5XL", "6XL", "7XL", "8XL"];
 export const cleanColumn = v => { const z = String(v ?? "").trim().toUpperCase().replace(/\s+/g, ""); return /^[A-Z0-9]{1,6}$/.test(z) ? z : ""; };
 export const RANGES = [{ id: "A", label: "A", title: "Adult" }, { id: "Y", label: "Y", title: "Youth" }, { id: "L", label: "L", title: "Ladies" }];
-export const blankRow = () => ({ style: "", colour: "", range: "", goalie: false, qty: {} });
+export const blankRow = () => ({ team: "", style: "", colour: "", range: "", goalie: false, qty: {} });   // team: an unrostered order sorted by team (18 Dec 2026)
 export const num = v => { const n = parseInt(String(v ?? ""), 10); return Number.isFinite(n) && n > 0 ? n : 0; };
 export const rowTotal = r => Object.values(r.qty || {}).reduce((t, v) => t + num(v), 0);
 // The columns a grid shows: the form's own, then the ones added, in rack order of what was added.
@@ -21,8 +21,8 @@ export function rowsFromLines(lines) {
     const m = /^osfa$/i.test(String(l.size).trim()) ? [null, "", "OSFA"] : String(base).match(/^([AYL])-(.+)$/);
     if (!m || !cleanColumn(m[2])) continue;
     if (!GRID_SIZES.includes(m[2]) && !extra.includes(m[2])) extra.push(m[2]);
-    const key = `${teamKey(l.style || "")}|${teamKey(l.colour || "")}|${m[1]}|${g ? 1 : 0}`;
-    const r = by.get(key) || { style: l.style || "", colour: l.colour || "", range: m[1], goalie: !!g, qty: {} };
+    const key = `${teamKey(l.team || "")}|${teamKey(l.style || "")}|${teamKey(l.colour || "")}|${m[1]}|${g ? 1 : 0}`;
+    const r = by.get(key) || { team: l.team || "", style: l.style || "", colour: l.colour || "", range: m[1], goalie: !!g, qty: {} };
     r.qty[m[2]] = String(num(r.qty[m[2]]) + num(l.qty));
     by.set(key, r);
   }
@@ -48,7 +48,7 @@ export function linesFromRows(rows) {
     for (const z of sizes) {
       const n = num(r.qty[z]);
       const size = z === "OSFA" ? "OSFA" : r.goalie ? asGoalie(`${r.range}-${z}`) : `${r.range}-${z}`;
-      lines.push({ size, qty: Math.min(n, 1000), ...(r.style.trim() ? { style: r.style.trim() } : {}), ...(r.colour.trim() ? { colour: r.colour.trim() } : {}) });
+      lines.push({ size, qty: Math.min(n, 1000), ...(String(r.team || "").trim() ? { team: String(r.team).trim() } : {}), ...(r.style.trim() ? { style: r.style.trim() } : {}), ...(r.colour.trim() ? { colour: r.colour.trim() } : {}) });
     }
   });
   return { lines, missing };

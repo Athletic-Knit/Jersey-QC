@@ -436,7 +436,7 @@ export default function AssignOrderDialog({ stations, age, rosters = [], initial
           <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.tsv,.txt" style={{ display: "none" }} data-testid="assign-file" onChange={e => { setTyped(false); choose(e.target.files?.[0]); e.target.value = ""; }} />
           <Field label="Also in this order" hint="laces and the like: counted at the station, packed by quantity"><AlsoLines lines={also} onChange={setAlso} learned={learned} disabled={locked} /></Field>
           </fieldset>
-          {gridOpen && <SizeGrid lines={lines} item={item} onClose={() => setGridOpen(false)} onDone={out => { setLines(out); toTyped(true); setFile(null); setRows(null); setGridOpen(false); }} />}
+          {gridOpen && <SizeGrid teamCol lines={lines} item={item} onClose={() => setGridOpen(false)} onDone={out => { setLines(out); toTyped(true); if (out.some(l => l.team) && !sortByHand.current) setBinBy("team"); setFile(null); setRows(null); setGridOpen(false); }} />}
           <Field label="Customer" hint="on the box's outside label"><input value={customer} onChange={e => setCustomer(e.target.value)} placeholder="e.g. Source for Sports" style={input} /></Field>
           <Field label="Ships with" hint="other order numbers, boxed together"><ShipWithField value={shipText} onChange={setShipText} placeholder="e.g. 264248" screenKeys={false} chips={shipChips} /><PackedOutsideButtons numbers={outsideNums} done={outsideDone} onOpen={(n, how) => { setOutsideHow(how || null); setOutsideFor(n); }} /></Field>
           <Field label="Notes for the station"><textarea value={notes} onChange={e => setNotes(e.target.value)} rows={1} placeholder="remarks from the order paper" style={{ ...input, resize: "vertical" }} /></Field>

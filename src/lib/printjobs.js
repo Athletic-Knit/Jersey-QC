@@ -11,7 +11,7 @@
 // finishGroupsOf / openItemsParts, Finish later), the supervisor board's Print menu, the Letter pages (a4.js) and the
 // admin panel's samples (labelsamples.js). labelSig is how the station tells that a print would be the same labels
 // again. Guide: docs/features/LABELS.md (and docs/features/PACKING.md for when box paperwork prints).
-import { binContents, binEntries, binFieldOf, binOfRow, binFor, binOrder, inBin, shortSize, bySize, teamKey, keysOfBin, keyOfRow, groupEntries, twoPartBox, mapEntries, keyHasBox, boxNameWithCarried } from "./roster.js";
+import { binContents, binEntries, binFieldOf, binOfRow, binFor, binOrder, inBin, shortSize, bySize, teamKey, keysOfBin, keyOfRow, groupEntries, twoPartBox, mapEntries, keyHasBox, boxNameWithCarried, fieldKey, orderTeamNumbers, teamLabel } from "./roster.js";
 import { extrasIn, markFlaggedIn } from "./packing.js";
 import { flagLabel, damagedListLabels, listLabels } from "./labels.js";
 import { packListLabel } from "./packlabels.js";
@@ -70,8 +70,19 @@ export function boxStateWords(b) {
 // co-op, 30 Nov 2026: a spot label lost or torn could not be printed again once its team had a box).
 export function teamLabelJobs(pack, { noBoxOnly = false } = {}) {
   const by = binFieldOf(pack?.binMap), orderNumber = String(pack?.orderNumber || "");
-  return groupEntries(pack?.roster || [], pack?.binMap).filter(g => !noBoxOnly || g.bin === null)
-    .map(g => ({ type: "teamSpot", bin: "", title: g.label, label: "", by, count: 0, orderNumber }));
+  // UAT of 274167 (18 Dec 2026): each label carries the team's or size's garments in the order (`qty`, "40 pcs" small in a
+  // corner) and, on an order sorted by team, the team's number (`kicker`, "TEAM 1" small above the name); a team named
+  // "Box 1" prints as "TEAM 1" (it read like a box). Team labels come in team-number order.
+  const field = binFieldOf(pack?.binMap), roster = pack?.roster || [], nums = orderTeamNumbers(roster, pack?.binMap), qty = new Map();
+  roster.forEach(r => { const k = fieldKey(field, r[field]); if (k) qty.set(k, (qty.get(k) || 0) + 1); });
+  const numOf = g => (field === "team" ? nums?.get(teamKey(g.label)) : null);
+  return groupEntries(roster, pack?.binMap).filter(g => !noBoxOnly || g.bin === null)
+    .sort((a, b) => (numOf(a)?.n ?? 1e9) - (numOf(b)?.n ?? 1e9))
+    .map(g => {
+      const no = numOf(g), n = field === "all" ? roster.length : qty.get(g.key) || 0;
+      return { type: "teamSpot", bin: "", title: no?.boxName ? `TEAM ${no.n}` : g.label, label: "", by, count: 0, orderNumber,
+        ...(no && !no.boxName ? { kicker: `TEAM ${no.n}` } : {}), ...(n ? { qty: n } : {}) };
+    });
 }
 
 // What a box's list is made of (the owner, 25 Nov 2026): the packing list, one label object that the hub lays out
@@ -89,10 +100,18 @@ export function namesOfPacked(pack, rows) {
   for (const r of rows) if (!r.carried) here.set(key(r), (here.get(key(r)) || 0) + 1);
   return rows.map(r => (r.carried || here.get(key(r)) >= (total.get(key(r)) || 0) ? r : { ...r, number: "", name: "" }));
 }
+// The packing list goes to the customer: a team named "Box 1" reads "Team 1" there (UAT of 274167, 18 Dec 2026), and the
+// floor's team numbers stay off it.
+function teamsNumbered(pack, list) {
+  const nums = list && orderTeamNumbers(pack?.roster || [], pack?.binMap);
+  if (!nums || ![...nums.values()].some(e => e.boxName)) return list;
+  const t = x => teamLabel(x, nums, { boxOnly: true });
+  return { ...list, team: t(list.team), groups: (list.groups || []).map(g => (g.outside ? g : { ...g, team: t(g.team) })) };
+}
 export function boxListLabels(pack, b, { tall = false, boxes } = {}) {
   if (!b || !b.rows?.length) return [];
   const by = binFieldOf(pack?.binMap), orderNumber = ordersInBox(pack, b.bin, b.rows);
-  const list = packListLabel(namesOfPacked(pack, b.rows), { bin: b.bin, label: b.label, orderNumber, by, rest: restOf(pack, b, boxes) });
+  const list = teamsNumbered(pack, packListLabel(namesOfPacked(pack, b.rows), { bin: b.bin, label: b.label, orderNumber, by, rest: restOf(pack, b, boxes) }));
   return tall ? [list, boxFaceLabel(pack, b, boxes)] : [list];
 }
 
@@ -194,7 +213,10 @@ export function boxFaceLabel(pack, b, boxes = packBoxes(pack)) {
     const k = teamOf(r).k; if (k) ofOrder.set(k, (ofOrder.get(k) || 0) + 1);
     const z = sizeOf(r).k; if (z) sizeOfOrder.set(z, (sizeOfOrder.get(z) || 0) + 1);
   });
-  const teams = [...inTeam.entries()].map(([k, t]) => ({ team: t.name, inBox: t.n, ...(ofOrder.get(k) >= t.n ? { total: ofOrder.get(k) } : {}) }))
+  // A team named "Box 1" reads "Team 1" on the tiles (UAT of 274167, 18 Dec 2026: it read like a box). The floor's team
+  // numbers stay off this label: it goes to the customer.
+  const nums = orderTeamNumbers(roster, pack?.binMap);
+  const teams = [...inTeam.entries()].map(([k, t]) => ({ team: teamLabel(t.name, nums, { boxOnly: true }), inBox: t.n, ...(ofOrder.get(k) >= t.n ? { total: ofOrder.get(k) } : {}) }))
     .sort((x, y) => x.team.localeCompare(y.team, undefined, { sensitivity: "base" }));
   // On an order packed by size each size carries its garments in the order too (the manager, 4 Dec 2026): the size
   // tiles are X/Y there, the team tiles a count. The size is keyed as packing groups it (shortSize: A-L, AL, Adult L).

@@ -63,7 +63,7 @@ describe("the set-out screen as the order starts", () => {
     expect(screen.queryByText("Spot")).toBeNull();
     const navy = screen.getByText("Navy", { selector: "div" }), long = screen.getByText("Thunder Bay Lakehead Lightning", { selector: "div" });
     expect(parseFloat(navy.style.fontSize)).toBeGreaterThan(parseFloat(long.style.fontSize));
-    expect(screen.getByText("Team Navy")).toBeTruthy();
+    expect(screen.getByText(/^Team \d · Navy$/)).toBeTruthy();   // with its team number (18 Dec 2026)
     expect(screen.getByRole("button", { name: /Teams ready — start scanning/ })).toBeTruthy();
   });
   it("← Back undoes the start: the order form again, with the roster file and the sorting as they were", async () => {
