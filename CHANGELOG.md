@@ -2513,3 +2513,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `team-numbers.test.js` (the file's shape: every line kept with its team and size; BOX 10 reads Team 10; an A-S goes to Team 1 first; a named file still drops empty lines). The real file loads 303 garments in 17 teams.
 - **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
 - **Help:** none — no new button or screen; the file now loads as such files always did without those columns.
+
+## 2026-12-18 · "Box N" teams are "Team N" everywhere, the Packing screen too
+- **Asked (Arshil, 18 Dec 2026, with a screenshot of the Packing screen of order 424242):** the cards on the table still said "BOX 1", "Start a box for BOX 1", beside the real boxes; Team was wanted everywhere, not only on the green screen.
+- **Changed:** `teamsNotBoxes` (roster.js): when every team of a roster file (or typed sizes) is "Box N" with each number once, the teams are renamed "Team N" as the file is read (`rowsToRoster`, `typedRoster`), so the Packing screen, box cards, set-out screen, count screen, labels, lists, Excel and the board all say Team. `BOX_TEAM` reads "Team N" as a numbered team too (no "Team 3 · Team 1"). The roster's sorts compare numbers as numbers (`numeric: true`: Team 2 before Team 10).
+- **Tests:** `team-numbers.test.js` (the 274167 file reads Team 1 … Team 17; a roster with another team keeps "Box 1"; "box #2" reads Team 2). Tried on the feature server with the real file: set-out, count screen, Packing table cards and an open Box 1 holding Team 1.
+- **Not done:** an order started before this keeps its "BOX N" team names on the Packing screen (start it again from the file).
+- **Docs:** CLAUDE.md.
+- **Help:** none — the Help already says a "Box 1" team shows as Team 1; now it does on every screen.

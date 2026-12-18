@@ -113,18 +113,22 @@ describe("labels", () => {
 
 describe("a by-team roster of blank garments with empty Number and Name columns (order 274167)", () => {
   const csv = "Team Name,Size Range,Size,Number,Name\nBOX 1,A,S,,\nBOX 1,A,S,,\nBOX 10,A,L,,\nBOX 2,A,S,,\nBOX 17,A,4XL,,\n";
-  it("loads every line as a blank garment with its team and size", () => {
+  it("loads every line as a blank garment with its team and size, the BOX teams renamed Team as they are read", () => {
     const r = parseCSV(csv);
-    expect(r.map(x => [x.team, x.size])).toEqual([["BOX 1", "A-S"], ["BOX 1", "A-S"], ["BOX 10", "A-L"], ["BOX 2", "A-S"], ["BOX 17", "A-4XL"]]);
+    expect(r.map(x => [x.team, x.size])).toEqual([["Team 1", "A-S"], ["Team 1", "A-S"], ["Team 10", "A-L"], ["Team 2", "A-S"], ["Team 17", "A-4XL"]]);
     expect(allBlank(r)).toBe(true);
   });
   it("its teams are Team 1, Team 2 … by the roster's own numbers; an A-S goes to Team 1 first, then Team 2", () => {
-    const r = parseCSV(csv), binMap = { "box 1": null, "box 2": null, "box 10": null, "box 17": null };
+    const r = parseCSV(csv), binMap = { "team 1": null, "team 2": null, "team 10": null, "team 17": null };
     const nums = orderTeamNumbers(r, binMap);
-    expect(teamLabel("BOX 10", nums)).toBe("Team 10");
+    expect(teamLabel("Team 10", nums)).toBe("Team 10");   // never "Team 10 · Team 10"
     const as = blankGroups(r, null, { teamNums: nums }).find(g => g.size === "A-S");
     expect(as.teams.map(t => t.no)).toEqual([1, 2]);
-    expect(as.next.team).toBe("BOX 1");
+    expect(as.next.team).toBe("Team 1");
+  });
+  it("only when every team is a Box N, each number once", () => {
+    expect(parseCSV("Team,Size\nBox 1,A-S\nHawks,A-M\n").map(x => x.team)).toEqual(["Box 1", "Hawks"]);
+    expect(parseCSV("Team,Size\nBox 1,A-S\nbox #2,A-M\n").map(x => x.team)).toEqual(["Team 1", "Team 2"]);
   });
   it("a file with a name on one line still drops its empty lines, as before", () => {
     expect(parseCSV("Name,Number,Size\nSMITH,7,A-L\n,,A-M\n").length).toBe(1);
