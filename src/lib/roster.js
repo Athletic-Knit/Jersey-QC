@@ -169,11 +169,14 @@ export function rowsToRoster(rows) {
     if (m && !/^(no|number|id)$/i.test(m[1])) orderNumber = m[1];
   }
   // A line with no name and no number is a blank jersey (no decoration). It is
-  // kept when the file is a blanks order (no name and no number column at
-  // all) or the line says how many; otherwise it is the stray or empty line it
+  // kept when the file is a blanks order (no name and no number column, or
+  // those columns empty on every line) or the line says how many; otherwise it is the stray or empty line it
   // always was, and is dropped. A quantity makes that many rows, so each
   // jersey is still one row to pass, flag, box and sticker.
-  const blanksFile = !headers.includes("name") && !headers.includes("number");
+  // A Name or Number column that is empty on every line counts as none (UAT of order 274167, 18 Dec 2026: a by-team
+  // roster of blank garments came with "Number" and "Name" headers and nothing under them, and loaded no rows).
+  const playerCols = headers.map((h, i) => (h === "name" || h === "number" ? i : -1)).filter(i => i >= 0);
+  const blanksFile = !rows.slice(hIdx + 1).some(cells => playerCols.some(i => String(cells?.[i] ?? "").trim()));
   const out = [];
   rows.slice(hIdx + 1).forEach(cells => {
     const row = {}; let qty = null;

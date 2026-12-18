@@ -2506,3 +2506,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** the Packing screen's cards still name a team without its number.
 - **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, docs/features/UNROSTERED-COUNT.md.
 - **Help:** green, blanks, setout, history, find, board-assign
+
+## 2026-12-18 · A roster with empty Number and Name columns loads as blank garments
+- **Asked (Arshil, 18 Dec 2026):** order 274167's roster file (Team Name "BOX 1" … "BOX 17", Size Range, Size, and Number and Name columns with nothing in them) gave "No valid rows found. The file needs a header row with name and/or number columns."; an unrostered order sorted by team may come with those columns empty or filled.
+- **Changed:** `rowsToRoster` (roster.js): `blanksFile` is true when the file has no Name or Number column OR those columns are empty on every line, so each line with a size, size range or team is a blank garment. A file with a name or number on any line drops its empty lines as before.
+- **Tests:** `team-numbers.test.js` (the file's shape: every line kept with its team and size; BOX 10 reads Team 10; an A-S goes to Team 1 first; a named file still drops empty lines). The real file loads 303 garments in 17 teams.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
+- **Help:** none — no new button or screen; the file now loads as such files always did without those columns.

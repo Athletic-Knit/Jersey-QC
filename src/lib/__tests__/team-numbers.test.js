@@ -1,7 +1,7 @@
 // Team numbers, "Box N" teams, Last scanned, an unrostered order counted by team (UAT of order 274167, the co-op,
 // 18 Dec 2026).
 import { describe, it, expect } from "vitest";
-import { teamNumbers, orderTeamNumbers, teamLabel, sortRoster, blankGroups, typedRoster, typedLines } from "../roster.js";
+import { teamNumbers, orderTeamNumbers, teamLabel, sortRoster, blankGroups, typedRoster, typedLines, parseCSV, allBlank } from "../roster.js";
 import { teamLabelJobs, boxListLabels, boxFaceLabel, packBoxes } from "../printjobs.js";
 import { binLabelZPL } from "../labels.js";
 import { linesFromRows, rowsFromLines } from "../sizegrid.js";
@@ -108,5 +108,25 @@ describe("labels", () => {
     const box = packBoxes(pack).find(b => b.count > 0);
     expect(boxFaceLabel(pack, box).teams.map(t => t.team).sort()).toEqual(["Storms", "Thunder"]);
     expect(JSON.stringify(boxListLabels(pack, box))).not.toContain("·");
+  });
+});
+
+describe("a by-team roster of blank garments with empty Number and Name columns (order 274167)", () => {
+  const csv = "Team Name,Size Range,Size,Number,Name\nBOX 1,A,S,,\nBOX 1,A,S,,\nBOX 10,A,L,,\nBOX 2,A,S,,\nBOX 17,A,4XL,,\n";
+  it("loads every line as a blank garment with its team and size", () => {
+    const r = parseCSV(csv);
+    expect(r.map(x => [x.team, x.size])).toEqual([["BOX 1", "A-S"], ["BOX 1", "A-S"], ["BOX 10", "A-L"], ["BOX 2", "A-S"], ["BOX 17", "A-4XL"]]);
+    expect(allBlank(r)).toBe(true);
+  });
+  it("its teams are Team 1, Team 2 … by the roster's own numbers; an A-S goes to Team 1 first, then Team 2", () => {
+    const r = parseCSV(csv), binMap = { "box 1": null, "box 2": null, "box 10": null, "box 17": null };
+    const nums = orderTeamNumbers(r, binMap);
+    expect(teamLabel("BOX 10", nums)).toBe("Team 10");
+    const as = blankGroups(r, null, { teamNums: nums }).find(g => g.size === "A-S");
+    expect(as.teams.map(t => t.no)).toEqual([1, 2]);
+    expect(as.next.team).toBe("BOX 1");
+  });
+  it("a file with a name on one line still drops its empty lines, as before", () => {
+    expect(parseCSV("Name,Number,Size\nSMITH,7,A-L\n,,A-M\n").length).toBe(1);
   });
 });
