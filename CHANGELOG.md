@@ -2535,3 +2535,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `src/__tests__/size-grid-arrows.test.jsx` (up, down, along the sizes, past the ends, the text box's caret).
 - **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
 - **Help:** board-assign
+
+## 2026-12-21 · The grid's ← → leave a quantity box at once
+- **Asked (Arshil, 21 Dec 2026, with a screenshot):** in a quantity box with "333" typed, ← moved the caret back a digit instead of going to the box on the left; ← and → should move between the boxes like ↑ and ↓.
+- **Changed:** `arrows` in SizeGrid.jsx keeps "move along the text first" for the team, style and colour boxes only (`data-text`); a quantity box leaves at once. A text box reached by the arrows (its whole text selected) leaves at once too.
+- **Tests:** `size-grid-arrows.test.jsx` (a quantity box with the caret mid-number, a selected style box).
+- **Docs:** CLAUDE.md.
+- **Help:** board-assign

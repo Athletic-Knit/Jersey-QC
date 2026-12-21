@@ -34,6 +34,19 @@ describe("the Type sizes grid's arrow keys", () => {
     press(box("Row 1 OSFA"), "ArrowUp");
     expect(document.activeElement).toBe(box("Row 1 OSFA"));   // the first row: nowhere to go up
   });
+  it("a quantity box with a number in it: ← and → leave it at once, wherever the caret is", () => {
+    open();
+    const s1 = box("Row 1 S");
+    fireEvent.change(s1, { target: { value: "333" } });
+    s1.focus(); s1.setSelectionRange(2, 2);
+    press(s1, "ArrowLeft");
+    expect(document.activeElement).toBe(box("Row 1 XS"));
+    const m = box("Row 1 M");
+    fireEvent.change(m, { target: { value: "22" } });
+    m.focus(); m.setSelectionRange(1, 1);
+    press(m, "ArrowRight");
+    expect(document.activeElement).toBe(box("Row 1 L"));
+  });
   it("in a text box ← → move along the text first and leave it only at its ends", () => {
     open();
     const team = box("Row 1 team");
@@ -46,5 +59,9 @@ describe("the Type sizes grid's arrow keys", () => {
     expect(document.activeElement).toBe(box("Row 1 style"));    // at its end: on to the next box
     press(document.activeElement, "ArrowDown");
     expect(document.activeElement).toBe(box("Row 2 style"));
+    fireEvent.change(box("Row 2 style"), { target: { value: "H845A" } });
+    box("Row 2 style").select();                                  // arrived with the whole text selected
+    press(box("Row 2 style"), "ArrowRight");
+    expect(document.activeElement).toBe(box("Row 2 colour"));
   });
 });

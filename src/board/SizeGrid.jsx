@@ -29,18 +29,19 @@ export function SizeGridTable({ rows, setRows, extra, setExtra, setErr = () => {
   const box = (on, disabled) => ({ width: 30, height: 30, borderRadius: 6, cursor: disabled ? "not-allowed" : "pointer", fontFamily: "inherit", fontSize: 15, fontWeight: 800, opacity: disabled ? 0.35 : 1,
     border: `2px solid ${on ? "var(--k-red)" : "var(--k-rule-3)"}`, background: on ? "var(--k-tint-red, var(--k-card))" : "var(--k-card)", color: on ? "var(--k-red-ink)" : "var(--k-ink-3)" });
   const qtyProps = numberBoxes ? { type: "number", min: 0, max: 1000 } : { inputMode: "numeric" };
-  // Arrow keys move between the cells, as in a spreadsheet (the co-op, 21 Dec 2026). In a text box ← and → first move along
-  // the text and leave the box only at its start or end; ↑ ↓ always leave it (a number box no longer counts up or down with
+  // Arrow keys move between the cells, as in a spreadsheet (the co-op, 21 Dec 2026). In the team, style and colour boxes
+  // (data-text) ← and → first move along the text and leave the box only at its start or end; a quantity box leaves at once; ↑ ↓ always leave it (a number box no longer counts up or down with
   // them). The totals and the row's ✕ are passed over; a box reached is selected, so typing replaces what was in it.
   const arrows = e => {
     const step = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
     if (!step || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const el = e.target, td = el.closest?.("td"), tr = td?.parentElement, body = e.currentTarget;
     if (!td || !tr || tr.parentElement !== body) return;
-    if (step[1] && el.tagName === "INPUT" && el.type !== "number") {
+    if (step[1] && el.dataset?.text) {   // team, style, colour only: a quantity box leaves at once (21 Dec 2026)
       let a = null, b = null;
       try { a = el.selectionStart; b = el.selectionEnd; } catch { /* a box with no caret */ }
-      if (a !== null && (a !== b || (step[1] < 0 ? a > 0 : b < el.value.length))) return;
+      const all = a === 0 && b === el.value.length;   // just arrived (the whole text selected): leave at once
+      if (a !== null && !all && (a !== b || (step[1] < 0 ? a > 0 : b < el.value.length))) return;
     }
     const target = (r, c) => {
       const cell = body.rows[r]?.cells[c];
@@ -80,9 +81,9 @@ export function SizeGridTable({ rows, setRows, extra, setExtra, setErr = () => {
           <tbody onKeyDown={arrows} data-testid="size-grid-body">
             {rows.map((r, i) => (
               <tr key={i} data-testid={`size-grid-row-${i}`}>
-                {teamCol && <td style={td}><input value={r.team || ""} onChange={e => set(i, { team: e.target.value })} aria-label={`Row ${i + 1} team`} placeholder="Storms" maxLength={60} style={{ ...input, width: "100%", padding: "6px 8px", boxSizing: "border-box" }} /></td>}
-                <td style={td}><input value={r.style} onChange={e => set(i, { style: e.target.value })} aria-label={`Row ${i + 1} style`} placeholder="H845A" maxLength={40} style={{ ...input, width: "100%", padding: "6px 8px", boxSizing: "border-box" }} {...keyed(`gs:${i}`, `Row ${i + 1} style`)} /></td>
-                <td style={td}><input value={r.colour} onChange={e => set(i, { colour: e.target.value })} aria-label={`Row ${i + 1} colour`} placeholder="Black" maxLength={40} style={{ ...input, width: "100%", padding: "6px 8px", boxSizing: "border-box" }} {...keyed(`gc:${i}`, `Row ${i + 1} colour`)} /></td>
+                {teamCol && <td style={td}><input value={r.team || ""} onChange={e => set(i, { team: e.target.value })} data-text="1" aria-label={`Row ${i + 1} team`} placeholder="Storms" maxLength={60} style={{ ...input, width: "100%", padding: "6px 8px", boxSizing: "border-box" }} /></td>}
+                <td style={td}><input value={r.style} onChange={e => set(i, { style: e.target.value })} data-text="1" aria-label={`Row ${i + 1} style`} placeholder="H845A" maxLength={40} style={{ ...input, width: "100%", padding: "6px 8px", boxSizing: "border-box" }} {...keyed(`gs:${i}`, `Row ${i + 1} style`)} /></td>
+                <td style={td}><input value={r.colour} onChange={e => set(i, { colour: e.target.value })} data-text="1" aria-label={`Row ${i + 1} colour`} placeholder="Black" maxLength={40} style={{ ...input, width: "100%", padding: "6px 8px", boxSizing: "border-box" }} {...keyed(`gc:${i}`, `Row ${i + 1} colour`)} /></td>
                 {RANGES.map(g => (
                   <td key={g.id} style={td}><button type="button" title={g.title} aria-label={`Row ${i + 1} ${g.title}`} aria-pressed={r.range === g.id} onClick={() => set(i, { range: r.range === g.id ? "" : g.id })} style={box(r.range === g.id)}>{r.range === g.id ? "✕" : ""}</button></td>
                 ))}
