@@ -40,14 +40,16 @@ describe("Stream Deck on the count screen", () => {
     expect(deckKeysNow()[0]).toMatchObject({ tone: "lock", top: "A-M" });
   });
 
-  it("another size's key chooses that size and passes it (a tap on its tab, then Pass)", async () => {
+  it("another size's key only chooses that size (a tap on its tab); its own key again passes", async () => {
     const p = props({ passLock: 5 });
     render(createElement(BlanksModal, p));
     await press(0);
-    await press(1);
-    expect(p.onCount.mock.calls.map(c => c[0].key)).toEqual(["am", "al"]);
+    await press(1);   // Arshil, 21 Dec 2026: a press on another size turns to it and passes nothing
+    expect(p.onCount.mock.calls.map(c => c[0].key)).toEqual(["am"]);
     expect(screen.getByTestId("count-size").textContent).toMatch(/A-L/);
     expect(deckKeysNow()[1].sel).toBe(true);
+    await press(1);   // the size in hand: the pedal (choosing it cleared the lock, as a tap on its tab does)
+    expect(p.onCount.mock.calls.map(c => c[0].key)).toEqual(["am", "al"]);
   });
 
   it("FLAG opens the screen's own flag menu; DAMAGED is the screen's Damaged", async () => {

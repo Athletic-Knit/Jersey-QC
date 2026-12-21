@@ -15,23 +15,93 @@ export function hidAvailable() { return typeof navigator !== "undefined" && !!na
 let lib = null;   // the library is loaded only when a deck is used, so a page without one never downloads it
 const loadLib = () => (lib ||= import("@elgato-stream-deck/webhid"));
 
+// The library's own JPEG step (webhid/dist/jpeg.js) draws each key on a new canvas and waits for canvas.toBlob, which
+// the browser runs only when it has a free moment: on a busy station page (the camera, the big screen re-drawing) a key
+// waited from one frame to a second, so the deck trailed the screen by seconds and a page of 9 keys took 4-5 s
+// (Arshil, 21 Dec 2026). This one is synchronous: one canvas kept, toDataURL (about 0.1 ms a 72 px key) and the bytes.
+// Quality 0.8 is 3 USB reports a key instead of 4 at the library's 0.9, with no difference to see on a key.
+export const JPEG_QUALITY = 0.8;
+let jpegCanvas = null;
+export function encodeJpegNow(buffer, width, height) {
+  jpegCanvas ||= document.createElement("canvas");
+  if (jpegCanvas.width !== width) jpegCanvas.width = width;
+  if (jpegCanvas.height !== height) jpegCanvas.height = height;
+  const ctx = jpegCanvas.getContext("2d", { willReadFrequently: true });
+  const img = ctx.createImageData(width, height);
+  img.data.set(buffer);
+  ctx.putImageData(img, 0, 0);
+  const url = jpegCanvas.toDataURL("image/jpeg", JPEG_QUALITY);
+  const bin = atob(url.slice(url.indexOf(",") + 1)), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return Promise.resolve(out);
+}
+const OPEN_OPTIONS = { encodeJPEG: encodeJpegNow };
+
+// How long each key took, the newest 60 (draw, send, and how long it waited for the keys before it), for the console:
+// jqcDeckTimes() prints them. Kept on the page only.
+const times = [];
+const noteTime = t => { times.push(t); if (times.length > 60) times.shift(); };
+if (typeof globalThis !== "undefined") {
+  globalThis.jqcDeckTimes = () => { console.table(times); return times.length ? Math.round(times.reduce((a, t) => a + t.total, 0) / times.length) + " ms a key on average" : "no keys drawn yet"; };
+}
+
 // status: "off" (WebHID not there or not tried), "none" (no deck allowed yet), "connected", "lost" (it was connected and
 // stopped answering: unplugged, or an error).
 export function createDeckDevice({ onPress, onStatus, brightness = 60 } = {}) {
-  let deck = null, status = "off", sigs = [], queue = Promise.resolve(), level = brightness, keyPx = 72;
+  let deck = null, status = "off", level = brightness, keyPx = 72;
+  // want: what each key should show now; sent: the signature of what it shows. One loop sends the keys that differ, and
+  // reads `want` again before every key, so a key that changed twice while the deck was busy is drawn once, as it is
+  // now, never every state in between (before, each change went in a queue of its own and a quick run of presses left
+  // the deck working through old pictures).
+  let want = Array(KEY_COUNT).fill(null), sent = Array(KEY_COUNT).fill(undefined), pumping = false;
   const lastDown = new Map();
   let canvas = null;
   const setStatus = s => { if (s !== status) { status = s; onStatus?.(s); } };
 
   const lose = err => {
     if (err) console.warn("[deck]", err?.message || err);
-    const d = deck; deck = null; sigs = [];
+    const d = deck; deck = null; sent = Array(KEY_COUNT).fill(undefined);
     if (d) { d.removeAllListeners?.(); d.close?.().catch(() => {}); setStatus("lost"); }
   };
 
+  // The key to send next: the one held in hand (sel) first, so the highlight moves before the rest of a page fills in.
+  const nextKey = () => {
+    let first = -1;
+    for (let i = 0; i < KEY_COUNT; i++) {
+      if (sent[i] === keySig(want[i])) continue;
+      if (want[i]?.sel) return i;
+      if (first < 0) first = i;
+    }
+    return first;
+  };
+  async function pump() {
+    if (pumping) return;
+    pumping = true;
+    const d = deck, began = performance.now();
+    try {
+      for (let i = nextKey(); i >= 0 && deck === d; i = nextKey()) {
+        const key = want[i], sig = keySig(key), t0 = performance.now();
+        let t1 = t0;
+        if (!key) await d.clearKey(i);
+        else {
+          canvas ||= document.createElement("canvas");
+          if (canvas.width !== keyPx) canvas.width = canvas.height = keyPx;
+          drawKey(canvas.getContext("2d", { willReadFrequently: true }), key, keyPx);
+          t1 = performance.now();
+          await d.fillKeyCanvas(i, canvas);
+        }
+        sent[i] = sig;
+        const t2 = performance.now();
+        noteTime({ key: i, label: key?.label ?? "(dark)", waited: Math.round(t0 - began), draw: +(t1 - t0).toFixed(1), send: +(t2 - t1).toFixed(1), total: +(t2 - t0).toFixed(1) });
+      }
+    } catch (e) { if (deck === d) lose(e); }
+    finally { pumping = false; }
+    if (deck && deck === d && nextKey() >= 0) pump();   // keys changed after the last check
+  }
+
   async function attach(d) {
     if (deck) lose();
-    deck = d; sigs = Array(KEY_COUNT).fill(null);
+    deck = d; sent = Array(KEY_COUNT).fill(undefined);
     d.on("error", lose);
     d.on("down", control => {
       if (control?.type !== "button") return;
@@ -43,7 +113,9 @@ export function createDeckDevice({ onPress, onStatus, brightness = 60 } = {}) {
     const button = (d.CONTROLS || []).find(c => c.type === "button" && c.feedbackType === "lcd");
     keyPx = button?.pixelSize?.width || 72;
     try { await d.clearPanel(); await d.setBrightness(level); } catch (e) { lose(e); return false; }
+    sent = Array(KEY_COUNT).fill(keySig(null));   // a cleared panel: every key dark
     setStatus("connected");
+    pump();
     return true;
   }
 
@@ -53,7 +125,7 @@ export function createDeckDevice({ onPress, onStatus, brightness = 60 } = {}) {
     async connect() {
       if (!hidAvailable()) { setStatus("off"); return false; }
       const { requestStreamDecks } = await loadLib();
-      const [d] = await requestStreamDecks();
+      const [d] = await requestStreamDecks(OPEN_OPTIONS);
       if (!d) { if (status !== "connected") setStatus(deck ? "connected" : "none"); return false; }
       return attach(d);
     },
@@ -63,31 +135,18 @@ export function createDeckDevice({ onPress, onStatus, brightness = 60 } = {}) {
       if (deck) return true;
       try {
         const { getStreamDecks } = await loadLib();
-        const [d] = await getStreamDecks();
+        const [d] = await getStreamDecks(OPEN_OPTIONS);
         if (!d) { if (status !== "lost") setStatus("none"); return false; }
         return attach(d);
       } catch (e) { console.warn("[deck] reconnect", e?.message || e); if (status !== "lost") setStatus("none"); return false; }
     },
     // Draw the 15 keys (decklayout's entries); only the keys that changed are sent.
     show(keys) {
-      if (!deck) return;
-      const d = deck;
-      for (let i = 0; i < KEY_COUNT; i++) {
-        const key = keys?.[i] ?? null, sig = keySig(key);
-        if (sigs[i] === sig) continue;
-        sigs[i] = sig;
-        queue = queue.then(async () => {
-          if (deck !== d) return;
-          if (!key) { await d.clearKey(i); return; }
-          canvas ||= document.createElement("canvas");
-          canvas.width = canvas.height = keyPx;
-          drawKey(canvas.getContext("2d"), key, keyPx);
-          await d.fillKeyCanvas(i, canvas);
-        }).catch(e => { if (deck === d) lose(e); });
-      }
+      want = Array.from({ length: KEY_COUNT }, (_, i) => keys?.[i] ?? null);
+      if (deck) pump();
     },
     async setBrightness(p) { level = Math.max(5, Math.min(100, Number(p) || 60)); if (deck) await deck.setBrightness(level).catch(lose); },
-    async close() { const d = deck; deck = null; sigs = []; if (d) { await d.clearPanel().catch(() => {}); await d.close().catch(() => {}); } setStatus("none"); },
+    async close() { const d = deck; deck = null; sent = Array(KEY_COUNT).fill(undefined); if (d) { await d.clearPanel().catch(() => {}); await d.close().catch(() => {}); } setStatus("none"); },
     // navigator.hid's own connect / disconnect events: a deck unplugged is "lost" (the pill), plugged back in is reopened.
     watch() {
       if (!hidAvailable()) return () => {};

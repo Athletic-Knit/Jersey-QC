@@ -143,10 +143,11 @@ function deckInView(el) {
 }
 const deckOwner = () => deckStack.top(e => (e.elRef ? deckInView(e.elRef.current) : true));
 const keysOf = t => (typeof t?.keys === "function" ? t.keys() : t?.keys) || null;   // a function: read when drawn (the typed text)
+// One draw at the end of whatever is running now (a press, a render's effects). Not a debounce: before, every call put
+// the draw back 30 ms, so a screen that re-rendered often (the pass lock's countdown, the flash) kept pushing it on.
 function deckRefresh() {
-  if (!deckDevice || deckState !== "connected") return;
-  clearTimeout(deckTimer);
-  deckTimer = setTimeout(() => { deckDevice.show(keysOf(deckOwner()) || darkLayout()); }, 30);
+  if (!deckDevice || deckState !== "connected" || deckTimer) return;
+  deckTimer = setTimeout(() => { deckTimer = null; deckDevice.show(keysOf(deckOwner()) || darkLayout()); }, 0);
 }
 function deckPress(i) {
   const t = deckOwner(), key = keysOf(t)?.[i];   // looked up at the press: a key drawn a moment ago for a screen now covered does nothing
@@ -6284,14 +6285,11 @@ export function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onC
     return () => clearInterval(t);
   }, [lockLeft]);
   const lockSec = Number(passLock) > 0 ? Math.min(30, Number(passLock)) : 0;
-  // `fresh`: a size just chosen (the Stream Deck's key of another size): its ticks start empty and choosing it has
-  // cleared the lock, as a tap on its tab does.
   const goesToOf = g => (g?.teams && g.next ? g.teams.find(t => teamKey(t.team) === teamKey(g.next.team)) || null : null);
-  const passOf = (g, fresh = false) => {
+  const passOf = g => {
     if (!g?.next) return;
-    const pending = fresh ? mustTick : toTick;
-    if (pending.length) { if (fresh) setTicks({ at: `${last?.id ?? 0}|${g.key}`, ids: [pending[0].id] }); else tick(pending[0].id); return; }
-    if (!fresh && lockUntil.current > clockMs()) { setBlocked(b => b + 1); playTone("retry"); return; }
+    if (toTick.length) { tick(toTick[0].id); return; }
+    if (lockUntil.current > clockMs()) { setBlocked(b => b + 1); playTone("retry"); return; }
     const n = g.done + 1, to = goesToOf(g);
     onCount(g);
     clearTimeout(flashT.current);
@@ -6339,9 +6337,9 @@ export function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onC
     const i = groups.findIndex(g => g.key === cur?.key), j = Math.min(groups.length - 1, Math.max(0, (i < 0 ? 0 : i) + step));
     if (groups[j] && groups[j].key !== cur?.key) choose(groups[j].key);
   };
-  // The Stream Deck (docs/features/STREAM-DECK.md): a key a size; a press is a tap on that size and then Pass, so the
-  // checks, the pass lock and the flash are the screen's own. Another size is chosen first and passed on the next
-  // render, once the screen has it in hand (its checks start again, as a tap on its tab does).
+  // The Stream Deck (docs/features/STREAM-DECK.md): a key a size. A press on another size is a tap on its tab (it is
+  // chosen, nothing passes); a press on the size in hand is the pedal: the next check, then Pass, so the checks, the
+  // pass lock and the flash are the screen's own.
   const countRef = useRef(null);
   const [deckPageAt, setDeckPageAt] = useState({ key: null, page: 0 });   // MORE SIZES; a new size in hand turns to its own page
   const pages = pageCount(groups.length);
@@ -6357,7 +6355,9 @@ export function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onC
       if (act.startsWith("size:")) {
         if (flagStep) return;
         const g = groups.find(x => x.key === act.slice(5)); if (!g) return;
-        if (g.key === cur.key) pass(); else { choose(g.key); passOf(g, true); }
+        // Another size is only chosen (Arshil, 21 Dec 2026: a press passed a garment of a size he had only meant to
+        // turn to); the size in hand ticks its next check, then passes, as the pedal does.
+        if (g.key === cur.key) pass(); else choose(g.key);
       }
       else if (act === "undo") { if (lastHere) undo(); }
       else if (act === "flag") { if (!flagStep) setFlagStep("menu"); }
