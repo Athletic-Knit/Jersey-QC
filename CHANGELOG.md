@@ -2528,3 +2528,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `team-numbers-screens.test.jsx`, `count-size-only.test.jsx` unchanged and passing.
 - **Docs:** none (the layout's description is unchanged).
 - **Help:** none — only the spacing changed.
+
+## 2026-12-21 · The Type sizes grid moves with the arrow keys
+- **Asked (Arshil, 21 Dec 2026, with a screenshot of the board's Type sizes grid):** move up, down, left and right between the cells with the arrow keys, to type an order faster.
+- **Changed:** `SizeGridTable` (src/board/SizeGrid.jsx): `arrows` on the table's body. ↑ ↓ go to the same column of the row above or below, ← → along the row; in a text box (team, style, colour) ← → move along the text and leave the box only at its start or end; the TOTAL UNITS cell and the row's ✕ are passed over; the box reached is selected, so typing replaces it. ↑ ↓ no longer count a number box up or down (the station's ▲ ▼ buttons still do). The same grid is the outside-order form's, so it moves the same there.
+- **Tests:** `src/__tests__/size-grid-arrows.test.jsx` (up, down, along the sizes, past the ends, the text box's caret).
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
+- **Help:** board-assign

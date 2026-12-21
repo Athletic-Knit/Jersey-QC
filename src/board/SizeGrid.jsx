@@ -29,6 +29,35 @@ export function SizeGridTable({ rows, setRows, extra, setExtra, setErr = () => {
   const box = (on, disabled) => ({ width: 30, height: 30, borderRadius: 6, cursor: disabled ? "not-allowed" : "pointer", fontFamily: "inherit", fontSize: 15, fontWeight: 800, opacity: disabled ? 0.35 : 1,
     border: `2px solid ${on ? "var(--k-red)" : "var(--k-rule-3)"}`, background: on ? "var(--k-tint-red, var(--k-card))" : "var(--k-card)", color: on ? "var(--k-red-ink)" : "var(--k-ink-3)" });
   const qtyProps = numberBoxes ? { type: "number", min: 0, max: 1000 } : { inputMode: "numeric" };
+  // Arrow keys move between the cells, as in a spreadsheet (the co-op, 21 Dec 2026). In a text box ← and → first move along
+  // the text and leave the box only at its start or end; ↑ ↓ always leave it (a number box no longer counts up or down with
+  // them). The totals and the row's ✕ are passed over; a box reached is selected, so typing replaces what was in it.
+  const arrows = e => {
+    const step = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+    if (!step || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const el = e.target, td = el.closest?.("td"), tr = td?.parentElement, body = e.currentTarget;
+    if (!td || !tr || tr.parentElement !== body) return;
+    if (step[1] && el.tagName === "INPUT" && el.type !== "number") {
+      let a = null, b = null;
+      try { a = el.selectionStart; b = el.selectionEnd; } catch { /* a box with no caret */ }
+      if (a !== null && (a !== b || (step[1] < 0 ? a > 0 : b < el.value.length))) return;
+    }
+    const target = (r, c) => {
+      const cell = body.rows[r]?.cells[c];
+      const f = cell?.querySelector("input, button");
+      return f && !f.disabled && !/^Remove row/.test(f.getAttribute("aria-label") || "") ? f : null;
+    };
+    let r = tr.sectionRowIndex, c = td.cellIndex, to = null;
+    for (;;) {
+      r += step[0]; c += step[1];
+      if (r < 0 || r >= body.rows.length || c < 0 || c >= (body.rows[r]?.cells.length || 0)) break;
+      if ((to = target(r, c))) break;
+    }
+    e.preventDefault();
+    if (!to) return;
+    to.focus();
+    if (to.tagName === "INPUT") try { to.select(); } catch { /* nothing to select */ }
+  };
   return (
     <>
       <div style={{ overflowX: "auto" }}>
@@ -48,7 +77,7 @@ export function SizeGridTable({ rows, setRows, extra, setExtra, setErr = () => {
               {cols.map(z => <th key={z} style={th}>{z}{extra.includes(z) && <button type="button" onClick={() => dropCol(z)} aria-label={`Take off the ${z} column`} title={`Take off the ${z} column`} style={{ marginLeft: 4, border: 0, background: "transparent", cursor: "pointer", color: "var(--k-red-ink)", fontWeight: 800 }}>✕</button>}</th>)}
             </tr>
           </thead>
-          <tbody>
+          <tbody onKeyDown={arrows} data-testid="size-grid-body">
             {rows.map((r, i) => (
               <tr key={i} data-testid={`size-grid-row-${i}`}>
                 {teamCol && <td style={td}><input value={r.team || ""} onChange={e => set(i, { team: e.target.value })} aria-label={`Row ${i + 1} team`} placeholder="Storms" maxLength={60} style={{ ...input, width: "100%", padding: "6px 8px", boxSizing: "border-box" }} /></td>}
@@ -70,7 +99,7 @@ export function SizeGridTable({ rows, setRows, extra, setExtra, setErr = () => {
       </div>
       <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 10 }}>
         <Btn onClick={() => setRows(rs => [...rs, blankRow()])} data-testid="size-grid-add-row">＋ Add a row</Btn>
-        <span style={{ fontSize: 14, color: "var(--k-ink-3)" }}>{teamCol ? "Team, style and colour are optional (a team: the order can be sorted by team). " : "Style and colour are optional. "} A goalie row (G) reads AG-XL / YG-M / LG-M. Tab moves along the row.</span>
+        <span style={{ fontSize: 14, color: "var(--k-ink-3)" }}>{teamCol ? "Team, style and colour are optional (a team: the order can be sorted by team). " : "Style and colour are optional. "} A goalie row (G) reads AG-XL / YG-M / LG-M. Tab or the arrow keys move between the boxes.</span>
       </div>
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 10 }} data-testid="size-grid-columns">
         <span style={{ fontSize: 15, fontWeight: 700 }}>Another size:</span>
