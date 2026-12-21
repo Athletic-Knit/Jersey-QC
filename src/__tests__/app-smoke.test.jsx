@@ -311,10 +311,17 @@ describe("the station screen", () => {
   });
   // Start a box (the owner, 8 Dec 2026): the box's size, then a tap on each size (team) that goes in it; nothing is marked
   // to start with. `none`: the ones left out (every other one is tapped). Nothing prints.
+  // By team (UAT, 21 Dec 2026) a tile a team takes all of it; a team with a size left out ("Navy A-L") opens Pick sizes and
+  // its other sizes are tapped one by one.
   const pickAll = (none = []) => {
+    const partly = l => none.some(n => n.startsWith(`${l} `));
     for (const b of screen.getAllByRole("button", { name: / into the box$/ })) {
       const l = b.getAttribute("aria-label").replace(/ into the box$/, "");
-      if (!none.includes(l) && b.getAttribute("aria-pressed") !== "true") fireEvent.click(b);
+      if (partly(l)) fireEvent.click(screen.getByTestId(`pick-sizes-${l.toLowerCase()}`));
+    }
+    for (const b of screen.getAllByRole("button", { name: / into the box$/ })) {
+      const l = b.getAttribute("aria-label").replace(/ into the box$/, "");
+      if (!none.includes(l) && !partly(l) && b.getAttribute("aria-pressed") !== "true") fireEvent.click(b);
     }
   };
   const startBox = async (size, none = []) => {
@@ -345,7 +352,7 @@ describe("the station screen", () => {
     expect(screen.getAllByRole("button", { name: / into the box$/ }).every(b => b.getAttribute("aria-pressed") === "false")).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: /^Large box$/ }));
     pickAll(["Red"]);                                                                           // a tap a size of Navy: all of it on the table
-    fireEvent.click(screen.getByRole("button", { name: /▶ Start the box · Navy .+ \+ Navy .+ 2$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /▶ Start the box · Team 1 2$/ }));
     await screen.findByText(/Box 1 started: Navy in a large box, 2 garments in it\. Its packing list prints at Box done\./);
     await settle();
     expect(prints()).toHaveLength(0);                                                       // no BOX label
@@ -397,7 +404,7 @@ describe("the station screen", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /▶ Start packing/ })[0]);
     fireEvent.click(screen.getByRole("button", { name: /^Large box$/ }));
     pickAll(["Red"]);
-    fireEvent.click(screen.getByRole("button", { name: /▶ Start the box · Navy .+ \+ Navy .+ 2$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /▶ Start the box · Team 1 2$/ }));
     await screen.findByText(/Box 1 started: Navy in a large box/);
     hubCalls.length = 0;
     fireEvent.click(screen.getByRole("button", { name: /^Box done$/ }));
@@ -493,7 +500,7 @@ describe("the station screen", () => {
     hubCalls.length = 0;
     await putFrom("Red", 1, "1");
     await screen.findByText(/1 Red goes in Box 1/);
-    expect(screen.getByText("Navy + Red")).toBeTruthy();                                    // the box's card
+    expect(screen.getByTestId("box-teams").textContent).toBe("Team 1NavyTeam 2Red");        // the box's card: both teams, numbered
     expect(screen.queryByRole("button", { name: "Put Red in Box 1" })).toBeNull();   // nothing of Red on the table
     await settle();
     expect(prints("binticket")).toHaveLength(0);
@@ -615,11 +622,38 @@ describe("the station screen", () => {
     await resumeOrder({ ...noBoxes, roster: [...twoTeams, { _id: 3, name: "Lee", number: "4", team: "Navy", size: "A-L", scanned: false }] });
     fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
     await screen.findByText(/On the table · [1-9]/);
-    const lines = () => screen.getAllByTestId("pack-counts").map(x => x.textContent);
-    expect(lines()).toContain("2 A-L · 0 in boxes · 1 on the table · 1 to scan");
+    // By team (UAT, 21 Dec 2026): a sizes table under ▸ Sizes, a column a size and Total, a row of nothing left out.
+    const rowsOf = t => [...t.querySelectorAll("tbody tr")].map(tr => [...tr.children].map(td => td.textContent).join("|"));
+    const navy = () => screen.getAllByTestId("table-card").find(c => /Navy/.test(c.textContent));
+    fireEvent.click(within(navy()).getByTestId("table-card-sizes"));
+    const t1 = within(navy()).getByTestId("table-card-size-table");
+    expect([...t1.querySelectorAll("thead th")].map(th => th.textContent)).toEqual(["Size", "A-M", "A-L", "Total"]);   // rack order
+    expect(rowsOf(t1)).toEqual(["On the table|1|1|2", "To scan||1|1"]);   // In boxes: nothing, left out
     await startBox("Large box", ["Red"]);
     await screen.findByText(/Box 1 started/);
-    await waitFor(() => expect(lines()).toContain("2 A-L · 1 in boxes · 0 on the table · 1 to scan"));   // on Box 1's card, under A-L
+    fireEvent.click(screen.getByTestId("box-sizes"));
+    const t2 = screen.getByTestId("box-size-table");
+    expect([...t2.querySelectorAll("thead th")].map(th => th.textContent)).toEqual(["Team", "A-M", "A-L", "Total"]);
+    expect(rowsOf(t2)).toEqual(["1 · Navy|1|1|2"]);
+  });
+  // UAT, 21 Dec 2026: by team, the teams go by their number (the most garments is Team 1) on the table, in Start a box and
+  // in a box; the box's sizes table has a row a team and a Total row.
+  it("by team: cards, Start a box tiles and the box table go by team number, with a Total row", async () => {
+    const rows = [...twoTeams, { _id: 3, name: "Gray", number: "4", team: "Red", size: "A-M", scanned: "pass" }, { _id: 4, name: "Lee", number: "5", team: "Red", size: "A-S", scanned: "pass" }];
+    await resumeOrder({ ...noBoxes, roster: rows });                                          // Red 3, Navy 2: Red is Team 1
+    fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
+    await screen.findByText(/On the table · [1-9]/);
+    expect(screen.getAllByTestId("table-card").map(c => c.querySelector("strong").textContent)).toEqual(["Team 1Red", "Team 2Navy"]);
+    fireEvent.click(screen.getAllByRole("button", { name: /▶ Start packing/ })[0]);
+    expect(screen.getAllByTestId(/^start-team-/).map(t => t.getAttribute("data-testid"))).toEqual(["start-team-red", "start-team-navy"]);
+    fireEvent.click(screen.getByRole("button", { name: /^Large box$/ }));
+    pickAll();
+    fireEvent.click(screen.getByRole("button", { name: /▶ Start the box · Team 1 \+ Team 2 5$/ }));
+    await screen.findByText(/Box 1 started/);
+    expect(screen.getByTestId("box-teams").textContent).toBe("Team 1RedTeam 2Navy");
+    fireEvent.click(screen.getByTestId("box-sizes"));
+    const t = screen.getByTestId("box-size-table");
+    expect([...t.querySelectorAll("tbody tr")].map(tr => [...tr.children].map(td => td.textContent).join("|"))).toEqual(["1 · Red|2|1||3", "2 · Navy||1|1|2", "Total|2|2|1|5"]);
   });
   // An open box can be looked into and changed: one by one (✕ Remove) or by size (− n +, Back to the table), its size.
   const startNavy = async (size = "Medium box") => {
@@ -698,12 +732,15 @@ describe("the station screen", () => {
     await resumeOrder(noBoxes);
     fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
     await screen.findByText(/On the table · [1-9]/);
-    fireEvent.click(screen.getByRole("button", { name: "▶ Start a box for Navy" }));
-    expect(screen.getByRole("button", { name: "Navy A-M into the box" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "▶ Start a box for Team 1" }));
+    expect(screen.getByRole("button", { name: "Navy into the box" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByRole("button", { name: "Red into the box" }).getAttribute("aria-pressed")).toBe("false");   // another card's: not marked
+    fireEvent.click(screen.getByTestId("pick-sizes-navy"));                                   // its sizes, one by one
+    expect(screen.getByRole("button", { name: "Navy A-M into the box" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Navy A-L into the box" }));          // off
+    expect(screen.getByTestId("start-team-navy").textContent).toMatch(/1 of 2 picked/);
     fireEvent.click(screen.getByRole("button", { name: /^Medium box$/ }));
-    fireEvent.click(screen.getByRole("button", { name: /▶ Start the box · Navy A-M 1/ }));
+    fireEvent.click(screen.getByRole("button", { name: /▶ Start the box · Team 1 A-M 1/ }));
     await screen.findByText(/Box 1 started/);
     expect(screen.getByRole("button", { name: /Jerseys \(1\)/ })).toBeTruthy();             // #7 (A-M) only
     expect(screen.getByRole("button", { name: "Put Navy in Box 1" }).textContent).toMatch(/\(1\)/);      // A-L still on the table
@@ -714,9 +751,9 @@ describe("the station screen", () => {
     await resumeOrder({ ...noBoxes, roster: rows });
     fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
     await screen.findByText(/On the table · [1-9]/);
-    fireEvent.click(screen.getByRole("button", { name: "▶ Start a box for Red" }));
-    expect((await screen.findByTestId("start-short-red|a-s")).textContent).toBe("🚩 1 flagged · ❓ 1 missing");
-    expect(screen.queryByTestId("start-short-navy|a-m")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "▶ Start a box for Team 2" }));
+    expect((await screen.findByTestId("start-short-red")).textContent).toBe("🚩 1 flagged · ❓ 1 missing");
+    expect(screen.queryByTestId("start-short-navy")).toBeNull();
   });
   // The owner's case (8 Dec 2026): a size that fills more than a box. Put in and Take out take a number typed once.
   const al = Array.from({ length: 6 }, (_, i) => ({ _id: 10 + i, name: i ? `P${i + 1}` : "Smith", number: String(i + 1), team: "Navy", size: "A-L", scanned: i < 4 ? "pass" : false }));

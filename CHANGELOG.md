@@ -2542,3 +2542,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `size-grid-arrows.test.jsx` (a quantity box with the caret mid-number, a selected style box).
 - **Docs:** CLAUDE.md.
 - **Help:** board-assign
+
+## 2026-12-21 · Packing by team: a line a team, sizes in a table
+- **Asked (Arshil, UAT of 21 Dec 2026, with screenshots of order 565656):** on an order sorted by team the Packing screen, Start a box and an open box listed every size of every team; show the team number beside the team, one line (or tile) a team with its sizes in a dropdown, in team-number order. After a mock-up: the sizes as a table with a Total column, on the table cards and the box.
+- **Changed:** App.jsx: `TeamTag`, `teamParts`, `teamNoOf`, `SizeTable`, `Fold`; `PackingScreen` (`teamNums`, groups sorted by number), `TableCard` (one line, ▸ Sizes table), `StartBoxModal` (a tile a team, ▸ Pick sizes), `PackingRow` (teams named with numbers, one teams-by-sizes table with totals, what is still on the table). Only orders sorted by team.
+- **Tests:** app-smoke: the Start a box, flagged/missing, mixed box, Into Box and sizes tests moved to the tiles and tables; a new test for team-number order and the box table's Total row.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
+- **Help:** packing
