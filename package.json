@@ -15,6 +15,7 @@
     "db:reporting": "node db/gen-reporting.mjs"
   },
   "dependencies": {
+    "@elgato-stream-deck/webhid": "7.9.0",
     "@fontsource/atkinson-hyperlegible": "^5.3.0",
     "@fontsource/barlow": "^5.3.0",
     "@fontsource/barlow-condensed": "^5.3.0",

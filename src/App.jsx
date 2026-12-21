@@ -23,7 +23,7 @@
 //                                    FinishOrderModal, RosterCompleteModal
 //   App                              state, scan flow (doRunScan), result actions,
 //                                    order start and finish, the station layout
-import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo, Fragment, lazy, Suspense, createContext, useContext } from "react";
+import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo, Fragment, lazy, Suspense, createContext, useContext, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { setBinBase, getBinBase, teamLabel, orderTeamNumbers, countWords, lastPassedText, isBlankRow, SCAN_WORDS, COUNT_WORDS, parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, binCount, binFieldOf, binOfRow, binContents, closeBin, boxNameWithCarried, bySize, dropFromClosed, listReprinted, putInClosed, clearLeft, inBin, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, carriedParts, blankGroups, sortCandidates, capSameRows, lastSizeRank, lastSizeLetter, shortSize, goalieSize, asGoalie, isGoalieSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS, subsOf, boxOfPart, subKeyOfRow, moveBox, mapEntries, partFieldOf, packable, withBoxes, explicitBins, putInBox, openBoxWith, outOfBox, packCounts, addCarriedBox } from "./lib/roster.js";
 import { repeatsOfOrder, repeatLine } from "./lib/repeats.js";
@@ -118,6 +118,75 @@ import { packBoxes, teamLabelJobs, boxListJobs, boxListLabels, boxFaceJobs, flag
 import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, JERSEY_TYPES, jerseyTypeOf, jerseyTypeLabel, reasonGroupsFor, reasonsFor, setFlagCatalogue, flagOf, ROLES, STATIONS, stationOf, PIN_REQUIRED, DEFAULT_SETTINGS, severityOf, reasonCategory, FIXED_AT_STATION, GARMENT_MENU, DEFAULT_ORDER_GARMENT, LABEL_ROLLS } from "./config.js";
 import { garment as garmentShape, garmentOf, garmentView, toView, fromView, spotAt, spotWords, rosterGarment, orderGarmentOf, SIDES, sideLabel, MAX_SPOTS, MARKS_LIMIT, GARMENT_GROUPS, stopSpot, styleKind } from "./lib/garments.js";
 
+
+import { createDeckStack, countKeys, keypadKeys, scanKeys, cameraKeys, darkLayout, pageOf, pageCount } from "./lib/decklayout.js";
+import { createDeckDevice, hidAvailable } from "./lib/streamdeck.js";
+import { loadDeckSettings, saveDeckSettings } from "./lib/persist.js";
+
+// ── The Stream Deck (docs/features/STREAM-DECK.md; plan approved 11 Dec 2026, layouts 21 Dec 2026) ──────────────────
+// Every screen that has keys for the deck says so while it shows (useDeck): the camera screen, a result screen, the
+// count screen, any on-screen keypad. The newest one still in view owns the 15 keys; when it closes, or something
+// without keys covers it (a dialog, Help, the idle screen), the deck goes back to the one underneath, which goes dark
+// when it is covered too. A key press runs exactly what the screen's button or key runs, through the screen's own
+// guards; the screen works the same with no deck.
+const deckStack = createDeckStack();
+let deckDevice = null, deckState = "off", deckTimer = null;
+const deckWatchers = new Set();
+// In view: its middle is not under anything else (a dialog, the idle screen). jsdom has no elementFromPoint: in view.
+function deckInView(el) {
+  if (!el) return false;
+  if (typeof document === "undefined" || typeof document.elementFromPoint !== "function") return true;
+  const r = el.getBoundingClientRect();
+  if (!r.width || !r.height) return false;
+  const hit = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 40));
+  return !!hit && (el === hit || el.contains(hit));
+}
+const deckOwner = () => deckStack.top(e => (e.elRef ? deckInView(e.elRef.current) : true));
+const keysOf = t => (typeof t?.keys === "function" ? t.keys() : t?.keys) || null;   // a function: read when drawn (the typed text)
+function deckRefresh() {
+  if (!deckDevice || deckState !== "connected") return;
+  clearTimeout(deckTimer);
+  deckTimer = setTimeout(() => { deckDevice.show(keysOf(deckOwner()) || darkLayout()); }, 30);
+}
+function deckPress(i) {
+  const t = deckOwner(), key = keysOf(t)?.[i];   // looked up at the press: a key drawn a moment ago for a screen now covered does nothing
+  if (key?.act && t.press) t.press(key.act);
+  deckRefresh();
+}
+// For the tests (no device): what the deck shows now, and a press of key i (0-14).
+// eslint-disable-next-line react-refresh/only-export-components
+export const deckKeysNow = () => keysOf(deckOwner()) || darkLayout();
+// eslint-disable-next-line react-refresh/only-export-components
+export const deckPressKey = i => deckPress(i);
+// The one deck of this page, made on first use (Settings → Stream Deck, or a deck allowed before at page start).
+// eslint-disable-next-line react-refresh/only-export-components
+export function stationDeck() {
+  if (!deckDevice) {
+    deckDevice = createDeckDevice({ brightness: loadDeckSettings().brightness, onPress: deckPress,
+      onStatus: s => { deckState = s; deckWatchers.forEach(f => f(s)); if (s === "connected") deckRefresh(); } });
+    deckDevice.watch();
+    setInterval(deckRefresh, 700);   // a dialog with no keys opening over a screen changes nothing React tells us about
+  }
+  return deckDevice;
+}
+// spec: { keys (decklayout's 15 entries, or a function giving them when drawn), press(act), elRef (the screen's element: it owns the deck only while in view;
+// none: the station's own screen at the bottom of the stack) }. Kept in a ref, so a new render never moves it.
+function useDeck(spec) {
+  const ref = useRef(null);
+  useEffect(() => { ref.current = spec; deckRefresh(); });   // first: the entry has this render's keys before it is added
+  useEffect(() => { const id = deckStack.add(ref); deckRefresh(); return () => { deckStack.remove(id); deckRefresh(); }; }, []);
+}
+const deckSubscribe = f => { deckWatchers.add(f); return () => { deckWatchers.delete(f); }; };
+function useDeckStatus() { return useSyncExternalStore(deckSubscribe, () => deckState, () => "off"); }
+// A deck key that stands for one of the station's keys (scan, select, retry, the arrows, Esc) is sent as that key, so
+// the screen's own handler, with its guards, decides what it does.
+function deckSendKey(code) {
+  if (!code) return;
+  const key = code === "Enter" || code === "NumpadEnter" ? "Enter" : code === "Escape" ? "Escape" : code === "Space" ? " " : /^Key[A-Z]$/.test(code) ? code.slice(3).toLowerCase() : /^Digit[0-9]$/.test(code) ? code.slice(5) : code;
+  const target = document.body || document;
+  target.dispatchEvent(new KeyboardEvent("keydown", { code, key, bubbles: true, cancelable: true }));
+  target.dispatchEvent(new KeyboardEvent("keyup", { code, key, bubbles: true, cancelable: true }));
+}
 
 const S_PASS    = "pass";
 const S_FLAGGED = "flagged";
@@ -238,8 +307,16 @@ const KEY_NAMES = { "␣": "Space", "⌧": "Clear", ",": "Next number" };
 export function ScreenKeys({ layout = "digits", onKey, onEnter, enterLabel = "OK", fit = false }) {
   const rows = KEY_ROWS[layout] || KEY_ROWS.digits;
   const wide = fit || layout === "digits" || layout === "shipdigits";
+  // The Stream Deck (docs/features/STREAM-DECK.md): the same keys, sent to the same onKey / onEnter. Letters stay on the
+  // screen; Clear and Next number only where this keypad has them. Key 14 shows the box being typed in.
+  const keysRef = useRef(null);
+  const has = k => rows.some(r => r.includes(k));
+  const typing = () => (["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName) ? document.activeElement.value : "");
+  useDeck({ elRef: keysRef,
+    keys: () => keypadKeys({ clear: has("⌧"), next: has(","), typed: typing(), enter: has("⏎") ? enterLabel : null }),
+    press: act => { if (act === "enter") onEnter?.(); else if (act.startsWith("k:") && has(act.slice(2))) onKey(act.slice(2)); } });
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 10, userSelect: "none" }}>
+    <div ref={keysRef} style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 10, userSelect: "none" }}>
       {rows.map((r, i) => (
         <div key={i} style={{ display: "flex", gap: 6, justifyContent: "center" }}>
           {r.map(k => (
@@ -3213,11 +3290,30 @@ export function ScanOverlay({ state, actions, binMap, extraCols, jerseyType = ""
     );
   };
 
+  // The Stream Deck (docs/features/STREAM-DECK.md): OK, the arrows, Retry and Esc are sent as the station's own keys, so
+  // this screen's key handler decides (quiet times, the mouse-only Retry on a green, a tap-only row); Flag, Back, Photo,
+  // By hand press their button, never a disabled or mouse-only one; Put aside its button. Nothing while a dialog is over
+  // this screen or the STOP sign question is up.
+  const overlayRef = useRef(null);
+  const canAside = !!actions.putAside && ["confirm", "pick", "close", "flag", "duplicate"].includes(mode);
+  useDeck({ elRef: overlayRef,
+    keys: scanKeys({ mode, options, selectedIdx, paused: paused || stopAsk, canAside, nextCheck: toTick[0]?.label || "", toTickCount: toTick.length }),
+    press: act => {
+      if (paused || stopAsk) return;
+      if (act === "key:ok") deckSendKey(confirmKey);
+      else if (act === "key:up") deckSendKey(upKey);
+      else if (act === "key:down") deckSendKey(cancelKey);
+      else if (act === "key:retry") deckSendKey(retryKey);
+      else if (act === "key:esc") deckSendKey("Escape");
+      else if (act === "aside") { if (canAside) actions.putAside(); }
+      else if (act.startsWith("fire:")) { const o = options.find(x => x.id === act.slice(5)); if (o && !o.disabled && !o.mouseOnly) fire(o); }
+    } });
+
   // The 116 px at the bottom is room for the scan thumbnail. The flag menu does not draw it
   // (isMenu below), so it keeps the room: Decoration's 13 tiles then fit at 1080p with the
   // jersey-type bar showing (1 Dec 2026).
   return (
-    <div style={{ position: embedded ? "absolute" : "fixed", inset: 0, zIndex: 1000, background: bg, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "safe center", userSelect: "none", padding: compact ? "12px 0" : state.scan?.thumb && !isGreen && !isList && !isSizePick && !isLocate && !isMenu ? "16px 0 116px" : "16px 0", overflowY: "auto", containerType: "size" }}>
+    <div ref={overlayRef} style={{ position: embedded ? "absolute" : "fixed", inset: 0, zIndex: 1000, background: bg, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "safe center", userSelect: "none", padding: compact ? "12px 0" : state.scan?.thumb && !isGreen && !isList && !isSizePick && !isLocate && !isMenu ? "16px 0 116px" : "16px 0", overflowY: "auto", containerType: "size" }}>
 
       {/* Help on this screen's topics (the owner, 1 Dec 2026): a tap only, the pedal and the arrows never reach it. */}
       {onHelp && <HelpChip onClick={() => onHelp(helpScreenOfOverlay(mode))} style={{ position: "absolute", top: 10, left: 12, zIndex: 4 }} />}
@@ -4056,6 +4152,48 @@ function MeasureSettings({ temp, setTemp, tools, labelSt }) {
     </div>
   );
 }
+// Settings → Stream Deck (docs/features/STREAM-DECK.md, 21 Dec 2026): this PC's deck. Connect shows Edge's list of
+// decks once; after that the deck is opened by itself when the page starts. Takes effect at once (no Save needed): the
+// two settings belong to the PC (persist.js), like the camera.
+const DECK_WORDS = {
+  off: "This browser cannot reach a Stream Deck (WebHID is missing: use Edge or Chrome).",
+  none: "No Stream Deck connected. Plug it in, quit the Elgato Stream Deck app, then Connect.",
+  connected: "Connected. Its keys follow the screen.",
+  lost: "The Stream Deck is not answering: check its cable, or quit the Elgato app. It comes back by itself when plugged in.",
+};
+function DeckSettings({ labelSt }) {
+  const status = useDeckStatus();
+  const [cfg, setCfg] = useState(loadDeckSettings);
+  const [err, setErr] = useState("");
+  const can = hidAvailable();
+  const change = v => { const next = { ...cfg, ...v }; setCfg(next); saveDeckSettings(next); return next; };
+  const connect = async () => {
+    setErr("");
+    try { change({ on: true }); await stationDeck().connect(); }
+    catch (e) { setErr(`Could not open the Stream Deck: ${e?.message || e}. Is the Elgato app still running?`); }
+  };
+  const btn = { ...btnGhost, fontSize: 16, padding: "8px 14px" };
+  return (
+    <div data-testid="deck-settings" style={{ marginBottom: 18 }}>
+      <div style={labelSt}>Stream Deck</div>
+      <div role="status" data-testid="deck-status" style={{ fontSize: 15, marginBottom: 8, color: status === "connected" ? "var(--k-green)" : status === "lost" ? "var(--k-red-ink)" : "var(--k-ink-2)" }}>{DECK_WORDS[can ? (status === "off" ? "none" : status) : "off"]}</div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <button data-testid="deck-connect" onClick={connect} disabled={!can} style={btn}>{status === "connected" ? "Connect another" : "Connect"}</button>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 16, color: "var(--k-ink-2)", cursor: "pointer" }}>
+          <input type="checkbox" checked={cfg.on} disabled={!can} onChange={e => { change({ on: e.target.checked }); if (e.target.checked) stationDeck().reconnect(); else stationDeck().close(); }} />
+          Use the Stream Deck on this PC
+        </label>
+        <span style={{ fontSize: 15, color: "var(--k-ink-3)", marginLeft: 8 }}>Brightness</span>
+        {[20, 40, 60, 80, 100].map(b => (
+          <button key={b} aria-pressed={cfg.brightness === b} onClick={() => { change({ brightness: b }); stationDeck().setBrightness(b); }} disabled={!can}
+            style={{ ...btn, padding: "6px 10px", fontWeight: cfg.brightness === b ? 800 : 400, borderColor: cfg.brightness === b ? "var(--k-blue)" : "var(--k-rule-3)" }}>{b}%</button>
+        ))}
+      </div>
+      {err && <div role="alert" style={{ fontSize: 15, marginTop: 6, color: "var(--k-red-ink)" }}>{err}</div>}
+      <div style={{ fontSize: 14, color: "var(--k-ink-3b)", marginTop: 6 }}>Every key does what a button or key on the screen does; the screen works the same without it.</div>
+    </div>
+  );
+}
 function SettingsPanel({ settings, cameras, onSave, onClose, measureTools = null }) {
   const [temp,      setTemp]      = useState(settings);
   const [listening, setListening] = useState(null);
@@ -4214,6 +4352,7 @@ function SettingsPanel({ settings, cameras, onSave, onClose, measureTools = null
         </div>
 
         <MeasureSettings temp={temp} setTemp={setTemp} tools={measureTools} labelSt={labelSt} />
+        <DeckSettings labelSt={labelSt} />
 
         {problems.length > 0 && (
           <div style={{ fontSize: 15, color: "var(--k-red-ink)", marginBottom: 12, padding: "10px 14px", background: "var(--k-tint-red-faint)", borderRadius: 6 }}>
@@ -5225,7 +5364,7 @@ function CountDialog({ mode = "in", bin, items, first = null, start = "", onDone
       <div style={{ fontSize: 22, fontWeight: 800, color: "var(--k-amber-ink-2)" }}>{into ? `${max} ${item.label} on the table. How many go in?` : `${max} ${item.label} in it. How many come out?`}</div>
       <div style={{ display: "flex", gap: 22, flexWrap: "wrap", alignItems: "flex-start" }}>
         <div style={{ display: "grid", gap: 8 }}>
-          <WeightPad value={sel ? String(count) : n} onChange={setN} unit="pcs" />
+          <WeightPad value={sel ? String(count) : n} onChange={setN} unit="pcs" done={{ label: into ? `Put ${count} in` : `Take ${count} out`, ok, run: go }} />
         </div>
         <div style={{ display: "grid", gap: 10, flex: anyNamed ? 1 : "none", minWidth: anyNamed ? 260 : 0, alignContent: "start" }}>
           {over && <div role="alert" style={{ fontSize: 18, fontWeight: 800, color: "var(--k-red-ink)" }}>Only {max} {into ? "on the table" : "in the box"}.</div>}
@@ -5254,8 +5393,19 @@ function CountDialog({ mode = "in", bin, items, first = null, start = "", onDone
 const weightOk = v => /^\d{1,3}(\.\d)?$/.test(v) && Number(v) > 0 && Number(v) < 200;
 // `unit` "pcs" (Box done's count, 2 Dec 2026): whole numbers, no decimal key.
 const countOk = v => /^\d{1,3}$/.test(v);
-function WeightPad({ value, onChange, unit = "lb" }) {
+function WeightPad({ value, onChange, unit = "lb", done = null }) {
   const whole = unit !== "lb", ok = whole ? countOk : weightOk;
+  // The Stream Deck (docs/features/STREAM-DECK.md): the same digits, and key 15 is the dialog's own button (`done`),
+  // lit only while that button would work.
+  const padRef = useRef(null);
+  useDeck({ elRef: padRef,
+    keys: keypadKeys({ decimal: !whole, typed: value ? `${value}` : "", unit, enter: done && done.ok ? done.label : null }),
+    press: act => {
+      if (act === "enter") { if (done?.ok) done.run(); return; }
+      const d = act.slice(2);
+      if (d === "⌫") onChange(v => v.slice(0, -1));
+      else if (/^[0-9]$/.test(d) || (d === "." && !whole)) onChange(v => (v + d).slice(0, whole ? 3 : 5));
+    } });
   useEffect(() => {
     const h = e => {
       if (whole ? /^[0-9]$/.test(e.key) : /^[0-9.]$/.test(e.key)) { e.preventDefault(); onChange(v => (v + e.key).slice(0, whole ? 3 : 5)); }
@@ -5269,7 +5419,7 @@ function WeightPad({ value, onChange, unit = "lb" }) {
       style={{ fontFamily: FONT_DISPLAY, fontSize: 32, fontWeight: 800, padding: "10px 0", borderRadius: 10, border: "1px solid var(--k-rule-3)", background: "var(--k-field)", color: "var(--k-ink-1)", cursor: "pointer" }}>{k}</button>
   );
   return (
-    <div style={{ display: "grid", gap: 10, width: "100%", maxWidth: 360 }}>
+    <div ref={padRef} style={{ display: "grid", gap: 10, width: "100%", maxWidth: 360 }}>
       <div aria-live="polite" style={{ fontFamily: FONT_DISPLAY, fontSize: 64, fontWeight: 900, lineHeight: 1, padding: "10px 18px", borderRadius: 12, border: `2px solid ${value && !ok(value) ? "var(--k-red)" : "var(--k-blue)"}`, background: "var(--k-field)", fontVariantNumeric: "tabular-nums", minHeight: 64 }}>
         {value || <span style={{ color: "var(--k-ink-3)" }}>0</span>} <span style={{ fontSize: 28, color: "var(--k-ink-3)" }}>{unit}</span>
       </div>
@@ -5314,7 +5464,7 @@ function WeighModal({ box, on, estimate, onSave, onBack, start = "weight", cap =
   if (step === "count") return (
     <PackDialog title={`How many are in Box ${box.bin}?`} onBack={() => (start === "count" && same ? onBack() : setStep("weight"))} wide>
       <div style={{ display: "flex", gap: 22, flexWrap: "wrap", alignItems: "flex-start" }}>
-        <WeightPad value={count} onChange={setCount} unit="pcs" />
+        <WeightPad value={count} onChange={setCount} unit="pcs" done={{ label: "Save", ok: countOk(count) && Number(count) > 0, run: () => onSave({ lb, count: Number(count) }) }} />
         <div style={{ display: "grid", gap: 10, flex: 1, minWidth: 240, alignContent: "start" }}>
           <div style={{ fontSize: 18, color: "var(--k-ink-2)" }}>Count the garments in the box and type how many. Your count is kept with the weight ({lb} lb) and teaches the app; the box still holds what the screen says ({n}).</div>
           <WeightEstimate on={on} est={est} putIn={n} />
@@ -5327,7 +5477,7 @@ function WeighModal({ box, on, estimate, onSave, onBack, start = "weight", cap =
   return (
     <PackDialog title={`Weigh Box ${box.bin}`} onBack={onBack} wide>
       <div style={{ display: "flex", gap: 22, flexWrap: "wrap", alignItems: "flex-start" }}>
-        <WeightPad value={weight} onChange={setWeight} />
+        <WeightPad value={weight} onChange={setWeight} done={{ label: "Save", ok: lb !== null, run: () => onSave({ lb }) }} />
         <div style={{ display: "grid", gap: 10, flex: 1, minWidth: 240, alignContent: "start" }}>
           <div style={{ fontSize: 18, color: "var(--k-ink-2)" }}>Put the box on the scale as it is now and type its weight. {box.size ? sizeName(box.size) : "Size not set"} · {n} {n === 1 ? "garment" : "garments"} in it.{last ? ` Last weighed: ${last.lb} lb.` : ""}</div>
           <WeightEstimate on={on} est={est} putIn={n} />
@@ -5518,7 +5668,7 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team", on = f
   if (step === "weight") return (
     <PackDialog title={`Weight of Box ${box.bin}`} onBack={back} wide>
       <div style={{ display: "flex", gap: 22, flexWrap: "wrap", alignItems: "flex-start" }}>
-        <WeightPad value={weight} onChange={setWeight} />
+        <WeightPad value={weight} onChange={setWeight} done={{ label: "Close the box", ok: weightOk(weight), run: () => finish(Number(weight)) }} />
         <div style={{ display: "grid", gap: 10, flex: 1, minWidth: 240, alignContent: "start" }}>
           <div style={{ fontSize: 18, color: "var(--k-ink-2)" }}>Put the box on the scale and type its weight. It goes on the outside label (printed as the box closes) and teaches the app what boxes weigh.</div>
           {/* The size, once more, as a tap (2 Dec 2026): a box swapped for another size and never changed on the screen
@@ -5546,7 +5696,7 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team", on = f
   if (step === "count") return (
     <PackDialog title={`How many are in Box ${box.bin}?`} onBack={back} wide>
       <div style={{ display: "flex", gap: 22, flexWrap: "wrap", alignItems: "flex-start" }}>
-        <WeightPad value={countPad} onChange={setCountPad} unit="pcs" />
+        <WeightPad value={countPad} onChange={setCountPad} unit="pcs" done={{ label: "Use my count", ok: countOk(countPad) && Number(countPad) > 0, run: () => { setCounted(countPad); setStep("weight"); } }} />
         <div style={{ display: "grid", gap: 10, flex: 1, minWidth: 240, alignContent: "start" }}>
           <div style={{ fontSize: 18, color: "var(--k-ink-2)" }}>Count the garments in the box and type how many. Your count is kept with the box and its weight and teaches the app; the packing list still names the {chosen} the screen has.</div>
           <button onClick={() => { setCounted(countPad); setStep("weight"); }} disabled={!(countOk(countPad) && Number(countPad) > 0)}
@@ -6134,18 +6284,23 @@ export function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onC
     return () => clearInterval(t);
   }, [lockLeft]);
   const lockSec = Number(passLock) > 0 ? Math.min(30, Number(passLock)) : 0;
-  const pass = () => {
-    if (!cur?.next) return;
-    if (toTick.length) { tick(toTick[0].id); return; }
-    if (lockUntil.current > clockMs()) { setBlocked(b => b + 1); playTone("retry"); return; }
-    const n = cur.done + 1, to = goesTo;
-    onCount(cur);
+  // `fresh`: a size just chosen (the Stream Deck's key of another size): its ticks start empty and choosing it has
+  // cleared the lock, as a tap on its tab does.
+  const goesToOf = g => (g?.teams && g.next ? g.teams.find(t => teamKey(t.team) === teamKey(g.next.team)) || null : null);
+  const passOf = (g, fresh = false) => {
+    if (!g?.next) return;
+    const pending = fresh ? mustTick : toTick;
+    if (pending.length) { if (fresh) setTicks({ at: `${last?.id ?? 0}|${g.key}`, ids: [pending[0].id] }); else tick(pending[0].id); return; }
+    if (!fresh && lockUntil.current > clockMs()) { setBlocked(b => b + 1); playTone("retry"); return; }
+    const n = g.done + 1, to = goesToOf(g);
+    onCount(g);
     clearTimeout(flashT.current);
     flashN.current += 1;
-    setFlash({ k: flashN.current, n, of: cur.total, what: to ? `${name(cur)} → ${teamWords(to)}` : name(cur) });
+    setFlash({ k: flashN.current, n, of: g.total, what: to ? `${name(g)} → ${teamWords(to)}` : name(g) });
     flashT.current = setTimeout(() => setFlash(null), PASS_FLASH_MS);
     if (lockSec) { lockUntil.current = clockMs() + lockSec * 1000; setLockLeft(Math.ceil(lockSec)); setBlocked(0); }
   };
+  const pass = () => passOf(cur);
   const blockMsg = blocked && lockLeft ? `Already passed: take the next garment. Pass again in ${lockLeft} s.` : "";
   // The last pass is of the size in hand: Undo sits beside its count.
   const lastHere = !lastFlag && !!(last?.match && cur && [last.match.item, byTeam ? "" : last.match.team, last.match.size, last.match.style].map(x => String(x ?? "").trim().toLowerCase()).join("|") === cur.key);
@@ -6184,8 +6339,40 @@ export function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onC
     const i = groups.findIndex(g => g.key === cur?.key), j = Math.min(groups.length - 1, Math.max(0, (i < 0 ? 0 : i) + step));
     if (groups[j] && groups[j].key !== cur?.key) choose(groups[j].key);
   };
+  // The Stream Deck (docs/features/STREAM-DECK.md): a key a size; a press is a tap on that size and then Pass, so the
+  // checks, the pass lock and the flash are the screen's own. Another size is chosen first and passed on the next
+  // render, once the screen has it in hand (its checks start again, as a tap on its tab does).
+  const countRef = useRef(null);
+  const [deckPageAt, setDeckPageAt] = useState({ key: null, page: 0 });   // MORE SIZES; a new size in hand turns to its own page
+  const pages = pageCount(groups.length);
+  const deckPage = deckPageAt.key === cur?.key ? deckPageAt.page : pageOf(groups, cur?.key);
+  const teamOf = g => { if (!g.teams || !g.next) return null; const t = g.teams.find(x => teamKey(x.team) === teamKey(g.next.team)); return t ? { no: t.no } : null; };
+  useDeck({ elRef: countRef,
+    keys: paused ? darkLayout() : countKeys({
+      groups: groups.map(g => ({ key: g.key, size: sizeOf(g), done: g.done, total: g.total, finished: !g.next, team: teamOf(g) })),
+      cur: cur?.key ?? null, page: deckPage, step: flagStep, toTick: toTick.map(c => c.label), lockLeft,
+      canUndo: lastHere, canFlagDamaged: !!cur?.next, missing: cur ? miss(cur) : 0, packing: !!onPacking }),
+    press: act => {
+      if (paused || !cur) return;
+      if (act.startsWith("size:")) {
+        if (flagStep) return;
+        const g = groups.find(x => x.key === act.slice(5)); if (!g) return;
+        if (g.key === cur.key) pass(); else { choose(g.key); passOf(g, true); }
+      }
+      else if (act === "undo") { if (lastHere) undo(); }
+      else if (act === "flag") { if (!flagStep) setFlagStep("menu"); }
+      else if (act === "missing") { if (!flagStep && cur.next) setFlagStep("missing"); }
+      else if (act === "found") { if (!flagStep && miss(cur) > 0) onFound(cur); }
+      else if (act === "more") setDeckPageAt({ key: cur.key, page: (deckPage + 1) % pages });
+      else if (act === "packing") { if (!flagStep) onPacking?.(); }
+      else if (act === "damaged") { if (flagStep === "menu" && cur.next) { setFlagStep(null); onFlag(cur); } }
+      else if (act === "duplicate") { if (flagStep === "menu") { setFlagStep(null); onDuplicate(cur); } }
+      else if (act === "extra") { if (flagStep === "menu") { setGoalie(false); setFlagStep("extra"); } }
+      else if (act === "markMissing") { if (flagStep === "missing") { setFlagStep(null); onMissing(cur); } }
+      else if (act === "back") setFlagStep(f => (f === "extra" ? "menu" : null));
+    } });
   return (
-    <div data-testid="count-screen" onWheel={onWheel} style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 1500, display: "flex", alignItems: "center", justifyContent: "center" }}>
+    <div data-testid="count-screen" ref={countRef} onWheel={onWheel} style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 1500, display: "flex", alignItems: "center", justifyContent: "center" }}>
       {/* The whole screen (the co-op, 1 Dec 2026: on a 27" monitor it sat small in the middle), and never a scroll bar. */}
       <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-blue)", padding: `${H(1.6, 18)} ${H(2.6, 30)}`, width: "97vw", height: "95%", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: H(1.4, 14), overflow: "hidden", containerType: "size" }}>
         {/* One line, always (the bigger type wrapped Close onto a row of its own): a long title is cut, never the rest. */}
@@ -10412,6 +10599,30 @@ export default function App() {
     })();
   }, [goBackTo, sessionStarted, signedIn, pickUpOrder, role]);
 
+  // ── The Stream Deck: the camera screen's keys (docs/features/STREAM-DECK.md) ──
+  // The bottom of the deck's stack: in use only while no result, dialog or count screen is up. SCAN and BY HAND are sent
+  // as the station's own keys (the pedal's path: one scan at a time, a typed order opens the count screen); the others
+  // are the buttons of the same name.
+  const deckFree = signedIn && sessionStarted && !showSupervisor && !overlay && !anyDialogOpen;
+  const deckStatus = useDeckStatus();
+  useEffect(() => { if (signedIn && !showSupervisor && loadDeckSettings().on && hidAvailable()) stationDeck().reconnect(); }, [signedIn, showSupervisor]);
+  useDeck({
+    keys: deckFree ? cameraKeys({
+      scan: (cameraOn || typedOrder) && !scanning, byHand: !typedOrder && !scanning && !!byHandKey,
+      handsFree: settings.autoScan && cameraOn ? (handsFree ? "on" : "off") : null,
+      packing: true, print: true, history: true, later: !locatingUp,
+    }) : darkLayout(),
+    press: act => {
+      if (!deckFree) return;
+      if (act === "scan") deckSendKey(scanKey);
+      else if (act === "byhand") deckSendKey(byHandKey);
+      else if (act === "handsfree") toggleHandsFree();
+      else if (act === "packing") setShowPacking(true);
+      else if (act === "print") setShowPrint(true);
+      else if (act === "history") setShowHistory(true);
+      else if (act === "later") { if (!locatingUp) setShowPark(true); }
+    } });
+
   // ── Render ────────────────────────────────────────────────────────────────
   return (
     <div style={{ fontFamily: FONT_UI, background: "var(--k-page)", height: "100%", color: "var(--k-ink-1)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
@@ -10747,6 +10958,7 @@ export default function App() {
             {manualCount > 0 && <Pill color="var(--k-amber)" active={rosterFilter === "manual"} onClick={() => filterRoster("manual")} title="Show the garments entered by hand">{manualCount} By hand</Pill>}
             {helpCall && <Pill alert={!helpCall.coming} color={helpCall.coming ? "var(--k-green)" : "var(--k-red)"} onClick={() => setShowHelp("main")} title="You called the supervisor from Help. Tap to open Help (Cancel the call is at its foot).">🙋 {helpCall.coming ? "Supervisor is coming" : `Supervisor called · ${Math.max(0, Math.round((Date.now() - helpCall.at) / 60000))} min`}</Pill>}
             {hubOk === false && <Pill alert color="var(--k-red-ink)" title="The supervisor's board cannot be reached; scanning still works">Board offline</Pill>}
+            {deckStatus === "lost" && <Pill alert color="var(--k-red-ink)" title="The Stream Deck stopped answering: check its USB cable, or quit the Elgato Stream Deck app. It comes back by itself when plugged in. The screen works the same without it." onClick={() => setShowSettings(true)}><span data-testid="deck-lost">Stream Deck not answering</span></Pill>}
             {saveOk === false && <Pill alert color="var(--k-red-ink)" title="This PC's storage is full or blocked: the order is not being saved, so a reload or a crash would lose the work since. Tell the supervisor; do not close or reload this page.">⚠ NOT SAVING — tell the supervisor</Pill>}
 
           </div>

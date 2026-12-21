@@ -232,3 +232,15 @@ export function downscaleImage(img, maxW = 1280) {
   c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
   return c.toDataURL("image/jpeg", 0.92);
 }
+
+// The Stream Deck on this PC (docs/features/STREAM-DECK.md, 21 Dec 2026): two settings that belong to the PC, like the
+// camera, so they are not station settings the admin panel sets. `on`: use a deck that was allowed before (reopened
+// as the page starts, no list shown); `brightness`: 5-100 %.
+const DECK_KEY = "jerseyqc.deck.v1";
+export const DECK_DEFAULTS = { on: true, brightness: 60 };
+export function loadDeckSettings() {
+  const v = quiet(() => JSON.parse(localStorage.getItem(DECK_KEY) || "null"));
+  const b = Number(v?.brightness);
+  return { on: v?.on !== false, brightness: Number.isFinite(b) ? Math.max(5, Math.min(100, Math.round(b))) : DECK_DEFAULTS.brightness };
+}
+export function saveDeckSettings(s) { quiet(() => localStorage.setItem(DECK_KEY, JSON.stringify({ ...loadDeckSettings(), ...s }))); }
