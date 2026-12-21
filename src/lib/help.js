@@ -542,7 +542,7 @@ export const HELP_TOPICS = [
     title: "Packing: what to do now",
     when: "**📦 Packing / Summary** (bottom left). The strip at the top says what to do now, with the one button that does it; what just printed shows in the same strip.",
     steps: [
-      "Sorted by team: each team has its number in front (**Team 1** has the most garments) and goes in that order. **▸ Sizes** on a team's card, or on a box, opens a table of its sizes with a **Total**. In **Start a box** tap a team for all of it, or **▸ Pick sizes** for some of its sizes.",
+      "Sorted by team: each team has its number in front (**Team 1** has the most garments) and goes in that order. **▸ Sizes** on a team's card, or on a box, opens a table of its sizes with a **Total** in a window of its own (**✕ Close** shuts it). In **Start a box** tap a team for all of it, or **▸ Pick sizes** for some of its sizes. **＋ Put in** and **− Take out**: tap a team, then **All sizes** or one size, type how many. The window stays open for the next team: **✓ Done** closes it.",
       "Ships with another order? **🚚 Ships with … ✎ Change** (or **✎ Add a ships-with order** when there is none) adds or takes off a ships-with order number on the running order: type it on the keys, ✕ takes one off, **✓ Save**.",
       "Ships with other orders? **🚚 Shipment** is one line: every order of it and where it is (\"✓ 278436 finished · ● 278460 here · ● 278468 on Station 2\"). Every open box of the shipment is under **Open in the shipment**, whichever order or station started it: see **Boxes shared by a shipment**.",
       "A box an order packed by hand left open for this one shows as before: **📦 Order 278805 left Box 1 open for this order** with **Take it as a box of this order** or **Not this order**.",

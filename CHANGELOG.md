@@ -2549,3 +2549,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** app-smoke: the Start a box, flagged/missing, mixed box, Into Box and sizes tests moved to the tiles and tables; a new test for team-number order and the box table's Total row.
 - **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
 - **Help:** packing
+
+## 2026-12-21 · Packing by team, round 2: Put in / Take out by team and staying open; the sizes table in its own window
+- **Asked (Arshil, 21 Dec 2026, trying order 565656 on the dev server, with screenshots):** Take out and Put in listed every team's every size; make them team first with the sizes under it. After a Put in or Take out the dialog closed and had to be opened again. On a box of 14 teams and 12 sizes the table's columns were too thin to read: open it over the screen with a Close button. Approved from a mock-up.
+- **Changed:** App.jsx: `Fold` opens a window (`title`, ✕ Close, Esc; `packOverlays`), `SizeTable` wide and readable; `CountDialog` (`teams`, `teamNums`, `said`, `onUndo`; team chips, All sizes, a size; `MoveSaid`; ✓ Done; "Nothing left"), `PackingScreen` (`countItems` live, `countTeams`, `counted` keeps the dialog open; items carry `team` and `size`).
+- **Tests:** app-smoke: a new test (team chips, All sizes, a size, the dialog staying open and its counts following, the sizes window closed by Esc with Packing still up); `countIn` presses ✓ Done; two tests moved to the team chip and the open dialog.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
+- **Help:** packing

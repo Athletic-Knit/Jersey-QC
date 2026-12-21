@@ -332,10 +332,12 @@ describe("the station screen", () => {
   };
   // Put in / Take out (8 Dec 2026): how many, typed on the keypad (the keyboard's digits), then Put n in / Take n out.
   // `item`: the size to choose first when the dialog offers several.
-  const countIn = async (n, item = null) => {
+  // The dialog stays open after a move (UAT, 21 Dec 2026): ✓ Done closes it.
+  const countIn = async (n, item = null, done = true) => {
     if (item) fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${item} · `) }));
     for (const d of String(n)) fireEvent.keyDown(window, { key: d });
     fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^(Put ${n} in|Take ${n} out)$`) }));
+    if (done) fireEvent.click(await screen.findByRole("button", { name: /^✓ Done/ }));
   };
   // From a team's card: "＋ Put in Box N…" (aria "Put Navy in Box 1"), how many.
   const putFrom = async (team, n, bin = "1") => { fireEvent.click(screen.getByRole("button", { name: `Put ${team} in Box ${bin}` })); await countIn(n); };
@@ -655,6 +657,32 @@ describe("the station screen", () => {
     const t = screen.getByTestId("box-size-table");
     expect([...t.querySelectorAll("tbody tr")].map(tr => [...tr.children].map(td => td.textContent).join("|"))).toEqual(["1 · Red|2|1||3", "2 · Navy||1|1|2", "Total|2|2|1|5"]);
   });
+  // UAT, 21 Dec 2026 (round 2): Put in picks a team first, then All sizes or one size; it stays open after a move. The sizes
+  // table opens in a window of its own, and Esc closes the window, not the Packing screen.
+  it("by team: Put in is a team then its sizes and stays open; the sizes window closes on Esc, Packing stays", async () => {
+    const rows = [...twoTeams, { _id: 3, name: "Gray", number: "4", team: "Red", size: "A-M", scanned: "pass" }, { _id: 4, name: "Lee", number: "5", team: "Red", size: "A-S", scanned: "pass" }];
+    await resumeOrder({ ...noBoxes, roster: rows });                                          // Red 3 (Team 1), Navy 2 (Team 2)
+    fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
+    await startBox("Large box", ["Red A-S", "Navy"]);                                          // Red A-M only
+    await screen.findByText(/Box 1 started/);
+    fireEvent.click(screen.getByRole("button", { name: "Put in Box 1" }));
+    expect(screen.getAllByTestId(/^count-team-/).map(b => b.getAttribute("aria-label"))).toEqual(["Red · 2", "Navy · 2"]);
+    fireEvent.click(screen.getByRole("button", { name: /^Navy · 2$/ }));
+    expect(screen.getByTestId("count-all-sizes").getAttribute("aria-pressed")).toBe("true");   // all its sizes to start with
+    fireEvent.click(screen.getByRole("button", { name: /^Navy A-M · 1$/ }));                   // one size of it
+    await countIn(1, null, false);
+    expect(screen.getByTestId("count-said").textContent).toMatch(/1 Navy A-M goes in Box 1/);
+    expect(screen.getAllByTestId(/^count-team-/).map(b => b.getAttribute("aria-label"))).toEqual(["Red · 2", "Navy · 1"]);   // still open, counts follow
+    fireEvent.click(screen.getByRole("button", { name: /^Red · 2$/ }));
+    await countIn(2, null, false);
+    expect(screen.getByTestId("count-said").textContent).toMatch(/2 Red.* go in Box 1/);
+    fireEvent.click(screen.getByRole("button", { name: /^✓ Done/ }));
+    fireEvent.click(await screen.findByTestId("box-sizes"));
+    expect(screen.getByTestId("box-sizes-window")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("box-sizes-window")).toBeNull());
+    expect(screen.getByRole("tablist", { name: "Packing or summary" })).toBeTruthy();         // Packing is still up
+  });
   // An open box can be looked into and changed: one by one (✕ Remove) or by size (− n +, Back to the table), its size.
   const startNavy = async (size = "Medium box") => {
     await resumeOrder(noBoxes);
@@ -680,7 +708,7 @@ describe("the station screen", () => {
     await screen.findByText(/Box 1 started: Navy \+ Red in a large box, 2 garments in it/);
     expect(screen.getByRole("button", { name: "Put Navy in Box 1" }).textContent).toMatch(/\(1\)/);      // A-L stays on the table
     fireEvent.click(screen.getByRole("button", { name: "Take out of Box 1" }));
-    await countIn(1, "Navy A-M");
+    await countIn(1, "Navy");                                                                  // by team: the team, its one size
     await screen.findByText(/1 Navy A-M out of Box 1, back on the table: #7/);
     fireEvent.click(screen.getByRole("button", { name: "Take out of Box 1" }));
     await countIn(1);                                                                           // only Red is left in it
@@ -796,7 +824,12 @@ describe("the station screen", () => {
     fireEvent.click(screen.getByRole("button", { name: /^#2 P2 A-L ✓$/ }));                    // off
     fireEvent.click(screen.getByRole("button", { name: /^#4 P4 A-L$/ }));                      // on
     fireEvent.click(screen.getByRole("button", { name: /^Put 1 in$/ }));
-    await screen.findByText(/1 Navy goes in Box 1: #4 P4 A-L\./);
+    // The dialog stays open (UAT, 21 Dec 2026): it says what went in, the count clears, and 2 are left to put in.
+    expect((await screen.findByTestId("count-said")).textContent).toMatch(/1 Navy goes in Box 1: #4 P4 A-L\./);
+    await screen.findByText(/2 Navy on the table\. How many go in\?/);
+    expect(screen.getByRole("button", { name: /^Put 0 in$/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^✓ Done/ }));
+    await waitFor(() => expect(screen.queryByTestId("count-said")).toBeNull());
   });
   it("⚖ Weigh over the limit: it says how many to take out, and − Take out N saves the weight and opens Take out with N filled in", async () => {
     await resumeOrder({ roster: al, binMap: { navy: null }, boxLabelled: [] });
