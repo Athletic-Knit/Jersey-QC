@@ -2556,3 +2556,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** app-smoke: a new test (team chips, All sizes, a size, the dialog staying open and its counts following, the sizes window closed by Esc with Packing still up); `countIn` presses ✓ Done; two tests moved to the team chip and the open dialog.
 - **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
 - **Help:** packing
+
+## 2026-12-21 · The team number as a big block on the green screen
+- **Asked (Arshil, 21 Dec 2026, with a screenshot of order 585858):** on an order sorted by team the "TEAM 1" caption was small; with many teams of odd names the operators sort by the number. After a mock-up: the number as a block on the right of the TEAM box.
+- **Changed:** `ScanOverlay` (App.jsx): with a team number the TEAM box is the name on the left and a solid block on the right, "TEAM" over the number as big as it fits, white on violet (odd) or sky blue (even); the BOX badge top left; a "Team N" team is the block alone.
+- **Tests:** `team-numbers-screens.test.jsx` (the block, its number and colour, an even team sky blue, a Team N team with no name).
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
+- **Help:** green

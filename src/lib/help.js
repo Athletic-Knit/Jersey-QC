@@ -84,9 +84,9 @@ const T = (o) => ({ board: false, added: D, updated: D, next: [], words: [], ...
 export const HELP_TOPICS = [
   // ── On my screen now ───────────────────────────────────────────────────────────────
   T({
-    id: "green", group: "screen", screens: ["green"], picture: "green", updated: "2026-12-18",
+    id: "green", group: "screen", screens: ["green"], picture: "green", updated: "2026-12-21",
     title: "Green screen: one garment fits",
-    when: "The camera read the garment and one roster line fits. The number, name and team are on the left; the SIZE and the BOX are on the right. On an order sorted by team, the right side is a big TEAM box (with a BOX badge once the team has a box) over a big SIZE TAG box.",
+    when: "The camera read the garment and one roster line fits. The number, name and team are on the left; the SIZE and the BOX are on the right. On an order sorted by team, the right side is a big TEAM box (with a BOX badge once the team has a box) over a big SIZE TAG box. The team's number is the big block on the right of the TEAM box (violet for an odd number, sky blue for an even one): sort by it.",
     steps: [
       "Look at the pill in the header: **Inspect fully** or **Quick look**.",
       "Inspect fully: tick every check (Decoration, Size tag, Fabric damage, Holes, Thread damage). Each press of the **pedal** ticks the next one, or tap a check.",

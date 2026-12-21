@@ -3266,13 +3266,40 @@ export function ScanOverlay({ state, actions, binMap, extraCols, jerseyType = ""
             </div>
             {teamBig && (
               <div style={{ containerType: "size", minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", gap: "3cqh" }}>
+                {/* The team number as a solid block on the right of the TEAM box (UAT, the co-op, 21 Dec 2026: with many teams of
+                    odd names the operators sort by the number): "TEAM" small and the number as big as it fits, in white, violet for
+                    an odd number and sky blue for an even one (as on the count screen), so two teams side by side never look alike.
+                    The name keeps the left of the box; a team named "Team 3" (once "Box 3") is the block alone. */}
+                {teamNo ? (() => {
+                  const tone = teamNo.n % 2 ? "var(--k-violet)" : "var(--k-sky)";
+                  const digits = String(teamNo.n).length;
+                  const nameFit = greenTeamFit(teamShown);
+                  return (
+                    <div data-testid="green-team" style={{ flex: 1.15, minHeight: 0, position: "relative", borderRadius: 24, border: `5px solid ${tone}`, background: "var(--k-card)", display: "flex", overflow: "hidden", boxSizing: "border-box" }}>
+                      {!teamNo.boxName && (
+                        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "0 2cqw", textAlign: "center" }}>
+                          <div style={{ fontSize: "min(4.5cqh, 9cqw)", color: "var(--k-ink-3)", fontWeight: 900, letterSpacing: 3, lineHeight: 1 }}>TEAM NAME</div>
+                          <div data-testid="green-team-name" style={{ fontFamily: FONT_DISPLAY, fontSize: `min(${nameFit.cqh * 0.85}cqh, ${nameFit.cqw * 0.6}cqw)`, fontWeight: 900, color: "var(--k-strong)", lineHeight: 1, marginTop: "1cqh", maxWidth: "100%", overflowWrap: "anywhere", textTransform: "uppercase", letterSpacing: 1 }}>
+                            {nameFit.lines.map((l, k) => <div key={k}>{l}</div>)}
+                          </div>
+                        </div>
+                      )}
+                      <div data-testid="green-team-block" style={{ width: teamNo.boxName ? "100%" : "36%", flexShrink: 0, background: tone, color: "var(--k-on-blue)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+                        <div data-testid="green-team-caption" style={{ fontSize: "min(6cqh, 7cqw)", fontWeight: 900, letterSpacing: 4, lineHeight: 1 }}>TEAM</div>
+                        <div data-testid="green-team-no" style={{ fontFamily: FONT_DISPLAY, fontSize: `min(36cqh, ${teamNo.boxName ? 60 : digits > 1 ? 18 : 30}cqw)`, fontWeight: 900, lineHeight: 0.95 }}>{teamNo.n}</div>
+                      </div>
+                      {binNum !== null && <div data-testid="green-box-badge" style={{ position: "absolute", top: "1.5cqh", left: "1.5cqw", padding: "0.5cqh 1.6cqw", borderRadius: 12, background: "var(--k-blue)", color: "var(--k-on-blue)", fontFamily: FONT_DISPLAY, fontWeight: 900, fontSize: "min(7cqh, 6cqw)", lineHeight: 1.1 }}>BOX {binNum}</div>}
+                    </div>
+                  );
+                })() : (
                 <div data-testid="green-team" style={{ flex: 1.15, minHeight: 0, position: "relative", borderRadius: 24, border: "5px solid var(--k-violet)", background: "var(--k-tint-violet)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "0 3cqw", boxSizing: "border-box", textAlign: "center" }}>
-                  <div style={{ fontSize: "min(6cqh, 12cqw)", color: "var(--k-violet-ink-2)", fontWeight: 900, letterSpacing: 3, lineHeight: 1 }} data-testid="green-team-caption">{teamNo && !teamNo.boxName ? `TEAM ${teamNo.n}` : "TEAM"}</div>
+                  <div style={{ fontSize: "min(6cqh, 12cqw)", color: "var(--k-violet-ink-2)", fontWeight: 900, letterSpacing: 3, lineHeight: 1 }} data-testid="green-team-caption">TEAM</div>
                   <div style={{ fontFamily: FONT_DISPLAY, fontSize: `min(${teamFit.cqh}cqh, ${teamFit.cqw}cqw)`, fontWeight: 900, color: "var(--k-strong)", lineHeight: 1, marginTop: "1cqh", maxWidth: "100%", overflowWrap: "anywhere", textTransform: "uppercase", letterSpacing: 1 }}>
                     {teamFit.lines.map((l, i) => <div key={i}>{l}</div>)}
                   </div>
                   {binNum !== null && <div data-testid="green-box-badge" style={{ position: "absolute", top: "1.5cqh", right: "1.5cqw", padding: "0.5cqh 1.6cqw", borderRadius: 12, background: "var(--k-blue)", color: "var(--k-on-blue)", fontFamily: FONT_DISPLAY, fontWeight: 900, fontSize: "min(7cqh, 6cqw)", lineHeight: 1.1 }}>BOX {binNum}</div>}
                 </div>
+                )}
                 {hasSize && (
                   <div data-testid="green-size" style={{ flex: 1, minHeight: 0, borderRadius: 24, border: "5px solid var(--k-green)", background: "var(--k-tint-green)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "2cqh 4cqw 0", boxSizing: "border-box", overflow: "hidden" }}>
                     {/* caption + size kept under the box height (about 45cqh), so the caption never rides up into the border (Arshil, 17 Dec 2026, on a 27" screen) */}
