@@ -2585,3 +2585,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** app-smoke: by size with one team, with no teams, by team with one size, Box done by size and by team.
 - **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
 - **Help:** packing
+
+## 2026-12-22 · The station types the sizes in the supervisor's table
+- **Asked (Arshil, 22 Dec 2026):** the operator's Set up the order still had the old size tiles for an order with no roster; use the supervisor's Type sizes table.
+- **Changed:** App.jsx: `TypedSizesModal` removed, the order screen opens `SizeGrid` (`keys`, `teamCol`); a team typed sorts by team unless picked by hand. SizeGrid.jsx: the on-screen keys type in the TEAM column. sizegrid.js: sizes with no box in the table (M-25", a plain XL) are kept and shown under it, where opening the table and using it lost them, on the board too; JUNIOR or 10 needs no size range.
+- **Tests:** app-smoke (the typed orders, teams typed on the keys, Boxes by hand), order-lookup (Paragon sock sizes kept), sizegrid.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, docs/features/UNROSTERED-COUNT.md.
+- **Help:** typed-order

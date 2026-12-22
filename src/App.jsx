@@ -25,7 +25,7 @@
 //                                    order start and finish, the station layout
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo, Fragment, lazy, Suspense, createContext, useContext } from "react";
 import { flushSync } from "react-dom";
-import { setBinBase, getBinBase, teamLabel, orderTeamNumbers, countWords, lastPassedText, isBlankRow, SCAN_WORDS, COUNT_WORDS, parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, binCount, binFieldOf, binOfRow, binContents, closeBin, boxNameWithCarried, bySize, dropFromClosed, listReprinted, putInClosed, clearLeft, inBin, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, carriedParts, blankGroups, sortCandidates, capSameRows, lastSizeRank, lastSizeLetter, shortSize, goalieSize, asGoalie, isGoalieSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS, subsOf, boxOfPart, subKeyOfRow, moveBox, mapEntries, partFieldOf, packable, withBoxes, explicitBins, putInBox, openBoxWith, outOfBox, packCounts, addCarriedBox } from "./lib/roster.js";
+import { setBinBase, getBinBase, teamLabel, orderTeamNumbers, countWords, lastPassedText, isBlankRow, SCAN_WORDS, COUNT_WORDS, parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, binCount, binFieldOf, binOfRow, binContents, closeBin, boxNameWithCarried, bySize, dropFromClosed, listReprinted, putInClosed, clearLeft, inBin, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, carriedParts, blankGroups, sortCandidates, capSameRows, lastSizeRank, lastSizeLetter, shortSize, asGoalie, isGoalieSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS, subsOf, boxOfPart, subKeyOfRow, moveBox, mapEntries, partFieldOf, packable, withBoxes, explicitBins, putInBox, openBoxWith, outOfBox, packCounts, addCarriedBox } from "./lib/roster.js";
 import { repeatsOfOrder, repeatLine } from "./lib/repeats.js";
 import MeasureOverlay from "./MeasureOverlay.jsx";
 import { learnTable, loadTable, calibrate as calibrateCamera } from "./lib/measurecam.js";
@@ -1065,109 +1065,6 @@ function UnfinishedOrders({ onPickUp, stationLabel, tall = false, role = "" }) {
 // an order the supervisor sent, behind "Assigned orders"), the jersey type, how
 // it is sorted into boxes, the orders it ships with, and the way to an
 // unfinished order or (development and testing only) a replay.
-// ── A non-rostered order: the sizes typed in (the co-op, 1 Dec 2026) ─────────
-// Socks and other garments with no name or number come with an order number and no
-// roster file: the operator types how many of each size. A size tile, then its
-// quantity on the keypad, then Add; a size added again takes the new quantity; a
-// chip's ✕ takes the size off. "Other size" types a size the tiles do not have.
-function TypedSizesModal({ lines, item, onChange, onClose }) {
-  const [size, setSize] = useState("");
-  const [qty, setQty] = useState("");
-  const [other, setOther] = useState(false);   // typing a size of its own on the keys
-  // Goalie (the co-op, 1 Dec 2026: "40 A-XL and 3 goalie A-XL"): the size is written "A-XL Goalie", as
-  // the rostered flags write a goalie garment, so it is a size of its own on every screen and label.
-  const [goalie, setGoalie] = useState(false);
-  useEffect(() => { const h = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } }; window.addEventListener("keydown", h, true); return () => window.removeEventListener("keydown", h, true); }, [onClose]);
-  const n = parseInt(qty, 10);
-  const full = size.trim() ? (goalie && !isGoalieSize(size.trim()) ? asGoalie(size.trim()) : size.trim()) : "";
-  const had = lines.find(l => teamKey(l.size) === teamKey(full));
-  const canAdd = !!full && n > 0;
-  const add = () => {
-    if (!canAdd) return;
-    const k = teamKey(full);
-    onChange([...lines.filter(l => teamKey(l.size) !== k), { size: full, qty: Math.min(n, 1000) }].sort((a, b) => bySize(a.size, b.size)));
-    setSize(""); setQty(""); setOther(false);
-  };
-  const remove = s0 => { onChange(lines.filter(l => teamKey(l.size) !== teamKey(s0))); setSize(""); setQty(""); };
-  const total = lines.reduce((t, l) => t + l.qty, 0);
-  // A size on the tiles, a goalie one too ("A-XL Goalie" shows on the XL tile with Goalie on): not a tile of its own.
-  const onTiles = v => { const k = teamKey(goalieSize(v) ? goalieSize(v).replace(/^([AYL])G-/, "$1-") : v).replace(/\s+goalie$/, ""); return SIZE_GROUPS.some(g => g.sizes.some(x => teamKey(`${g.key}-${x}`) === k)) || k === "osfa"; };
-  const tile = (value, label) => {
-    const on = !other && teamKey(size) === teamKey(value), had = lines.find(l => teamKey(l.size) === teamKey(goalie ? asGoalie(value) : value));
-    return (
-      <button key={value} type="button" onClick={() => { setOther(false); setSize(value); setQty(had ? String(had.qty) : ""); }} aria-label={`${goalie ? "Goalie " : ""}${value}`}
-        style={{ ...btnGhost, minWidth: 64, padding: "8px 10px", fontSize: 18, fontWeight: 800, borderColor: on ? "var(--k-blue-ink)" : had ? "var(--k-green)" : "var(--k-rule-3)", background: on ? "var(--k-tint-blue)" : had ? "var(--k-tint-green)" : "transparent", color: "var(--k-strong)" }}>
-        {label}{had ? <span style={{ display: "block", fontSize: 13, fontWeight: 700, color: "var(--k-green-ink)" }}>× {had.qty}</span> : null}
-      </button>
-    );
-  };
-  return (
-    <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 2300, display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-blue-ink)", padding: "22px 28px", maxWidth: 1100, width: "96vw", maxHeight: "96%", overflowY: "auto", boxSizing: "border-box" }}>
-        <div style={STICKY_HEAD}>
-          <div style={{ ...titleSt, fontSize: 30, flex: 1 }}>✎ Sizes and quantities{item ? <span style={{ fontSize: 20, fontWeight: 600, color: "var(--k-ink-3)" }}> · {item}</span> : null}</div>
-          <button onClick={onClose} style={{ ...btnGhost, fontSize: 15 }}>Done <Kbd light>Esc</Kbd></button>
-        </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", margin: "12px 0", minHeight: 40 }}>
-          {lines.length === 0 ? <span style={{ fontSize: 17, color: "var(--k-ink-3)" }}>No sizes yet: tap a size, type how many, then Add.</span> : lines.map(l => (
-            <span key={l.size} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 6px 6px 14px", borderRadius: 999, border: "2px solid var(--k-green)", background: "var(--k-tint-green)", fontSize: 18, fontWeight: 800, color: "var(--k-strong)" }}>
-              {shortSize(l.size)} × {l.qty}
-              <button type="button" aria-label={`Remove ${l.size}`} title={`Remove ${shortSize(l.size)}`} onClick={() => remove(l.size)} style={{ ...btnGhost, padding: "4px 12px", fontSize: 17, fontWeight: 800, borderRadius: 999, borderColor: "var(--k-red)", color: "var(--k-red-ink)" }}>✕</button>
-            </span>
-          ))}
-          {lines.length > 0 && <span style={{ fontSize: 18, fontWeight: 800, color: "var(--k-blue-ink-2)", marginLeft: "auto" }}>{lines.length} {lines.length === 1 ? "size" : "sizes"} · {total} pcs</span>}
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 420px), 1fr))", gap: "8px 28px", alignItems: "start" }}>
-          <div>
-            {SIZE_GROUPS.map(g => (
-              <div key={g.key} style={{ marginBottom: 10 }}>
-                <div style={{ fontSize: 14, fontWeight: 700, color: "var(--k-ink-3)", marginBottom: 4 }}>{g.label}</div>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{g.sizes.map(x => tile(`${g.key}-${x}`, x))}</div>
-              </div>
-            ))}
-            {/* A heading of its own, so OSFA does not look like a Ladies size (the co-op, 2 Dec 2026). */}
-            <div style={{ fontSize: 14, fontWeight: 700, color: "var(--k-ink-3)", marginBottom: 4 }}>Other</div>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
-              {tile("OSFA", "OSFA")}
-              {lines.filter(l => !onTiles(l.size)).map(l => tile(l.size, l.size))}
-              <button type="button" onClick={() => { setOther(true); setSize(""); setQty(""); }}
-                style={{ ...btnGhost, padding: "8px 12px", fontSize: 16, borderColor: other ? "var(--k-blue-ink)" : "var(--k-rule-3)", background: other ? "var(--k-tint-blue)" : "transparent" }}>Other size</button>
-            </div>
-            <button type="button" aria-pressed={goalie} onClick={() => {
-                // Another size now (A-XL and A-XL Goalie are two): its own quantity, or an empty box (the co-op, 1 Dec 2026).
-                const g = !goalie, k = size.trim() ? teamKey(g && !isGoalieSize(size.trim()) ? asGoalie(size.trim()) : size.trim().replace(/\s+goalie$/i, "")) : "";
-                const have = k ? lines.find(l => teamKey(l.size) === k) : null;
-                setGoalie(g); setQty(have ? String(have.qty) : "");
-              }}
-              style={{ ...btnGhost, marginTop: 10, padding: "8px 14px", fontSize: 17, fontWeight: 700, borderColor: goalie ? "var(--k-blue-ink)" : "var(--k-rule-3)", background: goalie ? "var(--k-tint-blue)" : "transparent" }}>
-              {goalie ? "☑" : "☐"} Goalie <span style={{ fontWeight: 400, fontSize: 14, color: "var(--k-ink-3)" }}>· the size picked is a goalie one (A-XL becomes AG-XL)</span>
-            </button>
-          </div>
-          <div>
-            {other ? (
-              <>
-                <label style={labelSt}>The size, as on the order form</label>
-                <input value={size} readOnly placeholder="e.g. JUNIOR" style={inputSt} />
-                <ScreenKeys layout="search" onKey={k => setSize(v => typeKey(v, k).toUpperCase())} onEnter={() => setOther(false)} enterLabel="Next" />
-              </>
-            ) : (
-              <>
-                <label style={labelSt}>{full ? `How many ${shortSize(full)}?` : "Tap a size first"}</label>
-                <input value={qty} readOnly placeholder="0" style={{ ...inputSt, fontSize: 26, fontWeight: 800 }} />
-                <ScreenKeys layout="digits" onKey={k => setQty(v => typeKey(v, k).replace(/\D/g, "").replace(/^0+/, "").slice(0, 4))} onEnter={add} enterLabel="Add" />
-              </>
-            )}
-            <button type="button" onClick={add} disabled={!canAdd} style={{ ...bigBtn, marginTop: 10, opacity: canAdd ? 1 : 0.45, cursor: canAdd ? "pointer" : "default" }}>
-              {canAdd ? `${had ? "Change" : "Add"} ${shortSize(full)} × ${n}` : "Add"}
-            </button>
-            {had && <button type="button" onClick={() => remove(full)} style={{ ...btnGhost, marginTop: 8, width: "100%", fontSize: 17, borderColor: "var(--k-red)", color: "var(--k-red-ink)" }}>✕ Remove {shortSize(full)} (× {had.qty})</button>}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // `initial`: the form as it was when the order was started, given back by "← Back" on the set-out screen (the owner,
 // 1 Dec 2026), so nothing has to be typed or picked again. Every start hands the form on as `form`.
 // What the order number found (OrderSetupModal's lookup): a card under the order number, or a line saying it is
@@ -1266,7 +1163,9 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
   const [showSizes, setShowSizes] = useState(false);
   const itemName = garmentShape(garment).label;     // what the garments are, on the count screen and the lists: the garment picked
   const typedTotal = lines.reduce((t, l) => t + l.qty, 0);
-  const chooseTyped = on => { typedByHand.current = on; setTyped(on); setError(null); if (on) { setFile(null); setPicked(null); setBinBy("size"); if (!lines.length) setShowSizes(true); } };
+  // The sizes typed, in words: each size once, whatever its team, style or colour, and how many teams.
+  const typedWords = (() => { const m = new Map(); lines.forEach(l => { const z = shortSize(l.size); m.set(z, (m.get(z) || 0) + l.qty); }); const teams = new Set(lines.map(l => teamKey(l.team || "")).filter(Boolean)).size; return [...m].map(([z, q]) => `${z} × ${q}`).join(" · ") + (teams > 1 ? ` · ${teams} teams` : ""); })();
+  const chooseTyped = on => { typedByHand.current = on; setTyped(on); setError(null); if (on) { setFile(null); setPicked(null); setBinBy("size"); sortByHand.current = false; if (!lines.length) setShowSizes(true); } };
   const loadRef = useRef(() => {});   // the roster list refresh, for after a refused start
 
   // The order looked up as soon as its number is complete (Noam, 2 Dec 2026: "when an order number is entered
@@ -1287,6 +1186,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
   // the box is thrown away, and "No roster" chosen by the operator stays.
   const now$ = useRef({ order, picked, file, typed });
   useEffect(() => { now$.current = { order, picked, file, typed }; });
+  const sortByHand = useRef(!!initial);   // how it is sorted was picked on the screen: the sizes typed leave it alone
   const typedByHand = useRef(initial?.typed === true && !initial?.looked);
   const fillFrom = r => {
     const o = r?.order || {}, was = filled.current, now = {};
@@ -1394,7 +1294,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
     if (typed && !picked) {
       if (!order.trim()) { setError("Type the order number: a non-rostered order has no file to take it from."); return; }
       const rows = typedRoster(lines, { item: itemName });
-      if (!rows.length) { setError("Type the sizes first: tap Sizes and quantities, a size, how many, then Add."); return; }
+      if (!rows.length) { setError("Type the sizes first: tap Sizes and quantities and fill in the table."); return; }
       setLoading(true); starting.current = true;
       try {
         const num = order.trim(), shipWith = orderList(shipText).filter(n => n !== num);
@@ -1548,7 +1448,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
         </div>
         <div style={{ marginBottom: 14 }}>
           <label style={labelSt}>Boxes — how the order is sorted{picked?.binBy ? <span style={{ color: "var(--k-blue-ink)", fontWeight: 400 }}> · set by the supervisor</span> : null}</label>
-          <BinByPicker value={binBy} onChange={setBinBy} />
+          <BinByPicker value={binBy} onChange={v => { sortByHand.current = true; setBinBy(v); }} />
         </div>
         {/* The roster file and No roster share ONE row (the co-op, 1 Dec 2026: a row of its own for the choice
             made the order screen scroll; plain words, "No roster - type qty for each size"). */}
@@ -1559,7 +1459,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
               <div onClick={() => setShowSizes(true)} data-testid="typed-sizes"
                 style={{ flex: 1, minWidth: 0, padding: "10px 12px", borderRadius: 8, border: `1px solid ${lines.length ? "var(--k-green)" : "var(--k-rule-2)"}`, background: "var(--k-field)", color: lines.length ? "var(--k-strong)" : "var(--k-ink-3)", fontSize: 17, cursor: "pointer", display: "flex", alignItems: "center", gap: 10 }}>
                 <span style={{ fontSize: 20 }}>{lines.length ? "✓" : "✎"}</span>
-                <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{lines.length ? `${lines.map(l => `${shortSize(l.size)} × ${l.qty}`).join(" · ")}  —  ${typedTotal} pcs` : "Tap to type the qty for each size"}</span>
+                <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{lines.length ? `${typedWords}  —  ${typedTotal} pcs` : "Tap to type the qty for each size"}</span>
               </div>
             ) : (
               <div onClick={() => fileRef.current.click()}
@@ -1577,7 +1477,10 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
           </div>
           <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.tsv,.txt" style={{ display: "none" }} onChange={handleFile} />
         </div>
-        {showSizes && <TypedSizesModal lines={lines} item={itemName} onChange={setLines} onClose={() => setShowSizes(false)} />}
+        {/* The supervisor's Type sizes table since 22 Dec 2026 (the co-op), with the station's keys; a team typed sorts the
+            order by team, as on the board, unless Boxes was picked by hand. */}
+        {showSizes && <Suspense fallback={null}><SizeGrid keys teamCol lines={lines} item={itemName} onClose={() => setShowSizes(false)}
+          onDone={out => { typedByHand.current = true; setLines(out); if (!sortByHand.current) setBinBy(out.some(l => l.team) ? "team" : "size"); setError(null); setShowSizes(false); }} /></Suspense>}
         </div>
         {/* Right: the garment (its type, for the flag reasons, and the outline for the damage); while a box on the left
             is being typed in, its keypad instead, so the page keeps its size (the co-op, 30 Nov 2026). */}

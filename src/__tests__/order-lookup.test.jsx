@@ -97,6 +97,12 @@ describe("the order screen looks the order up", () => {
     await typeOrder(order, "276761");
     await screen.findByText(/No roster on the website: the sizes and quantities are filled in from Paragon/, {}, { timeout: 5000 });
     expect(screen.getByTestId("typed-sizes").textContent).toMatch(/M-25" × 15 · L-30" × 25\s+—\s+40 pcs/);
+    // Opened in the table (22 Dec 2026), which has no box for them: shown under it and kept, not lost.
+    fireEvent.click(screen.getByTestId("typed-sizes"));
+    expect((await screen.findByTestId("size-grid-kept")).textContent).toMatch(/M-25" × 15.*L-30" × 25/);
+    expect(screen.getByTestId("size-grid-total").textContent).toBe("Total units: 40");
+    fireEvent.click(screen.getByTestId("size-grid-done"));
+    expect(screen.getByTestId("typed-sizes").textContent).toMatch(/M-25" × 15 · L-30" × 25\s+—\s+40 pcs/);
   });
 
   it("says when the order is not found, and asks nothing for a short number", async () => {
@@ -169,8 +175,8 @@ describe("the order screen looks the order up", () => {
   it("No roster chosen by the operator stays, even when the website has a roster (review)", async () => {
     const { order } = await openForm();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /No roster - type qty/ })); });
-    const close = screen.queryByRole("button", { name: /^Done|Close/ });
-    if (close) await act(async () => { fireEvent.click(close); });
+    await screen.findByTestId("size-grid");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Cancel" })); });
     await typeOrder(order, "276745");
     await screen.findByText(/Order 276745 found/, {}, { timeout: 5000 });
     expect(screen.getByTestId("typed-sizes")).toBeTruthy();

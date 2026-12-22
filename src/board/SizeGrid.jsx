@@ -2,10 +2,11 @@
 // forms"). The Paragon form's SIZES block: a row a style and colour, a SIZE RANGE of A, Y or L (and G for goalie), a box a
 // size XS to 4XL, and the row's TOTAL UNITS. Typed here, a row's boxes become lines { size, qty, style, colour } ("A-L" × 78,
 // "AG-XL" for a goalie row), which typedRoster (roster.js) turns into the order's blank garments. The board opens it from
-// Assign an order's ✎ Type sizes; the station will take the same grid once the design is settled (the co-op).
+// Assign an order's ✎ Type sizes, and the station from its order screen's ✎ No roster (22 Dec 2026, with `keys`).
 // `SizeGridTable` is the grid alone, its rows and added columns held by the caller: the order-packed-outside form types a
 // Ships with order's quantities in it (the user, 16 Dec 2026: "the same as how we made the table for Type sizes").
 import { useMemo, useState } from "react";
+import { shortSize } from "../lib/roster.js";
 import { ScreenKeys, typeKey } from "../App.jsx";
 import { Dialog, Btn } from "./ui.jsx";
 import { input } from "./util.js";
@@ -81,7 +82,7 @@ export function SizeGridTable({ rows, setRows, extra, setExtra, setErr = () => {
           <tbody onKeyDown={arrows} data-testid="size-grid-body">
             {rows.map((r, i) => (
               <tr key={i} data-testid={`size-grid-row-${i}`}>
-                {teamCol && <td style={td}><input value={r.team || ""} onChange={e => set(i, { team: e.target.value })} data-text="1" aria-label={`Row ${i + 1} team`} placeholder="Storms" maxLength={60} style={{ ...input, width: "100%", padding: "6px 8px", boxSizing: "border-box" }} /></td>}
+                {teamCol && <td style={td}><input value={r.team || ""} onChange={e => set(i, { team: e.target.value })} data-text="1" aria-label={`Row ${i + 1} team`} placeholder="Storms" maxLength={60} style={{ ...input, width: "100%", padding: "6px 8px", boxSizing: "border-box" }} {...keyed(`gt:${i}`, `Row ${i + 1} team`)} /></td>}
                 <td style={td}><input value={r.style} onChange={e => set(i, { style: e.target.value })} data-text="1" aria-label={`Row ${i + 1} style`} placeholder="H845A" maxLength={40} style={{ ...input, width: "100%", padding: "6px 8px", boxSizing: "border-box" }} {...keyed(`gs:${i}`, `Row ${i + 1} style`)} /></td>
                 <td style={td}><input value={r.colour} onChange={e => set(i, { colour: e.target.value })} data-text="1" aria-label={`Row ${i + 1} colour`} placeholder="Black" maxLength={40} style={{ ...input, width: "100%", padding: "6px 8px", boxSizing: "border-box" }} {...keyed(`gc:${i}`, `Row ${i + 1} colour`)} /></td>
                 {RANGES.map(g => (
@@ -119,9 +120,10 @@ export default function SizeGrid({ lines = [], item = "", onDone, onClose, zInde
   const [rows, setRows] = useState(start.rows);
   // Size columns added past the form's own (15 Dec 2026: 5XL, 6XL, 7XL …); a column taken off loses its quantities.
   const [extra, setExtra] = useState(start.extra);
+  const [kept, setKept] = useState(start.kept);   // sizes with no box in the grid (M-25"): shown under it, given back as they were
   const [err, setErr] = useState("");
   const [newCol, setNewCol] = useState("");
-  const [kb, setKb] = useState(null);   // { id, label }: "gs:i" style, "gc:i" colour, "gq:i:size" a quantity, "col" a new column
+  const [kb, setKb] = useState(null);   // { id, label }: "gt:i" team, "gs:i" style, "gc:i" colour, "gq:i:size" a quantity, "col" a new column
   const keyed = (id, label) => (!keys ? {} : { onFocus: () => setKb({ id, label }), onClick: () => setKb({ id, label }), inputMode: "none", "data-kb-on": kb?.id === id ? "1" : "0" });
   const cols = columnsOf(extra);
   const press = k => {
@@ -129,8 +131,8 @@ export default function SizeGrid({ lines = [], item = "", onDone, onClose, zInde
     const [what, si, z] = kb.id.split(":"), i = Number(si);
     if (what === "col") { setNewCol(v => typeKey(v, k).replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 6)); return; }
     if (what === "gq") { setRows(rs => rs.map((r, j) => (j === i ? { ...r, qty: { ...r.qty, [z]: typeKey(String(r.qty[z] || ""), k).replace(/\D/g, "").replace(/^0+(?=\d)/, "").slice(0, 4) } } : r))); return; }
-    const f = what === "gs" ? "style" : "colour";
-    setRows(rs => rs.map((r, j) => (j === i ? { ...r, [f]: typeKey(r[f] || "", k).slice(0, 40) } : r)));
+    const f = what === "gt" ? "team" : what === "gs" ? "style" : "colour";
+    setRows(rs => rs.map((r, j) => (j === i ? { ...r, [f]: typeKey(r[f] || "", k).slice(0, f === "team" ? 60 : 40) } : r)));
   };
   // ⏎: the next box along the row (style → colour → each size), then the next row's style; on "another size", add it.
   const next = () => {
@@ -138,16 +140,17 @@ export default function SizeGrid({ lines = [], item = "", onDone, onClose, zInde
     const [what, si, z] = kb.id.split(":"), i = Number(si);
     if (what === "col") { const c = cleanColumn(newCol); if (c) { if (!cols.includes(c)) setExtra(x => [...x, c]); setNewCol(""); setErr(""); } else setErr("A size column is letters and digits, like 5XL."); return; }
     const go = id => setKb({ id, label: id });
+    if (what === "gt") return go(`gs:${i}`);
     if (what === "gs") return go(`gc:${i}`);
     if (what === "gc") return go(`gq:${i}:${cols[0]}`);
     const at = cols.indexOf(z);
     if (at < cols.length - 1) return go(`gq:${i}:${cols[at + 1]}`);
-    if (i < rows.length - 1) return go(`gs:${i + 1}`);
+    if (i < rows.length - 1) return go(`${teamCol ? "gt" : "gs"}:${i + 1}`);
     setKb(null);
   };
-  const total = useMemo(() => rows.reduce((t, r) => t + rowTotal(r), 0), [rows]);
+  const total = useMemo(() => rows.reduce((t, r) => t + rowTotal(r), 0) + kept.reduce((t, l) => t + (Number(l.qty) || 0), 0), [rows, kept]);
   const done = () => {
-    const { lines: out, missing } = linesFromRows(rows);
+    const { lines, missing } = linesFromRows(rows), out = [...lines, ...kept];
     if (missing.length) { setErr(`Row ${missing.join(", ")}: pick its size range, A, Y or L.`); return; }
     if (!out.length) { setErr("Type at least one quantity."); return; }
     onDone(out);
@@ -162,10 +165,17 @@ export default function SizeGrid({ lines = [], item = "", onDone, onClose, zInde
       </>}>
       {keys && <style>{`[data-testid="size-grid"] [data-kb-on="1"] { outline: 3px solid var(--k-blue); outline-offset: 1px; background: var(--k-tint-blue, var(--k-field)); }`}</style>}
       <SizeGridTable rows={rows} setRows={setRows} extra={extra} setExtra={setExtra} setErr={setErr} keyed={keyed} newCol={newCol} setNewCol={setNewCol} teamCol={teamCol} />
+      {kept.length > 0 && (
+        <div data-testid="size-grid-kept" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 10 }}>
+          <span style={{ fontSize: 15, fontWeight: 700 }}>Also in this order:</span>
+          {kept.map((l, i) => <span key={i} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 6px 3px 12px", borderRadius: 999, border: "1px solid var(--k-green)", background: "var(--k-tint-green)", fontSize: 16, fontWeight: 700 }}>{[l.team, l.style, l.colour, shortSize(l.size)].filter(Boolean).join(" ")} × {l.qty}
+            <button type="button" aria-label={`Take off ${l.size}`} title="Take this size off" onClick={() => setKept(k => k.filter((_, j) => j !== i))} style={{ border: 0, background: "transparent", cursor: "pointer", color: "var(--k-red-ink)", fontSize: 16, fontWeight: 800 }}>✕</button></span>)}
+        </div>
+      )}
       {err && <div role="alert" style={{ color: "var(--k-red-ink)", fontWeight: 700, marginTop: 10 }}>{err}</div>}
       {keys && (
         <div data-testid="size-grid-keys" style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--k-rule-2)" }}>
-          <div style={{ fontSize: 16, fontWeight: 700, color: kb ? "var(--k-ink-1)" : "var(--k-ink-3)" }}>{kb ? `Typing in: ${kb.id.startsWith("gq:") ? `Row ${Number(kb.id.split(":")[1]) + 1} ${kb.id.split(":")[2]}` : kb.id === "col" ? "Another size" : `Row ${Number(kb.id.split(":")[1]) + 1} ${kb.id.startsWith("gs:") ? "style" : "colour"}`}` : "Tap a box in the table, then type on the keys."}</div>
+          <div style={{ fontSize: 16, fontWeight: 700, color: kb ? "var(--k-ink-1)" : "var(--k-ink-3)" }}>{kb ? `Typing in: ${kb.id.startsWith("gq:") ? `Row ${Number(kb.id.split(":")[1]) + 1} ${kb.id.split(":")[2]}` : kb.id === "col" ? "Another size" : `Row ${Number(kb.id.split(":")[1]) + 1} ${kb.id.startsWith("gt:") ? "team" : kb.id.startsWith("gs:") ? "style" : "colour"}`}` : "Tap a box in the table, then type on the keys."}</div>
           <ScreenKeys layout="search" onKey={press} onEnter={next} enterLabel="Next box" />
         </div>
       )}

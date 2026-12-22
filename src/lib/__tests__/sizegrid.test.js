@@ -59,3 +59,17 @@ describe("more size columns and ladies goalie (15 Dec 2026)", () => {
     expect(rowsFromLines([{ size: "LG-M", qty: 3 }])[0]).toMatchObject({ range: "L", goalie: true, qty: { M: "3" } });
   });
 });
+
+// 22 Dec 2026: sizes the grid has no box for were dropped when it was opened and used (Paragon's sock sizes).
+describe("sizes with no box in the grid", () => {
+  it("are kept as they are; a word or number that is a size by itself gets a column and needs no range", () => {
+    const socks = [{ size: 'M-25"', qty: 15 }, { size: 'L-30"', qty: 25 }, { size: "XL", qty: 4 }, { size: "A-L", qty: 2 }];
+    const back = rowsFromLines(socks);
+    expect(back.kept.map(l => l.size)).toEqual(['M-25"', 'L-30"', "XL"]);
+    expect([...back]).toHaveLength(1);
+    const own = rowsFromLines([{ size: "JUNIOR", qty: 5 }, { size: "10", qty: 3 }]);
+    expect(own.kept).toEqual([]);
+    expect(linesFromRows([...own])).toEqual({ lines: [{ size: "10", qty: 3 }, { size: "JUNIOR", qty: 5 }], missing: [] });
+    expect(linesFromRows([row("", { "5XL": "2" })]).missing).toEqual([1]);   // a letter size still needs A, Y or L
+  });
+});

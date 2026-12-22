@@ -28,7 +28,7 @@ The floor packs socks and similar garments with jersey orders. They arrive with 
 ## 3. How it works, step by step
 
 1. **The order comes in with no roster.** Three ways:
-   - At the station: the order screen's **✎ No roster - type qty for each size** opens `TypedSizesModal`. The operator taps a size, types the quantity on a keypad, presses Add. A **Goalie** switch makes the size "A-XL Goalie". OSFA and "Other size" are under an "Other" heading.
+   - At the station: the order screen's **✎ No roster - type qty for each size** opens the same Type sizes table as the supervisor's Assign an order (`SizeGrid.jsx` with `keys` and `teamCol`, 22 Dec 2026): a row a team, style and colour, its size range (A, Y, L, and G for goalie), a box a size, typed on the on-screen keys. A team typed sorts the order by team. Sizes the table has no box for (Paragon's `M-25"`) stay under it and are kept.
    - On the board: Assign an order, **✎ Type sizes**: the order-form grid (`src/board/SizeGrid.jsx`, `src/lib/sizegrid.js`; 15 Dec 2026). The station will take the same grid once the design is settled.
    - From a roster file whose lines have no name and no number but a quantity column ("Blanks"; `quantity` / `qty` / `pcs`).
 2. **The rows are built.** `typedRoster(lines, { item })` in `src/lib/roster.js` makes one blank row per garment (`{ name: "", number: "", team: "", size, item }`). The item is the garment picked on the order screen ("Hockey socks"). Limits: `MAX_QUANTITY` a line, `MAX_ROSTER` in all. Such an order is sorted by size.
@@ -82,7 +82,7 @@ The board's "Last passed" names a blank garment by size and item ("A-L Socks"): 
 
 | File | What is in it |
 |---|---|
-| `src/App.jsx` | `TypedSizesModal`, `BlanksModal`, `countBlank`, `flagBlankNoRow`, `blankLastFlag`, `typedOrder`, `orderWords`, `countUnder`, `countPaused`, the Count garments button on the camera screen |
+| `src/App.jsx` | `BlanksModal`, `countBlank`, `flagBlankNoRow`, `blankLastFlag`, `typedOrder`, `orderWords`, `countUnder`, `countPaused`, the Count garments button on the camera screen |
 | `src/lib/roster.js` | `isBlankRow`, `allBlank`, `typedRoster`, `typedLines`, `blankGroups`, `countWords`, `COUNT_WORDS`, `SCAN_WORDS`, `lastPassedText`, `garmentText`, `openBoxKeys`, `carriedKey`, `alsoRows` |
 | `src/board/AssignOrderDialog.jsx` | `TypedSizes`: the supervisor types the sizes |
 | `src/lib/labels.js`, `src/lib/packlabels.js`, `src/lib/printjobs.js` | Quantity lines, the unrostered flag ticket |

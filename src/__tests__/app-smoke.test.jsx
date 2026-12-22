@@ -1664,16 +1664,25 @@ describe("the flag menu's areas in the App", () => {
 
 // ── Non-rostered orders (the co-op, 1 Dec 2026) ──────────────────────────────
 describe("a non-rostered order", () => {
-  const keypad = digits => { for (const d of digits) fireEvent.click(screen.getAllByRole("button", { name: d }).at(-1)); };
+  // No roster: the supervisor's Type sizes table (22 Dec 2026). A row a size range (goalie apart), then ✓ Use these sizes.
+  const typeSizes = async (sizes, { use = true } = {}) => {
+    fireEvent.click(await screen.findByRole("button", { name: /No roster - type qty for each size/ }));
+    await screen.findByTestId("size-grid");
+    const rows = [];
+    for (const [size, qty] of sizes) {
+      const [, r, g, z] = size.match(/^([AYL])(G?)-(.+)$/), key = r + g;
+      if (!rows.includes(key)) { rows.push(key); fireEvent.click(screen.getByLabelText(`Row ${rows.length} ${{ A: "Adult", Y: "Youth", L: "Ladies" }[r]}`)); if (g) fireEvent.click(screen.getByLabelText(`Row ${rows.length} goalie`)); }
+      fireEvent.change(screen.getByLabelText(`Row ${rows.indexOf(key) + 1} ${z}`), { target: { value: String(qty) } });
+    }
+    if (use) fireEvent.click(screen.getByTestId("size-grid-done"));
+  };
   // The owner, 9 Dec 2026: the big size tabs filled the screen with 5 sizes and hid the checks. Big while they fit
   // (up to 4 sizes of one garment), a small row with more sizes or a second garment.
   it("the count screen's size tabs: big for up to 4 sizes, a small row for 5", async () => {
     const start = async (sizes, order) => {
       saveSignIn({ role: "inspector", name: "Pat" });
       const view = render(createElement(App));
-      fireEvent.click(await screen.findByRole("button", { name: /No roster - type qty for each size/ }));
-      for (const s of sizes) { fireEvent.click(await screen.findByRole("button", { name: s })); keypad("1"); fireEvent.click(screen.getByRole("button", { name: new RegExp(`^Add ${s} × 1$`) })); }
-      fireEvent.click(screen.getByRole("button", { name: /^Done/ }));
+      await typeSizes(sizes.map(z => [z, 1]));
       fireEvent.change(screen.getByPlaceholderText(/From the roster file/), { target: { value: order } });
       fireEvent.click(screen.getByRole("button", { name: /Start order/ }));
       fireEvent.click(await screen.findByRole("button", { name: /Sizes ready — start scanning/ }));
@@ -1691,12 +1700,7 @@ describe("a non-rostered order", () => {
   it("a size finished stays on screen; the pedal passes nothing of the next size until it is tapped", async () => {
     saveSignIn({ role: "inspector", name: "Pat" });
     render(createElement(App));
-    fireEvent.click(await screen.findByRole("button", { name: /No roster - type qty for each size/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "A-M" })); keypad("1");
-    fireEvent.click(screen.getByRole("button", { name: /^Add A-M × 1$/ }));
-    fireEvent.click(screen.getByRole("button", { name: "A-L" })); keypad("2");
-    fireEvent.click(screen.getByRole("button", { name: /^Add A-L × 2$/ }));
-    fireEvent.click(screen.getByRole("button", { name: /^Done/ }));
+    await typeSizes([["A-M", 1], ["A-L", 2]]);
     fireEvent.change(screen.getByPlaceholderText(/From the roster file/), { target: { value: "777050" } });
     fireEvent.click(screen.getByRole("button", { name: /Start order/ }));
     fireEvent.click(await screen.findByRole("button", { name: /Sizes ready — start scanning/ }));
@@ -1776,10 +1780,7 @@ describe("a non-rostered order", () => {
   const socksOrder = async order => {
     saveSignIn({ role: "inspector", name: "Pat" });
     render(createElement(App));
-    fireEvent.click(await screen.findByRole("button", { name: /No roster - type qty for each size/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "A-L" })); keypad("3");
-    fireEvent.click(screen.getByRole("button", { name: /^Add A-L × 3$/ }));
-    fireEvent.click(screen.getByRole("button", { name: /^Done/ }));
+    await typeSizes([["A-L", 3]]);
     fireEvent.change(screen.getByPlaceholderText(/From the roster file/), { target: { value: order } });
     fireEvent.click(screen.getByRole("button", { name: /Start order/ }));
     fireEvent.click(await screen.findByRole("button", { name: /Sizes ready — start scanning/ }));
@@ -1889,26 +1890,47 @@ describe("a non-rostered order", () => {
     await waitFor(() => expect(big().textContent).toMatch(/^2\/ 3/));
   });
 
+  // 22 Dec 2026: the table has the supervisor's TEAM column, typed on the station's own keys; a team sorts it by team.
+  it("teams typed on the on-screen keys: the order is sorted by team and the count screen names the team; Boxes picked by hand is left alone", async () => {
+    saveSignIn({ role: "inspector", name: "Pat" });
+    render(createElement(App));
+    const sorted = () => ["By team", "By size", "Not sorted"].filter(n => screen.getByRole("button", { name: new RegExp(n) }).getAttribute("aria-pressed") === "true");
+    await typeSizes([["A-L", 2], ["Y-L", 3]], { use: false });
+    const keys = within(screen.getByTestId("size-grid-keys")), type = w => { for (const c of w) fireEvent.click(keys.getByRole("button", { name: c })); };
+    fireEvent.focus(screen.getByLabelText("Row 1 team")); type("OWLS");
+    expect(screen.getByTestId("size-grid-keys").textContent).toMatch(/Typing in: Row 1 team/);
+    fireEvent.click(keys.getByRole("button", { name: "Next box" }));
+    expect(screen.getByTestId("size-grid-keys").textContent).toMatch(/Typing in: Row 1 style/);
+    fireEvent.focus(screen.getByLabelText("Row 2 team")); type("BATS");
+    fireEvent.click(screen.getByTestId("size-grid-done"));
+    expect(screen.getByTestId("typed-sizes").textContent).toMatch(/2 teams\s+—\s+5 pcs/);
+    expect(sorted()).toEqual(["By team"]);
+    // Picked by hand after that: opening the table again leaves it alone.
+    const openAndUse = async () => { fireEvent.click(screen.getByTestId("typed-sizes")); fireEvent.click(await screen.findByTestId("size-grid-done")); };
+    fireEvent.click(screen.getByRole("button", { name: /Not sorted/ })); await openAndUse();
+    expect(sorted()).toEqual(["Not sorted"]);
+    fireEvent.click(screen.getByRole("button", { name: /By team/ })); await openAndUse();
+    expect(sorted()).toEqual(["By team"]);
+    fireEvent.change(screen.getByPlaceholderText(/From the roster file/), { target: { value: "777071" } });
+    fireEvent.click(screen.getByRole("button", { name: /Start order/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Teams ready — start scanning/ }));
+    await screen.findByTestId("count-team");
+    expect(screen.getByTestId("count-team-name").textContent).toMatch(/BATS|OWLS/);
+  });
+
   it("typed on the order screen (a goalie size too, one removed): the count screen works one size at a time", async () => {
     saveSignIn({ role: "inspector", name: "Pat" });
     render(createElement(App));
-    fireEvent.click(await screen.findByRole("button", { name: /No roster - type qty for each size/ }));
-    await screen.findByText(/Sizes and quantities/, { selector: "div" });
-    fireEvent.click(screen.getByRole("button", { name: "A-L" })); keypad("24");
-    fireEvent.click(screen.getByRole("button", { name: /^Add A-L × 24$/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Y-M" })); keypad("6");
-    fireEvent.click(screen.getByRole("button", { name: /^Add Y-M × 6$/ }));
-    fireEvent.click(screen.getByRole("button", { name: "A-L" }));                // A-L × 24 again: its quantity comes back
-    expect(screen.getByRole("button", { name: /^Change A-L × 24$/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Goalie/ }));             // now A-L Goalie, another size: the box empties
-    expect(screen.getByText("How many AG-L?")).toBeTruthy();
-    expect(screen.getByPlaceholderText("0").value).toBe("");
-    fireEvent.click(screen.getByRole("button", { name: "Goalie A-XL" })); keypad("3");
-    fireEvent.click(screen.getByRole("button", { name: /^Add AG-XL × 3$/ }));
-    expect(screen.getByText("3 sizes · 33 pcs")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Remove Y-M" }));          // a size typed by mistake comes off
-    expect(screen.getByText("2 sizes · 27 pcs")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^Done/ }));
+    await typeSizes([["A-L", 24], ["Y-M", 6], ["AG-XL", 3]], { use: false });
+    expect(screen.getByTestId("size-grid-total").textContent).toBe("Total units: 33");
+    fireEvent.click(screen.getByTestId("size-grid-done"));
+    expect(screen.getByTestId("typed-sizes").textContent).toMatch(/A-L × 24 · Y-M × 6 · AG-XL × 3\s+—\s+33 pcs/);
+    fireEvent.click(screen.getByTestId("typed-sizes"));                           // opened again: as it was typed
+    await screen.findByTestId("size-grid");
+    const ym = [1, 2, 3].find(i => screen.getByLabelText(`Row ${i} M`).value === "6");
+    fireEvent.click(screen.getByLabelText(`Remove row ${ym}`));                    // a size typed by mistake comes off
+    fireEvent.click(screen.getByTestId("size-grid-done"));
+    expect(screen.getByTestId("typed-sizes").textContent).toMatch(/27 pcs/);
     fireEvent.click(screen.getByRole("button", { name: "Hockey socks" }));
     fireEvent.change(screen.getByPlaceholderText(/From the roster file/), { target: { value: "777001" } });
     fireEvent.click(screen.getByRole("button", { name: /Start order/ }));
