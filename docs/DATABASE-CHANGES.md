@@ -8,12 +8,12 @@ It is kept up to date by a daily check of the repository (see "How this note is 
 
 | Branch | Commit | Merged into development? |
 |---|---|---|
-| `development` | `445b860` (21 Dec 2026) | — |
+| `development` | `113f732` (22 Dec 2026) | — |
 | `feature/database` | `29cad9c` (9 Dec 2026) | yes: `development` is at `feature/database`'s last commit (`29cad9c`, 9 Dec 2026), and `origin/database` and `origin/database-start-order` are merged too. The database is on `development` now (migrations 008 to 010) |
 | `Shiv_feature` | `88a0bd9` (11 Dec 2026) | yes (not a `feature/*` branch; nothing new since 11 Dec) |
 | `Shiv_feature-outside-box` | `6bf45db` (10 Dec 2026) | yes (new on 10 Dec, not a `feature/*` branch; all of it is in `development`) |
-| `Arshil_feature` | `48da259` (21 Dec 2026) | no: 2 commits of 21 Dec are not in `development` yet (the Stream Deck at a station, `ac7ec52`, `48da259`; they store nothing on the hub, see item 24), and it lacks `development`'s 3 newest commits. Its 8 commits of 18 and 21 Dec that are in `development` are items 41 and 42. The 7 commits of 17 Dec after `ba59db1` are items 38 to 40, the 21 of 14 and 15 Dec items 25 to 29, the 7 after `18184ab` items 30 to 33, and the 7 of 16 Dec after `117ae57` the shipments, items 34 to 37 |
-| `Arshil_packing-teams` | `445b860` (21 Dec 2026) | yes (new on 21 Dec, not a `feature/*` branch; it is at `development`'s last commit) |
+| `Arshil_feature` | `48da259` (21 Dec 2026) | no: 2 commits of 21 Dec are not in `development` yet (the Stream Deck at a station, `ac7ec52`, `48da259`; they store nothing on the hub, see item 24), and it lacks `development`'s 5 newest commits (checked 22 Dec 2026: nothing new on the branch). Its 8 commits of 18 and 21 Dec that are in `development` are items 41 and 42. The 7 commits of 17 Dec after `ba59db1` are items 38 to 40, the 21 of 14 and 15 Dec items 25 to 29, the 7 after `18184ab` items 30 to 33, and the 7 of 16 Dec after `117ae57` the shipments, items 34 to 37 |
+| `Arshil_packing-teams` | `113f732` (22 Dec 2026) | yes (new on 21 Dec, not a `feature/*` branch; it is at `development`'s last commit) |
 | `feature/supervisor-board` | `3a5064e` (4 Dec 2026) | yes (`1f789ae`, 4 Dec 2026) |
 | `feature/box-done-weight-only` | `538481f` (3 Dec 2026) | yes, through `feature/packing-sizes` |
 | `feature/packing` | `987d7f7` (4 Dec 2026) | yes |
@@ -22,7 +22,7 @@ It is kept up to date by a daily check of the repository (see "How this note is 
 | `feature/packing-floor-fixes` | `cabef53` (4 Dec 2026) | yes |
 | `feature/configurable-labels`, `feature/packing-fixes`, `feature/label-marks`, `feature/remove-sticker`, `feature/print-at-complete`, `feature/packlist-grid` | — | yes, through `e71823a` |
 
-The other `feature/*` branches were merged into `development` and deleted from GitHub (checked 9 Dec 2026). `feature/database` is the only one left, and it is merged too (checked 21 Dec 2026: no new `feature/*` branch).
+The other `feature/*` branches were merged into `development` and deleted from GitHub (checked 9 Dec 2026). `feature/database` is the only one left, and it is merged too (checked 22 Dec 2026: no new `feature/*` branch).
 
 `development` keeps its own copy of this note (changed in `d452439` and `5e34394`, 9 Dec 2026, with the sections "The floor notes of 7-8 Dec" and "Noam's review of the 8 Dec features"). On 11 Dec 2026 (`88a0bd9`) it also got a "Status" paragraph naming four things not reviewed yet (outside-order records, `fill` on box answers, `state.measures`, `repeats`): they are items 20 to 23 here. The two copies differ: when `node-server` and `development` meet, keep one.
 
@@ -31,6 +31,8 @@ The other `feature/*` branches were merged into `development` and deleted from G
 Nothing in `db/` changed between `88a0bd9` and `117ae57`. On 16 Dec 2026 (`32d93dc`, `ba59db1`) `development` got **migration 011** (`011_shipment_boxes.sql`, the shipments, item 34), with `db/import-hub.js` and `db/compare.js` changed for it. So the number 011 is taken: everything this note planned for "migration 011" (items 20, 21, 22, 27, 30, 32) goes in **migration 012**. `node-server` itself still ends at migration 005. Production and testing run the Node server since 14 Dec 2026 (`502e0d4`, first promotion `f987ace`). On 18 Dec 2026 `origin/testing` and `origin/production` are both at `c5feaa3`, `development`'s last commit: the shipments of 16 Dec (items 34 to 37) and the changes of 17 Dec (items 38 to 40) are on the floor, with migration 011. Of items 20 to 40 only item 34's database work is built. Nothing in `db/` changed on 17 Dec.
 
 On 21 Dec 2026 `origin/testing` and `origin/production` are both at `445b860`, `development`'s last commit: the team changes of 18 and 21 Dec (items 41 and 42) are on the floor. Nothing in `db/`, `hub-plugin.js`, `src/lib/hub.js` or `admin-plugin.js` changed between `c5feaa3` and `445b860`; the newest migration is still 011.
+
+On 22 Dec 2026 `development` got 2 commits (`727d925`, `113f732`): Quick Pass on development only, and Packing by size with several teams. Both change `src/App.jsx`, its tests and the documents only. Nothing in `db/`, `hub-plugin.js`, `src/lib/hub.js`, `admin-plugin.js` or any `src/lib/*.js` the hub imports changed; the newest migration is still 011. `origin/testing` and `origin/production` are still at `445b860`: the two commits are not promoted.
 
 ## The changes
 
@@ -471,6 +473,8 @@ The database:
 - The changes of 17 Dec 2026 that store nothing: "📦 Pack order Y" on the Packing screen and going back to order X after it (`packOther`, `returnTo` and `goBackTo` in the saved session only), the Pack an order screen picking up an order put aside, on-screen keys under Type the sizes (`SizeGrid.jsx`), the done screen's and the Print menu's outside labels and packing lists for every box of the shipment (`shipmentBoxList`, `shipmentFaceJobs`, and `shipmentPlanNow` in `src/lib/shipfaces.js`: a label plan with `early` worked out on the page once every box is closed, never stored; the hub's `labels` is still written only when the shipment completes), the green screen's big TEAM and SIZE TAG boxes on an order sorted by team (`8e9e4fd`, `c5feaa3`). Screens and print. What is stored is in items 38 to 40.
 - The changes of 18 and 21 Dec 2026 that store nothing: the yellow list showing at most 2 rows alike in name, number, size and colour (`capSameRows`, `a82ebd9`), the roster table's Last scanned sort (`rosterSort` "scanned" in `ROSTER_SORTS` and in `DEFAULT_RULES` of adminstore.js: a station setting, and `settings.defaults` is not copied into `setting`), teams sorted in number order ("Team 2" before "Team 10"), the spot label's team number and pieces, "Team N" for a "Box N" team on the packing list and the outside label (`teamsNumbered`, `teamLabel` with `boxOnly`), the Type sizes grid's arrow keys (`SizeGrid.jsx`), Packing by team (a line a team with its sizes, Start a box by team, Put in and Take out), the green screen's team number block (`445b860`). Screens and print. What is stored is in items 41 and 42.
 - The Stream Deck at a station (`Arshil_feature` only, 21 Dec 2026, `ac7ec52`, `48da259`; `streamdeck.js`, `decklayout.js`, `loadDeckSettings` in persist.js): its two settings stay in the PC's `localStorage` (`jerseyqc.deck.v1`). Nothing reaches the hub.
+- Quick Pass (`development`, 22 Dec 2026, `727d925`; `QuickPassModal`, `actions.quickPass` in App.jsx, behind `DEMO_ON`, so `VITE_DEMO`: the development build only, never testing or production): it passes garments not scanned yet with no camera read. Each is an ordinary pass event with `reason` "Quick Pass (demo)" and no `read`, as the roster's demo pass writes "Passed from the roster (demo)". No new field: `garment_event.reason` keeps the words. It works on any order of the development server, not only the ten demo orders, so `orders.is_demo` (item 9) does not cover it: development's own database counts these passes as real ones, with no read behind them. Production and testing cannot have them. If development's reports are ever read as floor figures, a view can leave out passes whose `reason` ends "(demo)"; nothing to build until then.
+- Packing by size with several teams (`development`, 22 Dec 2026, `113f732`; `bySizes` in `PackingScreen`, `TableCard`, `StartBoxModal`, `PackingRow`, `CountDialog`): a line a size with its teams folded. Screens only; the boxes, their keys and what a station reports are as before.
 
 ## Order of work for the week of 7 Dec
 
