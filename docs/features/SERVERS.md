@@ -101,6 +101,7 @@ Where the Zebra itself stands (moved to Shiv's PC by USB on 11 Dec 2026; servers
 
 - **Replay of a real order** (`c41ec37`, 20 Nov 2026; development and testing only): the order screen's "▶ Replay an order" finds runs by order number in the floor's data file, read only (`C:\JerseyQC\data\hub.json`, or `JQC_REPLAY_FROM`), then in the server's own file, and plays the reads through today's matcher with no camera and no API tokens. Route `/api/replay` (`replay-plugin.js`, `createReplay`). Details in the root `CLAUDE.md`, "Replay of a real order".
 - **Demo orders** (`40dca16`, 3 Dec 2026; development only): ten made-up orders (`0000000` … `9999999`, `src/lib/demoorders.js`) in Replay an order, and "✓ Pass it (demo)" in the roster's Mark menu. On only with `VITE_DEMO`, which only the development build sets: the code goes to testing and production but stays off there.
+- **⚡ Quick Pass** (22 Dec 2026; development only, the same `VITE_DEMO`): left of 🖨 Print in the station header; passes one, a number typed or all of the garments not scanned yet. The testing and production builds do not contain it.
 
 ## Backups
 

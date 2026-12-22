@@ -5454,6 +5454,33 @@ function MoveSaid({ said, onUndo }) {
     </div>
   );
 }
+// ⚡ Quick Pass (the co-op, 22 Dec 2026; DEMO_ON: the development and feature servers only, left out of the testing and
+// production builds): passes garments not scanned yet without a camera, one, a number typed, or all, in roster order.
+// It stays open after one or a number, like Put in; all of them closes it.
+function QuickPassModal({ left, onPass, onClose }) {
+  const [n, setN] = useState("");
+  const [said, setSaid] = useState("");
+  const typed = Number(n) || 0, ok = typed > 0 && typed <= left;
+  const pass = k => { const done = onPass(k); setN(""); if (!done || done >= left) onClose(); else setSaid(`${done} passed`); };
+  const big = { ...btnGhost, fontSize: 20, padding: "14px 22px" };
+  return (
+    <PackDialog title="⚡ Quick Pass" onBack={onClose} fit>
+      <div data-testid="quick-pass-left" style={{ fontSize: 20, fontWeight: 700, color: "var(--k-ink-1)" }}>{left} not scanned yet. How many pass?</div>
+      {said && <div role="status" style={{ fontSize: 17, fontWeight: 700, color: "var(--k-green-ink)" }}>✓ {said}</div>}
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <button data-click-only onClick={() => pass(1)} style={big}>One</button>
+        <button data-click-only onClick={() => pass(left)} style={big}>All {left}</button>
+      </div>
+      <WeightPad value={n} onChange={setN} unit="pcs" />
+      {typed > left && <div role="alert" style={{ fontSize: 17, fontWeight: 800, color: "var(--k-red-ink)" }}>Only {left} left to pass.</div>}
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <button data-click-only onClick={() => ok && pass(typed)} disabled={!ok} style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: "var(--k-green)", color: "var(--k-page)", opacity: ok ? 1 : 0.45, cursor: ok ? "pointer" : "not-allowed" }}>✓ Pass {typed || "a number"}</button>
+        <button onClick={onClose} style={{ ...btnGhost, fontSize: 17, padding: "12px 18px" }}>Close <Kbd light>Esc</Kbd></button>
+      </div>
+      <div style={{ fontSize: 14, color: "var(--k-ink-3)" }}>Development only: not on testing or production.</div>
+    </PackDialog>
+  );
+}
 // The weight off the scale: a keypad (the stations have no keyboard), one decimal, 0 to 200 lb.
 const weightOk = v => /^\d{1,3}(\.\d)?$/.test(v) && Number(v) > 0 && Number(v) < 200;
 // `unit` "pcs" (Box done's count, 2 Dec 2026): whole numbers, no decimal key.
@@ -7938,6 +7965,7 @@ export default function App() {
   }, [orderNumber, roster, binMap, closedBins, carried, packFlags, orderCustomer, inBox, tallBoxRoll, printed.shipped, printed.ship, packedOnly]);
   const [boxAuto,     setBoxAuto]     = useState(false);   // the box screen is open for a new order on a station with boxAutoPrint on: its labels print by themselves
   const [showPrint,   setShowPrint]   = useState(false);   // the Print menu
+  const [showQuickPass, setShowQuickPass] = useState(false);   // ⚡ Quick Pass (DEMO_ON: development and the feature server only)
   const [showBlanks,  setShowBlanks]  = useState(false);   // the blank-jersey counting screen
   // A list opened from the count screen (its pills, History, Still out, Print) goes back to it when closed
   // (the co-op, 1 Dec 2026: closing it left the roster on screen and the count screen had to be opened again).
@@ -9562,6 +9590,7 @@ export default function App() {
     || showFinish                           // Finish order confirm
     || !!finished                           // the "Order N is done" screen
     || showPrint                            // the Print menu
+    || showQuickPass                        // ⚡ Quick Pass (development only)
     || showPacking || packingUp             // the Packing screen: boxes, their lists, the summary (always up for the Packer)
     || showStillOut                         // picked-up order: what is still out
     || showIssues                           // Missing / Duplicate / Flagged lists
@@ -9921,6 +9950,24 @@ export default function App() {
       setFirstScanTime(t => t || Date.now());
       inspectRef.current.jerseyDone(); syncInspect();
       playTone("pass");
+    },
+    // ⚡ Quick Pass (the co-op, 22 Dec 2026; DEMO_ON): the next `n` garments not scanned yet, in roster order, pass as
+    // demoPass does, in one go. Returns how many passed. A log id is a time and must be its own: they run on from the
+    // newest one in the log, so two quick presses never share an id.
+    quickPass(n) {
+      if (!DEMO_ON || overlay) return 0;
+      const rows = roster.filter(r => !r.scanned).slice(0, Math.max(0, Math.floor(n) || 0));
+      if (!rows.length) return 0;
+      const base = Math.max(Date.now(), ...log.slice(0, 50).map(l => (Number.isInteger(l.id) ? l.id + 1 : 0)));
+      const at = stamp(), ids = new Set(rows.map(r => r._id));
+      const entries = rows.map((r, i) => ({ id: base + i, detected: null, thumb: null, match: { ...r, scanned: "pass" }, status: S_PASS, reason: "Quick Pass (demo)", ...at })).reverse();   // newest first, as the log is
+      setRoster(prev => prev.map(r => (ids.has(r._id) ? { ...r, scanned: "pass" } : r)));
+      setLog(prev => [...entries, ...prev]);
+      setLastResult(entries[0]); setLastConfirmed(entries[0]);
+      rows.forEach(r => { settleRow(r._id, "passed"); inspectRef.current.jerseyDone(); });
+      setFirstScanTime(t => t || Date.now());
+      syncInspect(); playTone("pass");
+      return rows.length;
     },
     // Put the result aside to look at the lists (the owner, 2 Dec 2026): like Retry, but hands-free
     // waits for the pedal, so nothing is scanned while the operator is in the roster or Not confirmed;
@@ -10881,6 +10928,7 @@ export default function App() {
           onUndo={unscan} onClose={() => closeDialog(() => setShowBlanks(false))}
           onPacking={() => setShowPacking(true)} onLater={() => { setShowBlanks(false); setShowPark(true); }} />
       )}
+      {DEMO_ON && showQuickPass && <QuickPassModal left={roster.filter(r => !r.scanned).length} onPass={actions.quickPass} onClose={() => closeDialog(() => setShowQuickPass(false))} />}
       {showPrint && (
         <PrintModal current={printPack} tagOf={flagTag} onPrinted={recordMenuPrint} onClose={() => closeDialog(() => { setShowPrint(false); })} />
       )}
@@ -10923,6 +10971,7 @@ export default function App() {
           onKeyDown={e => { if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur(); }}
           style={{ padding: "6px 12px", borderRadius: 6, border: "1px solid var(--k-rule-3)", background: "var(--k-head-chip)", color: "var(--k-ink-1)", fontSize: 16, fontWeight: 700, width: 140, flexShrink: 0, marginLeft: 2 }} />
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "nowrap", flexShrink: 0 }}>
+          {DEMO_ON && sessionStarted && <button data-testid="quick-pass" onClick={() => setShowQuickPass(true)} disabled={!!overlay || scanning || remaining === 0} title={overlay || scanning ? "A scan result is on the screen: answer it first" : remaining === 0 ? "Nothing left to scan" : "Development only: pass one, a number or all of the garments not scanned yet"} style={{ ...btnGhost, ...headChip, borderStyle: "dashed", opacity: overlay || scanning || remaining === 0 ? 0.5 : 1 }}>⚡ Quick Pass</button>}
           {sessionStarted && <button onClick={() => setShowPrint(true)} title="Print any label of this order again, or of an order done before" style={{ ...btnGhost, ...headChip }}>🖨 Print</button>}
           {sessionStarted && <button onClick={() => setShowPark(true)} disabled={locatingUp} title="Put this order aside: it is saved on the server until the garments come back. Any station opens it again from Unfinished orders" style={{ ...btnGhost, ...headChip, borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }}>⏸ Finish later</button>}
           {sessionStarted && <button onClick={askFinish} disabled={locatingUp || unanswered} title={unanswered ? "A scan result is on the screen: answer it first" : "Close this order, after a confirm, and go back to waiting for the next — no PIN needed"} style={{ ...btnGhost, ...headChip, borderColor: "var(--k-green)", color: "var(--k-green-ink)" }}>🏁 Finish order</button>}

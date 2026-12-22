@@ -2563,3 +2563,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `team-numbers-screens.test.jsx` (the block, its number and colour, an even team sky blue, a Team N team with no name).
 - **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
 - **Help:** green
+
+## 2026-12-22 · Quick Pass (development only)
+- **Asked (Arshil, 22 Dec 2026):** on development only, left of Print, a "Quick Pass" that passes one garment, a number, or all; never on testing or production.
+- **Changed:** App.jsx: `QuickPassModal`, `actions.quickPass`, `showQuickPass`, the header button, all behind `DEMO_ON` (`VITE_DEMO`, which `server/build.js` sets for development alone).
+- **Tests:** `src/__tests__/quick-pass.test.jsx` (one, a number, all; too many refused; a flagged garment left alone; not there without `VITE_DEMO`). The app built for each stage: the testing and production files do not contain it.
+- **Docs:** CLAUDE.md, docs/features/SERVERS.md.
+- **Help:** none — a development tool, not on any screen the floor sees
