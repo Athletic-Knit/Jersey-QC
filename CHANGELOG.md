@@ -2570,3 +2570,11 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `src/__tests__/quick-pass.test.jsx` (one, a number, all; too many refused; a flagged garment left alone; not there without `VITE_DEMO`). The app built for each stage: the testing and production files do not contain it.
 - **Docs:** CLAUDE.md, docs/features/SERVERS.md.
 - **Help:** none — a development tool, not on any screen the floor sees
+
+## 2026-12-22 · Packing by size: a line a size, its teams folded
+- **Asked (Arshil, 22 Dec 2026):** an order sorted by size with several teams a size had the same trouble as by team before 21 Dec: Start a box, the On the table cards, the boxes, Put in and Take out listed every team of every size.
+- **Changed:** App.jsx: `bySizes` (`PackingScreen`) on `TableCard` (▸ Teams: a row a team), `StartBoxModal` (a tile a size, ▸ Pick teams), `PackingRow` (▸ Teams: teams by sizes) and `CountDialog` (the size, then All teams or one). The Packer has one All into button a size. An order by size of one team is unchanged.
+- **Tests:** app-smoke: "by size with several teams" (all four screens, the dialogs staying open) and "by size with one team". `board-outside.test.jsx`: a test pressed Save while a Ships with number was still being checked, and failed on a busy PC; it waits for the check now.
+- **Not done:** Box done's What went in still has a tile a size and team, on both sorts.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
+- **Help:** packing

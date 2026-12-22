@@ -100,6 +100,8 @@ describe("Packed outside Jersey QC", () => {
     fireEvent.click(screen.getByTestId("outside-add"));
     fireEvent.change(screen.getByLabelText("Box 3 add a size"), { target: { value: "A-M" } });
     fireEvent.change(screen.getByLabelText("Box 3 A-M"), { target: { value: "2" } });
+    // Save is refused while a Ships with number is still being checked (shipBlock): on a busy PC the test got there first.
+    await waitFor(() => expect(["", "looking"]).not.toContain(screen.getByTestId("ship-chip-400002").dataset.tone));
     fireEvent.click(screen.getByTestId("outside-save"));
     await waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0].boxes.map(b => b.bin)).toEqual(["1", "2", ""]);

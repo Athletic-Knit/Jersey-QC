@@ -683,6 +683,66 @@ describe("the station screen", () => {
     await waitFor(() => expect(screen.queryByTestId("box-sizes-window")).toBeNull());
     expect(screen.getByRole("tablist", { name: "Packing or summary" })).toBeTruthy();         // Packing is still up
   });
+  // UAT, 22 Dec 2026: an order sorted by SIZE with several teams in a size, the same turned round: a line a size, its teams
+  // folded, on the table, in Start a box, on the box and in Put in / Take out.
+  const bySizeRows = [["Navy", "A-L"], ["Red", "A-L"], ["Navy", "A-M"], ["Red", "A-L"], ["Team 10", "A-M"], ["Team 2", "A-M"]].map(([team, size], i) => ({ _id: i, name: i ? `P${i + 1}` : "Smith", number: String(i + 1), team, size, scanned: "pass" }));
+  const cellsOf = t => [...t.querySelectorAll("tr")].map(tr => [...tr.children].map(td => td.textContent).join("|"));
+  it("by size with several teams: a card a size with its teams folded, tiles with Pick teams, the box's teams-by-sizes table, Put in and Take out size first", async () => {
+    await resumeOrder({ roster: bySizeRows, binMap: { "a-m": null, "a-l": null, __by: "size" }, boxLabelled: [] });
+    fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
+    await screen.findByText(/On the table · [1-9]/);
+    const cards = screen.getAllByTestId("table-card");
+    expect(cards.map(c => c.querySelector("strong").textContent)).toEqual(["A-M", "A-L"]);
+    expect(cards.every(c => within(c).getAllByTestId("pack-counts").length === 1)).toBe(true);        // one line a size, none a team
+    fireEvent.click(within(cards[0]).getByTestId("table-card-teams"));
+    expect(cellsOf(screen.getByTestId("table-card-team-table"))).toEqual(["Team|On the table", "Navy|1", "Team 2|1", "Team 10|1", "Total|3"]);
+    fireEvent.keyDown(window, { key: "Escape" });
+    // Start a box: a tile a size; A-M whole, and of A-L only Red.
+    fireEvent.click(screen.getAllByRole("button", { name: /▶ Start packing/ })[0]);
+    expect(screen.getAllByRole("button", { name: / into the box$/ }).map(b => b.getAttribute("aria-label"))).toEqual(["A-M into the box", "A-L into the box"]);
+    fireEvent.click(screen.getByRole("button", { name: /^Large box$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "A-M into the box" }));
+    expect(screen.getByTestId("start-team-a-m").textContent).toMatch(/3 on the table · all teams/);
+    fireEvent.click(screen.getByTestId("pick-sizes-a-l"));
+    fireEvent.click(screen.getByRole("button", { name: "A-L Red into the box" }));
+    fireEvent.click(screen.getByRole("button", { name: /▶ Start the box · A-M \+ A-L Red 5$/ }));
+    await screen.findByText(/Box 1 started/);
+    // The box: one table, a row a team, a column a size; what is left is said a size.
+    expect(screen.queryAllByTestId("box-size")).toHaveLength(0);
+    expect(screen.getByTestId("box-team-left").textContent).toBe("A-L: 1 still on the table");
+    expect(screen.getByTestId("box-sizes").textContent).toBe("▸ Teams (4)");
+    fireEvent.click(screen.getByTestId("box-sizes"));
+    expect(cellsOf(screen.getByTestId("box-size-table"))).toEqual(["Team|A-M|A-L|Total", "Navy|1||1", "Red||2|2", "Team 2|1||1", "Team 10|1||1", "Total|3|2|5"]);
+    fireEvent.keyDown(window, { key: "Escape" });
+    // Take out: the size, then its teams; it stays open.
+    fireEvent.click(screen.getByRole("button", { name: "Take out of Box 1" }));
+    const chips = () => screen.getAllByTestId(/^count-team-/).map(b => b.getAttribute("aria-label"));
+    expect(chips()).toEqual(["A-M · 3", "A-L · 2"]);
+    expect(screen.getByTestId("count-team-a-m").getAttribute("aria-pressed")).toBe("true");        // opens on the first
+    expect(screen.getByTestId("count-all-sizes").textContent).toBe("All teams · 3");
+    expect(screen.getAllByTestId(/^count-size-/).map(b => b.textContent)).toEqual(["Navy 1", "Team 2 1", "Team 10 1"]);
+    fireEvent.click(screen.getByTestId("count-size-Team 10"));
+    await countIn(1, null, false);
+    expect(screen.getByTestId("count-said").textContent).toMatch(/1 A-M Team 10 out of Box 1/);
+    expect(chips()).toEqual(["A-M · 2", "A-L · 2"]);
+    fireEvent.click(screen.getByRole("button", { name: /^✓ Done/ }));
+    // Put in, from the A-L card: that size first, every size offered.
+    fireEvent.click(screen.getByRole("button", { name: "Put A-L in Box 1" }));
+    expect(chips()).toEqual(["A-M · 1", "A-L · 1"]);
+    expect(screen.getByTestId("count-team-a-l").getAttribute("aria-pressed")).toBe("true");
+    await countIn(1);
+    expect(screen.queryByTestId("box-team-left").textContent).toBe("A-M: 1 still on the table");
+  });
+  it("by size with one team: the plain lines stay, nothing to fold", async () => {
+    await resumeOrder({ roster: bySizeRows.map(r => ({ ...r, team: "Navy" })), binMap: { "a-m": null, "a-l": null, __by: "size" }, boxLabelled: [] });
+    fireEvent.click(screen.getByRole("button", { name: /📦 Packing/ }));
+    await screen.findByText(/On the table · [1-9]/);
+    expect(screen.queryByTestId("table-card-teams")).toBeNull();
+    await startBox("Large box");
+    await screen.findByText(/Box 1 started/);
+    expect(screen.getAllByTestId("box-size")).toHaveLength(2);
+    expect(screen.queryByTestId("box-sizes")).toBeNull();
+  });
   // An open box can be looked into and changed: one by one (✕ Remove) or by size (− n +, Back to the table), its size.
   const startNavy = async (size = "Medium box") => {
     await resumeOrder(noBoxes);
