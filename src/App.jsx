@@ -25,7 +25,7 @@
 //                                    order start and finish, the station layout
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo, Fragment, lazy, Suspense, createContext, useContext, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
-import { setBinBase, getBinBase, teamLabel, orderTeamNumbers, countWords, lastPassedText, isBlankRow, SCAN_WORDS, COUNT_WORDS, parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, binCount, binFieldOf, binOfRow, binContents, closeBin, boxNameWithCarried, bySize, dropFromClosed, listReprinted, putInClosed, clearLeft, inBin, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, carriedParts, blankGroups, sortCandidates, capSameRows, lastSizeRank, lastSizeLetter, shortSize, goalieSize, asGoalie, isGoalieSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS, subsOf, boxOfPart, subKeyOfRow, moveBox, mapEntries, partFieldOf, packable, withBoxes, explicitBins, putInBox, openBoxWith, outOfBox, packCounts, addCarriedBox } from "./lib/roster.js";
+import { setBinBase, getBinBase, teamLabel, orderTeamNumbers, countWords, lastPassedText, isBlankRow, SCAN_WORDS, COUNT_WORDS, parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, binCount, binFieldOf, binOfRow, binContents, closeBin, boxNameWithCarried, bySize, dropFromClosed, listReprinted, putInClosed, clearLeft, inBin, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, carriedParts, blankGroups, sortCandidates, capSameRows, lastSizeRank, lastSizeLetter, shortSize, asGoalie, isGoalieSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS, subsOf, boxOfPart, subKeyOfRow, moveBox, mapEntries, partFieldOf, packable, withBoxes, explicitBins, putInBox, openBoxWith, outOfBox, packCounts, addCarriedBox } from "./lib/roster.js";
 import { repeatsOfOrder, repeatLine } from "./lib/repeats.js";
 import MeasureOverlay from "./MeasureOverlay.jsx";
 import { learnTable, loadTable, calibrate as calibrateCamera } from "./lib/measurecam.js";
@@ -1143,109 +1143,6 @@ function UnfinishedOrders({ onPickUp, stationLabel, tall = false, role = "" }) {
 // an order the supervisor sent, behind "Assigned orders"), the jersey type, how
 // it is sorted into boxes, the orders it ships with, and the way to an
 // unfinished order or (development and testing only) a replay.
-// ── A non-rostered order: the sizes typed in (the co-op, 1 Dec 2026) ─────────
-// Socks and other garments with no name or number come with an order number and no
-// roster file: the operator types how many of each size. A size tile, then its
-// quantity on the keypad, then Add; a size added again takes the new quantity; a
-// chip's ✕ takes the size off. "Other size" types a size the tiles do not have.
-function TypedSizesModal({ lines, item, onChange, onClose }) {
-  const [size, setSize] = useState("");
-  const [qty, setQty] = useState("");
-  const [other, setOther] = useState(false);   // typing a size of its own on the keys
-  // Goalie (the co-op, 1 Dec 2026: "40 A-XL and 3 goalie A-XL"): the size is written "A-XL Goalie", as
-  // the rostered flags write a goalie garment, so it is a size of its own on every screen and label.
-  const [goalie, setGoalie] = useState(false);
-  useEffect(() => { const h = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } }; window.addEventListener("keydown", h, true); return () => window.removeEventListener("keydown", h, true); }, [onClose]);
-  const n = parseInt(qty, 10);
-  const full = size.trim() ? (goalie && !isGoalieSize(size.trim()) ? asGoalie(size.trim()) : size.trim()) : "";
-  const had = lines.find(l => teamKey(l.size) === teamKey(full));
-  const canAdd = !!full && n > 0;
-  const add = () => {
-    if (!canAdd) return;
-    const k = teamKey(full);
-    onChange([...lines.filter(l => teamKey(l.size) !== k), { size: full, qty: Math.min(n, 1000) }].sort((a, b) => bySize(a.size, b.size)));
-    setSize(""); setQty(""); setOther(false);
-  };
-  const remove = s0 => { onChange(lines.filter(l => teamKey(l.size) !== teamKey(s0))); setSize(""); setQty(""); };
-  const total = lines.reduce((t, l) => t + l.qty, 0);
-  // A size on the tiles, a goalie one too ("A-XL Goalie" shows on the XL tile with Goalie on): not a tile of its own.
-  const onTiles = v => { const k = teamKey(goalieSize(v) ? goalieSize(v).replace(/^([AYL])G-/, "$1-") : v).replace(/\s+goalie$/, ""); return SIZE_GROUPS.some(g => g.sizes.some(x => teamKey(`${g.key}-${x}`) === k)) || k === "osfa"; };
-  const tile = (value, label) => {
-    const on = !other && teamKey(size) === teamKey(value), had = lines.find(l => teamKey(l.size) === teamKey(goalie ? asGoalie(value) : value));
-    return (
-      <button key={value} type="button" onClick={() => { setOther(false); setSize(value); setQty(had ? String(had.qty) : ""); }} aria-label={`${goalie ? "Goalie " : ""}${value}`}
-        style={{ ...btnGhost, minWidth: 64, padding: "8px 10px", fontSize: 18, fontWeight: 800, borderColor: on ? "var(--k-blue-ink)" : had ? "var(--k-green)" : "var(--k-rule-3)", background: on ? "var(--k-tint-blue)" : had ? "var(--k-tint-green)" : "transparent", color: "var(--k-strong)" }}>
-        {label}{had ? <span style={{ display: "block", fontSize: 13, fontWeight: 700, color: "var(--k-green-ink)" }}>× {had.qty}</span> : null}
-      </button>
-    );
-  };
-  return (
-    <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 2300, display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-blue-ink)", padding: "22px 28px", maxWidth: 1100, width: "96vw", maxHeight: "96%", overflowY: "auto", boxSizing: "border-box" }}>
-        <div style={STICKY_HEAD}>
-          <div style={{ ...titleSt, fontSize: 30, flex: 1 }}>✎ Sizes and quantities{item ? <span style={{ fontSize: 20, fontWeight: 600, color: "var(--k-ink-3)" }}> · {item}</span> : null}</div>
-          <button onClick={onClose} style={{ ...btnGhost, fontSize: 15 }}>Done <Kbd light>Esc</Kbd></button>
-        </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", margin: "12px 0", minHeight: 40 }}>
-          {lines.length === 0 ? <span style={{ fontSize: 17, color: "var(--k-ink-3)" }}>No sizes yet: tap a size, type how many, then Add.</span> : lines.map(l => (
-            <span key={l.size} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 6px 6px 14px", borderRadius: 999, border: "2px solid var(--k-green)", background: "var(--k-tint-green)", fontSize: 18, fontWeight: 800, color: "var(--k-strong)" }}>
-              {shortSize(l.size)} × {l.qty}
-              <button type="button" aria-label={`Remove ${l.size}`} title={`Remove ${shortSize(l.size)}`} onClick={() => remove(l.size)} style={{ ...btnGhost, padding: "4px 12px", fontSize: 17, fontWeight: 800, borderRadius: 999, borderColor: "var(--k-red)", color: "var(--k-red-ink)" }}>✕</button>
-            </span>
-          ))}
-          {lines.length > 0 && <span style={{ fontSize: 18, fontWeight: 800, color: "var(--k-blue-ink-2)", marginLeft: "auto" }}>{lines.length} {lines.length === 1 ? "size" : "sizes"} · {total} pcs</span>}
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 420px), 1fr))", gap: "8px 28px", alignItems: "start" }}>
-          <div>
-            {SIZE_GROUPS.map(g => (
-              <div key={g.key} style={{ marginBottom: 10 }}>
-                <div style={{ fontSize: 14, fontWeight: 700, color: "var(--k-ink-3)", marginBottom: 4 }}>{g.label}</div>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{g.sizes.map(x => tile(`${g.key}-${x}`, x))}</div>
-              </div>
-            ))}
-            {/* A heading of its own, so OSFA does not look like a Ladies size (the co-op, 2 Dec 2026). */}
-            <div style={{ fontSize: 14, fontWeight: 700, color: "var(--k-ink-3)", marginBottom: 4 }}>Other</div>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
-              {tile("OSFA", "OSFA")}
-              {lines.filter(l => !onTiles(l.size)).map(l => tile(l.size, l.size))}
-              <button type="button" onClick={() => { setOther(true); setSize(""); setQty(""); }}
-                style={{ ...btnGhost, padding: "8px 12px", fontSize: 16, borderColor: other ? "var(--k-blue-ink)" : "var(--k-rule-3)", background: other ? "var(--k-tint-blue)" : "transparent" }}>Other size</button>
-            </div>
-            <button type="button" aria-pressed={goalie} onClick={() => {
-                // Another size now (A-XL and A-XL Goalie are two): its own quantity, or an empty box (the co-op, 1 Dec 2026).
-                const g = !goalie, k = size.trim() ? teamKey(g && !isGoalieSize(size.trim()) ? asGoalie(size.trim()) : size.trim().replace(/\s+goalie$/i, "")) : "";
-                const have = k ? lines.find(l => teamKey(l.size) === k) : null;
-                setGoalie(g); setQty(have ? String(have.qty) : "");
-              }}
-              style={{ ...btnGhost, marginTop: 10, padding: "8px 14px", fontSize: 17, fontWeight: 700, borderColor: goalie ? "var(--k-blue-ink)" : "var(--k-rule-3)", background: goalie ? "var(--k-tint-blue)" : "transparent" }}>
-              {goalie ? "☑" : "☐"} Goalie <span style={{ fontWeight: 400, fontSize: 14, color: "var(--k-ink-3)" }}>· the size picked is a goalie one (A-XL becomes AG-XL)</span>
-            </button>
-          </div>
-          <div>
-            {other ? (
-              <>
-                <label style={labelSt}>The size, as on the order form</label>
-                <input value={size} readOnly placeholder="e.g. JUNIOR" style={inputSt} />
-                <ScreenKeys layout="search" onKey={k => setSize(v => typeKey(v, k).toUpperCase())} onEnter={() => setOther(false)} enterLabel="Next" />
-              </>
-            ) : (
-              <>
-                <label style={labelSt}>{full ? `How many ${shortSize(full)}?` : "Tap a size first"}</label>
-                <input value={qty} readOnly placeholder="0" style={{ ...inputSt, fontSize: 26, fontWeight: 800 }} />
-                <ScreenKeys layout="digits" onKey={k => setQty(v => typeKey(v, k).replace(/\D/g, "").replace(/^0+/, "").slice(0, 4))} onEnter={add} enterLabel="Add" />
-              </>
-            )}
-            <button type="button" onClick={add} disabled={!canAdd} style={{ ...bigBtn, marginTop: 10, opacity: canAdd ? 1 : 0.45, cursor: canAdd ? "pointer" : "default" }}>
-              {canAdd ? `${had ? "Change" : "Add"} ${shortSize(full)} × ${n}` : "Add"}
-            </button>
-            {had && <button type="button" onClick={() => remove(full)} style={{ ...btnGhost, marginTop: 8, width: "100%", fontSize: 17, borderColor: "var(--k-red)", color: "var(--k-red-ink)" }}>✕ Remove {shortSize(full)} (× {had.qty})</button>}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // `initial`: the form as it was when the order was started, given back by "← Back" on the set-out screen (the owner,
 // 1 Dec 2026), so nothing has to be typed or picked again. Every start hands the form on as `form`.
 // What the order number found (OrderSetupModal's lookup): a card under the order number, or a line saying it is
@@ -1344,7 +1241,9 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
   const [showSizes, setShowSizes] = useState(false);
   const itemName = garmentShape(garment).label;     // what the garments are, on the count screen and the lists: the garment picked
   const typedTotal = lines.reduce((t, l) => t + l.qty, 0);
-  const chooseTyped = on => { typedByHand.current = on; setTyped(on); setError(null); if (on) { setFile(null); setPicked(null); setBinBy("size"); if (!lines.length) setShowSizes(true); } };
+  // The sizes typed, in words: each size once, whatever its team, style or colour, and how many teams.
+  const typedWords = (() => { const m = new Map(); lines.forEach(l => { const z = shortSize(l.size); m.set(z, (m.get(z) || 0) + l.qty); }); const teams = new Set(lines.map(l => teamKey(l.team || "")).filter(Boolean)).size; return [...m].map(([z, q]) => `${z} × ${q}`).join(" · ") + (teams > 1 ? ` · ${teams} teams` : ""); })();
+  const chooseTyped = on => { typedByHand.current = on; setTyped(on); setError(null); if (on) { setFile(null); setPicked(null); setBinBy("size"); sortByHand.current = false; if (!lines.length) setShowSizes(true); } };
   const loadRef = useRef(() => {});   // the roster list refresh, for after a refused start
 
   // The order looked up as soon as its number is complete (Noam, 2 Dec 2026: "when an order number is entered
@@ -1365,6 +1264,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
   // the box is thrown away, and "No roster" chosen by the operator stays.
   const now$ = useRef({ order, picked, file, typed });
   useEffect(() => { now$.current = { order, picked, file, typed }; });
+  const sortByHand = useRef(!!initial);   // how it is sorted was picked on the screen: the sizes typed leave it alone
   const typedByHand = useRef(initial?.typed === true && !initial?.looked);
   const fillFrom = r => {
     const o = r?.order || {}, was = filled.current, now = {};
@@ -1472,7 +1372,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
     if (typed && !picked) {
       if (!order.trim()) { setError("Type the order number: a non-rostered order has no file to take it from."); return; }
       const rows = typedRoster(lines, { item: itemName });
-      if (!rows.length) { setError("Type the sizes first: tap Sizes and quantities, a size, how many, then Add."); return; }
+      if (!rows.length) { setError("Type the sizes first: tap Sizes and quantities and fill in the table."); return; }
       setLoading(true); starting.current = true;
       try {
         const num = order.trim(), shipWith = orderList(shipText).filter(n => n !== num);
@@ -1626,7 +1526,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
         </div>
         <div style={{ marginBottom: 14 }}>
           <label style={labelSt}>Boxes — how the order is sorted{picked?.binBy ? <span style={{ color: "var(--k-blue-ink)", fontWeight: 400 }}> · set by the supervisor</span> : null}</label>
-          <BinByPicker value={binBy} onChange={setBinBy} />
+          <BinByPicker value={binBy} onChange={v => { sortByHand.current = true; setBinBy(v); }} />
         </div>
         {/* The roster file and No roster share ONE row (the co-op, 1 Dec 2026: a row of its own for the choice
             made the order screen scroll; plain words, "No roster - type qty for each size"). */}
@@ -1637,7 +1537,7 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
               <div onClick={() => setShowSizes(true)} data-testid="typed-sizes"
                 style={{ flex: 1, minWidth: 0, padding: "10px 12px", borderRadius: 8, border: `1px solid ${lines.length ? "var(--k-green)" : "var(--k-rule-2)"}`, background: "var(--k-field)", color: lines.length ? "var(--k-strong)" : "var(--k-ink-3)", fontSize: 17, cursor: "pointer", display: "flex", alignItems: "center", gap: 10 }}>
                 <span style={{ fontSize: 20 }}>{lines.length ? "✓" : "✎"}</span>
-                <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{lines.length ? `${lines.map(l => `${shortSize(l.size)} × ${l.qty}`).join(" · ")}  —  ${typedTotal} pcs` : "Tap to type the qty for each size"}</span>
+                <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{lines.length ? `${typedWords}  —  ${typedTotal} pcs` : "Tap to type the qty for each size"}</span>
               </div>
             ) : (
               <div onClick={() => fileRef.current.click()}
@@ -1655,7 +1555,10 @@ function OrderSetupModal({ operatorName, role, xlsxReady, onStart, onSignOut, on
           </div>
           <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.tsv,.txt" style={{ display: "none" }} onChange={handleFile} />
         </div>
-        {showSizes && <TypedSizesModal lines={lines} item={itemName} onChange={setLines} onClose={() => setShowSizes(false)} />}
+        {/* The supervisor's Type sizes table since 22 Dec 2026 (the co-op), with the station's keys; a team typed sorts the
+            order by team, as on the board, unless Boxes was picked by hand. */}
+        {showSizes && <Suspense fallback={null}><SizeGrid keys teamCol lines={lines} item={itemName} onClose={() => setShowSizes(false)}
+          onDone={out => { typedByHand.current = true; setLines(out); if (!sortByHand.current) setBinBy(out.some(l => l.team) ? "team" : "size"); setError(null); setShowSizes(false); }} /></Suspense>}
         </div>
         {/* Right: the garment (its type, for the flag reasons, and the outline for the damage); while a box on the left
             is being typed in, its keypad instead, so the page keeps its size (the co-op, 30 Nov 2026). */}
@@ -3363,13 +3266,40 @@ export function ScanOverlay({ state, actions, binMap, extraCols, jerseyType = ""
             </div>
             {teamBig && (
               <div style={{ containerType: "size", minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", gap: "3cqh" }}>
+                {/* The team number as a solid block on the right of the TEAM box (UAT, the co-op, 21 Dec 2026: with many teams of
+                    odd names the operators sort by the number): "TEAM" small and the number as big as it fits, in white, violet for
+                    an odd number and sky blue for an even one (as on the count screen), so two teams side by side never look alike.
+                    The name keeps the left of the box; a team named "Team 3" (once "Box 3") is the block alone. */}
+                {teamNo ? (() => {
+                  const tone = teamNo.n % 2 ? "var(--k-violet)" : "var(--k-sky)";
+                  const digits = String(teamNo.n).length;
+                  const nameFit = greenTeamFit(teamShown);
+                  return (
+                    <div data-testid="green-team" style={{ flex: 1.15, minHeight: 0, position: "relative", borderRadius: 24, border: `5px solid ${tone}`, background: "var(--k-card)", display: "flex", overflow: "hidden", boxSizing: "border-box" }}>
+                      {!teamNo.boxName && (
+                        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "0 2cqw", textAlign: "center" }}>
+                          <div style={{ fontSize: "min(4.5cqh, 9cqw)", color: "var(--k-ink-3)", fontWeight: 900, letterSpacing: 3, lineHeight: 1 }}>TEAM NAME</div>
+                          <div data-testid="green-team-name" style={{ fontFamily: FONT_DISPLAY, fontSize: `min(${nameFit.cqh * 0.85}cqh, ${nameFit.cqw * 0.6}cqw)`, fontWeight: 900, color: "var(--k-strong)", lineHeight: 1, marginTop: "1cqh", maxWidth: "100%", overflowWrap: "anywhere", textTransform: "uppercase", letterSpacing: 1 }}>
+                            {nameFit.lines.map((l, k) => <div key={k}>{l}</div>)}
+                          </div>
+                        </div>
+                      )}
+                      <div data-testid="green-team-block" style={{ width: teamNo.boxName ? "100%" : "36%", flexShrink: 0, background: tone, color: "var(--k-on-blue)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+                        <div data-testid="green-team-caption" style={{ fontSize: "min(6cqh, 7cqw)", fontWeight: 900, letterSpacing: 4, lineHeight: 1 }}>TEAM</div>
+                        <div data-testid="green-team-no" style={{ fontFamily: FONT_DISPLAY, fontSize: `min(36cqh, ${teamNo.boxName ? 60 : digits > 1 ? 18 : 30}cqw)`, fontWeight: 900, lineHeight: 0.95 }}>{teamNo.n}</div>
+                      </div>
+                      {binNum !== null && <div data-testid="green-box-badge" style={{ position: "absolute", top: "1.5cqh", left: "1.5cqw", padding: "0.5cqh 1.6cqw", borderRadius: 12, background: "var(--k-blue)", color: "var(--k-on-blue)", fontFamily: FONT_DISPLAY, fontWeight: 900, fontSize: "min(7cqh, 6cqw)", lineHeight: 1.1 }}>BOX {binNum}</div>}
+                    </div>
+                  );
+                })() : (
                 <div data-testid="green-team" style={{ flex: 1.15, minHeight: 0, position: "relative", borderRadius: 24, border: "5px solid var(--k-violet)", background: "var(--k-tint-violet)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "0 3cqw", boxSizing: "border-box", textAlign: "center" }}>
-                  <div style={{ fontSize: "min(6cqh, 12cqw)", color: "var(--k-violet-ink-2)", fontWeight: 900, letterSpacing: 3, lineHeight: 1 }} data-testid="green-team-caption">{teamNo && !teamNo.boxName ? `TEAM ${teamNo.n}` : "TEAM"}</div>
+                  <div style={{ fontSize: "min(6cqh, 12cqw)", color: "var(--k-violet-ink-2)", fontWeight: 900, letterSpacing: 3, lineHeight: 1 }} data-testid="green-team-caption">TEAM</div>
                   <div style={{ fontFamily: FONT_DISPLAY, fontSize: `min(${teamFit.cqh}cqh, ${teamFit.cqw}cqw)`, fontWeight: 900, color: "var(--k-strong)", lineHeight: 1, marginTop: "1cqh", maxWidth: "100%", overflowWrap: "anywhere", textTransform: "uppercase", letterSpacing: 1 }}>
                     {teamFit.lines.map((l, i) => <div key={i}>{l}</div>)}
                   </div>
                   {binNum !== null && <div data-testid="green-box-badge" style={{ position: "absolute", top: "1.5cqh", right: "1.5cqw", padding: "0.5cqh 1.6cqw", borderRadius: 12, background: "var(--k-blue)", color: "var(--k-on-blue)", fontFamily: FONT_DISPLAY, fontWeight: 900, fontSize: "min(7cqh, 6cqw)", lineHeight: 1.1 }}>BOX {binNum}</div>}
                 </div>
+                )}
                 {hasSize && (
                   <div data-testid="green-size" style={{ flex: 1, minHeight: 0, borderRadius: 24, border: "5px solid var(--k-green)", background: "var(--k-tint-green)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "2cqh 4cqw 0", boxSizing: "border-box", overflow: "hidden" }}>
                     {/* caption + size kept under the box height (about 45cqh), so the caption never rides up into the border (Arshil, 17 Dec 2026, on a 27" screen) */}
@@ -4998,7 +4928,7 @@ function AwayBoxCard({ b, me, onTakeOver, onPutIn, onDone }) {
     </div>
   );
 }
-function PackingRow({ b, sh, inside = false, onInside, onDone, onOut, onPutIn = null, onTakeOut = null, tableN = 0, stillTo = 0, onSize, onRemove, onWeigh, reasons = {}, counts = {}, me = "", onLetGo = null }) {
+function PackingRow({ by = "", bySizes = false, teamNums = null, groups = [], b, sh, inside = false, onInside, onDone, onOut, onPutIn = null, onTakeOut = null, tableN = 0, stillTo = 0, onSize, onRemove, onWeigh, reasons = {}, counts = {}, me = "", onLetGo = null }) {
   const words = useWords();
   const [q, setQ] = useState("");            // the number search in the Jerseys panel
   const [keys, setKeys] = useState(false);   // the screen keys under the search
@@ -5020,6 +4950,36 @@ function PackingRow({ b, sh, inside = false, onInside, onDone, onOut, onPutIn = 
   const listBtn = { ...btnGhost, fontSize: 14, padding: "1px 10px", lineHeight: 1.3 };
   const sizes = b.sizes || [];
   const moveBtn = tone => ({ ...btnGhost, fontSize: 18, padding: "8px 16px", borderColor: `var(--k-${tone})`, color: `var(--k-${tone}-ink-2)` });
+  // By team (UAT, 21 Dec 2026): the teams named with their numbers, and what is in the box as one table, a row a team (in
+  // team-number order), a column a size, totals across and down; the sizes fold away. A team only partly in it says how
+  // many of it are still on the table.
+  const grid = useMemo(() => {
+    if (!(by === "team" || bySizes) || !sizes.length) return null;
+    // By size with several teams (UAT, 22 Dec 2026): the same table, a row a team and a column a size; what is left on the
+    // table is said a size.
+    const nameOf = k => (bySizes ? k : b.keyLabels?.[k] || groups.find(g => g.key === k)?.label || k);
+    const rows = new Map(), cols = new Map();
+    let flagged = 0;
+    for (const r of b.garments || []) {
+      const k = r.extra ? "\u0000extra" : bySizes ? String(r.team ?? "").trim() || String(r.item ?? "").trim() || "Garments" : b.keyOf?.[r._id] ?? "";
+      const sz = shortSize(String(r.size ?? "").trim()) || "No size";
+      cols.set(sz.toLowerCase(), sz);
+      const row = rows.get(k) || { id: k, key: k, cells: {} };
+      row.cells[sz.toLowerCase()] = (row.cells[sz.toLowerCase()] || 0) + 1;
+      rows.set(k, row);
+      if (r.scanned === "flag") flagged++;
+    }
+    const teams = [...rows.values()].filter(r => r.key !== "\u0000extra").map(r => ({ ...r, name: nameOf(r.key) })).sort((x, y) => teamNoOf(x.name, teamNums) - teamNoOf(y.name, teamNums) || x.name.localeCompare(y.name, undefined, { numeric: true }));
+    const label = n => { const t = teamParts(n, teamNums); return t.no !== null ? `${t.no} · ${t.name}` : t.name; };
+    const out = teams.map(r => ({ id: r.id, label: label(r.name), cells: r.cells }));
+    if (rows.has("\u0000extra")) out.push({ id: "extra", label: "Extras & duplicates", cells: rows.get("\u0000extra").cells });
+    const c = [...cols.entries()].sort((x, y) => bySize(x[1], y[1])).map(([id, l]) => ({ id, label: l }));
+    if (out.length > 1) out.push({ id: "total", label: "Total", strong: true, cells: Object.fromEntries(c.map(x => [x.id, out.reduce((t, r) => t + (r.cells[x.id] || 0), 0)])) });
+    const keys = new Set((b.garments || []).filter(r => !r.extra).map(r => b.keyOf?.[r._id]));
+    const left = bySizes ? groups.filter(g => keys.has(g.key) && g.onTable > 0).map(g => ({ name: g.label, n: g.onTable }))
+      : teams.map(r => ({ name: r.name, n: groups.find(g => g.key === r.key)?.onTable || 0 })).filter(x => x.n > 0);
+    return { cols: c, rows: out, teams, left, flagged };
+  }, [by, bySizes, sizes.length, b.garments, b.keyOf, b.keyLabels, groups, teamNums]);
   return (
     <div data-testid={`open-box-${b.bin}`} style={{ display: "grid", gap: 8, padding: "12px 14px", borderRadius: 12, background: "var(--k-field)", border: full ? "2px solid var(--k-red)" : "1px solid var(--k-rule-3)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -5035,7 +4995,8 @@ function PackingRow({ b, sh, inside = false, onInside, onDone, onOut, onPutIn = 
           </select>
         ) : <span style={{ marginLeft: "auto", fontWeight: 800, border: "1px solid var(--k-rule-3)", borderRadius: 999, padding: "1px 12px", fontSize: 15, whiteSpace: "nowrap" }}>{b.size ? sizeName(b.size) : "Size not set"}</span>}
       </div>
-      <div style={{ fontSize: 20, fontWeight: 700, color: "var(--k-ink-1)", overflowWrap: "anywhere" }}>{b.label}</div>
+      {grid && !bySizes ? <div data-testid="box-teams" style={{ fontSize: 19, fontWeight: 700, color: "var(--k-ink-1)", display: "flex", gap: "4px 14px", flexWrap: "wrap" }}>{grid.teams.map(t => <span key={t.key}><TeamTag name={t.name} nums={teamNums} size={19} /></span>)}</div>
+        : <div style={{ fontSize: 20, fontWeight: 700, color: "var(--k-ink-1)", overflowWrap: "anywhere" }}>{b.label}</div>}
       <div style={{ fontSize: 17, color: "var(--k-ink-2)" }}>
         <strong style={{ color: "var(--k-green-ink)" }}>{b.count}</strong> in it
         {damagedRows.length > 0 && <> · <strong style={{ color: "var(--k-red-ink)" }}>{damagedRows.length}</strong> damaged</>}
@@ -5065,7 +5026,12 @@ function PackingRow({ b, sh, inside = false, onInside, onDone, onOut, onPutIn = 
           </div>
         );
       })()}
-      {sizes.length > 0 && (
+      {grid && <>
+        <Fold label={bySizes && grid.teams.length > 1 ? `Teams (${grid.teams.length})` : `Sizes (${grid.cols.length})`} title={bySizes && grid.teams.length > 1 ? `Box ${b.bin} · teams and sizes` : `Box ${b.bin} · sizes`} testId="box-sizes"><SizeTable testId="box-size-table" head="Team" cols={grid.cols} rows={grid.rows} total={grid.cols.length > 1} /></Fold>
+        {grid.flagged > 0 && <div style={{ fontSize: 16, fontWeight: 800, color: "var(--k-red-ink)" }}>🚩 {grid.flagged} flagged put in anyway</div>}
+        {grid.left.map(x => <div key={x.name} data-testid="box-team-left" style={{ fontSize: 16, color: "var(--k-ink-2)" }}><TeamTag name={x.name} nums={teamNums} size={16} />: <strong style={{ color: "var(--k-green-ink)" }}>{x.n}</strong> still on the table</div>)}
+      </>}
+      {!grid && sizes.length > 0 && (
         <div style={{ display: "grid", gap: 6 }}>
           {sizes.map(s => (
             <div key={s.id} data-testid="box-size" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -5126,26 +5092,112 @@ function PackingRow({ b, sh, inside = false, onInside, onDone, onOut, onPutIn = 
 // in Box N… (n)" asks how many on a keypad, "▶ Start a box" opens Start a box with this card's sizes marked. Its
 // flagged garments are never in a box by themselves (note 10): "1 flagged, not in a box: #7 Twill peeling", with "Put it in
 // Box N anyway". A garment back from repair whose box is sealed: "Put it in Box N" (that box's list prints again).
-function TableCard({ g, by = "team", open = [], onStart, onPutIn, onAnyway, onPutInClosed, allTo = null, onAll = null }) {
+// A team on the Packing screen (UAT, 21 Dec 2026): its number as a violet tag in front of the name ("Team 1" 8U Blue); a team
+// named "Box N" / "Team N" is just "Team N". No number known: the name alone.
+function teamParts(name, nums) {
+  const e = nums?.get(teamKey(name));
+  if (!e) return { no: null, name };
+  return e.boxName ? { no: null, name: `Team ${e.n}` } : { no: e.n, name };
+}
+function TeamTag({ name, nums, size = 22 }) {
+  const t = teamParts(name, nums);
+  return <>{t.no !== null && <span data-testid="team-no" style={{ fontFamily: FONT_DISPLAY, fontSize: size * 0.7, fontWeight: 800, background: "var(--k-tint-violet)", color: "var(--k-violet-ink)", borderRadius: 6, padding: "1px 7px", marginRight: 6, whiteSpace: "nowrap", verticalAlign: "middle" }}>Team {t.no}</span>}{t.name}</>;
+}
+const noName = name => /^No (team|size)$/.test(String(name || ""));   // a part with nothing to name it (an order with no teams, or no sizes)
+const teamNoOf = (name, nums) => nums?.get(teamKey(name))?.n ?? Infinity;
+// A sizes table (UAT, 21 Dec 2026): a column a size, TOTAL last. `rows` [{ id, label, cells: { col id: n }, strong }].
+function SizeTable({ cols, rows, head = "Size", testId, total = true }) {
+  // In its own window (UAT, 21 Dec 2026: a column a size grew too thin to read on the card), so every column is wide
+  // enough for its size and its numbers; a very wide one scrolls sideways inside the window.
+  const cell = { border: "1px solid var(--k-rule-3)", padding: "6px 10px", textAlign: "center", whiteSpace: "nowrap", minWidth: 44 };
+  const tot = { ...cell, fontWeight: 800, background: "var(--k-page)" };
+  const sum = r => cols.reduce((t, c) => t + (r.cells[c.id] || 0), 0);
+  return (
+    <div style={{ overflowX: "auto", minWidth: 0 }}>
+      <table data-testid={testId} style={{ borderCollapse: "collapse", fontSize: 19, color: "var(--k-ink-1)", width: "100%" }}>
+        <thead><tr><th style={{ ...cell, textAlign: "left", fontWeight: 700, color: "var(--k-ink-3)" }}>{head}</th>{cols.map(c => <th key={c.id} style={{ ...cell, fontFamily: FONT_DISPLAY, fontSize: 21 }}>{c.label}</th>)}{total && <th style={{ ...tot, fontFamily: FONT_DISPLAY, fontSize: 21 }}>Total</th>}</tr></thead>
+        <tbody>{rows.map(r => (
+          <tr key={r.id}>
+            <td style={{ ...cell, textAlign: "left", fontWeight: r.strong ? 800 : 500, color: r.tone || "var(--k-ink-1)" }}>{r.label}</td>
+            {cols.map(c => <td key={c.id} style={{ ...(r.strong ? tot : cell), color: r.cells[c.id] ? r.tone || "var(--k-ink-1)" : "var(--k-ink-3)" }}>{r.cells[c.id] || ""}</td>)}
+            {total && <td style={{ ...tot, color: r.tone || "var(--k-ink-1)" }}>{sum(r)}</td>}
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
+}
+// How many windows are open over the Packing screen that Esc must close first (the sizes window): the Packing screen's own
+// Esc waits while one is.
+const packOverlays = { n: 0 };
+// "▸ Sizes (9)" opens the sizes table in a window over the screen, with ✕ Close (Esc).
+function Fold({ label, title, children, testId }) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!on) return undefined;
+    packOverlays.n++;
+    const h = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOn(false); } else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); } };
+    window.addEventListener("keydown", h, true);
+    return () => { packOverlays.n--; window.removeEventListener("keydown", h, true); };
+  }, [on]);
+  return <>
+    <button data-testid={testId} onClick={() => setOn(true)} style={{ ...btnGhost, justifySelf: "start", fontSize: 15, padding: "3px 10px", borderColor: "transparent", color: "var(--k-blue-ink)" }}>▸ {label}</button>
+    {on && (
+      <div onClick={e => { if (e.target === e.currentTarget) setOn(false); }} style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 2460, display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div role="dialog" aria-label={title} data-testid={`${testId}-window`} style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-sky)", padding: 22, width: "fit-content", minWidth: "min(560px, 94vw)", maxWidth: "96vw", maxHeight: "92%", overflow: "auto", boxSizing: "border-box", display: "grid", gap: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 16, justifyContent: "space-between" }}>
+            <div style={{ ...titleSt, fontSize: 30 }}>{title}</div>
+            <button onClick={() => setOn(false)} data-testid={`${testId}-close`} style={{ ...btnGhost, fontSize: 18, padding: "8px 16px" }}>✕ Close <Kbd light>Esc</Kbd></button>
+          </div>
+          {children}
+        </div>
+      </div>
+    )}
+  </>;
+}
+function TableCard({ g, by = "team", open = [], onStart, onPutIn, onAnyway, onPutInClosed, allTo = null, onAll = null, teamNums = null, bySizes = false }) {
   const tp = g.tableParts || [];
   const onTable = tp.reduce((t, p) => t + p.onTable, 0);
   const btn = { ...btnGhost, fontSize: 17, padding: "8px 14px", borderColor: "var(--k-green)", color: "var(--k-green-ink-2)" };
+  // By team (UAT, 21 Dec 2026): the sizes fold into a table (On the table, In boxes, To scan; a row of nothing left out);
+  // only what a size needs to act on (the Packer's All into, a box of its own) stays as a line of its own.
+  const byTeam = by === "team" && (g.parts || []).length > 0 && !(g.parts.length === 1 && /^No (team|size)$/.test(g.parts[0].label));
+  const words = useWords();
+  const sizeRows = byTeam ? [
+    { id: "table", label: "On the table", tone: "var(--k-green-ink)", cells: Object.fromEntries(g.parts.map(p => [p.id, p.counts?.onTable || 0])) },
+    { id: "boxes", label: "In boxes", cells: Object.fromEntries(g.parts.map(p => [p.id, p.counts?.inBoxes || 0])) },
+    { id: "scan", label: (words.to || "to scan").replace(/^./, c => c.toUpperCase()), tone: "var(--k-amber-ink)", cells: Object.fromEntries(g.parts.map(p => [p.id, p.counts?.toScan || 0])) },
+  ].filter(r => Object.values(r.cells).some(Boolean)) : [];
+  // By size with several teams (UAT, 22 Dec 2026): the same turned round. One line for the size; "▸ Teams" opens a row a
+  // team (their names are long, and there are many) with where its garments are, and a Total row.
+  // One team in the size (22 Dec 2026, the co-op): the same table, of one row. An order with no teams has nothing to open.
+  const folded = bySizes && (g.parts || []).some(p => !noName(p.label));
+  const teamCols = folded ? [["onTable", "On the table"], ["inBoxes", "In boxes"], ["toScan", (words.to || "to scan").replace(/^./, c => c.toUpperCase())]]
+    .filter(([k]) => g.parts.some(p => p.counts?.[k])).map(([id, label]) => ({ id, label })) : [];
+  const teamRows = folded ? g.parts.map(p => ({ id: p.id, label: teamParts(p.label, teamNums).name, cells: p.counts || {} })) : [];
+  if (teamRows.length > 1) teamRows.push({ id: "total", label: "Total", strong: true, cells: Object.fromEntries(teamCols.map(c => [c.id, teamRows.reduce((t, r) => t + (r.cells[c.id] || 0), 0)])) });
+  const shown = folded ? tp.filter(p => p.own) : byTeam ? tp.filter(p => p.own || (allTo && onAll && p.onTable > 0)) : tp;
   return (
     <div data-testid="table-card" style={{ display: "grid", gap: 6, padding: "10px 12px", borderRadius: 12, border: "1px dashed var(--k-rule-3)" }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
-        <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 26, color: "var(--k-ink-1)", lineHeight: 1 }}>{g.label}</strong>
+        <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 26, color: "var(--k-ink-1)", lineHeight: 1 }}>{by === "team" ? <TeamTag name={g.label} nums={teamNums} size={26} /> : g.label}</strong>
         <TallyLine t={g.tally} />
       </div>
-      <PackCounts label={by === "all" ? "garments" : g.label} c={g.counts} />
-      {tp.map(p => (
+      <PackCounts label={by === "all" ? "garments" : teamParts(g.label, teamNums).name} c={g.counts} />
+      {byTeam && sizeRows.length > 0 && <Fold label={`Sizes (${g.parts.length})`} title={`${teamParts(g.label, teamNums).no !== null ? `Team ${teamParts(g.label, teamNums).no} · ` : ""}${teamParts(g.label, teamNums).name} · sizes`} testId="table-card-sizes"><SizeTable testId="table-card-size-table" cols={g.parts.map(p => ({ id: p.id, label: p.label }))} rows={sizeRows} /></Fold>}
+      {folded && teamCols.length > 0 && <Fold label={`Teams (${g.parts.length})`} title={`${g.label} · teams`} testId="table-card-teams"><SizeTable testId="table-card-team-table" head="Team" cols={teamCols} rows={teamRows} total={teamCols.length > 1} /></Fold>}
+      {/* The Packer: the whole size into a box, every team of it, one tap. */}
+      {folded && allTo && onAll && onTable > 0 && <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>{allTo.map(t => <button key={t.bin} data-testid={`all-into-${t.bin}`} onClick={() => onAll(t.bin, tp.flatMap(p => p.rows || []).filter(r => !r.into), g.label)}
+        style={{ padding: "6px 12px", borderRadius: 8, border: "none", background: "var(--k-blue)", color: "var(--k-on-blue)", fontWeight: 800, fontSize: 15, cursor: "pointer" }}>All {onTable} into Box {t.bin}</button>)}</div>}
+      {shown.map(p => (
         <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           {/* One part with nothing to name it (an unrostered order has no teams): no "No team" line repeating the counts above. */}
           {!(tp.length === 1 && /^No (team|size)$/.test(p.label)) && <>
             <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 24, minWidth: 64 }}>{p.label}</strong>
-            <PackCounts label={p.label} c={p.counts} />
+            {!byTeam && !folded && <PackCounts label={p.label} c={p.counts} />}
           </>}
           {/* The Packer (16 Dec 2026): the whole size into a box, one tap. */}
-          {allTo && onAll && p.onTable > 0 && allTo.map(t => <button key={t.bin} data-testid={`all-into-${t.bin}`} onClick={() => onAll(t.bin, (p.rows || []).filter(r => !r.into), partName(g, p, by))}
+          {!folded && allTo && onAll && p.onTable > 0 && allTo.map(t => <button key={t.bin} data-testid={`all-into-${t.bin}`} onClick={() => onAll(t.bin, (p.rows || []).filter(r => !r.into), partName(g, p, by))}
             style={{ padding: "6px 12px", borderRadius: 8, border: "none", background: "var(--k-blue)", color: "var(--k-on-blue)", fontWeight: 800, fontSize: 15, cursor: "pointer" }}>All {p.onTable} into Box {t.bin}</button>)}
           {/* A box of its own (note 7 of 7 Dec 2026; with the weight estimate on): a suggestion, one tap to start it. */}
           {p.own && (
@@ -5179,7 +5231,7 @@ function TableCard({ g, by = "team", open = [], onStart, onPutIn, onAnyway, onPu
       {onTable > 0 && (onPutIn || onStart) && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {onPutIn && open.map(b => <button key={b.bin} onClick={() => onPutIn(b.bin, g)} aria-label={`Put ${by === "all" ? "garments" : g.label} in Box ${b.bin}`} style={btn}>＋ Put in Box {b.bin} ({onTable})</button>)}
-          {onStart && <button onClick={() => onStart(g, Object.fromEntries(tp.map(p => [p.id, p.onTable])))} style={{ ...btnGhost, fontSize: 17, padding: "8px 14px" }}>▶ Start a box{by === "all" ? "" : ` for ${g.label}`}</button>}
+          {onStart && <button onClick={() => onStart(g, Object.fromEntries(tp.map(p => [p.id, p.onTable])))} style={{ ...btnGhost, fontSize: 17, padding: "8px 14px" }}>▶ Start a box{by === "all" ? "" : ` for ${by === "team" && teamParts(g.label, teamNums).no !== null ? `Team ${teamParts(g.label, teamNums).no}` : teamParts(g.label, teamNums).name}`}</button>}
         </div>
       )}
     </div>
@@ -5274,9 +5326,9 @@ function SizePicks({ size, onPick }) {
 // of it that is on the table in; what does not fit comes out with Take out on the box. What passes later lands on the
 // table (nothing joins a box by itself): Put in on the box. `hint` [{ key, sub }]: what an empty box is for. `size`: the
 // box the own-box suggestion named (8 Dec 2026), marked to start with; any other size is one tap.
-function StartBoxModal({ groups, extras = [], by = "team", onStart, onBack, preset = null, hint = [], size: presetSize = "", planFor = null }) {
+function StartBoxModal({ groups, extras = [], by = "team", onStart, onBack, preset = null, hint = [], size: presetSize = "", planFor = null, teamNums = null, bySizes = false }) {
   const items = useMemo(() => [
-    ...groups.flatMap(g => (g.tableParts || []).map(p => ({ id: p.id, label: partName(g, p, by), ids: p.ids, max: p.onTable, flagged: p.flagged || 0, missing: p.missing || 0 }))),
+    ...groups.flatMap(g => (g.tableParts || []).map(p => ({ id: p.id, label: partName(g, p, by), ids: p.ids, max: p.onTable, flagged: p.flagged || 0, missing: p.missing || 0, team: g.key, size: p.label }))),
     ...extras.map(e => ({ id: `x|${e.size}`, label: `Extras ${e.size}`, xids: e.ids, max: e.ids.length, size: e.size })),
   ].filter(i => i.max > 0), [groups, extras, by]);
   const [size, setSize] = useState(presetSize || "");
@@ -5284,7 +5336,16 @@ function StartBoxModal({ groups, extras = [], by = "team", onStart, onBack, pres
   const chosen = items.filter(i => picked.has(i.id));
   const total = chosen.reduce((t, i) => t + i.max, 0);
   const can = !!size && (total > 0 || hint.length > 0);
-  const names = chosen.map(i => i.label).join(" + ");
+  // By team (UAT, 21 Dec 2026): a tile a team (a tap takes all of it on the table), "▸ Pick sizes" for some of its sizes.
+  // By size with several teams (UAT, 22 Dec 2026): a tile a size, "▸ Pick teams" for some of its teams.
+  const tiled = by === "team" || bySizes, inner = bySizes ? "teams" : "sizes";
+  const teamTiles = tiled ? groups.filter(g => (g.tableParts || []).some(p => p.onTable > 0)) : [];
+  const [sizesOf, setSizesOf] = useState(null);   // the team whose sizes are open
+  const short = g => { const t = teamParts(g.label, teamNums); return t.no !== null ? `Team ${t.no}` : t.name; };
+  const names = (tiled ? [
+    ...teamTiles.flatMap(g => { const mine = items.filter(i => i.team === g.key), on = mine.filter(i => picked.has(i.id)); return !on.length ? [] : on.length === mine.length ? [short(g)] : on.map(i => `${short(g)} ${i.size}`); }),
+    ...chosen.filter(i => i.xids).map(i => i.label),
+  ] : chosen.map(i => i.label)).join(" + ");
   // What the chosen garments need (11 Dec 2026): only past one large box ("1 large + 1 small"), and only with a trusted
   // model (`planFor` is null until then). Advice: the packer still picks the box.
   const plan = planFor && total > 0 ? planFor(chosen.filter(i => i.ids).flatMap(i => i.ids), chosen.filter(i => i.xids).flatMap(i => Array(i.max).fill(i.size))) : null;
@@ -5293,6 +5354,7 @@ function StartBoxModal({ groups, extras = [], by = "team", onStart, onBack, pres
   const start = () => onStart(size, { rows: chosen.filter(i => i.ids).flatMap(i => i.ids), extras: chosen.filter(i => i.xids).flatMap(i => i.xids) },
     hint.filter(h => { const id = `${h.key}|${h.sub}`; return picked.has(id) || !items.some(i => i.id === id); }));
   const toggle = id => setPicked(s => { const x = new Set(s); if (x.has(id)) x.delete(id); else x.add(id); return x; });
+  const toggleTeam = key => setPicked(s => { const mine = items.filter(i => i.team === key).map(i => i.id), all = mine.every(id => s.has(id)), x = new Set(s); mine.forEach(id => (all ? x.delete(id) : x.add(id))); return x; });
   return (
     <PackDialog title="Start a box" onBack={onBack} wide>
       <div style={{ fontSize: 21, fontWeight: 800, color: "var(--k-amber-ink-2)" }}>What size box did you take?</div>
@@ -5300,7 +5362,25 @@ function StartBoxModal({ groups, extras = [], by = "team", onStart, onBack, pres
       {items.length > 0 && <>
         <div style={{ fontSize: 21, fontWeight: 800, color: "var(--k-amber-ink-2)" }}>What goes in it? Tap to choose.</div>
         <div role="group" aria-label="What goes in the box" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
-          {items.map(i => {
+          {tiled && teamTiles.map(g => {
+            const mine = items.filter(i => i.team === g.key), on = mine.filter(i => picked.has(i.id)), all = on.length === mine.length;
+            const n = mine.reduce((t, i) => t + i.max, 0), nOn = on.reduce((t, i) => t + i.max, 0);
+            const flagged = mine.reduce((t, i) => t + i.flagged, 0), missing = mine.reduce((t, i) => t + i.missing, 0), open = sizesOf === g.key;
+            return (
+              <div key={g.key} data-testid={`start-team-${g.key}`} style={{ display: "grid", gap: 4, padding: "10px 14px", borderRadius: 12, color: "var(--k-ink-1)", border: `2px solid ${on.length ? "var(--k-blue)" : "var(--k-rule-3)"}`, background: on.length ? "var(--k-tint-blue)" : "var(--k-field)", gridColumn: open ? "1 / -1" : undefined }}>
+                <button onClick={() => toggleTeam(g.key)} aria-pressed={all} aria-label={`${g.label} into the box`} style={{ textAlign: "left", display: "grid", gap: 2, padding: 0, border: "none", background: "none", cursor: "pointer", font: "inherit", color: "inherit" }}>
+                  <span style={{ fontFamily: FONT_DISPLAY, fontSize: 24, fontWeight: 800, display: "flex", justifyContent: "space-between", gap: 8 }}><span><TeamTag name={g.label} nums={teamNums} size={24} /></span>{on.length ? <span style={{ color: "var(--k-blue-ink)" }}>✓</span> : null}</span>
+                  <span style={{ fontSize: 16, color: "var(--k-ink-2)" }}>{n} on the table{mine.length === 1 ? (noName(mine[0].size) ? "" : ` · ${mine[0].size}`) : on.length && !all ? ` · ${nOn} of ${n} picked` : on.length ? ` · all ${inner}` : ""}</span>
+                  {(flagged > 0 || missing > 0) && <span data-testid={`start-short-${g.key}`} style={{ fontSize: 16, fontWeight: 800, color: "var(--k-red-ink)" }}>{[flagged ? `🚩 ${flagged} flagged` : "", missing ? `❓ ${missing} missing` : ""].filter(Boolean).join(" · ")}</span>}
+                </button>
+                {mine.length > 1 && <button data-testid={`pick-sizes-${g.key}`} onClick={() => setSizesOf(open ? null : g.key)} aria-expanded={open} style={{ ...btnGhost, justifySelf: "start", fontSize: 15, padding: "2px 10px", borderColor: "transparent", color: "var(--k-blue-ink)" }}>{open ? `▾ Hide ${inner}` : `▸ Pick ${inner}`}</button>}
+                {open && <div role="group" aria-label={`${bySizes ? "Teams" : "Sizes"} of ${g.label}`} style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {mine.map(i => { const p = picked.has(i.id); return <button key={i.id} onClick={() => toggle(i.id)} aria-pressed={p} aria-label={`${i.label} into the box`} style={{ font: "inherit", cursor: "pointer", fontSize: 17, padding: "4px 12px", borderRadius: 8, color: "var(--k-ink-1)", border: `2px solid ${p ? "var(--k-blue)" : "var(--k-rule-3)"}`, background: p ? "var(--k-card)" : "var(--k-field)" }}><strong style={{ fontFamily: FONT_DISPLAY }}>{i.size}</strong> {i.max}{p ? " ✓" : ""}{i.flagged || i.missing ? <span style={{ color: "var(--k-red-ink)" }}> ·{i.flagged ? ` 🚩${i.flagged}` : ""}{i.missing ? ` ❓${i.missing}` : ""}</span> : null}</button>; })}
+                </div>}
+              </div>
+            );
+          })}
+          {items.filter(i => !tiled || i.xids).map(i => {
             const on = picked.has(i.id);
             return (
               <button key={i.id} onClick={() => toggle(i.id)} aria-pressed={on} aria-label={`${i.label} into the box`}
@@ -5330,16 +5410,40 @@ function StartBoxModal({ groups, extras = [], by = "team", onStart, onBack, pres
 // each in the order they go (Put in: the lowest number first; Take out: the last put in first). The names show, so the
 // packer takes those; a tap on a name swaps it in or out and the count follows. Blank garments (socks) show the count only.
 // `first`: the item to open on; `start`: a number filled in (the weigh hint). onDone({ rows, extras }, chosen, item).
-function CountDialog({ mode = "in", bin, items, first = null, start = "", onDone, onBack }) {
+// By team (UAT, 21 Dec 2026): `teams` [{ key, label }] in team-number order; the items carry `team` and `size`. A team first
+// (its chip), then "All sizes" or one of its sizes. The dialog stays open after a move (`said`: what moved, with ↶ Undo):
+// the counts follow and the next team is picked; ✓ Done (Esc) closes it.
+function CountDialog({ mode = "in", bin, items, first = null, start = "", onDone, onBack, teams = null, said = "", onUndo = null, teamNums = null, bySizes = false }) {
   const into = mode === "in";
+  const byTeam = !!teams && items.some(i => i.team !== undefined);
   // Opens on `first`; with a number filled in (the weigh hint) and no `first`, on the size with the most garments (review,
   // 8 Dec 2026: on the first size of a mixed box the hint could be more than there were).
   const [itemId, setItemId] = useState(() => (items.find(i => i.id === first) || (start ? [...items].sort((a, b) => b.picks.length - a.picks.length)[0] : items[0]))?.id);
+  // A number filled in (the weigh hint) opens on that size alone; otherwise on all the team's sizes.
+  const [teamKeyNow, setTeamKeyNow] = useState(() => (first || start ? items.find(i => i.id === itemId)?.team : null));   // neither: the first chip
+  const [allSizes, setAllSizes] = useState(() => !(start && !first));
   const [n, setNRaw] = useState(String(start || ""));
   const [sel, setSel] = useState(null);   // null: the first n; a Set of keys once a name was tapped
-  const item = items.find(i => i.id === itemId) || items[0];
-  if (!item) return null;
+  const teamList = byTeam ? [...(teams || []).filter(t => items.some(i => i.team === t.key)), ...[...new Set(items.map(i => i.team))].filter(k => !(teams || []).some(t => t.key === k)).map(k => ({ key: k, label: k === "x" ? "Extras & duplicates" : k }))] : [];
+  const team = byTeam ? (teamList.find(t => t.key === teamKeyNow) || teamList[0]) : null;
+  // By size (`bySizes`, 22 Dec 2026) the first chips are the sizes and the second row their teams (extras: always sizes).
+  const inner = bySizes && team?.key !== "x" ? "teams" : "sizes";
+  const ofTeam = team ? items.filter(i => i.team === team.key).sort((a, b) => (inner === "teams" ? String(a.size).localeCompare(String(b.size), undefined, { sensitivity: "base", numeric: true }) : 0)) : [];
+  const teamItem = team && { id: `${team.key}|*`, label: teamParts(team.label, teamNums).name, picks: ofTeam.flatMap(i => i.picks) };
+  const item = byTeam ? (ofTeam.length === 1 ? ofTeam[0] : allSizes ? teamItem : ofTeam.find(i => i.id === itemId) || ofTeam[0])
+    : items.find(i => i.id === itemId) || items[0];
+  if (!item) {
+    return (
+      <PackDialog title={into ? `Put in Box ${bin}` : `Take out of Box ${bin}`} onBack={onBack} fit>
+        {said && <MoveSaid said={said} onUndo={onUndo} />}
+        <div style={{ fontSize: 20, color: "var(--k-ink-2)" }}>{into ? "Nothing left on the table." : "Nothing left in the box."}</div>
+        <button onClick={onBack} style={{ ...btnPri, fontSize: 20, padding: "12px 26px", justifySelf: "start" }}>✓ Done <Kbd>Esc</Kbd></button>
+      </PackDialog>
+    );
+  }
   const setN = f => { setSel(null); setNRaw(f); };
+  // The team's only size here is named too ("4 8U Blue A-L"): there is no second row of chips to say it.
+  const what = byTeam && !bySizes && ofTeam.length === 1 && team.key !== "x" && !noName(item.size) && !item.label.endsWith(` ${item.size}`) ? `${item.label} ${item.size}` : item.label;
   const max = item.picks.length;
   const typed = Number(n) || 0, over = !sel && typed > max;
   const chosen = sel ? item.picks.filter(p => sel.has(p.key)) : over ? [] : item.picks.slice(0, typed);   // more than there are: none, and it says so
@@ -5347,22 +5451,39 @@ function CountDialog({ mode = "in", bin, items, first = null, start = "", onDone
   const named = item.picks.some(p => p.named);
   const anyNamed = items.some(i => i.picks.some(p => p.named));   // no names anywhere: the dialog is only the keypad and its buttons
   const pick = id => { setItemId(id); setSel(null); };   // another size keeps the number typed (n follows the taps, so it is the count)
+  const pickTeam = k => { setTeamKeyNow(k); setAllSizes(true); setSel(null); };
   const toggle = k => { const x = new Set(chosen.map(p => p.key)); if (x.has(k)) x.delete(k); else x.add(k); setSel(x); setNRaw(String(x.size)); };
   const ok = count > 0 && !over;
-  const go = () => ok && onDone({ rows: chosen.filter(p => p.kind === "row").map(p => p.id), extras: chosen.filter(p => p.kind === "extra").map(p => p.id) }, chosen, item);
+  // After a move the number and the names are cleared; a team or size with nothing left gives way to the next.
+  const go = () => { if (!ok) return; onDone({ rows: chosen.filter(p => p.kind === "row").map(p => p.id), extras: chosen.filter(p => p.kind === "extra").map(p => p.id) }, chosen, item); setNRaw(""); setSel(null); };
+  const chipSt = on => ({ font: "inherit", cursor: "pointer", fontSize: 18, padding: "6px 14px", borderRadius: 10, color: "var(--k-ink-1)", border: `2px solid ${on ? "var(--k-blue)" : "var(--k-rule-3)"}`, background: on ? "var(--k-tint-blue)" : "var(--k-card)" });
+  const sizeSt = on => ({ font: "inherit", cursor: "pointer", fontSize: 17, padding: "4px 12px", borderRadius: 8, color: "var(--k-ink-1)", border: `2px solid ${on ? "var(--k-blue)" : "var(--k-rule-3)"}`, background: on ? "var(--k-tint-blue)" : "var(--k-field)" });
   return (
-    <PackDialog title={into ? `Put in Box ${bin}` : `Take out of Box ${bin}`} onBack={onBack} wide={anyNamed} fit={!anyNamed}>
-      {items.length > 1 && (
+    <PackDialog title={into ? `Put in Box ${bin}` : `Take out of Box ${bin}`} onBack={onBack} wide={anyNamed || byTeam} fit={!anyNamed && !byTeam}>
+      {byTeam ? <>
+        <div role="group" aria-label={`Which ${bySizes ? "size" : "team"} ${into ? "goes in" : "comes out"}`} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {teamList.map(t => {
+            const k = items.filter(i => i.team === t.key).reduce((s2, i) => s2 + i.picks.length, 0);
+            return <button key={t.key} data-testid={`count-team-${t.key}`} onClick={() => pickTeam(t.key)} aria-pressed={t.key === team.key} aria-label={`${teamParts(t.label, teamNums).name} · ${k}`} style={chipSt(t.key === team.key)}><strong><TeamTag name={t.label} nums={teamNums} size={18} /></strong> · {k}</button>;
+          })}
+        </div>
+        {ofTeam.length > 1 && (
+          <div role="group" aria-label={`Which ${inner}`} style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <button data-testid="count-all-sizes" onClick={() => { setAllSizes(true); setSel(null); }} aria-pressed={allSizes} style={sizeSt(allSizes)}><strong>All {inner}</strong> · {teamItem.picks.length}</button>
+            {ofTeam.map(i => <button key={i.id} data-testid={`count-size-${i.size}`} onClick={() => { setAllSizes(false); pick(i.id); }} aria-pressed={!allSizes && i.id === item.id} aria-label={`${i.label} · ${i.picks.length}`} style={sizeSt(!allSizes && i.id === item.id)}><strong style={{ fontFamily: FONT_DISPLAY }}>{i.size}</strong> {i.picks.length}</button>)}
+          </div>
+        )}
+      </> : items.length > 1 && (
         <div role="group" aria-label={into ? "What goes in" : "What comes out"} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {items.map(i => (
-            <button key={i.id} onClick={() => pick(i.id)} aria-pressed={i.id === item.id}
-              style={{ font: "inherit", cursor: "pointer", fontSize: 18, padding: "6px 14px", borderRadius: 10, color: "var(--k-ink-1)", border: `2px solid ${i.id === item.id ? "var(--k-blue)" : "var(--k-rule-3)"}`, background: i.id === item.id ? "var(--k-tint-blue)" : "var(--k-card)" }}>
+            <button key={i.id} onClick={() => pick(i.id)} aria-pressed={i.id === item.id} style={chipSt(i.id === item.id)}>
               <strong>{i.label}</strong> · {i.picks.length}
             </button>
           ))}
         </div>
       )}
-      <div style={{ fontSize: 22, fontWeight: 800, color: "var(--k-amber-ink-2)" }}>{into ? `${max} ${item.label} on the table. How many go in?` : `${max} ${item.label} in it. How many come out?`}</div>
+      {said && <MoveSaid said={said} onUndo={onUndo} />}
+      <div style={{ fontSize: 22, fontWeight: 800, color: "var(--k-amber-ink-2)" }}>{into ? `${max} ${what} on the table. How many go in?` : `${max} ${what} in it. How many come out?`}</div>
       <div style={{ display: "flex", gap: 22, flexWrap: "wrap", alignItems: "flex-start" }}>
         <div style={{ display: "grid", gap: 8 }}>
           <WeightPad value={sel ? String(count) : n} onChange={setN} unit="pcs" done={{ label: into ? `Put ${count} in` : `Take ${count} out`, ok, run: go }} />
@@ -5384,9 +5505,45 @@ function CountDialog({ mode = "in", bin, items, first = null, start = "", onDone
             <button onClick={go} disabled={!ok} style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: into ? "var(--k-green)" : "var(--k-amber)", color: "var(--k-page)", opacity: ok ? 1 : 0.45, cursor: ok ? "pointer" : "not-allowed" }}>{into ? `Put ${count} in` : `Take ${count} out`}</button>
             <button onClick={() => setN(() => String(max))} style={{ ...btnGhost, fontSize: 20, padding: "14px 20px" }}>All {max}</button>
           </div>
-          <button onClick={onBack} style={{ ...btnGhost, fontSize: 16, padding: "10px 14px", justifySelf: "start" }}>Cancel <Kbd light>Esc</Kbd></button>
+          <button onClick={onBack} style={{ ...(said ? btnPri : btnGhost), fontSize: 17, padding: "10px 16px", justifySelf: "start" }}>{said ? "✓ Done" : "Cancel"} <Kbd light={!said}>Esc</Kbd></button>
         </div>
       </div>
+    </PackDialog>
+  );
+}
+// What the last Put in / Take out moved, in the dialog that stays open (UAT, 21 Dec 2026), with ↶ Undo.
+function MoveSaid({ said, onUndo }) {
+  return (
+    <div role="status" data-testid="count-said" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", fontSize: 17, fontWeight: 700, color: "var(--k-green-ink)", padding: "8px 12px", borderRadius: 10, background: "var(--k-tint-green)" }}>
+      <span>✓ {said}</span>
+      {onUndo && <button onClick={onUndo} style={{ ...btnGhost, fontSize: 15, padding: "3px 12px" }}>↶ Undo</button>}
+    </div>
+  );
+}
+// ⚡ Quick Pass (the co-op, 22 Dec 2026; DEMO_ON: the development and feature servers only, left out of the testing and
+// production builds): passes garments not scanned yet without a camera, one, a number typed, or all, in roster order.
+// It stays open after one or a number, like Put in; all of them closes it.
+function QuickPassModal({ left, onPass, onClose }) {
+  const [n, setN] = useState("");
+  const [said, setSaid] = useState("");
+  const typed = Number(n) || 0, ok = typed > 0 && typed <= left;
+  const pass = k => { const done = onPass(k); setN(""); if (!done || done >= left) onClose(); else setSaid(`${done} passed`); };
+  const big = { ...btnGhost, fontSize: 20, padding: "14px 22px" };
+  return (
+    <PackDialog title="⚡ Quick Pass" onBack={onClose} fit>
+      <div data-testid="quick-pass-left" style={{ fontSize: 20, fontWeight: 700, color: "var(--k-ink-1)" }}>{left} not scanned yet. How many pass?</div>
+      {said && <div role="status" style={{ fontSize: 17, fontWeight: 700, color: "var(--k-green-ink)" }}>✓ {said}</div>}
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <button data-click-only onClick={() => pass(1)} style={big}>One</button>
+        <button data-click-only onClick={() => pass(left)} style={big}>All {left}</button>
+      </div>
+      <WeightPad value={n} onChange={setN} unit="pcs" />
+      {typed > left && <div role="alert" style={{ fontSize: 17, fontWeight: 800, color: "var(--k-red-ink)" }}>Only {left} left to pass.</div>}
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <button data-click-only onClick={() => ok && pass(typed)} disabled={!ok} style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: "var(--k-green)", color: "var(--k-page)", opacity: ok ? 1 : 0.45, cursor: ok ? "pointer" : "not-allowed" }}>✓ Pass {typed || "a number"}</button>
+        <button onClick={onClose} style={{ ...btnGhost, fontSize: 17, padding: "12px 18px" }}>Close <Kbd light>Esc</Kbd></button>
+      </div>
+      <div style={{ fontSize: 14, color: "var(--k-ink-3)" }}>Development only: not on testing or production.</div>
     </PackDialog>
   );
 }
@@ -5543,7 +5700,7 @@ function FillPicks({ fill, onPick }) {
     </div>
   );
 }
-function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team", on = false, estimate = null }) {
+function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team", on = false, estimate = null, teamNums = null }) {
   const garments = useMemo(() => box.garments || [], [box.garments]);
   const carriedN = box.carriedCount || 0;
   const first = garments.length ? "what" : !box.size ? "size" : "weight";
@@ -5559,6 +5716,7 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team", on = f
   const [fill, setFill] = useState("");
   const [inIds, setInIds] = useState(() => garments.map(r => r._id));
   const [pickKey, setPickKey] = useState(null);
+  const [openKey, setOpenKey] = useState(null);   // the tile whose sizes (teams) are open
   const ticked = new Set(inIds.map(String)), isIn = r => ticked.has(String(r._id));
   const chosen = garments.filter(isIn).length + carriedN;
   const toWeight = () => setStep("weight");
@@ -5588,32 +5746,59 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team", on = f
     </div>
   );
   if (step === "what") {
-    const gs = boxGroups(garments, by);
-    const out = gs.map(g => [g.label, g.rows.filter(r => !isIn(r)).length]).filter(([, n]) => n);
+    // One tile a team (by size: a size) since 22 Dec 2026 (the co-op: a tile a size of every team filled the screen): a tap
+    // takes all of it in or out, "▸ Pick sizes" (teams) opens its parts, each a tap, with Pick jerseys. An order not sorted
+    // keeps a tile a part. One tile alone opens by itself.
+    const tiles = [];
+    for (const g of boxGroups(garments, by)) {
+      const name = by === "all" ? g.label : by === "size" ? g.size : g.team, key = by === "all" ? g.key : name.toLowerCase();
+      let t = tiles.find(x => x.key === key);
+      if (!t) tiles.push(t = { key, name, parts: [], rows: [] });
+      t.parts.push(g); t.rows.push(...g.rows);
+    }
+    if (by === "team") tiles.sort((a, b) => teamNoOf(a.name, teamNums) - teamNoOf(b.name, teamNums) || 0);
+    const inner = by === "size" ? "teams" : "sizes", partOfTile = g => (by === "size" ? g.team : g.size);
+    const stateOf = rows => { const n = rows.filter(isIn).length; return n === rows.length ? "all" : n === 0 ? "none" : "some"; };
+    const tapWords = (label, state) => `${label}: ${state === "all" ? "in the box, tap to leave it out" : "tap to put all of it in"}`;
+    const edge = state => ({ border: `2px solid ${state === "all" ? "var(--k-blue)" : state === "some" ? "var(--k-amber)" : "var(--k-rule-3)"}`, background: state === "all" ? "var(--k-tint-blue)" : state === "some" ? "var(--k-tint-amber)" : "var(--k-card)" });
+    const pickBtn = g => g.rows.length > 1 && <button onClick={() => { setPickKey(g.key); setStep("pick"); }} style={{ ...btnGhost, fontSize: 15, padding: "6px 10px", whiteSpace: "nowrap" }}>{g.rows.some(r => String(r.number ?? "").trim() || String(r.name ?? "").trim()) ? "Pick jerseys" : "Pick garments"}</button>;
+    const left = rows => rows.filter(r => !isIn(r)).length;
+    const out = tiles.flatMap(t => (stateOf(t.rows) === "none" ? [[t.parts.length === 1 ? t.parts[0].label : t.name, t.rows.length]] : t.parts.map(g => [g.label, left(g.rows)]))).filter(([, n]) => n);
     const onTable = out.reduce((t, [, n]) => t + n, 0);
     return (
       <PackDialog title={`What went in Box ${box.bin}?`} onBack={back} wide>
-        <div style={{ fontSize: 17, color: "var(--k-ink-2)" }}>{box.label}{box.size ? ` · ${sizeName(box.size)}` : ""} · Tap a size to take it in or out of the box. What you leave out stays on the table for the {noun}'s next box.</div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 10 }}>
-          {gs.map(g => {
-            const n = g.rows.filter(isIn).length, state = n === g.rows.length ? "all" : n === 0 ? "none" : "some";
+        <div style={{ fontSize: 17, color: "var(--k-ink-2)" }}>{box.size ? `${sizeName(box.size)} · ` : ""}Tap a {by === "team" ? "team" : "size"} to take it in or out of the box. What you leave out stays on the table for the {noun}'s next box.</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 10 }}>
+          {tiles.map(t => {
+            const state = stateOf(t.rows), n = t.rows.filter(isIn).length, one = t.parts.length === 1 ? t.parts[0] : null;
+            const open = !one && (openKey === null ? tiles.length === 1 : openKey === t.key), sub = one && by !== "all" && !noName(partOfTile(one)) ? partOfTile(one) : "";
             return (
-              <div key={g.key} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 12, border: `2px solid ${state === "all" ? "var(--k-blue)" : state === "some" ? "var(--k-amber)" : "var(--k-rule-3)"}`, background: state === "all" ? "var(--k-tint-blue)" : state === "some" ? "var(--k-tint-amber)" : "var(--k-card)" }}>
-                <button onClick={() => setGroup(g, state !== "all")} aria-pressed={state === "all"} aria-label={`${g.label}: ${state === "all" ? "in the box, tap to leave it out" : "tap to put all of it in"}`}
-                  style={{ flex: 1, display: "flex", alignItems: "center", gap: 14, background: "transparent", border: "none", padding: 0, font: "inherit", color: "var(--k-ink-1)", textAlign: "left", cursor: "pointer" }}>
+              <div key={t.key} data-testid={`done-tile-${t.key}`} style={{ display: "grid", gap: 8, alignContent: "start", padding: "10px 12px", borderRadius: 12, ...edge(state), gridColumn: open ? "1 / -1" : undefined }}>
+                <button onClick={() => setGroup(t, state !== "all")} aria-pressed={state === "all"} aria-label={tapWords(one ? one.label : t.name, state)}
+                  style={{ display: "flex", alignItems: "center", gap: 14, background: "transparent", border: "none", padding: 0, font: "inherit", color: "var(--k-ink-1)", textAlign: "left", cursor: "pointer" }}>
                   <span style={tickSt(state)}>{state === "all" ? "✓" : state === "some" ? "–" : ""}</span>
-                  <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 900, fontSize: 30, lineHeight: 1, color: state === "none" ? "var(--k-ink-3)" : "var(--k-ink-1)" }}>{g.label}</span>
-                  <span style={{ display: "grid" }}>
-                    <strong style={{ fontSize: 18, color: state === "none" ? "var(--k-ink-3)" : "var(--k-ink-1)" }}>{state === "all" ? `All ${g.rows.length}` : state === "none" ? "Not in this box" : `Some · ${n} of ${g.rows.length}`}</strong>
-                    <span style={{ fontSize: 14, color: "var(--k-ink-2)" }}>{state === "all" ? `${g.rows.length} passed` : `${g.rows.length - n} stay on the table`}</span>
+                  <span style={{ display: "grid", gap: 2 }}>
+                    <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 900, fontSize: 26, lineHeight: 1.05, color: state === "none" ? "var(--k-ink-3)" : "var(--k-ink-1)" }}>{by === "team" ? <TeamTag name={t.name} nums={teamNums} size={24} /> : t.name}</span>
+                    <span style={{ fontSize: 16, color: "var(--k-ink-2)" }}><strong style={{ color: state === "none" ? "var(--k-ink-3)" : "var(--k-ink-1)" }}>{state === "all" ? `All ${t.rows.length}` : state === "none" ? "Not in this box" : `Some · ${n} of ${t.rows.length}`}</strong>{sub ? ` · ${sub}` : ""}</span>
+                    {state !== "all" && <span style={{ fontSize: 14, color: "var(--k-ink-2)" }}>{`${t.rows.length - n} stay on the table`}</span>}
                   </span>
                 </button>
-                {g.rows.length > 1 && <button onClick={() => { setPickKey(g.key); setStep("pick"); }} style={{ ...btnGhost, fontSize: 15, padding: "8px 12px", whiteSpace: "nowrap" }}>{g.rows.some(r => String(r.number ?? "").trim() || String(r.name ?? "").trim()) ? "Pick jerseys" : "Pick garments"}</button>}
+                {one ? <div>{pickBtn(one)}</div>
+                  : <button data-testid={`done-pick-${t.key}`} onClick={() => setOpenKey(open ? "" : t.key)} aria-expanded={open} style={{ ...btnGhost, justifySelf: "start", fontSize: 15, padding: "2px 10px", borderColor: "transparent", color: "var(--k-blue-ink)" }}>{open ? `▾ Hide ${inner}` : `▸ Pick ${inner} (${t.parts.length})`}</button>}
+                {open && <div role="group" aria-label={`${by === "size" ? "Teams" : "Sizes"} of ${t.name}`} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {t.parts.map(g => { const st = stateOf(g.rows), k = g.rows.filter(isIn).length; return (
+                    <span key={g.key} style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "5px 8px", borderRadius: 10, ...edge(st), background: "var(--k-card)", opacity: st === "none" ? 0.75 : 1 }}>
+                      <button onClick={() => setGroup(g, st !== "all")} aria-pressed={st === "all"} aria-label={tapWords(g.label, st)} style={{ background: "transparent", border: "none", padding: "2px 4px", font: "inherit", fontSize: 17, color: st === "none" ? "var(--k-ink-3)" : "var(--k-ink-1)", cursor: "pointer" }}>
+                        <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 20 }}>{partOfTile(g)}</strong> {st === "all" ? `${g.rows.length} ✓` : `${k} of ${g.rows.length}`}</button>
+                      {pickBtn(g)}
+                    </span>
+                  ); })}
+                </div>}
               </div>
             );
           })}
         </div>
-        {leftBar(onTable, out.length ? out.map(([l, n]) => `${l} ${n}`).join(" · ") + `, for the ${noun}'s next box` : "")}
+        {leftBar(onTable, out.length ? out.slice(0, 6).map(([l, n]) => `${l} ${n}`).join(" · ") + (out.length > 6 ? ` and ${out.length - 6} more` : "") + `, for the ${noun}'s next box` : "")}
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <button onClick={afterWhat} style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: "var(--k-green)", color: "var(--k-page)" }}>{!box.size ? "Next: the box size →" : "Next: the weight →"}</button>
           <button onClick={back} style={{ ...btnGhost, fontSize: 17, padding: "12px 18px" }}>Back <Kbd light>Esc</Kbd></button>
@@ -5718,10 +5903,12 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team", on = f
 // `groups`: every team or size with its box or none (teamPlan); `fitOf(size, keys)`: whether those teams' garments fit
 // a box of that size (Start packing marks the ones that fit).
 function PackingScreen({ orderNumber, by = "team", waitingBoxes = [], onTakeWaiting, onSkipWaiting, open, closed, short = {}, damaged = [], toScan = 0, summary, stats, status, openLabels = 0, paperDone = [], finished = false, startTab = "packing",
-  groups = [], extras = [], onStart, onMove, onAnyway, onStandIn, onUndo, onSize, onFull, onReprint, onLabels, onExport, onPrintOpen, onFinish, onFinishLater, onClose, onPutInClosed, onTookOut, onRemove, reasons = {}, ship = null,
+  extras = [], onStart, onMove, onAnyway, onStandIn, onUndo, onSize, onFull, onReprint, onLabels, onExport, onPrintOpen, onFinish, onFinishLater, onClose, onPutInClosed, onTookOut, onRemove, reasons = {}, ship = null,
   onWeigh = null, estimateFor = null, weighOn = false, weighCap = 0, pieceFor = null, planFor = null, shipList = [], onEditShip = null, packOthers = [], onPackOther = null,
-  shipCard = null, away = [], me = "", onLetGo = null, onTakeOver = null, onPeek = null, shipNote = "", doneFirst = "", packer = false }) {
+  shipCard = null, away = [], me = "", onLetGo = null, onTakeOver = null, onPeek = null, shipNote = "", doneFirst = "", packer = false, teamNums = null, groups: groupsIn = [] }) {
   const words = useWords();
+  // By team, the teams in team-number order (UAT, 21 Dec 2026): Team 1 (the most garments) first, on every lane and in Start a box.
+  const groups = useMemo(() => (by === "team" && teamNums ? [...groupsIn].sort((a, b) => teamNoOf(a.label, teamNums) - teamNoOf(b.label, teamNums)) : groupsIn), [groupsIn, by, teamNums]);
   const [shipEdit, setShipEdit] = useState(null);   // ✎ Change Ships with on a running order (UAT, 14 Dec 2026): the text being typed, or null
   const [inside, setInside]     = useState(null);   // the open box whose Contents panel is open
   const [starting, setStarting] = useState(null);   // the Start a box dialog: null, or { preset ({ part id: n }, null: nothing marked), hint, size }
@@ -5744,7 +5931,7 @@ function PackingScreen({ orderNumber, by = "team", waitingBoxes = [], onTakeWait
   useEffect(() => {
     // Esc closes; Enter does nothing (the pedal is Enter: a reflex press must not print or finish anything).
     const h = e => {
-      if (sub.current) return;   // the dialog on top handles its own keys
+      if (sub.current || packOverlays.n > 0) return;   // the dialog on top handles its own keys
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (printMenu) setPrintMenu(false); else if (!packer) onClose(); }
       else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); }
     };
@@ -5754,6 +5941,10 @@ function PackingScreen({ orderNumber, by = "team", waitingBoxes = [], onTakeWait
   const onInside = bin => setInside(u => (u === bin ? null : bin));
   // "size" on an order sorted by size, "team" by team (the run of order 266145: every dialog said teams).
   const noun = by === "size" ? "size" : by === "all" ? "part" : "team";
+  // Sorted by size (UAT, 22 Dec 2026): a line a size, its teams folded, as an order by team folds its sizes; an order of
+  // one team too (the co-op, the same day).
+  const bySizes = by === "size";
+  const teamFirst = (by === "team" && !!teamNums) || bySizes;   // Put in / Take out: the team (by size: the size) first
   // The teams or sizes with something on the table (passed, in no box), a flagged garment in no box (note 10) or one back
   // from repair, or garments still to scan: their cards are on the table lane, the ones with garments on the table first.
   const waiting = groups.filter(g => (g.tableParts || []).length > 0);
@@ -5772,19 +5963,34 @@ function PackingScreen({ orderNumber, by = "team", waitingBoxes = [], onTakeWait
   // on the table, the lowest number first (one team's card: that team's; an open box: every one, its own sizes first).
   // Take out: what is in the box, the last put in first (then the highest number).
   const rowPick = r => ({ key: String(r._id), kind: "row", id: r._id, text: pickText(r), named: namedRow(r) });
-  const tableItems = g => (g ? [g] : waiting).flatMap(x => (x.tableParts || []).map(p => ({ id: p.id, label: partName(x, p, by), picks: p.rows.map(rowPick) })));
-  const extraItems = () => extras.map(e => ({ id: `x|${e.size}`, label: `Extras ${e.size}`, picks: e.ids.map((id, i) => ({ key: `x${id}`, kind: "extra", id, text: pickText(e.rows?.[i]) || `Extra ${e.size}`, named: namedRow(e.rows?.[i]) })) }));
+  const tableItems = g => (g ? [g] : waiting).flatMap(x => (x.tableParts || []).map(p => ({ id: p.id, label: partName(x, p, by), team: x.key, size: p.label, picks: p.rows.map(rowPick) })));
+  const extraItems = () => extras.map(e => ({ id: `x|${e.size}`, label: `Extras ${e.size}`, team: "x", size: e.size, picks: e.ids.map((id, i) => ({ key: `x${id}`, kind: "extra", id, text: pickText(e.rows?.[i]) || `Extra ${e.size}`, named: namedRow(e.rows?.[i]) })) }));
   const outItems = b => (b.sizes || []).map(s => {
     const rowOf = id => (b.garments || []).find(r => r._id === id);
     const ids = [...s.ids].sort((x, y) => (rowOf(y)?.intoAt || 0) - (rowOf(x)?.intoAt || 0) || numOf(rowOf(y)) - numOf(rowOf(x)));
     const xs = [...(s.extras || [])].reverse().map(id => { const r = (b.garments || []).find(x => x.logId === id); return { key: `x${id}`, kind: "extra", id, text: pickText(r), named: namedRow(r) }; });
-    return { id: s.id, label: s.label, picks: [...ids.map(id => rowPick(rowOf(id) || { _id: id })), ...xs] };
+    const team = s.id.startsWith("x|") ? "x" : s.id.split("|")[0];
+    const size = s.id.startsWith("x|") ? s.sz || s.label : bySizes ? String(rowOf(s.ids[0])?.team ?? "").trim() || "No team" : shortSize(String(rowOf(s.ids[0])?.size ?? "").trim()) || s.label;
+    return { id: s.id, label: s.label, team, size, picks: [...ids.map(id => rowPick(rowOf(id) || { _id: id })), ...xs] };
   }).filter(i => i.picks.length);
+  // Put in / Take out stay open after a move (UAT, 21 Dec 2026): what they offer is worked out again at every render from
+  // the table and the box as they are now. `src`: { team key | null, onlyExtras } for Put in.
+  const countItems = cn => {
+    if (!cn) return [];
+    if (cn.mode === "out") { const b = liveOf(cn); return b ? outItems(b) : []; }
+    if (cn.src?.onlyExtras) return extraItems();
+    const g = cn.src?.key && !teamFirst ? groups.find(x => x.key === cn.src.key) : null;
+    return g ? tableItems(g) : [...tableItems(null), ...extraItems()];
+  };
+  const countTeams = teamFirst ? groups.map(g => ({ key: g.key, label: g.label })) : null;
   const tableN = waiting.reduce((t, g) => t + g.onTable, 0) + extras.reduce((t, e) => t + e.ids.length, 0);
   const putIn = (bin, g, onlyExtras = false) => {
     const items = onlyExtras ? extraItems() : g ? tableItems(g) : [...tableItems(null), ...extraItems()];
     const own = new Set((open.find(b => b.bin === bin)?.sizes || []).map(s => s.id));
-    if (items.length) setCounting({ mode: "in", bin, ref: open.find(b => b.bin === bin)?.ref || "", items, first: items.find(i => own.has(i.id))?.id || null, start: "" });
+    // By team every team is offered, the card's own first (UAT, 21 Dec 2026).
+    const all = teamFirst && !onlyExtras ? [...tableItems(null), ...extraItems()] : items;
+    const first = (g && teamFirst ? all.find(i => i.team === g.key) : null) || items.find(i => own.has(i.id)) || null;
+    if (items.length) setCounting({ mode: "in", bin, ref: open.find(b => b.bin === bin)?.ref || "", src: { key: g?.key || null, onlyExtras }, first: first?.id || null, start: "", said: "", moves: 0 });
   };
   // The Packer (16 Dec 2026): a whole size into a box with one tap, also a box of the shipment held at another station
   // (brought onto this screen first). A split size goes by "＋ Put in Box N…", which asks how many.
@@ -5797,15 +6003,17 @@ function PackingScreen({ orderNumber, by = "team", waitingBoxes = [], onTakeWait
   // An away box with the number of a box on this screen (for a moment after a merge, or a box that could not follow it) is
   // left out: two "All into Box 1" buttons would both go to the box on this screen.
   const allTargets = [...open.map(b => ({ bin: String(b.bin), where: b.where })), ...away.filter(b => !open.some(o => String(o.bin) === String(b.n))).map(b => ({ bin: String(b.n), where: b.holder || "" }))].slice(0, 3);
-  const takeOut = (bin, start = "") => { const b = open.find(x => x.bin === bin), items = b ? outItems(b) : []; if (items.length) setCounting({ mode: "out", bin, ref: b.ref || "", items, first: null, start }); };
+  const takeOut = (bin, start = "") => { const b = open.find(x => x.bin === bin), items = b ? outItems(b) : []; if (items.length) setCounting({ mode: "out", bin, ref: b.ref || "", first: null, start, said: "", moves: 0 }); };
   const names = list => `${list.slice(0, 6).map(p => p.text).join(", ")}${list.length > 6 ? ` and ${list.length - 6} more` : ""}`;
   const counted = (picks, chosen, item) => {
     const { mode } = counting, bin = liveOf(counting)?.bin, k = chosen.length;
     if (bin === undefined) { setCounting(null); return; }
-    setCounting(null);
-    onMove(mode === "in" ? bin : null, picks, mode === "in"
+    const said = mode === "in"
       ? `${k} ${item.label} ${k === 1 ? "goes" : "go"} in Box ${bin}: ${names(chosen)}.`
-      : `${k} ${item.label} out of Box ${bin}, back on the table: ${names(chosen)}.`);
+      : `${k} ${item.label} out of Box ${bin}, back on the table: ${names(chosen)}.`;
+    // The dialog stays open (UAT, 21 Dec 2026): it says what moved, and the next team or size is one tap.
+    setCounting(cn => (cn ? { ...cn, said, start: "", moves: (cn.moves || 0) + 1 } : cn));
+    onMove(mode === "in" ? bin : null, picks, said);
   };
   const c = summary.counts, printing = status?.status === "printing";
   const tone = { scan: "var(--k-amber)", pack: "var(--k-sky)", close: "var(--k-red)", wait: "var(--k-red)", finish: "var(--k-green)", done: "var(--k-green)" }[now.step];
@@ -5938,7 +6146,7 @@ function PackingScreen({ orderNumber, by = "team", waitingBoxes = [], onTakeWait
             {!finished && onStart && now.step !== "pack" && (waiting.length > 0 || extras.length > 0) && <button onClick={() => setStarting({ preset: null, hint: [] })} title={`Take a box: say its size and how many of each ${noun} go in it`} style={{ ...btnGhost, fontSize: 17, padding: "8px 16px", justifySelf: "start", borderColor: "var(--k-green)", color: "var(--k-green-ink-2)" }}>▶ Start packing</button>}
             {onTableGroups.length === 0 && !extras.length && quiet("Nothing waiting on the table.")}
             {onTableGroups.map(g => (
-              <TableCard key={g.key} g={g} by={by} open={finished ? [] : open} onStart={!finished && onStart ? startFor : null} onPutIn={!finished ? putIn : null} onAnyway={!finished ? onAnyway : null} onPutInClosed={onPutInClosed}
+              <TableCard key={g.key} g={g} by={by} bySizes={bySizes} teamNums={teamNums} open={finished ? [] : open} onStart={!finished && onStart ? startFor : null} onPutIn={!finished ? putIn : null} onAnyway={!finished ? onAnyway : null} onPutInClosed={onPutInClosed}
                 allTo={packer && !finished ? allTargets : null} onAll={(bin, rows, label) => allInto(bin, rows, label)} />
             ))}
             {extras.length > 0 && <ExtrasCard extras={extras} open={finished ? [] : open} onPutIn={!finished ? bin => putIn(bin, null, true) : null} onStart={!finished && onStart ? preset => setStarting({ preset, hint: [] }) : null} onStandIn={!finished ? onStandIn : null} />}
@@ -5949,7 +6157,7 @@ function PackingScreen({ orderNumber, by = "team", waitingBoxes = [], onTakeWait
             {open.length + away.length === 0 && quiet(finished ? "No open box." : "No box open. Start one from the table.")}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: 10, alignItems: "start" }}>
             {open.map(b => (
-              <PackingRow key={b.bin} me={me} onLetGo={!finished && onLetGo ? onLetGo : null} b={b} sh={short[b.bin]} inside={inside === b.bin} onInside={onInside} onDone={setDoneFor} onWeigh={!finished && onWeigh ? (box, start) => setWeighFor({ bin: box.bin, ref: box.ref || "", start }) : null}
+              <PackingRow key={b.bin} by={by} bySizes={bySizes} teamNums={teamNums} groups={groups} me={me} onLetGo={!finished && onLetGo ? onLetGo : null} b={b} sh={short[b.bin]} inside={inside === b.bin} onInside={onInside} onDone={setDoneFor} onWeigh={!finished && onWeigh ? (box, start) => setWeighFor({ bin: box.bin, ref: box.ref || "", start }) : null}
                 onOut={finished ? null : (bin, picks, said) => onMove(null, picks, said)} onPutIn={finished ? null : bin => putIn(bin, null)} onTakeOut={finished ? null : bin => takeOut(bin)} tableN={tableN} stillTo={toScan} onSize={finished ? null : onSize} onRemove={finished ? null : onRemove} reasons={reasons} counts={partCounts} />
             ))}
             {away.map(b => <AwayBoxCard key={`away-${b.n}`} b={b} me={me} onTakeOver={finished ? null : onTakeOver} onPutIn={finished || !onPeek ? null : n => onPeek(n)}
@@ -6001,12 +6209,13 @@ function PackingScreen({ orderNumber, by = "team", waitingBoxes = [], onTakeWait
         </div>
         </>}
       </div>
-      {starting && <StartBoxModal by={by} groups={waiting} extras={extras} planFor={planFor} preset={starting.preset} hint={starting.hint || []} size={starting.size || ""} onBack={() => setStarting(null)} onStart={(size, picks, hint) => { setStarting(null); onStart(size, picks, hint); }} />}
+      {starting && <StartBoxModal by={by} bySizes={bySizes} teamNums={teamNums} groups={waiting} extras={extras} planFor={planFor} preset={starting.preset} hint={starting.hint || []} size={starting.size || ""} onBack={() => setStarting(null)} onStart={(size, picks, hint) => { setStarting(null); onStart(size, picks, hint); }} />}
       {liveOf(weighFor) && <WeighModal box={liveOf(weighFor)} start={weighFor.start} on={weighOn} estimate={(bin, lb) => (estimateFor ? estimateFor(bin, lb) : null)}
         cap={weighCap} perPiece={pieceFor ? pieceFor(liveOf(weighFor).bin) : null} takeMax={outItems(liveOf(weighFor)).reduce((t, i) => t + i.picks.length, 0)}
         onTakeOut={(w, k) => { const bin = liveOf(weighFor).bin; setWeighFor(null); onWeigh(bin, w); takeOut(bin, String(k)); }}
         onBack={() => setWeighFor(null)} onSave={w => { const bin = liveOf(weighFor).bin; setWeighFor(null); onWeigh(bin, w); }} />}
-      {liveOf(counting) && <CountDialog key={`${counting.mode}|${counting.ref || counting.bin}`} mode={counting.mode} bin={liveOf(counting).bin} items={counting.items} first={counting.first} start={counting.start}
+      {liveOf(counting) && <CountDialog key={`${counting.mode}|${counting.ref || counting.bin}`} mode={counting.mode} bin={liveOf(counting).bin} items={countItems(counting)} first={counting.first} start={counting.start}
+        teams={countTeams} bySizes={bySizes} teamNums={teamNums} said={counting.said} onUndo={counting.said && status?.undo && onUndo ? () => { onUndo(); setCounting(cn => (cn ? { ...cn, said: "" } : cn)); } : null}
         onBack={() => setCounting(null)} onDone={counted} />}
       {shipEdit !== null && (
         <div style={{ position: "fixed", inset: 0, zIndex: 2600, background: "var(--k-scrim)", display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -6021,7 +6230,7 @@ function PackingScreen({ orderNumber, by = "team", waitingBoxes = [], onTakeWait
           </div>
         </div>
       )}
-      {doneBox && <BoxDoneModal noun={noun} by={by} box={doneBox} on={weighOn} estimate={estimateFor} onBack={() => { setDoneFor(null); setDoneWhen(""); }}
+      {doneBox && <BoxDoneModal noun={noun} by={by} teamNums={teamNums} box={doneBox} on={weighOn} estimate={estimateFor} onBack={() => { setDoneFor(null); setDoneWhen(""); }}
         onClose={(size, weight, ids, counted, fill) => { const b = doneBox.bin; setDoneFor(null); setDoneWhen(""); onFull(b, { size, weight, ids, counted, fill }); }} />}
     </div>
   );
@@ -7894,6 +8103,7 @@ export default function App() {
   }, [orderNumber, roster, binMap, closedBins, carried, packFlags, orderCustomer, inBox, tallBoxRoll, printed.shipped, printed.ship, packedOnly]);
   const [boxAuto,     setBoxAuto]     = useState(false);   // the box screen is open for a new order on a station with boxAutoPrint on: its labels print by themselves
   const [showPrint,   setShowPrint]   = useState(false);   // the Print menu
+  const [showQuickPass, setShowQuickPass] = useState(false);   // ⚡ Quick Pass (DEMO_ON: development and the feature server only)
   const [showBlanks,  setShowBlanks]  = useState(false);   // the blank-jersey counting screen
   // A list opened from the count screen (its pills, History, Still out, Print) goes back to it when closed
   // (the co-op, 1 Dec 2026: closing it left the roster on screen and the count screen had to be opened again).
@@ -9518,6 +9728,7 @@ export default function App() {
     || showFinish                           // Finish order confirm
     || !!finished                           // the "Order N is done" screen
     || showPrint                            // the Print menu
+    || showQuickPass                        // ⚡ Quick Pass (development only)
     || showPacking || packingUp             // the Packing screen: boxes, their lists, the summary (always up for the Packer)
     || showStillOut                         // picked-up order: what is still out
     || showIssues                           // Missing / Duplicate / Flagged lists
@@ -9877,6 +10088,24 @@ export default function App() {
       setFirstScanTime(t => t || Date.now());
       inspectRef.current.jerseyDone(); syncInspect();
       playTone("pass");
+    },
+    // ⚡ Quick Pass (the co-op, 22 Dec 2026; DEMO_ON): the next `n` garments not scanned yet, in roster order, pass as
+    // demoPass does, in one go. Returns how many passed. A log id is a time and must be its own: they run on from the
+    // newest one in the log, so two quick presses never share an id.
+    quickPass(n) {
+      if (!DEMO_ON || overlay) return 0;
+      const rows = roster.filter(r => !r.scanned).slice(0, Math.max(0, Math.floor(n) || 0));
+      if (!rows.length) return 0;
+      const base = Math.max(Date.now(), ...log.slice(0, 50).map(l => (Number.isInteger(l.id) ? l.id + 1 : 0)));
+      const at = stamp(), ids = new Set(rows.map(r => r._id));
+      const entries = rows.map((r, i) => ({ id: base + i, detected: null, thumb: null, match: { ...r, scanned: "pass" }, status: S_PASS, reason: "Quick Pass (demo)", ...at })).reverse();   // newest first, as the log is
+      setRoster(prev => prev.map(r => (ids.has(r._id) ? { ...r, scanned: "pass" } : r)));
+      setLog(prev => [...entries, ...prev]);
+      setLastResult(entries[0]); setLastConfirmed(entries[0]);
+      rows.forEach(r => { settleRow(r._id, "passed"); inspectRef.current.jerseyDone(); });
+      setFirstScanTime(t => t || Date.now());
+      syncInspect(); playTone("pass");
+      return rows.length;
     },
     // Put the result aside to look at the lists (the owner, 2 Dec 2026): like Retry, but hands-free
     // waits for the pedal, so nothing is scanned while the operator is in the roster or Not confirmed;
@@ -10725,7 +10954,7 @@ export default function App() {
       {packingUp && (<WordsContext.Provider value={orderWords}>
         <PackingScreen startTab={showPacking === "summary" ? "summary" : "packing"} orderNumber={orderNumber} by={binFieldOf(binMap)} open={openShown} closed={closedList} cap={boxCap} short={shortByBox} damaged={flaggedRows}
           toScan={summaryNow.counts.notScanned} summary={summaryNow} stats={summaryStats} status={binPrint} openLabels={openLabelCount} paperDone={[...new Set([...Object.keys(printed.paper), ...Object.keys(printed.inside || {})])]} finished={!!finished}
-          groups={teamPlan} extras={extrasPlan} onStart={startPacking} onMove={moveGarments} onAnyway={putAnyway} onStandIn={allBlank(roster) ? standIn : null} onUndo={undoMove} onPutInClosed={putInClosedBox} onTookOut={tookOut} onRemove={removeEmptyBox} reasons={flagReasons}
+          groups={teamPlan} teamNums={teamNums} extras={extrasPlan} onStart={startPacking} onMove={moveGarments} onAnyway={putAnyway} onStandIn={allBlank(roster) ? standIn : null} onUndo={undoMove} onPutInClosed={putInClosedBox} onTookOut={tookOut} onRemove={removeEmptyBox} reasons={flagReasons}
           onSize={setOpenBoxSize} outsideBy={operatorName} customer={orderCustomer} onShipSaved={() => setShipTick(t => t + 1)} shipList={shipWith} onEditShip={list => { setShipWith(list); setShipTick(t => t + 1); }}
           packOthers={packOthers} onPackOther={n => { if (role !== "packer") setShowPacking(false); setPackNext({ n, from: String(orderNumber), done: !!finished }); }}
           waitingBoxes={waitingBoxes} onSkipWaiting={skipWaitingBox} onTakeWaiting={w => { if (finished) { setFinished(null); setFinishedAt(null); setUnsent(""); } takeWaitingBox(w); }} ship={shipWith.length || waitingBoxes.length ? shipPanel : null} onWeigh={weighOpen} estimateFor={estimateFor} weighOn={weighOn} weighCap={weighCap} pieceFor={pieceFor} planFor={boxReady ? planFor : null}
@@ -10861,6 +11090,7 @@ export default function App() {
           onUndo={unscan} onClose={() => closeDialog(() => setShowBlanks(false))}
           onPacking={() => setShowPacking(true)} onLater={() => { setShowBlanks(false); setShowPark(true); }} />
       )}
+      {DEMO_ON && showQuickPass && <QuickPassModal left={roster.filter(r => !r.scanned).length} onPass={actions.quickPass} onClose={() => closeDialog(() => setShowQuickPass(false))} />}
       {showPrint && (
         <PrintModal current={printPack} tagOf={flagTag} onPrinted={recordMenuPrint} onClose={() => closeDialog(() => { setShowPrint(false); })} />
       )}
@@ -10903,6 +11133,7 @@ export default function App() {
           onKeyDown={e => { if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur(); }}
           style={{ padding: "6px 12px", borderRadius: 6, border: "1px solid var(--k-rule-3)", background: "var(--k-head-chip)", color: "var(--k-ink-1)", fontSize: 16, fontWeight: 700, width: 140, flexShrink: 0, marginLeft: 2 }} />
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "nowrap", flexShrink: 0 }}>
+          {DEMO_ON && sessionStarted && <button data-testid="quick-pass" onClick={() => setShowQuickPass(true)} disabled={!!overlay || scanning || remaining === 0} title={overlay || scanning ? "A scan result is on the screen: answer it first" : remaining === 0 ? "Nothing left to scan" : "Development only: pass one, a number or all of the garments not scanned yet"} style={{ ...btnGhost, ...headChip, borderStyle: "dashed", opacity: overlay || scanning || remaining === 0 ? 0.5 : 1 }}>⚡ Quick Pass</button>}
           {sessionStarted && <button onClick={() => setShowPrint(true)} title="Print any label of this order again, or of an order done before" style={{ ...btnGhost, ...headChip }}>🖨 Print</button>}
           {sessionStarted && <button onClick={() => setShowPark(true)} disabled={locatingUp} title="Put this order aside: it is saved on the server until the garments come back. Any station opens it again from Unfinished orders" style={{ ...btnGhost, ...headChip, borderColor: "var(--k-amber)", color: "var(--k-amber-ink-2)" }}>⏸ Finish later</button>}
           {sessionStarted && <button onClick={askFinish} disabled={locatingUp || unanswered} title={unanswered ? "A scan result is on the screen: answer it first" : "Close this order, after a confirm, and go back to waiting for the next — no PIN needed"} style={{ ...btnGhost, ...headChip, borderColor: "var(--k-green)", color: "var(--k-green-ink)" }}>🏁 Finish order</button>}

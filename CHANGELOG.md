@@ -2542,3 +2542,53 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `size-grid-arrows.test.jsx` (a quantity box with the caret mid-number, a selected style box).
 - **Docs:** CLAUDE.md.
 - **Help:** board-assign
+
+## 2026-12-21 · Packing by team: a line a team, sizes in a table
+- **Asked (Arshil, UAT of 21 Dec 2026, with screenshots of order 565656):** on an order sorted by team the Packing screen, Start a box and an open box listed every size of every team; show the team number beside the team, one line (or tile) a team with its sizes in a dropdown, in team-number order. After a mock-up: the sizes as a table with a Total column, on the table cards and the box.
+- **Changed:** App.jsx: `TeamTag`, `teamParts`, `teamNoOf`, `SizeTable`, `Fold`; `PackingScreen` (`teamNums`, groups sorted by number), `TableCard` (one line, ▸ Sizes table), `StartBoxModal` (a tile a team, ▸ Pick sizes), `PackingRow` (teams named with numbers, one teams-by-sizes table with totals, what is still on the table). Only orders sorted by team.
+- **Tests:** app-smoke: the Start a box, flagged/missing, mixed box, Into Box and sizes tests moved to the tiles and tables; a new test for team-number order and the box table's Total row.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
+- **Help:** packing
+
+## 2026-12-21 · Packing by team, round 2: Put in / Take out by team and staying open; the sizes table in its own window
+- **Asked (Arshil, 21 Dec 2026, trying order 565656 on the dev server, with screenshots):** Take out and Put in listed every team's every size; make them team first with the sizes under it. After a Put in or Take out the dialog closed and had to be opened again. On a box of 14 teams and 12 sizes the table's columns were too thin to read: open it over the screen with a Close button. Approved from a mock-up.
+- **Changed:** App.jsx: `Fold` opens a window (`title`, ✕ Close, Esc; `packOverlays`), `SizeTable` wide and readable; `CountDialog` (`teams`, `teamNums`, `said`, `onUndo`; team chips, All sizes, a size; `MoveSaid`; ✓ Done; "Nothing left"), `PackingScreen` (`countItems` live, `countTeams`, `counted` keeps the dialog open; items carry `team` and `size`).
+- **Tests:** app-smoke: a new test (team chips, All sizes, a size, the dialog staying open and its counts following, the sizes window closed by Esc with Packing still up); `countIn` presses ✓ Done; two tests moved to the team chip and the open dialog.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
+- **Help:** packing
+
+## 2026-12-21 · The team number as a big block on the green screen
+- **Asked (Arshil, 21 Dec 2026, with a screenshot of order 585858):** on an order sorted by team the "TEAM 1" caption was small; with many teams of odd names the operators sort by the number. After a mock-up: the number as a block on the right of the TEAM box.
+- **Changed:** `ScanOverlay` (App.jsx): with a team number the TEAM box is the name on the left and a solid block on the right, "TEAM" over the number as big as it fits, white on violet (odd) or sky blue (even); the BOX badge top left; a "Team N" team is the block alone.
+- **Tests:** `team-numbers-screens.test.jsx` (the block, its number and colour, an even team sky blue, a Team N team with no name).
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
+- **Help:** green
+
+## 2026-12-22 · Quick Pass (development only)
+- **Asked (Arshil, 22 Dec 2026):** on development only, left of Print, a "Quick Pass" that passes one garment, a number, or all; never on testing or production.
+- **Changed:** App.jsx: `QuickPassModal`, `actions.quickPass`, `showQuickPass`, the header button, all behind `DEMO_ON` (`VITE_DEMO`, which `server/build.js` sets for development alone).
+- **Tests:** `src/__tests__/quick-pass.test.jsx` (one, a number, all; too many refused; a flagged garment left alone; not there without `VITE_DEMO`). The app built for each stage: the testing and production files do not contain it.
+- **Docs:** CLAUDE.md, docs/features/SERVERS.md.
+- **Help:** none — a development tool, not on any screen the floor sees
+
+## 2026-12-22 · Packing by size: a line a size, its teams folded
+- **Asked (Arshil, 22 Dec 2026):** an order sorted by size with several teams a size had the same trouble as by team before 21 Dec: Start a box, the On the table cards, the boxes, Put in and Take out listed every team of every size.
+- **Changed:** App.jsx: `bySizes` (`PackingScreen`) on `TableCard` (▸ Teams: a row a team), `StartBoxModal` (a tile a size, ▸ Pick teams), `PackingRow` (▸ Teams: teams by sizes) and `CountDialog` (the size, then All teams or one). The Packer has one All into button a size. An order by size of one team is unchanged.
+- **Tests:** app-smoke: "by size with several teams" (all four screens, the dialogs staying open) and "by size with one team". `board-outside.test.jsx`: a test pressed Save while a Ships with number was still being checked, and failed on a busy PC; it waits for the check now.
+- **Not done:** Box done's What went in still has a tile a size and team, on both sorts.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
+- **Help:** packing
+
+## 2026-12-22 · Packing: one-team and one-size orders get the tables too; Box done's What went in folds
+- **Asked (Arshil, 22 Dec 2026):** an order sorted by size with one team, and by team with one size, should open the same easy-to-read tables; and Box done the same way.
+- **Changed:** App.jsx: `bySizes` for every order sorted by size (`noName`: one with no teams), a lone size or team named on the Start a box tile and in Put in / Take out, no Total column on a one-size table; `BoxDoneModal`: a tile a team or size, ▸ Pick sizes / teams, Pick jerseys inside.
+- **Tests:** app-smoke: by size with one team, with no teams, by team with one size, Box done by size and by team.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
+- **Help:** packing
+
+## 2026-12-22 · The station types the sizes in the supervisor's table
+- **Asked (Arshil, 22 Dec 2026):** the operator's Set up the order still had the old size tiles for an order with no roster; use the supervisor's Type sizes table.
+- **Changed:** App.jsx: `TypedSizesModal` removed, the order screen opens `SizeGrid` (`keys`, `teamCol`); a team typed sorts by team unless picked by hand. SizeGrid.jsx: the on-screen keys type in the TEAM column. sizegrid.js: sizes with no box in the table (M-25", a plain XL) are kept and shown under it, where opening the table and using it lost them, on the board too; JUNIOR or 10 needs no size range.
+- **Tests:** app-smoke (the typed orders, teams typed on the keys, Boxes by hand), order-lookup (Paragon sock sizes kept), sizegrid.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, docs/features/UNROSTERED-COUNT.md.
+- **Help:** typed-order

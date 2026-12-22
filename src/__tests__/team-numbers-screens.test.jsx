@@ -55,15 +55,26 @@ describe("the green screen: the team number", () => {
     const roster = [...rows("Storms", 3, "A-L", 0), ...rows("Thunder", 1, "A-L", 10)];
     const binMap = { storms: null, thunder: null };
     draw({ _id: 0, number: "7", name: "LEE", team: "Storms", size: "A-L" }, binMap, orderTeamNumbers(roster, binMap));
-    expect(screen.getByTestId("green-team-caption").textContent).toBe("TEAM 1");
-    expect(screen.getByTestId("green-team").textContent).toMatch(/Storms/);
+    // The number as a block on the right (UAT, 21 Dec 2026): TEAM and 1, violet for an odd number; the name on the left.
+    expect(screen.getByTestId("green-team-caption").textContent).toBe("TEAM");
+    expect(screen.getByTestId("green-team-no").textContent).toBe("1");
+    expect(screen.getByTestId("green-team-block").style.background).toBe("var(--k-violet)");
+    expect(screen.getByTestId("green-team-name").textContent).toMatch(/Storms/);
+  });
+  it("an even team number is a sky-blue block", () => {
+    const roster = [...rows("Storms", 3, "A-L", 0), ...rows("Thunder", 1, "A-L", 10)];
+    const binMap = { storms: null, thunder: null };
+    draw({ _id: 10, number: "7", name: "LEE", team: "Thunder", size: "A-L" }, binMap, orderTeamNumbers(roster, binMap));
+    expect(screen.getByTestId("green-team-no").textContent).toBe("2");
+    expect(screen.getByTestId("green-team-block").style.background).toBe("var(--k-sky)");
   });
   it("a team named Box 1 is TEAM 1 itself, under the plain TEAM caption", () => {
     const roster = [...rows("Box 1", 3, "A-L", 0), ...rows("Box 2", 1, "A-L", 10)];
     const binMap = { "box 1": null, "box 2": null };
     draw({ _id: 0, number: "7", name: "LEE", team: "Box 1", size: "A-L" }, binMap, orderTeamNumbers(roster, binMap));
     expect(screen.getByTestId("green-team-caption").textContent).toBe("TEAM");
-    expect(screen.getByTestId("green-team").textContent).toMatch(/Team 1/);
+    expect(screen.getByTestId("green-team-no").textContent).toBe("1");
+    expect(screen.queryByTestId("green-team-name")).toBe(null);                           // the block alone, no name repeated
     expect(screen.getByTestId("green-team").textContent).not.toMatch(/Box 1/);
   });
 });

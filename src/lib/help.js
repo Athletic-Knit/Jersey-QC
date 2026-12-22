@@ -84,9 +84,9 @@ const T = (o) => ({ board: false, added: D, updated: D, next: [], words: [], ...
 export const HELP_TOPICS = [
   // ── On my screen now ───────────────────────────────────────────────────────────────
   T({
-    id: "green", group: "screen", screens: ["green"], picture: "green", updated: "2026-12-18",
+    id: "green", group: "screen", screens: ["green"], picture: "green", updated: "2026-12-21",
     title: "Green screen: one garment fits",
-    when: "The camera read the garment and one roster line fits. The number, name and team are on the left; the SIZE and the BOX are on the right. On an order sorted by team, the right side is a big TEAM box (with a BOX badge once the team has a box) over a big SIZE TAG box.",
+    when: "The camera read the garment and one roster line fits. The number, name and team are on the left; the SIZE and the BOX are on the right. On an order sorted by team, the right side is a big TEAM box (with a BOX badge once the team has a box) over a big SIZE TAG box. The team's number is the big block on the right of the TEAM box (violet for an odd number, sky blue for an even one): sort by it.",
     steps: [
       "Look at the pill in the header: **Inspect fully** or **Quick look**.",
       "Inspect fully: tick every check (Decoration, Size tag, Fabric damage, Holes, Thread damage). Each press of the **pedal** ticks the next one, or tap a check.",
@@ -391,16 +391,17 @@ export const HELP_TOPICS = [
     words: ["blank", "plain", "count", "no number", "socks", "pass", "duplicate", "extra", "non-rostered", "unrostered", "missing", "found"],
   }),
   T({
-    id: "typed-order", group: "howto", screens: ["setup"], updated: "2026-12-02",
+    id: "typed-order", group: "howto", screens: ["setup"], updated: "2026-12-22",
     title: "Start an order with no roster (socks, blanks)",
     when: "The order has no names or numbers (socks and the like): it comes with an order number and how many of each size, and no roster file.",
     steps: [
       "On Set up the order, tap **✎ No roster - type qty for each size**.",
-      "Tap a size, type how many on the keypad, then **Add**. Do it for every size.",
-      "• A goalie size: turn on **☐ Goalie** first, then tap the size (it becomes \"A-XL Goalie\").",
-      "• Typed a wrong one? Tap its **✕**, or tap the size and **✕ Remove**. Tap a size again to change its number.",
-      "• Under **Other**: **OSFA** (One Size Fits All), and **Other size** for a size not on the tiles.",
-      "Tap **Done**. Pick what the garments are under **Garment** (Hockey socks…).",
+      "A table opens, like the order form. On a row, tap its size range: **A** adult, **Y** youth or **L** ladies. Then tap a size's box and type how many on the keys below. **Next box** moves along the row.",
+      "• Goalie sizes go on a row of their own: tap its range and **G** too (A and G with 3 under XL is 3 × AG-XL).",
+      "• Several teams? Type each one under **TEAM**, a row a team: the order is then sorted by team. Team, style and colour can stay empty.",
+      "• A size not in the table: **＋ 5XL** … or type one and **＋ Add column**. **OSFA** (One Size Fits All) is the last column and needs no range.",
+      "• Typed a row by mistake? Its **✕** takes it off. Need more rows? **＋ Add a row**.",
+      "Tap **✓ Use these sizes**. Tap the sizes on the order screen to change them. Pick what the garments are under **Garment** (Hockey socks…).",
       "Type the **Order number**. If they ship with a jersey order, put its number in **Ships with**.",
       "Press **Start order →**, then **Sizes ready**: the count screen opens.",
     ],
@@ -538,10 +539,13 @@ export const HELP_TOPICS = [
     words: ["shipment", "shared box", "let it go", "take it over", "another station", "box closed", "ships with", "open in the shipment", "pack order", "pack the other order first"],
   }),
   T({
-    id: "packing", group: "howto", screens: ["packing"], picture: "packing", updated: "2026-12-16",
+    id: "packing", group: "howto", screens: ["packing"], picture: "packing", updated: "2026-12-22",
     title: "Packing: what to do now",
     when: "**📦 Packing / Summary** (bottom left). The strip at the top says what to do now, with the one button that does it; what just printed shows in the same strip.",
     steps: [
+      "Sorted by team: each team has its number in front (**Team 1** has the most garments) and goes in that order. **▸ Sizes** on a team's card, or on a box, opens a table of its sizes with a **Total** in a window of its own (**✕ Close** shuts it). In **Start a box** tap a team for all of it, or **▸ Pick sizes** for some of its sizes. **＋ Put in** and **− Take out**: tap a team, then **All sizes** or one size, type how many. The window stays open for the next team: **✓ Done** closes it.",
+      "Sorted by size: the same, turned round. One line a size; **▸ Teams** opens its teams, **▸ Pick teams** in **Start a box** takes some of them, and **＋ Put in** and **− Take out** ask the size first, then **All teams** or one team.",
+      "**Box done** asks **What went in**: a tile a team (or size). Tap it to leave all of it out, **▸ Pick sizes** (or **▸ Pick teams**) for a part, **Pick jerseys** for single garments.",
       "Ships with another order? **🚚 Ships with … ✎ Change** (or **✎ Add a ships-with order** when there is none) adds or takes off a ships-with order number on the running order: type it on the keys, ✕ takes one off, **✓ Save**.",
       "Ships with other orders? **🚚 Shipment** is one line: every order of it and where it is (\"✓ 278436 finished · ● 278460 here · ● 278468 on Station 2\"). Every open box of the shipment is under **Open in the shipment**, whichever order or station started it: see **Boxes shared by a shipment**.",
       "A box an order packed by hand left open for this one shows as before: **📦 Order 278805 left Box 1 open for this order** with **Take it as a box of this order** or **Not this order**.",
