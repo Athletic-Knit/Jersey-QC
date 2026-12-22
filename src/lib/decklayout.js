@@ -26,8 +26,10 @@ const dark = () => Array(KEY_COUNT).fill(DARK);
 export const darkLayout = dark;
 
 // ── The count screen (an order with no roster) ──────────────────────────────────────────────────────────────────────
-// Keys 1-3, 6-8, 11-13 hold the sizes (9 a page), the rest are helpers.
-export const SIZE_SLOTS = [0, 1, 2, 5, 6, 7, 10, 11, 12];
+// Arshil, 22 Dec 2026: the first four columns hold the sizes (12 a page), the last column is FLAG, PACKING and MORE.
+// A size key only turns the screen to that size, as a tap on its tab: it never ticks a check and never passes (the
+// pedal does both). Undo, Missing and Found one are on the screen.
+export const SIZE_SLOTS = [0, 1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13];
 export const SIZES_A_PAGE = SIZE_SLOTS.length;
 
 export function pageCount(n) { return Math.max(1, Math.ceil((Number(n) || 0) / SIZES_A_PAGE)); }
@@ -39,10 +41,8 @@ export function pageOf(groups, curKey) {
 
 // groups: [{ key, size, done, total, finished, team: { no } | null }] in the screen's tab order.
 // cur: the key of the size in hand. step: the screen's flag step (null, "menu", "missing", "extra").
-// toTick: the checks still to tick on the size in hand (labels). lockLeft: seconds of the pass lock left.
-// canUndo: the screen shows Undo beside the count. canFlagDamaged: the size in hand has a garment left (Damaged is
-// greyed otherwise). missing: garments of the size in hand marked missing (FOUND ONE). packing: the screen has Packing.
-export function countKeys({ groups = [], cur = null, page = 0, step = null, toTick = [], lockLeft = 0, canUndo = false, canFlagDamaged = true, missing = 0, packing = true } = {}) {
+// canFlagDamaged: the size in hand has a garment left (DAMAGED is dark otherwise). packing: the screen has Packing.
+export function countKeys({ groups = [], cur = null, page = 0, step = null, canFlagDamaged = true, packing = true } = {}) {
   const keys = dark();
   if (step === "menu") {
     if (canFlagDamaged) keys[0] = k("DAMAGED", "damaged", "red");
@@ -55,22 +55,16 @@ export function countKeys({ groups = [], cur = null, page = 0, step = null, toTi
   if (step) { keys[14] = k("BACK", "back"); return keys; }   // "extra": its size is picked on the screen
   const pages = pageCount(groups.length), p = Math.min(Math.max(0, page), pages - 1);
   groups.slice(p * SIZES_A_PAGE, (p + 1) * SIZES_A_PAGE).forEach((g, i) => {
-    const here = g.key === cur;
-    const size = String(g.size || "?");
+    const size = String(g.size || "?"), act = "size:" + g.key;
     let key;
-    if (here && lockLeft > 0) key = k(`${lockLeft} s`, "size:" + g.key, "lock", { top: size, sub: "wait" });
-    else if (here && toTick.length && !g.finished) key = k("TICK", "size:" + g.key, "amber", { top: size, sub: String(toTick[0] || "") });
-    else if (g.finished) key = k(size, "size:" + g.key, "green", { sub: `✓ ${g.done}/${g.total}` });
-    else if (g.team && g.team.no) key = k(size, "size:" + g.key, "blue", { sub: `→ TEAM ${g.team.no}`, subTone: g.team.no % 2 ? "violet" : "sky" });
-    else key = k(size, "size:" + g.key, "blue", { sub: `${g.done}/${g.total}` });
-    keys[SIZE_SLOTS[i]] = { ...key, sel: here };
+    if (g.finished) key = k(size, act, "green", { sub: `✓ ${g.done}/${g.total}` });
+    else if (g.team && g.team.no) key = k(size, act, "blue", { sub: `→ TEAM ${g.team.no}`, subTone: g.team.no % 2 ? "violet" : "sky" });
+    else key = k(size, act, "blue", { sub: `${g.done}/${g.total}` });
+    keys[SIZE_SLOTS[i]] = { ...key, sel: g.key === cur };
   });
-  if (canUndo) keys[3] = k("UNDO", "undo", "amber");
   if (cur != null) keys[4] = k("FLAG", "flag", "red");
-  if (cur != null && canFlagDamaged) keys[8] = k("MISSING", "missing");
-  if (missing > 0) keys[9] = k("FOUND", "found", "grey", { sub: "ONE" });
-  if (pages > 1) keys[13] = k("MORE", "more", "blue", { top: "SIZES", sub: `page ${p + 1} of ${pages}` });
-  if (packing) keys[14] = k("PACKING", "packing");
+  if (packing) keys[9] = k("PACKING", "packing");
+  if (pages > 1) keys[14] = k("MORE", "more", "blue", { top: "SIZES", sub: `page ${p + 1} of ${pages}` });
   return keys;
 }
 

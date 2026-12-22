@@ -7,16 +7,12 @@ const acts = keys => keys.map(k => k?.act ?? null);
 describe("count screen keys", () => {
   const groups = [g("A-S", 24, 24), g("A-M", 7, 24), g("A-L", 0, 30), g("A-XL", 3, 12), g("Y-L", 0, 6)];
 
-  it("puts the sizes on keys 1-3, 6-8, 11-13 and the helpers on the others", () => {
-    const keys = countKeys({ groups, cur: "A-M", canUndo: true });
+  it("the sizes fill the first four columns; the last column is FLAG, PACKING, MORE", () => {
+    const keys = countKeys({ groups, cur: "A-M" });
     expect(keys).toHaveLength(KEY_COUNT);
-    expect(SIZE_SLOTS.map(i => keys[i]?.label ?? null)).toEqual(["A-S", "A-M", "A-L", "A-XL", "Y-L", null, null, null, null]);
-    expect(keys[3].act).toBe("undo");
-    expect(keys[4].act).toBe("flag");
-    expect(keys[8].act).toBe("missing");
-    expect(keys[9]).toBeNull();          // nothing marked missing: no FOUND ONE
-    expect(keys[13]).toBeNull();         // 9 sizes or fewer: no MORE SIZES
-    expect(keys[14].act).toBe("packing");
+    expect(SIZE_SLOTS).toEqual([0, 1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13]);
+    expect(SIZE_SLOTS.map(i => keys[i]?.label ?? null).filter(Boolean)).toEqual(["A-S", "A-M", "A-L", "A-XL", "Y-L"]);
+    expect([4, 9, 14].map(i => keys[i]?.act ?? null)).toEqual(["flag", "packing", null]);   // one page: no MORE
   });
 
   it("marks the size in hand, a finished size, and counts", () => {
@@ -25,13 +21,7 @@ describe("count screen keys", () => {
     expect(keys[0]).toMatchObject({ sel: false, tone: "green", sub: "✓ 24/24" });
   });
 
-  it("no UNDO unless the screen shows it, FOUND ONE only with a garment marked missing", () => {
-    expect(countKeys({ groups, cur: "A-M" })[3]).toBeNull();
-    expect(countKeys({ groups, cur: "A-M", missing: 1 })[9].act).toBe("found");
-  });
-
-  it("MISSING and DAMAGED are dark when the size in hand has nothing left", () => {
-    expect(countKeys({ groups, cur: "A-S", canFlagDamaged: false })[8]).toBeNull();
+  it("DAMAGED is dark when the size in hand has nothing left", () => {
     expect(countKeys({ groups, cur: "A-S", canFlagDamaged: false, step: "menu" })[0]).toBeNull();
   });
 
@@ -42,28 +32,17 @@ describe("count screen keys", () => {
     expect(keys[1]).toMatchObject({ sub: "→ TEAM 2", subTone: "sky" });
   });
 
-  it("inspect fully: the size in hand reads TICK with the next check; other sizes stay as they are", () => {
-    const keys = countKeys({ groups, cur: "A-M", toTick: ["Decoration", "Fabric damage"] });
-    expect(keys[1]).toMatchObject({ label: "TICK", top: "A-M", sub: "Decoration", act: "size:A-M" });
-    expect(keys[2]).toMatchObject({ label: "A-L", act: "size:A-L" });
-  });
-
-  it("the pass lock greys the size in hand with the seconds left (the press still goes to the screen, which refuses it)", () => {
-    const keys = countKeys({ groups, cur: "A-M", lockLeft: 4 });
-    expect(keys[1]).toMatchObject({ label: "4 s", tone: "lock", top: "A-M", act: "size:A-M" });
-  });
-
-  it("more than 9 sizes: pages of 9 and MORE SIZES", () => {
-    const many = ["Y-S", "Y-M", "Y-L", "Y-XL", "A-XS", "A-S", "A-M", "A-L", "A-XL", "A-2XL", "A-3XL", "OSFA"].map(s => g(s, 0, 4));
+  it("more than 12 sizes: pages of 12 and MORE", () => {
+    const many = ["Y-S", "Y-M", "Y-L", "Y-XL", "A-XS", "A-S", "A-M", "A-L", "A-XL", "A-2XL", "A-3XL", "A-4XL", "OSFA", "L-S"].map(s => g(s, 0, 4));
+    expect(pageCount(12)).toBe(1);
     expect(pageCount(many.length)).toBe(2);
-    expect(pageOf(many, "A-2XL")).toBe(1);
-    expect(pageOf(many, "Y-S")).toBe(0);
-    const p2 = countKeys({ groups: many, cur: "A-2XL", page: 1 });
-    expect(SIZE_SLOTS.map(i => p2[i]?.label ?? null).filter(Boolean)).toEqual(["A-2XL", "A-3XL", "OSFA"]);
-    expect(p2[13]).toMatchObject({ act: "more", sub: "page 2 of 2" });
-    const p1 = countKeys({ groups: many, cur: "A-2XL", page: 0 });
-    expect(p1[0].label).toBe("Y-S");
-    expect(countKeys({ groups: many, cur: "A-2XL", page: 9 })[0].label).toBe("A-2XL");   // a page past the end is the last
+    expect(pageOf(many, "OSFA")).toBe(1);
+    expect(pageOf(many, "A-4XL")).toBe(0);
+    const p2 = countKeys({ groups: many, cur: "OSFA", page: 1 });
+    expect(SIZE_SLOTS.map(i => p2[i]?.label ?? null).filter(Boolean)).toEqual(["OSFA", "L-S"]);
+    expect(p2[14]).toMatchObject({ act: "more", sub: "page 2 of 2" });
+    expect(countKeys({ groups: many, cur: "OSFA", page: 0 })[13].label).toBe("A-4XL");
+    expect(countKeys({ groups: many, cur: "OSFA", page: 9 })[0].label).toBe("OSFA");   // a page past the end is the last
   });
 
   it("the flag menu, the missing question and the extra size step", () => {

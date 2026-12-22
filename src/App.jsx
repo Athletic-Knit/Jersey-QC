@@ -6337,9 +6337,9 @@ export function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onC
     const i = groups.findIndex(g => g.key === cur?.key), j = Math.min(groups.length - 1, Math.max(0, (i < 0 ? 0 : i) + step));
     if (groups[j] && groups[j].key !== cur?.key) choose(groups[j].key);
   };
-  // The Stream Deck (docs/features/STREAM-DECK.md): a key a size. A press on another size is a tap on its tab (it is
-  // chosen, nothing passes); a press on the size in hand is the pedal: the next check, then Pass, so the checks, the
-  // pass lock and the flash are the screen's own.
+  // The Stream Deck (docs/features/STREAM-DECK.md): a key a size, and a press is a tap on its tab, nothing more (Arshil,
+  // 22 Dec 2026): it never ticks a check and never passes. The size already in hand does nothing, so a second press
+  // does not end the pass lock.
   const countRef = useRef(null);
   const [deckPageAt, setDeckPageAt] = useState({ key: null, page: 0 });   // MORE SIZES; a new size in hand turns to its own page
   const pages = pageCount(groups.length);
@@ -6348,21 +6348,14 @@ export function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onC
   useDeck({ elRef: countRef,
     keys: paused ? darkLayout() : countKeys({
       groups: groups.map(g => ({ key: g.key, size: sizeOf(g), done: g.done, total: g.total, finished: !g.next, team: teamOf(g) })),
-      cur: cur?.key ?? null, page: deckPage, step: flagStep, toTick: toTick.map(c => c.label), lockLeft,
-      canUndo: lastHere, canFlagDamaged: !!cur?.next, missing: cur ? miss(cur) : 0, packing: !!onPacking }),
+      cur: cur?.key ?? null, page: deckPage, step: flagStep, canFlagDamaged: !!cur?.next, packing: !!onPacking }),
     press: act => {
       if (paused || !cur) return;
       if (act.startsWith("size:")) {
-        if (flagStep) return;
-        const g = groups.find(x => x.key === act.slice(5)); if (!g) return;
-        // Another size is only chosen (Arshil, 21 Dec 2026: a press passed a garment of a size he had only meant to
-        // turn to); the size in hand ticks its next check, then passes, as the pedal does.
-        if (g.key === cur.key) pass(); else choose(g.key);
+        const g = groups.find(x => x.key === act.slice(5));
+        if (!flagStep && g && g.key !== cur.key) choose(g.key);
       }
-      else if (act === "undo") { if (lastHere) undo(); }
       else if (act === "flag") { if (!flagStep) setFlagStep("menu"); }
-      else if (act === "missing") { if (!flagStep && cur.next) setFlagStep("missing"); }
-      else if (act === "found") { if (!flagStep && miss(cur) > 0) onFound(cur); }
       else if (act === "more") setDeckPageAt({ key: cur.key, page: (deckPage + 1) % pages });
       else if (act === "packing") { if (!flagStep) onPacking?.(); }
       else if (act === "damaged") { if (flagStep === "menu" && cur.next) { setFlagStep(null); onFlag(cur); } }

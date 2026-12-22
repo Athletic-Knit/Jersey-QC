@@ -19,37 +19,45 @@ describe("Stream Deck on the count screen", () => {
     expect(keys[0]).toMatchObject({ label: "A-M", sub: "0/3", sel: true });
     expect(keys[1]).toMatchObject({ label: "A-L", sel: false });
     expect(keys[4].act).toBe("flag");
-    expect(keys[14].act).toBe("packing");
+    expect(keys[9].act).toBe("packing");
   });
 
-  it("the size in hand's key passes one garment, as the Pass button does", async () => {
+  // Arshil, 22 Dec 2026: the size keys only change the tab; the pedal ticks and passes.
+  it("a size key only turns to its size: it never passes, the size in hand's own key too", async () => {
     const p = props();
     render(createElement(BlanksModal, p));
     await press(0);
-    expect(p.onCount).toHaveBeenCalledTimes(1);
-    expect(p.onCount.mock.calls[0][0].key).toBe("am");
-    expect(screen.getByTestId("pass-flash")).toBeTruthy();
-  });
-
-  it("the pass lock refuses a second press of the same key, as it refuses the pedal", async () => {
-    const p = props({ passLock: 5 });
-    render(createElement(BlanksModal, p));
-    await press(0);
-    await press(0);
-    expect(p.onCount).toHaveBeenCalledTimes(1);
-    expect(deckKeysNow()[0]).toMatchObject({ tone: "lock", top: "A-M" });
-  });
-
-  it("another size's key only chooses that size (a tap on its tab); its own key again passes", async () => {
-    const p = props({ passLock: 5 });
-    render(createElement(BlanksModal, p));
-    await press(0);
-    await press(1);   // Arshil, 21 Dec 2026: a press on another size turns to it and passes nothing
-    expect(p.onCount.mock.calls.map(c => c[0].key)).toEqual(["am"]);
+    await press(1);
     expect(screen.getByTestId("count-size").textContent).toMatch(/A-L/);
     expect(deckKeysNow()[1].sel).toBe(true);
-    await press(1);   // the size in hand: the pedal (choosing it cleared the lock, as a tap on its tab does)
-    expect(p.onCount.mock.calls.map(c => c[0].key)).toEqual(["am", "al"]);
+    await press(1);
+    await press(1);
+    expect(p.onCount).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { code: "Enter", key: "Enter" });   // the pedal passes the size the deck turned to
+    expect(p.onCount.mock.calls.map(c => c[0].key)).toEqual(["al"]);
+  });
+
+  it("a size key never ticks a check", async () => {
+    const p = props({ inspect: { phase: "full", remaining: 5, checks: [{ id: "decoration", label: "Decoration" }] } });
+    render(createElement(BlanksModal, p));
+    const before = screen.getByTestId("count-screen").textContent;
+    await press(0);
+    await press(0);
+    expect(screen.getByTestId("count-screen").textContent).toBe(before);
+    expect(p.onCount).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { code: "Enter", key: "Enter" });   // the pedal's first press only ticks it
+    expect(p.onCount).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { code: "Enter", key: "Enter" });
+    expect(p.onCount).toHaveBeenCalledTimes(1);
+  });
+
+  it("the size in hand's key does not end the pass lock", async () => {
+    const p = props({ passLock: 5 });
+    render(createElement(BlanksModal, p));
+    fireEvent.keyDown(window, { code: "Enter", key: "Enter" });
+    await press(0);
+    fireEvent.keyDown(window, { code: "Enter", key: "Enter" });
+    expect(p.onCount).toHaveBeenCalledTimes(1);
   });
 
   it("FLAG opens the screen's own flag menu; DAMAGED is the screen's Damaged", async () => {
@@ -80,13 +88,15 @@ describe("Stream Deck on the count screen", () => {
     expect(p.onCount).not.toHaveBeenCalled();
   });
 
-  it("MORE SIZES pages through more than 9 sizes", async () => {
-    const sizes = ["Y-S", "Y-M", "Y-L", "Y-XL", "A-XS", "A-S", "A-M", "A-L", "A-XL", "A-2XL", "A-3XL"];
+  it("MORE pages through more than 12 sizes", async () => {
+    const sizes = ["Y-S", "Y-M", "Y-L", "Y-XL", "A-XS", "A-S", "A-M", "A-L", "A-XL", "A-2XL", "A-3XL", "A-4XL", "OSFA"];
     render(createElement(BlanksModal, props({ groups: sizes.map(s => group(s, s)) })));
     expect(deckKeysNow()[0].label).toBe("Y-S");
-    await press(13);
-    expect(deckKeysNow()[0].label).toBe("A-2XL");
-    expect(deckKeysNow()[13].sub).toBe("page 2 of 2");
+    await press(14);
+    expect(deckKeysNow()[0].label).toBe("OSFA");
+    expect(deckKeysNow()[14].sub).toBe("page 2 of 2");
+    await press(14);
+    expect(deckKeysNow()[0].label).toBe("Y-S");
   });
 
   it("a keypad opened over the count screen takes the deck; closing it gives it back", async () => {
