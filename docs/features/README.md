@@ -22,7 +22,7 @@ Every guide has the same parts: **Status** (on which branches), **Why**, **How i
 | [UNFINISHED-ORDERS.md](UNFINISHED-ORDERS.md) | Finish later, picking an order up, Still out, back from repair, the board's Unfinished pile, partial shipments | Production; Finish later's print choice and partial shipments on development |
 | [ADMIN.md](ADMIN.md) | The admin panel (developers only): health, operators, printers, defaults, flags, labels, box weights; the security pieces that came with it | Production; the Jersey measures switch on development |
 | [SERVERS.md](SERVERS.md) | Stages (5174 / 5175 / 5173), the bat files and scripts, promotion, backups, and the first promotion from Vite to the Node server | Scripts differ between development and production |
-| [STREAM-DECK.md](STREAM-DECK.md) | Stream Deck MK.2 keys per station: the approved plan and the test to run first | Approved 11 Dec 2026; not built, no deck bought |
+| [STREAM-DECK.md](STREAM-DECK.md) | Stream Deck MK.2 keys that follow the station's screen: the layouts, the code, setting up a station | Built 21-22 Dec 2026 |
 
 Older detailed documents that these guides point to stay in `docs/`: `OPERATOR-GUIDE.md`, `DEPLOY.md`, `API.md`, `DATABASE*.md`, `ORDER-LOOKUP.md`, `PARAGON*.md`, `WEBSITE-ROSTERS.md`, `NODE-SERVER.md`, `TESTING-DATABASE.md`.
 

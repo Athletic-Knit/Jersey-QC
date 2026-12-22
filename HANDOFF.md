@@ -63,7 +63,7 @@
 | **Finish later and unfinished orders** | [UNFINISHED-ORDERS.md](docs/features/UNFINISHED-ORDERS.md) | Finish later stores the whole order on the server (`data/hub-orders/<id>.json`; IndexedDB on the station only for orders parked before 19 Nov) and any station of the same role picks it up, one at a time. Still out and back from repair (a flagged garment passes only by a tap, H3). The board's Unfinished pile: assign, settle as back and good or ship short. Partial shipments: the station tells the hub what has gone. | Production, except Finish later's print choice (078be28) and partial shipments (deb5168): development only |
 | **Admin panel** | [ADMIN.md](docs/features/ADMIN.md) | Developers-only page (`?view=admin`, one password `JQC_ADMIN_PASSWORD`): server health, operators, printers, station defaults, flags and checks, construction, break times, inspection counts, AI model, box weights, labels; every change in a change log. Came with `guard-plugin.js`, the locked AI proxy and server-checked PINs. Production is read only unless `JQC_ADMIN_WRITE=1`. | Production, except the Jersey measures switch (development) |
 | **Stages and servers** | [SERVERS.md](docs/features/SERVERS.md) | Development 5174, testing 5175 (`C:\JerseyQC-testing`), production 5173 (`C:\JerseyQC`); `Servers\*.bat`, `stage.ps1`, `promote.ps1`, `pull-testing.ps1`. All three stages run the Node server since 14 Dec 2026 (production and testing at `f987ace`). The guide keeps the walk-through of that first promotion from Vite to Node. | Scripts differ between development and production (see the guide) |
-| **Stream Deck** | [STREAM-DECK.md](docs/features/STREAM-DECK.md) | Approved 11 Dec: one Elgato Stream Deck MK.2 (15 keys) per station, driven by the page over WebHID, keys following the open screen (size keys on the count screen = floor note 5, a keypad where a keypad is open, scan helpers on result screens). | Not built; no deck bought |
+| **Stream Deck** | [STREAM-DECK.md](docs/features/STREAM-DECK.md) | Approved 11 Dec: one Elgato Stream Deck MK.2 (15 keys) per station, driven by the page over WebHID, keys following the open screen (size keys on the count screen = floor note 5, a keypad where a keypad is open, scan helpers on result screens). | Built 21-22 Dec 2026 on `Arshil_feature` (Arshil) |
 
 ## 5. Open items and decisions waiting (11 Dec 2026)
 
@@ -74,7 +74,7 @@
 - **Box and folded-jersey measurements** (`BOX_DIMS`, `FOLD` are `null`): asked of the owner on 11 Dec.
 - **Weight check tolerance** (`COUNT_TOLERANCE`: more than 2 garments and 5%) misses one missing jersey; tightening it is the owner's call.
 - **Scan journal:** a red read walked off is settled as "scanned again" by the next pass within 2 minutes when its number fits; the owner has not decided whether that stays.
-- **Stream Deck:** buy one MK.2, run the 10-minute one-station test in STREAM-DECK.md; still open: which PC gets the first one, and whether the Elgato app must be uninstalled.
+- **Stream Deck:** built and tried with one MK.2 on AK-NB-164 (21-22 Dec 2026). Still open: which station gets the first one, and whether the Elgato app must be uninstalled rather than quit.
 - **Sign-off ticket:** to be retired (4 Dec) but still prints at both Finish events by default; its rule is unticked only on Arshil's development server. Leave its code alone unless asked.
 
 **Risks before the next promotion**
@@ -104,7 +104,7 @@
 - The board shows the operator's name beside a station's working and idle times, while the owner said on 9 Nov 2026 that idle spells carry no name: for the owner to decide.
 - `repeats.js`: the comment said "No size tag" is left out of batch problems but the code leaves out only not-on-roster, duplicate and extra; the comment now says what the code does; the owner should confirm which is meant.
 
-**Floor notes of 7 Dec 2026 not built:** note 5 (size keys) waits for the Stream Deck; note 12 waits for the weight data set; notes 18, 19, 20, 28, 29 and size-tag scanning were dropped by the user.
+**Floor notes of 7 Dec 2026 not built:** note 5 (size keys) was built with the Stream Deck on 21-22 Dec 2026; note 12 waits for the weight data set; notes 18, 19, 20, 28, 29 and size-tag scanning were dropped by the user.
 
 ## 6. How to run and test
 

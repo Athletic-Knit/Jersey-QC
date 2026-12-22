@@ -70,7 +70,7 @@ Taking over work from another PC? Read **[HANDOFF.md](HANDOFF.md)** first: who d
 | Admin panel (developers only) | [ADMIN.md](docs/features/ADMIN.md) | `admin-plugin.js`, `guard-plugin.js`, `src/admin/` |
 | Stages, servers and promotion (incl. the first Vite → Node promotion) | [SERVERS.md](docs/features/SERVERS.md) | `server/`, `Servers/*.bat`, `tools/stage.ps1`, `tools/promote.ps1` |
 | Scan journal (every read kept until passed or flagged) | [SCAN-JOURNAL.md](docs/features/SCAN-JOURNAL.md) | `src/lib/scanjournal.js` |
-| Stream Deck keys (approved plan, not built) | [STREAM-DECK.md](docs/features/STREAM-DECK.md) | none yet |
+| Stream Deck keys that follow the screen | [STREAM-DECK.md](docs/features/STREAM-DECK.md) | `src/lib/decklayout.js`, `src/lib/streamdeck.js`, `useDeck` in `src/App.jsx` |
 
 ## UAT of 14 Dec 2026 (the co-op, Arshil): what changed; wins over the older notes below where they differ
 
@@ -294,6 +294,16 @@ The camera's read (`readJersey` in vision.js) goes to the matcher (`findMatches`
 - **The pedal never finishes or starts an order.** Finish order is a click: Enter is swallowed on its confirm, Esc keeps going (code review, 23 Nov 2026; confirmed by the owner through Noam, 1 Dec 2026). No key acts on the done screen.
 - **Retry on a green** (5 Nov 2026: a retry there looked exactly like a confirm and a jersey went in the box unchecked): the retry pedal only lays "That's the retry pedal — Enter confirms" over the screen for 5 s and the green stays; the Retry button on a green is a mouse click only (`mouseOnly`). A real retry (red, yellow, duplicate) keeps an amber "Scanned again · #N is NOT checked — kept under Not confirmed" strip on the camera screen (`retried`) until the next scan (see "The scan journal"). Floor rule: no sticker, no box.
 - Sounds (`src/lib/audio.js`): ascending tone = pass, descending = flag, short beep = scan, two flat blips = retry (nothing recorded).
+
+### The Stream Deck (the owner's plan of 11 Dec 2026; built 21-22 Dec 2026)
+
+An Elgato MK.2 (15 keys) on a station PC, driven by the page over WebHID (`@elgato-stream-deck/webhid`, loaded only when a deck is used). Guide: [docs/features/STREAM-DECK.md](docs/features/STREAM-DECK.md).
+
+- **A deck key never decides anything**: it is a button or key the screen already has, through the same guards. OK, RETRY, ▲ ▼ and SCAN are sent as the station's own keys (`deckSendKey`); FLAG, BACK, PHOTO press the button, never a disabled or mouse-only one. RETRY is dark on a green. Finish order, New order and Un-check are never on the deck.
+- **The keys follow the screen**: a screen calls `useDeck({ elRef, keys, press })`; the newest one in view (`deckInView`, `createDeckStack`) owns the 15 keys, else they are dark. `ScreenKeys`, `WeightPad`, `ScanOverlay`, `BlanksModal` and the camera screen do. A new keypad gets its keys by using `ScreenKeys` or `WeightPad` (`done`: the button its last key stands for).
+- **Count screen** (Arshil, 22 Dec 2026): a size key only turns to that size; it never ticks and never passes (the pedal does). Twelve sizes a page, FLAG, PACKING and MORE in the last column (`countKeys`).
+- **⚙ Settings → Stream Deck** (`DeckSettings`): Connect (the browser's list, from a tap), on / off, brightness; kept on the PC (`jerseyqc.deck.v1`), not a floor default. The browser remembers the deck a profile and address. The Elgato app must not be running. A deck that stops answering is a red pill, and comes back by itself.
+- Tests: `decklayout.test.js`, `streamdeck-pump.test.js`, `stream-deck.test.jsx` (`deckKeysNow`, `deckPressKey`).
 
 ### The result screens
 

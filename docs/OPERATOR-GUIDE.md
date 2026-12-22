@@ -533,6 +533,17 @@ The DAMAGED list and the extras and duplicates are not in this menu: **🖨 Prin
 - **Not confirmed · N** (in the header, only when there are any): see "Not confirmed".
 - **⚙ Settings**: keys, camera and its rotation, the wait after a confirm, the pick list's order, light or dark screen, the label printer switches (flag tickets, box lists, each with its roll), packing.
 
+### The Stream Deck (22 Dec 2026)
+
+Some stations have a small box with 15 lit keys. **The keys change by themselves with the screen.** Each one does the same as a button on the screen, so you can always use the screen instead. A dark key does nothing on this screen.
+
+- **Counting garments with no names:** a key for each size, with its count ("9/15"). Press a size to turn the screen to it. **It does not pass the garment: the pedal does.** A green key with ✓ is a size that is done. The size you are on has a white ring. On an order sorted by team the key says which team the next one goes to. **MORE** shows more sizes, **FLAG** opens the flag menu, **PACKING** opens Packing.
+- **A keypad is on the screen:** the keys are the digits, with ⌫. The bottom right key is the keypad's own button (**DONE**, **SAVE**, **PUT 7 IN**, **CLOSE THE BOX** …). The key beside it shows what you typed. Letters are on the screen only.
+- **Scanning:** **SCAN** takes the picture. On a green, **TICK** ticks the next check, then **✓ OK** passes it. On a yellow list, **▲ ▼** move and **PICK** takes the marked one. **RETRY**, **FLAG**, **PUT ASIDE**, **BY HAND**, **PHOTO** and **BACK** are the buttons of the same name, and are lit only when you can use them.
+- **Finish order** and **New order** are not on the deck. Use the screen.
+
+**Setting one up** (once a station, by the supervisor or IT): plug it into the station's PC, quit the Elgato Stream Deck app (also by the clock, bottom right), then ⚙ **Settings** → **Stream Deck** → **Connect** and pick it in the list. After that it comes back by itself. The brightness is in the same place.
+
 ### Put a screen aside, Retry, breaks, and coming back (2 Dec 2026)
 
 - **⏸ Put aside** (top left of a result screen): closes the screen without passing or flagging, so you can look at the roster or **Not confirmed**. Hands-free waits for the pedal. The amber strip "⏸ Put aside · #N is NOT checked" brings the same screen back when tapped.
@@ -551,6 +562,7 @@ The DAMAGED list and the extras and duplicates are not in this menu: **🖨 Prin
 | **⚠ NOT SAVING — tell the supervisor** pill | The station's browser storage is full: a reload or crash would lose the work since. Do **not** reload or close the page. Tell the supervisor. **⏸ Finish later** puts the whole order on the server |
 | **The page reloaded** | Press **▶ Resume** to carry on with the saved order. A garment that was on screen when it reloaded is under **Not confirmed** |
 | **A garment went in a box but you did not confirm it** | Tap **Not confirmed · N** in the header: its card says which box to look in. Find it and **Pass it** or **Flag** it |
+| **"Stream Deck not answering"** pill, or its keys stay dark on every screen | Keep working on the screen: it does everything. Check the deck's USB cable; it comes back by itself. Still nothing: tell the supervisor (the Elgato app may be running, or it needs **Connect** in ⚙ Settings) |
 | **The camera shows nothing** | Press **■** to stop the camera and **Start camera** again. Check the camera in Settings |
 
 ---

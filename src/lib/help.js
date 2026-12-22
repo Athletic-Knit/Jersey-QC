@@ -796,7 +796,7 @@ export const HELP_TOPICS = [
     words: ["missing", "duplicate", "flagged", "lists"],
   }),
   T({
-    id: "settings", group: "howto", screens: ["settings"], updated: "2026-12-11",
+    id: "settings", group: "howto", screens: ["settings"], updated: "2026-12-22",
     title: "Settings",
     when: "**⚙** in the header.",
     steps: [
@@ -806,11 +806,30 @@ export const HELP_TOPICS = [
       "The pick list's order, light or dark screen.",
       "Roster table: the order it opens on. Size by default (the rack order). Status, to do first: still to scan, then missing, then flagged, then passed. The menu over the table changes it for the moment.",
       "Label printer: flag tickets, box lists (the packing list and the outside labels), each with its roll.",
+      "Stream Deck: **Connect** the box with 15 lit keys, switch it off for this PC, and its brightness.",
       "Measuring jerseys (a trial, off unless an admin turns it on in the admin panel; until then the section says so): coloured lines over the camera measure the garment in inches. Turn the camera on, clear the table, **1. Learn the empty table**; lay a letter sheet in the middle, **2. Calibrate with a letter sheet**; take the sheet away and **Save**. The lines never change what a scan does.",
     ],
     watch: "Change a setting only when the supervisor asks: the station's setup is shared by everyone on it.",
     next: ["camera"],
     words: ["keys", "camera", "printer", "options", "dark", "measure", "measuring", "lines", "calibrate", "letter sheet", "inches"],
+  }),
+
+  T({
+    id: "stream-deck", group: "howto", screens: ["blanks", "settings"], added: "2026-12-22", updated: "2026-12-22",
+    title: "The Stream Deck (the box with 15 lit keys)",
+    when: "Your station has a Stream Deck beside it. Its keys change by themselves with the screen, and each does the same as a button on the screen.",
+    steps: [
+      "**Counting garments:** press a size to turn the screen to it. Then the **pedal** passes, as always.",
+      "• A green key with ✓: that size is done. The white ring: the size you are on. **MORE**: the other sizes.",
+      "**A keypad is on the screen:** type on the deck. The bottom right key is the keypad's own button (**DONE**, **SAVE**, **CLOSE THE BOX** …).",
+      "**Scanning:** **SCAN** takes the picture. On a green, **TICK** then **✓ OK**. On a yellow list, **▲ ▼** then **PICK**.",
+      "A dark key does nothing on this screen. Everything is on the screen too.",
+      "**Stream Deck not answering?** Check its cable: it comes back by itself. Carry on with the screen meanwhile.",
+      "Setting it up (once): quit the Elgato Stream Deck app, then **⚙ Settings** → Stream Deck → **Connect** and pick it in the list.",
+    ],
+    watch: "A size key never passes a garment. Look at the count after the pedal, not at the key you pressed.",
+    next: ["blanks", "settings"],
+    words: ["stream deck", "elgato", "keys", "buttons", "deck", "dark", "connect", "size key", "brightness"],
   }),
 
   // ── Something is wrong ──────────────────────────────────────────────────────────────

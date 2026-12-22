@@ -19,7 +19,7 @@ The rules in full are in [CLAUDE.md](../../CLAUDE.md), sections "Blank jerseys" 
 | The count screen in three boxes with bigger type, "On the table / In boxes / To count" (floor note 3, `a7fdb13`, 8 Dec) | yes | **no** |
 | Pass pill as "1/72 Pass", no "still to pass" line, small size tabs above 4 sizes (`105948b`, `e79f395`, 9 Dec) | yes | **no** |
 | Put in / Take out by a number on the Packing screen (`953efcb`, 8 Dec) | yes | **no** |
-| A count station with Stream Deck size keys (floor note 5) | not built: see [STREAM-DECK.md](STREAM-DECK.md) | no |
+| Stream Deck size keys (floor note 5): a key turns to its size, the pedal passes | built 21-22 Dec 2026: see [STREAM-DECK.md](STREAM-DECK.md) | see there |
 
 ## 2. Why
 
@@ -100,11 +100,10 @@ The board's "Last passed" names a blank garment by size and item ("A-L Socks"): 
 | 7 Dec 2026 (owner) | Size-tag scanning (hold the tag to the camera to pick the size) dropped: it adds a step and is slower than a tap. Per-size keys are the way, once a Stream Deck exists (note 5) |
 | 8 Dec 2026 (owner) | The count screen as three boxes (size left; count top right; checks bottom right), bigger type, no "Tick each check" line, from a mock-up; PASSED covers the whole right side |
 | 9 Dec 2026 (owner) | No "N still to pass" line; the Pass pill reads "1/72 Pass", bigger; big size tabs up to 4 sizes, a small row above that |
-| 11 Dec 2026 (owner) | Stream Deck MK.2 approved for the size keys; waits for a deck ([STREAM-DECK.md](STREAM-DECK.md)) |
+| 11 Dec 2026 (owner) | Stream Deck MK.2 approved for the size keys; built 21-22 Dec 2026 ([STREAM-DECK.md](STREAM-DECK.md)) |
 
 ## 9. Open items
 
-- **A count station with physical size keys** (floor note 5): the Stream Deck plan, approved, not built, no deck bought ([STREAM-DECK.md](STREAM-DECK.md)).
 - **Socks in the box model:** since 8 Dec 2026 the box model counts socks, shells and laces by their own garment type (`src/lib/boxmodel.js`), but their room and weight numbers are estimates until boxes of them are weighed.
 - **Two stations cannot fill one box at once.**
 - The three-box screen, the 9 Dec head and tabs, and Put in / Take out are on development only; they reach the floor at the next promotion the owner orders.
@@ -129,5 +128,5 @@ In a browser: the shared development test server on Arshil's PC (AK-NB-164), por
 - Show a mock-up first (the owner approves count-screen layouts from pictures; see [STATION-UI.md](STATION-UI.md), rule 1).
 - Keep the pass lock and the flash: a double press must never count two garments unseen.
 - Keep the words in `countWords`; do not write "scan" into a screen a count order uses.
-- If the Stream Deck is built, the size keys must call the same pass as the Pass button (same checks, same lock).
+- The Stream Deck's size keys only turn to a size (`choose`); they never tick a check or pass, and the size in hand's own key does not end the pass lock.
 - Update CLAUDE.md ("Non-rostered orders"), docs/OPERATOR-GUIDE.md, CHANGELOG.md with its Help line, the Help topics `blanks`, `typed-order`, `socks-in-box` (and `setup`, `summary` when they change), and this page.

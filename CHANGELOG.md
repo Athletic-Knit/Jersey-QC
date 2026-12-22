@@ -2592,3 +2592,13 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** app-smoke (the typed orders, teams typed on the keys, Boxes by hand), order-lookup (Paragon sock sizes kept), sizegrid.
 - **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md, docs/features/UNROSTERED-COUNT.md.
 - **Help:** typed-order
+
+## 2026-12-22 · Stream Deck keys that follow the station's screen
+- **Asked:** the owner, 11 Dec 2026 (plan approved): size keys on the count screen, digits wherever a keypad is open, keys that change with the screen. Arshil, 21-22 Dec 2026: the layouts, and after trying it, size keys that only change the size.
+- **Changed:** `@elgato-stream-deck/webhid` added (a promotion installs packages). `src/lib/decklayout.js` (the keys of each screen), `src/lib/streamdeck.js` (the device), App.jsx: `useDeck` on the keypads, the result screens, the count screen and the camera screen, ⚙ Settings → Stream Deck, a "Stream Deck not answering" pill. Drawing made fast: a page of keys took 4-5 s on a busy station. A key does only what a button on the screen does; a station with no deck is unchanged.
+- **Tests:** `decklayout.test.js`, `streamdeck-pump.test.js`, `stream-deck.test.jsx`.
+- **Tried:** with an MK.2 on AK-NB-164, on the development server (Arshil).
+- **Not done:** the plan's UNDO, EDIT and BOX DONE keys; no other deck model.
+- **Docs:** docs/features/STREAM-DECK.md (rewritten from the plan), CLAUDE.md, README.md, docs/OPERATOR-GUIDE.md, HANDOFF.md, docs/features/README.md, UNROSTERED-COUNT.md.
+- **Commits:** ac7ec52, 48da259, 0e95a80.
+- **Help:** stream-deck, settings
