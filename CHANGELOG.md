@@ -2578,3 +2578,10 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Not done:** Box done's What went in still has a tile a size and team, on both sorts.
 - **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
 - **Help:** packing
+
+## 2026-12-22 · Packing: one-team and one-size orders get the tables too; Box done's What went in folds
+- **Asked (Arshil, 22 Dec 2026):** an order sorted by size with one team, and by team with one size, should open the same easy-to-read tables; and Box done the same way.
+- **Changed:** App.jsx: `bySizes` for every order sorted by size (`noName`: one with no teams), a lone size or team named on the Start a box tile and in Put in / Take out, no Total column on a one-size table; `BoxDoneModal`: a tile a team or size, ▸ Pick sizes / teams, Pick jerseys inside.
+- **Tests:** app-smoke: by size with one team, with no teams, by team with one size, Box done by size and by team.
+- **Docs:** CLAUDE.md, docs/OPERATOR-GUIDE.md.
+- **Help:** packing

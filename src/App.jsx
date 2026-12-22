@@ -4918,7 +4918,7 @@ function PackingRow({ by = "", bySizes = false, teamNums = null, groups = [], b,
     const rows = new Map(), cols = new Map();
     let flagged = 0;
     for (const r of b.garments || []) {
-      const k = r.extra ? "\u0000extra" : bySizes ? String(r.team ?? "").trim() || "No team" : b.keyOf?.[r._id] ?? "";
+      const k = r.extra ? "\u0000extra" : bySizes ? String(r.team ?? "").trim() || String(r.item ?? "").trim() || "Garments" : b.keyOf?.[r._id] ?? "";
       const sz = shortSize(String(r.size ?? "").trim()) || "No size";
       cols.set(sz.toLowerCase(), sz);
       const row = rows.get(k) || { id: k, key: k, cells: {} };
@@ -4984,7 +4984,7 @@ function PackingRow({ by = "", bySizes = false, teamNums = null, groups = [], b,
         );
       })()}
       {grid && <>
-        <Fold label={bySizes ? `Teams (${grid.teams.length})` : `Sizes (${grid.cols.length})`} title={bySizes ? `Box ${b.bin} · teams and sizes` : `Box ${b.bin} · sizes`} testId="box-sizes"><SizeTable testId="box-size-table" head="Team" cols={grid.cols} rows={grid.rows} /></Fold>
+        <Fold label={bySizes && grid.teams.length > 1 ? `Teams (${grid.teams.length})` : `Sizes (${grid.cols.length})`} title={bySizes && grid.teams.length > 1 ? `Box ${b.bin} · teams and sizes` : `Box ${b.bin} · sizes`} testId="box-sizes"><SizeTable testId="box-size-table" head="Team" cols={grid.cols} rows={grid.rows} total={grid.cols.length > 1} /></Fold>
         {grid.flagged > 0 && <div style={{ fontSize: 16, fontWeight: 800, color: "var(--k-red-ink)" }}>🚩 {grid.flagged} flagged put in anyway</div>}
         {grid.left.map(x => <div key={x.name} data-testid="box-team-left" style={{ fontSize: 16, color: "var(--k-ink-2)" }}><TeamTag name={x.name} nums={teamNums} size={16} />: <strong style={{ color: "var(--k-green-ink)" }}>{x.n}</strong> still on the table</div>)}
       </>}
@@ -5060,6 +5060,7 @@ function TeamTag({ name, nums, size = 22 }) {
   const t = teamParts(name, nums);
   return <>{t.no !== null && <span data-testid="team-no" style={{ fontFamily: FONT_DISPLAY, fontSize: size * 0.7, fontWeight: 800, background: "var(--k-tint-violet)", color: "var(--k-violet-ink)", borderRadius: 6, padding: "1px 7px", marginRight: 6, whiteSpace: "nowrap", verticalAlign: "middle" }}>Team {t.no}</span>}{t.name}</>;
 }
+const noName = name => /^No (team|size)$/.test(String(name || ""));   // a part with nothing to name it (an order with no teams, or no sizes)
 const teamNoOf = (name, nums) => nums?.get(teamKey(name))?.n ?? Infinity;
 // A sizes table (UAT, 21 Dec 2026): a column a size, TOTAL last. `rows` [{ id, label, cells: { col id: n }, strong }].
 function SizeTable({ cols, rows, head = "Size", testId, total = true }) {
@@ -5126,7 +5127,8 @@ function TableCard({ g, by = "team", open = [], onStart, onPutIn, onAnyway, onPu
   ].filter(r => Object.values(r.cells).some(Boolean)) : [];
   // By size with several teams (UAT, 22 Dec 2026): the same turned round. One line for the size; "▸ Teams" opens a row a
   // team (their names are long, and there are many) with where its garments are, and a Total row.
-  const folded = bySizes && (g.parts || []).length > 0;
+  // One team in the size (22 Dec 2026, the co-op): the same table, of one row. An order with no teams has nothing to open.
+  const folded = bySizes && (g.parts || []).some(p => !noName(p.label));
   const teamCols = folded ? [["onTable", "On the table"], ["inBoxes", "In boxes"], ["toScan", (words.to || "to scan").replace(/^./, c => c.toUpperCase())]]
     .filter(([k]) => g.parts.some(p => p.counts?.[k])).map(([id, label]) => ({ id, label })) : [];
   const teamRows = folded ? g.parts.map(p => ({ id: p.id, label: teamParts(p.label, teamNums).name, cells: p.counts || {} })) : [];
@@ -5325,7 +5327,7 @@ function StartBoxModal({ groups, extras = [], by = "team", onStart, onBack, pres
               <div key={g.key} data-testid={`start-team-${g.key}`} style={{ display: "grid", gap: 4, padding: "10px 14px", borderRadius: 12, color: "var(--k-ink-1)", border: `2px solid ${on.length ? "var(--k-blue)" : "var(--k-rule-3)"}`, background: on.length ? "var(--k-tint-blue)" : "var(--k-field)", gridColumn: open ? "1 / -1" : undefined }}>
                 <button onClick={() => toggleTeam(g.key)} aria-pressed={all} aria-label={`${g.label} into the box`} style={{ textAlign: "left", display: "grid", gap: 2, padding: 0, border: "none", background: "none", cursor: "pointer", font: "inherit", color: "inherit" }}>
                   <span style={{ fontFamily: FONT_DISPLAY, fontSize: 24, fontWeight: 800, display: "flex", justifyContent: "space-between", gap: 8 }}><span><TeamTag name={g.label} nums={teamNums} size={24} /></span>{on.length ? <span style={{ color: "var(--k-blue-ink)" }}>✓</span> : null}</span>
-                  <span style={{ fontSize: 16, color: "var(--k-ink-2)" }}>{n} on the table{on.length && !all ? ` · ${nOn} of ${n} picked` : on.length ? ` · all ${inner}` : ""}</span>
+                  <span style={{ fontSize: 16, color: "var(--k-ink-2)" }}>{n} on the table{mine.length === 1 ? (noName(mine[0].size) ? "" : ` · ${mine[0].size}`) : on.length && !all ? ` · ${nOn} of ${n} picked` : on.length ? ` · all ${inner}` : ""}</span>
                   {(flagged > 0 || missing > 0) && <span data-testid={`start-short-${g.key}`} style={{ fontSize: 16, fontWeight: 800, color: "var(--k-red-ink)" }}>{[flagged ? `🚩 ${flagged} flagged` : "", missing ? `❓ ${missing} missing` : ""].filter(Boolean).join(" · ")}</span>}
                 </button>
                 {mine.length > 1 && <button data-testid={`pick-sizes-${g.key}`} onClick={() => setSizesOf(open ? null : g.key)} aria-expanded={open} style={{ ...btnGhost, justifySelf: "start", fontSize: 15, padding: "2px 10px", borderColor: "transparent", color: "var(--k-blue-ink)" }}>{open ? `▾ Hide ${inner}` : `▸ Pick ${inner}`}</button>}
@@ -5397,6 +5399,8 @@ function CountDialog({ mode = "in", bin, items, first = null, start = "", onDone
     );
   }
   const setN = f => { setSel(null); setNRaw(f); };
+  // The team's only size here is named too ("4 8U Blue A-L"): there is no second row of chips to say it.
+  const what = byTeam && !bySizes && ofTeam.length === 1 && team.key !== "x" && !noName(item.size) && !item.label.endsWith(` ${item.size}`) ? `${item.label} ${item.size}` : item.label;
   const max = item.picks.length;
   const typed = Number(n) || 0, over = !sel && typed > max;
   const chosen = sel ? item.picks.filter(p => sel.has(p.key)) : over ? [] : item.picks.slice(0, typed);   // more than there are: none, and it says so
@@ -5436,7 +5440,7 @@ function CountDialog({ mode = "in", bin, items, first = null, start = "", onDone
         </div>
       )}
       {said && <MoveSaid said={said} onUndo={onUndo} />}
-      <div style={{ fontSize: 22, fontWeight: 800, color: "var(--k-amber-ink-2)" }}>{into ? `${max} ${item.label} on the table. How many go in?` : `${max} ${item.label} in it. How many come out?`}</div>
+      <div style={{ fontSize: 22, fontWeight: 800, color: "var(--k-amber-ink-2)" }}>{into ? `${max} ${what} on the table. How many go in?` : `${max} ${what} in it. How many come out?`}</div>
       <div style={{ display: "flex", gap: 22, flexWrap: "wrap", alignItems: "flex-start" }}>
         <div style={{ display: "grid", gap: 8 }}>
           <WeightPad value={sel ? String(count) : n} onChange={setN} unit="pcs" />
@@ -5642,7 +5646,7 @@ function FillPicks({ fill, onPick }) {
     </div>
   );
 }
-function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team", on = false, estimate = null }) {
+function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team", on = false, estimate = null, teamNums = null }) {
   const garments = useMemo(() => box.garments || [], [box.garments]);
   const carriedN = box.carriedCount || 0;
   const first = garments.length ? "what" : !box.size ? "size" : "weight";
@@ -5658,6 +5662,7 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team", on = f
   const [fill, setFill] = useState("");
   const [inIds, setInIds] = useState(() => garments.map(r => r._id));
   const [pickKey, setPickKey] = useState(null);
+  const [openKey, setOpenKey] = useState(null);   // the tile whose sizes (teams) are open
   const ticked = new Set(inIds.map(String)), isIn = r => ticked.has(String(r._id));
   const chosen = garments.filter(isIn).length + carriedN;
   const toWeight = () => setStep("weight");
@@ -5687,32 +5692,59 @@ function BoxDoneModal({ box, onClose, onBack, noun = "team", by = "team", on = f
     </div>
   );
   if (step === "what") {
-    const gs = boxGroups(garments, by);
-    const out = gs.map(g => [g.label, g.rows.filter(r => !isIn(r)).length]).filter(([, n]) => n);
+    // One tile a team (by size: a size) since 22 Dec 2026 (the co-op: a tile a size of every team filled the screen): a tap
+    // takes all of it in or out, "▸ Pick sizes" (teams) opens its parts, each a tap, with Pick jerseys. An order not sorted
+    // keeps a tile a part. One tile alone opens by itself.
+    const tiles = [];
+    for (const g of boxGroups(garments, by)) {
+      const name = by === "all" ? g.label : by === "size" ? g.size : g.team, key = by === "all" ? g.key : name.toLowerCase();
+      let t = tiles.find(x => x.key === key);
+      if (!t) tiles.push(t = { key, name, parts: [], rows: [] });
+      t.parts.push(g); t.rows.push(...g.rows);
+    }
+    if (by === "team") tiles.sort((a, b) => teamNoOf(a.name, teamNums) - teamNoOf(b.name, teamNums) || 0);
+    const inner = by === "size" ? "teams" : "sizes", partOfTile = g => (by === "size" ? g.team : g.size);
+    const stateOf = rows => { const n = rows.filter(isIn).length; return n === rows.length ? "all" : n === 0 ? "none" : "some"; };
+    const tapWords = (label, state) => `${label}: ${state === "all" ? "in the box, tap to leave it out" : "tap to put all of it in"}`;
+    const edge = state => ({ border: `2px solid ${state === "all" ? "var(--k-blue)" : state === "some" ? "var(--k-amber)" : "var(--k-rule-3)"}`, background: state === "all" ? "var(--k-tint-blue)" : state === "some" ? "var(--k-tint-amber)" : "var(--k-card)" });
+    const pickBtn = g => g.rows.length > 1 && <button onClick={() => { setPickKey(g.key); setStep("pick"); }} style={{ ...btnGhost, fontSize: 15, padding: "6px 10px", whiteSpace: "nowrap" }}>{g.rows.some(r => String(r.number ?? "").trim() || String(r.name ?? "").trim()) ? "Pick jerseys" : "Pick garments"}</button>;
+    const left = rows => rows.filter(r => !isIn(r)).length;
+    const out = tiles.flatMap(t => (stateOf(t.rows) === "none" ? [[t.parts.length === 1 ? t.parts[0].label : t.name, t.rows.length]] : t.parts.map(g => [g.label, left(g.rows)]))).filter(([, n]) => n);
     const onTable = out.reduce((t, [, n]) => t + n, 0);
     return (
       <PackDialog title={`What went in Box ${box.bin}?`} onBack={back} wide>
-        <div style={{ fontSize: 17, color: "var(--k-ink-2)" }}>{box.label}{box.size ? ` · ${sizeName(box.size)}` : ""} · Tap a size to take it in or out of the box. What you leave out stays on the table for the {noun}'s next box.</div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 10 }}>
-          {gs.map(g => {
-            const n = g.rows.filter(isIn).length, state = n === g.rows.length ? "all" : n === 0 ? "none" : "some";
+        <div style={{ fontSize: 17, color: "var(--k-ink-2)" }}>{box.size ? `${sizeName(box.size)} · ` : ""}Tap a {by === "team" ? "team" : "size"} to take it in or out of the box. What you leave out stays on the table for the {noun}'s next box.</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 10 }}>
+          {tiles.map(t => {
+            const state = stateOf(t.rows), n = t.rows.filter(isIn).length, one = t.parts.length === 1 ? t.parts[0] : null;
+            const open = !one && (openKey === null ? tiles.length === 1 : openKey === t.key), sub = one && by !== "all" && !noName(partOfTile(one)) ? partOfTile(one) : "";
             return (
-              <div key={g.key} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 12, border: `2px solid ${state === "all" ? "var(--k-blue)" : state === "some" ? "var(--k-amber)" : "var(--k-rule-3)"}`, background: state === "all" ? "var(--k-tint-blue)" : state === "some" ? "var(--k-tint-amber)" : "var(--k-card)" }}>
-                <button onClick={() => setGroup(g, state !== "all")} aria-pressed={state === "all"} aria-label={`${g.label}: ${state === "all" ? "in the box, tap to leave it out" : "tap to put all of it in"}`}
-                  style={{ flex: 1, display: "flex", alignItems: "center", gap: 14, background: "transparent", border: "none", padding: 0, font: "inherit", color: "var(--k-ink-1)", textAlign: "left", cursor: "pointer" }}>
+              <div key={t.key} data-testid={`done-tile-${t.key}`} style={{ display: "grid", gap: 8, alignContent: "start", padding: "10px 12px", borderRadius: 12, ...edge(state), gridColumn: open ? "1 / -1" : undefined }}>
+                <button onClick={() => setGroup(t, state !== "all")} aria-pressed={state === "all"} aria-label={tapWords(one ? one.label : t.name, state)}
+                  style={{ display: "flex", alignItems: "center", gap: 14, background: "transparent", border: "none", padding: 0, font: "inherit", color: "var(--k-ink-1)", textAlign: "left", cursor: "pointer" }}>
                   <span style={tickSt(state)}>{state === "all" ? "✓" : state === "some" ? "–" : ""}</span>
-                  <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 900, fontSize: 30, lineHeight: 1, color: state === "none" ? "var(--k-ink-3)" : "var(--k-ink-1)" }}>{g.label}</span>
-                  <span style={{ display: "grid" }}>
-                    <strong style={{ fontSize: 18, color: state === "none" ? "var(--k-ink-3)" : "var(--k-ink-1)" }}>{state === "all" ? `All ${g.rows.length}` : state === "none" ? "Not in this box" : `Some · ${n} of ${g.rows.length}`}</strong>
-                    <span style={{ fontSize: 14, color: "var(--k-ink-2)" }}>{state === "all" ? `${g.rows.length} passed` : `${g.rows.length - n} stay on the table`}</span>
+                  <span style={{ display: "grid", gap: 2 }}>
+                    <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 900, fontSize: 26, lineHeight: 1.05, color: state === "none" ? "var(--k-ink-3)" : "var(--k-ink-1)" }}>{by === "team" ? <TeamTag name={t.name} nums={teamNums} size={24} /> : t.name}</span>
+                    <span style={{ fontSize: 16, color: "var(--k-ink-2)" }}><strong style={{ color: state === "none" ? "var(--k-ink-3)" : "var(--k-ink-1)" }}>{state === "all" ? `All ${t.rows.length}` : state === "none" ? "Not in this box" : `Some · ${n} of ${t.rows.length}`}</strong>{sub ? ` · ${sub}` : ""}</span>
+                    {state !== "all" && <span style={{ fontSize: 14, color: "var(--k-ink-2)" }}>{`${t.rows.length - n} stay on the table`}</span>}
                   </span>
                 </button>
-                {g.rows.length > 1 && <button onClick={() => { setPickKey(g.key); setStep("pick"); }} style={{ ...btnGhost, fontSize: 15, padding: "8px 12px", whiteSpace: "nowrap" }}>{g.rows.some(r => String(r.number ?? "").trim() || String(r.name ?? "").trim()) ? "Pick jerseys" : "Pick garments"}</button>}
+                {one ? <div>{pickBtn(one)}</div>
+                  : <button data-testid={`done-pick-${t.key}`} onClick={() => setOpenKey(open ? "" : t.key)} aria-expanded={open} style={{ ...btnGhost, justifySelf: "start", fontSize: 15, padding: "2px 10px", borderColor: "transparent", color: "var(--k-blue-ink)" }}>{open ? `▾ Hide ${inner}` : `▸ Pick ${inner} (${t.parts.length})`}</button>}
+                {open && <div role="group" aria-label={`${by === "size" ? "Teams" : "Sizes"} of ${t.name}`} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {t.parts.map(g => { const st = stateOf(g.rows), k = g.rows.filter(isIn).length; return (
+                    <span key={g.key} style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "5px 8px", borderRadius: 10, ...edge(st), background: "var(--k-card)", opacity: st === "none" ? 0.75 : 1 }}>
+                      <button onClick={() => setGroup(g, st !== "all")} aria-pressed={st === "all"} aria-label={tapWords(g.label, st)} style={{ background: "transparent", border: "none", padding: "2px 4px", font: "inherit", fontSize: 17, color: st === "none" ? "var(--k-ink-3)" : "var(--k-ink-1)", cursor: "pointer" }}>
+                        <strong style={{ fontFamily: FONT_DISPLAY, fontSize: 20 }}>{partOfTile(g)}</strong> {st === "all" ? `${g.rows.length} ✓` : `${k} of ${g.rows.length}`}</button>
+                      {pickBtn(g)}
+                    </span>
+                  ); })}
+                </div>}
               </div>
             );
           })}
         </div>
-        {leftBar(onTable, out.length ? out.map(([l, n]) => `${l} ${n}`).join(" · ") + `, for the ${noun}'s next box` : "")}
+        {leftBar(onTable, out.length ? out.slice(0, 6).map(([l, n]) => `${l} ${n}`).join(" · ") + (out.length > 6 ? ` and ${out.length - 6} more` : "") + `, for the ${noun}'s next box` : "")}
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <button onClick={afterWhat} style={{ ...btnPri, fontSize: 20, padding: "14px 24px", background: "var(--k-green)", color: "var(--k-page)" }}>{!box.size ? "Next: the box size →" : "Next: the weight →"}</button>
           <button onClick={back} style={{ ...btnGhost, fontSize: 17, padding: "12px 18px" }}>Back <Kbd light>Esc</Kbd></button>
@@ -5855,9 +5887,9 @@ function PackingScreen({ orderNumber, by = "team", waitingBoxes = [], onTakeWait
   const onInside = bin => setInside(u => (u === bin ? null : bin));
   // "size" on an order sorted by size, "team" by team (the run of order 266145: every dialog said teams).
   const noun = by === "size" ? "size" : by === "all" ? "part" : "team";
-  // Sorted by size with more than one team in a size (UAT, 22 Dec 2026): a line a size, its teams folded, as an order by
-  // team folds its sizes. An order by size of one team keeps its plain lines.
-  const bySizes = by === "size" && groups.some(g => (g.parts || []).length > 1);
+  // Sorted by size (UAT, 22 Dec 2026): a line a size, its teams folded, as an order by team folds its sizes; an order of
+  // one team too (the co-op, the same day).
+  const bySizes = by === "size";
   const teamFirst = (by === "team" && !!teamNums) || bySizes;   // Put in / Take out: the team (by size: the size) first
   // The teams or sizes with something on the table (passed, in no box), a flagged garment in no box (note 10) or one back
   // from repair, or garments still to scan: their cards are on the table lane, the ones with garments on the table first.
@@ -6144,7 +6176,7 @@ function PackingScreen({ orderNumber, by = "team", waitingBoxes = [], onTakeWait
           </div>
         </div>
       )}
-      {doneBox && <BoxDoneModal noun={noun} by={by} box={doneBox} on={weighOn} estimate={estimateFor} onBack={() => { setDoneFor(null); setDoneWhen(""); }}
+      {doneBox && <BoxDoneModal noun={noun} by={by} teamNums={teamNums} box={doneBox} on={weighOn} estimate={estimateFor} onBack={() => { setDoneFor(null); setDoneWhen(""); }}
         onClose={(size, weight, ids, counted, fill) => { const b = doneBox.bin; setDoneFor(null); setDoneWhen(""); onFull(b, { size, weight, ids, counted, fill }); }} />}
     </div>
   );
