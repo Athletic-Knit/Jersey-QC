@@ -8,12 +8,12 @@ It is kept up to date by a daily check of the repository (see "How this note is 
 
 | Branch | Commit | Merged into development? |
 |---|---|---|
-| `development` | `113f732` (22 Dec 2026) | — |
+| `development` | `53773f9` (22 Dec 2026) | — |
 | `feature/database` | `29cad9c` (9 Dec 2026) | yes: `development` is at `feature/database`'s last commit (`29cad9c`, 9 Dec 2026), and `origin/database` and `origin/database-start-order` are merged too. The database is on `development` now (migrations 008 to 010) |
 | `Shiv_feature` | `88a0bd9` (11 Dec 2026) | yes (not a `feature/*` branch; nothing new since 11 Dec) |
 | `Shiv_feature-outside-box` | `6bf45db` (10 Dec 2026) | yes (new on 10 Dec, not a `feature/*` branch; all of it is in `development`) |
-| `Arshil_feature` | `48da259` (21 Dec 2026) | no: 2 commits of 21 Dec are not in `development` yet (the Stream Deck at a station, `ac7ec52`, `48da259`; they store nothing on the hub, see item 24), and it lacks `development`'s 5 newest commits (checked 22 Dec 2026: nothing new on the branch). Its 8 commits of 18 and 21 Dec that are in `development` are items 41 and 42. The 7 commits of 17 Dec after `ba59db1` are items 38 to 40, the 21 of 14 and 15 Dec items 25 to 29, the 7 after `18184ab` items 30 to 33, and the 7 of 16 Dec after `117ae57` the shipments, items 34 to 37 |
-| `Arshil_packing-teams` | `113f732` (22 Dec 2026) | yes (new on 21 Dec, not a `feature/*` branch; it is at `development`'s last commit) |
+| `Arshil_feature` | `53773f9` (22 Dec 2026) | yes: it is at `development`'s last commit, the Stream Deck included (`ac7ec52`, `48da259`, `0e95a80`; it stores nothing on the hub, see item 24). Its 8 commits of 18 and 21 Dec before the Stream Deck are items 41 and 42. The 7 commits of 17 Dec after `ba59db1` are items 38 to 40, the 21 of 14 and 15 Dec items 25 to 29, the 7 after `18184ab` items 30 to 33, and the 7 of 16 Dec after `117ae57` the shipments, items 34 to 37 |
+| `Arshil_packing-teams` | `5d7cbd3` (22 Dec 2026) | yes (new on 21 Dec, not a `feature/*` branch; merged through `858a1df`; its 2 new commits are item 43 and a line in item 24) |
 | `feature/supervisor-board` | `3a5064e` (4 Dec 2026) | yes (`1f789ae`, 4 Dec 2026) |
 | `feature/box-done-weight-only` | `538481f` (3 Dec 2026) | yes, through `feature/packing-sizes` |
 | `feature/packing` | `987d7f7` (4 Dec 2026) | yes |
@@ -22,7 +22,7 @@ It is kept up to date by a daily check of the repository (see "How this note is 
 | `feature/packing-floor-fixes` | `cabef53` (4 Dec 2026) | yes |
 | `feature/configurable-labels`, `feature/packing-fixes`, `feature/label-marks`, `feature/remove-sticker`, `feature/print-at-complete`, `feature/packlist-grid` | — | yes, through `e71823a` |
 
-The other `feature/*` branches were merged into `development` and deleted from GitHub (checked 9 Dec 2026). `feature/database` is the only one left, and it is merged too (checked 22 Dec 2026: no new `feature/*` branch).
+The other `feature/*` branches were merged into `development` and deleted from GitHub (checked 9 Dec 2026). `feature/database` is the only one left, and it is merged too (checked 23 Dec 2026: no new `feature/*` branch).
 
 `development` keeps its own copy of this note (changed in `d452439` and `5e34394`, 9 Dec 2026, with the sections "The floor notes of 7-8 Dec" and "Noam's review of the 8 Dec features"). On 11 Dec 2026 (`88a0bd9`) it also got a "Status" paragraph naming four things not reviewed yet (outside-order records, `fill` on box answers, `state.measures`, `repeats`): they are items 20 to 23 here. The two copies differ: when `node-server` and `development` meet, keep one.
 
@@ -33,6 +33,8 @@ Nothing in `db/` changed between `88a0bd9` and `117ae57`. On 16 Dec 2026 (`32d93
 On 21 Dec 2026 `origin/testing` and `origin/production` are both at `445b860`, `development`'s last commit: the team changes of 18 and 21 Dec (items 41 and 42) are on the floor. Nothing in `db/`, `hub-plugin.js`, `src/lib/hub.js` or `admin-plugin.js` changed between `c5feaa3` and `445b860`; the newest migration is still 011.
 
 On 22 Dec 2026 `development` got 2 commits (`727d925`, `113f732`): Quick Pass on development only, and Packing by size with several teams. Both change `src/App.jsx`, its tests and the documents only. Nothing in `db/`, `hub-plugin.js`, `src/lib/hub.js`, `admin-plugin.js` or any `src/lib/*.js` the hub imports changed; the newest migration is still 011. `origin/testing` and `origin/production` are still at `445b860`: the two commits are not promoted.
+
+Later on 22 Dec 2026 `development` got 7 more commits, up to `53773f9`: the Stream Deck, one-team and one-size orders in the Packing tables, and the Type sizes table at the station (item 43). Nothing in `db/`, `hub-plugin.js`, `src/lib/hub.js` or `admin-plugin.js` changed; the newest migration is still 011. `origin/testing` and `origin/production` are both at `53773f9` now, so these and the two commits above are promoted (Quick Pass stays in the development build only).
 
 ## The changes
 
@@ -306,7 +308,7 @@ The database: `import-hub.js` copies only the settings it names (`break_times`, 
 
 ### 32. Typed sizes carry a style and a colour (`development`, 15 and 16 Dec 2026, `149ddcb`, `b340056`, `117ae57`): should
 
-What changed: Type sizes is now a grid like the Paragon form's SIZES block (`src/board/SizeGrid.jsx`, `src/lib/sizegrid.js`): a row a style and colour, its size range (A, Y, L, and G for goalie), how many of each size. `linesFromRows` gives lines `{ size, qty, style, colour }`. `typedRoster` (roster.js) keeps lines of one style, colour and size apart and writes `style` and `colour` on each row; `typedLines` reads them back. The board's Assign, the station's typed order and, since `117ae57`, the Ships with "Type its Qnty" step all use it, and a planned order sent from there (`sendShipRows`, `POST /rosters` with `plan: true`) keeps each row's style and colour. Before, a typed order had one style for all its rows and no colour.
+What changed: Type sizes is now a grid like the Paragon form's SIZES block (`src/board/SizeGrid.jsx`, `src/lib/sizegrid.js`): a row a style and colour, its size range (A, Y, L, and G for goalie), how many of each size. `linesFromRows` gives lines `{ size, qty, style, colour }`. `typedRoster` (roster.js) keeps lines of one style, colour and size apart and writes `style` and `colour` on each row; `typedLines` reads them back. The board's Assign, the station's typed order (since 22 Dec 2026 only, item 43: it had its own size tiles until then) and, since `117ae57`, the Ships with "Type its Qnty" step all use it, and a planned order sent from there (`sendShipRows`, `POST /rosters` with `plan: true`) keeps each row's style and colour. Before, a typed order had one style for all its rows and no colour.
 
 The database:
 - `garment.style` is filled from the row already. `colour` is not in `ROW_KEYS`, so it lands in `garment.extra` (`{"colour": "Black"}`), as a roster file's colour column does. Nothing is lost.
@@ -426,6 +428,22 @@ The database:
 - If a report must show "Team 1": the number is not stored. Work it out the same way (count of roster garments, most first, a tie by name), or ask Arshil to send it. May, until a report asks.
 - A test: a typed order with two teams, sorted by team, through the real hub: the garments carry their teams, each team's box has its `group_key`, and the size totals match the typed lines.
 
+### 43. The station types sizes in the supervisor's table (`development`, 22 Dec 2026, `5d7cbd3`): should, small
+
+What changed:
+- A typed order at a station (✎ No roster) now uses the Type sizes table (`SizeGrid.jsx` with `keys` and `teamCol`). The old size tiles (`TypedSizesModal`) are gone. They gave a size and a quantity only, so a station's own typed order had no `team`, `style` or `colour` from its lines. Now its rows can carry all three, as the board's do (items 32 and 42).
+- A team typed there sorts the order by team (`binBy` "team"), unless the operator picked how the boxes are sorted.
+- Sizes the table has no box for (a sock's `M-25"`, a plain `XL`) are kept and given back as they were (`rowsFromLines` returns `kept`). Before, opening the table on such lines and using it dropped them without a word, on the board too.
+- A size that is not a letter size (`JUNIOR`, `10`) needs no size range: it is stored as typed. Before, the table asked for A, Y or L.
+
+No route and no field name changed.
+
+The database:
+- `garment.team`, `garment.style`, `garment.size` and `garment.extra` (the colour) take these rows as they are. No migration.
+- `garment.size` holds sizes with no family (`JUNIOR`, `10`, `M-25"`, `XL`). A view or a report must not expect every size to start with A-, Y- or L-.
+- An order whose sizes were typed in the table before this fix can have fewer garments than were ordered: the dropped sizes never reached the hub, so the database cannot bring them back. A report that sets ordered (Paragon) against passed shows the gap. It is not a floor shortage.
+- A test, with item 42's: a typed order with a team, a style and a colour, and the sizes `M-25"` and `JUNIOR`, through the real hub. Every size keeps its spelling and its count.
+
 ### 24. Changes that need nothing
 
 - The jersey sticker is gone (`feature/remove-sticker`): no sticker data was kept.
@@ -472,9 +490,10 @@ The database:
 - The shipment changes of 16 Dec 2026 that store nothing: the Packing screen's shared boxes (Here, Let it go, Take it over, Put in here), `boxInfo[bin].ref` and `shipMode` in the saved session, the Shipment complete card and the SHIPMENT list label (`src/lib/shipfaces.js`), the board's Shipment card and its print, `formBoxBin` in outside.js, `boxStateWords` and `outsidePack`'s words for a box closed in the shipment, the twelve scenario tests and the shipment simulation. Screens, print and tests. What is stored is in items 34 to 37.
 - The changes of 17 Dec 2026 that store nothing: "📦 Pack order Y" on the Packing screen and going back to order X after it (`packOther`, `returnTo` and `goBackTo` in the saved session only), the Pack an order screen picking up an order put aside, on-screen keys under Type the sizes (`SizeGrid.jsx`), the done screen's and the Print menu's outside labels and packing lists for every box of the shipment (`shipmentBoxList`, `shipmentFaceJobs`, and `shipmentPlanNow` in `src/lib/shipfaces.js`: a label plan with `early` worked out on the page once every box is closed, never stored; the hub's `labels` is still written only when the shipment completes), the green screen's big TEAM and SIZE TAG boxes on an order sorted by team (`8e9e4fd`, `c5feaa3`). Screens and print. What is stored is in items 38 to 40.
 - The changes of 18 and 21 Dec 2026 that store nothing: the yellow list showing at most 2 rows alike in name, number, size and colour (`capSameRows`, `a82ebd9`), the roster table's Last scanned sort (`rosterSort` "scanned" in `ROSTER_SORTS` and in `DEFAULT_RULES` of adminstore.js: a station setting, and `settings.defaults` is not copied into `setting`), teams sorted in number order ("Team 2" before "Team 10"), the spot label's team number and pieces, "Team N" for a "Box N" team on the packing list and the outside label (`teamsNumbered`, `teamLabel` with `boxOnly`), the Type sizes grid's arrow keys (`SizeGrid.jsx`), Packing by team (a line a team with its sizes, Start a box by team, Put in and Take out), the green screen's team number block (`445b860`). Screens and print. What is stored is in items 41 and 42.
-- The Stream Deck at a station (`Arshil_feature` only, 21 Dec 2026, `ac7ec52`, `48da259`; `streamdeck.js`, `decklayout.js`, `loadDeckSettings` in persist.js): its two settings stay in the PC's `localStorage` (`jerseyqc.deck.v1`). Nothing reaches the hub.
+- The Stream Deck at a station (`development`, 21 and 22 Dec 2026, `ac7ec52`, `48da259`, `0e95a80`; `streamdeck.js`, `decklayout.js`, `loadDeckSettings` in persist.js): its two settings stay in the PC's `localStorage` (`jerseyqc.deck.v1`). A key does what a button on the screen does, so a pass or a flag made with it is an ordinary event: nothing says it came from the deck.
 - Quick Pass (`development`, 22 Dec 2026, `727d925`; `QuickPassModal`, `actions.quickPass` in App.jsx, behind `DEMO_ON`, so `VITE_DEMO`: the development build only, never testing or production): it passes garments not scanned yet with no camera read. Each is an ordinary pass event with `reason` "Quick Pass (demo)" and no `read`, as the roster's demo pass writes "Passed from the roster (demo)". No new field: `garment_event.reason` keeps the words. It works on any order of the development server, not only the ten demo orders, so `orders.is_demo` (item 9) does not cover it: development's own database counts these passes as real ones, with no read behind them. Production and testing cannot have them. If development's reports are ever read as floor figures, a view can leave out passes whose `reason` ends "(demo)"; nothing to build until then.
 - Packing by size with several teams (`development`, 22 Dec 2026, `113f732`; `bySizes` in `PackingScreen`, `TableCard`, `StartBoxModal`, `PackingRow`, `CountDialog`): a line a size with its teams folded. Screens only; the boxes, their keys and what a station reports are as before.
+- The same tables for an order by size with one team and by team with one size, and Box done's What went in as a tile a team or size with its parts folded (`development`, 22 Dec 2026, `4871851`; `BoxDoneModal`): screens only. The garments ticked close the box as before.
 
 ## Order of work for the week of 7 Dec
 
@@ -501,6 +520,7 @@ Steps 1 to 6 are done on `feature/database` (see "Done on feature/database" belo
 32. Item 40: nothing to build; the planned-work view leaves out an order with a finished run.
 33. Item 41: one rule for "Box N" and "Team N" in the views that join or group by team, and its test. Ask Arshil whether the website's roster from the order lookup should be renamed like a roster file. No migration unless the old rows are updated (then in 012).
 34. Item 42: the per-team pace views leave out orders of blank garments sorted by team (or mark them), and a test of a typed order with two teams. No migration.
+35. Item 43: its test with item 42's, and a check that no view expects a size to start with A-, Y- or L-. No migration.
 
 Done (9 Dec 2026):
 
