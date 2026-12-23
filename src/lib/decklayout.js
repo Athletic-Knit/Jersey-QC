@@ -72,16 +72,46 @@ export function countKeys({ groups = [], cur = null, page = 0, step = null, canF
 // clear: the screen's keypad has a Clear key. next: it has "Next number" (ships with). decimal: "." (the weight pad).
 // typed: what is typed so far (key 14). enter: the keypad's own word (Done, Save, Close the box…), null for none.
 export const DIGIT_SLOTS = { 1: 0, 2: 1, 3: 2, 4: 5, 5: 6, 6: 7, 7: 10, 8: 11, 9: 12, 0: 8 };
-export function keypadKeys({ clear = false, next = false, decimal = false, typed = "", enter = null, unit = "" } = {}) {
+// more: one key of the form's own beside its keypad, { label, sub } (By hand: the team).
+export function keypadKeys({ clear = false, next = false, decimal = false, typed = "", enter = null, unit = "", more = null } = {}) {
   const keys = dark();
   for (const [d, slot] of Object.entries(DIGIT_SLOTS)) keys[slot] = k(d, "k:" + d, "ink");
   keys[3] = k("⌫", "k:⌫");
   if (clear) keys[4] = k("CLEAR", "k:⌧");
   if (next) keys[9] = k("NEXT", "k:,", "blue", { sub: "number" });
   else if (decimal) keys[9] = k(".", "k:.", "ink");
+  else if (more) keys[9] = k(more.label, "more", "blue", { sub: shortWord(more.sub, 14) });
   const t = String(typed ?? "");
   if (t) keys[13] = k(t.length > 7 ? "…" + t.slice(-6) : t, null, "blue", { top: "TYPED", sub: unit });
   if (enter) keys[14] = k(shortWord(enter), "enter", "green");
+  return keys;
+}
+
+// ── A dialog or list that is read and pressed on the screen: only the way back ───────────────────────────────────────
+// Arshil, 23 Dec 2026: Packing, its dialogs, History and Finish later had no key at all, so the mouse was needed to leave.
+export const BACK_SLOT = 14;
+export function backKeys() { const keys = dark(); keys[BACK_SLOT] = k("BACK", "back"); return keys; }
+
+// A keypad inside a form or dialog that has a BACK: the keypad's keys, and that BACK on the first free of keys 5 and 10
+// (a keypad never uses both). `outer`: the keys of the screen the keypad is in. act "outer:…" goes to that screen.
+export function withOuterBack(inner, outer) {
+  const back = (outer || []).find(x => x?.label === "BACK");
+  if (!inner || !back || inner.some(x => x?.label === "BACK")) return inner;
+  const slot = [4, 9].find(i => !inner[i]);
+  if (slot === undefined) return inner;
+  const keys = [...inner]; keys[slot] = { ...back, act: "outer:" + back.act }; return keys;
+}
+
+// ── A menu of choices (the Print menu) ──────────────────────────────────────────────────────────────────────────────
+// Arshil, 23 Dec 2026: every label the Print screen offers, a level at a time (Box labels → a box → outside or inside),
+// BACK at each. items: [{ id, label, top, sub, tone }] on the first four columns, 12 a page; all: one more on key 5
+// ("ALL"); MORE on key 10 past 12 items; BACK on key 15. A press asks for "item:<id>", "more" or "back".
+export function menuKeys({ items = [], all = null, page = 0 } = {}) {
+  const keys = backKeys(), pages = pageCount(items.length), p = Math.min(Math.max(0, page), pages - 1);
+  const one = it => k(it.label, "item:" + it.id, it.tone || "blue", { top: it.top || "", sub: it.sub || "" });
+  items.slice(p * SIZES_A_PAGE, (p + 1) * SIZES_A_PAGE).forEach((it, i) => { keys[SIZE_SLOTS[i]] = one(it); });
+  if (all) keys[4] = one(all);
+  if (pages > 1) keys[9] = k("MORE", "more", "grey", { sub: `page ${p + 1} of ${pages}` });
   return keys;
 }
 
@@ -149,7 +179,8 @@ export function cameraKeys({ scan = false, byHand = false, handsFree = null, pac
 
 // ── Which screen owns the deck ──────────────────────────────────────────────────────────────────────────────────────
 // Screens register while they show; the newest one that is visible wins, and when it closes (or something without keys
-// covers it) the deck goes back to the one underneath. An entry is a ref-like { current: { keys, press, el } }: its keys
+// covers it) the deck goes back to the one underneath. A screen inside another one wins over it whatever the order they
+// opened in: React adds a form's keypad before the form (By hand showed only BACK, Arshil, 23 Dec 2026). An entry is a ref-like { current: { keys, press, el } }: its keys
 // change with every render without moving it in the stack.
 export function createDeckStack() {
   let seq = 0;
@@ -162,6 +193,15 @@ export function createDeckStack() {
     top(visible = () => true) {
       for (let i = entries.length - 1; i >= 0; i--) { const cur = entries[i].ref.current; if (cur && visible(cur)) return cur; }
       return null;
+    },
+    // The owner and the screens it is inside, innermost first: [owner, …]. inside(a, b): a is drawn inside b.
+    chain(visible = () => true, inside = () => false) {
+      const seen = entries.map(e => e.ref.current).filter(e => e && visible(e)).reverse();   // newest first
+      let owner = seen[0] || null;
+      for (let next = owner; next; ) { next = seen.find(e => e !== owner && inside(e, owner)); if (next) owner = next; }
+      if (!owner) return [];
+      const outer = seen.filter(e => e !== owner && inside(owner, e)).sort((a, b) => (inside(a, b) ? -1 : inside(b, a) ? 1 : 0));
+      return [owner, ...outer];
     },
   };
 }

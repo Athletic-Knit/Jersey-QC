@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { countKeys, keypadKeys, scanKeys, cameraKeys, createDeckStack, pageOf, pageCount, keySig, shortWord, SIZE_SLOTS, KEY_COUNT } from "../decklayout.js";
+import { countKeys, keypadKeys, scanKeys, cameraKeys, createDeckStack, pageOf, pageCount, keySig, shortWord, SIZE_SLOTS, KEY_COUNT, backKeys, withOuterBack, menuKeys } from "../decklayout.js";
 
 const g = (key, done, total, more = {}) => ({ key, size: key, done, total, finished: done >= total, team: null, ...more });
 const acts = keys => keys.map(k => k?.act ?? null);
@@ -181,5 +181,33 @@ describe("helpers", () => {
   it("shortWord takes the emoji off and cuts", () => {
     expect(shortWord("✓ Close the box")).toBe("CLOSE THE BOX");
     expect(shortWord("📷 Take another photo of it", 10)).toBe("TAKE ANOT…");
+  });
+});
+
+// Arshil, 23 Dec 2026: By hand's keypad, a way back everywhere, the Print menu.
+describe("a keypad inside a form, and menus", () => {
+  it("the form's BACK goes on a free key of the keypad, and to the form", () => {
+    const outer = scanKeys({ mode: "manual" });
+    expect(withOuterBack(keypadKeys({ enter: "Save" }), outer)[4]).toMatchObject({ label: "BACK", act: "outer:key:esc" });
+    expect(withOuterBack(keypadKeys({ clear: true }), backKeys())[9]).toMatchObject({ act: "outer:back" });
+    expect(withOuterBack(keypadKeys({ decimal: true }), backKeys())[4]).toMatchObject({ act: "outer:back" });
+    expect(withOuterBack(keypadKeys({}), null)[4]).toBeNull();
+    expect(withOuterBack(backKeys(), backKeys())[14].act).toBe("back");   // it has its own
+  });
+  it("a menu: 12 items a page, ALL, MORE and BACK in the last column", () => {
+    const items = Array.from({ length: 14 }, (_, i) => ({ id: `b${i}`, label: `BOX ${i + 1}` }));
+    const p1 = menuKeys({ items, all: { id: "all", label: "ALL" } }), p2 = menuKeys({ items, page: 1 });
+    expect([4, 9, 14].map(i => p1[i].act)).toEqual(["item:all", "more", "back"]);
+    expect(p1[13].label).toBe("BOX 12");
+    expect(acts(p2).filter(Boolean)).toEqual(["item:b12", "item:b13", "more", "back"].sort((a, b) => acts(p2).indexOf(a) - acts(p2).indexOf(b)));
+    expect(acts(menuKeys({})).filter(Boolean)).toEqual(["back"]);
+  });
+  it("the innermost screen owns the deck, whatever was added first", () => {
+    const st = createDeckStack(), pad = { in: "form" }, form = { in: "" }, other = { in: "" };
+    [other, pad, form].forEach(e => st.add({ current: e }));
+    const inside = (a, b) => a === pad && b === form;
+    expect(st.chain(() => true, inside)).toEqual([pad, form]);
+    expect(st.chain(e => e !== pad, inside)).toEqual([form]);
+    expect(st.chain(() => false, inside)).toEqual([]);
   });
 });

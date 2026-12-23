@@ -67,7 +67,7 @@ A line for the day (Garments today, Stations live, Out for repair, Calling you),
 
 Needs help (or Help on the way) › No one signed in › Signed out › Not reporting › Waiting for an order › Order done › Scanning.
 
-**The station panel** opens from a tile:
+**The station panel** opens from a tile, also when nobody has signed in there (Arshil, 23 Dec 2026; `never` in `Board.jsx`: the hub has no report, so only the queue, the summary and the order buttons show):
 
 - the order's numbers: Passed, Flagged on this order, Marked missing, Entered by hand, Read never passed or flagged, Still to scan (or to count). **Open the order**, **See the flags**;
 - **Up next**: the station's queue. Drag a row or use ▲ ▼; **✎ Edit**; **↩** back to the planned orders. Then **＋ From planned orders** and **＋ A new order**;
@@ -300,7 +300,7 @@ App.jsx loads `Board.jsx` lazily, so a station never downloads it, and the board
 - The garments of a running order cannot be edited: Release it first.
 - A closed repair is not undone from the board.
 - The Paragon half of the lookup waits for access; today it answers from the website ([ORDER-SOURCES.md](ORDER-SOURCES.md)).
-- There is no screen test of the Floor tiles or the Repairs tab themselves.
+- The Floor tiles have one screen test (`board-floor-panel.test.jsx`: the panel of a station nobody signed in to). The Repairs tab has none.
 
 ## 15. How to test (no camera, no AI reads)
 

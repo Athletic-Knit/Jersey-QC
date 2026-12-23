@@ -119,7 +119,7 @@ import { MODEL, EFFORT, THINKING, SEND_MAX_PX, OPERATORS, CHECKS, JERSEY_TYPES, 
 import { garment as garmentShape, garmentOf, garmentView, toView, fromView, spotAt, spotWords, rosterGarment, orderGarmentOf, SIDES, sideLabel, MAX_SPOTS, MARKS_LIMIT, GARMENT_GROUPS, stopSpot, styleKind } from "./lib/garments.js";
 
 
-import { createDeckStack, countKeys, keypadKeys, scanKeys, cameraKeys, darkLayout, pageOf, pageCount } from "./lib/decklayout.js";
+import { createDeckStack, countKeys, keypadKeys, scanKeys, cameraKeys, darkLayout, pageOf, pageCount, backKeys, withOuterBack, menuKeys, shortWord } from "./lib/decklayout.js";
 import { createDeckDevice, hidAvailable } from "./lib/streamdeck.js";
 import { loadDeckSettings, saveDeckSettings } from "./lib/persist.js";
 
@@ -141,22 +141,29 @@ function deckInView(el) {
   const hit = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 40));
   return !!hit && (el === hit || el.contains(hit));
 }
-const deckOwner = () => deckStack.top(e => (e.elRef ? deckInView(e.elRef.current) : true));
+const deckInside = (a, b) => { const x = a.elRef?.current, y = b.elRef?.current; return !!x && !!y && x !== y && y.contains(x); };
 const keysOf = t => (typeof t?.keys === "function" ? t.keys() : t?.keys) || null;   // a function: read when drawn (the typed text)
+// The owner's keys, with the BACK of the form or dialog it is in (withOuterBack), and who gets a press.
+function deckNow() {
+  const [owner, ...outer] = deckStack.chain(e => (e.elRef ? deckInView(e.elRef.current) : true), deckInside);
+  const from = outer.find(e => keysOf(e)?.some(x => x?.label === "BACK"));
+  return { keys: withOuterBack(keysOf(owner), keysOf(from)) || darkLayout(),
+    press: act => { if (act.startsWith("outer:")) from?.press?.(act.slice(6)); else owner?.press?.(act); } };
+}
 // One draw at the end of whatever is running now (a press, a render's effects). Not a debounce: before, every call put
 // the draw back 30 ms, so a screen that re-rendered often (the pass lock's countdown, the flash) kept pushing it on.
 function deckRefresh() {
   if (!deckDevice || deckState !== "connected" || deckTimer) return;
-  deckTimer = setTimeout(() => { deckTimer = null; deckDevice.show(keysOf(deckOwner()) || darkLayout()); }, 0);
+  deckTimer = setTimeout(() => { deckTimer = null; deckDevice.show(deckNow().keys); }, 0);
 }
 function deckPress(i) {
-  const t = deckOwner(), key = keysOf(t)?.[i];   // looked up at the press: a key drawn a moment ago for a screen now covered does nothing
-  if (key?.act && t.press) t.press(key.act);
+  const now = deckNow(), key = now.keys[i];   // looked up at the press: a key drawn a moment ago for a screen now covered does nothing
+  if (key?.act) now.press(key.act);
   deckRefresh();
 }
 // For the tests (no device): what the deck shows now, and a press of key i (0-14).
 // eslint-disable-next-line react-refresh/only-export-components
-export const deckKeysNow = () => keysOf(deckOwner()) || darkLayout();
+export const deckKeysNow = () => deckNow().keys;
 // eslint-disable-next-line react-refresh/only-export-components
 export const deckPressKey = i => deckPress(i);
 // The one deck of this page, made on first use (Settings → Stream Deck, or a deck allowed before at page start).
@@ -177,6 +184,11 @@ function useDeck(spec) {
   useEffect(() => { ref.current = spec; deckRefresh(); });   // first: the entry has this render's keys before it is added
   useEffect(() => { const id = deckStack.add(ref); deckRefresh(); return () => { deckStack.remove(id); deckRefresh(); }; }, []);
 }
+// A screen or dialog whose only deck key is BACK, the same as its Close (Esc). `on` false: dark.
+function useDeckBack(elRef, onBack, on = true) {
+  useDeck({ elRef, keys: on ? backKeys() : darkLayout(), press: act => { if (on && act === "back") onBack(); } });
+}
+function DeckBack({ elRef, onBack }) { useDeckBack(elRef, onBack); return null; }   // for a dialog drawn inline
 const deckSubscribe = f => { deckWatchers.add(f); return () => { deckWatchers.delete(f); }; };
 function useDeckStatus() { return useSyncExternalStore(deckSubscribe, () => deckState, () => "off"); }
 // A deck key that stands for one of the station's keys (scan, select, retry, the arrows, Esc) is sent as that key, so
@@ -305,7 +317,7 @@ const KEY_ROWS = {
 const KEY_NAMES = { "␣": "Space", "⌧": "Clear", ",": "Next number" };
 // `fit`: every key shares the row, so the keys never run wider than the box they sit in (the board's Assign an order,
 // whose columns are narrower than the letters at their usual size; the co-op, 4 Dec 2026).
-export function ScreenKeys({ layout = "digits", onKey, onEnter, enterLabel = "OK", fit = false }) {
+export function ScreenKeys({ layout = "digits", onKey, onEnter, enterLabel = "OK", fit = false, deckMore = null }) {   // deckMore: one more deck key, { label, sub, run } (By hand: the team)
   const rows = KEY_ROWS[layout] || KEY_ROWS.digits;
   const wide = fit || layout === "digits" || layout === "shipdigits";
   // The Stream Deck (docs/features/STREAM-DECK.md): the same keys, sent to the same onKey / onEnter. Letters stay on the
@@ -314,8 +326,8 @@ export function ScreenKeys({ layout = "digits", onKey, onEnter, enterLabel = "OK
   const has = k => rows.some(r => r.includes(k));
   const typing = () => (["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName) ? document.activeElement.value : "");
   useDeck({ elRef: keysRef,
-    keys: () => keypadKeys({ clear: has("⌧"), next: has(","), typed: typing(), enter: has("⏎") ? enterLabel : null }),
-    press: act => { if (act === "enter") onEnter?.(); else if (act.startsWith("k:") && has(act.slice(2))) onKey(act.slice(2)); } });
+    keys: () => keypadKeys({ clear: has("⌧"), next: has(","), typed: typing(), enter: has("⏎") ? enterLabel : null, more: deckMore }),
+    press: act => { if (act === "enter") onEnter?.(); else if (act === "more") deckMore?.run(); else if (act.startsWith("k:") && has(act.slice(2))) onKey(act.slice(2)); } });
   return (
     <div ref={keysRef} style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 10, userSelect: "none" }}>
       {rows.map((r, i) => (
@@ -1687,7 +1699,8 @@ function ManualEntryForm({ detected, initial = null, teams, onSubmit, onBack }) 
         </div>
       )}
       {error && <div style={errSt}>{error}</div>}
-      <ScreenKeys layout={field === "number" ? "digits" : "full"} onKey={press} onEnter={submit} enterLabel="Save" />
+      <ScreenKeys layout={field === "number" ? "digits" : "full"} onKey={press} onEnter={submit} enterLabel="Save"
+        deckMore={teams.length ? { label: "TEAM", sub: team || "Any team", run: () => setTeam(t => ["", ...teams][(teams.indexOf(t) + 2) % (teams.length + 1)]) } : null} />{/* the deck's TEAM key: the next one of the list above */}
       <div style={{ display: "flex", gap: 12, justifyContent: "center", marginTop: 12 }}>
         <button onClick={submit} style={{ ...bigBtn, width: "auto", padding: "14px 30px", background: "var(--k-amber)", color: "var(--k-page)" }}>✓ Save <Kbd>Enter</Kbd></button>
         <button onClick={onBack} style={{ ...btnGhost, fontSize: 18, padding: "14px 22px" }}>← Back <Kbd light>Esc</Kbd></button>
@@ -5266,6 +5279,8 @@ function ExtrasCard({ extras = [], open = [], onPutIn, onStart, onStandIn }) {
 // A dialog over the Packing screen: Esc goes back, Enter (the pedal) does nothing.
 // fit: as wide as what is in it (Put in / Take out with no names to tap: the owner, 9 Dec 2026, saw only white space).
 function PackDialog({ title, onBack, children, wide = false, fit = false }) {
+  const cardRef = useRef(null);
+  useDeckBack(cardRef, onBack);   // the Stream Deck: BACK, beside the digits of a keypad in it
   useEffect(() => {
     const h = e => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onBack(); }
@@ -5276,7 +5291,7 @@ function PackDialog({ title, onBack, children, wide = false, fit = false }) {
   }, [onBack]);
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 2450, display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <div role="dialog" aria-label={title} style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-sky)", padding: 26, width: fit ? "fit-content" : "92vw", maxWidth: wide ? 900 : 720, maxHeight: "94%", overflowY: "auto", boxSizing: "border-box", display: "grid", gap: 16 }}>
+      <div ref={cardRef} role="dialog" aria-label={title} style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-sky)", padding: 26, width: fit ? "fit-content" : "92vw", maxWidth: wide ? 900 : 720, maxHeight: "94%", overflowY: "auto", boxSizing: "border-box", display: "grid", gap: 16 }}>
         <div style={{ ...titleSt, fontSize: 32 }}>{title}</div>
         {children}
       </div>
@@ -5938,6 +5953,9 @@ function PackingScreen({ orderNumber, by = "team", waitingBoxes = [], onTakeWait
     window.addEventListener("keydown", h, true);
     return () => window.removeEventListener("keydown", h, true);
   }, [onClose, printMenu, packer]);
+  // The Stream Deck: BACK does what Esc does here. The Packer has no Close, so it is dark there.
+  const packRef = useRef(null);
+  useDeckBack(packRef, () => { if (printMenu) setPrintMenu(false); else onClose(); }, printMenu || !packer);
   const onInside = bin => setInside(u => (u === bin ? null : bin));
   // "size" on an order sorted by size, "team" by team (the run of order 266145: every dialog said teams).
   const noun = by === "size" ? "size" : by === "all" ? "part" : "team";
@@ -6030,7 +6048,7 @@ function PackingScreen({ orderNumber, by = "team", waitingBoxes = [], onTakeWait
   );
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 2400, display: "flex", alignItems: "center", justifyContent: "center" }}>{/* above the done screen (2300) and the Finish confirm (1600), which open it; below the Print menu (2500) */}
-      <div style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-green)", padding: 26, maxWidth: 1180, width: "96vw", maxHeight: "94%", overflowY: "auto", boxSizing: "border-box" }}>
+      <div ref={packRef} style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-green)", padding: 26, maxWidth: 1180, width: "96vw", maxHeight: "94%", overflowY: "auto", boxSizing: "border-box" }}>
         <div style={{ ...STICKY_HEAD, paddingTop: 40, alignItems: "center", gap: 12 }}>
           <CardBrand top={10} left={26} />
           <div style={{ fontSize: 24, fontWeight: 900, color: "var(--k-ink-1)", whiteSpace: "nowrap" }}>Order {orderNumber || "—"}</div>
@@ -6373,13 +6391,15 @@ export function SummaryCounts({ summary, stats = null }) {
 // from here when a problem is found later; a flagged one is with the
 // supervisor. Esc or Close goes back to the camera.
 function HistoryModal({ log, roster, binOf, onFlag, onClose, teamName = null }) {
+  const cardRef = useRef(null);
+  useDeckBack(cardRef, onClose);
   useEffect(() => { const h = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } }; window.addEventListener("keydown", h, true); return () => window.removeEventListener("keydown", h, true); }, [onClose]);
   const seen = new Set();
   const rows = log.filter(l => l.match && l.match._id !== undefined && [S_PASS, S_FLAGGED, S_MANUAL].includes(l.status) && !seen.has(l.match._id) && seen.add(l.match._id));
   const stateOf = l => roster.find(r => r._id === l.match._id)?.scanned;
   return (
     <div style={modalBg} onClick={onClose}>
-      <div style={{ ...modalCard, position: "relative", maxWidth: 780, width: "100%", maxHeight: "90%", display: "flex", flexDirection: "column", boxSizing: "border-box" }} onClick={e => e.stopPropagation()}>
+      <div ref={cardRef} style={{ ...modalCard, position: "relative", maxWidth: 780, width: "100%", maxHeight: "90%", display: "flex", flexDirection: "column", boxSizing: "border-box" }} onClick={e => e.stopPropagation()}>
         <CardBrand />{/* a full-screen page over the header: the logo and the app's name too (30 Nov 2026) */}
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
           <div style={{ ...titleSt, fontSize: 28 }}>Scanned this order</div>
@@ -6962,7 +6982,7 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
       ? listChunks(labels, 50).map(c => [c, kind])
       : Array.from({ length: Math.ceil(labels.length / 50) }, (_, i) => [labels.slice(i * 50, i * 50 + 50), kind]));
     // The count is the hub's: the labels that came out (a tall roll's lists are re-paged).
-    chunks.reduce((pr, [labels, kind]) => pr.then(t => hub.printLabels(labels, { kind, station: at, ...versionOpt }).then(r => ({ printer: r?.printer, count: t.count + (Number.isFinite(r?.count) ? r.count : labels.length) }))), Promise.resolve({ count: 0 }))
+    return chunks.reduce((pr, [labels, kind]) => pr.then(t => hub.printLabels(labels, { kind, station: at, ...versionOpt }).then(r => ({ printer: r?.printer, count: t.count + (Number.isFinite(r?.count) ? r.count : labels.length) }))), Promise.resolve({ count: 0 }))
       .then(r => {
         if (r.count === 0) { setStatus({ kind: "error", text: `${what} NOT printed: this label is switched off under Admin → Labels` }); return; }   // the hub sent nothing (every label of the job is off): never "Printed … 0 labels"
         if (!past) onPrinted?.(parts.flatMap(([labels, kind]) => (kind === "binlist" ? labels : [])));
@@ -6972,7 +6992,7 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
       .catch(e => setStatus({ kind: "error", text: `${what} NOT printed: ${e.status === 503 ? (board ? `no label printer for ${stationLabel(at)}` : "no label printer for this station") : e.status ? e.message : "could not reach the server"}` }));
   };
   const search = () => {
-    const n = q.trim(); if (!n) return;
+    const n = q.trim(); if (!n) return; deckGo([]);
     setFound({ status: "searching" });
     hub.orders(n).then(r => setFound({ status: "done", orders: r.orders || [] }))
       .catch(e => setFound({ status: "error", message: e.status ? e.message : "could not reach the server" }));
@@ -7014,9 +7034,108 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
   const of = b => `Box ${b.bin}`;
   // An order packed outside Jersey QC (pack.gone, outsidePack): each box's place in the shipment, as its labels say it.
   const shipNo = useMemo(() => (pack?.gone ? new Map(boxFaceJobs(pack).map(l => [String(l.bin), l])) : null), [pack]);
+  // What each button prints, once: the button and its Stream Deck key run the same one.
+  const shipShown = !!(pack && shipCard && (shipCard.orders.length > 1 || shipCard.boxes.some(b => (b.orders || []).some(o => String(o) !== String(pack.orderNumber)))));
+  const prints = {
+    spots: () => send([[spots, "binticket"]], `every ${spotWord} label`),
+    spot: l => send([[[l], "binticket"]], `the ${l.title} label`),
+    lists: () => send([[allLists, "binlist"]], "every packing list"),
+    list: b => send([[forTheBox(boxListJobs(pack, b.bin, { tall })), "binlist"]], `the ${of(b)} packing list`),
+    face: b => send([[boxFaceJobs(pack, b.bin), "binlist"]], `the ${of(b)} outside ${tall ? "labels (ID and detail)" : "label"}`),
+    shipFaces: l => send([[l, "binlist"]], "every outside label of the shipment"),
+    shipWhere: () => send([[shipmentWhereJobs(shipPlan, { orders: shipCard.orders.map(o => o.order), placeName: stationLabel }), "binlist"]], "where each box is"),
+    shipList: async b => send([[shipmentBoxList(b.n, (await shipBoxes([b.n]))[b.n]), "binlist"]], `the Box ${b.n} packing list`),
+    shipFace: async b => send([[await shipFaces(b.n), "binlist"]], `the Box ${b.n} outside labels`),
+    damagedBox: () => send([[[damagedBoxLabel(pack)], "binticket"]], "the DAMAGED box label"),
+    missing: () => send([[missJobs, "binlist"]], "the missing list"),
+    signoff: () => send([[signoffJobs({ ...pack, final: true }, { date: localDateStamp(), time: localTimeStamp().slice(11, 16), station: stationLabel(pack.station), operator: pack.operator || "" }), "binlist"]], "the sign-off ticket"),
+    flags: () => send([[flagJobs(pack, flags.map(f => f.id), tagOf), "flag"]], "every flag ticket"),
+    flag: f => send([[flagJobs(pack, [f.id], tagOf), "flag"]], `the ticket of #${f.match?.number ?? "?"}`),
+  };
+  // The Stream Deck (docs/features/STREAM-DECK.md; Arshil, 23 Dec 2026): the same labels as a menu, a level at a time.
+  // `deckAt`: the levels open now, e.g. ["boxes", "box:3"]. An item opens a level (`open`), prints (`print`; more than 30
+  // labels asks first, on the deck, as the screen does) or runs (`run`). Only what can print now has a key.
+  const cardRef = useRef(null), orderRef = useRef(null), deckItemsAt = useRef(null);
+  const [deckAt, setDeckAt] = useState([]);
+  const [deckPage, setDeckPage] = useState(0);
+  const [deckSent, setDeckSent] = useState("");     // the key that printed last: it shows printing, printed or not printed
+  const deckBusy = useRef(false), deckLast = useRef({ id: "", at: 0 });
+  const deckGo = at => { setDeckAt(at); setDeckPage(0); setDeckSent(""); };
+  const pcs = n => `${n} ${n === 1 ? "garment" : "garments"}`;
+  const openPast = o => { setPast(packFromRecord(o)); setPastRec(o); setStatus(null); setFound(null); setA4(false); deckGo([]); };
+  const openCurrent = () => { setPast(null); setStatus(null); deckGo([]); };
+  const deckMenu = () => {
+    const level = deckAt[deckAt.length - 1] || "";
+    if (level.startsWith("ask:")) return { items: [{ id: "yes", label: "PRINT", sub: `${level.split(":")[1]} labels`, tone: "green", yes: level.split(":").slice(2).join(":") }] };
+    if (found?.status === "done" && found.orders.length) return { items: found.orders.map((o, i) => ({ id: `found${i}`, label: String(o.order), top: o.date || "", sub: shortWord(String(o.station || "").replace(/^st-/, "")), run: () => openPast(o) })) };
+    if (level === "spots") return { all: spots.length > 1 ? { id: "spots", label: "ALL", sub: `${spots.length} labels`, tone: "green", n: spots.length, print: prints.spots } : null,
+      items: spots.map((l, i) => ({ id: `spot${i}`, label: shortWord(l.kicker || l.title), sub: l.kicker ? shortWord(l.title) : "", print: () => prints.spot(l) })) };
+    if (level === "boxes") return { all: { id: "lists", label: "ALL", top: "INSIDE", sub: "packing lists", tone: "green", n: listN, print: prints.lists },
+      items: deckBoxes.map(b => ({ id: `box${b.bin}`, label: `BOX ${b.bin}`, sub: pcs(b.count), open: `box:${b.bin}` })) };
+    if (level.startsWith("box:")) { const b = deckBoxes.find(x => `box:${x.bin}` === level); return { items: b ? [
+      { id: `face${b.bin}`, label: "OUTSIDE", top: `BOX ${b.bin}`, sub: "label", tone: "green", print: () => prints.face(b) },
+      { id: `list${b.bin}`, label: "INSIDE", top: `BOX ${b.bin}`, sub: "packing list", tone: "green", print: () => prints.list(b) }] : [] }; }
+    if (level === "flags") return { all: flags.length > 1 ? { id: "flags", label: "ALL", sub: `${flags.length} tickets`, tone: "green", n: flags.length, print: prints.flags } : null,
+      items: flags.map(f => ({ id: `flag${f.id}`, label: `#${f.match?.number || f.detected?.number || "?"}`, top: shortWord(f.match?.name ?? f.detected?.name ?? ""), sub: shortWord(f.reason), print: () => prints.flag(f) })) };
+    if (level === "ship") return { all: shipPlan ? { id: "shipall", label: "ALL", top: "OUTSIDE", sub: `Box 1-${shipPlan.y}`, tone: "green", n: shipPlan.y * (tall ? 2 : 1), print: async () => prints.shipFaces(await shipFaces()) } : null,
+      items: [...(shipPlan && shipCard.orders.length > 1 ? [{ id: "where", label: "WHERE", sub: "each box is", tone: "green", print: prints.shipWhere }] : []),
+        ...shipCard.boxes.filter(b => b.count).map(b => ({ id: `sbox${b.n}`, label: `BOX ${shipPlan?.boxes.find(p => p.n === b.n)?.x ?? b.n}`, sub: b.state === "closed" ? "closed" : "open", open: `sbox:${b.n}` }))] };
+    if (level.startsWith("sbox:")) { const b = shipCard?.boxes.find(x => `sbox:${x.n}` === level); return { items: b ? [
+      ...(shipPlan ? [{ id: `sface${b.n}`, label: "OUTSIDE", sub: "label", tone: "green", print: () => prints.shipFace(b) }] : []),
+      { id: `slist${b.n}`, label: "INSIDE", sub: "packing list", tone: "green", print: () => prints.shipList(b) }] : [] }; }
+    const other = { id: "other", label: "OTHER", sub: "order", tone: "grey", run: () => { setKeys("order"); orderRef.current?.focus(); } };
+    if (!pack) return { items: [other] };
+    return { items: [
+      ...(spots.length ? [{ id: "m-spots", label: spotWord.toUpperCase(), sub: "labels", open: "spots" }] : []),
+      ...(deckBoxes.length ? [{ id: "m-boxes", label: "BOX", sub: "labels", open: "boxes" }] : []),
+      ...(missN ? [{ id: "missing", label: "MISSING", sub: "list", tone: "green", n: missCount ?? missJobs.length, print: prints.missing }] : []),
+      ...(flags.length ? [{ id: "m-flags", label: "FLAG", sub: "labels", open: "flags" }] : []),
+      { id: "damaged", label: "DAMAGED", sub: "box label", tone: "green", print: prints.damagedBox },
+      { id: "signoff", label: "SIGN-OFF", sub: "ticket", tone: "green", print: prints.signoff },
+      ...(shipShown ? [{ id: "m-ship", label: "SHIPMENT", sub: "labels", open: "ship" }] : []),
+      other] };
+  };
+  const deckBoxes = boxes.filter(b => b.count && !pack?.gone?.[String(b.bin)]);
+  const deckItems = m => [...m.items, ...(m.all ? [m.all] : [])];
+  // One press, one print: nothing while a print is on its way, and the same key again within 3 s is the same press.
+  const deckPrint = async it => {
+    const t = clockMs();
+    if (deckBusy.current || status?.kind === "printing" || (deckLast.current.id === it.id && t - deckLast.current.at < 3000)) return;
+    deckBusy.current = true; setDeckSent(it.id);
+    try { await it.print(); }
+    catch (e) { setStatus({ kind: "error", text: `NOT printed: ${e?.message || e}` }); }
+    finally { deckBusy.current = false; deckLast.current = { id: it.id, at: clockMs() }; }
+  };
+  const deckShown = it => (it && it.id === deckSent && status ? { ...it, sub: { printing: "printing…", done: "✓ printed", error: "NOT PRINTED" }[status.kind], tone: { printing: "amber", done: "green", error: "red" }[status.kind] } : it);
+  useDeck({ elRef: cardRef,
+    keys: () => { if (board) return darkLayout(); const m = deckMenu(); return menuKeys({ items: m.items.map(deckShown), all: deckShown(m.all), page: deckPage }); },
+    press: act => {
+      if (board) return;
+      const m = deckMenu();
+      if (act === "more") { setDeckPage(p => (p + 1) % pageCount(m.items.length)); return; }
+      if (act === "back") {   // one level up; at the first level the past order gives way to this station's, then the screen closes
+        if (keys === "order") leave();
+        else if (found?.status === "done" && found.orders.length && !deckAt.length) setFound(null);
+        else if (deckAt.length) deckGo(deckAt.slice(0, -1));
+        else if (past && current) openCurrent();
+        else onClose();
+        return;
+      }
+      const it = deckItems(m).find(x => `item:${x.id}` === act);
+      if (!it) return;
+      if (it.open) deckGo([...deckAt, it.open]);
+      else if (it.run) it.run();
+      else if (it.yes) {   // the "PRINT 45 labels" question: back to the level that asked, and print
+        const up = deckAt.slice(0, -1);
+        const ask = deckItemsAt.current?.find(x => x.id === it.yes);
+        deckGo(up); if (ask) deckPrint(ask);
+      }
+      else if (it.n > 30) { deckItemsAt.current = deckItems(m); deckGo([...deckAt, `ask:${it.n}:${it.id}`]); }
+      else deckPrint(it);
+    } });
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--k-scrim)", zIndex: 2500, display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <div data-click-only style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-blue)", padding: 30, maxWidth: 860, width: "94vw", maxHeight: "94%", overflowY: "auto", boxSizing: "border-box" }}>
+      <div ref={cardRef} data-click-only style={{ background: "var(--k-card)", borderRadius: 16, border: "2px solid var(--k-blue)", padding: 30, maxWidth: 860, width: "94vw", maxHeight: "94%", overflowY: "auto", boxSizing: "border-box" }}>
         <div style={{ ...STICKY_HEAD, paddingTop: 40 }}>
           <CardBrand top={10} left={30} />
           <div style={{ ...titleBig, fontSize: 36 }}>🖨 Print</div>
@@ -7028,9 +7147,9 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
 
         <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 14, flexWrap: "wrap" }}>
           <span style={{ fontSize: 15, color: "var(--k-ink-3)", fontWeight: 700 }}>{board ? "Order number:" : "Another order:"}</span>
-          <input autoFocus={board} aria-label="Order number" value={q} onChange={e => setQ(e.target.value)} onFocus={() => { if (!board) setKeys("order"); }} onBlur={() => setKeys(k => (k === "order" ? null : k))} onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") search(); }} placeholder="order number" style={{ ...inputSt, width: 220, padding: "8px 12px" }} />
+          <input ref={orderRef} autoFocus={board} aria-label="Order number" value={q} onChange={e => setQ(e.target.value)} onFocus={() => { if (!board) setKeys("order"); }} onBlur={() => setKeys(k => (k === "order" ? null : k))} onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") search(); }} placeholder="order number" style={{ ...inputSt, width: 220, padding: "8px 12px" }} />
           <button onClick={search} disabled={!q.trim()} style={{ ...smBtn, opacity: q.trim() ? 1 : 0.5 }}>🔎 Find</button>
-          {past && current && <button onClick={() => { setPast(null); setStatus(null); }} style={smBtn}>← Back to order {current.orderNumber || "on this station"}</button>}
+          {past && current && <button onClick={openCurrent} style={smBtn}>← Back to order {current.orderNumber || "on this station"}</button>}
         </div>
         {board && (
           <div data-testid="print-at" style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, flexWrap: "wrap" }}>
@@ -7048,7 +7167,7 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
         {found?.status === "done" && found.orders.length > 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 10 }}>
             {found.orders.map(o => (
-              <button key={`${o.station}|${o.order}|${o.run}`} onClick={() => { setPast(packFromRecord(o)); setPastRec(o); setStatus(null); setFound(null); setA4(false); }} style={{ ...rowSt, cursor: "pointer", color: "var(--k-ink-1)", fontSize: 16, textAlign: "left" }}>
+              <button key={`${o.station}|${o.order}|${o.run}`} onClick={() => openPast(o)} style={{ ...rowSt, cursor: "pointer", color: "var(--k-ink-1)", fontSize: 16, textAlign: "left" }}>
                 <strong>Order {o.order}</strong>
                 <span style={{ color: "var(--k-ink-3)" }}>{o.date} · {String(o.station || "").replace(/^st-/, "")}{o.operator ? ` · ${o.operator}` : ""} · {o.rows.length} garments{o.counts ? `, ${(o.counts.pass || 0) + (o.counts.manual || 0)} passed` : ""}</span>
               </button>
@@ -7063,8 +7182,8 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
           <>
             <div style={secSt}>{spotWord === "size" ? "Size labels" : spotWord === "order" ? "Order label" : "Team labels"} · {spotWord === "size" ? "where each size waits on the table" : "for the spot on the table"}, no box number</div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-              {spots.length > 1 && <button style={bigBtn} onClick={async () => { if (await many(spots.length, `${spotWord} labels`)) send([[spots, "binticket"]], `every ${spotWord} label`); }}>All · {spots.length}</button>}
-              {spots.map(l => <button key={l.title} style={smBtn} onClick={() => send([[[l], "binticket"]], `the ${l.title} label`)}>{l.title}</button>)}
+              {spots.length > 1 && <button style={bigBtn} onClick={async () => { if (await many(spots.length, `${spotWord} labels`)) prints.spots(); }}>All · {spots.length}</button>}
+              {spots.map(l => <button key={l.title} style={smBtn} onClick={() => prints.spot(l)}>{l.title}</button>)}
             </div>
           </>
         )}
@@ -7072,7 +7191,7 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
           <>
             <div style={secSt}>The whole order</div>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <button style={bigBtn} title={tall ? "Every box's packing list, and its two outside labels" : "Every box's packing list"} onClick={async () => { if (await many(listN, "list labels")) send([[allLists, "binlist"]], "every packing list"); }}>Packing lists{countOf(listN)}</button>
+              <button style={bigBtn} title={tall ? "Every box's packing list, and its two outside labels" : "Every box's packing list"} onClick={async () => { if (await many(listN, "list labels")) prints.lists(); }}>Packing lists{countOf(listN)}</button>
             </div>
             <div style={secSt}>One box</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -7086,8 +7205,8 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
                 <div key={b.bin} style={rowSt}>
                   <div style={{ fontFamily: FONT_DISPLAY, fontSize: 28, fontWeight: 900, color: b.open ? "var(--k-blue-ink)" : "var(--k-ink-3b)", minWidth: 110, lineHeight: 1, whiteSpace: "nowrap" }}>{of(b)}</div>
                   <div style={{ flex: 1, fontSize: 16, color: "var(--k-ink-1)" }}>{b.label} <span style={{ color: "var(--k-ink-3)" }}>· {b.count} {b.count === 1 ? "garment" : "garments"} · {shipNo?.get(String(b.bin)) ? <strong data-testid={`print-shipno-${b.bin}`} style={{ color: "var(--k-blue-ink)" }}>Box {shipNo.get(String(b.bin)).boxNo} of {shipNo.get(String(b.bin)).boxes} of the shipment</strong> : boxStateWords(b)}</span></div>
-                  <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} onClick={() => send([[forTheBox(boxListJobs(pack, b.bin, { tall })), "binlist"]], `the ${of(b)} packing list`)}>Packing list</button>
-                  <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} title={tall ? "The shipping face of the box, two labels: the ID label (order, a blank for the weight, customer, Box 1 of N) and the detail label (the teams and sizes in it)" : "The shipping face of the box: order, customer, Box 1 of N"} onClick={() => send([[boxFaceJobs(pack, b.bin), "binlist"]], `the ${of(b)} outside ${tall ? "labels (ID and detail)" : "label"}`)}>{board && tall ? "Outside, both" : "Outside label"}</button>
+                  <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} onClick={() => prints.list(b)}>Packing list</button>
+                  <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} title={tall ? "The shipping face of the box, two labels: the ID label (order, a blank for the weight, customer, Box 1 of N) and the detail label (the teams and sizes in it)" : "The shipping face of the box: order, customer, Box 1 of N"} onClick={() => prints.face(b)}>{board && tall ? "Outside, both" : "Outside label"}</button>
                   {board && tall && <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} title="The outside ID label alone: order, a blank for the weight, customer, Box 1 of N" onClick={() => send([[faceOf(b, "id"), "binlist"]], `the ${of(b)} outside ID label`)}>ID</button>}
                   {board && tall && <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} title="The outside detail label alone: the teams and sizes in the box" onClick={() => send([[faceOf(b, "detail"), "binlist"]], `the ${of(b)} outside detail label`)}>Detail</button>}
                   {board && <button style={{ ...smBtn, opacity: lacking.get(b.bin) ? 1 : 0.4 }} disabled={!lacking.get(b.bin)} title="What this box's team or size lacks, and why (for the order form)" onClick={() => send([[notInBoxJobs(pack, b.bin, b.label), "binlist"]], `the ${of(b)} NOT IN BOX list`)}>NOT IN BOX{lacking.get(b.bin) ? ` · ${lacking.get(b.bin)}` : ""}</button>}
@@ -7097,12 +7216,12 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
           </>
         )}
 
-        {pack && shipCard && (shipCard.orders.length > 1 || shipCard.boxes.some(b => (b.orders || []).some(o => String(o) !== String(pack.orderNumber)))) && (
+        {shipShown && (
           <div data-testid="print-shipment">
             <div style={secSt}>🚚 The shipment · {shipCard.orders.map(o => o.order).join(" + ")} · {shipCard.boxes.length} {shipCard.boxes.length === 1 ? "box" : "boxes"}{shipCard.complete ? " · complete" : ""}</div>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-              <button data-testid="print-shipment-faces" style={{ ...bigBtn, opacity: shipPlan ? 1 : 0.4 }} disabled={!shipPlan} onClick={async () => { const l = await shipFaces(); if (await many(l.length * (tall ? 2 : 1), "outside labels")) send([[l, "binlist"]], "every outside label of the shipment"); }}>Outside labels · every box{shipPlan ? ` · Box 1–${shipPlan.y} of ${shipPlan.y}` : ""}</button>
-              {shipPlan && shipCard.orders.length > 1 && <button style={smBtn} onClick={() => send([[shipmentWhereJobs(shipPlan, { orders: shipCard.orders.map(o => o.order), placeName: stationLabel }), "binlist"]], "where each box is")}>Where each box is</button>}
+              <button data-testid="print-shipment-faces" style={{ ...bigBtn, opacity: shipPlan ? 1 : 0.4 }} disabled={!shipPlan} onClick={async () => { const l = await shipFaces(); if (await many(l.length * (tall ? 2 : 1), "outside labels")) prints.shipFaces(l); }}>Outside labels · every box{shipPlan ? ` · Box 1–${shipPlan.y} of ${shipPlan.y}` : ""}</button>
+              {shipPlan && shipCard.orders.length > 1 && <button style={smBtn} onClick={prints.shipWhere}>Where each box is</button>}
               {!shipPlan && <span style={{ fontSize: 15, color: "var(--k-ink-2)" }}>The outside labels (Box N of Y) print once every box of the shipment is closed: {shipCard.boxes.filter(b => b.state === "open").map(b => `Box ${b.n}`).join(", ") || "no box closed yet"}{shipCard.boxes.some(b => b.state === "open") ? " still open" : ""}.</span>}
               {shipPlan?.early && <span data-testid="print-shipment-early" style={{ fontSize: 15, color: "var(--k-amber-ink-2)" }}>Every box is closed, but {shipCard.waiting.join(", ")} {shipCard.waiting.length === 1 ? "is" : "are"} not finished: Y counts the {shipPlan.y} {shipPlan.y === 1 ? "box" : "boxes"} closed now.</span>}
             </div>
@@ -7111,8 +7230,8 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
                 <div key={b.n} style={rowSt} data-testid={`print-shipment-box-${b.n}`}>
                   <div style={{ fontFamily: FONT_DISPLAY, fontSize: 26, fontWeight: 900, color: b.state === "open" ? "var(--k-blue-ink)" : "var(--k-ink-3b)", minWidth: 130, lineHeight: 1, whiteSpace: "nowrap" }}>Box {shipPlan ? `${shipPlan.boxes.find(p => p.n === b.n)?.x ?? b.n} of ${shipPlan.y}` : b.n}</div>
                   <div style={{ flex: 1, fontSize: 16, color: "var(--k-ink-1)" }}>{(b.parts || []).map(p => `${p.order} · ${p.n}`).join(" + ") || `${b.count} in it`} <span style={{ color: "var(--k-ink-3)" }}>· {b.state === "closed" ? `closed${b.closedBy?.station ? ` at ${stationLabel(b.closedBy.station)}` : ""}${b.weight !== null && b.weight !== undefined ? ` · ${b.weight} lb` : ""}` : b.holder ? `open at ${stationLabel(b.holder)}` : "open · let go"}</span></div>
-                  <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} onClick={async () => send([[shipmentBoxList(b.n, (await shipBoxes([b.n]))[b.n]), "binlist"]], `the Box ${b.n} packing list`)}>Packing list</button>
-                  <button style={{ ...smBtn, opacity: shipPlan ? 1 : 0.4 }} disabled={!shipPlan} title={shipPlan ? "Its two outside labels, Box N of Y" : "Prints once every box of the shipment is closed"} onClick={async () => send([[await shipFaces(b.n), "binlist"]], `the Box ${b.n} outside labels`)}>Outside label</button>
+                  <button style={{ ...smBtn, opacity: b.count ? 1 : 0.4 }} disabled={!b.count} onClick={() => prints.shipList(b)}>Packing list</button>
+                  <button style={{ ...smBtn, opacity: shipPlan ? 1 : 0.4 }} disabled={!shipPlan} title={shipPlan ? "Its two outside labels, Box N of Y" : "Prints once every box of the shipment is closed"} onClick={() => prints.shipFace(b)}>Outside label</button>
                 </div>
               ))}
             </div>
@@ -7125,11 +7244,11 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
                 2026). The sign-off ticket is back on the station (2 Dec 2026), under Order form below. */}
             <div style={secSt}>Damaged box · {inDamaged.length} in it</div>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <button style={smBtn} onClick={() => send([[[damagedBoxLabel(pack)], "binticket"]], "the DAMAGED box label")}>Its label</button>
+              <button style={smBtn} onClick={prints.damagedBox}>Its label</button>
             </div>
             <div style={secSt}>Missing · {missN} in no box{missN ? ` · ${sum.counts.failed} flagged · ${sum.counts.marked} marked missing · ${sum.counts.notScanned} not scanned` : ""}</div>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <button style={{ ...smBtn, opacity: missN ? 1 : 0.4 }} disabled={!missN} title="Every garment of the order that is in no box, and why" onClick={async () => { if (await many(missCount ?? missJobs.length, "labels")) send([[missJobs, "binlist"]], "the missing list"); }}>Missing list{missCount === null ? "" : ` · ${missCount}`}</button>
+              <button style={{ ...smBtn, opacity: missN ? 1 : 0.4 }} disabled={!missN} title="Every garment of the order that is in no box, and why" onClick={async () => { if (await many(missCount ?? missJobs.length, "labels")) prints.missing(); }}>Missing list{missCount === null ? "" : ` · ${missCount}`}</button>
             </div>
             {board && (
               <>
@@ -7145,16 +7264,16 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
                 passed per size, the totals and two lines to sign, Operator and Supervisor. A past order prints the way it was finished. */}
             <div style={secSt}>Order form</div>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <button style={smBtn} title="The order, the passed garments per size, the totals, and two lines to sign: Operator and Supervisor" onClick={() => send([[signoffJobs({ ...pack, final: true }, { date: localDateStamp(), time: localTimeStamp().slice(11, 16), station: stationLabel(pack.station), operator: pack.operator || "" }), "binlist"]], "the sign-off ticket")}>Sign-off ticket</button>
+              <button style={smBtn} title="The order, the passed garments per size, the totals, and two lines to sign: Operator and Supervisor" onClick={prints.signoff}>Sign-off ticket</button>
             </div>
             <div style={secSt}>Flag tickets · {flags.length}</div>
             {flags.length === 0 ? <div style={{ color: "var(--k-ink-4)" }}>No flags on this order.</div> : (
               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                {flags.length > 1 && <div><button style={smBtn} onClick={async () => { if (await many(flags.length, "flag tickets")) send([[flagJobs(pack, flags.map(f => f.id), tagOf), "flag"]], "every flag ticket"); }}>All {flags.length} tickets</button></div>}
+                {flags.length > 1 && <div><button style={smBtn} onClick={async () => { if (await many(flags.length, "flag tickets")) prints.flags(); }}>All {flags.length} tickets</button></div>}
                 {flags.slice(0, 60).map(f => (
                   <div key={f.id} style={rowSt}>
                     <div style={{ flex: 1, fontSize: 16, color: "var(--k-ink-1)" }}><strong>#{f.match?.number ?? f.detected?.number ?? "?"}</strong> {f.match?.name ?? f.detected?.name ?? ""} <span style={{ color: "var(--k-red-ink-2)" }}>{f.reason}</span></div>
-                    <button style={smBtn} onClick={() => send([[flagJobs(pack, [f.id], tagOf), "flag"]], `the ticket of #${f.match?.number ?? "?"}`)}>Print ticket</button>
+                    <button style={smBtn} onClick={() => prints.flag(f)}>Print ticket</button>
                   </div>
                 ))}
               </div>
@@ -9384,6 +9503,7 @@ export default function App() {
   }, [resetOrder, hubRosterId, pickedUp, reportNow, journal, returnTo, orderNumber]);
   // ── Finish later (23, 24): the order, whole, goes to the server's disk; any station picks it up ──
   const [showPark, setShowPark] = useState(false);
+  const parkRef = useRef(null);   // its card, for the Stream Deck's BACK
   const [packNext, setPackNext] = useState(null);   // "📦 Pack order Y": { n, from, done } while the Pack an order screen is up over Packing, else null
   const [parkErr,  setParkErr]  = useState("");
   const [parking,  setParking]  = useState(false);
@@ -10992,7 +11112,8 @@ export default function App() {
       )}
       {showPark && (
         <div style={modalBg}>
-          <div style={{ ...modalCard, position: "relative", maxWidth: 640, width: "92vw" }}>
+          <div ref={parkRef} style={{ ...modalCard, position: "relative", maxWidth: 640, width: "92vw" }}>
+            <DeckBack elRef={parkRef} onBack={() => closeDialog(() => { setShowPark(false); setParkErr(""); })} />{/* BACK = Keep going */}
             <CardBrand />
             <div style={{ ...titleSt, fontSize: 32, marginBottom: 8 }}>⏸ Finish order {orderNumber} later?</div>
             {/* Plain words and big numbers (the owner, 19 Nov 2026: "Still out" was confusing). */}

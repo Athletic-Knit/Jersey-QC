@@ -1,6 +1,7 @@
 // Floor: one tile a station, always in the same place (every station in config.js, then any other
 // that reports). A tile says who, which order, how far, and ONE status; the counts of flags and
-// reads not confirmed show only when there are some. A click opens the station panel for more.
+// reads not confirmed show only when there are some. A click opens the station panel for more, also when
+// nobody has signed in there (Arshil, 23 Dec 2026: its queue can be set up before the day starts).
 // No flag lists here (the owner, 2 Dec 2026): they are on the Repairs tab.
 // Reads only what Board.jsx polled (stations, rosters, calls, the repair count); it writes nothing to the hub.
 // Guide: docs/features/BOARD.md.
@@ -21,8 +22,8 @@ function Tile({ id, s, stale, call, dim, queue = [], onOpen, onAssign }) {
   const waiting = st.text === "Waiting for an order" || st.text === "No one signed in" || st.text.startsWith("Signed out");
   const border = call && !call.coming ? "var(--k-red)" : "var(--k-rule)";
   return (
-    <Panel data-testid={`tile-${id}`} onClick={() => s && onOpen(id)}
-      style={{ padding: "18px 20px", cursor: s ? "pointer" : "default", border: `${call && !call.coming ? 3 : 1}px solid ${border}`, opacity: dim ? 0.55 : 1, display: "flex", flexDirection: "column", gap: 10, minHeight: 210, boxSizing: "border-box" }}>
+    <Panel data-testid={`tile-${id}`} onClick={() => onOpen(id)}
+      style={{ padding: "18px 20px", cursor: "pointer", border: `${call && !call.coming ? 3 : 1}px solid ${border}`, opacity: dim ? 0.55 : 1, display: "flex", flexDirection: "column", gap: 10, minHeight: 210, boxSizing: "border-box" }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
         <div style={{ fontFamily: FONT_DISPLAY, fontSize: 30, fontWeight: 800, color: "var(--k-blue-ink)", lineHeight: 1 }}>{stationLabel(id)}</div>
         <span style={{ flex: 1 }} />

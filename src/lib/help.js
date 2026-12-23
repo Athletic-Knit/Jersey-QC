@@ -782,7 +782,9 @@ export const HELP_TOPICS = [
     steps: [
       "**Scanning**: **SCAN**; on a green **TICK**, then **✓ OK**; on a yellow list **▲ ▼**, then **PICK**.",
       "**Counting**: a size key turns the screen to that size. The **push button** passes the garment.",
-      "**Typing**: the keys are the digits; the bottom right key is the keypad's own button.",
+      "**Typing**: the keys are the digits; the bottom right key is the keypad's own button. In By hand, **TEAM** turns to the next team.",
+      "**PRINT**: a menu. Blue opens a list, green prints. For a box: **BOX LABELS**, the box, then **OUTSIDE** or **INSIDE** (its packing list).",
+      "**BACK** goes back one step, and closes Packing, History and Print.",
       "A dark key does nothing on this screen.",
       "Setting it up: quit the Elgato app, then **⚙ Settings** → Stream Deck → **Connect**.",
     ],
@@ -999,7 +1001,7 @@ export const HELP_TOPICS = [
       "Across the top: **Garments today**, **Stations live** and **Out for repair**.",
       "A tile for each station: the operator, the order, how many are done, the pace, and one word for what it is doing.",
       "Only when there are some: flagged, missing, and orders up next.",
-      "Tap a tile for the station's panel.",
+      "Tap a tile for the station's panel, also when nobody is signed in there.",
     ],
     watch: "\"Not reporting\": the station has gone quiet. After 2 hours its tile goes grey.",
     next: ["board-station", "board-assign", "board-repairs"],
@@ -1008,7 +1010,7 @@ export const HELP_TOPICS = [
   T({
     id: "board-station", board: true, group: "screen", screens: ["board"], added: "2026-12-04", updated: "2026-12-23",
     title: "A station's panel",
-    when: "You tapped a station's tile on the Floor.",
+    when: "You tapped a station's tile on the Floor. It opens also when nobody is signed in there: set up its queue before the day starts.",
     steps: [
       "**Open the order**, or **See the flags**.",
       "**📊 Station summary**: every order the station worked on, today or on the days you pick.",

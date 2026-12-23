@@ -2629,3 +2629,22 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Tests:** `small-fixes-1223.test.js`, two in `scan-journal.test.jsx`, `admin-operators.test.jsx`.
 - **Tried:** the strip on a separate server with printing off, at 1600 × 900. The rename and the extra are covered by tests only.
 - **Help:** yellow-none, retry
+
+## 2026-12-23 · Board: a station's card opens its panel when nobody is signed in
+
+- **Asked for:** Arshil.
+- **Changed:** on the Floor tab every station's card opens its side panel. With nobody signed in it says "Not signed in today." and "No one signed in", and Up next (move, edit, back to planned), Station summary and the assign buttons work. Before, such a card did nothing. `FloorTab.jsx`, `Board.jsx` (`never`), `StationPanel.jsx`.
+- **Tests:** `board-floor-panel.test.jsx`.
+- **Tried:** on a separate server with printing off.
+- **Help:** board-cards, board-station
+
+## 2026-12-23 · Stream Deck: By hand's digits, a way back everywhere, Print as a menu
+
+- **Asked for:** Arshil, after trying it: By hand showed only BACK, Packing and History had no way back, and Print had no keys; Print must list every label and go down to a box's outside or inside label, with BACK at each step. The count screen stays as it is.
+- **Changed:**
+  - By hand's keypad was there but hidden: the form took the deck from the keypad inside it. The innermost screen now has it (`chain` in decklayout.js), and a keypad shows the BACK of the form or dialog it is in (`withOuterBack`). TEAM turns to the next team.
+  - BACK on Packing and its dialogs, History, and Finish later (`useDeckBack`).
+  - Print: `menuKeys`, and one function a label in `PrintModal` (`prints`) that the button and the key both run. A key does not print twice within 3 seconds or while a print is on its way; more than 30 labels asks on the deck.
+- **Tests:** `stream-deck-app.test.jsx` (new), `decklayout.test.js`.
+- **Tried:** the keys of each screen read in a real browser at 1920 x 950, with no deck. Not tried on the real deck, and no label was printed.
+- **Help:** stream-deck

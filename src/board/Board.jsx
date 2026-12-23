@@ -138,7 +138,7 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
   };
   const startUnfinished = () => { setShowPile(true); setStart(null); };
   const repairCount = repairs ? repairs.length : 0;
-  const panelStation = panel ? data.stations.find(s => s.id === panel) : null;
+  const panelStation = panel ? data.stations.find(s => s.id === panel) || { id: panel, never: true } : null;   // `never`: nobody has signed in there, so the hub has no report of it; its queue and summary still open
 
   const badges = useMemo(() => ({
     floor: calls.length ? <Count n={calls.length} tone="red" /> : null,
@@ -209,7 +209,7 @@ export default function Board({ operatorName, onSignOut, onHelp }) {
         </div>
       </div>
 
-      {panelStation && <StationPanel s={panelStation} stale={age(panelStation) > 30} call={calls.find(c => c.station === panelStation.id)} todayStr={todayStr} by={operatorName} paused={!!openOrder || !!bigPhoto || !!assign || !!pick || !!start || !!showPile || !!summaryFor} rosters={rosters} onSummary={() => setSummaryFor(panelStation.id)}
+      {panelStation && <StationPanel s={panelStation} stale={!panelStation.never && age(panelStation) > 30} call={calls.find(c => c.station === panelStation.id)} todayStr={todayStr} by={operatorName} paused={!!openOrder || !!bigPhoto || !!assign || !!pick || !!start || !!showPile || !!summaryFor} rosters={rosters} onSummary={() => setSummaryFor(panelStation.id)}
         onClose={() => setPanel(null)} onOpenOrder={o => setOpenOrder(o)} onAssign={() => assignTo(panelStation.id)} onPickPlanned={() => setPick({ station: panelStation.id })} onEdit={r => setAssign({ editId: r.id })} onChanged={refresh} onMsg={setMsg} />}
       {outside && <OutsideOrderDialog onPrint={order => { setOutside(null); printOutside(order); }} rosters={rosters} by={operatorName} initialOrder={outside.order || ""} initialShipWith={outside.shipWith || []} onClose={() => setOutside(null)} onSaved={() => refresh()} />}
       {assign?.editId && <EditOrderDialog id={assign.editId} stations={data.stations} rosters={rosters} age={age} todayStr={todayStr} by={operatorName} onClose={() => setAssign(null)} onSent={() => { refresh(); }} />}

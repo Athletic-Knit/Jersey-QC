@@ -510,7 +510,9 @@ A small box with 15 lit keys beside the station. **The keys change with the scre
 
 - **Scanning**: **SCAN**; on a green **TICK**, then **✓ OK**; on a yellow list **▲ ▼**, then **PICK**. **RETRY**, **FLAG**, **BY HAND**, **PHOTO**, **PUT ASIDE** and **BACK** are the buttons of the same name.
 - **Counting**: a size key turns the screen to that size. **It does not pass a garment**: the push button does. **MORE** shows more sizes.
-- **Typing**: the keys are the digits, and the bottom right key is the keypad's own button.
+- **Typing**: the keys are the digits, and the bottom right key is the keypad's own button. In **By hand**, **TEAM** turns to the next team.
+- **PRINT**: a menu. **Blue opens a list, green prints.** For a box: **BOX LABELS**, the box, then **OUTSIDE** or **INSIDE** (its packing list). The key says **✓ printed**.
+- **BACK** goes back one step, and closes Packing, History and Print.
 - Finish order and New order are never on it.
 
 To set it up: plug it in, quit the Elgato app, then **⚙ Settings → Stream Deck → Connect**. **"Stream Deck not answering"**: check its cable and carry on with the screen.
@@ -545,7 +547,7 @@ This is the only sound the board makes.
 
 Across the top: **Garments today**, **Stations live** and **Out for repair**. Under it, a tile for each station: the operator, the order, how many are done of how many, the pace, and one word for what it is doing (Scanning, Order done, Waiting for an order, No one signed in, Signed out, Not reporting, Needs help).
 
-Tap a tile for the station's panel:
+Tap a tile for the station's panel. It opens also when nobody is signed in there, so you can set up its queue before the day starts:
 
 - the order's numbers, with **Open the order** and **See the flags**;
 - **📊 Station summary**: every order the station worked on, today or on the days you pick;

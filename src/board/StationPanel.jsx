@@ -27,7 +27,7 @@ export default function StationPanel({ s, stale, call, todayStr, by, paused, ros
   const c = s.counts || {};
   const words = countWords(s.rows);   // an order of garments with no name and no number is counted, not scanned
   const total = c.total || 0, done = total - (c.remaining ?? 0);
-  const st = stationStatus(s, { stale, call });
+  const st = stationStatus(s.never ? null : s, { stale, call });   // `never`: no report of this station (Board.jsx)
   const hasOrder = !!s.orderNumber && total > 0;
   const order = tab => onOpenOrder({ station: s.id, order: s.orderNumber, run: s.orderRun || 0, tab });
   const setNumber = async () => {
@@ -65,7 +65,7 @@ export default function StationPanel({ s, stale, call, todayStr, by, paused, ros
           <div style={{ fontFamily: FONT_DISPLAY, fontSize: 34, fontWeight: 800, color: "var(--k-blue-ink)", flex: 1 }}>{stationLabel(s.id)}</div>
           <Btn kind="quiet" onClick={onClose} title="Close (Esc)" style={{ fontSize: 22 }}>✕</Btn>
         </div>
-        <div style={{ fontSize: 17, marginTop: 4 }}><strong>{s.operatorName || "—"}</strong>{hasOrder ? <> · Order <strong>{s.orderNumber}</strong></> : null}</div>
+        <div style={{ fontSize: 17, marginTop: 4 }}>{s.never ? <span style={{ color: "var(--k-ink-3)" }}>Not signed in today.</span> : <strong>{s.operatorName || "—"}</strong>}{hasOrder ? <> · Order <strong>{s.orderNumber}</strong></> : null}</div>
         {onSummary && <div style={{ marginTop: 10 }}><Btn data-testid="station-summary-open" onClick={onSummary} title="Every order this station worked on today, or on a day or days you pick">📊 Station summary</Btn></div>}
         <div style={{ marginTop: 8 }}><Status tone={st.tone} size={16}>{st.text}{stale && !s.signedOut ? ` · last seen ${fmtMin(Math.round((now - s.updatedAt) / 60000))} ago` : ""}</Status></div>
       </div>

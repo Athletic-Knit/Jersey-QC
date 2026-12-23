@@ -19,7 +19,7 @@ Rejected: the Elgato app sending keystrokes. Its labels are fixed, it cannot sho
 
 ## 2. The keys, screen by screen
 
-Keys are numbered here as on the deck, left to right, top to bottom: 1-5, 6-10, 11-15. **The code counts from 0** (key 1 is index 0). A key with nothing to do is dark. On a screen not listed here (Packing, the Print menu, Settings, Help, the supervisor board, the idle screen) the whole deck is dark, unless a keypad is open on it.
+Keys are numbered here as on the deck, left to right, top to bottom: 1-5, 6-10, 11-15. **The code counts from 0** (key 1 is index 0). A key with nothing to do is dark. On a screen not listed here (Settings, Help, Finish order, the supervisor board, the idle screen) the whole deck is dark, unless a keypad is open on it.
 
 ### Count garments (an order with no roster)
 
@@ -41,10 +41,12 @@ Keys are numbered here as on the deck, left to right, top to bottom: 1-5, 6-10, 
 | | | | | |
 |---|---|---|---|---|
 | 1 | 2 | 3 | ⌫ | CLEAR (where the keypad has it) |
-| 4 | 5 | 6 | 0 | **.** on the weight pad, NEXT NUMBER on Ships with |
+| 4 | 5 | 6 | 0 | **.** on the weight pad, NEXT NUMBER on Ships with, TEAM on By hand |
 | 7 | 8 | 9 | what is typed so far | the keypad's own word: DONE, SAVE, PUT 7 IN, CLOSE THE BOX, NEXT BOX … |
 
 This covers every `ScreenKeys` and `WeightPad`: order number, Ships with, roster search, By hand, the sizes table, Put in / Take out, the weight and the count at Box done, Quick Pass (development only). Letters stay on the screen. On the weight and count pads the last key is lit only while the button it stands for would work.
+
+A keypad inside a form or dialog that has a way back (By hand, Box done, Put in, the Print screen's order number) also shows that **BACK**, on key 5, or on key 10 where key 5 is CLEAR.
 
 ### Scanning
 
@@ -59,7 +61,28 @@ This covers every `ScreenKeys` and `WeightPad`: order number, Ships with, roster
 - **Yellow list:** ▲ ▼ move the highlight, OK reads **PICK** with the row's number and size. A garment just flagged is a tap on the screen only, so PICK stays dark on it.
 - **Red, already done:** OK does the highlighted button. RETRY and FLAG where the screen has them.
 - **Flagged:** OK takes the photo, or reads CONTINUE. BACK reads "wrong size" where it takes a flag back.
-- **By hand:** its keypad has the digits.
+- **By hand:** the digits, BACK, SAVE, and **TEAM**, which turns to the next team of the form's list (a name is typed on the screen). When the number fits several garments, the list that follows is a yellow list: ▲ ▼, PICK, BACK.
+
+### Packing, its dialogs, History, Finish later
+
+**BACK** on key 15, the same as Close (Esc), or as "Keep going" on Finish later. Everything else is on the screen; a dialog with a keypad has its digits too. The Packer's Packing screen has no Close, so no BACK either.
+
+### Print
+
+A menu, a level at a time, with **BACK** on key 15 at each. Choices fill the first four columns, 12 a page; the last column has **ALL** (key 5), **MORE** (key 10, only past 12) and BACK. **Blue opens a level, green prints.** Only what can print now has a key.
+
+| First level | Then |
+|---|---|
+| TEAM / SIZE / ORDER LABELS | ALL, or one team or size |
+| BOX LABELS | ALL (every packing list), or a box, then **OUTSIDE** (its outside label) or **INSIDE** (its packing list) |
+| MISSING LIST, DAMAGED box label, SIGN-OFF ticket | print at once |
+| FLAG LABELS | ALL, or one garment's ticket |
+| SHIPMENT LABELS | only when the order ships with others: ALL outside labels, WHERE each box is, or a box |
+| OTHER ORDER | the digits and FIND; the orders found are then keys |
+
+- The key that printed says printing…, then ✓ printed or NOT PRINTED.
+- **One press, one print**: nothing prints while a print is on its way, and the same key again within 3 seconds does nothing.
+- More than 30 labels asks on the deck first: PRINT or BACK.
 
 **Kept off the deck on purpose:** Finish order, New order, Un-check. Each is rare, final, and better done with eyes on the screen.
 
@@ -69,14 +92,16 @@ One paragraph: the page opens the deck through **WebHID** (Edge or Chrome) with 
 
 | File | What is in it |
 |---|---|
-| `src/lib/decklayout.js` | Pure: the 15 keys of each screen (`countKeys`, `keypadKeys`, `scanKeys`, `cameraKeys`), the colours (`TONES`), pages of sizes, and which screen owns the deck (`createDeckStack`). No device, no React |
+| `src/lib/decklayout.js` | Pure: the 15 keys of each screen (`countKeys`, `keypadKeys`, `scanKeys`, `cameraKeys`, `menuKeys`, `backKeys`; `withOuterBack` adds a form's BACK to its keypad), the colours (`TONES`), pages of sizes, and which screen owns the deck (`createDeckStack`). No device, no React |
 | `src/lib/streamdeck.js` | The device: connect, reconnect, unplugged, brightness, drawing (`createDeckDevice`, `drawKey`, `encodeJpegNow`). Knows nothing about the app |
-| `src/App.jsx` | `useDeck` (a screen says "these are my keys"), `deckInView`, `deckPress`, `stationDeck` (the one deck of the page), `deckSendKey`, `DeckSettings` (⚙ Settings → Stream Deck), the red pill. The screens that call `useDeck`: `ScreenKeys`, `WeightPad`, `ScanOverlay`, `BlanksModal`, and the station itself (the camera screen) |
+| `src/App.jsx` | `useDeck` (a screen says "these are my keys"), `deckInView`, `deckPress`, `stationDeck` (the one deck of the page), `deckSendKey`, `DeckSettings` (⚙ Settings → Stream Deck), the red pill. The screens that call `useDeck`: `ScreenKeys`, `WeightPad`, `ScanOverlay`, `BlanksModal`, `PrintModal`, and the station itself (the camera screen); `useDeckBack` (only BACK): `PackingScreen`, `PackDialog`, `HistoryModal`, Finish later |
 | `src/lib/persist.js` | `loadDeckSettings` / `saveDeckSettings`: `jerseyqc.deck.v1` on the PC, `on` (default yes) and `brightness` (default 60). They belong to the PC, like the camera, so the admin panel does not set them |
 
 Details that matter:
 
 - **In view** (`deckInView`): a screen owns the deck only if the middle of it is not covered. A dialog with no keys, Help or the idle screen over it makes the deck go dark; closing it gives the keys back. A 0.7 s timer catches a cover React does not tell us about.
+- **A screen inside another one wins** (`chain` in `createDeckStack`): React adds a form's keypad before the form itself, so By hand once showed only the form's BACK.
+- **A Print key runs the button's own function** (`prints` in `PrintModal`), so the two cannot print different labels.
 - **OK, RETRY, ▲ ▼ and SCAN are sent as the station's own keys** (`deckSendKey`), so the screen's key handler decides, with its quiet times and mouse-only rules. FLAG, BACK, PHOTO and BY HAND press the button itself, never a disabled or mouse-only one.
 - **A key that bounces** within 80 ms is one press.
 - **The library loads only when a deck is used** (`loadLib`), so a station with none never downloads it.
@@ -103,7 +128,7 @@ If the browser refuses WebHID on a PC (a policy), the fallback is the Edge polic
 | "No Stream Deck connected" | Never allowed at this address, or the box is unticked | Connect |
 | The deck is not in the browser's list | The Elgato app holds it, or a charge-only cable | Quit the app; another cable or port |
 | Red pill **Stream Deck not answering** | Unplugged, or the Elgato app took it | Check the cable, quit the app. It comes back by itself |
-| All keys dark | The screen up now has no keys for the deck | Normal |
+| All keys dark, or only BACK | The screen up now has no other keys for the deck | Normal |
 
 ## 5. Rules (do not break these)
 
@@ -124,6 +149,7 @@ If the browser refuses WebHID on a PC (a policy), the fallback is the Edge polic
 | 11 Dec 2026 | A cheaper 15-key pad ("Serounder", about CA$129) looked at: no library lets a web page drive it. MK.2 recommended (about CA$200-210 a station; check the price before buying) |
 | 21 Dec 2026 | Key layouts approved from a mock-up (Arshil) |
 | 22 Dec 2026 | Size keys only change the size and never pass; 12 sizes a page, with FLAG, PACKING and MORE. DUPLICATE is behind FLAG; Undo and Box done stay on the screen (Arshil) |
+| 23 Dec 2026 | After trying it: By hand's digits, a BACK on Packing and History, Print as a menu down to a box's outside or inside label. The count screen stays as it is (Arshil). BACK on Finish later and TEAM on By hand added with them |
 
 ## 7. Tests, and trying it
 
@@ -132,6 +158,7 @@ No API tokens needed.
 - `src/lib/__tests__/decklayout.test.js`: every layout, dark keys, pages, which screen owns the deck.
 - `src/lib/__tests__/streamdeck-pump.test.js`: the drawing loop sends only the newest picture, the key in hand first.
 - `src/__tests__/stream-deck.test.jsx`: the real count screen and keypads, pressed with `deckPressKey(i)` and read with `deckKeysNow()` (exported from App.jsx for tests; no device).
+- `src/__tests__/stream-deck-app.test.jsx`: the whole station: By hand, Packing, History, Finish later and the Print menu.
 - **With a real deck** (nothing above covers it): connect, reload, unplug and plug back in mid-order, close and reopen the browser, a full count order, a scan to each colour of screen, Box done with a weight.
 
 ## 8. Known limits and open questions
