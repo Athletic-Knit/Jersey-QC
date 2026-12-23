@@ -7114,7 +7114,7 @@ export function PrintModal({ current = null, tagOf, onClose, onPrinted, board = 
       const m = deckMenu();
       if (act === "more") { setDeckPage(p => (p + 1) % pageCount(m.items.length)); return; }
       if (act === "back") {   // one level up; at the first level the past order gives way to this station's, then the screen closes
-        if (keys === "order") leave();
+        if (keys === "order") { setKeys(null); leave(); }
         else if (found?.status === "done" && found.orders.length && !deckAt.length) setFound(null);
         else if (deckAt.length) deckGo(deckAt.slice(0, -1));
         else if (past && current) openCurrent();
