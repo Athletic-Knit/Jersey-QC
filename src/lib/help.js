@@ -134,7 +134,7 @@ export const HELP_TOPICS = [
       "A bad photo (a fold, a hand in the way)? **↻ Retry scan**.",
       "Otherwise press **🚩 Flag** and pick one:",
       "• **No size tag**: the garment has none.",
-      "• **Duplicate**: this garment has already passed once. Pick its size.",
+      "• **Duplicate**: this garment has already passed once. Pick its size. When the order has no garment of that size, the app flags it as an extra (not on the roster) instead.",
       "• **Not on the roster**: it is not in this order. Pick its size (tick **Goalie garment** if it is one).",
       "Two tickets print: one on the garment, one on the back of the order form. Put the garment in the **DAMAGED** box.",
     ],
@@ -340,7 +340,7 @@ export const HELP_TOPICS = [
     steps: [
       "**↻ Retry scan** takes the picture again. On a green it is a mouse click only.",
       "**⏸ Put aside** (top left) closes the screen without an answer.",
-      "After both, an amber strip says the garment is **NOT checked**. Tap the strip to bring the screen back, or scan the garment again.",
+      "After both, an amber strip on the camera picture says the garment is **NOT checked**. Tap the strip to bring the screen back, or scan the garment again.",
     ],
     watch: "Not confirmed, not in the box.",
     next: ["notconfirmed", "idle"],

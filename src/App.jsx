@@ -25,7 +25,7 @@
 //                                    order start and finish, the station layout
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo, Fragment, lazy, Suspense, createContext, useContext, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
-import { setBinBase, getBinBase, teamLabel, orderTeamNumbers, countWords, lastPassedText, isBlankRow, SCAN_WORDS, COUNT_WORDS, parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, binCount, binFieldOf, binOfRow, binContents, closeBin, boxNameWithCarried, bySize, dropFromClosed, listReprinted, putInClosed, clearLeft, inBin, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, carriedParts, blankGroups, sortCandidates, capSameRows, lastSizeRank, lastSizeLetter, shortSize, asGoalie, isGoalieSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS, subsOf, boxOfPart, subKeyOfRow, moveBox, mapEntries, partFieldOf, packable, withBoxes, explicitBins, putInBox, openBoxWith, outOfBox, packCounts, addCarriedBox } from "./lib/roster.js";
+import { sizeInOrder, setBinBase, getBinBase, teamLabel, orderTeamNumbers, countWords, lastPassedText, isBlankRow, SCAN_WORDS, COUNT_WORDS, parseCSV, parseExcel, normaliseRosterRows, buildBinMap, binFor, binEntries, groupEntries, keyOfRow, binCount, binFieldOf, binOfRow, binContents, closeBin, boxNameWithCarried, bySize, dropFromClosed, listReprinted, putInClosed, clearLeft, inBin, binOrder, boxParts, twoPartBox, modernBins, BIN_BY, displayColumns, extraColumns, CORE_COLUMNS, orderNumberOf , nextRowId, teamKey, sortRoster, ROSTER_SORTS, rosterChoices, rosterMatches, shortages, jerseyList, carriedParts, blankGroups, sortCandidates, capSameRows, lastSizeRank, lastSizeLetter, shortSize, asGoalie, isGoalieSize, sizeChoiceGroups, LIST_SORTS, shipWithOf, orderList, shipParts, shipJoin, shipNorm, shipPress, shipRemove, ALL_KEY, BLANK_KEY, openBoxKeys, isCarriedKey, typedRoster, allBlank, SIZE_GROUPS, subsOf, boxOfPart, subKeyOfRow, moveBox, mapEntries, partFieldOf, packable, withBoxes, explicitBins, putInBox, openBoxWith, outOfBox, packCounts, addCarriedBox } from "./lib/roster.js";
 import { repeatsOfOrder, repeatLine } from "./lib/repeats.js";
 import MeasureOverlay from "./MeasureOverlay.jsx";
 import { learnTable, loadTable, calibrate as calibrateCamera } from "./lib/measurecam.js";
@@ -3007,7 +3007,7 @@ export function ScanOverlay({ state, actions, binMap, extraCols, jerseyType = ""
   const [nudge, setNudge] = useState("");
   const nudgeTimer = useRef(null);
   const showNudge = useCallback(() => {
-    setNudge(`That's the retry pedal — ${formatKey(confirmKey)} confirms`);
+    setNudge(`Retry here is a mouse click only — ${formatKey(confirmKey)} confirms`);
     clearTimeout(nudgeTimer.current); nudgeTimer.current = setTimeout(() => setNudge(""), 5000);
   }, [confirmKey]);
   useEffect(() => () => clearTimeout(nudgeTimer.current), []);
@@ -6770,7 +6770,7 @@ export function BlanksModal({ groups, boxOf, last, lastFlag = null, scanKey, onC
             {flagStep === null && (
               <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center", flexShrink: 0 }}>
                 {cur.next ? (lockLeft && !toTick.length ? (
-                  <button type="button" onClick={pass} data-testid="pass-locked" title="A pass was just made: the pedal passes nothing until the count ends (Station defaults in the admin panel)" style={bigBtn("var(--k-green-locked)", "var(--k-page)")}>
+                  <button type="button" onClick={pass} data-testid="pass-locked" title="A pass was just made: the push button passes nothing until the count ends (Station defaults in the admin panel)" style={bigBtn("var(--k-green-locked)", "var(--k-page)")}>
                     ⏳ Next pass in {lockLeft} s
                   </button>
                 ) : (
@@ -10288,7 +10288,9 @@ export default function App() {
       const sizeText = o.goalie && size ? asGoalie(size) : String(size || "");   // the size as it reads on the ticket (AG-XL, UAT 14 Dec 2026)
       const sizeBack = { ...o, threw: "" };   // where Back on the flagged screen returns
       const who = flaggedAs(o);
-      if (o.kind === "dup") {   // one more of a number and size that has passed: flagged with no row, the size on the ticket
+      // A size no garment of the order has cannot be a duplicate: it is an extra (Arshil, 23 Dec 2026).
+      const extraSize = o.kind === "dup" && !!sizeText && !sizeInOrder(roster, sizeText);
+      if (o.kind === "dup" && !extraSize) {   // one more of a number and size that has passed: flagged with no row, the size on the ticket
         const row = { number: who.number, name: who.name, team: who.team, size: sizeText, goalie: !!o.goalie, noRow: true };
         const reason = `Duplicate — #${row.number || "?"}${row.size ? " " + shortSize(row.size) : ""}`;
         const entry = { id: o.scan?.id || Date.now(), detected: d, thumb: o.scan?.smallThumb, photo: o.scan?.photo || null, match: row, status: S_FLAGGED, reason, dup: true, ...stamp() };
@@ -10298,7 +10300,8 @@ export default function App() {
         playTone("flag"); return;
       }
       commitTyped(o, { number: who.number, name: who.name, size: sizeText, team: who.team }, null, true);
-      setOverlay(cur => (cur?.mode === "supervisor" ? { ...cur, sizeBack } : cur));
+      if (extraSize && o.journalId !== undefined && o.journalId !== null) setJournal(j => settleEntry(j, o.journalId, SETTLED.flagged, operatorName));   // flagged from its Not confirmed card
+      setOverlay(cur => (cur?.mode === "supervisor" ? { ...cur, sizeBack, ...(extraSize ? { reason: `Extra, not a duplicate: no ${shortSize(sizeText)} in this order.` } : {}) } : cur));
     },
     // Back on the flagged screen of an extra jersey or a duplicate: the flag is taken
     // back and the size asked again; the tickets that printed are thrown away.
@@ -10846,6 +10849,22 @@ export default function App() {
     } });
 
   // ── Render ────────────────────────────────────────────────────────────────
+  // The strip after a Retry, Put aside or idle ("#N is NOT checked"), and the short "No garment in view" notice. They sit in
+  // the camera's panel (Arshil, 23 Dec 2026: over the middle of the screen they hid the Pass, Mis · Dup · Flag and Not
+  // confirmed pills), on the picture above "Press Enter to scan"; on Upload they are a line at the top of the panel.
+  const stripSt = { background: "var(--k-field)", color: "var(--k-amber-ink-2)", border: "2px solid var(--k-amber)", borderRadius: 14, padding: "10px 16px", fontSize: 19, fontWeight: 800, lineHeight: 1.25, textAlign: "center", boxShadow: "0 4px 16px rgba(0,0,0,0.4)" };
+  const stripPlace = inputMode === "camera" ? { position: "absolute", left: 12, right: 12, bottom: 54, zIndex: 5 } : { margin: "12px 14px 0" };
+  const cameraStrip = noJersey
+    ? <div role="status" style={{ ...stripSt, ...stripPlace, pointerEvents: "none" }}>{noJersey}</div>
+    : retried && !overlay ? (
+      <div role={retried.overlay ? "button" : undefined} data-testid="retried-strip" title={retried.overlay ? "Tap to bring that screen back" : undefined}
+        onMouseDown={e => e.preventDefault()}
+        onClick={() => { const o = retried.overlay; if (!o) return; reopenJ(o.scan?.jid); setRetried(null); setOverlay(o); }}
+        style={{ ...stripSt, ...stripPlace, cursor: retried.overlay ? "pointer" : "default" }}>
+        {retried.aside ? "⏸ Put aside" : retried.idle ? "⏸ Left while idle" : "↻ Scanned again"} · {retried.number || retried.name ? `#${retried.number || "?"}${retried.name ? " " + retried.name : ""} is` : "that garment is"} NOT checked{retried.aside || retried.idle ? "" : " — kept under Not confirmed"}{retried.overlay ? " · tap to bring it back" : ""}
+      </div>
+    ) : null;
+
   return (
     <div style={{ fontFamily: FONT_UI, background: "var(--k-page)", height: "100%", color: "var(--k-ink-1)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
 
@@ -10937,19 +10956,6 @@ export default function App() {
       {showHelp && <HelpModal key={showHelp} screen={showHelp} screenKeys={!canSupervise} onClose={() => closeDialog(() => setShowHelp(null))}
         call={showHelp === "board" ? undefined : { open: helpCall, error: helpCallErr, onCall: callSupervisor, onCancel: cancelHelpCall }} />}
 
-      {retried && !overlay && !noJersey && (
-        <div role={retried.overlay ? "button" : undefined} data-testid="retried-strip" title={retried.overlay ? "Tap to bring that screen back" : undefined}
-          onMouseDown={e => e.preventDefault()}
-          onClick={() => { const o = retried.overlay; if (!o) return; reopenJ(o.scan?.jid); setRetried(null); setOverlay(o); }}
-          style={{ cursor: retried.overlay ? "pointer" : "default", position: "fixed", top: 72, left: "50%", transform: "translateX(-50%)", zIndex: 1950, background: "var(--k-field)", color: "var(--k-amber-ink-2)", border: "2px solid var(--k-amber)", borderRadius: 999, padding: "10px 22px", fontSize: 20, fontWeight: 800, boxShadow: "0 8px 30px rgba(0,0,0,0.5)", whiteSpace: "nowrap" }}>
-          {retried.aside ? "⏸ Put aside" : retried.idle ? "⏸ Left while idle" : "↻ Scanned again"} · {retried.number || retried.name ? `#${retried.number || "?"}${retried.name ? " " + retried.name : ""} is` : "that garment is"} NOT checked{retried.aside || retried.idle ? "" : " — kept under Not confirmed"}{retried.overlay ? " · tap to bring it back" : ""}
-        </div>
-      )}
-      {noJersey && (
-        <div style={{ position: "fixed", top: 72, left: "50%", transform: "translateX(-50%)", zIndex: 1950, background: "var(--k-field)", color: "var(--k-amber-ink-2)", border: "2px solid var(--k-amber)", borderRadius: 999, padding: "10px 22px", fontSize: 20, fontWeight: 800, boxShadow: "0 8px 30px rgba(0,0,0,0.5)", pointerEvents: "none" }}>
-          {noJersey}
-        </div>
-      )}
       {/* No team labels on the done screen: the set-out screen (z 1500) would open under it; the Print menu has them (review, 25 Nov 2026). */}
       {packingUp && (<WordsContext.Provider value={orderWords}>
         <PackingScreen startTab={showPacking === "summary" ? "summary" : "packing"} orderNumber={orderNumber} by={binFieldOf(binMap)} open={openShown} closed={closedList} cap={boxCap} short={shortByBox} damaged={flaggedRows}
@@ -11276,6 +11282,7 @@ export default function App() {
                         <div style={{ width: 220, height: 132, border: "3px solid rgba(255,255,255,0.4)", borderRadius: 8, boxShadow: "0 0 0 9999px rgba(0,0,0,0.25)" }} />
                       </div>
                     )}
+                    {cameraStrip}
                     {scanning && (
                       <div style={{ position: "absolute", inset: 0, background: "var(--k-tint-blue)", display: "flex", alignItems: "center", justifyContent: "center" }}>
                         <div style={{ color: "#fff", fontWeight: 700, fontSize: 26, background: "rgba(0,0,0,0.65)", padding: "14px 32px", borderRadius: 999 }}>⏳ Reading…</div>
@@ -11327,6 +11334,7 @@ export default function App() {
                 </div>
               )}
 
+              {inputMode === "upload" && cameraStrip}
               {inputMode === "upload" && (
                 <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 20, gap: 12 }}>
                   {thumb

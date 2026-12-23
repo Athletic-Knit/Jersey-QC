@@ -338,6 +338,43 @@ describe("the scan journal, after the review", () => {
     expect(loadSession().journal).toHaveLength(1);
   });
 
+  it("Duplicate in a size the order does not have is an extra, not a duplicate (Arshil, 23 Dec 2026); the wrong size can be taken back", async () => {
+    await resumeOrder();   // the order has A-L and A-M
+    await scan(read("55", "NOBODY"));
+    fireEvent.click(await screen.findByRole("button", { name: /🚩 Flag/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Duplicate/ }));
+    await screen.findByText("Duplicate — what size is it?");
+    fireEvent.click((await screen.findAllByRole("button", { name: "XL" }))[1]);   // the adult one
+    await screen.findByText("FLAGGED");
+    await screen.findByText(/Extra, not a duplicate: no A-XL in this order/);
+    expect(loadSession().log[0]).toMatchObject({ status: "flagged", match: { number: "55", size: "A-XL", offRoster: true } });
+    expect(loadSession().log[0].reason).toMatch(/^Not on the roster — #55/);
+    expect(loadSession().log[0].dup).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: /Back · wrong size/ }));
+    await screen.findByText("Duplicate — what size is it?");
+    fireEvent.click((await screen.findAllByRole("button", { name: "L" }))[1]);
+    await screen.findByText("FLAGGED");
+    expect(loadSession().log[0]).toMatchObject({ dup: true, match: { size: "A-L", noRow: true } });
+  });
+
+  it("the strip after a Retry sits in the camera's panel, never over the header's pills; the retry key on a green says it is a mouse click", async () => {
+    await resumeOrder();
+    await scan(read("12", "SMITH"));
+    await screen.findByText(/Confirm · \d+ to check/);
+    await act(async () => {});   // the screen's key listener is on
+    act(() => { fireEvent.keyDown(document.body, { key: "r", code: "KeyR", bubbles: true }); });
+    await screen.findByText(/Retry here is a mouse click only/);
+    fireEvent.click(screen.getByRole("button", { name: /Retry scan/ }));
+    const strip = await screen.findByTestId("retried-strip");
+    expect(strip.style.position).not.toBe("fixed");
+    fireEvent.click(screen.getByRole("button", { name: /📷 Webcam/ }));
+    const onCamera = screen.getByTestId("retried-strip");
+    expect(onCamera.style.position).toBe("absolute");
+    expect(onCamera.parentElement.querySelector("video")).toBeTruthy();   // on the picture
+    fireEvent.click(onCamera);                                            // a tap brings the screen back
+    await screen.findByText(/Confirm · \d+ to check/);
+  });
+
   it("New order sends the order's reads in its last report before the station is cleared", async () => {
     await resumeOrder({ journal: [kept(190, roster[1])] });
     fireEvent.click(screen.getByRole("button", { name: /🏁 Finish order/ }));

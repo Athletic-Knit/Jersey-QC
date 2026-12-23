@@ -19,7 +19,6 @@ What is still open, and what is planned. The app is a first prototype in UAT wit
 - [ ] **A real roster file from Polina**: does it carry more that the app could use?
 - [ ] **Garments still out: Finish later, or Finish order?** The operator guide and Help say Finish later, because an order finished too early cannot get a new box when the garment comes back, and its "Box N of Y" labels print too soon. Arshil still has to confirm it.
 - [ ] **Damage photos**: optional today; make them required?
-- [ ] **Duplicate should never ask the size.** From a list or a red screen it still does.
 - [ ] **Idle times beside a name.** The board shows the operator's name beside the station's idle time; the owner decided on 9 Nov 2026 that idle spells carry no name.
 - [ ] **A red read walked away from** is cleared by the next garment's pass within 2 minutes. Should it stay on the Not confirmed list?
 - [ ] **How exact the count by weight must be**: today one missing garment is not noticed (more than 2 garments and 5%).

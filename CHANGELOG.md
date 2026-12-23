@@ -2617,3 +2617,15 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
   - Deleted: `HANDOFF.md` (its rules are in `CLAUDE.md`, its open items in `ROADMAP.md`), `DEMO-CHECKLIST.md`, `docs/features/BOX-PACKING-RESEARCH.md` (a few lines kept in PACKING), `docs/DATABASE-SETUP.md` (merged into `docs/DATABASE.md`).
 - **Not done:** no code was changed. Problems found in the app while reading it are for a later change. Noam's records (`docs/reports`, `DATABASE-CHANGES`, `TESTING-DATABASE`) stay until Noam has been asked.
 - **Help:** shipment-complete, idle, board-hub-down, board-sizes, green, stopsign, yellow, yellow-none, red, scanfailed, already, flagged, locate, clean, noview, setout, done, signin, setup, scan, retry, byhand, blanks, typed-order, socks-in-box, hand-packed-box, flag, flag-passed, missing, find, packer, shared-boxes, packing, startbox, openbox, boxdone, boxlabels, change-label, summary, print, finish, notconfirmed, later, pickup, stillout, history, issues, settings, stream-deck, printer, offline, notsaving, resume, wrong-green, garment-in-box, pills, inspect, boxwords, damaged-box, sorter, board-calls, board-cards, board-station, board-assign, board-queue, board-planned, board-orders, board-outside, board-edit, board-repairs, board-tags, board-reports, board-print, board-a4, board-pile, board-operators, board-notconfirmed
+
+## 2026-12-23 · Four small fixes: an operator's PIN on a rename, Duplicate and extra, the strip over the pills, "pedal"
+
+- **Asked for:** Arshil, after the review of the documents.
+- **Changed:**
+  - Admin panel → Operators: each name has **Rename**, and the operator's own PIN stays with it (`renames` in `PUT /settings/operators`, `nextOperatorPins`). Before, a name could only be removed and added again, which lost the PIN. "Use the .env.local list" keeps the PINs of the names on that list.
+  - 🚩 Flag → Duplicate from a list or a red screen still asks the size; a size no garment of the order has is now flagged as an extra ("Not on the roster"), and the FLAGGED screen says so (`sizeInOrder` in roster.js). When it cannot be told (a garment with no size, sock lengths), it stays a duplicate.
+  - The strip after a Retry, Put aside or idle ("#N is NOT checked") and the "No garment in view" notice sit on the camera picture (`cameraStrip` in App.jsx); they hid the Pass, Mis · Dup · Flag and Not confirmed pills.
+  - "Pedal" is gone from the screens: the green screen says "Retry here is a mouse click only", the count screen's hint and the admin panel's Station defaults say "push button".
+- **Tests:** `small-fixes-1223.test.js`, two in `scan-journal.test.jsx`, `admin-operators.test.jsx`.
+- **Tried:** the strip on a separate server with printing off, at 1600 × 900. The rename and the extra are covered by tests only.
+- **Help:** yellow-none, retry

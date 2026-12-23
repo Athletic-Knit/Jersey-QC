@@ -9,7 +9,7 @@ A few words used throughout:
 | Word | Meaning |
 |---|---|
 | **Roster** | The list of every garment in the order: name, number, team, size |
-| **Push button** | The one big button at the station. It scans a garment when no result screen is open, and presses the highlighted button when one is. (A few screens still call it "the pedal".) |
+| **Push button** | The one big button at the station. It scans a garment when no result screen is open, and presses the highlighted button when one is. |
 | **Spot** | The place on the table where the garments of one team (or one size) wait until they go in a box |
 | **Box** | A packing box. You start one when you are ready to pack, and it gets the next number: Box 1, Box 2, Box 3 … |
 | **Flag** | Marking a garment as faulty, so it goes to the supervisor and not in a team's box |
@@ -185,7 +185,7 @@ Good to know:
 - A bad photo (a fold, a hand in the way)? **↻ Retry scan**.
 - Otherwise **🚩 Flag**, then:
   - **No size tag**: the garment has none.
-  - **Duplicate**: this garment has already passed once. Pick its size.
+  - **Duplicate**: this garment has already passed once. Pick its size. When the order has no garment of that size, the app flags it as an extra (not on the roster) instead.
   - **Not on the roster**: it is not in this order. Pick its size (tick **Goalie garment** if it is one).
 
 ### The red screens
@@ -201,7 +201,7 @@ Good to know:
 - **⏸ Put aside** (top left) closes a result screen without an answer, so you can look at the roster.
 - **↻ Retry scan** takes the picture again. On a green it is a mouse click only.
 
-After both, an amber strip says the garment is **NOT checked**. Tap the strip to bring the screen back, or scan the garment again. **Not confirmed, not in the box.**
+After both, an amber strip on the camera picture says the garment is **NOT checked**. Tap the strip to bring the screen back, or scan the garment again. **Not confirmed, not in the box.**
 
 ### Type a garment by hand
 

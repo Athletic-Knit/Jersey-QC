@@ -220,9 +220,11 @@ function ChangeLog() {
 // The names offered at sign-in (phase 2). An empty list means the .env.local list
 // (VITE_OPERATORS) as before. Saved names reach a station the next time its sign-in
 // screen opens; a station that cannot reach the server keeps the last names it got.
-function Operators() {
+export function Operators() {
   const [cfg, setCfg] = useState(null);
   const [list, setList] = useState([]);
+  const [was, setWas] = useState({});   // renamed here, not saved yet: { new name: the saved name }, so the PIN goes with the person
+  const [edit, setEdit] = useState(null);   // the name being changed: { i, text }
   const [add, setAdd] = useState("");
   const [msg, setMsg] = useState({ tone: "", text: "" });
   const [busy, setBusy] = useState(false);
@@ -232,9 +234,20 @@ function Operators() {
   const changed = JSON.stringify(list) !== JSON.stringify(saved);
   const move = (i, d) => setList(l => { const n = [...l]; const j = i + d; if (j < 0 || j >= n.length) return l; [n[i], n[j]] = [n[j], n[i]]; return n; });
   const addName = e => { e.preventDefault(); const n = add.replace(/\s+/g, " ").trim(); if (!n) return; if (list.some(x => x.toLowerCase() === n.toLowerCase())) { setMsg({ tone: "warn", text: `${n} is on the list already.` }); return; } setList(l => [...l, n]); setAdd(""); setMsg({ tone: "", text: "" }); };
+  // A rename keeps the operator's own PIN (Arshil, 23 Dec 2026): removing a name and adding it again lost it.
+  const rename = e => {
+    e.preventDefault(); if (!edit) return;
+    const from = list[edit.i], to = edit.text.replace(/\s+/g, " ").trim();
+    if (!to || to === from) { setEdit(null); return; }
+    if (list.some((x, j) => j !== edit.i && x.toLowerCase() === to.toLowerCase())) { setMsg({ tone: "warn", text: `${to} is on the list already.` }); return; }
+    setList(l => l.map((x, j) => (j === edit.i ? to : x)));
+    setWas(w => { const { [from]: first, ...rest } = w; return { ...rest, [to]: first || from }; });
+    setEdit(null); setMsg({ tone: "", text: "" });
+  };
   const save = async (names, label) => {
     setBusy(true); setMsg({ tone: "", text: "" });
-    try { const c = await api("/settings/operators", { method: "PUT", body: JSON.stringify({ operators: names, configVersion: cfg.configVersion }) }); setCfg(c); setList(c.operators.length ? c.operators : c.fallbackOperators); setMsg({ tone: "pass", text: c.unchanged ? "Nothing to save." : label }); }
+    const renames = Object.fromEntries(Object.entries(was).filter(([to]) => names.includes(to)));
+    try { const c = await api("/settings/operators", { method: "PUT", body: JSON.stringify({ operators: names, renames, configVersion: cfg.configVersion }) }); setCfg(c); setWas({}); setEdit(null); setList(c.operators.length ? c.operators : c.fallbackOperators); setMsg({ tone: "pass", text: c.unchanged ? "Nothing to save." : label }); }
     catch (e) { setMsg({ tone: "fail", text: e.message }); }
     finally { setBusy(false); }
   };
@@ -248,10 +261,16 @@ function Operators() {
         {list.map((n, i) => (
           <li key={n} style={{ display: "flex", alignItems: "center", gap: 8, background: "var(--surface-2)", border: "1px solid var(--line)", borderRadius: 8, padding: "6px 8px" }}>
             <span style={{ color: "var(--text-faint)", minWidth: 22, fontVariantNumeric: "tabular-nums" }}>{i + 1}</span>
-            <span style={{ flex: 1, fontWeight: 700, minWidth: 0, overflowWrap: "anywhere" }}>{n}</span>
-            <button style={{ ...st.btn, padding: "4px 10px" }} aria-label={`Move ${n} up`} disabled={!cfg.writable || i === 0} onClick={() => move(i, -1)}>↑</button>
-            <button style={{ ...st.btn, padding: "4px 10px" }} aria-label={`Move ${n} down`} disabled={!cfg.writable || i === list.length - 1} onClick={() => move(i, 1)}>↓</button>
-            <button style={{ ...st.btn, padding: "4px 10px", color: "var(--fail-text)" }} aria-label={`Remove ${n}`} disabled={!cfg.writable} onClick={() => setList(l => l.filter(x => x !== n))}>Remove</button>
+            {edit?.i === i ? (
+              <form onSubmit={rename} style={{ flex: 1, minWidth: 0, display: "flex", gap: 6 }}>
+                <input autoFocus aria-label={`New name for ${n}`} style={{ ...st.input, flex: 1, minWidth: 0 }} value={edit.text} maxLength={40} onChange={e => setEdit({ i, text: e.target.value })} onKeyDown={e => { if (e.key === "Escape") setEdit(null); }} />
+                <button type="submit" style={{ ...st.btn, padding: "4px 10px" }}>OK</button>
+              </form>
+            ) : <span style={{ flex: 1, fontWeight: 700, minWidth: 0, overflowWrap: "anywhere" }}>{n}</span>}
+            {edit?.i !== i && <button style={{ ...st.btn, padding: "4px 10px" }} aria-label={`Rename ${n}`} title="Change the name; the operator's own PIN stays" disabled={!cfg.writable} onClick={() => setEdit({ i, text: n })}>Rename</button>}
+            <button style={{ ...st.btn, padding: "4px 10px" }} aria-label={`Move ${n} up`} disabled={!cfg.writable || !!edit || i === 0} onClick={() => move(i, -1)}>↑</button>
+            <button style={{ ...st.btn, padding: "4px 10px" }} aria-label={`Move ${n} down`} disabled={!cfg.writable || !!edit || i === list.length - 1} onClick={() => move(i, 1)}>↓</button>
+            <button style={{ ...st.btn, padding: "4px 10px", color: "var(--fail-text)" }} aria-label={`Remove ${n}`} title="Takes the name off, and its PIN with it" disabled={!cfg.writable || !!edit} onClick={() => setList(l => l.filter(x => x !== n))}>Remove</button>
           </li>
         ))}
         {!list.length && <li style={{ color: "var(--text-dim)" }}>No names: the stations would offer the .env.local list.</li>}
@@ -265,8 +284,8 @@ function Operators() {
       )}
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
         {cfg.writable ? <>
-          <button style={changed ? st.pri : { ...st.pri, opacity: 0.45, cursor: "not-allowed" }} disabled={!changed || busy} onClick={() => save(list, "Saved. The stations show these names the next time their sign-in screen opens.")}>{busy ? "Saving…" : "Save"}</button>
-          {changed && <button style={st.btn} onClick={() => { setList(saved); setMsg({ tone: "", text: "" }); }}>Undo changes</button>}
+          <button style={changed ? st.pri : { ...st.pri, opacity: 0.45, cursor: "not-allowed" }} disabled={!changed || busy || !!edit} onClick={() => save(list, "Saved. The stations show these names the next time their sign-in screen opens.")}>{busy ? "Saving…" : "Save"}</button>
+          {changed && <button style={st.btn} onClick={() => { setList(saved); setWas({}); setEdit(null); setMsg({ tone: "", text: "" }); }}>Undo changes</button>}
           {cfg.operators.length > 0 && <button style={st.btn} disabled={busy} onClick={() => save([], "Back to the .env.local list.")}>Use the .env.local list ({cfg.fallbackOperators.length})</button>}
         </> : <Pill>Read only on this server</Pill>}
         {msg.text && <span role="status" style={{ color: msg.tone ? `var(--${msg.tone}-text)` : "var(--text)" }}>{msg.text}</span>}
@@ -384,7 +403,7 @@ function Printers() {
 // A station takes them at its next sign-in, or as soon as no order is open; never mid-order.
 const ROLL_OPTS = [["2x3", "2 × 3 in"], ["2x1", "2 × 1 in"], ["1x0.5", "1 × ½ in"]];   // no 2 x 4 in since 2 Dec 2026 (rolls.js)
 const DEFAULT_ROWS = [
-  { group: "Keys and the pedal" },
+  { group: "Keys and the push button" },
   { k: "scanKey", label: "Scan", type: "key" },
   { k: "confirmKey", label: "Select", type: "key" },
   { k: "cancelKey", label: "Highlight down", type: "key" },
@@ -401,7 +420,7 @@ const DEFAULT_ROWS = [
   { k: "boxRoll", label: "Box labels and lists roll", type: "pick", opts: ROLL_OPTS },
   { k: "boxAutoPrint", label: "Box labels print by themselves when an order starts", type: "bool" },
   { group: "Unrostered orders" },
-  { k: "passLock", label: "Count screen: after a pass, the pedal and Pass pass nothing for (seconds; 0 = off). Set here only, not in a station's Settings", type: "num", min: 0, max: 30 },
+  { k: "passLock", label: "Count screen: after a pass, the push button and Pass pass nothing for (seconds; 0 = off). Set here only, not in a station's Settings", type: "num", min: 0, max: 30 },
   { group: "Packing" },
   { k: "boxWeights", label: "Weight estimate", type: "bool" },
   { k: "boxWeightCap", label: "Weight cap (lb)", type: "num", min: 10, max: 100 },

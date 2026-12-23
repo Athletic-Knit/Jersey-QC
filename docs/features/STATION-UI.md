@@ -9,7 +9,7 @@ Related guides: [SCAN-JOURNAL.md](SCAN-JOURNAL.md), [UNROSTERED-COUNT.md](UNROST
 ## 1. Why the screens look the way they do
 
 - **Far view.** The stations are 27" monitors read from 4 to 5 ft while handling a garment. Every screen is judged by whether it can be read from there.
-- **One push button and a mouse.** The button sends Enter. A keyboard is kept aside for emergencies, so typing is done on on-screen keys. The button used to be a foot pedal: the code, its comments and some screen words still say "pedal"; it is the same key.
+- **One push button and a mouse.** The button sends Enter. A keyboard is kept aside for emergencies, so typing is done on on-screen keys. The button used to be a foot pedal: the code and its comments still say "pedal"; it is the same key.
 - **The Athletic Knit brand** (the owner, 27 Nov 2026): the brand guide's palette, the logo and the brand typefaces on every screen.
 - **Words on screen** (the owner, 25 Nov 2026): "garment", never "jersey"; the app's own name, "Jersey QC", stays.
 
@@ -120,7 +120,7 @@ All components are in `src/App.jsx` unless another file is named. `App` holds al
 - **One scan at a time**: `scanBusyRef` from the first moment until the result is on screen.
 - **The push button never passes a flagged garment** (agreed with Noam, 23 Nov 2026). A flagged row is offered back only as a tap (`tapOnly`, `holdBack` in `src/lib/scanpolicy.js`), never green by itself and never the first highlight.
 - **The push button never finishes or starts an order.** Finish order is a click; Enter is swallowed on its confirm.
-- **Retry on a green is a click only** (`mouseOnly`): the retry key there only shows a reminder. A real retry leaves an amber strip saying the garment is not checked; tapping the strip brings the screen back. **⏸ Put aside** closes a result without answering it. Floor rule: not confirmed, no box.
+- **Retry on a green is a click only** (`mouseOnly`): the retry key there only shows a reminder. A real retry leaves an amber strip on the camera picture (`cameraStrip`; never over the pills, Arshil, 23 Dec 2026) saying the garment is not checked; tapping the strip brings the screen back. **⏸ Put aside** closes a result without answering it. Floor rule: not confirmed, no box.
 - Sounds (`src/lib/audio.js`): rising = pass, falling = flag, short beep = scan, two flat blips = nothing recorded.
 
 ## 7. The green, yellow and red screens
@@ -132,7 +132,7 @@ All components are in `src/App.jsx` unless another file is named. `App` holds al
   - A name that is the read name misspelt has the differing letters marked, with a line such as "roster has an extra E" (`letterDiff`, `diffWords` in text.js).
   - One 🚩 Flag, which opens No size tag, Duplicate, Not on the roster (the owner, 19 Nov 2026). No general flag on a list: nobody has said yet which garment it is (the owner, 17 Nov 2026).
 - **Red**: Retry and Flag only (the owner, 20 Nov 2026).
-- **ALREADY DONE** on a passed garment: Skip (first), Retry, 🚩 Duplicate, which flags at once with no size asked. From a list or a red screen, Duplicate and Not on the roster ask the size first (`SIZE_GROUPS`, a "Goalie garment" tick). **Arshil wants Duplicate never to ask a size; the app does not do that yet.** The two stay different flags (the owner, 19 Nov 2026).
+- **ALREADY DONE** on a passed garment: Skip (first), Retry, 🚩 Duplicate, which flags at once with no size asked. From a list or a red screen, Duplicate and Not on the roster ask the size first (`SIZE_GROUPS`, a "Goalie garment" tick). A Duplicate in a size no garment of the order has is flagged as an extra ("Not on the roster"), and the FLAGGED screen says so (Arshil, 23 Dec 2026; `sizeInOrder` in roster.js; when it cannot be told, it stays a duplicate). The two stay different flags (the owner, 19 Nov 2026).
 - A flag from the size screen can be taken back: "← Back · wrong size" on the FLAGGED screen.
 
 ## 8. Checks and the inspection regime

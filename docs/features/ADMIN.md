@@ -48,7 +48,7 @@ A queue chosen here comes before `.env.local`: the station's own first, then **E
 
 ### Operators and their PINs
 
-- An operator can have a **PIN of their own** (4 to 8 digits), set on the board's 👥 Operators, not here. A name added on the board must be given one; a renamed name keeps its own; a removed name loses it. **Rename on the board, not in this tab:** here a new spelling is a new name, and the PIN is lost.
+- An operator can have a **PIN of their own** (4 to 8 digits), set on the board's 👥 Operators, not here. A name added on the board must be given one; a renamed name keeps its own; a removed name loses it. **Rename** in this tab keeps it too (`renames` in `PUT /settings/operators`; Arshil, 23 Dec 2026). Removing a name and adding it again does not.
 - They are kept scrambled (scrypt) as `settings.operatorPins` and are never sent anywhere. `/config` gives only `pinNames`, the names that have one.
 - At sign-in a name in `pinNames` is asked for its own PIN. A name without one, or "Other", uses the station's PIN.
 - The change log says whose PIN changed, never the PIN.

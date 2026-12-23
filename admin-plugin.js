@@ -383,7 +383,7 @@ export function createAdmin({ dataFile = path.resolve("data/hub.json"), stage = 
         if (JSON.stringify(before) === JSON.stringify(list)) return send(res, 200, { ...floorConfig(), fallbackOperators, writable, unchanged: true });
         const settings = { ...store.data.settings };
         if (list.length) settings.operators = list; else delete settings.operators;
-        { const p = nextOperatorPins(opPins(), list); if (Object.keys(p.pins).length) settings.operatorPins = p.pins; else delete settings.operatorPins; }   // a name gone takes its PIN with it
+        { const p = nextOperatorPins(opPins(), list.length ? list : fallbackOperators, { renames: body.renames }); if (Object.keys(p.pins).length) settings.operatorPins = p.pins; else delete settings.operatorPins; }   // a renamed name keeps its PIN (`renames`: { new name: old name }), a name gone takes its PIN with it
         const bad = change(req, me, list.length ? "operator names" : "operator names: back to the .env.local list", settings, before.length ? before : `(.env.local) ${fallbackOperators.join(", ")}`, list.length ? list : `(.env.local) ${fallbackOperators.join(", ")}`);
         if (bad) return send(res, bad.code, { error: bad.error });
         return send(res, 200, { ...floorConfig(), fallbackOperators, writable });

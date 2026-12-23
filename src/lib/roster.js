@@ -703,6 +703,20 @@ export const sizeChoices = roster => sizeChoiceGroups(roster).flatMap(g => g.siz
 export const LIST_SORTS = [{ id: "size", label: "Size" }, { id: "team", label: "Team" }, { id: "number", label: "Number" }];
 // The same size, written either way ("l-s" and "L-S", "A - M" and "A-M").
 export const sameSize = (a, b) => sizeRank(a || "")[2] === sizeRank(b || "")[2];
+// Does any garment of the order have this size? A second copy in a size the order does not have is an extra, not a
+// duplicate (Arshil, 23 Dec 2026). A plain "L" on the roster is the adult L of the size screen. When it cannot be told (a
+// garment with no size, a sock length, a word that is no size) the answer is yes: the operator said duplicate.
+export function sizeInOrder(roster, size) {
+  const want = String(size ?? "").trim(); if (!want) return true;
+  const [wantGroup, wantAt] = sizeRank(shortSize(want));
+  return (roster || []).some(r => {
+    const have = String(r?.size ?? "").trim(); if (!have) return true;
+    if (sameSize(shortSize(have), shortSize(want))) return true;
+    const [group, at, key] = sizeRank(shortSize(have));
+    if (group !== 3) return false;
+    return at >= 50 ? key !== "osfa" : wantGroup === 1 && at === wantAt;
+  }) || !(roster || []).length;
+}
 // `lastSize` (the owner, 25 Nov 2026: jerseys come in bundles of one size, and
 // on a numbers-only roster the list for #12 has every size's #12): before the
 // chosen order, the rows of the last confirmed jersey's size come first, then
