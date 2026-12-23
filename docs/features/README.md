@@ -1,29 +1,48 @@
 # Feature guides
 
-One guide per feature, written for a developer (or a Claude session) new to that part of Jersey QC. Read the guide before you change the feature, and update it in the same commit as the change (see "Documents: every change updates them" in the root `CLAUDE.md`).
+One guide for each part of Jersey QC, for a developer (or a Claude session) new to it. **Read the guide before you change the feature, and update it in the same commit.** The rules for that are in [CLAUDE.md](../../CLAUDE.md).
 
-Taking over someone else's work? Start with [HANDOFF.md](../../HANDOFF.md) at the root of the project.
+New to the project? Start with [README.md](../../README.md), then the operator guide, then the guide of the part you will change.
 
-Every guide has the same parts: **Status** (on which branches), **Why**, **How it works**, **Data and routes**, **Files**, **Decisions** (the owner's, dated), **Open items**, **How to test** (without spending API tokens), **When you change it**.
+## The station and the board
 
-| Guide | What it covers | Where it stands (11 Dec 2026) |
-|---|---|---|
-| [PACKING.md](PACKING.md) | Boxes at the station: Start a box, Put in / Take out, Weigh, Box done, the box model and the weight model, outside labels "Box X of Y" | Base on production; weight-led boxes (8 Dec) on production; "Boxes that check themselves" (11 Dec) on development only |
-| [BOX-PACKING-RESEARCH.md](BOX-PACKING-RESEARCH.md) | The 3D bin-packing (DRL) review of 11 Dec 2026 and what big packers do; what was taken from it | Research only, no code |
-| [MEASURING.md](MEASURING.md) | Measuring lines over the station camera (trial), the admin switch | Development only; switched off |
-| [SHIP-WITH.md](SHIP-WITH.md) | Orders that ship together: Ships with, boxes left open for the next order, carried boxes, Box X of Y across a shipment | Base on production; everything from 9 Dec on development only |
-| [OUTSIDE-ORDERS.md](OUTSIDE-ORDERS.md) | Orders packed by hand outside Jersey QC, typed in on the board (and opened from a Ships with number) | Development only |
-| [LABELS.md](LABELS.md) | Every label, when it prints, which code builds it, how a print reaches the Zebra, the admin label settings, the printer's state | Mostly production; Finish later lists, STILL TO COME, ship-with and outside-order labels on development |
-| [BOARD.md](BOARD.md) | The supervisor board: tabs, Start / Assign / Edit an order, Up next, Print menu, Unfinished pile, Compare days | Most on production; Start an order chooser, lookup in Assign, Up next Edit on development |
-| [ORDER-SOURCES.md](ORDER-SOURCES.md) | How an order gets in: file, typed sizes, website roster, Paragon, the PostgreSQL database, the Node server | File and typed sizes everywhere; website lookup, database and pulls on development only; Paragon waits on access |
-| [STATION-UI.md](STATION-UI.md) | Map of the station's screens and which code draws each; the design rules (far view, mock-up first, fit 1080p); sorter role, STOP sign, construction checks, day clock, damage location | Production; the 8–11 Dec items listed in the guide on development |
-| [UNROSTERED-COUNT.md](UNROSTERED-COUNT.md) | Orders with no roster, counted by size on the count screen | Base on production; the three-box count screen (8–9 Dec) on development |
-| [SCAN-JOURNAL.md](SCAN-JOURNAL.md) | Every camera read kept until it is passed or flagged ("Not confirmed") | Production |
-| [UNFINISHED-ORDERS.md](UNFINISHED-ORDERS.md) | Finish later, picking an order up, Still out, back from repair, the board's Unfinished pile, partial shipments | Production; Finish later's print choice and partial shipments on development |
-| [ADMIN.md](ADMIN.md) | The admin panel (developers only): health, operators, printers, defaults, flags, labels, box weights; the security pieces that came with it | Production; the Jersey measures switch on development |
-| [SERVERS.md](SERVERS.md) | Stages (5174 / 5175 / 5173), the bat files and scripts, promotion, backups, and the first promotion from Vite to the Node server | Scripts differ between development and production |
-| [STREAM-DECK.md](STREAM-DECK.md) | Stream Deck MK.2 keys that follow the station's screen: the layouts, the code, setting up a station | Built 21-22 Dec 2026 |
+| Guide | What it covers |
+|---|---|
+| [STATION-UI.md](STATION-UI.md) | The station's screens and which code draws each; flags, garments, checks; the design rules |
+| [SCAN-JOURNAL.md](SCAN-JOURNAL.md) | Every camera read kept until it is passed or flagged ("Not confirmed") |
+| [UNROSTERED-COUNT.md](UNROSTERED-COUNT.md) | Orders with no names or numbers, counted by size |
+| [PACKING.md](PACKING.md) | The Packing screen, boxes, weights and the box model |
+| [LABELS.md](LABELS.md) | Every label: what prints when, what it looks like, how it reaches the printer |
+| [UNFINISHED-ORDERS.md](UNFINISHED-ORDERS.md) | Finish later, picking an order up, Still out, shipping short |
+| [BOARD.md](BOARD.md) | The supervisor board, reports and Letter paper |
+| [MEASURING.md](MEASURING.md) | Measuring lines over the camera (a trial, off) |
+| [STREAM-DECK.md](STREAM-DECK.md) | Stream Deck keys that follow the screen (not used yet) |
 
-Older detailed documents that these guides point to stay in `docs/`: `OPERATOR-GUIDE.md`, `DEPLOY.md`, `API.md`, `DATABASE*.md`, `ORDER-LOOKUP.md`, `PARAGON*.md`, `WEBSITE-ROSTERS.md`, `NODE-SERVER.md`, `TESTING-DATABASE.md`.
+## Orders and shipments
 
-A new multi-part feature gets a guide here, a row in this table, and a row in the feature map at the top of the root `CLAUDE.md`.
+| Guide | What it covers |
+|---|---|
+| [ORDER-SOURCES.md](ORDER-SOURCES.md) | Every way an order gets in, and the roster file format |
+| [SHIP-WITH.md](SHIP-WITH.md) | Orders that ship together: shipments, box numbers, "Box N of Y", the Packer |
+| [OUTSIDE-ORDERS.md](OUTSIDE-ORDERS.md) | Orders packed by hand outside Jersey QC |
+
+## Servers and settings
+
+| Guide | What it covers |
+|---|---|
+| [SERVERS.md](SERVERS.md) | The three stages, how a change moves, the scripts, the server |
+| [ADMIN.md](ADMIN.md) | The admin panel: health, printers, defaults, flags and checks, counts |
+
+## Other documents, in `docs/`
+
+| Document | What it covers |
+|---|---|
+| [OPERATOR-GUIDE.md](../OPERATOR-GUIDE.md) | How to use the station and the board, for whoever trains the operators |
+| [DEPLOY.md](../DEPLOY.md) | For IT: which PC does what, stop and start, promotion, backups, printers, a new server PC |
+| [TESTING.md](../TESTING.md) | Tests, simulations, replay, demo orders |
+| [API.md](../API.md) | Every route, and how the data file is kept safe |
+| [DATABASE.md](../DATABASE.md) | The PostgreSQL copy: setting it up, tables, reports, changes |
+| [ORDER-LOOKUP.md](../ORDER-LOOKUP.md), [WEBSITE-ROSTERS.md](../WEBSITE-ROSTERS.md), [PARAGON.md](../PARAGON.md), [PARAGON-CONNECT.md](../PARAGON-CONNECT.md) | An order by its number: the screens, the website, Paragon, and connecting Paragon |
+| [NODE-SERVER.md](../NODE-SERVER.md) | The plan to make the database the record |
+
+A new feature with several parts gets a guide here and a row in this page.

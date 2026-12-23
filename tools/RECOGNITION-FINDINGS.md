@@ -1,5 +1,7 @@
 # Recognition findings
 
+> **Read first:** this is a log of the stress runs, oldest first, and the last full run in it is of 2 Nov 2026. The read prompt and the matching rules have changed since: a STOP-patch question was added, a green now needs the whole name, and a 6 or 9 is asked about on every camera read when both numbers are open, not only on a turned garment. So the figures are not today's, and what an entry says the app does may have changed: the rules now are in `CLAUDE.md` ("Matching"). Run the stress test again after changing the prompt, the model or the matcher (about 770 paid reads), and add what it teaches at the end.
+
 What the stress test (`recog-stress.mjs`) found, what caused it, what was changed, and what it measured before and after. Add a line whenever a failure teaches something; the point is not to make the same mistake twice.
 
 How to read the numbers: "screen right" is the colour and rows the operator would see, judged against what the jersey is. WRONG GREEN is the only number that must be zero: a green on the wrong row passes a wrong jersey. A yellow with the right row on it is the app asking, which is allowed on a degraded frame.

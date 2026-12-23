@@ -1,5 +1,7 @@
 # Catalogue styles, pages p004-p027
 
+> **What this is:** a transcription of the style pages of Athletic Knit's 2026 catalogue (PDF), kept as the record of what the catalogue prints for each style. The app does not read it: the list the app uses is `src/lib/catalogue-styles.js`, made from this page once. Changing this page changes nothing in the app. The styles stations use can also be changed in the admin panel (Floor rules → Construction and checks). Use it to check a style, or as the model for the next year's list.
+
 All 24 pages carry the header "HOCKEY" + "IN-STOCK". Printed page numbers are the PDF page minus 2 (p004 = printed page 2).
 
 | Style | Sport section | What it is | In-stock / custom | Build words (as printed) | Fabric bullet(s) | Custom version(s) named | Pages |

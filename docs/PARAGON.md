@@ -1,7 +1,7 @@
 # Paragon in the database
 
 How ParagonERP's orders get into the Jersey QC database. It follows how 4D-MPC already does it, so the two systems
-read Paragon the same way. The code: `db/import-paragon.js`. The query: `db/paragon/pull.sql`. The tests:
+read Paragon the same way. **Not connected yet:** the last step is [PARAGON-CONNECT.md](PARAGON-CONNECT.md). The code: `db/import-paragon.js`. The query: `db/paragon/pull.sql`. The tests:
 `db/__tests__/sources.test.js` and `db/__tests__/fuzz.test.js`.
 
 ## What Paragon gives
@@ -14,7 +14,7 @@ Noam, 1 Dec 2026:
 |---|---|
 | `number` | `orders.order_number`: the floor's six-digit number, which is also the website API's `paragonNumber` |
 | `order_status` | `orders.paragon_status`: issued, complete, temp, on_hold, void |
-| `attributes_order_type_0` | `orders.order_type`: Custom, Sublimation, Stock and personalized … |
+| `attributes_order_type_0` | `orders.order_type`: Sublimation, Sublimation and personalized, Custom, Custom and personalized. The query takes only these four |
 | `company_name`, `company_attributes_description_0` | `customer.account_no`, `customer.name` |
 | `attributes_due_date_0` (New York date) | `orders.due_date` |
 | `attributes_rush_order_0` | `orders.rush` |
@@ -24,6 +24,9 @@ Noam, 1 Dec 2026:
 | `attributes_notepad_0`, `attributes_entered_by1_0` | `order_note` (source `paragon`, ref `notepad`), with the CSR as author |
 | each line: `lines_id`, `item_name`, style, master style, `item_attributes_production_type_0`, gender, scale, size, `lines_quantity` | `order_item` |
 | a line whose production type is not a garment | also `decoration` (kind: twill, embroidery, screen print, DTF, patch, STOP sign, other) |
+
+**A stock order never comes from Paragon:** the query (`pull.sql`) leaves it out, as 4D-MPC's does. The lookup then
+finds only what the website has. The supervisor loads its roster file or types the sizes. (A note at the top of `pull.sql` says what to add if they should come.)
 
 ## The rules (as 4D-MPC's `BQ_Order_Upsert`)
 
@@ -69,7 +72,9 @@ Paragon used **45 production types** in the last 120 days (checked 2 Dec 2026; a
 
 ## Sizes in the station's words
 
-`paragonSize` in `db/lookup.js` turns a Paragon line's scale, size and item code into the station's size:
+`paragonSize` in `db/lookup.js` turns a Paragon line's scale, size and item code into the station's size. The table has
+the spelling kept in the database; every screen and label writes a goalie size short (A-4XL Goalie is AG-4XL, Y-L Goalie
+is YG-L: `shortSize` in `src/lib/roster.js`):
 
 | Paragon | Station |
 |---|---|
@@ -83,10 +88,9 @@ Paragon used **45 production types** in the last 120 days (checked 2 Dec 2026; a
 | socks `M-25"`, `30"` | kept as they are |
 
 On 109 real web orders the sizes agreed with the website's rosters on every order with a roster, except stock jerseys
-with goalie cut-down sleeves. Those are a normal stock size in Paragon and "Goalie" on the website. See
-[TESTING-DATABASE.md](TESTING-DATABASE.md).
+with goalie cut-down sleeves. Those are a normal stock size in Paragon and "Goalie" on the website.
 
-## Running the pull
+## Running the pull by hand
 
 1. Run `db/paragon/pull.sql` on BigQuery the way 4D-MPC does: service account `sa-4d-paragon` in project
    `ak-erp-bq-import`, impersonated with gcloud, `maximumBytesBilled` 1 GB, label `app=jersey-qc`. Or run it by hand
@@ -95,15 +99,15 @@ with goalie cut-down sleeves. Those are a normal stock size in Paragon and "Goal
    - **Order types:** the four that reach production.
    - **Columns:** the query includes `attributes_magento_order_no_of_0` (the web order number). Its column names
      match 4D-MPC's query, but it has not been run against that table yet.
-2. Run `npm run db -- paragon <file>`. With PGlite, stop the server first (one process at a time).
+2. Run `npm run db -- paragon <file>`. With PGlite, stop the server first (one process at a time) and name its folder, or
+   the orders go into another one: `--pglite data/pg-development`.
    - A pull that reached the 500,000-row limit is refused, because its last order may be cut short.
    - Every pull is written to `sync_log`.
 
-**The server's own pull (9 Dec 2026, `database` branch):** the server pulls Paragon itself every `JQC_PULL_MINUTES` (15),
-by the road `PARAGON_SOURCE` picks: `off` (the default), `file` (a dump another program writes) or `bigquery` (`pull.sql`
-run on BigQuery from the last good pull minus 30 minutes). The BigQuery call is written (`db/paragon/source.js`, the
-block THE CONNECTION) and tested against a stand-in only: there was no access. **To finish it:
-[PARAGON-CONNECT.md](PARAGON-CONNECT.md).** By hand: `npm run db -- pull paragon`.
+## The server's own pull
+
+Once connected, the server pulls Paragon itself every 15 minutes, from the last good pull minus 30 minutes. The settings,
+and the one step left: [PARAGON-CONNECT.md](PARAGON-CONNECT.md).
 
 ## What can go wrong
 

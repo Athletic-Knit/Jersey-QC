@@ -1,169 +1,163 @@
 # How an order gets into Jersey QC
 
-A short map for a developer new to Jersey QC: the ways an order reaches a station, which code does each, how far each one is built, and which detailed document to read next. Written 11 Dec 2026.
+*For developers.* The ways an order reaches a station, what feeds each one, its settings, and **the roster file format**. The supervisor's screens are in [BOARD.md](BOARD.md).
 
-The supervisor's side of all this (Start an order, Assign an order) is in [BOARD.md](BOARD.md). Every rule and its history is in `CLAUDE.md` ("The supervisor board", "Roster file format", "Non-rostered orders", "The database").
+## Where each way stands
 
-## Status (11 Dec 2026)
+| Way in | Works? |
+|---|---|
+| 1. A roster file (Excel, CSV) | Yes |
+| 2. Sizes typed by hand (an order with no names or numbers) | Yes |
+| 3. The website's roster, by order number | Yes, on every stage, when `AK_ROSTERS_TOKEN` is set |
+| 4. Paragon's order, by order number | Built. **The connection is not made:** nobody has access to Paragon's data in BigQuery yet |
+| 5. An order packed outside Jersey QC, typed in box by box | Yes |
+| 6. The Packer's "Pack an order" | Built, not used yet |
 
-| Way in | Built | development (`d56c464`) | testing = production (`28174d1`, 8 Dec) |
-|---|---|---|---|
-| 1. A roster file (CSV, TSV, Excel) | yes | yes | yes |
-| 2. Typed by hand (No roster: type the sizes) | yes | yes | yes |
-| 3. The website's roster, looked up by order number | yes | yes, on the station's setup form and the board's Assign | **no** (the floor has no lookup) |
-| 4. Paragon, through the database | the code yes; **the connection no**: there is no access to Paragon's BigQuery table yet | code only (`PARAGON_SOURCE=off`) | no |
-| 5. An order packed outside Jersey QC (typed box by box on the board) | yes | yes | no |
-| The PostgreSQL database (a shadow copy of the hub, the pulls, the reports) | yes | yes (merged 9 Dec, `29cad9c`) | no |
-| The Node server in place of Vite dev | yes | yes | no |
-
-**Nothing of the database, the lookup or the Node server is on the floor.** The floor still runs Vite's dev server and the hub's `data/hub.json`. The next promotion of development would bring them all at once (see "Open items").
+The normal way at a station is none of these: **the supervisor sends the order**, and the operator picks it from Assigned orders. The ways above are how the supervisor (or an operator, when nothing was sent) makes it.
 
 ## Why
 
-Until December 2026 every order came from a roster file the supervisor or the operator loaded by hand, and the order's details (customer, due date, decoration) were typed or read off the paper order form. The goal, set on 2 Dec 2026: "when an order number is entered the details are filled automatically (roster, deco items, qtys and sizes, customer name, due date, etc)". On 8 Dec 2026 floor notes 28 and 29 (more ways to load orders by hand) were dropped for the same reason: "the orders will be taken from the API from Paragon and website."
+The goal, set on 2 Dec 2026: "when an order number is entered the details are filled automatically (roster, deco items, qtys and sizes, customer name, due date, etc)". For the same reason two floor notes asking for more ways to load orders by hand were dropped on 8 Dec 2026: "the orders will be taken from the API from Paragon and website."
 
-Who owns what (decided 1 Dec 2026):
+**Who owns what** (Noam, 1 Dec 2026):
 
-- **Paragon** (the ERP) owns the order: number, customer, due date, rush, order type, styles, sizes and quantities, decoration, status, the customer-service notepad. Paragon wins over the website wherever both have a value.
-- **The website** (Magento, athleticknit.com) owns the rosters: the players with number, name, team and size. Since its API guide v1.1 (8 Dec 2026) it also gives the order's own details (customer, due date, rush, colours, decoration departments), which fill only what Paragon has not given.
+- **Paragon** (the ERP) owns the order: number, customer, due date, rush, type, styles, sizes and quantities, decoration, status, the customer-service notepad. **Paragon wins wherever both have a value.**
+- **The website** (athleticknit.com) owns the rosters: the players with number, name, team and size. It also gives some of the order's own details, which fill only what Paragon has not given.
 - **Jersey QC** owns the packing method and everything done on the floor.
 
-## How it works: the five ways in
+## The ways in
 
 ### 1. A roster file
 
-The supervisor drops a file on **Assign an order** (board), or the operator loads one on the station's **Set up the order** form. `parseCSV` / `parseExcel` and `normaliseRosterRows` in `src/lib/roster.js` read it; the order number and the ships-with numbers can come from a title row (`orderNumberOf`, `shipWithOf`). Format: `CLAUDE.md`, "Roster file format". A file chosen always wins over a looked-up roster.
+**Upload roster** on the board's Assign an order, or the roster file button on the station's Set up the order. `src/lib/roster.js` reads it ([the format](#roster-file-format)). A file chosen always wins over a roster that was looked up.
 
-The **Paragon order form PDF** (the order copy printed from the website) is not a roster: it fills the order number, customer, style and "how it is made" (the construction boxes ticked, the decoration codes). `src/lib/orderform.js` reads the text pieces; `src/lib/orderpdf.js` loads pdf.js in the browser; the button is in `ConstructionPicker` (`onForm`).
+The **Paragon order form PDF** is not a roster. It fills the order number, customer, style and how the garment is made (`orderform.js`, `orderpdf.js`). Not used yet.
 
 ### 2. Typed by hand
 
-For socks and other orders with no names or numbers: **No roster: type the sizes** on Assign (`TypedSizes`, `typedRoster` in roster.js) or "No roster" on the station's form. **Also in this order** adds counted lines such as laces (item, length, colour, quantity). The station counts these garments on the count screen instead of scanning them. See [UNROSTERED-COUNT.md](UNROSTERED-COUNT.md).
+**✎ Type sizes** on the board, or **✎ No roster - type qty for each size** at the station. Both open the same table (`src/board/SizeGrid.jsx`): a row a team, style and colour, a box a size. `typedRoster` in roster.js makes a garment for each. Such an order is counted, not scanned: [UNROSTERED-COUNT.md](UNROSTERED-COUNT.md). "Also in this order" on the board adds counted lines such as laces.
 
-### 3. The website's roster, by order number
+### 3 and 4. By order number
 
-1. Six digits typed in the order number (station's setup form, or the board's Assign; only the supervisor types order numbers on the floor) wait 450 ms, then ask `GET /api/orders/lookup?number=N` (`hub.orderLookup` in `src/lib/hub.js`).
-2. The server (`db-plugin.js` → `db/lookup.js`, `lookupOrder`) asks the website's Rosters API now: `GET https://www.athleticknit.com/rest/V1/ak/rosters/order?paragonNumber=N` with the Bearer token `AK_ROSTERS_TOKEN` (`db/rosters.js`). The floor's six-digit order number is the API's `paragonNumber`. 8 s timeout; a website that does not answer is a warning, not an error.
-3. With a database, the roster is kept there (`roster_import`, `roster_line`); an order already started keeps the roster it started with, and a change is a warning.
-4. The answer fills only empty boxes; what the last lookup filled is replaced by the next number; what the person typed stays. A green card shows what was found (`OrderLookupNote` in App.jsx; the words in `src/lib/orderlookup.js`).
+Six digits typed on the board's Assign an order or the station's Set up the order ask the server, which asks the website now and takes Paragon's part from the database. What is filled in, and the rules, are in **[ORDER-LOOKUP.md](../ORDER-LOOKUP.md)**.
 
-Details: [docs/ORDER-LOOKUP.md](../ORDER-LOOKUP.md) (the screens and rules) and [docs/WEBSITE-ROSTERS.md](../WEBSITE-ROSTERS.md) (the API, sizes in the station's words, split web orders). The API's own guide: `docs/Rosters-REST-API-Integration-Guide.pdf` (v1.1).
+- The website: [WEBSITE-ROSTERS.md](../WEBSITE-ROSTERS.md).
+- Paragon: [PARAGON.md](../PARAGON.md). The last step to connect it: [PARAGON-CONNECT.md](../PARAGON-CONNECT.md).
+- **Stock orders never come from Paragon:** the query takes only Custom and Sublimation orders (with or without personalization). A stock order needs a file or typed sizes, unless the website has a roster for it.
 
-### 4. Paragon, through the database
+### 5. Packed outside Jersey QC
 
-Paragon is not asked directly. Paragon copies its orders every 15 minutes into one Google BigQuery table, `na-production.athleticknit.AK-Orders_Detail_Report_STORED`, which 4D-MPC already reads. Jersey QC reads the same table the same way:
+The supervisor types its boxes on the board, so that a shipment's boxes are counted right. [OUTSIDE-ORDERS.md](OUTSIDE-ORDERS.md).
 
-1. `db/paragon/pull.sql` is the query (4D-MPC's column names; never run against the real table yet).
-2. `db/paragon/source.js` fetches the rows. `PARAGON_SOURCE` in `.env.local` picks the road: `off` (the default), `file` (`PARAGON_FILE`, a dump another program writes) or `bigquery` (`PARAGON_BQ_PROJECT`, `PARAGON_BQ_KEYFILE`, `PARAGON_BQ_LOCATION`). The BigQuery call is in the block marked **THE CONNECTION**; it has only run against a stand-in.
-3. `db/import-paragon.js` writes `orders`, `order_item`, `decoration`, `customer`, `order_note` with 4D-MPC's rules: void skipped, a content hash, and nothing changed on an order the floor has started (a note says what changed instead).
-4. The lookup then answers Paragon's part from the database: customer, due date, garment lines by size, decoration, notepad.
+### 6. The Packer
 
-**The server's own pulls** (9 Dec 2026, `db/pulls.js`, started by `db-plugin.js`): every `JQC_PULL_MINUTES` (15; `0` = by hand only), Paragon first, then the website's rosters of the open orders the database knows (`openOrdersForWebsite`: up to `JQC_WEBSITE_PULL_MAX`, 25, a round, the longest unfetched first; made in the last `JQC_WEBSITE_PULL_DAYS`, 21). The website API has no "new orders" list, so it can refresh only numbers already known: once Paragon is connected, Paragon supplies them. Every pull writes a row to `sync_log`. By hand: `npm run db -- pull [paragon|website]`; on the server PC `POST /api/db/pull?source=…`.
+"Pack an order" (`PackerStartModal` in App.jsx; also **📦 Pack order N** on the Packing screen) takes the garments from the first of these that has any: the roster the board sent, the website's roster, Paragon's sizes, sizes typed there. [SHIP-WITH.md](SHIP-WITH.md).
 
-Details: [docs/PARAGON.md](../PARAGON.md) (columns, rules, sizes) and **[docs/PARAGON-CONNECT.md](../PARAGON-CONNECT.md) (the last step, for whoever gets the BigQuery access)**.
+## Roster file format
 
-### 5. An order packed outside Jersey QC
+`.csv`, `.tsv`, `.txt`, `.xlsx`, `.xls` (`parseCSV`, `parseExcel`, `rowsToRoster` in `src/lib/roster.js`).
 
-When one order of a shipment is packed without Jersey QC, the supervisor types it in on the board (Orders → **📦 Packed outside Jersey QC**): the order number (looked up as above), customer, ships with, and each box with its team, style and sizes. It is saved as a finished order record (`POST /api/hub/outside`, `src/lib/outside.js`), so the shipment's "Box X of Y" labels count its boxes. Its own guide: [OUTSIDE-ORDERS.md](OUTSIDE-ORDERS.md); the shipment side: [SHIP-WITH.md](SHIP-WITH.md).
+**The header row** is the first of the first 15 rows that has a name or a number column, or, for an order with neither, a size column with a quantity or a team column. Title rows above it are skipped. In Excel the first sheet with a header row is taken. In a CSV the separator is comma, tab or semicolon, whichever the first lines use most.
 
-## The database (PostgreSQL 18.7)
+**Columns** (capitals do not matter; every other column is kept and shown):
 
-The hub's `data/hub.json` is still **the record**. The database runs beside it as a **shadow copy**:
+| Field | Headers accepted |
+|---|---|
+| name | name, player, player name, playername, last name, lastname, surname, last, full name, fullname |
+| number | number, no, no., #, num, jersey, jersey #, jersey#, jersey number, jerseynumber, jersey no, jersey no., shirt number, shirt |
+| team | team, team name, teamname, club, squad |
+| size | size |
+| size range | size range, sizerange, range, age group, agegroup. Joined to the size: `A-L`, `Y-M` |
+| order | order, order number, order no, order no., order #, order#, ordernumber, order id, po, po number, po #, po#, job, job number, work order, wo. Fills the order number; not kept as a column |
+| quantity | quantity, qty, qty., count, pieces, pcs, units, how many. Makes that many garments; not kept as a column |
+| style | style, style number, style no, style no., style #, style#, sku |
+| ships with | any header starting "ship with", "ships with", "shipping with" or "ship w/" |
+| colour | colour, color, colourway, colorway, jersey colour, jersey color, body (`colour.js`). Tells twins apart |
 
-- `db-plugin.js` (`createDbService`) copies the hub's state into it every `JQC_DB_SYNC_SECONDS` (120) with `db/import-hub.js`, then compares the two (`db/compare.js`) and logs only when the answer changes.
-- It answers the lookup and runs the pulls (above).
-- Managers, Power BI and 4D-MPC are to read only the `reporting` views, through the read-only `jqc_reader` login.
-- Which database: `DATABASE_URL` in `.env.local` (a Postgres server); without it, PGlite (Postgres in WebAssembly) in `data/pg-<stage>`, one process at a time. `JQC_DB=off` turns it all off. On the production stage the Node server copies only to a real server (`DATABASE_URL`), never to PGlite.
-- Migrations `db/migrations/001` to `010`; never edit one that has been applied (`migrate` refuses a changed file). The reporting views are generated by `db/gen-reporting.mjs`.
+**The values**
 
-**What runs where (11 Dec 2026):**
+- **Name: exactly as printed on the garment** (Noam, 23 Nov 2026).
+- **Number: exactly as printed.** 07 and 7 are different garments, and so are 00 and 0 (Noam, 23 Nov 2026). An Excel cell shown as "07" is read as "07". A number shown with decimals, "12.0", is 12; "07.0" is 07.
+- **Team:** used to sort into boxes. **Never read as a garment's colour** (Noam, 23 Nov 2026): a colour goes in a colour column.
+- **A quantity** makes at most 1000 garments a line and 5000 in all (`MAX_QUANTITY`, `MAX_ROSTER`).
 
-- **Shiv's PC (AK-NB-165):** PostgreSQL 18.7 installed natively on 8 Dec 2026 (EDB installer, Windows service `postgresql-x64-18`, port 5432, local connections only), login `jqc`. Database `jqc` was made on 8 Dec for the database work; the development folder's 5174 server copies into `jqc_dev` (seen 11 Dec 2026). `jqc_reader` was not created on 8 Dec (`jqc` may not make roles): it must be made as `postgres` (docs/DATABASE-SETUP.md, part B).
-- **Arshil's PC (AK-NB-164):** its own 5174 server copies into its own database, so an order scanned there is not in Shiv's `jqc_dev` (seen 11 Dec 2026).
-- **The floor:** no database.
+**Lines with no name and no number** are garments with nothing on them. They are kept when the file has no name and no number anywhere (no such columns, or columns that are empty on every line) and the line has a size or a team, or when the line has a quantity. Any other such line is dropped.
 
-**Why 18.7** (decided 8 Dec 2026, in place of 17): the tests already ran on PGlite, which is Postgres 18; 18 is supported until Nov 2030; Postgres 19 (out 19 Nov 2026) is newer than what the AI coding tools know, so its new features could be used wrongly. `docker-compose.yml` (`postgres:18.7`), PGlite 0.5.17 in the tests and the server on Shiv's PC are all 18.7, and a version change moves the three together. Write SQL that runs on Postgres 18. The owner also decided to stay on Postgres, not MySQL, although he knows MySQL (8 Dec 2026): the code uses `jsonb`, `ON CONFLICT`, `FILTER` and PGlite, which MySQL does not have.
+**In a title row**
 
-**What came from where:** the `database` branch (made 8 Dec 2026 from development) took the earlier database work, the 18.7 pin, the website's guide v1.1, the pulls, the board's lookup and the Start an order chooser (built on `database-start-order`); `feature/database` added the floor's work of 2-8 Dec (migrations 006, 007, 009), the hub-database check and migration 010. They were brought together and merged into development on 9 Dec 2026 (`29cad9c`, which `database` and `feature/database` both point to now). `database`, `database-start-order` and `feature/database` hold nothing that is not on development: new database work goes on development (or a feature branch from it) like anything else.
+- The order number: "Order 55555", "Order no: 55555", "PO# 55555", "Job …", "Work order …". It must have a digit in it, so "Order Form" is not order "Form". The first one found wins.
+- Ships with: "Ship with 264248", "Ships with: 264248, 264249", "Ship w/ #264248 & 264249". Never taken for the order's own number. Numbers of three digits or more; a run of 12 or 18 digits is split in sixes, because order numbers are six digits (the owner, 20 Nov 2026).
 
-**DATABASE-CHANGES:** [docs/DATABASE-CHANGES.md](../DATABASE-CHANGES.md) lists, change by change, what the floor's work since 2 Dec asks of the database. Items 1 to 11 are done (migrations 006 and 007; item 8 is the partial shipments: an order that shipped short, `run.shipped_short_at`, `garment.shipped_at`, `reporting.shipments`), the floor notes of 7-8 Dec are migration 009, and the review of the 8 Dec features is migration 010. Not yet listed or taken (found 11 Dec 2026, see Open items): the outside-order records, the box's "how full is it" (`fill` on a box answer), the jersey measures (`state.measures`) and the batch-problem groups (`repeats`).
+**Odd files**
 
-Details: [docs/DATABASE.md](../DATABASE.md) (tables, views, commands), [docs/DATABASE-SETUP.md](../DATABASE-SETUP.md) (installing it on a PC), [docs/TESTING-DATABASE.md](../TESTING-DATABASE.md) (what was tested on real orders), [docs/API.md](../API.md) (every route).
+- `"Smith, John"` is one cell, `""` is a quote. A line break inside a quoted cell becomes a space. A quote counts only at the start of a cell, so an inch mark (`12"`) does no harm, and a cell that runs over more than two line breaks means the quotes were not real ones: the plain lines are read.
+- **Two columns for one field:** the last one is used, unless it is empty or, for the number, does not hold numbers (Home / Away) or only counts the lines. The other is kept under its own header.
+- **The app's own Excel used as a roster:** its result columns (status, box, reason, time …) are dropped, so yesterday's results do not come back.
+- **Teams all named "Box 1", "Box 2" …** become "Team 1", "Team 2", so they are not mixed up with the real boxes (`teamsNotBoxes`).
 
-## The Node server, and the talk of 8 Dec 2026
+**Sizes**
 
-`server/` is a plain Node.js server in place of Vite's dev server (built 2 Dec 2026): it builds the app once at start (`server/build.js`) into `dist\<stage>\`, serves only that build (`server/static.js`), and mounts the same handlers under the same addresses (`server/app.js`: hub, admin, AI proxy, replay, the database and the lookup). Saving a file no longer restarts anything: a change reaches a server when it is started again. `npm start` runs it for production (5173); `node server/index.js --stage development` (5174) or `--stage testing` (5175). `npm run dev` is still Vite, for working on the code. Plan and steps: [docs/NODE-SERVER.md](../NODE-SERVER.md).
+- In order: youth, youth goalie, adult, adult goalie, ladies, ladies goalie (`sizeRank`).
+- **Shown and printed in the short form** (the owner, 25 Nov 2026: "L-S, not Ladies-S"; UAT, 14 Dec 2026: "AG-XL, not Goalie"): Ladies S is L-S, Youth M is Y-M, A-XL Goalie is AG-XL (`shortSize`, `goalieSize`). Only for the eye and the printer. The stored row, matching and the Excel sheets keep the file's own spelling.
 
-On 8 Dec 2026 the co-op asked what moving from Vite to Node would bring (chat, talk only, nothing changed). The answer: no surprise restarts (the 17 Nov 2026 failure), knowing exactly what the floor runs, faster stations, a smaller attack surface, a proper Windows service; the costs: `VITE_` settings need a rebuild, HTTPS must stay for the camera, promotion must build and restart. The Node server should come before the database becomes the record, because a database wants a server that restarts only when told. On 9 Dec 2026 the database was connected to that server and tried on 5174.
+## The pulls
 
-On development, `tools/serve-hidden.vbs` (the "Jersey QC server" task) and `tools/promote.ps1` already start and restart the Node server (`npm start`), so the next promotion to production would switch the floor from Vite to Node.
+With a database, the server asks for orders by itself (`db/pulls.js`): a first round a minute after it starts, then every 15 minutes. Paragon first, then the website's rosters of the open orders the database knows, because the website cannot list new orders. Every pull leaves a line in the table `sync_log`. By hand: `npm run db -- pull`, or `POST /api/db/pull` on the server PC. Without a database there are no pulls, and the lookup asks the website each time.
 
-## The admin panel, where it touches orders
+## Settings
 
-The admin panel (`?view=admin`, developers only; `CLAUDE.md`, "The admin panel") does not take orders in. Two things it holds reach the database and the stations: the flag catalogue and the construction types (read by `db/import-hub.js` at every copy, through `src/lib/adminstore.js`), and the station defaults (`src/lib/floorsettings.js`: the app's defaults, then the floor's from the panel, then the operator's own). Its **Data** tab can release a stuck roster and back up the hub's files.
+In `.env.local`; restart the server after a change. The full table is in [README.md](../../README.md).
+
+| Setting | What it does | Without it |
+|---|---|---|
+| `AK_ROSTERS_TOKEN` | The website's key. The value alone, no `< >` or quotes | **Every number says "not in Paragon or on the website".** The screen cannot tell a missing key from a wrong number |
+| `DATABASE_URL` | The database ([DATABASE.md](../DATABASE.md)): Paragon's orders, kept rosters, pulls | Production: only the website, asked each time. Elsewhere: PGlite |
+| `JQC_PULL_MINUTES` | How often to pull; `0` = by hand | 15 |
+| `JQC_WEBSITE_PULL_MAX`, `JQC_WEBSITE_PULL_DAYS` | Orders a round; how far back an order still counts | 25; 21 |
+| `PARAGON_SOURCE` and `PARAGON_…` | Paragon's connection ([PARAGON-CONNECT.md](../PARAGON-CONNECT.md)) | off |
+
+The keys come from outside the team. They never go in git, an address, a log or a chat.
 
 ## Files
 
 | File | What it does |
 |---|---|
-| `src/lib/roster.js` | Reads a roster file; `typedRoster` for typed sizes; `normaliseRosterRows` for a looked-up roster |
-| `src/lib/orderform.js`, `src/lib/orderpdf.js` | The Paragon order form PDF: its text read, then the order number, style, customer, construction boxes and decoration codes |
-| `src/lib/orderlookup.js` | The lookup's words for the notes bar (`lookupNotes`, `webColours`) |
-| `src/lib/hub.js` | `orderLookup(number)` → `GET /api/orders/lookup` |
-| `src/board/AssignOrderDialog.jsx`, `OrderSetupModal` in `src/App.jsx` | The two forms that look an order up and fill themselves in |
-| `db-plugin.js` | `createDbService`: the copy every 2 minutes, the lookup route, the `/api/db/*` routes, the pulls' timer |
-| `db/lookup.js` | `lookupOrder`: one answer from Paragon (database) and the website (now); `paragonSize` |
-| `db/rosters.js` | The website's Rosters API: `fetchOrderRosters`, `rosterLinesOf`, `websiteOrderOf`, `importWebsiteRosters` |
-| `db/paragon/pull.sql`, `db/paragon/source.js` | The Paragon query and where its rows come from (`PARAGON_SOURCE`) |
-| `db/import-paragon.js` | Paragon's rows into the tables, with 4D-MPC's rules |
-| `db/pulls.js` | The 15-minute pulls: Paragon, then the website |
-| `db/import-hub.js`, `db/compare.js` | The hub's state into the database; the two compared |
-| `db/client.js`, `db/migrate.js`, `db/migrations/` | One way to talk to Postgres or PGlite; the migrations |
-| `db/cli.js`, `db/run.js` | `npm run db -- <command>` |
-| `server/` | The Node server (`index.js`, `app.js`, `build.js`, `static.js`, `env.js`, `stages.js`, `printers.js`) |
-| `docker-compose.yml` | Postgres 18.7 and a nightly backup, for a PC with Docker (not used on Shiv's PC: Postgres is installed natively there) |
+| `src/lib/roster.js` | Reads a roster file; typed sizes; sizes and teams |
+| `src/lib/sizegrid.js`, `src/board/SizeGrid.jsx` | The sizes table |
+| `src/lib/orderform.js`, `orderpdf.js` | The Paragon order form PDF |
+| `src/lib/orderlookup.js` | The lookup's words for the notes |
+| `src/board/StartOrder.jsx`, `AssignOrderDialog.jsx`; `OrderSetupModal` in `src/App.jsx` | The forms |
+| `db-plugin.js` | The lookup route, the copy and the pulls |
+| `db/lookup.js` | One answer from Paragon and the website |
+| `db/rosters.js` | The website |
+| `db/paragon/pull.sql`, `db/paragon/source.js`, `db/import-paragon.js` | Paragon |
+| `db/pulls.js` | The timed pulls |
 
 ## Decisions
 
 | Date | Decision |
 |---|---|
-| 1 Dec 2026 | Paragon owns the order, the website the rosters, Jersey QC the floor; Paragon wins over the website. A roster that changes after the start is a warning, never merged. Photos kept 30 days in the database. |
-| 2 Dec 2026 | An order number fills the order in by itself. The database runs beside `hub.json` for about a week, compared, before it becomes the record. |
-| 8 Dec 2026 | Postgres only (not MySQL); version 18.7, pinned everywhere. Installed natively on Shiv's PC (AK-NB-165), data outside OneDrive. Notes 28-29 dropped: orders will come from Paragon and the website. |
-| 9 Dec 2026 | Only the supervisor types order numbers, so the board's Assign looks orders up. The server decides: Paragon first (it usually has every detail), the website second (it may lack details) — and it pulls both, because the rosters live on the website. No Paragon access: build the Paragon route and path so the manager can make the final connection (`docs/PARAGON-CONNECT.md`). |
-| 10 Dec 2026 | Ships with takes only orders that exist (in Jersey QC, Paragon or the website). |
+| 1 Dec 2026 | Who owns what, above. A roster that changes after the start is a warning, never merged (Noam) |
+| 2 Dec 2026 | An order number fills the order in by itself (Noam) |
+| 9 Dec 2026 | Only the supervisor types order numbers, so the board looks orders up too. The server decides: Paragon first, the website second. The road to Paragon is built so that whoever gets access only makes the last connection |
 
-## Open items, not finished
+## Open items
 
-- **Paragon's connection:** someone with access to BigQuery (4D-MPC's service account `sa-4d-paragon` in project `ak-erp-bq-import`, or one of Jersey QC's own) follows [PARAGON-CONNECT.md](../PARAGON-CONNECT.md). `pull.sql`'s column names have never run against the real table.
-- **The read-only `jqc_reader` role** on Shiv's PC: to be made as `postgres`.
-- **A nightly backup** of the database on Shiv's PC (`pg_dump`, kept outside OneDrive): proposed 9 Dec 2026, not set up. `docker-compose.yml` has one, but Docker is not used there.
-- **The week side by side:** the database has been compared with the hub on development data (all values agreed, 9 Dec 2026), not yet on the floor's data for a week.
-- **The database tests run on PGlite only**, never on a real server.
-- **New hub data since 10 Dec not taken by the database:** outside-order records (they arrive as a station named `outside`; not reviewed), `fill` on box answers, `state.measures`, `repeats` on order records. Add them to DATABASE-CHANGES.md and a migration 011 when wanted.
-- **`audit_log` is empty:** no code writes it; the admin panel's change log is still the admin file (seen 11 Dec 2026).
-- **Ships with without the token:** a server that has the lookup but no `AK_ROSTERS_TOKEN` and no Paragon answers "not found" for every number, so Assign's Ships with check would refuse any order not already in Jersey QC (see `src/lib/shipcheck.js`: only a 404 or a warning counts as "not checked"). Make sure the token is in `.env.local` wherever the lookup runs.
-- **The next promotion is large:** it brings the Node server (the floor stops running Vite), the `pg` and PGlite packages (`npm ci` on production), the lookup on the floor (website only, unless `DATABASE_URL` is set) and the database code. Plan it with the owner, on a break, testing first.
-- **Who supplies what:** the website token and the BigQuery access come from outside the co-op team; neither may go in git, a URL, a log or a chat.
+- **Paragon's connection.** `pull.sql` has never run against the real table.
+- The website sends a `ship_with` with each roster. It is not used: Ships with is not filled in.
+- The screen cannot say "no key" when `AK_ROSTERS_TOKEN` is missing.
 
-## How to test (no API tokens spent)
+## How to test
 
-The order lookup and the database never call the Anthropic API. The website's API is called only when `AK_ROSTERS_TOKEN` is set.
+No Anthropic tokens. The website is asked only when `AK_ROSTERS_TOKEN` is set.
 
-| Command (in the development folder) | What it proves |
-|---|---|
-| `npx vitest run db` | Every database test on PGlite: migrations, the hub copy, reporting views against the day sheet, Paragon and website rules, the lookup, the pulls (BigQuery is a stand-in), the hub-database comparison |
-| `npx vitest run order-lookup board-assign board-start board-shipcheck` | The station's setup form and the board's Assign filling themselves in, the chooser, Ships with |
-| `npx vitest run server` | The Node server: routes as on Vite, only the build served, the database off on production without `DATABASE_URL` |
-| `npm run db -- status` | Row counts and each source's last pull (stop a PGlite server first) |
-| `npm run db -- roster 278185` | One real website roster into the database (needs the token) |
-| `npm run db -- compare data/hub-test.json --copy` | The hub and the database compared on a data file |
-
-In a browser: start the development server (5174, Arshil's PC's shared one or your own), sign in as Supervisor, Start an order → Pull an order, type a real order number. Without the token the card says the order was not found; typing the order by hand still works, but a Ships with number not already in Jersey QC is refused (`shipcheck.js`).
+- `npx vitest run roster sizegrid order-lookup board-assign board-start board-shipcheck`
+- `npx vitest run db server`
+- In a browser: the development server, sign in as Supervisor, Assign an order, a real order number.
 
 ## When you change it
 
-- A new field the hub stores (roster, report, order record, admin file): teach `db/import-hub.js`, add a migration (`db/migrations/011_…`), add a line to `docs/DATABASE-CHANGES.md` and a test in `db/__tests__/`.
-- A change to the lookup's answer: `db/lookup.js`, `OrderLookupNote`, both forms' `fillFrom`, and docs/ORDER-LOOKUP.md.
-- A change to Paragon's query or columns: `db/paragon/pull.sql`, `db/import-paragon.js`, docs/PARAGON.md.
-- Always: this file, `CLAUDE.md` ("The database"), `docs/OPERATOR-GUIDE.md` if a screen changes, the Help topics in `src/lib/help.js` (`setup`, `board-assign`) and a CHANGELOG entry with its `- **Help:**` line.
+- The lookup's answer: `db/lookup.js`, `OrderLookupNote` and both forms' `fillFrom`, [ORDER-LOOKUP.md](../ORDER-LOOKUP.md).
+- Paragon's query or columns: `pull.sql`, `import-paragon.js`, [PARAGON.md](../PARAGON.md).
+- A new header or rule for files: `roster.js`, its tests, and this page.
+- Always: the operator guide and Help (`setup`, `board-assign`) if a screen changes, and `CHANGELOG.md`.

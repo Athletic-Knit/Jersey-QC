@@ -2602,3 +2602,18 @@ Every change made from the code review of 23 Nov 2026, one entry per change, new
 - **Docs:** docs/features/STREAM-DECK.md (rewritten from the plan), CLAUDE.md, README.md, docs/OPERATOR-GUIDE.md, HANDOFF.md, docs/features/README.md, UNROSTERED-COUNT.md.
 - **Commits:** ac7ec52, 48da259, 0e95a80.
 - **Help:** stream-deck, settings
+
+## 2026-12-23 · The documents and the in-app Help rewritten to match the app
+
+- **Asked for:** Arshil: review every document and the in-app Help against the code, decide document by document, then change them. Documentation only.
+- **Changed:**
+  - `CLAUDE.md` from about 65,000 words to about 4,300: the rules every chat needs, and a table of which guide to read before changing what. The detail is in the guides, each describing how it works now, once.
+  - `docs/OPERATOR-GUIDE.md` rewritten for the people who train operators, in teaching order, with one table of what prints and when; `src/lib/help.js` in the same words. "Pedal" is "push button". New advice: garments still out means Finish later, not Finish order.
+  - `docs/DEPLOY.md`: `.env.local` needs a restart, the clean stop, the PC table (AK-NB-165 server for now, AK-KIOSK-01 station), and two new parts not tried yet: a new server PC, and restoring a backup.
+  - `README.md` shortened, with the one complete list of settings; `ROADMAP.md` is now what is open; new `docs/TESTING.md`.
+  - The feature guides, `docs/API.md` (the full route list) and the database documents brought up to date. The instruction for changing a report view no longer brings demo orders back into the figures.
+  - Sign-in PINs taken out of the documents.
+  - Promotion rule: each step only when Arshil says so; Noam is told about important changes, no permission is needed; the testing server is optional during UAT.
+  - Deleted: `HANDOFF.md` (its rules are in `CLAUDE.md`, its open items in `ROADMAP.md`), `DEMO-CHECKLIST.md`, `docs/features/BOX-PACKING-RESEARCH.md` (a few lines kept in PACKING), `docs/DATABASE-SETUP.md` (merged into `docs/DATABASE.md`).
+- **Not done:** no code was changed. Problems found in the app while reading it are for a later change. Noam's records (`docs/reports`, `DATABASE-CHANGES`, `TESTING-DATABASE`) stay until Noam has been asked.
+- **Help:** shipment-complete, idle, board-hub-down, board-sizes, green, stopsign, yellow, yellow-none, red, scanfailed, already, flagged, locate, clean, noview, setout, done, signin, setup, scan, retry, byhand, blanks, typed-order, socks-in-box, hand-packed-box, flag, flag-passed, missing, find, packer, shared-boxes, packing, startbox, openbox, boxdone, boxlabels, change-label, summary, print, finish, notconfirmed, later, pickup, stillout, history, issues, settings, stream-deck, printer, offline, notsaving, resume, wrong-green, garment-in-box, pills, inspect, boxwords, damaged-box, sorter, board-calls, board-cards, board-station, board-assign, board-queue, board-planned, board-orders, board-outside, board-edit, board-repairs, board-tags, board-reports, board-print, board-a4, board-pile, board-operators, board-notconfirmed

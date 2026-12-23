@@ -1,119 +1,155 @@
-# Unfinished orders: Finish later, pick up, Still out, and the board's pile
+# Finishing an order, and unfinished orders
 
-*For developers. Written 11 Dec 2026 as a hand-over guide.*
+*For developers. Finish order and New order, Finish later, picking an order up, Still out, and the board's pile.*
 
-An order often cannot be finished in one go: garments are out for repair, some are missing, the shift ends. This page explains how such an order is put aside ("⏸ Finish later"), how any station picks it up again, how garments that come back are passed, and how the supervisor ends an order that is still waiting. The floor rules are in [CLAUDE.md](../../CLAUDE.md), sections "Finishing an order" and "Unfinished orders"; the routes are in its "Routes" table under "The hub". What the operator presses is in [docs/OPERATOR-GUIDE.md](../OPERATOR-GUIDE.md). Related guides: [STATION-UI.md](STATION-UI.md), [BOARD.md](BOARD.md), [SHIP-WITH.md](SHIP-WITH.md), [LABELS.md](LABELS.md), [SCAN-JOURNAL.md](SCAN-JOURNAL.md).
+An order often cannot be finished in one go: garments are out for repair, some are missing, the shift ends. This page explains how an order ends, how it is put aside ("⏸ Finish later"), how any station picks it up again, how garments that come back are passed, and how the supervisor ends an order that still waits.
+
+Related: [STATION-UI.md](STATION-UI.md), [BOARD.md](BOARD.md), [SHIP-WITH.md](SHIP-WITH.md) (Finish order in a shipment, Box N of Y), [LABELS.md](LABELS.md) (what prints when), [SCAN-JOURNAL.md](SCAN-JOURNAL.md) (reads not confirmed). What the operator presses is in the [operator guide](../OPERATOR-GUIDE.md).
 
 ---
 
-## 1. Status (11 Dec 2026)
+## 1. Why
 
-| Branch | Commit | What it has |
+- **The owner, 19 Nov 2026:** an order with garments out for repair was blocking its station. It should be put aside whole and picked up later: "store it local to the server", "station agnostic".
+- **The owner, 20 Nov 2026:** "unfinished orders are just sitting like data that has nothing to do or go anywhere". So the supervisor can end one, and the station shows what each order waits for.
+
+## 2. Finish order and New order
+
+The owner, 9 Dec 2026: "finish order assumes the order is done and everything is good".
+
+1. **🏁 Finish order** (header, the completion screen, Packing) first checks for reads not confirmed: **Check them** or **Finish anyway** (see [SCAN-JOURNAL.md](SCAN-JOURNAL.md)). It does nothing while a scan result waits for its answer.
+2. **The confirm** (`FinishOrderModal`) shows Passed, Open and Unscanned, what Open holds, garments still on the table in no box (**📦 Pack them first**), garments in no box, and the shipment's open boxes. **✓ Finish order is a click**: the push button's Enter is swallowed, so one press too many never finishes an order. Esc keeps going.
+3. **The done screen** (`FinishedModal`) stays until someone chooses: "Order N is done", "is waiting" (garments are out), or "ships short". It offers Print the lists again, Finish later (when waiting), Packing, Print something else, New order and **← Back to this order**. No key acts on it. A printer that failed says so in red and offers **🖨 Print the rest**.
+4. **New order →** sends one last report and waits up to 10 seconds for the hub. Only then it clears the order, removes the roster from the hub and, for an order that was picked up, deletes its unfinished entry and file. On an order that is waiting it takes a second tap. If the hub does not answer, the order stays; "Start a new order anyway" is a click of its own. Until New order the order is saved, and a reload brings the done screen back.
+
+Two more rules about an order's life:
+
+- **Renaming** the order number in the header is the same order renamed: one record, its start kept.
+- **Replace roster / Add roster** in the middle of an order numbers the new rows past every id the roster and the log have used (`nextRowId`), so an old log line never attaches to a new row.
+
+## 3. Finish later
+
+**⏸ Finish later** (header, Packing, the done screen of a waiting order) opens a dialog in plain words (the owner, 19 Nov 2026: "Still out" was confusing): "N of M garments are done", four big numbers (Done, Unscanned, Flagged, Missing), what is waiting ("Waiting on repair: #7 JONES A-L (Missing name)"), and where to find the order again. The dialog is drawn under `showPark` in App.jsx.
+
+| Button | What it does |
+|---|---|
+| **🖨 Print the missing list and finish later** | Prints the MISSING list only (what is in no box, and why), then puts the order aside (`parkPrintGroups`, `parkWithLists`). A print that fails puts nothing aside and says so |
+| **⏸ Finish later, no print** | Puts it aside |
+
+With nothing new to print there is one button, **⏸ Finish later**.
+
+What happens (`parkOrder`):
+
+- The station sends the whole saved session to the hub. The hub writes it to its own file **before** it answers. If the write fails (507) the order stays open at the station: nothing is lost.
+- **Every open box of the order's shipment that this station holds is let go.** The boxes stay open; whoever picks the order up, or another station, takes them over (see [SHIP-WITH.md](SHIP-WITH.md)).
+- A read on the screen ends "put aside" and stays under Not confirmed.
+- What printed is kept with the order, so a pick-up does not print it again.
+- An order put aside by **📦 Pack order Y** comes back by itself when Y ends (`returnTo`, `goBackTo`).
+
+An order is never put aside as finished.
+
+## 4. Picking it up
+
+**⏸ Unfinished orders · N** on the order screen (`UnfinishedOrders`) lists every open one, those given to this station first, with a search by number. Tapping one takes it: one station at a time, and another gets "open on Station N". The order opens exactly as it was (`pickUpOrder`). Put aside again from any station, it stays the same entry.
+
+- **Only the same kind of role.** An order started by a sorter is continued by a sorter, an inspector's by an inspector (`kindOfRole`, `kindOfEntry`).
+- What the supervisor settled meanwhile is applied as the order opens (`applyCheckOff`): rows pass or are marked short, their flag lines are resolved, their reads settled. Nothing prints for it.
+- The Packer's screen and **📦 Pack order Y** find an order put aside too, and offer **⏸ Pick up N**.
+- The entry goes at **New order**, not at Finish. Another order of the shipment can also finish it: "it is packed: finish it too" (see [SHIP-WITH.md](SHIP-WITH.md)).
+
+An entry with no file (from before the hub kept whole orders) is rebuilt from the order's record. Orders still in a station PC's own browser store move to the hub by themselves (`moveLocalToServer`).
+
+## 5. Garments that come back
+
+**What is "still out"** (`outList`): every garment not passed, and every extra garment not dealt with (flagged, with no roster row).
+
+**By the camera.** A missing garment is always open to the matcher. A flagged one is too, from its first flag:
+
+| The order | A flagged garment scanned again |
+|---|---|
+| was picked up from the unfinished list | goes green: "🔧 Back from repair (reason) — check it is fixed" |
+| was not put aside | is offered on a list only, as a tap |
+
+So **the push button never passes a flagged garment**: the one just flagged is usually still under the camera (`tapOnly`, `holdBack` in `src/lib/scanpolicy.js`). Garments still out come last on every list. Confirm closes the old flag or missing line in the log.
+
+**Without the camera.** **🔧 Still out · N** in the station's bottom bar appears from the first flag or missing mark (`StillOutModal`). It lists back from repair, missing, and extras (the supervisor decides those). **✓ It's back — pass it** or **✓ Found — pass it**, then a second tap. While boxes are open it asks "#7 A-L passed. Where does it go?": a button per box, the one with its size first, or **Back on the table** (the owner, 9 Dec 2026). The list stays open and the garment moves to "Passed now". The roster's Mark menu offers the same two passes, with a question that names the box.
+
+## 6. The board's pile
+
+**⏸ Unfinished · N** on the board (`UnfinishedPile` in App.jsx) lists every order put aside: how long it has waited (amber from 2 days, red from 5), the station it came from, and what is out.
+
+| Button | What it does |
+|---|---|
+| **→ Station 1** … | Gives it to a station: it comes first in that station's list. Again takes it back |
+| **👁 View** | Opens the order view on that run |
+| **Free it** | Shown when a station has it open: lets another station open it |
+| **✓ Settle** | Tick garments, then **✓ Back and good** (they pass, "Checked off by supervisor") or **📦 Ship short** (the order goes without them) |
+
+An extra garment is closed either way ("Dealt with by the supervisor"). With nothing left out the entry closes. Settle is refused while a station has the order open. The ledger gets the same lines (`checkOffInLedger`), so the reports agree. No box lists print on a check-off (the owner).
+
+## 7. An order that ships short
+
+"Ship short" is the supervisor's decision, and rare. The rows get the status `short`. When the station then finishes the order:
+
+- the order counts as complete, the MISSING list names what follows later, and the done screen says "ships short";
+- the boxes that printed at that Finish are final: they are kept in `printed.shipped` (`{ ids, of, at }`) and never print again. A late garment's box prints on its own later;
+- the station reports `shipped` and the hub keeps it on the order's record (`shipmentOf` in hub-plugin.js: when it shipped, how many, and which garment went when). The database has it as `reporting.shipments`.
+
+The reports on it are to be Jersey QC's own (Noam, 8 Dec 2026), and are not written yet.
+
+## 8. Data and routes
+
+**On disk:** each order in its own file, `data/hub-orders/<id>.json` (the folder is the data file's name plus `-orders`), written to a temporary file and renamed. An unreadable file is kept aside before a new park writes over it. The hub's state holds only the small entry (`state.unfinished`): order, station, run, counts, `out`, `checkedOff`, `closed`, `openOn`, `assignedTo`. An order on disk is kept until it is finished. An entry without a file, or one that was closed, goes after 90 days. Backups include the folder.
+
+Routes under `/api/hub`:
+
+| Method | Route | What it does |
 |---|---|---|
-| production | `28174d1` (8 Dec 2026) | Finish later, pick-up, the board's pile with Settle, Still out, back from repair (`ed6381b`, `83e8065`, `dafc622`, `ae40ee0`, `8e3bb79`) |
-| testing | `28174d1` | The same as production |
-| development | `d56c464` | All of the above, plus Finish later's print choice (`078be28`, 9 Dec 2026) and partial shipments reported to the hub (`deb5168`, 8 Dec 2026) |
+| GET | `/unfinished?q=&station=&all=1` | The orders, newest change first; `q` is an order number |
+| POST | `/unfinished` | Put an order aside; 507 when the file cannot be written |
+| GET | `/unfinished/:id/order` | The whole order |
+| POST | `/unfinished/:id/take` | A station opens it; 409 while open on another |
+| POST | `/unfinished/:id/assign`, `/release` | Give it to a station; take it off |
+| POST | `/unfinished/:id/checkoff` | Settle: `{ ids, all, by, as }`, `as` "pass" or "short"; 409 while open on a station |
+| DELETE | `/unfinished/:id` | Finished the normal way |
 
-Checked with `git merge-base --is-ancestor <commit> 28174d1` / `d56c464`. **Development only:** `078be28` and `deb5168`. On production, Finish order still asks "Print the not-in-box list?" (floor note 26) and Finish later prints nothing.
-
-## 2. Why
-
-- **19 Nov 2026 (the owner, notes 23-25):** an order with garments out for repair was blocking its station. The owner wanted it put aside whole and picked up later.
-- **The same day, after the test (`83e8065`):** "store it local to the server", "station agnostic". The first version (`ed6381b`) kept parked orders on the station PC in the browser's IndexedDB. That lasted one day: orders are now kept on the server's disk, and any station picks one up.
-- **20 Nov 2026 (the owner):** "unfinished orders are just sitting like data that has nothing to do or go anywhere". So the supervisor can now end one (Settle: back and good, or ship short), and the station shows what each order is waiting for.
-
-## 3. How it works, step by step
-
-1. **Finish later.** "⏸ Finish later" in the station header (and on the done screen of an order that is not complete) opens a dialog in plain words: "N of M jerseys are done", four big numbers (Done, Not scanned yet, Flagged, Missing), a line for extra or duplicate jerseys, what is waiting ("Waiting on repair: #7 JONES A-L (Missing name)"), and where to find the order again. The dialog is inline JSX under `showPark` in `App` (`src/App.jsx`); `parkOrder` sends it.
-2. **The park.** The station sends the saved session, whole, plus a small summary to `POST /api/hub/unfinished` (`hub.parkOrder` in `src/lib/hub.js`). The hub writes the session to its own file before it answers. If the write fails the hub answers 507 and the order stays open at the station. An order is never parked as finished.
-3. **Picking it up.** The order screen's "⏸ Unfinished orders · N" (`UnfinishedOrders` in App.jsx) lists the open ones of the signed-in role's kind (a sorter's orders go to sorters only; see "The sorter role" in STATION-UI.md), this station's first, with a search by number on the digits keypad. Tapping one takes it (`POST /api/hub/unfinished/:id/take`; another station gets 409 "open on Station N") and fetches it (`GET /api/hub/unfinished/:id/order`); `pickUpOrder` opens it exactly as it was, with `pickedUp` set in the session. Parked again from any station, it stays the same entry (`id`).
-4. **Old entries.** An entry from before the server kept orders is read from this PC's IndexedDB if it is there, else rebuilt from the hub's ledger record (`packFromRecord` in `src/lib/printjobs.js`). Orders still in a station's IndexedDB move to the server by themselves when the station opens the list (`moveLocalToServer` in `src/lib/orderstore.js`), and leave the PC once the server has them. Nothing new is written to IndexedDB.
-5. **Still out.** "🔧 Still out · N" on the station's bottom bar (`StillOutModal`) appears on any order from its first flag or missing mark (26 Nov 2026, `8e3bb79`; before, only on a picked-up order). It lists back from repair, missing, extra with the supervisor, and not scanned yet (`outList` / `outGroups` / `jerseyWords` in orderstore.js). "Pass it" with a second tap passes one (`passBack`); the list stays open and the garment moves to "Passed now". While boxes are open, the station asks which box it goes in (the owner, 9 Dec 2026; see "Still out" in CLAUDE.md and [PACKING.md](PACKING.md)).
-6. **Back from repair.** A missing row is always open to the matcher, and a flagged row is open from its first flag. On a picked-up order a flagged garment scanned again goes green with "🔧 Back from repair (reason) — check it is fixed"; a missing one says "Found". On an order that was not parked, the flagged row is offered on the list only, as a tap (`tapOnly`, `holdBack` in `src/lib/scanpolicy.js`), so the button never passes a flagged garment (code review H3: the garment just flagged is usually still under the camera). Rows still out come last on every list (`sortCandidates` in roster.js). The matcher's rows carry `cameBack` (`scanRoster`), and Confirm closes the old flag or missing line in the log (`closeOpenFor`). The roster's Mark menu also offers "🔧 Back from repair — pass it" and "✓ Found — pass it".
-7. **The board's pile.** "⏸ Unfinished · N" on the supervisor board opens `UnfinishedPile` (exported from App.jsx, used by `src/board/Board.jsx`): a search, how long each order has waited (amber from 2 days, red from 5), assign to a station (`/assign`), free one left open (`/release`), and "✓ Settle": tick garments, then "✓ Back and good" (passed, "Checked off by supervisor") or "📦 Ship short" (row status `short`, in the ledger too). An extra garment is closed either way ("Dealt with by the supervisor"). With nothing out the entry closes. Settling is refused (409) while a station has the order open. No box lists print on a check-off (the owner).
-8. **Check-offs reach the station** when it opens the order: `applyCheckOff(rec, entry)` in orderstore.js applies them to the session (passes or marks short, resolves the flag lines, settles the scan journal's reads). A settled garment stays settled when the order is parked again (`dafc622`).
-9. **Finishing.** Finishing a picked-up order the normal way deletes its entry and its file (`DELETE /api/hub/unfinished/:id`).
-
-### Finish later's print choice (development only, `078be28`, 9 Dec 2026)
-
-The owner, 9 Dec 2026: "finish order assumes the order is done and everything is good". So **Finish order asks nothing more**: floor note 26's question "Print the not-in-box list?" (8 Dec 2026) moved from Finish order to Finish later. The Finish later dialog now offers (test ids `park-print`, `park-print-yes`, `park-print-no`):
-
-- **"🖨 Print the lists and finish later"** (`parkWithLists`): prints the MISSING list (what is in no box, and why) and each box's packing list not yet printed as it is now (`parkPrintGroups`), then parks with the print record (`printed`) updated, so a pick-up does not print them again. A print that fails parks nothing and says so in red ("The order is still open here").
-- **"⏸ Finish later, no print"**: parks as before.
-
-The choice only appears when there is something to print. The code is `parkPrintGroups` / `parkWithLists` and the JSX under `showPark` (there is no separate component). The same commit added STILL TO COME at Finish of a ship-with order (see [SHIP-WITH.md](SHIP-WITH.md)).
-
-### Partial shipments (development only, `deb5168`, 8 Dec 2026)
-
-An order can ship short: its box paperwork prints at Finish and those boxes are final (`printed.shipped = { ids, of, at }`, 3 Dec 2026). Since `deb5168` the station sends `shipped` in every report of the order (`snapshotOf` in hub.js, `reportNow` in App.jsx). The hub keeps it on the ledger's order record as `shipped: { at, of, went: { [row id]: ms } }` (`shipmentOf` in hub-plugin.js): the first shipment's garments at the station's time, a garment that follows when the hub first sees it gone. A report without it keeps what the record had; a new day's or another station's record of the same run starts from the run's newest shipment (`shipmentOfRun`). The database keeps it (migration `db/migrations/007_shipments.sql`, `reporting.shipments`; `docs/DATABASE-CHANGES.md` item 8). The reports on it are to be Jersey QC's own.
-
-## 4. Data and routes
-
-**On the server:** the whole session of each parked order in `data/hub-orders/<id>.json` (the folder is `<data file name>-orders` beside the data file, so `data/hub-test-orders/` for the test hub), written to a temporary file and renamed. An unreadable order file is kept aside before a park writes over it. The hub state (`state.unfinished`) holds only the small entry: order, station, run, operator, kind, counts (`total`, `done`, `flagged`, `missing`, `toScan`), `out` (the garments still out), `checkedOff`, `closed`, `stored`. An order on disk is kept until it is finished; an entry without a file, or closed by the supervisor, goes after 90 days (`UNFINISHED_DAYS`). Promotion and the testing pull back up `data\hub*-orders\` with the data file.
-
-**Routes** (`/api/hub/…`, in hub-plugin.js; client calls in `src/lib/hub.js`):
-
-| Method | Route | Client call | What it does |
-|---|---|---|---|
-| GET | `/unfinished?q=&station=&all=1` | `hub.unfinished` | Parked orders, newest change first; `q` = order number (exact first, a part from 3 characters) |
-| POST | `/unfinished` | `hub.parkOrder` | Park an order; 507 when the file cannot be written |
-| GET | `/unfinished/:id/order` | `hub.unfinishedOrder` | `{ session, entry }` from the disk |
-| POST | `/unfinished/:id/take` | `hub.takeUnfinished` | A station opens it; 409 while open on another |
-| POST | `/unfinished/:id/assign` | `hub.assignUnfinished` | The supervisor gives it to a station |
-| POST | `/unfinished/:id/release` | `hub.releaseUnfinished` | Takes it off that station |
-| POST | `/unfinished/:id/checkoff` | `hub.checkOffUnfinished` | Settle: `{ ids, all, by, as }`, `as` "pass" or "short"; ids are row ids or `x<xid>` for an extra garment; 409 while open on a station |
-| DELETE | `/unfinished/:id` | `hub.dropUnfinished` | The station finished it the normal way |
-
-**What is "still out":** every roster row not passed, plus every extra garment not dealt with (`isOpenExtra`: flagged, not on the roster or no row, no resolution).
-
-**Kind:** `kindOfRole`, `kindOfSession`, `kindOfEntry` in orderstore.js: an order started by a sorter is a sorting order (`kind: "sorter"` on the entry); anything else is an inspection.
-
-## 5. Files
+## 9. Where the code is
 
 | File | What it holds |
 |---|---|
-| `src/lib/orderstore.js` | The out list (`outOf`, `outList`, `outGroups`, `jerseyWords`, `isOpenExtra`), `applyCheckOff`, the order kind, the leftover IndexedDB store and `moveLocalToServer` |
-| `src/App.jsx` | `UnfinishedOrders` (order screen list), `pickUpOrder`, the Finish later dialog (`showPark`, `parkOrder`, `parkPrintGroups`, `parkWithLists`), `StillOutModal`, `passBack`, `UnfinishedPile` (the board's pile) |
-| `src/lib/scanpolicy.js` | `tapOnly`, `holdBack`: a flagged row is a tap, never a green, on an order not parked |
-| `src/lib/match.js`, `src/lib/roster.js` | `cameBack` on matcher rows, `scanRoster`, `sortCandidates` (rows still out last) |
-| `src/lib/hub.js` | Client calls; `snapshotOf` (sends `shipped`) |
-| `hub-plugin.js` | The `/unfinished` routes, the order files, `checkOffInLedger`, `shipmentOf`, `shipmentOfRun` |
-| `src/board/Board.jsx` | Opens `UnfinishedPile`; the Orders tab lists unfinished orders too (see [BOARD.md](BOARD.md)) |
+| `src/lib/orderstore.js` | `outOf`, `outList`, `outGroups`, `jerseyWords`, `isOpenExtra`, `applyCheckOff`, the order's kind, `moveLocalToServer` |
+| `src/App.jsx` | `FinishOrderModal`, `FinishedModal`, `askFinish`, `finishOrder`, `newOrder`; `parkOrder`, `parkWithLists`; `UnfinishedOrders`, `pickUpOrder`; `StillOutModal`, `passBack`; `UnfinishedPile` |
+| `src/lib/scanpolicy.js`, `src/lib/match.js` | `tapOnly`, `holdBack`; `cameBack` on the matcher's rows |
+| `hub-plugin.js` | The routes, the order files, `checkOffInLedger`, `shipmentOf` |
 
-## 6. Decisions
+## 10. Decisions
 
 | Date | Decision (who) |
 |---|---|
-| 19 Nov 2026 | Finish later parks an order whole; the order screen lists unfinished orders with a search; the board can assign them and check garments off (the owner, notes 23-25; `ed6381b`) |
-| 19 Nov 2026 | Kept on the server, not the station PC: "store it local to the server", "station agnostic"; one station at a time; Finish later in plain words, since "Still out" was confusing (the owner, after the test; `83e8065`) |
-| 19 Nov 2026 | A sorter's order is continued by a sorter only, an inspector's by an inspector (`3e25a26`) |
-| 20 Nov 2026 | The supervisor settles a garment still out as back and good or ship short; extra garments listed until dealt with (the owner; `dafc622`) |
-| 20 Nov 2026 | Back from repair and Found on the green; Still out with Pass it; "Back from repair — pass it" asks with a confirm naming the box (the owner; `ae40ee0`) |
-| 26 Nov 2026 | Still out from the first flag on any order; a flagged row open to the matcher at once, but only as a tap on an order not parked (the co-op, code review H3; `8e3bb79`) |
-| 3 Dec 2026 | Shipped short: those boxes' paperwork prints at that Finish and is final (`printed.shipped`) |
-| 8 Dec 2026 | The station reports what has gone; the database keeps it (`deb5168`) |
-| 9 Dec 2026 | Finish order asks nothing more; Finish later offers to print the lists first (the owner; `078be28`) |
+| 19 Nov 2026 | Finish later puts an order aside whole, on the server; any station picks it up, one at a time; a sorter's order only by a sorter (the owner) |
+| 20 Nov 2026 | The supervisor settles what is still out: back and good, or ship short; extra garments are listed until dealt with (the owner) |
+| 26 Nov 2026 | Still out from the first flag; a flagged garment is a tap, never a green, on an order not put aside (the co-op) |
+| 9 Dec 2026 | Finish order asks nothing more; Finish later offers to print first (the owner) |
+| 14 Dec 2026 | Finish later prints the MISSING list only (the co-op, UAT) |
 
-## 7. Open items
+## 11. Known limits
 
-- `078be28` and `deb5168` are on development only; they reach testing and production only when the owner says so (`tools/promote.ps1`).
-- The partial-shipment reports in the database are not written yet (`reporting.shipments` exists; the reports are to be Jersey QC's own).
-- "Back from repair — pass it" still uses the browser's `confirm()`, like the station's other confirms.
+- An order settled on the board is closed here, but its shipment still counts it as running (see [SHIP-WITH.md](SHIP-WITH.md), Known limits).
+- The Finish and done screens still speak of the sign-off ticket, which no longer prints by itself.
 
-## 8. How to test (no API tokens)
+## 12. How to test (no AI reads)
 
-1. In the development folder: `npx eslint src hub-plugin.js admin-plugin.js` and `npx vitest run`.
-2. Tests that hold this feature: `src/lib/__tests__/hub-unfinished.test.js` (the routes, files, take / assign / checkoff, 507), `still-out.test.js` (the out list, `applyCheckOff`), `came-back.test.js` (`cameBack`, `tapOnly`, `holdBack`), `no-scan-behind-dialog.test.js` (the Finish later dialog is in `dialogOverResult`), `roster-sort.test.js` (rows still out last), `src/__tests__/app-smoke.test.jsx` (Finish later with and without printing: `park-print-yes`, `park-print-no`), and the operator simulation `SIM_ORDERS=300 npx vitest run operator-sim` (parks and picks up orders).
-3. On the shared development test server (Arshil's PC, AK-NB-164, port 5174, after a `git pull` of `development` there): start a demo order from Replay an order (for example 1111111), flag one garment and mark one missing, press Finish later, then pick the order up from Unfinished orders on another station. The test hub's order files are in `data/hub-test-orders/`. Stub the camera and the read with the console snippet in [SCAN-JOURNAL.md](SCAN-JOURNAL.md), section 9.
-4. Point the development copy's printer at a queue that does not exist before trying the print choice, or the lists come out of the Zebra.
+| Command | What it proves |
+|---|---|
+| `npx vitest run hub-unfinished still-out came-back` | The routes and files, the out list, check-offs, a flagged garment is only a tap |
+| `npx vitest run scenario-11 pack-other` | Finish later in a shipment, picking up at another station, coming back after Pack order Y |
+| `npx vitest run app-smoke roster-complete` | Finish, New order, Finish later with and without printing |
+| `SIM_ORDERS=300 npx vitest run operator-sim` | Whole orders put aside, settled and picked up |
 
-## 9. When you change it
+In a browser: start a demo order from Replay an order (for example 1111111), flag one garment, mark one missing, press Finish later, and pick it up at another station. Stub the camera with the snippet in [SCAN-JOURNAL.md](SCAN-JOURNAL.md), section 9. Point the printer at a queue that does not exist first.
 
-- Keep the H3 rule: the button never passes a flagged garment on an order that was not parked.
-- A new field in the saved session travels with the park automatically (the whole session is sent); check `applyCheckOff` and `moveLocalToServer` if it concerns the roster or the log.
-- A new route goes in the header comment of hub-plugin.js and in the "Routes" table of CLAUDE.md.
-- Update [CLAUDE.md](../../CLAUDE.md) ("Finishing an order", "Unfinished orders"), [docs/OPERATOR-GUIDE.md](../OPERATOR-GUIDE.md), `CHANGELOG.md` with a `- **Help:**` line, the Help topics in `src/lib/help.js`, and this guide.
+## 13. When you change it
 
-## UAT of 14 Dec 2026
-
-- Finish later's print prints the MISSING list only. The board's pile has **👁 View** (the order view).
+- The push button never passes a flagged garment on an order that was not put aside, and never finishes an order.
+- A new field in the saved session must also be in `parkOrder`'s session; check `applyCheckOff` if it touches the roster or the log.
+- Update this page, the operator guide, the Help topics (`later`, `pickup`, `stillout`, `finish`, `board-pile`) and the CHANGELOG.

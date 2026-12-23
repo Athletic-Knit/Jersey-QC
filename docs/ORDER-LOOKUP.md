@@ -1,90 +1,56 @@
 # The order lookup: the order screen fills itself in
 
-Noam, 2 Dec 2026: "when an order number is entered the details are filled automatically (roster, deco items, qtys
-and sizes, customer name, due date, etc)". **Status (11 Dec 2026):** on `development` since 9 Dec 2026 (the database
-merge, `29cad9c`); not on `testing` or `production` yet, so the floor has no lookup. An overview of every way an order
-gets in: [features/ORDER-SOURCES.md](features/ORDER-SOURCES.md).
+*For developers.* Noam, 2 Dec 2026: "when an order number is entered the details are filled automatically (roster, deco items, qtys and sizes, customer name, due date, etc)". Every other way an order gets in: [features/ORDER-SOURCES.md](features/ORDER-SOURCES.md).
 
-## What the operator sees
+It works on every stage. What it can find depends on `.env.local`: the website needs `AK_ROSTERS_TOKEN`, Paragon needs the database and [its connection](PARAGON-CONNECT.md), which is not made yet. So today the answers come from the website.
 
-1. The operator types the order number on the keypad.
-2. When it has 6 digits, the screen waits a moment (450 ms) and asks the server.
-3. A green box appears under the number: **"✓ Order 276752 found in Paragon and on the website"**. It shows:
-   - the customer and team;
-   - the due date (and RUSH), the order type, and the Paragon status if it isn't "issued";
-   - Paragon's garments by size;
-   - the website's roster by size;
-   - the decoration;
-   - a ⚠ line for anything that disagrees (e.g. "The website's roster has 3 garments; Paragon's order has 4") or that changed in Paragon after the order started.
-4. Filled in, where the box is still empty:
-   - the **customer**, **garment type** (Sublimated, when Paragon says so), **STOP sign** and **garment** (the outline);
-   - the **order notes**: due date, decoration codes, Paragon's notepad;
-   - the **roster**: the roster box reads "Using the website's roster (12 garments)" and Start order uses it;
-   - a no-roster order (socks): **No roster** is chosen, with Paragon's sizes and quantities filled in.
-5. When neither source has the order: "Order N is not in Paragon or on the website: load its roster file, or type the
-   sizes." A server without the lookup (the floor's today) answers 404, and nothing shows.
+## What you see
+
+1. Type the order number, on the board's **Assign an order** or the station's **Set up the order**. With 6 digits it waits a moment (450 ms) and asks the server.
+2. A green box says **"✓ Order 276752 found in Paragon and on the website"** (or one of the two): the customer and team, the due date and RUSH, Paragon's garments and the website's roster by size, the decoration, the colours, a repeat, and a ⚠ line for anything that disagrees.
+3. Filled in where the box is still empty:
+   - the customer, the garment type (Sublimated, when that is known), the STOP sign, the garment;
+   - **how it is made**, from Paragon's lines or the website's decoration departments;
+   - the order notes: due date, decoration, colours, Paragon's notepad;
+   - the roster: the garments are the website's roster;
+   - with no roster but Paragon's sizes (socks): the sizes and quantities, typed in.
+4. Found nowhere: "Order N is not in Paragon or on the website: load its roster file, or type the sizes."
+   **A server with no website key and no database says the same for every number**, because it cannot tell the difference.
 
 ## The rules
 
-- **The operator wins:**
-  - The lookup fills only what is empty.
-  - What it filled is remembered, so a different number replaces those values, and a number that isn't found clears them.
-  - What the operator changed stays.
-- **A roster file or the supervisor's roster always wins** over the website's, even when chosen before the number is typed.
-- **"No roster" chosen by the operator** stays, even when the website has a roster.
-- **Late answers are dropped:** an answer that comes back after the number changed, or after a roster was picked, is thrown away.
-- **← Back on the set-out screen** brings the form back as it was, without asking again.
-- **Help:** topic "Start an order" (`setup`). The operator guide's "Start an order" also explains it.
+- **The person wins.** Only what is empty is filled. What the lookup filled is replaced by the next number, and cleared when that number is not found. What was changed by hand stays.
+- **A roster file, or the supervisor's roster, always wins** over the website's, even when chosen first.
+- **"No roster" chosen by hand** stays, even when the website has one.
+- **A late answer is thrown away** when the number has changed or a roster was picked.
+- **← Back on the set-out screen** brings the form back without asking again.
+- **✎ Edit** on the board does not look anything up.
 
-## On the board: Assign an order (9 Dec 2026)
+## Who else asks
 
-Only the supervisor types order numbers, so the board's **Assign an order** looks the order up too, with the same
-answer, card and rules (`AssignOrderDialog`). The website's roster becomes the order's garments while no file is chosen:
-the drop box reads "✓ The website's roster of order N" and the order is sent as "website roster of N (n garments)".
-A file chosen wins; Edit does not look up. Tests: `src/__tests__/board-assign.test.jsx`. Help: `board-assign`.
+| Who | For |
+|---|---|
+| Ships with on the board (`useShipCheck.js`) | Is there such an order? Found nowhere is an amber "no roster found", and it can still be sent |
+| The packed-outside form (`OutsideOrderDialog.jsx`, `useTargetOrder.js`) | Sizes, teams and styles to choose from |
+| The Packer's Pack an order (`PackerStartModal`) | The garments |
 
-## How the answer is made (`db/lookup.js`)
+## How the answer is made (`lookupOrder` in `db/lookup.js`)
 
-1. **The website,** asked now by the order number (its `paragonNumber`). Only that order's items, sizes in the
-   station's words. [WEBSITE-ROSTERS.md](WEBSITE-ROSTERS.md).
-2. **Kept in the database** when there is one. For an order already started, the answer is the roster it started with,
-   plus a warning if the website's has changed.
-3. **Paragon's order from the database:** the order, its garment lines in the station's sizes, its decorations, its
-   notepad, and a note if it changed after the start. [PARAGON.md](PARAGON.md). An order only the floor knows (no
-   Paragon pull yet) is not treated as Paragon's.
-4. **The website's own order details** (guide v1.1, 8 Dec 2026, `websiteOrderOf`): the customer, due date, rush,
-   decoration departments and colours fill what Paragon has not given; Paragon wins wherever it has a value.
-   [WEBSITE-ROSTERS.md](WEBSITE-ROSTERS.md).
-5. **A count check:** when the website's roster and Paragon's garments disagree on the count, a warning.
+1. **The website, now**, by the order number (its `paragonNumber`); only this order's items, sizes in the station's words. No answer in 8 seconds is a warning, not an error. [WEBSITE-ROSTERS.md](WEBSITE-ROSTERS.md)
+2. **Kept in the database**, when there is one. An order already started is answered with the roster it started with, and a warning if the website's has changed.
+3. **Paragon's order, from the database:** the order, its lines, decoration and notepad, and a note if it changed after the start. An order only the floor knows is not called Paragon's. [PARAGON.md](PARAGON.md)
+4. **The website's own order details** fill what Paragon has not given. Paragon wins wherever it has a value.
+5. **A count check:** the website's roster and Paragon's garments with a different count give a warning.
 
-## On the server (`db-plugin.js`)
+The route, its answer and its limits: [API.md](API.md#the-order-lookup-apiorderslookup).
 
-- **Route:** `GET /api/orders/lookup?number=`. Order numbers only (6 or 7 digits), 60 a minute a PC, the same number cached 30 s. [API.md](API.md).
-- **Settings in `.env.local`:**
-  - `AK_ROSTERS_TOKEN`: the website's token;
-  - `DATABASE_URL`: a Postgres server, else PGlite in `data/pg-<stage>`;
-  - `JQC_DB=off`: turns the plugin off.
+## Tests
 
-## Tested
+| Test | What it checks |
+|---|---|
+| `db/__tests__/lookup.test.js`, `review-2.test.js` | Sizes, both sources, socks, warnings, no database |
+| `db/__tests__/rosters-v11.test.js` | The website's order details; Paragon wins |
+| `src/__tests__/order-lookup.test.jsx` | The station's form: filling, not found, changing numbers, a file first, a late answer |
+| `src/__tests__/board-assign.test.jsx` | The board's form |
 
-- **Unit and screen tests:**
-  - `db/__tests__/lookup.test.js` (sizes, both sources, socks, warnings, no database);
-  - `db/__tests__/rosters-v11.test.js` (the website's order details, Paragon wins, socks and Coach, construction from the departments);
-  - `src/__tests__/order-lookup.test.jsx` (fill, socks, not found, no lookup, switching numbers, a file chosen first, a late answer, No roster by hand);
-  - `db/__tests__/review-2.test.js`.
-- **In the browser on real orders**, on this PC's development server:
-  - 276752 (12 hockey jerseys, DTF): filled in and started;
-  - 276761 (socks): sizes filled;
-  - 276789 (177 baseball jerseys): roster and sizes;
-  - 999999: "not found".
-- **A whole mock order** on 276752 came out right in the database ([TESTING-DATABASE.md](TESTING-DATABASE.md)).
-
-## What it is not yet
-
-- **Not on the floor.** The floor's `vite.config.js` does not load the plugin. (The Node server on development mounts the
-  lookup on every stage, production too: once it is promoted, the floor's lookup answers from the website when
-  `AK_ROSTERS_TOKEN` is in production's `.env.local`, and from Paragon too only with `DATABASE_URL`.)
-- **The camera path was not tried with it:** there was no camera and no API key on this PC, so garments were entered by hand.
-- **Paragon is not connected.** The server's 15-minute pull is built (9 Dec 2026, `db/pulls.js`), but nobody has
-  access to Paragon's BigQuery table yet, so `PARAGON_SOURCE` is `off` and the lookup answers from the website alone.
-  The last step: [PARAGON-CONNECT.md](PARAGON-CONNECT.md).
+Help topics: `setup`, `board-assign`.

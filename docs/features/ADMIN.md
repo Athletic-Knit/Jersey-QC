@@ -1,157 +1,179 @@
-# The admin panel (developers only)
+# The admin panel
 
-*For developers. Written 11 Dec 2026 for the hand-over.*
+*For developers.* A page of the app for the people who look after it. It shows how a server is doing and sets what the floor starts from: operator names, printers, station defaults, flags and checks, counts, labels, box weights. Every change goes in a change log. IT's short version is in [DEPLOY.md](../DEPLOY.md#the-admin-panel-look-here-first).
 
-The admin panel is a page of the Jersey QC app for the people who look after it. It shows how a server is doing and sets what the floor starts from: operator names, printers, station defaults, the flag list and checks, the inspection counts, the AI model (not on production), the box weights, the labels and print rules. Every change goes in a change log. Read this before you change `admin-plugin.js`, `guard-plugin.js`, `ai-proxy.js`, `src/admin/`, `src/lib/adminstore.js` or `src/lib/floorsettings.js`.
-
-The root `CLAUDE.md`, section "The admin panel", holds the detailed notes for each phase. This guide is the map; it does not repeat every detail. The **Labels** tab (label settings and print rules) is described in [LABELS.md](LABELS.md), section 6, and is not repeated here.
-
-## Status (11 Dec 2026)
-
-- **On production and testing (`28174d1`, 8 Dec 2026):** phases 1 to 8 (26 Nov 2026, commits `ca7fae3` to `5aea6e4`), the Admin button on the sign-in screen (27 Nov 2026), Flags and checks (`0a42fbd`, 2 Dec 2026), Construction and checks and Break times (2 Dec 2026), Box weights (30 Nov and 8 Dec 2026), the Labels tab and Print rules (3 Dec 2026).
-- **On development only (`d56c464`):** the Jersey measures card and its on/off switch under Box weights (`5c93a36`, `36a846f`, 11 Dec 2026; route `PUT /settings/trials`). See [MEASURING.md](MEASURING.md).
-- **Production is read only** unless its `.env.local` has `JQC_ADMIN_WRITE=1`. Whether it has that line was not checked for this guide (the file holds secrets and was not read).
-- On development, the panel answers "not set up" until `.env.local` has `JQC_ADMIN_PASSWORD`. On 1 Dec 2026 the development folder's `.env.local` did not have one (chat `e6b5f826`).
+Read this before you change `admin-plugin.js`, `ai-proxy.js`, `src/admin/`, `src/lib/adminstore.js` or `src/lib/floorsettings.js`. The **Labels** tab is in [LABELS.md](LABELS.md).
 
 ## Why
 
-The manager asked for it (26 Nov 2026). Before it, every floor setting lived in `.env.local` or in each station's browser. Changing a name or a printer meant editing a file on the server PC, and that file is live on the floor. The panel gives developers one place to see a server's health and to set the floor's defaults, with a record of who changed what.
+The manager asked for it (26 Nov 2026). Before it, every floor setting was in `.env.local` or in one station's browser. Changing a name or a printer meant editing a file on the server PC. The panel is one place to see a server's health and set the floor's defaults, with a record of who changed what. The same work closed security gaps: the server gave out any file in the project, the AI proxy passed on any request with the key added, and the PINs could be read in the page.
 
-The plan had eight phases. Each was tried on 5174, then 5175, and promoted on its own. The same work closed security gaps found in reviews: the server handed out any file in the project folder, the AI proxy forwarded any request with the key added, and the PINs were readable in the page.
+## Signing in
 
-## How it works
+1. `https://<server>:<port>/?view=admin`, or **Admin** on the sign-in screen (the last choice; no station and no PIN). `src/main.jsx` loads the page only for that address, so a station never downloads it.
+2. Your name (for the change log) and the shared password, `JQC_ADMIN_PASSWORD` in `.env.local`. With none set, the panel says "not set up" and nothing answers but the stations' own routes.
+3. The sign-in lasts 8 hours (`SESSION_MS`). It is kept in the server's memory: a restart signs everyone out, and so does a new password. The cookie is per port (`jqc_admin_<port>`), HttpOnly, Secure, SameSite=Strict.
+4. Five wrong passwords from one PC lock it out for 10 minutes. The name typed is not logged, because someone may type the password in that box.
 
-### Opening it and signing in
-
-1. Open `https://<server>:<port>/?view=admin`, or press **Admin** on the stations' sign-in screen (27 Nov 2026). `src/main.jsx` loads `src/admin/AdminPanel.jsx` only for `?view=admin` (a lazy import), so a station never downloads it.
-2. Type your name (for the change log) and the shared password. The server compares it with `JQC_ADMIN_PASSWORD` from `.env.local` (no `VITE_` prefix, so it never reaches a browser), in constant time.
-3. A good password gives a random token in a cookie named `jqc_admin_<port>`: HttpOnly, Secure, SameSite=Strict, `Path=/api/admin`, 8 hours (`SESSION_MS`). Sessions live in the server's memory: a restart signs everyone out. Changing the password ends every session.
-4. Five wrong passwords from one address lock that address out for 10 minutes (`TRIES`, `LOCK_MS`). A wrong password is logged without the name typed (someone could type the password in the name box).
-
-A coloured **stage bar** sits on top of every page: production red, testing amber, development blue, with the port, the PC, "Read only" where it applies, and **← Back to the app** (a kiosk has no address bar).
-
-### The tabs
-
-`TABS` in `src/admin/AdminPanel.jsx`:
-
-| Tab | What it shows or sets | Saved as |
-|---|---|---|
-| Health | Stage, port, PC, Node version, start time; git branch and commit; the hub saving or blocked; the data file (size, last save, set-aside `.unreadable-` copies, OneDrive conflict copies, unfinished order files, backups); stations live (seen in the last 20 s) and silent (2 h); API key present and under which name (never the value; a warning for `VITE_CLAUDE_API_KEY`); printing on or off. Problems first, in red. Refreshes every 15 s. | read only |
-| Operators | The names offered at sign-in: add, remove, order, or go back to the `.env.local` list (`VITE_OPERATORS`). At most 60 names of 40 letters; never "Other". | `settings.operators` |
-| Printers | For each station: where its stickers and its tickets go, and why (`whyPrinter` in hub-plugin.js); the server PC's queues; the last print and its error; a test label. A queue set here wins over `.env.local`. A name not on the server PC's list needs "Save anyway". | `settings.printers` |
-| Station defaults | The floor's default for each station setting except the camera and its rotation. A station keeps what its operator changed and takes a new default only with no order open. | `settings.defaults` |
-| Data | What the hub holds; **Back up now**; **Release** a stuck roster, **Take off station** an unfinished order, **Give up** an open box; **Clear test data** (development and testing only). | through the hub's own routes |
-| Floor rules | Flags and checks (the flag menu by category, and which check each flag asks for; `0a42fbd`), Construction and checks (`QcEditor`), Break times (`BreaksEditor`), the inspection counts (Inspect fully, Spot check after, the camera's self-check), and where each sign-in PIN comes from (never the PIN). | `settings.flags`, `settings.qc`, `settings.breaks`, `settings.inspection` |
-| AI reads | Model, effort, thinking and frame size (changed on development and testing only), the proxy's limits, reads per day and per station, token prices for the cost column. | `settings.ai`, `settings.prices` |
-| Box weights | The weighed boxes, the learnt weight of each garment kind and box, a CSV download, and the switch that puts the learnt weights on every station. On development also **Jersey measures**: the camera measures and the measuring lines switch (off by default). | hub state (`/boxweights/use`); `settings.trials` |
-| Labels | Label settings and print rules: see [LABELS.md](LABELS.md) section 6. | `settings.labels`, `settings.labelSets`, `settings.printRules` |
-| Server log | The last 200 lines the server printed since it started (`logTap`). | read only |
-| Change log | The newest 300 entries: time, who, address, stage, what, before and after. | `audit` |
-| Light / dark | The panel's own theme, per browser. | `localStorage["jerseyqc.theme"]` |
-
-### How a setting reaches the stations
-
-1. A save sends the `configVersion` the page loaded. If someone saved since, the answer is 409 ("reload the page").
-2. The server checks the value with the matching `clean…` function (`src/lib/adminstore.js`, or `flags.js`, `construction.js`, `dayclock.js`, `labeltypes.js`). A bad value is a 400 that says why.
-3. `change()` in admin-plugin.js writes the settings and a change log line in one write and raises `configVersion`. On a read-only server it answers 403.
-4. Every station reads `GET /api/admin/config` (public, no secrets) when its sign-in screen opens (`loadFloorConfig` in `src/lib/hub.js`) and keeps the answer in `localStorage["jerseyqc.floorconfig"]` (`cachedFloorConfig`), so a station that cannot reach the server still has the last names.
-5. Every station report's answer carries `configVersion` (`noteConfigVersion`). When it changes, the station fetches the config again and fires `jqc-floorconfig`.
-6. The station takes the new values at a safe moment: defaults when no order is open; inspection counts, checks and labels at the next order start; never in the middle of an order (`floorPending`, `orderOpen` in App.jsx).
-
-A station's settings are three layers (`src/lib/floorsettings.js`): the app's defaults, the floor's defaults from the panel (`baseSettings`), and what the operator changed at that station (`ownOf`, `recordOwn`), which always wins. Two on-screen keys may never be the same (`effectiveSettings`, `KEY_DEFAULTS` in `src/lib/keydefaults.js`).
-
-### Security work that came with the panel
-
-- **`guard-plugin.js`: only what the app loads is served.** Vite serves every file under the project folder, and a block-list could not keep up with the ways Windows names a file (`/./data/…`, `..` in the query, NTFS stream names, 8.3 short names such as `/ENV~1.LOC` for `.env.local`). So it is an allow-list, the first plugin in `vite.config.js` and `vite.config.stage.js`: the page, `/src/…`, `/node_modules/…`, the stage caches, Vite's own modules, `/api/…` and the files in `public/`. Everything else is 404 before Vite looks. A new top-level folder the page must load goes in `TOP` in guard-plugin.js. The Node server (development only so far) does not use it: `server/static.js` serves only the built files in `dist\<stage>\`, with the same refusals. See [SERVERS.md](SERVERS.md).
-- **The AI proxy accepts only the app's own reads** (`ai-proxy.js`, phase 6): only `POST /v1/messages`, a model on `ALLOWED_MODELS` (Haiku 5.5, Sonnet 5.5), at most 2 MB and 4000 tokens and 4 messages, at most 120 requests a minute from one address and 600 from all. A request that brings its own `x-api-key` (the test tools) is let through from the server's own PC, and from any PC only on development and testing. Every read is counted per day and per station in `data/<data file>-ai.json`.
-- **PINs are checked by the server** (phase 7): `POST /api/admin/pin` answers yes or no and never sends a PIN. The PIN comes from `JQC_PIN_<ID>`, else the old `VITE_PIN_<ID>`, else the app's default (`src/lib/pins.js`). Ten wrong PINs in a row for one role or station from one PC wait a minute. This route works without an admin password, so stations sign in on a server where the panel is not set up.
-- **No answer carries a secret**: not the API key, a PIN, the admin password or another person's token (`admin.test.js` checks it).
-- The hub refuses `__proto__`, `constructor` and `prototype` in any part of a route (`UNSAFE_KEYS`).
+A coloured **stage bar** is always on top: production red, testing amber, development blue, with the port, the PC, "Read only" where it is so, and **← Back to the app**.
 
 ### Read only on production
 
-`writable` in admin-plugin.js is true on development and testing, and on production only with `JQC_ADMIN_WRITE=1` in `.env.local`. Some things are refused on production whatever that line says:
-- the AI model (it stays what `.env.local` says; `/config` never sends a model to a production station);
-- **Clear test data** (`canClear`: never production, and never a file named `hub.json` outside testing).
+On production every change is refused (403) unless `.env.local` has `JQC_ADMIN_WRITE=1`. That covers Back up now and the test label too. Two things are refused on production whatever it says: the AI model, and **Clear test data**.
 
-## Data and routes
+**One exception:** the board's **👥 Operators** dialog changes names and PINs on **every** stage, production included, with the supervisor's PIN and no admin password (`PUT /board/operators`). It is logged as "<name> (board)".
 
-**The admin file:** `data/<hub data file>-admin.json` (`hub-admin.json` on production and testing, `hub-test-admin.json` on development), so a backup of `data\hub*.json` copies it too. It is written to a `.tmp` file and renamed. A file that does not parse is set aside as `.unreadable-…`; one that cannot be read is never written over (the change log then stays in memory and the panel says so). Each entry is checked on its own (`cleanAdmin`): one bad value drops only itself, with a line in the server log. It holds `configVersion`, `settings` and `audit` (the newest 2000 entries).
+## The tabs
 
-**The AI counts:** `data/<data file>-ai.json`, written at most once a minute.
+`TABS` in `src/admin/AdminPanel.jsx`.
 
-**Routes under `/api/admin`** (`admin-plugin.js`):
+| Tab | What it shows or sets | Saved as |
+|---|---|---|
+| Health | Problems first, in red. Stage, port, PC, Node, since when; branch and commit; the hub saving or blocked; the data file and any set-aside or conflict copies; backups; stations live (20 s) and silent (2 h); whether there is an API key and under which name; printing on or off. Every 15 s | |
+| Operators | Names at sign-in, in order, or back to `VITE_OPERATORS`. At most 60 names of 40 letters, never "Other" | `operators` |
+| Printers | Which queue each station's labels go to, **and why** (`whyPrinter`); the server PC's queues; the last print and its error; a test label | `printers` |
+| Station defaults | The floor's default for each station setting (below) | `defaults` |
+| Data | What the hub holds; **Back up now**; **Release** a roster a station holds, **Take off station** an unfinished order, **Give up** an open box; **Clear test data** (development and testing: type "clear <stage>", a backup is made first, the box model's answers stay) | through the hub's own routes |
+| Floor rules | Flags and checks, Construction and checks, Break times, Inspection counts, where the PINs come from (below) | `flags`, `qc`, `breaks`, `inspection` |
+| AI reads | Model, effort, thinking, frame size (development and testing only; from a station's next scan); reads a day and a station; token prices for the cost column (typed in, none is guessed) | `ai`, `prices` |
+| Box weights | Weighed boxes, what they teach, a CSV, and the switch that puts the learnt weights on every station ([PACKING.md](PACKING.md)). **Jersey measures**: the camera trial's switch, off ([MEASURING.md](MEASURING.md)) | hub state; `trials` |
+| Labels | [LABELS.md](LABELS.md) | `labels`, `labelSets`, `printRules` |
+| Server log | The last 200 lines the server printed | |
+| Change log | The newest 300: when, who, from where, what, before and after. Never a secret | `audit` |
+| Light / dark | This panel's own look, in this browser | |
+
+### Printers
+
+A queue chosen here comes before `.env.local`: the station's own first, then **Every station**. It is used exactly as written, from the next print, with no restart. A name the server PC does not list is refused until **Save anyway** (for a share it does not know yet). The whole order of choice is in [DEPLOY.md](../DEPLOY.md#which-queue-is-used).
+
+### Operators and their PINs
+
+- An operator can have a **PIN of their own** (4 to 8 digits), set on the board's 👥 Operators, not here. A name added on the board must be given one; a renamed name keeps its own; a removed name loses it. **Rename on the board, not in this tab:** here a new spelling is a new name, and the PIN is lost.
+- They are kept scrambled (scrypt) as `settings.operatorPins` and are never sent anywhere. `/config` gives only `pinNames`, the names that have one.
+- At sign-in a name in `pinNames` is asked for its own PIN. A name without one, or "Other", uses the station's PIN.
+- The change log says whose PIN changed, never the PIN.
+- Role and station PINs come from `.env.local` (`JQC_PIN_…`, else the old `VITE_PIN_…`, else the app's own). Floor rules shows which, and warns about the last two. They are changed only in `.env.local`.
+
+### Station defaults
+
+A station's setting comes from three layers (`src/lib/floorsettings.js`): the app's own, the floor's from this tab, and what the operator changed at that station, **which always wins**. There are no locks (the co-op, 26 Nov 2026: "admins can make what is default for operators").
+
+- All settings but the camera and its rotation, which belong to the PC. `DEFAULT_RULES` in adminstore.js is the list. **The count screen's lock after a pass** can be set only here.
+- A station takes a new default at once when no order is open, else when the order closes; never in the middle of one.
+- Two on-screen keys may never be the same. The server checks with the app's own keys filled in, and a station drops a floor key that clashes with its operator's.
+- The roster table opens by size in the app. For it to open by **status**, set it here (Screens → Roster table order).
+- Before setting **Light** for the floor, try it at a real station under its lights: a white screen can put glare on the table that the camera sees.
+
+### Floor rules
+
+**Flags and checks** (`FlagEditor`; `src/lib/flags.js`): the station's flag menu. Categories, sub-categories in them, flags in those.
+
+- A flag has a name, where it goes (its route), its report category, stitched / sublimated / both, and whether the station asks where the damage is.
+- Add, rename, move, reorder, or take a flag off the menu. Off the menu it is kept, so old flags still report. A rename keeps the old words (`was`), so old flags still find their route; a new route changes old flags too.
+- Flags with 🔒 (`LOCKED_IDS`) are ones the app acts on or raises itself: the ones fixed at the station, Other, No size tag, the STOP sign. They can be renamed and moved, never removed.
+- An order takes the list when it starts and keeps it to its end.
+
+**Construction and checks** (`QcEditor`; `src/lib/construction.js`): which checks an order asks for.
+
+- **Types:** how a garment is made (Cut & Sew, Knitted, Sublimation) or decorated (Tackle Twill, Embroidery, DTF …), with the words or code that show it on the Paragon order form.
+- **Checks:** for each, the types that ask for it on a full inspection (red) and on a quick look (blue): every garment, some types, or none.
+- **What catches each damage:** a flag asks for its checks on the next garments; one flag can have several.
+- **Styles and prefixes:** what a style code is and how it is made. An exact code wins over a prefix, the longest prefix over a shorter one. By the owner's word (2 Dec 2026) every in-stock style is Cut & Sew except HS630, which is Knitted. "Stock" on the order form means from the stock room; it is not a construction type.
+- **A type that no check names stops the order from starting** (`uncovered`). A check for every garment does not count.
+- Nothing saved: the app's own. A checks list saved before this editor existed is still read (`src/lib/checks.js`).
+
+**Break times** (`BreaksEditor`; `src/lib/dayclock.js`): time a station sits idle inside one counts as that break or lunch on the board's station card. The app's own: 9:40 to 9:50, lunch 11:50 to 12:20, 14:40 to 14:50. Operators never see the times (the owner, 2 Dec 2026).
+
+**Inspection counts**, blank for the app's own:
+
+| Count | App's own | Range | Taken |
+|---|---|---|---|
+| Inspect fully: the first garments of an order, and after a defect | 5 | 1 to 20 | at the next order |
+| Spot check after so many clean ones | 10 | 1 to 50 | at the next order |
+| Camera self-check after a correction | 5 | 1 to 20 | at the next order |
+| **Damage marks**: spots an operator may put on a garment | 5 | 1 to 9 | at once |
+
+## How a setting reaches the stations
+
+1. A save sends the `configVersion` the page loaded. If someone saved since, it is refused (409, "reload the page").
+2. The value is checked by its `clean…` function. A bad one is a 400 that says why.
+3. `change()` writes the setting and its change-log line in one write, and raises `configVersion`.
+4. Every station's report is answered with `configVersion`. When it differs, the station fetches `GET /api/admin/config` again (public, no secrets) and keeps it (`localStorage["jerseyqc.floorconfig"]`), so it still has the names when the server is away.
+5. It takes the new values at a safe moment, never in the middle of an order (Damage marks and the model excepted).
+
+## The admin file
+
+`data/hub-admin.json` (`hub-test-admin.json` on development), so every backup has it. It holds `configVersion`, `settings` and `audit` (the newest 2000). Written to `.tmp` and renamed.
+
+- A broken file is set aside as `.unreadable-…`. One that cannot be read is never written over.
+- Each entry is checked on its own (`cleanAdmin`): a bad one is left out with a line in the server log. A section this version does not know is kept.
+- The hub stays the only writer of its own data: the Data tab calls the hub's routes (`hubCall`). The hub reads the panel's settings through `globalThis.__jqcAdminConfig`, so no restart is needed.
+- The panel is apart from the hub, so it still answers, and says why, when the hub is blocked.
+
+## Routes
+
+Under `/api/admin`:
 
 | Route | Who |
 |---|---|
-| `GET /config` (also `?labels=<id>`), `POST /pin` | public: the stations |
-| `GET /session`, `POST /login`, `POST /logout` | anyone; the rest need the cookie |
-| `GET /health`, `GET /log`, `GET /audit`, `GET /settings` | signed in |
-| `PUT /settings/operators`, `/settings/defaults`, `/settings/printers`, `/settings/inspection`, `/settings/checks`, `/settings/flags`, `/settings/qc`, `/settings/breaks`, `/settings/ai`, `/settings/prices`, `/settings/trials`, `/settings/boxweights` | signed in, writable |
-| `GET /printers`, `POST /printers/test` | signed in (the test label: writable) |
-| `GET /data`, `POST /data/backup`, `/data/release-roster`, `/data/release-unfinished`, `/data/drop-openbox`, `/data/clear` | signed in (the POSTs: writable) |
-| `GET /ai`, `GET /boxweights`, `GET /measures` | signed in |
-| Labels and print rules: `GET /settings/labels`, `PUT /settings/labels[/<label>]`, `PUT /settings/printRules`, `POST /labels/restore`, `GET /labels/export`, `POST /labels/import`, `POST /labels/sample` | see [LABELS.md](LABELS.md) |
+| `GET /config` (`?labels=<id>`), `POST /pin` | anyone: the stations |
+| `PUT /board/operators` | the supervisor's PIN |
+| `GET /session`, `POST /login`, `POST /logout` | anyone |
+| `GET /health`, `/log`, `/audit`, `/settings`, `/printers`, `/data`, `/ai`, `/boxweights`, `/measures`, `/settings/labels`, `/labels/export` | signed in |
+| `PUT /settings/operators`, `/defaults`, `/printers`, `/inspection`, `/checks`, `/flags`, `/qc`, `/breaks`, `/ai`, `/prices`, `/trials`, `/boxweights`, `/labels` (`/labels/<label>`), `/printRules` | signed in, and not read only |
+| `POST /printers/test`; `/data/backup`, `/data/release-roster`, `/data/release-unfinished`, `/data/drop-openbox`, `/data/clear`; `/labels/restore`, `/labels/import`, `/labels/sample` | the same |
 
-The data tools never write the hub's file themselves: they call the hub's own routes (`hubCall`), so the hub stays the only writer of its data. The panel reads the hub through `globalThis.__jerseyQcHubs`, and the hub reads the panel's settings through `globalThis.__jqcAdminConfig` (printers, labels, `configVersion`), so a change needs no restart.
+**PINs** (`POST /pin`): yes or no, never the PIN. Ten wrong in a row for one role, station or operator from one PC wait a minute. A right PIN clears only its own count, so a PIN someone knows does not help to guess another. It works with no admin password set.
 
-The admin plugin is separate from the hub, so it still answers when the hub is `blocked` (its file could not be read) and the Health tab can show why. On Vite it is its own plugin in `vite.config.js` (production) and `vite.config.stage.js` (development, testing). On the Node server it is `createAdmin`, mounted by `server/app.js`. `vite.config.diag.js` (Arshil's PC only, not in git) does not load it.
+**No answer carries a secret:** not the API key, a PIN, the password or anyone's token (`admin.test.js` checks it). The AI proxy's limits are in [API.md](../API.md#reading-a-garment-apianthropic).
 
 ## Files
 
 | File | What it does |
 |---|---|
-| `admin-plugin.js` | The server side: sign-in, sessions, health, every `/api/admin` route, the change log, `logTap` |
-| `guard-plugin.js` | The allow-list of what Vite may serve |
-| `ai-proxy.js` | The locked-down AI proxy and its counts |
-| `src/main.jsx` | Loads the panel only for `?view=admin` |
-| `src/admin/AdminPanel.jsx` | The page: sign-in, stage bar, every tab except Labels; `FlagEditor`, `QcEditor`, `BreaksEditor`, `BoxWeights`, `JerseyMeasures` |
-| `src/admin/LabelsEditor.jsx`, `src/admin/PrintRulesEditor.jsx` | The Labels tab ([LABELS.md](LABELS.md)) |
-| `src/lib/adminstore.js` | The admin file: read, write, clean each section, the change log entry, label sets |
-| `src/lib/floorsettings.js` | The three layers of a station's settings |
-| `src/lib/keydefaults.js` | The app's own keys, used by config.js and the server's key check |
+| `admin-plugin.js` | Every `/api/admin` route, sign-in, health, change log (`createAdmin`, mounted by `server/app.js`) |
+| `ai-proxy.js` | The reads to Claude, their limits and counts |
+| `src/admin/AdminPanel.jsx` | Every tab but Labels |
+| `src/admin/LabelsEditor.jsx`, `PrintRulesEditor.jsx` | The Labels tab |
+| `src/lib/adminstore.js` | The admin file and most `clean…` functions |
+| `src/lib/floorsettings.js`, `keydefaults.js` | The three layers of a station's settings; the app's own keys |
 | `src/lib/pins.js` | Where each PIN comes from |
-| `src/lib/flags.js`, `src/lib/checks.js`, `src/lib/construction.js`, `src/lib/dayclock.js` | The flag catalogue, the checks, construction types, break times (their `clean…` functions) |
-| `src/lib/theme.js`, `src/index.css` | Light and dark; the `--k-…` and job-named colour tokens |
-| `src/lib/hub.js` | `loadFloorConfig`, `cachedFloorConfig`, `refreshFloorConfig`, `noteConfigVersion` (the station side) |
+| `src/lib/flags.js`, `checks.js`, `construction.js`, `dayclock.js` | The flag list, checks, construction types, break times |
+| `src/lib/theme.js`, `src/index.css` | Light and dark; the colour tokens |
+| `src/lib/hub.js` | The station's side: `loadFloorConfig`, `cachedFloorConfig`, `noteConfigVersion` |
 
 ## Decisions
 
-The co-op's decisions for the panel (26 Nov 2026, from the root `CLAUDE.md`):
-- One shared password; users are the developers only.
-- Production read only at first. Later candidates for production: operator names, printers and the test print, the operators' default settings, the theme and the inspection counts.
-- No locks: admins set the defaults operators start from, and an operator can still change a setting at the station.
-- PINs move to a server-side check with the same values.
+The co-op, 26 Nov 2026, unless another is named:
+
+- One shared password; its users are the developers only.
+- Production read only at first. To be opened later: operator names, printers and the test print, the operators' default settings, the theme and the inspection counts.
+- No locks: admins set the defaults operators start from.
+- PINs are checked by the server, with the same values.
 - Light mode matters most on the stations, under the floor's lights.
-- The inspection counts are editable in the panel.
-- The hidden Admin role on the stations is removed (done in phase 1; no PIN changed).
-- The AI proxy is limited to the app's own requests.
-- No list of uncommitted files on the Health page (27 Nov 2026).
+- The AI proxy takes only the app's own requests.
+- No list of uncommitted files on Health (27 Nov 2026).
+- The measuring lines stay off for the whole floor until an admin turns them on (the owner, 11 Dec 2026: "keep it turned off for now").
 
-Kept out of the panel on purpose: promotion and anything git (scripts on the server PC, by the owner's rule), the API key's value, a restart button, the matching rules and read prompt, free editing of reason wording outside the flag catalogue, restoring backups (it needs the server stopped), settling flags (the supervisor's job).
+**Not in the panel, on purpose:** promotion and anything git (scripts on the server PC, by the owner's rule), the API key's value, a restart button, the matching rules and the read prompt, restoring a backup (the server must be stopped), settling flags (the supervisor's job).
 
-The owner, 11 Dec 2026, on the measuring lines: an admin switch, "off for now, on in testing when they can" (the code comment's paraphrase of the owner's words in chat `7025068c`).
+## Open items
 
-## Open items / not finished
-
-- **Light mode on the floor** was never tried on a real 27" station under the floor's lights, nor checked against camera reads (a white screen can add glare on the table). Do this before setting Light as a floor default.
-- **Production writes:** decide which tabs may change production, then set `JQC_ADMIN_WRITE=1` there. Today it is all or nothing.
-- **Passwords:** check that every stage's `.env.local` has `JQC_ADMIN_PASSWORD` and that production's PINs come from `JQC_PIN_…` names, not `VITE_PIN_…` or the defaults (Floor rules shows both warnings).
-- **Restore from a backup** is manual (stop the server, copy the files back). There is no written drill, and backups sit on the same disk as the data (noted in the 8 Dec 2026 review, chat `64bcb80a`).
-- The Jersey measures card and switch reach testing and production only with the next promotion.
+- Light mode has not been tried on a real 27" station.
+- Which tabs may change production: today it is all or nothing.
+- Every stage should have `JQC_ADMIN_PASSWORD`, and production's PINs should come from `JQC_PIN_…`.
 
 ## How to test
 
-No API tokens are needed: the panel never reads a picture.
+No API tokens: the panel never reads a picture.
 
-- `npx vitest run src/lib/__tests__/admin.test.js` (sign-in, lock-out, read only, no secret in any answer, settings, colour tokens), and `labels-admin.test.js`, `flags.test.js`, `construction.test.js`, `dayclock.test.js`, `box-weights.test.js`, `measure.test.js`. On development also `server/__tests__/server.test.js` (the admin routes on the Node server).
-- On the development server (5174): add `JQC_ADMIN_PASSWORD=<something>` to the development folder's `.env.local` (never in git), restart, open `https://localhost:5174/?view=admin`. Sign in with any name. Every change shows in the Change log tab and in `data/hub-test-admin.json`.
-- To see a station take a default: open `https://localhost:5174/?station=station1` in another tab with no order open, save a default in the panel, wait for the next report (a few seconds).
-- Printing: development and testing refuse to print unless `.env.local` has `JQC_STAGE_PRINT=1` ([SERVERS.md](SERVERS.md)). On Shiv's PC (AK-NB-165) the development `.env.local` has that line and the real Zebra queue, so a test label from the panel there comes out of the floor's printer.
+- `npx vitest run admin.test labels-admin flags.test construction dayclock box-weights measure server`
+- On the development server, open `/?view=admin` and sign in with any name. Every change is in the Change log tab and in `data/hub-test-admin.json`.
+- To see a station take a default: open `/?station=station1` in another tab with no order open, save a default, and wait for its next report.
+- A test label comes out of the real printer when `JQC_STAGE_PRINT=1`.
 
 ## When you change it
 
-- A new setting: a `clean…` function (in adminstore.js or its own pure module, never importing `config.js`, since the server runs it), a `PUT` route that goes through `change()` (version, change log, read-only gate), a field in `floorConfig()` if stations need it, the station side in hub.js / App.jsx, and a test in `admin.test.js`.
-- A new top-level folder the page loads: add it to `TOP` in guard-plugin.js (and make sure the Node server's build includes it).
-- A new colour: a `--k-…` token in both blocks of `src/index.css` (the test compares them), never a literal.
-- Update this guide, the root `CLAUDE.md` section "The admin panel", `CHANGELOG.md` (with a Help line) and the in-app Help (`src/lib/help.js`) if operators see the change.
+- **A new setting:** a `clean…` function (in adminstore.js or its own module, never importing `config.js`, because the server runs it); a `PUT` route through `change()`; a field in `floorConfig()` if stations need it; the station's side; a test in `admin.test.js`. If reports need it, see [DATABASE.md](../DATABASE.md#when-you-add-something-to-the-app).
+- **A new colour:** a `--k-…` token in both blocks of `src/index.css`, never a literal (the test compares them).
+- Update this guide, `CHANGELOG.md` (with its Help line), and the in-app Help if operators see the change.

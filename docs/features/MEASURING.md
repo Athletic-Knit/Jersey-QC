@@ -1,15 +1,13 @@
 # Measuring jerseys with the station camera (trial)
 
-*For developers. Written 11 Dec 2026; brought up to date the same day for the hand-over.*
+*For developers.*
 
-This page explains the measuring lines: coloured lines drawn over the station's camera picture that measure the garment on the table in inches, and what is done with the measures. Read it before you change `src/lib/measure.js`, `src/lib/measurecam.js`, `src/MeasureOverlay.jsx` or the hub's `/api/hub/measures`. It is part 3 of "Boxes that check themselves"; parts 1 and 2 (room from the tape measure, How full is it?, mixed box sizes) are in [PACKING.md](PACKING.md), and where the idea came from in [BOX-PACKING-RESEARCH.md](BOX-PACKING-RESEARCH.md).
+This page explains the measuring lines: coloured lines drawn over the station's camera picture that measure the garment on the table in inches, and what is done with the measures. Read it before you change `src/lib/measure.js`, `src/lib/measurecam.js`, `src/MeasureOverlay.jsx` or the hub's `/api/hub/measures`. What boxes hold and weigh (room from the tape measure, How full is it?) is in [PACKING.md](PACKING.md).
 
-## Status (11 Dec 2026)
+## Status: a trial, switched off
 
-- **On `development`** since 11 Dec 2026 (commits `ac60f9f` the arithmetic, `5c93a36` the overlay, the hub route and the admin card, `1e1b562` the labels kept inside the picture, `36a846f` the admin switch). Built on `Shiv_feature` and merged the same day.
-- **Not on `testing` or `production`** (both `28174d1`, 8 Dec 2026).
-- **Off everywhere**: the admin switch starts off, and the owner wants it kept off until he turns it on in testing himself ("keep it turned off for now, I'll turn it on in testing when I can", 11 Dec 2026).
-- **Tried only on a drawn stand-in camera** on a test server of `Shiv_feature` (11 Dec 2026): calibration came out 32.2 in against a true 32 in, a 22 × 15 in "jersey" measured 22.3 × 15.2 in, the table and calibration survived a reload, and a pass sent an A-XL stitched measure of 335 sq in (true 330). Never tried with a real webcam on the floor.
+- **Off everywhere.** Two switches, both off until someone turns them on: the admin panel's, on each server, then the station's own. The owner turns it on himself when he wants to try it: "keep it turned off for now, I'll turn it on in testing when I can" (11 Dec 2026).
+- **Tried only on a drawn stand-in camera** (11 Dec 2026): calibration came out 32.2 in against a true 32 in, a 22 × 15 in "jersey" measured 22.3 × 15.2 in, and a pass sent an A-XL stitched measure of 335 sq in (true 330). As far as this guide knows, never with a real camera over a real table.
 
 ## Why
 
@@ -58,7 +56,7 @@ First for the whole floor: **Admin panel → Box weights → Jersey measures →
 ## Decisions
 
 - **11 Dec 2026**, the owner: lines that appear in real time over the camera and measure the garment, "and it doesn't affect the operation of the operator". So the overlay takes no clicks, pauses during a read, and never changes a scan.
-- **11 Dec 2026**, the owner: switchable from the admin panel, off until he turns it on in testing.
+- **11 Dec 2026**, the owner: switchable from the admin panel, off until he turns it on.
 - **Nothing is applied by itself**: the measures are read by a person in the admin panel beside the box model's room numbers. Flat area is not folded room (see Why).
 
 ## Open items
@@ -67,15 +65,15 @@ First for the whole floor: **Admin panel → Box weights → Jersey measures →
 - The empty table is learnt again whenever hands-free scans "no jersey". Such a read also happens for fabric with no lettering in view (a jersey face down), so a jersey could be learnt as the empty table; the next measure then sees nothing until the table is learnt again. Not seen yet, as it was never run on a real camera.
 - A measure is filed by size class and stitched or sublimated only (`featureOf(size, stitched)` on the hub), not by garment type: socks or shells measured at a pass would be filed under a jersey kind.
 - What to do with the measures once there are a few hundred: compare `vsRef` with the box model's `units` by hand; nothing feeds them in.
-- Ideas from the same day, not built: a size-tag check (a jersey measuring two sizes off its tag), coloured tape dots on the table to re-check the scale every frame, a depth camera or a distance sensor over the open boxes ([BOX-PACKING-RESEARCH.md](BOX-PACKING-RESEARCH.md)).
+- Ideas from the same day, not built: a size-tag check (a jersey measuring two sizes off its tag), coloured tape dots on the table to re-check the scale every frame, a depth camera or a distance sensor over the open boxes ([PACKING.md](PACKING.md), Decisions).
 
 ## Testing without a camera or tokens
 
-`npx vitest run src/lib/__tests__/measure.test.js` draws an empty table, a letter sheet and coloured rectangles (straight and slanted, with a "hand" at the edge) and checks the inches. The admin switch is tested in `src/lib/__tests__/admin.test.js` (`/settings/trials`). On a test station (the shared development test server on Arshil's PC (AK-NB-164), port 5174) with a webcam: turn it on in that server's admin panel (Box weights → Jersey measures → Turn on), then in the station's Settings, learn the empty table, calibrate with a letter sheet, lay a garment down and compare the lines with a tape measure. No scan is needed to see the lines, so no API tokens are spent. A measure reaches the hub only at a pass; the demo "Pass it" or a pass by hand does that without a read.
+`npx vitest run src/lib/__tests__/measure.test.js` draws an empty table, a letter sheet and coloured rectangles (straight and slanted, with a "hand" at the edge) and checks the inches. The admin switch is tested in `src/lib/__tests__/admin.test.js` (`/settings/trials`). On a station of the development server with a webcam: turn it on in that server's admin panel (Box weights → Jersey measures → Turn on), then in the station's Settings, learn the empty table, calibrate with a letter sheet, lay a garment down and compare the lines with a tape measure. No scan is needed to see the lines, so no API tokens are spent. A measure reaches the hub only at a pass; the demo "Pass it" or ⚡ Quick Pass (development only) does that without a read.
 
 ## When you change it
 
 - Keep `measure.js` free of the DOM and the camera, so its tests keep running on drawn pictures; browser code goes in `measurecam.js`, drawing in `MeasureOverlay.jsx`.
 - The overlay must stay `pointerEvents: "none"` and paused while a scan reads or a result is on screen.
-- Update this page, [PACKING.md](PACKING.md) if the box model starts using the measures, the operator guide, `README.md`, `CLAUDE.md`, `CHANGELOG.md` and the Help topic in `src/lib/help.js`.
-- `npx eslint src hub-plugin.js` and `npx vitest run` must be clean; the two admin tests that list every key of `/api/admin/config` must change with `trials`.
+- Update this page, [PACKING.md](PACKING.md) if the box model starts using the measures, `CHANGELOG.md` with its Help line, and the Help topic in `src/lib/help.js`. It is a trial, so the operator guide does not describe it.
+- The two admin tests that list every key of `/api/admin/config` must change with `trials`.

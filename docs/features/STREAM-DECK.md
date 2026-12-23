@@ -1,24 +1,14 @@
 # Stream Deck at the stations
 
-*For developers. How to use it at a station is in [OPERATOR-GUIDE.md](../OPERATOR-GUIDE.md), "The Stream Deck". Planned 11 Dec 2026, built 21-22 Dec 2026.*
+*For developers, and for whoever sets one up. How to use it at a station is in [OPERATOR-GUIDE.md](../OPERATOR-GUIDE.md), "The Stream Deck".*
+
+**Status: built, not used yet in UAT.** It has been tried on a development PC with a real MK.2, not at the station.
 
 An Elgato **Stream Deck MK.2** (15 keys, each a small screen) on USB beside a station. The station page drives it itself, so **the keys follow the screen**: digits while a keypad is open, a key a size on the count screen, SCAN and OK while scanning. **Every key does what a button or key on the screen already does**, and the screen works the same with no deck.
 
----
+## 1. Why
 
-## 1. Status
-
-| Step | State |
-|---|---|
-| Plan | Approved by the owner, 11 Dec 2026 |
-| Key layouts | Approved by Arshil from a mock-up, 21 Dec 2026; the count screen changed after trying it, 22 Dec 2026 |
-| Edge reaches the deck over the server's own certificate | Yes, on AK-NB-164 with an MK.2 (21 Dec 2026) |
-| Built | `ac7ec52`, `48da259` (faster drawing), `0e95a80` (count screen), on `Arshil_feature` |
-| Which stage has it | Ask git, not this page: `git branch -r --contains 0e95a80` |
-
-## 2. Why
-
-The stations have no keyboard. Two things are slow with a mouse:
+The stations have a push button and a mouse, no keyboard. Two things are slow with a mouse:
 
 - **Counting an order with no roster** ([UNROSTERED-COUNT.md](UNROSTERED-COUNT.md)): when the next garment is another size, the operator reaches for the mouse to tap its tab. Floor note 5 (7 Dec 2026) asked for a key a size.
 - **Typing numbers** on the on-screen keypads (order numbers, weights, counts).
@@ -27,7 +17,7 @@ The owner asked (11 Dec 2026) for size keys, digits wherever the screen shows a 
 
 Rejected: the Elgato app sending keystrokes. Its labels are fixed, it cannot show counts, and it would have to run on every station PC.
 
-## 3. The keys, screen by screen
+## 2. The keys, screen by screen
 
 Keys are numbered here as on the deck, left to right, top to bottom: 1-5, 6-10, 11-15. **The code counts from 0** (key 1 is index 0). A key with nothing to do is dark. On a screen not listed here (Packing, the Print menu, Settings, Help, the supervisor board, the idle screen) the whole deck is dark, unless a keypad is open on it.
 
@@ -39,7 +29,7 @@ Keys are numbered here as on the deck, left to right, top to bottom: 1-5, 6-10, 
 | size | size | size | size | **PACKING** |
 | size | size | size | size | **MORE** (only past 12 sizes) |
 
-- **A size key only turns the screen to that size**, as a tap on its tab. It never ticks a check and never passes a garment: the pedal does both. (Arshil, 22 Dec 2026. The plan had it pass one; see section 7.)
+- **A size key only turns the screen to that size**, as a tap on its tab. It never ticks a check and never passes a garment: the push button does both. (Arshil, 22 Dec 2026, after trying it.)
 - It shows the count ("9/15"), turns green with a ✓ when the size is done, and the size in hand has a white ring. On an order counted by team it names the team the next garment goes to ("→ TEAM 2", violet for an odd number and sky blue for an even one, as on the screen).
 - The size in hand's own key does nothing, so a second press does not end the pass lock.
 - **MORE** turns to the next 12 sizes. A new size in hand turns the deck to its page.
@@ -54,7 +44,7 @@ Keys are numbered here as on the deck, left to right, top to bottom: 1-5, 6-10, 
 | 4 | 5 | 6 | 0 | **.** on the weight pad, NEXT NUMBER on Ships with |
 | 7 | 8 | 9 | what is typed so far | the keypad's own word: DONE, SAVE, PUT 7 IN, CLOSE THE BOX, NEXT BOX … |
 
-This covers every `ScreenKeys` and `WeightPad`: order number, Ships with, roster search, By hand, the sizes table, Put in / Take out, the weight and the count at Box done, Quick Pass on development. Letters stay on the screen. On the weight and count pads the last key is lit only while the button it stands for would work.
+This covers every `ScreenKeys` and `WeightPad`: order number, Ships with, roster search, By hand, the sizes table, Put in / Take out, the weight and the count at Box done, Quick Pass (development only). Letters stay on the screen. On the weight and count pads the last key is lit only while the button it stands for would work.
 
 ### Scanning
 
@@ -73,7 +63,7 @@ This covers every `ScreenKeys` and `WeightPad`: order number, Ships with, roster
 
 **Kept off the deck on purpose:** Finish order, New order, Un-check. Each is rare, final, and better done with eyes on the screen.
 
-## 4. How it works
+## 3. How it works
 
 One paragraph: the page opens the deck through **WebHID** (Edge or Chrome) with the open-source library `@elgato-stream-deck/webhid`. Each screen that has keys calls `useDeck` with its 15 keys and what a press does. The newest of those screens that is really **in view** owns the deck. A press looks up the owner's key at that moment and runs it. A loop sends the deck only the keys whose picture changed.
 
@@ -90,9 +80,9 @@ Details that matter:
 - **OK, RETRY, ▲ ▼ and SCAN are sent as the station's own keys** (`deckSendKey`), so the screen's key handler decides, with its quiet times and mouse-only rules. FLAG, BACK, PHOTO and BY HAND press the button itself, never a disabled or mouse-only one.
 - **A key that bounces** within 80 ms is one press.
 - **The library loads only when a deck is used** (`loadLib`), so a station with none never downloads it.
-- **Drawing had to be fast** (`48da259`): the library's own JPEG step waited for an idle moment, and a page of 9 keys took 4-5 s on a busy station. `encodeJpegNow` does it at once; the loop always sends the newest picture and the key in hand first. `jqcDeckTimes()` in the console shows how long the last 60 keys took.
+- **Drawing had to be fast**: the library's own JPEG step waited for an idle moment, and a page of 9 keys took 4-5 s on a busy station. `encodeJpegNow` does it at once; the loop always sends the newest picture and the key in hand first. `jqcDeckTimes()` in the console shows how long the last 60 keys took.
 
-## 5. Setting up a station
+## 4. Setting up a station
 
 1. Plug the deck into the **station PC** (not the server), in a USB data port.
 2. **Quit the Elgato Stream Deck app**, also from the system tray, and stop it from starting with Windows. While it runs it holds the deck. Uninstalling it is the sure way; the station does not need it.
@@ -115,7 +105,7 @@ If the browser refuses WebHID on a PC (a policy), the fallback is the Edge polic
 | Red pill **Stream Deck not answering** | Unplugged, or the Elgato app took it | Check the cable, quit the app. It comes back by itself |
 | All keys dark | The screen up now has no keys for the deck | Normal |
 
-## 6. Rules (do not break these)
+## 5. Rules (do not break these)
 
 1. **A deck key never decides anything.** It is a button or key the screen already has, with the same guards: the pass lock, `dialogOverResult`, "nothing acts while a result is waiting", the mouse-only Retry on a green.
 2. **A size key never ticks and never passes.**
@@ -125,15 +115,7 @@ If the browser refuses WebHID on a PC (a policy), the fallback is the Edge polic
 6. A new screen with a keypad gets its keys by using `ScreenKeys` or `WeightPad`. A new kind of screen calls `useDeck` with a layout from `decklayout.js`, and passes `elRef`, so it lets go of the deck when it is covered.
 7. A new key layout is shown as a mock-up first ([STATION-UI.md](STATION-UI.md), rule 1).
 
-## 7. What changed from the plan of 11 Dec 2026
-
-| Plan | Built | Why |
-|---|---|---|
-| A size key picks the size **and passes one** | It only picks the size | Arshil, 21-22 Dec 2026, after trying it |
-| 9 sizes a page, with UNDO, DUPLICATE, PHOTO and BOX DONE keys | 12 a page, and FLAG, PACKING, MORE | Arshil, 22 Dec 2026. DUPLICATE is behind FLAG; Undo and Box done are on the screen |
-| EDIT and BOX DONE keys while scanning | PUT ASIDE and PACKING | The layouts of 21 Dec 2026 |
-
-## 8. Decisions
+## 6. Decisions
 
 | Date | Decision |
 |---|---|
@@ -141,9 +123,9 @@ If the browser refuses WebHID on a PC (a policy), the fallback is the Edge polic
 | 11 Dec 2026 | The owner chose the **15-key MK.2**, not the 32-key XL; keys switch with the screen; plan approved |
 | 11 Dec 2026 | A cheaper 15-key pad ("Serounder", about CA$129) looked at: no library lets a web page drive it. MK.2 recommended (about CA$200-210 a station; check the price before buying) |
 | 21 Dec 2026 | Key layouts approved from a mock-up (Arshil) |
-| 22 Dec 2026 | Size keys only change the size; 12 sizes a page (Arshil) |
+| 22 Dec 2026 | Size keys only change the size and never pass; 12 sizes a page, with FLAG, PACKING and MORE. DUPLICATE is behind FLAG; Undo and Box done stay on the screen (Arshil) |
 
-## 9. Tests, and trying it
+## 7. Tests, and trying it
 
 No API tokens needed.
 
@@ -152,13 +134,13 @@ No API tokens needed.
 - `src/__tests__/stream-deck.test.jsx`: the real count screen and keypads, pressed with `deckPressKey(i)` and read with `deckKeysNow()` (exported from App.jsx for tests; no device).
 - **With a real deck** (nothing above covers it): connect, reload, unplug and plug back in mid-order, close and reopen the browser, a full count order, a scan to each colour of screen, Box done with a weight.
 
-## 10. Known limits and open questions
+## 8. Known limits and open questions
 
 - One deck a page: with two plugged in, the first allowed one is used.
 - Written for 15 keys. Another Elgato model would open, but the layouts do not fit it.
 - Drawing slows while the browser tab is in the background; the kiosk keeps it in front.
 - Open: which station gets the first deck, and whether switching the deck off in the Elgato app is enough instead of quitting it.
 
-## 11. When you change it
+## 9. When you change it
 
-Update this page, the Help topic `stream-deck` in `src/lib/help.js`, "The Stream Deck" in [OPERATOR-GUIDE.md](../OPERATOR-GUIDE.md), the "Stream Deck" section of [CLAUDE.md](../../CLAUDE.md), and CHANGELOG.md.
+Update this page, the Help topic `stream-deck` in `src/lib/help.js`, "The Stream Deck" in [OPERATOR-GUIDE.md](../OPERATOR-GUIDE.md) and CHANGELOG.md.

@@ -1,241 +1,292 @@
 # Packing: how it works
 
-A guide for a developer new to the packing part of Jersey QC: what the operator does, what the app decides, which code does it, and what prints. The rules and the reasons behind them are in `CLAUDE.md` (section "Boxes" and "Labels and printers"); the operator's own instructions are in [OPERATOR-GUIDE.md](../OPERATOR-GUIDE.md). This page is the map between the two. The camera measuring lines, which feed the box model, have their own guide: [MEASURING.md](MEASURING.md).
+*For developers. How the packer uses the screens is in [OPERATOR-GUIDE.md](../OPERATOR-GUIDE.md).*
 
-## Status (11 Dec 2026)
+This guide covers the Packing screen, what the app remembers about boxes, and the two models that learn what a box holds and weighs. These subjects are next door and are not repeated here:
 
-| Branch | What it has |
+| Subject | Guide |
 |---|---|
-| `production` and `testing` (both `28174d1`, 8 Dec 2026) | Everything up to 8 Dec 2026: Start a box, the three-lane Packing screen, explicit membership ("a box holds only what was put in it"), ⚖ Weigh on an open box, ✎ Type the count, garment types in the box model, a box of its own, Box X of Y |
-| `development` (`d56c464`) | All of the above, plus Start a box by a tap on each size and Put in / Take out by a number typed once (953efcb, 8 Dec), Finish later's print choice in place of Finish order's "Print the not-in-box list?" (078be28, 9 Dec), STILL TO COME on a ship-with order, ship-with boxes carried between orders (9-10 Dec), orders packed outside Jersey QC (10-11 Dec), and "Boxes that check themselves" parts 1-3 (11 Dec 2026): **How full is it?** at Box done, mixed box sizes ("1 large + 1 small"), room from the tape measure (`BOX_DIMS` / `FOLD`, still empty), the measuring lines (admin switch, off) |
-| `Shiv_feature` | Equal to `development` once the hand-off of 11 Dec 2026 is merged |
+| What prints and when, what each label looks like, which printer | [LABELS.md](LABELS.md) |
+| Box numbers, orders that share boxes, the Packer, Pack order Y | [SHIP-WITH.md](SHIP-WITH.md) |
+| An order packed by hand and typed in | [OUTSIDE-ORDERS.md](OUTSIDE-ORDERS.md) |
+| Orders with no names or numbers | [UNROSTERED-COUNT.md](UNROSTERED-COUNT.md) |
+| Finish later, garments still out | [UNFINISHED-ORDERS.md](UNFINISHED-ORDERS.md) |
+| The measuring lines over the camera (trial, off) | [MEASURING.md](MEASURING.md) |
 
-Nothing in this guide reaches the floor until the owner promotes it (`tools/promote.ps1`: development → testing → production).
+**State:** in UAT. There is a scale at the station, so boxes are weighed. The Packer role is built but not used yet.
 
-## Why
+## Why it works this way
 
-Before 30 Nov 2026 the app decided the boxes itself: each team or size had a box number such as 5.1, "Box full" closed it and printed a label for 5.2 at once. On the floor that went wrong. In the production run before 30 Nov the operator took the suggested medium box when a large was needed, and orders sorted by size had several sizes in one box, so "Box full" printed a "Box 2" label for every size although one box was enough (the owner, 30 Nov 2026, chat fafdf560). The owner's rule since then: **the packer decides the boxes, the app keeps count**. The packer starts a box, says what goes in, and closes it; the app knows from the scans which garments are in which box, prints the paperwork, and learns from the weights and answers what a box holds, so that one day it can suggest a box again. It may suggest one only when it has proved it is right 95% of the time ("for now dont suggest a box … unless and until its 95 percent accurate", the owner, 30 Nov 2026).
+The app once decided the boxes itself: every team or size had its own box, and closing one printed a label for the next. On the floor that went wrong. The operator took a suggested medium box when a large was needed, and an order sorted by size printed a new box label for every size although one box was enough.
 
-Last brought up to date: 11 Dec 2026 (Status, Why, the models' data flow, Decisions, Open items and the bin-packing research added for the hand-over; "How full is it?", mixed box sizes and the tape-measure room are under "Learning from the floor"). Before that: 8 Dec 2026 (floor notes of 7 Dec 2026: a box holds only what was put in it, see "Explicit membership" below; note 30: the outside labels print once every box is closed, as "Box X of Y" across the shipment, see "Box X of Y" below; note 26: Finish asks "Print the not-in-box list?"). Before that: 3 Dec 2026 (`feature/packing`: the BOX label, the count label, the short roll's box list, the PASSED list and the order summary label retired; the packing list's team names without a black band; the outside detail label's teams as tiles; 4 Dec 2026: "in this box / of the team", or of the size on an order sorted by size, a split tile white on black, "BOX 1 of 2 · 10 of 20 pcs" in its header). 4 Dec 2026 too (`feature/packing-sizes`): a box can take some sizes of a team, and a size can be taken out of an open box; no count at Box done. Before that the same day (`feature/packing-fixes`, after the packing audit): the Packing screen in three lanes, a box's packing list prints at Box done, one box number inside and out. Later on 4 Dec 2026 (`feature/packing-floor-fixes`): the outside pair prints at Box done as "Box k" with no "of N"; a count-only packing list (one kind of blank garment) prints each size and its count big, and neither label names the garment.
+The rule since then: **the packer decides the boxes, the app keeps count.** The packer starts a box, says what goes in, and closes it. The app knows from the scans which garments passed, so it knows what is in every box, prints the packing list, and learns from the weights.
 
-## The flow on the floor
+The app may suggest a box size only when it has proved it is right: "for now dont suggest a box … unless and until its 95 percent accurate" (the owner, 30 Nov 2026).
+
+## Words
+
+| Word | Meaning |
+|---|---|
+| Box | What the code calls a "bin". Every screen and label says box |
+| Group | A team, on an order sorted by team; a size, on an order sorted by size; the whole order when it is not sorted |
+| Part | A size of a team (sorted by team), or a team of a size (sorted by size) |
+| Spot | The place on the table where a group's passed garments wait. It has a label but no box |
+| On the table | Passed, and in no box |
+| Extra | A flagged garment with no line on the roster: not on the roster, a duplicate, no size tag |
+| Carried | A garment of another order that is in one of this order's boxes |
+| Sealed | A closed box |
+| DAMAGED box | One more box, off to the side, for every flagged garment. It is the same box all day |
+
+## The flow
 
 | Step | The operator | The app |
 |---|---|---|
-| 1. Start the order | Picks the order and how it is sorted: by team, by size, or not sorted | No team or size gets a box yet. The set-out screen shows each group by its name and prints one **team (or size) label** per group, for the spot on the table where its passed jerseys wait. **← Back** there undoes the start and reopens the order form as it was (`backToSetup`) |
-| 2. Scan | Scans jersey by jersey | A passed jersey goes on the table (on its group's spot), never into a box by itself (8 Dec 2026). A flagged jersey gets two flag tickets and goes in the DAMAGED box |
-| 3. Start packing | Takes a box (bag, small, medium, large) and taps each team and size that goes in it (nothing marked to start with; from a team's card that card's sizes; a tap is all of it on the table); any mix of sizes and teams | The box gets the next free whole number (Box 1, 2, 3 …); nothing prints. Those garments are in it (`into` on the row); the rest stay on the table |
-| 4. Fill | Packs. In: **＋ Put in (n)** on the box card (only with something on the table) or **＋ Put in Box N…** on a table card or the Extras & duplicates card: how many, typed once on a keypad (8 Dec 2026); **Put it in anyway** for a flagged garment. Out: **− Take out** on the box card (how many; the last put in first), or **✕ Remove** one by one. At ⚖ Weigh over the limit: "take out about N" opens Take out with N. **⚖ Weigh** at any time, **✎ Type the count** for the packer's own count (8 Dec 2026) | A fill bar per box (room, and weight once weights are on). A weighing is kept on the box and sent to the server; with the weight estimate on it says "≈ 27 by weight · 25 put in" (amber when off). A size that fills a box by itself is suggested a box of its own. A move offers Undo; nothing prints. What comes out is on the table at once. A box with nothing in it can be taken away (its number is free again) |
-| 5. Box done | Says what went in ("What went in Box N?"), the size if unknown, and the weight (no count since 3 Dec 2026: the box's contents come from the scans) off the scale (the size can still be changed there) | Closes the box with only the ticked jerseys; the rest stay on the table for the group's next box. Keeps the weight on the closed box and sends it to the server. Prints the box's **packing list**, for inside the box before it is taped (3 Dec 2026), and its two outside labels as "Box N" (UAT, 15 Dec 2026; not recorded: Finish order prints every box's pair again as "Box N of Y", complete or not); on a group's last box that still lacks jerseys also its NOT IN BOX list, for the order form, not the box |
-| 6. Finish order | Confirms with a click (garments still on the table: **Pack them first** opens Packing) | On a **complete** order (`orderComplete`: every roster jersey passed and in a box): the outside labels ("Box X of Y") of every box that the last Box done did not print them for, or whose garments, weight or Y changed since, once; a box's packing list again only if what is in it changed since Box done (or it was never closed); the open extras' list; then the sign-off ticket. On an order that is not: what it waits for (EXTRAS & DUPLICATES, DAMAGED, MISSING; `openItemsParts`) and the sign-off ticket; on production, with flagged jerseys in no box the confirm first asks **Print the not-in-box list?**; on development (078be28, 9 Dec 2026) Finish asks nothing more and the question moved to Finish later (`parkPrintGroups` / `parkWithLists` in App.jsx, drawn under `showPark`) (Yes / No, clicks only: `finishChoice`), which decides the MISSING list; the done screen reads "Order N is waiting" and offers Finish later. Only what has not printed yet (`printed`) |
+| 1. Set out the spots | Puts one spot label a team or size on the table | No group has a box yet. **← Back** undoes the start and reopens the order form as it was, as long as nothing was scanned |
+| 2. Scan or count | Works garment by garment | A passed garment is **on the table**. It never goes in a box by itself. A flagged garment goes in the DAMAGED box with its ticket |
+| 3. Start a box | Takes a box (bag, small, medium, large), then taps each team or size that goes in | The box gets its number. A tap puts all of that group that is on the table in. Nothing is marked to start with, unless it was started from a card. Nothing prints |
+| 4. Fill it | **＋ Put in**, **− Take out**, **⚖ Weigh** | A fill bar shows how full it is. What passes later waits on the table |
+| 5. Box done | Says what went in, then the weight | Closes the box with the ticked garments; the rest stay on the table for the next box. The packing list and the "Box N" outside labels print |
+| 6. Finish order | One click | Warns about garments still on the table. With no other order of the shipment to come, every box must be closed first |
 
-## What prints, and where
+Orders are sorted **by size** unless someone chooses by team or not sorted.
 
-The floor uses one roll, **2 × 3 in** (406 × 609 dots at 203 dpi). On it every packing label prints **sideways** (read along the roll), except the packing list (upright since 1 Dec 2026: a grid of up to three sizes side by side, 14 rows high, since 2 Dec 2026; laid out on `portraitPage` in packlabels.js), the flag ticket (its garment drawing is upright) and the sign-off.
+### Start a box
 
-| When | Label(s) | Built by | Laid out by |
-|---|---|---|---|
-| Order start, and on request | Team / size label (the group's name, the order, no box number) | `teamLabelJobs` (printjobs.js) | `binLabelZPL` → `binLabelTurnedZPL` (labels.js) |
-| A flag | Flag ticket × 2 | `flagLabel` (labels.js) | `flagLabelZPL` |
-| Box done → close | The packing list (inside the box) and the box's outside pair as "Box N" (UAT, 15 Dec 2026); NOT IN BOX too on a group's last box that lacks jerseys (for the order form) | `binFull` (App.jsx), `boxListLabels` minus the box face, `notInBoxJobs` | `packListBuild` (on a roll that is not tall: pages of rows, `binListLabels`), `listSideways` |
-| Back from repair → **Put it in Box N** | That closed box's packing list again | `putInClosedBox` (App.jsx), `putInClosed` (roster.js) | as Box done |
-| Finish order, complete order | The two outside labels (detail, then ID with the weight), "Box X of Y", of a box the last Box done did not print them for or that changed since; a packing list only for a box whose contents changed since Box done; EXTRAS & DUPLICATES when extras are open; then the sign-off ticket | `finishGroupsOf` (App.jsx), `boxListLabels` → `packListLabel` + `boxFaceLabel`, `signoffJobs` | `packListBuild`, `layoutBoxFace`, `signoffZPL` |
-| Finish order, order not complete; "Print open items" (Packing) | EXTRAS & DUPLICATES, DAMAGED, MISSING (those with anything on them); Finish adds the sign-off ticket | `openItemsParts` → `extrasJobs`, `damagedListJobs`, `missingJobs` (printjobs.js) | `listSideways` |
-| Print menu | Anything again, the sign-off ticket under Order form; always prints | `PrintModal` | as above |
-| Supervisor, on A4 | Order summary with signature lines, Missing list, DAMAGED list, Extras & duplicates | `a4Sections` (a4.js) | `a4Html` (a4.js), printed from a hidden frame |
+`StartBoxModal`. First the box size, then what goes in.
 
-Every label goes to the server (`POST /api/hub/print { labels, kind, station, roll }`), which builds the ZPL with `printJob` (labels.js) and sends it to the station's Windows print queue. On a tall roll the server first re-pages the lists (`repageLists`: 10 lines a list label) and the station sends long prints in whole lists (`listChunks`).
+- **Sorted by team:** a tile a team, in team-number order ("Team 1", the most garments, first). A tap takes the whole team; **▸ Pick sizes** opens its sizes. A team with one size names it on the tile.
+- **Sorted by size:** a tile a size; **▸ Pick teams** opens its teams.
+- **Not sorted:** a tile a size.
+- Extras and duplicates have a tile a size.
+- A tile says how many are on the table, how many are picked, and how many of the group are flagged or missing, so the packer knows what is short.
+- A box can be started empty. The groups of the card it was started from are then kept as a hint of what it is for.
 
-The list labels (NOT IN BOX, MISSING, DAMAGED, EXTRAS & DUPLICATES) share one look: a black header band with white text and the order number, every line at one size, a long line cut in the garment's name so the size and the reason stay whole. DAMAGED lists flagged roster garments only; extras and duplicates are on EXTRAS & DUPLICATES. At Finish the MISSING list leaves out what a closed box's NOT IN BOX printed already.
+Any mix of teams and sizes may go in one box.
 
-What the box labels say (3 Dec 2026):
+### Put in and Take out
 
-- **Box number**: "Box k of N" on the outside counts by box number (`boxSequence`), so it matches the box number on the packing list inside. An order saved while boxes had two numbers keeps the close order.
-- **A box from an order packed outside Jersey QC** (10 Dec 2026, `Shiv_feature-outside-box`): the board's "Packed outside Jersey QC" (`src/lib/outside.js`, `POST /api/hub/outside`) puts a box left open in the open-box pool, each garment `{ order, size, team, style, outside: true }`. The hub keeps `style` and `outside` on every pool item (`openBoxItem`), so they survive take, give back and a Finish that leaves the box open again, and the taking order's record (`carriedBoxes`) for a reprint. `handPacked` / `carriedParts` (roster.js) give the Packing card's "Also in it from order 278185 (packed by hand): 7190-H A-M ×4 · A-L ×8"; `packListLabel` makes each style a group of its own, "7190-H · 278185 by hand", `outside: true`, with one ×N row a size (a by-size box keeps those groups apart when it merges its sizes, and the header's "N TEAMS" leaves them out). Box X of Y counts that order's boxes through its ledger record (`shipWithInfo`). Tests: `outside-box.test.js`.
-- **Ship-with fixes** (10 Dec 2026): a box left open after an order started is named on that station's reports (`waitingBoxesFor` in hub-plugin.js → `waitingBoxes`); the station takes it into the running order with `addCarriedBox` (roster.js: its number kept unless this order has it, the next free one then; never `applyRoster`). Each carried box keeps where it came from (`fromBin`, `fromRun`), so the database joins the two orders' boxes. Box X of Y: `shipWithInfo` gives each order's `took`, and `shipPlace(infos, carried, self)` / `shipBoxTotal(…, self)` count a box shared along a chain once, at the order that holds it now (`gave`: this order's own boxes a later order took). A packed-outside box is keyed by the Jersey QC order's sort (`binBy` on `POST /api/hub/outside`, `outsideBoxKeys`: team, every size in the box, or the whole order `*`).
-- **An order packed outside Jersey QC, its box labels** (10 Dec 2026): printed from the board (Orders row 🖨 Box labels, or the Saved message) with the same code as every box's (`outsidePack` → `boxFaceJobs`, `boxListJobs`). Box X of Y counts the shipment once, its boxes after the orders that finished before it (`shipPlace` `finishedAt`); a box it left open is not printed there (`gone`).
-- **Packing list, one team sorted by size** (15 Dec 2026, order 262604): `soleTeamOf` drops the team from the column headings ("A-S", not "A-S QUINTE RED DEVILS" squeezed to 18 dots) and puts it in the header; several sizes of several teams are laid out as a box sorted by team (a line a team, its sizes as the columns); blank garments beside a numbered one are one "×N" line (`qtyRows`).
-- **Box X of Y** (floor note 30, 8 Dec 2026; since the UAT of 15 Dec 2026 the outside pair prints twice: "Box N" at its Box done, then every box's "Box N of Y" at Finish order, complete or not). Y counts the boxes of the orders the order ships with too: the station asks the hub then (`shipNumbers` in App.jsx → `shipWithInfo` per order, `shipPlace(infos, carried)` in shipwith.js → `{ before, others }`, passed as `pack.ship` to `boxFaceLabel` on a final pack). X follows the order the orders of the shipment FINISH in: the ship-with orders finished before this one keep Box 1..n, this order's boxes follow by box number (`before` + place), so no two boxes of the shipment share an X. A box carried in from a ship-with order counts once, as this order's (`shipBoxTotal`). An order of the shipment still running counts with the boxes it has so far; its later boxes can leave an earlier label's Y short. The numbers are kept in `printed.ship` for the Print menu's reprints.
-- **Outside detail label**: the teams as boxed tiles in the sizes' grid (four to a row, more rows when needed, `DETAIL.TEAM_H`), the team on top and under a rule its count or "X/Y". `labelSig` leaves the totals out, so a box whose outside labels printed before the tiles is not printed again for them.
-- **X/Y by how the order is packed** (the manager, 4 Dec 2026; the owner approved the mockup): the tiles of what the order is packed by read X/Y, the others a count of this box. By team: the team tiles, X/Y = the team's garments in this box of its roster rows in the order ("TEAMS  in this box / of the team"). By size: the size tiles (drawn as tiles like the teams'), X/Y = the size's garments in this box of the size's in the order, a size spelled A-L, AL or Adult L counting as one ("SIZES  in this box / of the size"); the teams a count. Not sorted: no X/Y on any tile. A tile whose X is under its Y (the rest is in another box or in no box) is black in its lower half with X/Y in white; a whole one stays white. A garment with a quantity counts by its quantity (each is a roster row). No setting switches the rule (the manager: leave it for now).
-- **Header pieces**: "BOX 3 of 5" at the left and "128 of 1500 pcs" at the right of the detail label's header: this order's garments in the box of its roster rows (the same base as the team totals). It ends clear of the O mark, which stays in its corner; when both do not fit at full size the pieces get smaller, not the mark. Admin → Labels → Outside label, detail can hide it ("The pieces in the box of the order") and change its words (`of`, `pcs`).
-- **Retired** (3 Dec 2026, the owner): the BOX label, the count label (with its running total, `runningCount`, `packSequence`, `shipTotal`), the short roll's box list as a type of its own, the PASSED list and the order summary label. An older station page's label of one of them prints nothing (`RETIRED_TYPES`, `printJob`'s `dropped`); a record of a box's paperwork made with the count label in it is read without it (`sigWithoutCount`).
-- **Packing list**: 1, 2 or 3 columns, the fewest that take no more labels than three would (`packListLayout`), so names print whole; rack order unless the space-saving order saves a whole label. A group in more than one box has its team line (the team's name in black, a thin rule under it; no black band since 3 Dec 2026) and says where the rest is ("U-20 · 3 pcs · 4 more in Box 2", `restOf`; flagged and missing garments are never counted). A box of several sizes on an order sorted by size heads its columns "A-S LAKERS" instead of a team line a size.
-- **Sizes** sort youth, youth goalie, adult, adult goalie, ladies; a garment word after a size ("A-L socks") and leg lengths ("L-30\"") are read (`sizeRank`).
+`CountDialog`. The number is typed once on a keypad, never a tap a garment: "too much clicking can cause the operator to lose count" (the owner, 8 Dec 2026).
 
-## The state
+1. Pick the team (sorted by size: the size). Then **All sizes** or one size (**All teams** or one team).
+2. Type how many, or press **All N**. The garments that will move are shown by name: Put in takes the lowest numbers first, Take out the last ones put in. A tap on a name swaps it. More than there are is refused.
+3. **The dialog stays open.** It says what moved, with **↶ Undo**, and is ready for the next group. **✓ Done** (Esc) closes it.
 
-All of it lives in `App` (src/App.jsx) and is saved with the open order in the station's browser (`saveSession`, src/lib/persist.js), so a reload or a crash loses nothing.
+**＋ Put in** shows only when something is on the table, **− Take out** only when something is in the box. **▼ Jerseys** on a box lists its garments one by one, each with **✕ Remove**. Whatever comes out is on the table at once. Undo takes back the last move only.
+
+### Flagged garments, extras and stand-ins
+
+- A flagged garment never goes in a box by itself. Its team's card says "1 flagged, not in a box: #7 …" with **Put it in Box N anyway**. The packing list then names it "(FLAGGED, TICKET STAYS ON)".
+- Extras and duplicates have a card of their own on the table and can be put in any box. The packing list names them EXTRA or DUPLICATE.
+- On an order with no names or numbers, a good duplicate can be **used in place of a damaged one** of its size. The list says so, and the damaged one stays on the DAMAGED list. A stand-in does not count towards the order being complete.
+
+### Box done
+
+`BoxDoneModal`, one step after another:
+
+1. **What went in Box N?** One tile a team (or size), everything ticked. A tap takes a whole tile in or out; **▸ Pick sizes** (teams) opens its parts, and **Pick jerseys** goes down to single garments, because the packing list names each one. What is left out stays on the table.
+2. **The size**, only for a box that has none.
+3. **The weight** in lb, one decimal, under 200. **No scale right now** closes the box with no weight. On this step:
+   - the box size is a button ("not this size?"), so a box swapped for a bigger one does not teach the weights the wrong empty box;
+   - **✎ Type the count** takes the packer's own count, when the weight or the screen looks wrong;
+   - **How full is it?** (Room left, About right, Too full) is optional and teaches the box model.
+
+There is no counting step: "counting can take time if a large is being packed … just weighing is fine, cuz the app keeps track of the jerseys that are scanned" (3 Dec 2026). The scans, the weight and the packing list are the check.
+
+### After a box is sealed
+
+- **A garment leaves it** (un-checked, or flagged later): the closed box turns red, "Sealed with #12 ROSS: open it and take it out", with **I took it out**. The warning also goes when the garment is in a box again.
+- **A garment comes back from repair:** its team's card offers **Put it in Box N** (the sealed box), and that box's packing list prints again. It can also go in an open box or a new one.
+- **Print / Print again** on the closed box prints its labels at any time.
+- **An open box with nothing in it** has no Box done. **✕ Remove this empty box** takes it away, and its number goes to the next box started.
+
+## The Packing screen
+
+`PackingScreen` in `src/App.jsx`, opened by **📦 Packing / Summary**. It must stay simple on a 200-garment order.
+
+- **Head:** the order, two tabs (**📦 Packing**, **📋 Summary**), **🖨 Print ▾** (team or size labels, open items), Close.
+- **The strip on top:** one sentence that says what to do now, and at most one button. The sentence comes from `nowStep`: keep scanning → put the garments on the table in a box → waiting on damaged or missing → finish the order. The screen adds "close Box N, it is full". Messages and Undo show here too.
+- **The shipment line**, when other orders ship with this one ([SHIP-WITH.md](SHIP-WITH.md)).
+- **Three lanes:**
+
+| Lane | What a card shows |
+|---|---|
+| On the table (`TableCard`, `ExtrasCard`) | One card a team or size: how many passed, flagged, missing; "40 A-S · 30 in boxes · 8 on the table · 2 to scan"; the buttons Put in Box N and Start a box |
+| Open (`PackingRow`, `AwayBoxCard`) | One card a box: size (can be changed), what is in it, fill bar, the last weighing, Put in, Take out, ⚖ Weigh, Let it go, Jerseys, Box done. Boxes of the shipment that are elsewhere are small dashed cards |
+| Closed | One card a box: contents, weight, the packer's count when it was off, Print. Then the DAMAGED box |
+
+- **Details fold away.** On an order sorted by team, **▸ Sizes** opens a table in a window of its own; sorted by size, **▸ Teams**. The table opens in a window because the columns of 12 sizes were too thin to read on the card.
+- **Bottom:** Finish later and Finish order.
+- Enter does nothing on this screen and in its dialogs: the push button sends Enter, and a reflex press must not close or finish anything. Esc closes the dialog on top first.
+
+An open box card also says what its groups still lack (`shortages`): still to scan, damaged, missing.
+
+## What the app remembers
+
+All of it is state in `App` (`src/App.jsx`) and is saved with the order (`saveSession` in `src/lib/persist.js`), so a reload, Finish later and pick-up lose nothing.
 
 | State | What it holds |
 |---|---|
-| `binMap` | Which box each group is in now: `{ hawks: "3", tigers: "3", lions: null }` (`null`: no box, on the table). A size map carries `__by: "size"`; an order not sorted is `{ "*": … , __by: "all" }`. The group of a jersey is `keyOfRow(binMap, row)` |
-| `closedBins` | One entry a closed box: `{ bin, key, keys, label, ids, size, weight, openedAt, closedAt, left? }`. `ids` are exactly the jerseys that went in; `left` the ones un-checked or flagged since it was sealed (cleared by **I took it out**, or once they are in a box again) |
-| `boxInfo` | Per open box: `{ size, openedAt, weighed? }`; `weighed` (8 Dec 2026) is the last ⚖ Weigh: `{ id, lb, at, putIn, est, count? }` (`est` what the weight said, `count` the packer's count) |
-| `boxLabelled` | Which boxes' labels printed (kept in the session; nothing writes to it since the BOX label was retired, 3 Dec 2026) |
-| `printed` | What has printed: `{ paper: { box: outside labels' labelSig }, inside: { box: the garments its packing list named (insideSig) }, open: { missing, damaged, extras: labelSig }, signoff: labelSig, ship: { before, others } }` (`ship`: the shipment's numbers the outside labels printed with, note 30), so a second Finish, Finish after Print open items or the Print menu, or a reload prints only what changed. Saved with the order, Finish later and pick-up |
-| `teamLabelsDone` | The order and teams whose spot labels printed by themselves (memory only, until New order) |
+| `binMap` | Which groups each open box is for. `{ hawks: "3", lions: null }`; `__by` says size or "all" (none: team). `__boxes` lists the open boxes. `__parts` holds the sizes of a team that go elsewhere |
+| On a roster row | `into`: the open box it is in. `intoAt`: when. `anyway`: a flagged garment put in on purpose |
+| On an extra's log entry | `into`, and `standsFor` (the damaged row it replaces) |
+| `closedBins` | One entry a closed box: `{ bin, key, keys, label, ids, extras, size, weight, openedAt, closedAt }`, and when they apply `left`, `notIn`, `fill`, `counted`, `countOff`, `byWeight` |
+| `boxInfo` | Per open box: `{ size, openedAt, ref, weighed }`. `ref` is the box's own name on the hub; it does not change when a box is renumbered |
+| `carried` | Garments of other orders that are in this order's boxes |
+| `printed` | What has printed already ([LABELS.md](LABELS.md)) |
 
-Which box a jersey is in: `binOfRow(binMap, closedBins, row)`. On an explicit map (`binMap.__boxes`, every order since 8 Dec 2026): a closed box that lists its id, else the open box in `row.into`, else none (on the table); a flagged row only when it was put in anyway (`anyway`, `packable`). An older map without `__boxes`: its group's open box, as before.
+**A box holds what was put in it, nothing else** (floor notes of 7 Dec 2026, approved by the owner). It is written down, never guessed:
 
-### Explicit membership (8 Dec 2026)
+- An open box holds the rows with `into` = its number. A closed box holds the rows in its `ids`.
+- The groups in `binMap` and `__parts` are hints: they name the box and say what is still to come. They never put a garment in a box.
+- `binOfRow(binMap, closedBins, row)` is the one answer to "which box is this in". `null` means on the table, or not passed.
+- A row that is flagged or un-checked lets go of its box at once (a flagged one put in on purpose stays).
+- An order saved before December 2026 is converted when it is resumed (`explicitBins`): the same boxes hold the same garments.
 
-- `binMap.__boxes`: the open boxes. `row.into`: the open box a garment was put in; `row.anyway`: a flagged garment put in anyway (its list says "(FLAGGED, TICKET STAYS ON)", `markFlaggedIn` in packing.js). The map's keys and `__parts` are hints only (shortages, "to come", labels).
-- Extras and duplicates (flags with no roster row, `isExtraEntry`): `into` on the log entry, `extras` (log ids) on the closed box's entry; `extraRow` names them EXTRA / DUPLICATE / IN PLACE OF A DAMAGED ONE (`standsFor`, unrostered orders only) on the box's list (`extrasIn`, in `packBoxes`).
-- Migration: `explicitBins(roster, binMap, closed)` on resume gives every garment in an old open box its `into` and drops `outOf`: the same boxes hold the same garments. New orders: `withBoxes(buildBinMap(...))`.
-- Functions: `putInBox`, `openBoxWith`, `outOfBox`, `packCounts` (total / in boxes / on the table / to scan), all in roster.js.
+**Box numbers** are whole numbers and are never handed out twice while the box exists. They come from the shipment's counter on the hub, for an order alone too ([SHIP-WITH.md](SHIP-WITH.md)). Only an order with no shipment card (saved before 16 Dec 2026, or the hub never answered) numbers its boxes itself, with `nextBinNumber`. A group's key comes from the box map, never from the number. `binOrder` and `twoPartBox` still read the "5.2" numbers of very old orders.
 
-## The code, by step
+## The functions
 
-| Step | Function | File |
+| What | Function | File |
 |---|---|---|
-| Groups and their boxes | `buildBinMap(rows, {}, by, [], { open: false })`, `groupEntries`, `binEntries`, `keyOfRow`, `binFor` | src/lib/roster.js |
-| Start packing | `startPacking` → `openBoxWith` (the next free number: `nextBinNumber`), `StartBoxModal` | App.jsx, roster.js |
-| Put in, Take out, Undo | `CountDialog` (how many, by name) → `moveGarments` → `putInBox` (sets `intoAt`) / `outOfBox`; `putAnyway`, `standIn`; `undoMove` restores the rows (with `intoAt`), the extras and the map. Over the limit at Weigh: `WeighModal` `cap` / `perPiece` (`pieceFor`) | App.jsx, roster.js |
-| Sizes of a group (4 Dec 2026) | `binMap.__parts` (`{ key: { sub: box or null } }`, the sub-field `partFieldOf`), a hint since 8 Dec 2026; `subsOf`, `boxOfPart`, `moveBox`. On the screen: `TableCard` (sizes, the flagged and repaired lines, ＋ Put in Box N…), `ExtrasCard`, `PackingRow` (sizes in the box, ＋ Put in, − Take out) | roster.js, App.jsx |
-| What's in it, take out, put back | `PackingRow`'s Jerseys list, ✕ Remove → `moveGarments(null, …)`; the garment is on the table at once | App.jsx, roster.js |
-| Change the box size | `setOpenBoxSize` → `boxInfo[bin].size` | App.jsx |
-| Counts per size | `packCounts`, `PackCounts` ("40 A-S · 30 in boxes · 8 on the table · 2 to scan"); the count screen's `blankGroups(roster, binOf)` | roster.js, App.jsx |
-| Fill bar | `fillOf(rows, size)` → `loadOf`, `weightOf` against the box size's capacity and the 45 lb cap | App.jsx, src/lib/boxmodel.js |
-| Weigh an open box, the count by weight, the packer's count (8 Dec 2026) | `PackingRow`'s ⚖ Weigh / ✎ Type the count → `WeighModal` → `weighOpen(bin, { lb, count })` (`boxInfo[bin].weighed`, `hub.boxWeight({ …, id, open: true, count, est })`); `estimateFor` → `weighEst` → `piecesFromWeight`; `WeightEstimate` shows it, amber by `countOff`; on only when `estimateOn(boxModel)` | App.jsx, src/lib/boxmodel.js |
-| A box of its own (8 Dec 2026) | `teamPlan`'s parts: `own` = `ownBox(binCounts(on the table + still to scan), model)` with the estimate on; `TableCard` shows it with ▶ Start a box with these → `StartBoxModal` `size` | App.jsx, src/lib/boxmodel.js |
-| Box done | `BoxDoneModal` (what went in → size → weight, with the count by weight and ✎ Type the count → step `count`) → `binFull(bin, { size, weight, ids, counted })` (the closed entry keeps `counted`, `countOff`, `byWeight`) → `closeBin(…, { next: false, ids })` | App.jsx, roster.js |
-| A group's last box | `lastKeysOf` / `isLastBox`: no later box of the group has jerseys, nothing of it is left to scan or on the table | src/lib/printjobs.js |
-| What the screen says to do next | `nowStep` (keep scanning / pack, also garments taken out of an open box / wait / finish); the screen adds "close Box N, it is full" | src/lib/packing.js, App.jsx |
-| Back from repair into a closed box, the sealed warning, an empty box | `putInClosedBox` → `putInClosed`; `tookOut` → `clearLeft`; `removeEmptyBox` | App.jsx, roster.js |
-| Construction for the box model | `packConstruction`: the jersey type, else the order's construction (a Sublimation build), else unknown (counted as stitched; its weights not fitted on the hub) | App.jsx, hub-plugin.js |
-| Is the order complete | `orderComplete(orderSummary(pack).counts)` | src/lib/packing.js |
-| Finish order | `finishGroupsOf`, `printGroups`, `printFinishLists` (each group recorded in `printed` as it comes out) | App.jsx |
-| Print open items | `printOpenItems` → `openItemsParts` | App.jsx, src/lib/printjobs.js |
-| The order's totals | `orderSummary` (passed, failed, extra, missing), used by the station and the A4 page | src/lib/printjobs.js |
+| Make the map; list groups and boxes | `buildBinMap`, `withBoxes`, `groupEntries`, `binEntries` | `src/lib/roster.js` |
+| Which group, part and box a row belongs to | `keyOfRow`, `subsOf`, `binFor`, `binOfRow`, `binContents` | roster.js |
+| Start, fill, empty, move | `openBoxWith`, `putInBox`, `outOfBox`, `moveBox` | roster.js |
+| Close; a garment leaves or joins a sealed box | `closeBin`, `dropFromClosed`, `putInClosed`, `clearLeft` | roster.js |
+| Counts: in boxes, on the table, to scan; what an open box lacks | `packCounts`, `shortages` | roster.js |
+| Short sizes and their order | `shortSize`, `sizeRank`, `bySize`, `goalieSize` | roster.js |
+| Team numbers | `teamNumbers`, `orderTeamNumbers`, `teamLabel` | roster.js |
+| What to do now; is the order complete | `nowStep`, `orderComplete` | `src/lib/packing.js` |
+| Extras in a box, flagged garments in a box | `isExtraEntry`, `extrasIn`, `extraRow`, `markFlaggedIn` | packing.js |
+| Every box with its garments; the order's totals; a group's last box | `packBoxes`, `orderSummary`, `isLastBox` | `src/lib/printjobs.js` |
+| The station's actions | `startPacking`, `moveGarments`, `undoMove`, `putAnyway`, `standIn`, `weighOpen`, `setOpenBoxSize`, `removeEmptyBox`, `putInClosedBox`, `tookOut` | `src/App.jsx` |
+| Box done | `closeShared` (closes on the hub first) → `binFull` (closes here and prints) | App.jsx |
+| The plan behind the table cards | `teamPlan`, `extrasPlan` | App.jsx |
+| Room, weight, learning | see below | `src/lib/boxmodel.js` |
 
-The screens: `BinSetupModal` (set-out), `PackingScreen` in three lanes (On the table, Open with one `PackingRow` card per open box, Closed with the DAMAGED box; one sentence and one button on top, a Print menu in the header), `StartBoxModal`, `BoxDoneModal`, `PrintModal` (the Print menu), `FinishedModal` (the done screen), all in src/App.jsx.
+**Complete** (`orderComplete`): every garment on the roster has passed (camera, by hand or checked off by the supervisor) and is in a box. A garment the supervisor marked **Ship short** does not hold the order; one only marked missing does.
 
-## Learning from the floor
+**Sizes sort** youth, youth goalie, adult, adult goalie, ladies, ladies goalie. Goalie sizes read AG-XL and YG-M everywhere on screens and labels.
 
-Two models get better as the floor uses the app. Both start from estimates (`PRIOR` in boxmodel.js) and change nothing until they have earned it.
+**Team numbers:** on an order sorted by team, the team with the most garments is Team 1, a tie goes by name. A roster whose teams are all named "Box 1", "Box 2" … is renamed "Team 1", "Team 2" as it is read, because "Box 1" stood beside the real Box 1. Team numbers are for the floor: they never go on the customer's labels.
 
-- **Garment types** (8 Dec 2026): every garment counts by its kind. A jersey is its size class × stitched or sublimated (`"a2x|st"`, as before); socks, pant shells / shorts, pants, laces and other items (`GARMENT_TYPES`, read by `garmentType` off the row's `item`, else its style code) are their type × size class (`"socks|alx"`, `ITEM_FEATURES`). Their room and weight start as estimates (`ITEM_BASE`, nobody has weighed them yet). From 3 to 8 Dec 2026 such garments were left out (`otherItem`); a weighed box from then carries `otherItems` and is not fitted.
-- **Box size** (`fitBoxModel`): the room each kind of jersey takes (a goalie size counts a class up; the other garment types keep their estimated room). The answers come from the box sizes operators choose. The app suggests no size until its unseen guesses have been 95% right on 50 answers (`boxAccuracy`), and still asks one box in five with nothing suggested (`blindBox`).
-- **Weight** (`fitWeightModel`): the empty box plus each kind's weight (jerseys and the other garment types; only kinds some weighing holds are fitted), from the weights typed at Box done and at ⚖ Weigh on an open box (`POST /api/hub/boxweights`, `open: true`). A weighing with the packer's count (`count`, typed over the estimate with ✎ Type the count) teaches that count in the screen's mix (`countsFor`). The same `id` from the same station replaces a weighing (a corrected weight keeps the first in `weightWas`). `ready` asks the empty boxes and jerseys only; `learnt` lists the kinds pinned (± ≤ 0.15 lb, in at least 5 boxes). An admin turns the learnt weights on in the admin panel; until then the fill bar measures room only.
-- **Weight → how many garments** (8 Dec 2026, the owner: "the weight regression should be able to identify the amount of jerseys in them, and we would be able to overwrite that"): `piecesFromWeight(weight, counts, size, model)` = (weight − the empty box) ÷ one garment of the screen's mix; null when the box size was never weighed or a kind in the box is not in `learnt`. Shown only when `estimateOn(model)`: the learnt weights switched on AND the fit `ready` (`weightReady` on the model the hub serves). Amber (`countOff`) beyond 2 garments and 5%. `ownBox(counts, model)`: a size of one garment type that fills 85% of a medium or large box by room or weight, suggested with the same gate.
-- **How full is it?** (11 Dec 2026): Box done asks it, optionally (`FillPicks` in `BoxDoneModal`: Room left, About right, Too full). `binFull` sends it with the box's counts and size (`hub.boxAnswer({ counts, box, fill, suggested, shown, … })`, `POST /api/hub/boxes`, kept as `fill`) and keeps `fill` on the closed box. `fitBoxModel` takes "ok" as an answer as before; "room" says only that the load is under that box's cap and "tight" that it is at or over it: one side of the same sigmoid each (`hi` / `lo` on a data point). `boxAccuracy` scores only "ok" answers (and those from before `fill`). This brings back the room model's learning, which stopped on 30 Nov when the size moved to Start packing (a close alone would teach "8 jerseys need a large").
-- **Room from the tape measure** (11 Dec 2026): the boxes are standard sizes, so `BOX_DIMS` (each box's inside, inches) and `FOLD` (a folded jersey's footprint and the height of a stack of 10, per kind) let `roomFromMeasures` work out each box's capacity (`fitsInBox`: footprints across the floor, either way round, × layers) and each kind's room against an adult 2XL stitched jersey (`REF_KIND`). Both are null until the floor measures them; then `PRIOR` takes the measured `units` and `caps` (`measured: true`) and the fit starts from them. `box-measures.test.js` checks the result against the floor's "34 adult 2XL stitched in a large box" (within 20%).
-- **Mixed box sizes** (11 Dec 2026): `predictBox` past one large box gives full large boxes and the smallest box that takes the rest (`parts`, label "1 large + 1 small"), by room or by weight, whichever made it split; `id` stays `MORE`. Start a box shows it (`planFor` in App, `box-plan`) only when the model is trusted (`boxReady`), as every box suggestion.
+## Learning from the floor: room and weight
+
+A box is full by **room** or by **weight**, whichever comes first. There is no hard cap on garments a box (the owner, 10 Nov 2026).
+
+### What is counted
+
+- Every garment takes room in units: one adult 2XL stitched jersey is 1. A jersey counts by size class (youth, adult S / M, L / XL, 2XL, 3XL+) and stitched or sublimated.
+- Socks, shells and shorts, pants, laces and other items count by their own type (`garmentType`, `GARMENT_TYPES`).
+- Stitched or sublimated comes from the jersey type, else from the order's construction (`packConstruction`). Unknown counts as stitched, and its weights are kept but not learnt from. A garment carried in from another order keeps how it was made.
+- The numbers start as estimates (`PRIOR`). Only two came from the floor: "34 adult 2XL in a large box" and "45-48 lb". The socks, shells, pants and laces numbers are guesses: nobody has weighed a box of them yet.
+
+### The fill bar
+
+`fillOf` compares what is in the box with what its size holds (small 8, medium 18, large 36 units; a bag 2). When weights are on, it also compares the weight with the cap and shows the fuller of the two. Green under 75%, amber to 99%, red at 100%. It never closes a box.
+
+The weight half is on when **Settings → Packing → Estimate each box's weight** is ticked, or when an admin switched the learnt weights on. The cap is `boxWeightCap`, 45 lb.
+
+### Weighing
+
+- **⚖ Weigh** on an open box: at any time. Over the cap it says "51 lb is over the 45 lb limit … take out about N", with **− Take out N**.
+- Weighed again with the same number of garments in it, the new weight **corrects** the last one (the same `id`; the hub keeps the first in `weightWas`). With more or fewer garments it is a new weighing.
+- **✎ Type the count** keeps the packer's count with the weight. That count is what the model learns. It never changes what the screen says is in the box.
+- A bag, or a box with no size, is not taught.
+
+### Weight → how many garments
+
+"The weight regression should be able to identify the amount of jerseys in them, and we would be able to overwrite that if any change is there or if weight is off" (the owner, 8 Dec 2026).
+
+`piecesFromWeight` takes the empty box off and divides by the weight of one garment of the mix on the screen. It shows "≈ 27 by weight · 25 put in", amber when they differ by **more than 2 garments and more than 5%** (`COUNT_TOLERANCE`). So one missing garment is not caught.
+
+It shows only when `estimateOn`: an admin has switched the learnt weights on **and** the fit is ready. Until then the screen says "Not enough weighed boxes yet to estimate", and every weighing is still kept.
+
+With the estimate on, a size big enough to fill 85% of a medium or large box is suggested **a box of its own** (`ownBox`). It is a suggestion only.
 
 ### How the models' numbers flow
 
-| Data | Sent by | Route | Kept on the hub | Fitted by | Reaches the stations |
-|---|---|---|---|---|---|
-| Box size and how full (`counts`, `box`, `fill`, `suggested`, `shown`) | `binFull` at Box done, only when **How full is it?** was answered | `POST /api/hub/boxes` | `state.boxAnswers` (newest 3000) | `fitBoxModel` on the newest 600 | `GET /api/hub/boxes`, cached in `localStorage["jerseyqc.boxmodel"]` |
-| Weighings (`counts`, `size`, `weight`, `id`, `open`, `count`, `est`) | Box done, ⚖ Weigh, ✎ Type the count | `POST /api/hub/boxweights` | `state.boxWeights` (newest 3000) | `fitWeightModel` on the newest 600 | Only after an admin switches the learnt weights on (`state.weightsOn`, Admin panel → Box weights; `withLearntWeights`) |
-| Flat measures of passed jerseys | The station at a pass, with the measuring lines on | `POST /api/hub/measures` | `state.measures` (newest 5000) | `measureSummary` (medians only) | Not at all: read by a person in the admin panel ([MEASURING.md](MEASURING.md)) |
-| Box and folded-jersey sizes (tape measure) | A developer, by hand | none | `BOX_DIMS`, `FOLD` in boxmodel.js | `roomFromMeasures` → `PRIOR` | With the code, once filled in |
+| | Room (`fitBoxModel`) | Weight (`fitWeightModel`) |
+|---|---|---|
+| Learns from | **How full is it?** at Box done | Weights at Box done and ⚖ Weigh |
+| Finds | The room each kind of jersey takes, what each box holds | Each empty box, one garment of each kind |
+| Sent to | `POST /api/hub/boxes` | `POST /api/hub/boxweights` |
+| Kept on the hub | `state.boxAnswers`, newest 3000; fits the newest 600 | `state.boxWeights`, newest 3000; fits the newest 600 |
+| Trusted when | `boxAccuracy`: its unseen guess right on 95% of at least 50 answers | `WEIGHT_READY`: 40 boxes, 95% of them predicted within 2 lb, every empty box and jersey weight pinned |
+| Then | The station suggests a box size by itself, but still asks one box in five with nothing shown (`blindBox`) so the score stays honest | An admin presses **Use these weights on every station** (Admin panel → Box weights). Nothing switches on by itself |
 
-Two station settings are separate from the learnt model: Settings → Packing → "Estimate each box's weight and warn near the limit" (`boxWeights`, off by default since 11 Nov 2026) and the cap (`boxWeightCap`, 45 lb). With the learnt weights switched on the cap applies whatever `boxWeights` says (`boxCap` in App.jsx).
+- "About right" is an answer. "Room left" and "Too full" only say on which side the box's limit is.
+- A box closed with no answer to **How full is it?** teaches the room model nothing. The size was chosen before the box was filled, so a half-filled last box would teach "8 jerseys need a large".
+- Stations read the model with `GET /api/hub/boxes` and keep a copy (`localStorage["jerseyqc.boxmodel"]`) for when the hub is away.
+- The admin panel's Box weights tab shows the fit and downloads every weighing as CSV. The 2 lb still has to be confirmed by the owner.
+
+### Room from a tape measure
+
+`BOX_DIMS` (the inside of each box) and `FOLD` (a folded garment, and how high ten of them stack) in `boxmodel.js` are empty until someone measures. Fill them in and `roomFromMeasures` works out what each box holds in place of the estimates. `box-measures.test.js` checks the result against "34 adult 2XL in a large box", within 20%.
+
+### More than one box
+
+`predictBox` past one large box gives full large boxes and the smallest box for the rest ("1 large + 1 small"). Start a box shows it only once the room model is trusted.
+
+## Rules to keep
+
+1. The packer decides the boxes. A suggestion is a hint, and none shows before the model has earned it.
+2. A garment enters or leaves a box only by an action of the packer, or because it was flagged or un-checked.
+3. The push button never closes a box, never finishes an order and never prints.
+4. A box number comes from the shipment on the hub. When the hub does not answer, no box is started: the screen says so.
+5. The number of garments moved is typed once. No plus and minus steppers.
+6. What is said about a size's garments must add up on the table card, the box card and the count screen: use `packCounts`.
+7. Show Arshil or the owner a picture (today beside the change) before you change what the packer sees.
+8. `boxmodel.js`, `roster.js`, `packing.js` and `printjobs.js` also run on the server: they must not import `config.js`. The server picks up a change only when it is started again.
+9. `boxAnswers`, `boxWeights` and `measures` are kept for months, so a new shape must still read the old rows. The database stores weighings too ([DATABASE.md](../DATABASE.md)).
 
 ## Decisions
 
-The owner's and the floor's decisions behind the current design, newest first. The chat each came from is in brackets.
+| Date | Decision | By |
+|---|---|---|
+| 10 Nov 2026 | No hard cap on garments a box; room or weight, whichever comes first | the owner |
+| 11 Nov 2026 | The weight estimate is off by default: "an experienced operator knows the box" | the owner |
+| 30 Nov 2026 | Boxes are started by the operator; no suggestion before 95%; the weight is typed at Box done, to build "a weight regression scale, which we can then analyse" | the owner |
+| 3 Dec 2026 | No count at Box done; three lanes | the co-op |
+| 4 Dec 2026 | A box can take some sizes of a team, and a size can come out of an open box | the co-op |
+| 8 Dec 2026 | A box holds what was put in it; one way in and one way out; the count by weight and typing over it; a size with large quantities gets a box of its own, "and it depends on the garment type"; nothing marked at Start a box | the owner |
+| 11 Dec 2026 | How full is it?, mixed box sizes, room from the tape measure | the owner |
+| 11 Dec 2026 | The weight check stays at 2 garments and 5%. Catching one missing garment is the owner's call, not made yet | the owner |
+| 21-22 Dec 2026 | One line a team (or size) with the rest folded; Put in and Take out stay open; Box done a tile a team or size | Arshil |
 
-- **11 Dec 2026**: "Boxes that check themselves" approved and built (mockups first, "Build them"); the measuring lines must be switchable from the admin panel and stay **off** for now: "keep it turned off for now, I'll turn it on in testing when I can" (7025068c). The DRL bin-packing code is not to be used (see Research below).
-- **11 Dec 2026**: the weight check stays as set on 8 Dec (amber only beyond 2 garments **and** 5%); making it catch a single missing jersey is the owner's call, not yet made (7025068c).
-- **8 Dec 2026** (floor notes of 7 Dec, chat 8c6987ef): a box holds only what was put in it (explicit membership); "the weight regression should be able to identify the amount of jerseys in them, and we would be able to overwrite that" (the count by weight and ✎ Type the count); a size with large quantities gets a box of its own, "and it depends on the garment type" (garment types in the model); extras and duplicates can be put in a box by hand. The same evening: Start a box with everything pre-selected was "too much clicking"; nothing is marked to start with.
-- **4 Dec 2026** (d010aac7): a box can take some sizes of a team, and a size can be taken out of an open box; the Packing screen must stay simple on a 200-garment order (three lanes).
-- **3 Dec 2026** (d010aac7): no count at Box done: "counting can take time if a large is being packed … just weighing is fine, cuz the app keeps track of the jerseys that are scanned". (The count was added on 1 Dec in chat e6b5f826 and taken out here; since 8 Dec the packer may type a count only to correct the weight's estimate.) A single garment can be added to an open box as well as removed.
-- **3 Dec 2026**: the BOX label, the count label, the PASSED list and the order summary label are retired (see "What prints").
-- **2 Dec 2026**: a box's outside paperwork waits for a complete order ("no labels … until the order is 100% complete with all the damages and missing sorted out").
-- **30 Nov 2026** (fafdf560): no box suggestion until the model is 95% right (`boxAccuracy`, `blindBox`); Box full no longer prints a label for the next box; at close the operator types the weight, which the app keeps to build a weight regression the owner can read and switch on ("after a point prepare a weight regression scale, which we can then analyse"). Size is chosen at Start packing.
-- **11 Nov 2026**: the weight estimate is off by default: "an experienced operator knows the box"; a scale connected to the station is a future update.
-- **10 Nov 2026**: no hard cap on jerseys per box; a box is full by room or by weight, whichever comes first (`boxmodel.js` replaced the flat count, which `boxes.js` keeps only as the simulation's baseline).
+**Why no packing library is used** (reviewed 11 Dec 2026):
 
-## Open items and not finished (11 Dec 2026)
+- A public deep-learning 3D bin-packing project was tried on paper. It designs one custom carton for at most 10 rigid items, and the program that does the packing was missing from it. We pick one of three stock boxes for soft, folded garments, from counts, and `fitBoxModel` does that with a few numbers.
+- The other packing libraries place rigid parcels by length, width and height. None learns what a box holds from the packers' answers.
+- What we took from the review: ask how full the box was, mix box sizes past one large box, compare the weight with what it should be, and the "possible batch problem" line on the board.
+- Ideas not built: a depth camera or a distance sensor over each open box to measure how full it is; opening a sample of sealed boxes; refusing to seal a box that does not match; a wrong-size warning from the camera's measure.
+- Old scan pictures cannot be measured: they are cropped and show nothing of known size.
 
-- **Tape-measure numbers**: `BOX_DIMS` (inside length × width × height of the small, medium and large box) and `FOLD` (folded footprint and the height of a stack of 10, per kind) are `null`. The owner was asked for them on 11 Dec 2026; nobody has measured yet. Until then `PRIOR`'s estimates stand (only "34 adult 2XL stitched in a large box" and "45-48 lb" came from the floor).
-- **No weighings from the floor**: on 11 Dec 2026 production's data held no weighed boxes (development 9 test rows). The weight regression needs 40 boxes and every empty box and jersey kind pinned before it is `ready`; then an admin switches it on. Until then no count by weight is shown.
-- **Room model had stopped learning** from 30 Nov to 11 Dec 2026 (the size is chosen before the box is filled, so a close alone was not sent). Since **How full is it?** (development only) it learns again, but only from boxes where the packer answers. Production had 18 old answers on 11 Dec 2026, none blind, so no box will be suggested for a long time (50 blind "about right" answers at 95%).
-- **The weight check misses one missing jersey** (`COUNT_TOLERANCE`: more than 2 garments and 5%). Tightening it once the weights are trusted is waiting for the owner (11 Dec 2026, 7025068c).
-- **The mixed-box hint** at Start a box (`planFor`) only appears once `boxReady`; it was never seen on a real station.
-- **The measuring lines** were tried only on a drawn stand-in camera; see [MEASURING.md](MEASURING.md) for its own open items.
-- **Ideas not built** (7025068c): a depth camera or a single-point distance sensor (TF-Luna, VL53L1X, or the HC-SR04 from the owner's Uno kit) over each open box to measure how full it is; a sample audit of sealed boxes; a camera check of box fill. See the research page.
-- **Ship-with and packed-outside boxes** (9-11 Dec 2026) are described in "What the box labels say" above; they are only on development.
+## Open items
 
-## Research: 3D bin packing (DRL) review, 11 Dec 2026
-
-On 11 Dec 2026 the owner asked whether a public deep-reinforcement-learning (DRL) 3D bin-packing project ("3D bin packing when carton sizes vary") could help (chat 7025068c). The answer was **no as code, a little as ideas**. The network in that project only decides the order in which rigid items are handed to a packing program; the packing program itself (a Java jar) and the data are not in the project, it needs Python 2 with TensorFlow 1.0, and it solves a different problem (one custom carton per order, rigid boxes, at most 10 items). Jersey QC picks one of three stock boxes for soft, folded garments, from counts, which `fitBoxModel` already does with a few numbers. The same day a FedEx hackathon packer, public bin-packing libraries and how Amazon and apparel warehouses pack were compared too. What came out of it and was built: How full is it? (the room model learns again), mixed box sizes, room from the tape measure, the camera measuring lines and the repeated-defect line on the board. Details, sources and the ideas not built: [BOX-PACKING-RESEARCH.md](BOX-PACKING-RESEARCH.md).
+- **Nobody has measured the boxes or a stack of folded garments**, as far as this guide knows: `BOX_DIMS` and `FOLD` are empty.
+- **The weights need 40 weighed boxes** before the count by weight can be switched on. On 11 Dec 2026 production had none. The Box weights tab shows today's number.
+- **The room model needs 50 answers** to How full is it? with nothing suggested. It learns only when packers answer.
+- The database's list of box events is thin: starting, filling and closing a box are not events of their own in the hub's ledger.
+- The Finish order window counts a garment entered by hand as "Open".
 
 ## Tests
 
-| Test file | What it covers |
+Nothing here needs the camera, the model or a printer. Run them with `npx vitest run <name>`.
+
+| Test | What it covers |
 |---|---|
-| src/__tests__/app-smoke.test.jsx | The real station screen: Start a box by taps, Put in and Take out by a typed number (the last put in first; more than there are refused; a name swapped), Weigh over the limit → Take out N, Undo, a flagged garment that never joins (Put it in anyway), extras in a box, the counts per size, an old saved order, Box done → What went in → weight, Finish order's prints |
-| src/lib/__tests__/box-fill.test.js | How full a box was (`fill`) in `fitBoxModel` and `boxAccuracy`; mixed box sizes in `predictBox` (11 Dec 2026) |
-| src/lib/__tests__/box-measures.test.js | `fitsInBox`, `roomFromMeasures`, and the measured `PRIOR` against 34 adult 2XL in a large box (11 Dec 2026) |
-| src/lib/__tests__/explicit-boxes.test.js | Explicit membership, the migration, the flagged case, extras on the box list, `packCounts` |
-| src/lib/__tests__/shared-boxes.test.js, split-boxes.test.js | Several groups in one box; one group over several boxes |
-| src/lib/__tests__/packlabels.test.js, packlabels-fuzz.test.js | The packing list and outside labels, and a few hundred random orders checked field by field, then 60 more (`LABEL_FUZZ_ORDERS`) with a seeded random option set for the packing list, both outside labels and the sign-off (fields hidden and moved, columns, names, marks) on the 2 x 3 in roll |
-| src/lib/__tests__/labels-golden-2x3.test.js | The exact ZPL of the flag ticket, team spot, DAMAGED box and line lists (fixtures `golden-*.zpl`) |
-| src/lib/__tests__/labels-config.test.js | The label engine with a label set: no set (or an empty one) prints today's bytes for every kind on 2 x 3 and 2 x 1 in; each option (wording, corner mark, hiding fields, columns, lines a label, switched off); collated copies and the count with them; the hub's fallback to the built-in label |
-| src/lib/__tests__/labels-store.test.js | Cleaning a saved label set (invalid values dropped with the reason, unknown ids kept, `^` and `~` refused), the audit lines, the `labels` / `labelSets` / `printRules` sections of the admin file, sets kept while used, and `checkLabels` against the sample orders |
-| src/lib/__tests__/labels-admin.test.js | The admin panel's label routes: save, 409, reset, 400 with the field named, the production gate, export and import, the sample print (a fake printer) |
-| src/lib/__tests__/labels-station.test.js | The station's side: the set an order started with, `labelsVersion` on prints, reports and parked entries, the saved session, the ledger record, and the station's count equal to the hub's |
-| src/lib/__tests__/zplpreview.test.js | The ZPL reader and the offline preview: every command the engine emits is drawn or applied (none in neither list), every field becomes an element and is drawn, pictures decode back to their dots, reverse print, turned text, the ^LT lift, an unknown command shown on the label |
-| src/lib/__tests__/labelpreview.test.js | The Labels tab's list and previews: an entry for every label in four groups, every page of every label on every sample order, the outside pair split, the app's own beside the saved set |
-| src/__tests__/labels-editor.test.jsx | The Labels tab as rendered: the groups, marks, status, the pages of a list, today beside the saved set, read only; editing: the draft beside today's label, the audit line, Save, errors blocking Save, Back to the app's own, History and Restore, Export and Import, the sample print, the 2 x 1 in warning |
-| src/lib/__tests__/printrules.test.js | The print rules: the app's own rules are what the code printed before, the locked triggers (flag ticket, packing list) cannot be taken off, `rulesFor` / `printsOn` / `labelsFor` on every kind of junk, `checkRuleChange` (refusals, the confirm for only on request, deltas only), the change-log words |
-| src/lib/__tests__/labels-printrules.test.js | `PUT /settings/printRules` (sign-in, the 400s, the 409 confirm, stale version, null puts back, audit line, `/config` carries the rules, read only on production) and the station reading the rules of its open order |
-| src/__tests__/print-rules-editor.test.jsx | The Print rules sub-tab as rendered: a row per label ticked as the app's own rules say, the padlocks, Save, the confirm, Discard, Back to the app's own, read only |
-| src/lib/__tests__/labels-audit.test.js | The audit's loopholes, each pinned: `printJobSafe` prints the app's own when a set cannot be read; a wording is checked again at the print; the packing list's team line uses the saved word for pieces and its built-in copies are `LIST_COPIES`; a list part that is not text is left out; a bad label name in the save route is a 400; the flag ticket and packing list cannot be saved switched off (save, `{ values }`, import) |
-| src/lib/__tests__/labels-config-fit.test.js | Seeded random option sets for every label type (fields shown and hidden, order, columns, lines, choices, copies, wording): each is valid, passes `checkLabels` on every sample order and prints inside the 2 x 3 in roll; the longest wording never throws; every hideable field and every order changes a sample label |
-| src/lib/__tests__/labels-honour.test.js | Every wording box, corner mark, on or off and copies setting the editor offers reaches the printed label (a wording no sample shows must be read by a layout) |
-| src/lib/__tests__/labeltypes.test.js | The stable label type ids: every builder's labels carry their type, `labelTypeOf` finds it also on an older page's label, and the type changes no printed text |
-| src/lib/__tests__/labels-tall.test.js, lists-1130.test.js | The tall roll, the list labels' header and one size |
-| src/lib/__tests__/a4.test.js, src/__tests__/a4-print.test.jsx | The supervisor's A4 page |
-| src/lib/__tests__/box-weights.test.js, box-sim.test.js | The weight model, and the box model against simulated factories |
-| src/lib/__tests__/weight-led.test.js | Weight-led boxes (8 Dec 2026): garment types, socks learnt with jerseys, the packer's count correcting the fit, `piecesFromWeight` (one kind, a mix, when it cannot say), `countOff`, `ownBox`, the hub's weighings (open, corrected by id, another station's 409, counts) and the gate (`estimateOn`). App smoke: ⚖ Weigh with the estimate on (amber, ✎ Type the count, the correction by id, Box done's count) and off |
-| src/lib/__tests__/packing-fixes.test.js | One test a finding of the packing audit of 3 Dec 2026: box number, Box done's packing list alone, where the rest is, lists, sign-off, taken out, size spellings, closed box, box model |
-| src/lib/__tests__/packlist-grid.test.js | The packing list's grid at three columns, and the choice of fewer |
-| src/lib/__tests__/packing.test.js | `nowStep`, `orderComplete`, `listUnchanged` (src/lib/packing.js) |
-| src/lib/__tests__/packing-checks.test.js | Garments left on the table at Finish; a garment that leaves a sealed box |
-| src/lib/__tests__/box-accuracy.test.js | The hub's `/boxes` route, `blindBox`, `boxAccuracy` (the 95% gate) |
-| src/lib/__tests__/boxes.test.js | The flat count (`boxes.js`, the simulation's baseline) and the box on old bin lists |
-| src/lib/__tests__/measure.test.js | The camera measuring arithmetic, on drawn pictures ([MEASURING.md](MEASURING.md)) |
+| `app-smoke` | The real station: Start a box, Put in and Take out, Undo, over the weight limit, flagged garments, extras, Box done, by team, by size and not sorted |
+| `explicit-boxes` | What is in a box, old orders converted, extras on the list, `packCounts` |
+| `shared-boxes`, `split-boxes`, `size-parts` | Several groups in one box; one group over several boxes; a team's sizes apart |
+| `packing`, `packing-checks`, `packing-fixes` | `nowStep`, `orderComplete`, garments left on the table, sealed boxes, the packing audit's findings |
+| `team-numbers`, `team-numbers-screens` | Team numbers, teams named "Box N" |
+| `box-fill`, `box-measures`, `box-accuracy`, `boxes` | How full, room from measures, the 95% gate, the old flat count (kept as a baseline) |
+| `box-weights`, `weight-led` | The weight fit; garment types, the count by weight, corrections, a box of its own |
+| `box-sim` | The box model against simulated factories: `SIM_BINS=3000 SIM_FACTORIES=30 npx vitest run box-sim` |
+| `shipment-packing`, `packer`, `pack-other` | Boxes shared by a shipment, the Packer, Pack order Y |
 
-Run all of them with `npx vitest run` in the development folder.
+To try it by hand, start a demo order on the development server and pass garments with ⚡ Quick Pass or "✓ Pass it (demo)". Then Start a box, Put in, ⚖ Weigh with any number, and Box done. Check first where that server prints ([LABELS.md](LABELS.md)): Box done prints real labels.
 
-### Trying it without spending API tokens
+## When you change it
 
-- Every test above runs without the camera, the model or a printer.
-- `SIM_BINS=3000 SIM_FACTORIES=30 npx vitest run box-sim` runs the box model against simulated factories whose real numbers are up to 30% off its estimates, with and without learning (see CLAUDE.md, "Tests and simulations").
-- On the shared development test server (Arshil's PC (AK-NB-164), port 5174) a whole order can be packed without a scan: start an order, pass the garments by hand or with the demo "Pass it", then Start a box, Put in, ⚖ Weigh (type any weight), Box done with **How full is it?** answered. The admin panel's **Box weights** tab then shows the weighing and the box answer. Point that server's `JERSEY_PRINTER` at a queue that does not exist first, or every packing list comes out of the Zebra.
-- To see the learnt weights act (count by weight, amber, a box of its own), the fit must be `ready`: the tests in `weight-led.test.js` build such a model; on a test server it takes 40 weighed boxes and the admin switch.
-
-## Changing something here
-
-1. Since 8 Dec 2026 work goes on `Shiv_feature` or `Arshil_feature` (no new `feature/*` branches), merged into `development` only when the owner says so.
-2. For anything the operator sees, show the owner a picture (today beside the change) before building it.
-3. Update this page, [MEASURING.md](MEASURING.md) when the measures change, the operator guide, `README.md`, `CLAUDE.md`, `CHANGELOG.md` (with a Help line) and the Help topics in `src/lib/help.js` in the same commit.
-4. `npx eslint src hub-plugin.js` and `npx vitest run` must be clean. A change to `boxmodel.js` also runs on the hub (it is imported by `hub-plugin.js`): saving it restarts the server, and it must not import `config.js`.
-5. A change to the shape of `boxAnswers`, `boxWeights` or `measures` must still read the rows already on the hub (they are kept for months), and the database work on the `database` branch stores weighings too (`docs/DATABASE.md`).
-6. When the tape-measure numbers arrive, fill in `BOX_DIMS` and `FOLD` in boxmodel.js, run `box-measures.test.js` (it checks the result against "34 adult 2XL stitched in a large box" within 20%) and note the numbers here.
-7. Testing and production only through `tools/promote.ps1`, when the owner says so.
-
-## UAT of 14 Dec 2026
-
-- **Start a box**: each team and size says how many of its garments are flagged or missing (`flagged`, `missing` on each `teamPlan` part; `start-short-<id>` in `StartBoxModal`).
-- **Finish later** prints the MISSING list only (`parkPrintGroups`), no packing lists. **Finish order** prints no sign-off ticket by itself.
-- Packing's 🚚 panel edits Ships with on a running order (SHIP-WITH.md).
-
-## One box numbering for a shipment (the user, 15 Dec 2026)
-
-Order 272764 shipped with 272762 (packed outside Jersey QC, Box 1-3) and 272765 (packed outside, Box 4 and Box 5 left open). The station took Box 5 and showed it as Box 2, and its next box as Box 3. Now the numbers run across the shipment: an order packed outside Jersey QC is saved under the numbers its form shows (Box 4, 5), and a station whose order has ship-with orders starts its new boxes after their boxes (`setBinBase` / `nextBinNumber` in roster.js, set in App.jsx from `shipInfo`), so 272764 has Box 5 and then Box 6, 7 … A box taken from another order keeps its number. Orders and boxes saved before this keep the numbers they had.
-
-## Boxes shared by a shipment (Arshil, 16 Dec 2026)
-
-An order that ships with others shares its boxes with them through the hub's shipment: box numbers come from the shipment when a box starts, every open box of the shipment is on every station's Packing screen ("Open in the shipment": ● Here, At Station 2, Let go), any order puts garments in any of them, Box done works from any station, and Finish no longer asks Leave open. The packing list of a shared box lists every order's garments (read from the hub at Box done). See [SHIP-WITH.md](SHIP-WITH.md), "Shared boxes on the Packing screen".
-
-## The Packer (16 Dec 2026)
-
-A Packer packs an order with nothing to inspect: every garment is on the table from the start, **All N into Box X** puts a whole size in with one tap, a split size goes by **＋ Put in Box N…**, and a split size prints as ×N on its packing list (`namesOfPacked` in printjobs.js). See SHIP-WITH.md, "The Packer".
-
-**📦 Pack order Y** (17 Dec 2026): on any role, the Packing screen offers to pack an order of the shipment not started yet at this station next; the order on the station is finished or put aside first, its open boxes stay open in the shipment. See SHIP-WITH.md.
+Update this guide, [LABELS.md](LABELS.md) when something prints differently, [OPERATOR-GUIDE.md](../OPERATOR-GUIDE.md), `CHANGELOG.md` with its Help line, and the Help topics in `src/lib/help.js`. The rest of the routine is in [CLAUDE.md](../../CLAUDE.md).

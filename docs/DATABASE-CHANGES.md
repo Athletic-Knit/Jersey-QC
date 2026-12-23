@@ -137,7 +137,7 @@ The database:
 4. Reporting views: `planned_orders`, `repairs`, `box_weights` with the hub's filter, the box model's accuracy; demo orders left out of all of them.
 5. Tests for each, in the pattern of `db/__tests__/floor-updates.test.js` (through the real hub into the database).
 6. Ask about item 8 (ship short).
-7. Merge `node-server` into `development` for Shiv and Arshil, with `docs/DATABASE-SETUP.md`.
+7. Merge `node-server` into `development` for Shiv and Arshil, with `docs/DATABASE-SETUP.md` (now part of `docs/DATABASE.md`).
 
 `feature/supervisor-board` reached `development` on 4 Dec 2026, so items 1 and 2 are built with the rest.
 

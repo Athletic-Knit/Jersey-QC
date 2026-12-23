@@ -1,259 +1,403 @@
 # Labels and printers: how they work
 
-A newcomer's map of everything Jersey QC prints: which labels exist, when each one prints, which code builds it, how a print travels from a station to the Zebra, how the admin panel changes labels and print rules, and where the label printer stands on 11 Dec 2026.
+*For developers, and for whoever looks after the label printer.*
 
-The long, dated rules are in the root `CLAUDE.md` ("Labels at the station", "The Print menu", "Labels and printers", and the "Configurable labels" notes under "Tests and simulations"). Packing's side of it (what goes in which box, when a box's paperwork prints) is in [PACKING.md](PACKING.md). IT's printer set-up is in `docs/DEPLOY.md` ("Printers"). This guide links to them rather than repeating them.
+This is the one place that says what prints and when, what each label looks like, and which printer it goes to. What goes in a box is in [PACKING.md](PACKING.md). What makes a shipment complete is in [SHIP-WITH.md](SHIP-WITH.md). What IT sets up on the PCs is in [DEPLOY.md](../DEPLOY.md).
 
-Words: the code says "bin"; on the floor, on screens and on labels it is a **box**. The code says "jersey"; everything a person reads says **garment**. The scan input is the **button** (it was a pedal).
+**State:** in UAT. The labels are **2 × 3 in**. The printer is a Zebra ZD411 (203 dots an inch).
 
----
+Words: the code says "bin", people say **box**. The code says "jersey", labels say **garment**.
 
-## 1. Status (11 Dec 2026)
+## 1. Why
 
-| Branch | Commit | What it has of this feature |
+- A **flag ticket** on every flagged garment, so it is never packed by mistake and the repair knows what is wrong. Two print: one goes on the garment, the second on the back of the order form for the supervisor to check off.
+- A **packing list** inside each box and two **outside labels** on it, for the customer.
+- **Line lists** (MISSING, DAMAGED, EXTRAS & DUPLICATES, NOT IN BOX) for the company's order form. They never go in or on a box: the customer must not learn what was missing or damaged (the owner, 2 Dec 2026).
+
+## 2. What prints, and when
+
+### The owner's two rules (2 Dec 2026)
+
+1. "No labels of the packing list, box detail summary and box number with order (customer and weight) should be printed until the order is 100% complete with all the damages and missing sorted out. It must print what's damaged, missing, duplicate and extra so we know what to do."
+2. "the app should not print twice because of a sequence of buttons, that's just wasting labels; the operator can print again if they need."
+
+How rule 1 stands now:
+
+- The **packing list** prints at Box done, because it goes in before the box is taped (3 Dec 2026). The outside labels print at Box done too, saying only **"Box N"** (UAT, 15 Dec 2026).
+- **"Box N of Y" still waits for rule 1**, unless the supervisor decides to ship short (Arshil, 23 Dec 2026). Both sets are stuck on the box.
+- **The app does not hold "Box N of Y" back yet.** It prints them when every order of the shipment is *finished* and every box is *closed*. Finish order marks an order finished whether or not garments are missing. So an order that ships alone, with garments damaged or missing and its boxes closed, prints "Box N of Y" at Finish. Until that is changed, use **Finish later** for an order that is waiting.
+
+### What prints by itself
+
+| When | What prints | Where it goes |
 |---|---|---|
-| production | 28174d1 (8 Dec 2026) | Everything below except the development-only items. Finish order still asks "Print the not-in-box list?" (floor note 26, 8 Dec 2026). |
-| testing | 28174d1 (8 Dec 2026) | The same as production. |
-| development | d56c464 | Also: Finish order asks nothing more and **Finish later** offers to print the lists instead (078be28, 9 Dec 2026); **STILL TO COME** at Finish of a ship-with order (`shipWaitJobs`); a box carried to a ship-with order is labelled with both orders (09a0ad4, 8dd9935, 5c5bcbd); the done screen names what Finish really printed (`finishPrintWords`, eb21630); **box labels for an order packed outside Jersey QC**, printed from the board (d5e95b8, 10 Dec 2026). |
+| A new order's set-out screen opens | A spot label for each team or size, **only** if the station's setting for it is ticked (off by default). Otherwise a button prints them | On the table |
+| A garment is flagged | Two flag tickets. Not for a flag fixed at the station. A flag that asks where the damage is prints once the spots are marked or skipped | Garment, order form |
+| **Box done** | The box's packing list, then its two outside labels as "Box N" | In the box, on the box |
+| Box done on a group's last box that still lacks garments | NOT IN BOX, after the box's own labels | Order form |
+| **Put it in Box N** (a repaired garment into a closed box) | That box's packing list again | In the box |
+| **Finish order**, order complete | The packing list of a box whose garments changed since Box done. EXTRAS & DUPLICATES if any are open. MISSING if the order ships short | In the box, order form |
+| **Finish order**, order not complete | EXTRAS & DUPLICATES, DAMAGED, MISSING: those with anything on them | Order form |
+| Finish order, ships with other orders | STILL TO COME: what the other orders still owe | Order form |
+| **The shipment is complete** (every order finished, every box closed) | Every box's two outside labels as "Box N of Y", once, at the station that completed it. With more than one order also **SHIPMENT n BOXES**: where each box is | On the boxes, order form |
+| **Finish later** → **🖨 Print the missing list and finish later** | MISSING | Order form |
 
-On both PCs the label printer is in a broken state since 11 Dec 2026: see section 9.
+An order alone is a shipment of one, so its "Box N of Y" also comes from "The shipment is complete", not from Finish order.
 
----
+Never by itself: the **sign-off ticket** and the **DAMAGED box label** (print rules can turn both on), and anything on **Letter** paper.
 
-## 2. Why
+Two things to know:
 
-The floor packs garments into boxes and ships them. Labels carry the information the packer, the customer and the office need, without anyone writing by hand:
+- **"Order complete"** means every garment passed and is in a box; one marked **Ship short** does not hold it. MISSING leaves out garments a NOT IN BOX list already named.
+- **Older orders:** an order started before 16 Dec 2026, or one the hub gave no shipment for, prints its own "Box N of Y" at Finish order instead.
 
-- a **flag ticket** on every damaged garment, so it is never packed by mistake and the repair knows what is wrong;
-- a **packing list** inside each box and two **outside labels** on it, for the customer;
-- **line lists** (MISSING, DAMAGED, EXTRAS & DUPLICATES, NOT IN BOX) for the company's order form, never for the customer ("the customer must not learn what was missing or damaged", the owner, 2 Dec 2026).
+Where it is in the code: `printOnFlag`, `binFull` (Box done), `putInClosedBox`, `finishGroupsOf` (Finish order), `completeShipment`, `parkPrintGroups` in `src/App.jsx`; the print rules in `src/lib/printrules.js`; when a shipment is complete in `shipmentState` (`src/lib/shipments.js`); its labels in `src/lib/shipfaces.js`.
 
-The owner's two standing rules on printing (2 Dec 2026): box paperwork waits until the order is complete, and "the app should not print twice because of a sequence of buttons, that's just wasting labels; the operator can print again if they need".
+### Nothing prints twice by itself
 
----
+What printed is kept with the order, in `printed` (saved with the session, Finish later and pick-up included):
 
-## 3. How a print travels
+| Field | Holds |
+|---|---|
+| `inside` | Per box, the garments its packing list named |
+| `paper` | Per box, what its outside labels said, when Finish order or the Print menu printed them |
+| `open` | Per list, what it said |
+| `signoff`, `ship`, `shipped` | The sign-off; the numbers "Box N of Y" printed with on an older order; the garments that went when an order shipped short |
+
+`labelSig` turns labels into one string; the same string means the same labels. So a second Finish, or a reload, prints only what changed. Prints a person asks for always print.
+
+The "Box N of Y" of a shipment is claimed on the hub first (`POST /api/hub/shipments/:sid/labels`), so two stations never both print it. A shipment that a late order opens again prints new labels, and the card says to stick them over the old ones.
+
+The team labels that print by themselves do so once an order ("why is it printing twice? It should only print at the start", the owner, 2 Dec 2026).
+
+### Shipping short
+
+"ship only what is getting shipped" (the owner, 3 Dec 2026). The supervisor marks garments **Ship short** on the board. The order is then complete without them, and Finish prints MISSING for the order form. The boxes that went are meant to be final: a garment that follows later gets paperwork of its own (`lateRows`), and the shipped boxes do not print again. See Open items for a gap in this.
+
+### Printing on request
+
+| Where | What it offers |
+|---|---|
+| **🖨 Print** in the station's header, on the order screen and the done screen (`PrintModal`) | Team or size labels, one or all. Every box's packing list and outside labels, or one box's. **🚚 The shipment**: every box of it, whichever order packed it, and Where each box is. The DAMAGED box label. The MISSING list. The sign-off ticket (Order form). Flag tickets. **Another order** finds a past order by number (90 days) |
+| **🖨 Print** on the board | The same for any order, plus NOT IN BOX, EXTRAS & DUPLICATES, the DAMAGED list, one outside label alone, and Letter paper. **Labels print on** picks the station's printer |
+| Packing → **🖨 Print ▾** | Team labels, **Print open items** |
+| A closed box on Packing | **Print / Print again**: its packing list, and its outside labels once those have a record |
+| The done screen | **Print outside labels** (a shipment of several orders, once every box is closed), **Print the lists again**, **Print the rest** after a printer error |
+| Set-out screen, flagged screen, "Shipment complete" card | Print the labels; **Reprint** the ticket; **Print them again** |
+| The board's Shipment card | Every box's "Box N of Y", when no station printed them |
+
+Outside labels for a shipment print on request as soon as every box is closed, also when an order is not finished; Y is then the boxes closed at that moment, and the screen says so.
+
+**Every print button carries `data-click-only`.** Enter held on a focused Print button once kept the Zebra printing, so these buttons answer a click or a tap only, never a key or the push button. A new print button needs it too. A question before a print uses `askConfirm`, never the browser's own box, which takes the station out of full screen. More than 30 labels asks first.
+
+## 3. The labels
+
+Each label has a stable type id (`LABEL_TYPES` in `src/lib/labeltypes.js`) and one corner mark, top right as you read it, black letters in a circle: **I** goes inside the box, **O** outside, **AK** stays with us (the owner, 2-3 Dec 2026).
+
+| Label (type) | Mark | Reads | Built by | Laid out by |
+|---|---|---|---|---|
+| Flag ticket (`flagTicket`) | AK | upright | `flagLabel` | `flagLabelZPL` |
+| Team or size spot label (`teamSpot`) | AK | sideways | `teamLabelJobs` | `binLabelTurnedZPL` |
+| DAMAGED box label (`damagedBox`) | AK | sideways | `damagedBoxLabel` | `binLabelTurnedZPL` |
+| Packing list (`packList`) | I | upright | `boxListLabels` → `packListLabel` | `packListZPL` |
+| Outside labels (`boxFace` = `boxFaceId` + `boxFaceDetail`) | O | sideways | `boxFaceLabel`; for a shipment `shipmentFaces` | `layoutBoxFace` |
+| NOT IN BOX, MISSING, EXTRAS & DUPLICATES, DAMAGED (`notInBox`, `missing`, `extras`, `damagedList`) | AK | sideways | `notInBoxJobs`, `missingJobs`, `extrasJobs`, `damagedListJobs` | `listSideways` |
+| STILL TO COME, SHIPMENT n BOXES (type `missing`) | AK | sideways | `shipWaitJobs`, `shipmentWhereJobs` | `listSideways` |
+| Sign-off ticket (`signoff`) | AK | upright | `signoffJobs` | `signoffZPL` |
+| Letter pages | none | paper | `a4Sections` | `a4Html` ([BOARD.md](BOARD.md)) |
+
+### Flag ticket
+
+The top inch: a black column on the left with the garment in white (number as big as it fits, name, team · size). On the right the reason on up to three lines, the station, and the order number big at the bottom. No time, no box.
+
+Under it the garment is drawn front and back, with the numbered spots where the damage is. With no spots it says "Not marked". A garment with no name and no number shows its **size** where the number goes, and what it is under it ("SOCKS").
+
+The black runs off the top and left edges on purpose. The ticket is lifted 4 dots (`FLAG_LIFT`) to get it there. Not more: every dot of lift is lost at the bottom. The printer remembers the lift, so every other label sets `^LT0`.
+
+### Team or size spot label
+
+The team's or size's name as big as it fits, "Order N by team", and how many garments it has ("40 pcs"). On an order sorted by team, "TEAM 1" above the name. No box number: a spot is not a box. The DAMAGED box label is the same layout.
+
+### Packing list
+
+- **Header:** the team and the box ("QUINTE RED DEVILS · BOX 5"; "2 TEAMS · BOX 5" for several), the order, the pieces, the page.
+- **A grid** (the owner's sketch, 2 Dec 2026): each size is a column with a heading, and row 5 of every column is on the same line. One to three columns: the fewest that need no more labels than three would, so that names have room. A name too long is cut with "…", never made smaller.
+- A size that fits on one label is never split over two. Several labels print last page first, so the strip reads 1, 2, 3.
+- A box of several teams has a line for each team. A team that is in more than one box says where the rest is: "4 more in Box 2". Flagged and missing garments are never counted there.
+- Garments with no name or number are one line, "×33". A list of only such lines prints each size and count two lines high.
+- A garment put in although flagged says "(FLAGGED, TICKET STAYS ON)"; an extra says EXTRA or DUPLICATE.
+- One copy prints. "Print 4 of this" once meant four test prints and became four copies of every list for a week. Ask "once, or always?" before changing copies.
+
+### Outside labels, a pair
+
+**ID label**, read from across the room: ORDER and the number, the WEIGHT box, the customer in capitals on one or two lines, and "Box 1" or "Box 1 of 2". The weight from Box done is printed in its box, or left blank to write in. A box that also holds another order's garments shows every order number, the same size: "278186 + 278185". With no customer it shows the teams.
+
+**Detail label:** "BOX 1 of 2" on the left, "10 of 20 pcs" on the right, then the teams and the sizes in tiles, four to a row. No order number and no customer. What does not fit goes on another detail label, never cut to "+3 more".
+
+The manager's rule (4 Dec 2026, mock-up approved by the owner):
+
+- The tiles of **what the order is packed by** read X/Y: in this box / of the team in the whole order (sorted by size: of the size). The other tiles show a count. An order that is not sorted has no X/Y tile.
+- X under Y means the rest is in another box, or in none. That tile's lower half is black with white figures.
+- "10 of 20 pcs" counts this order's garments only, not the other orders' in the same box.
+- No setting changes this rule.
+
+Nothing on the outside says what is flagged or missing. Team numbers never print on the customer's labels; a team named "Box 1" prints as "Team 1".
+
+### Line lists
+
+A black band with the title and order in white, the count and the page, then a line a garment: "#7 SMITH Wolves A-L: flagged — Twill peeling". Ten lines a label, all at one size. A line too long is cut in the garment's name; the **reason stays whole**, because it is what the list is for.
+
+- MISSING: every roster garment in no box, and why: flagged, marked missing, not scanned, "passed, in no box", "shipped short, follows later". It says "missing", not "failed" ("instead of failed, say missing", the owner, 30 Nov 2026).
+- DAMAGED: the flagged roster garments only.
+- EXTRAS & DUPLICATES: every open flag with no line on the roster.
+- NOT IN BOX: what the group of that box still lacks.
+- Garments with no name or number are one line a kind and size: "Hockey socks A-L: 3 not scanned".
+
+### Sign-off ticket
+
+The order, customer, teams, when, where and who; passed garments a size; the totals; two lines to sign, Operator and Supervisor. It prints only from the Print menu.
+
+### Fitting text on a label
+
+- Text starts 2 mm from the top and left edges: the ZD411 cuts that much off.
+- Keep 12% of a text's block spare (`FB_ROOM`). A text sized to fill its block exactly wrapped on the real printer and printed over itself.
+- Width is an estimate (`textUnits`, `dotsOf`), so a change to a customer's label needs a paper sample.
+- `packlabels.js` records where every field lands, and the tests fail on a field off the label, over another one or under the mark.
+
+### Labels that are gone
+
+| Label | Gone since |
+|---|---|
+| Garment sticker on every pass ("We don't need jersey tickets, remove that option completely", the owner) | 2 Dec 2026 |
+| BOX label inside a box, count label, PASSED list, order summary label (the owner) | 3 Dec 2026 |
+
+`RETIRED_TYPES` lets the hub recognise one from an old station page and leave it out. Do not bring them back.
+
+## 4. How a print travels
 
 ```
-station (App.jsx)                 hub (hub-plugin.js, on the server PC)                    Windows
-builds label OBJECTS  ──POST /api/hub/print──▶  printJob(labels, roll, kind, labelSet)  ──▶  tools/print-raw.ps1  ──▶  queue  ──▶  Zebra ZD411
-(printjobs.js, labels.js,          { labels, kind, station,      (labels.js: lays out ZPL)        (raw bytes, no driver
- packlabels.js label builders)       roll, labelsVersion }       picks the queue (whyPrinter)      rendering)
+station (App.jsx)              hub (hub-plugin.js, the server PC)              Windows
+label objects ─ POST /api/hub/print ─▶ printJob → ZPL ─▶ tools/print-raw.ps1 ─▶ queue ─▶ Zebra
 ```
 
-Step by step:
+1. **The station builds label objects**, plain data, not ZPL (`src/lib/printjobs.js`).
+2. **It decides whether they print.** Two gates for anything automatic: the station's own switches (Settings → Label printer: `flagTickets`, `binLists`, `boxAutoPrint`), then the print rules. Turning `binLists` off stops everything about boxes.
+3. **It sends them**: `{ labels, kind, station, roll, labelsVersion }`, at most 100 a request. A list is never cut in two (`listChunks`).
+4. **The hub lays them out** (`printJob` in `src/lib/labels.js`) with the label set the order started with. If that set is broken it logs it and prints the app's own labels.
+5. **The hub picks the queue** (section 5) and sends the ZPL raw, with no driver.
+6. **It answers** `{ ok, printer, count }`. `count` is what really came out, and that is the number the station shows. 503 = no printer, 502 = the print failed, `count: 0` = the label is switched off or gone.
 
-1. **The station builds label objects**, not ZPL: plain data such as `{ kind: "packlist", bin, team, groups: [...] }`. The builders are in `src/lib/printjobs.js` (`flagJobs`, `teamLabelJobs`, `boxListLabels`, `boxFaceJobs`, `missingJobs`, …), which call `flagLabel` / `listLabels` / `damagedListLabels` (labels.js) and `packListLabel` (packlabels.js). Every object carries a stable `type` (`labeltypes.js`).
-2. **The station decides whether it prints by itself.** Automatic prints are gated twice: the station's own switch in Settings → Label printer (`flagTickets`, `binLists`, `boxAutoPrint`) and the print rules (`printsOn` / `labelsFor` in `printrules.js`, read through `stationPrintRules()` in hub.js). Requests (the Print menu, Print again, Print open items) always print.
-3. **The station posts it**: `hub.printLabels` → `POST /api/hub/print { labels, kind, station, roll, labelsVersion }`. `kind` is one of `flag`, `binlist` (lists, packing list, outside labels, sign-off), `binticket` (team spot and DAMAGED box labels), `jersey` (the retired sticker; still answered). Long prints are sent in chunks of whole lists (`listChunks`, at most 100 labels a request).
-4. **The hub lays out the ZPL** with `printJob` (labels.js), for the roll the station sent (`roll`, turned into the current roll by `currentRoll` in rolls.js), with the label set the order started with (`labelsVersion`; a set that fails is logged and the app's own labels print). On a tall roll lists are re-paged (`repageLists`). Labels of a retired type are dropped (`dropped`, one `[labels]` line in the log).
-5. **The hub picks the queue** (`whyPrinter` in hub-plugin.js): a 1 × ½ in label goes to the station's sticker printer, every other roll to its ticket printer. Order: the admin panel's Printers (this station, then every station), then `.env.local` (`JERSEY_PRINTER_STATIONn` / `JERSEY_FLAG_PRINTER_STATIONn`, then `JERSEY_PRINTER` / `JERSEY_FLAG_PRINTER`, then the first Zebra queue on the server PC). A Zebra plugged into the server PC beats a `JERSEY_PRINTER` that names a share on ANOTHER PC (`hubPrinter`, the owner, 20 Nov 2026: "the printer should report to the production server, not to a particular PC"); a station's own variable and a queue named in the admin panel are never overridden. Since 14 Dec 2026 a Zebra queue on the server PC that Windows has marked offline (its printer unplugged, a new one plugged in that got its own "(Copy 1)" queue) gives way to a Zebra queue on that PC that is connected (`localOf`, `connectedZebra` in hub-plugin.js; `WorkOffline` from `print-raw.ps1 -List`). To pick a printer by hand, choose its queue in the admin panel's Printers page.
-6. **The hub sends it raw** through `tools/print-raw.ps1` (winspool `WritePrinter`). A script still waiting after 30 s is stopped and the station is told in plain words which printer did not answer (`ps1Problem`). Development and testing servers print only with `JQC_STAGE_PRINT=1` in `.env.local` (`vite.config.stage.js`); a replay never prints (`holdPrints`).
-7. **The hub answers** `{ ok, printer, count }`: `count` is the labels that really came out (after re-paging and copies), and the station shows that number.
+A print script that hangs is stopped after 30 seconds, and the station says in plain words which printer did not answer.
 
-Print buttons answer a click or a tap only (`data-click-only`, 2 Dec 2026: Enter held on a focused Print button kept the Zebra printing). A new button that prints gets `data-click-only`.
+**Development and testing servers do not print** unless their `.env.local` has `JQC_STAGE_PRINT=1`. A replay never prints.
 
----
+## 5. Which printer
 
-## 4. Every label
+`whyPrinter` in `hub-plugin.js` goes down this list and takes the first that is set. For the 2 × 3 in labels:
 
-The floor's roll is **2 × 3 in** (406 × 609 dots at 203 dpi). Every label carries one corner mark, top right as read: **I** (inside the box), **O** (outside the box), **AK** (stays with the company). Types and marks: `LABEL_OPTIONS` in `labeltypes.js`.
+1. **Admin panel → Printers**, for this station.
+2. Admin panel → Printers, for every station.
+3. `.env.local`: `JERSEY_FLAG_PRINTER_STATIONn`.
+4. `.env.local`: `JERSEY_FLAG_PRINTER`.
+5. `.env.local`: `JERSEY_PRINTER_STATIONn`.
+6. `.env.local`: `JERSEY_PRINTER`.
+7. The first Zebra queue on the server PC.
 
-### Labels printed today
+Two rules bend steps 4, 6 and 7 (never a station's own line, never the admin panel):
 
-| Label (type id) | Mark | Roll | When it prints by itself (app's own rule) | Built by (station) | Laid out by (hub) | Rule / switch |
-|---|---|---|---|---|---|---|
-| Flag ticket (`flagTicket`), two copies a flag | AK | 2 × 3 (top inch = the 2 × 1 ticket, garment front/back with spots under it) | Every flag, once per log entry; a flag on "Where is the damage" prints when Done or Skip clears it | `flagLabel` (labels.js), `flagJobs` (printjobs.js) for reprints | `flagLabelZPL`, `flagPanels`, `garmentBitmap` | event `flag`, **locked on**; switch `flagTickets` |
-| Unrostered flag ticket (same type) | AK | as above | as above; a garment with no name and no number prints its SIZE where the number goes and the item ("SOCKS") under it (floor note 4, 8 Dec 2026) | `flagLabel` | `flagLabelZPL` | as above |
-| Team (or size) spot label (`teamSpot`) | AK | 2 × 3, turned | Set-out screen at order start, once an order (`teamLabelsDone`) | `teamLabelJobs` | `binLabelZPL` → `binLabelTurnedZPL` | event `setOut`; switch `boxAutoPrint` (off by default: only the button prints) |
-| DAMAGED box label (`damagedBox`) | AK | 2 × 3, turned | Only on request (Print menu); a rule can make it print with the order's first flag | `damagedBoxLabel` | `binLabelZPL` | event `flag`, off by default; switch `binLists` |
-| Packing list (`packList`) | I | 2 × 3, upright grid; on 2 × 1 pages of rows | Box done (the inside labels); again at Finish only when the box's contents changed or it was never closed; also when a repaired garment is put in a closed box | `boxListLabels` → `packListLabel` | `packListZPL` / `layoutPackList` (packlabels.js); `binListLabels` on 2 × 1 | event `boxDone`, **locked on**; switch `binLists` |
-| Outside labels, a pair (`boxFace` = `boxFaceDetail` + `boxFaceId`) | O | 2 × 3, sideways | At its Box done as "Box N", and every box's again at Finish order (complete or not) as "Box X of Y" counted across the shipment (UAT, 15 Dec 2026) | `boxFaceLabel` (in `boxListLabels`), `boxFaceJobs` for the menu | `boxFaceZPL` / `layoutBoxFace` (detail labels first, ID last) | events `boxDone`, `finishComplete`, `finishIncomplete`; switch `binLists` |
-| NOT IN BOX list (`notInBox`) | AK | 2 × 3, sideways line list | Box done on a team's LAST box that still lacks garments | `notInBoxJobs`, `teamsNotInBoxJobs` | `binListZPL` → `listSideways` | event `boxDone`; switch `binLists` |
-| MISSING list (`missing`) | AK | line list | Finish order on an order that is not complete (and on a complete one that ships short); Print open items; Finish later's "Print the lists" (development) | `missingJobs` / `missingItems` | `listSideways` | events `finishIncomplete`, `finishComplete`; switch `binLists` |
-| DAMAGED list (`damagedList`) | AK | line list | Finish order on an order that is not complete; Print open items | `damagedListJobs` / `damagedItems` | `damagedListLabels` → `listSideways` | event `finishIncomplete`; switch `binLists` |
-| EXTRAS & DUPLICATES list (`extras`) | AK | line list | Finish order (on a complete order only while extras are open); Print open items | `extrasJobs` / `extraItems` | `listLabels` → `listSideways` | events `finishIncomplete`, `finishComplete`; switch `binLists` |
-| STILL TO COME list (type `missing`) | AK | line list | Finish of a ship-with order: what the shipment still waits for (development only, 9 Dec 2026) | `shipWaitJobs` (shipwith.js) | `listSideways` | as MISSING |
-| Sign-off ticket (`signoff`) | AK | 2 × 3, upright | Last at every Finish order; Print menu under "Order form" | `signoffLabel` / `signoffJobs` | `signoffZPL` / `layoutSignoff` | events `finishComplete`, `finishIncomplete`; switch `binLists`. **Retirement pending**, see section 10 |
-| Letter pages (board) | – | US Letter paper, office printer | Board's order view → 🖨 Print on Letter: summary with two signature lines, MISSING, DAMAGED, EXTRAS & DUPLICATES, every garment by box | `a4Sections` (a4.js) | `a4Html` (a4.js), printed by `printA4Page` in App.jsx | none (always on request) |
+- **A Zebra on the server PC wins** over a name that points at another PC: "make it answer to the servers, not the PCs" (the owner, 20 Nov 2026).
+- **An offline queue gives way to a connected one** (14 Dec 2026). When a new Zebra is plugged in, Windows gives it a queue of its own, "… (Copy 1)", and marks the old one offline; every label then waits in the old one. If the named queue is on the server PC, is a Zebra and is offline, the hub uses a Zebra queue there that is not.
 
-Box paperwork of an order packed outside Jersey QC (development only, 10 Dec 2026): the board's Orders tab → 🖨 Box labels opens the Print menu on that order (`outsidePack` in shipwith.js, `PrintModal` `initialPack`) and prints the same packing list and outside labels any box gets, each style under its own line.
+A queue chosen in the admin panel is used exactly as written. That is how to pick a printer by hand, and it needs no restart. A change in `.env.local` works only after the server is stopped and started again. The variables are in the table in [README.md](../../README.md).
 
-### "Box k" and "Box X of Y"
+### Where the printer is
 
-**Since 16 Dec 2026 (shipments, step 3):** for every order started in shipment mode the outside labels' "Box X of Y" print once, for every box of the shipment, at the station that completes the shipment (`shipmentFaces` in `src/lib/shipfaces.js`), with a SHIPMENT list label of where each box is; Finish order of such an order prints no outside labels. Box done still prints "Box N". See SHIP-WITH.md. What follows is how it worked before.
+The Zebra is on the **station PC**, and its Windows queue there is a "Copy 1" queue. The server runs on another PC, so it prints through the station PC's shared printer. That needs three things:
 
-From 4 to 8 Dec 2026 Box done printed each box's outside pair at once, as "Box k" with no "of N" (cabef53). Since 8 Dec 2026 (floor note 30, 1c36530) the outside pair prints once, when every box is closed, as "Box X of Y": X is the box's place by box number (`boxSequence`), Y counts the boxes of the orders it ships with (`shipPlace` in shipwith.js; orders of a shipment are numbered in the order they finish). The numbers are kept (`printed.ship`) so a reprint says the same. Known limit: an order of the shipment still running counts only the boxes it has so far, so Y can come out short.
+- the station PC is on, awake and on the company network;
+- the printer is shared there, and its firewall lets printer sharing in;
+- the server names that share: `\\<station PC>\<share name>`.
 
-### Labels retired
+The two bending rules look only at queues on the **server** PC, so the "Copy 1" rule cannot help a shared printer. If Windows makes a new queue on the station PC, share the new one and choose it in Admin → Printers. The PC names are in the table in [DEPLOY.md](../DEPLOY.md).
 
-| Label | Retired | By | What is left in the code |
-|---|---|---|---|
-| Jersey sticker (1 × ½ in, `jerseySticker`) on every pass | 2 Dec 2026 ("We don't need jersey tickets, remove that option completely") | the owner | `jerseyLabelZPL`; the hub still answers `kind: "jersey"` for an old station page. Saved settings for it are dropped (`RETIRED_DEFAULTS` in adminstore.js). |
-| BOX label inside a box (`boxLabel`) | 3 Dec 2026 | the owner | `RETIRED_TYPES`; `printJob` drops one an old page sends |
-| Count label (`countLabel`) | 3 Dec 2026 | the owner | as above; `sigWithoutCount` reads old print records without it |
-| Box list of the 2 × 1 in roll as a type of its own | 3 Dec 2026 | the owner | its rows are now the 2 × 1 in packing list (`binListLabels`) |
-| PASSED list (`passedList`) | 3 Dec 2026 | the owner | `RETIRED_TYPES` |
-| Order summary label (`summary`) | 3 Dec 2026 (not printed since 30 Nov) | the owner | `orderSummary` stays: the screens and Letter pages use it |
-| Sign-off ticket | being retired by the "Packing labels admin configuration" chat (4 Dec 2026) | the co-op | still in the code and printing by default; see section 10. Do not change its code. |
+**Do not change the printer set-up unasked.** To see what a station really uses, open Admin panel → Printers (it says which queue and why, shows the last print, and prints a test label), or `GET /api/hub/print?station=st-station1`.
 
-The events "Start packing" and "A team is added to an open box" went with the BOX label (3 Dec 2026).
+### When labels do not come out
 
----
+| Tool | Where to run it | What it does |
+|---|---|---|
+| Admin panel → Printers | any PC | The queue of each station and why; a test label |
+| `tools/printer-check.ps1 -Printer "<queue>"` | the server PC | Four timed steps: the sharing PC's address, its ports, opening the printer, one test label (`-NoPrint` skips that). Give `-Printer`: its built-in default is an old printer name |
+| `clear-prints.bat` | the PC the Zebra plugs into | Throws away every waiting label |
+| `tools/print-raw.ps1 -List` | the server PC | The queues the hub sees |
 
-## 5. Rolls
+- Slow labels (about 28 seconds each) once meant the sharing PC had moved from cable to Wi-Fi. The cure was on the network side.
+- With the Zebra unplugged, labels wait in the queue and **all print when it comes back**. Clear the queue first.
+- A job stuck on "Deleting" needs the Print Spooler restarted.
+- Labels already inside the printer are in no queue: switch it off and on.
+- The hub keeps its list of queues for a minute.
 
-- `src/lib/rolls.js`: `ROLL_IDS` = 2 × 3, 2 × 1, 1 × ½ in. **2 × 4 in is retired** (2 Dec 2026): anywhere it is asked for (a station's Settings, the floor defaults, a print request, `JERSEY_FLAG_LABEL_SIZE`) it is laid out as 2 × 3 (`currentRoll`, `withCurrentRolls`), with a line in the server log. Order 656565 printed with a 2 × 4 setting on 2 × 3 labels and "U-11 + U-20" printed over itself.
-- A station's rolls: Settings → Label printer, `flagRoll` and `boxRoll`, both 2 × 3 by default (the owner, 26 Nov 2026: "we'll be using 2 by 3 rolls for everything"). The floor uses only 2 × 3 (30 Nov 2026).
-- The layouts still work on 2 × 1 and 1 × ½ in; the 2 × 1 in output is pinned byte for byte by `fixtures/labels-2x1.json`. The admin panel's label options change the 2 × 3 layouts only (copies and on/off apply on every roll).
-- Every label starts 2 mm below the top edge and, on the 2 in wide rolls, 2 mm in from the left (the ZD411 cuts that much). One-line `^FB` text keeps 12% spare (`FB_ROOM` = 0.88): never size a text to fill its block exactly.
+### Rolls
 
----
+2 × 3 in is the only roll. Leave both rolls in Settings → Label printer on it. The code still knows the older, shorter rolls (`ROLL_IDS` in `src/lib/rolls.js`), keeps their layouts, and falls back to one when a print names no roll. That is why a test may show a layout nobody uses. A retired longer roll asked for anywhere is laid out as 2 × 3 in, with a line in the server log.
 
-## 6. The admin panel: label configuration and print rules
+## 6. Changing a label in the admin panel
 
-Admin panel (`?view=admin`) → **Labels** (`src/admin/LabelsEditor.jsx`), built 3 Dec 2026 in nine phases on `feature/configurable-labels`. Details in `CLAUDE.md` ("The label engine takes a label set" to "Configurable labels, the rules the audit added").
+**Admin panel → Labels** (`src/admin/LabelsEditor.jsx`). It lists every label in four groups, each drawn from its own ZPL in the browser. Nothing is sent outside, so no customer name leaves the building. Positions are exact; the letters are a stand-in.
 
-- **The list**: every label in four groups (Inside the box, Outside, Stays with us, Flag and sign-off; `ENTRIES` in labelpreview.js), each with a preview drawn offline from its own ZPL (`zplparse.js` → `zplpreview.js`; marked "Approximate: font 0 is a stand-in."; Labelary is never used, so no customer name leaves the site) on the sample orders of `labelsamples.js` (656565, the same with very long team names, the walk-through order).
-- **What can be changed**: on/off (not for `ALWAYS_ON`: flag ticket and packing list), standing copies (1–3), the corner mark, wording, and which fields show and in what order (`hide`, `order`). Locked fields cannot be hidden. Not changeable on purpose: layouts themselves.
-- **The check before a save**: `checkLabels` (labelcheck.js) prints the draft to memory on 2 × 3 against the sample orders and reads it back (`zplfields.js`): a text off the label, over another text or the mark, over 88% of a one-line block, under 12 dots, or cut to nothing is refused with the field named. It is an estimate: a customer's label still wants a paper sample.
-- **Versions**: the set is stored as deltas in the admin file (`settings.labels`, `settings.labelSets`); every order keeps the set it started with (`labelsVersion`), so a change never alters an order in progress or a reprint of a past order.
-- **Print rules** sub-tab (`src/admin/PrintRulesEditor.jsx`, `printrules.js`): a grid of labels × events (`flag`, `setOut`, `boxDone`, `finishComplete`, `finishIncomplete`). `PRINT_RULES[type].on` is the app's own behaviour; `locked` events (flag ticket on `flag`, packing list on `boxDone`) can never be taken off (`rulesFor` puts them back). Leaving a label with no automatic trigger needs a confirm (`needsConfirm`). An order keeps the rules it started with.
-- A saved rule lives on **that server only** (in its admin file, not in git): unticking something on one server does not change the others.
+**What can be changed:**
 
----
+| Option | Notes |
+|---|---|
+| Prints at all | Not for the flag ticket and the packing list (`ALWAYS_ON`): no setting may leave a flagged garment without a ticket or a box without a list |
+| Copies | 1 to 3, every time it prints. For the flag ticket this is the tickets a flag (2) |
+| Corner mark | I, O, AK or none. The corner stays free |
+| Wording | A length limit each, no `^` or `~` |
+| Fields | Show, hide, and on most labels move. Locked fields cannot be hidden |
+| Others | Lines of a reason, the garment drawing, columns and long names of the packing list, lines a list. Shown, but not editable on the page yet |
 
-## 7. The Print menus
+The two outside labels share one on/off and one copies setting. The layouts themselves are code, on purpose.
 
-- **Station** (`PrintModal` in App.jsx, "🖨 Print" in the header, on the order-setup screen and the done screen): team spot labels (all or one), every box's packing list and outside labels or one box's, the DAMAGED box label, the MISSING list, the sign-off ticket ("Order form"), a flag's ticket or all. "Another order" finds a past order in the hub's ledger (`GET /api/hub/orders?q=`, 90 days) and prints from its record (`packFromRecord`, with that order's own label set, `labelSetOf`). Everything printed from the menu always prints; outside labels printed here are recorded (`recordMenuPrint`) so Finish does not reprint the same text.
-- **Board** (`PrintModal` with `board`, 4 Dec 2026: "search up orders by order number and then print anything related to that order"): opens on the search, prints everything the station's menu can plus NOT IN BOX lists, EXTRAS & DUPLICATES, the DAMAGED list and the outside ID or detail label alone (`face: "id" | "detail"`), on the printer of the station picked under **Labels print on**; and **🖨 Print on Letter**.
-- **Other print buttons** at the station: Packing → 🖨 Print ▾ (team labels, **Print open items**), a closed box's **🖨 Print again** (only once its paperwork has printed), the done screen's **Print the lists again** / **Print the rest**, the flagged screen's **Reprint**.
+Which fields can be hidden or moved (the rest always show, with a padlock):
 
-What printed automatically is kept with the order (`printed: { paper, inside, open, signoff, ship }` in the saved session, `NO_PRINTED` / `printedOf` in App.jsx, compared by `labelSig`), so a second Finish, a reload or Finish after Print open items prints only what changed.
+| Label | Can be hidden | Can change places |
+|---|---|---|
+| Flag ticket | Station, name, team and size | Name, team and size |
+| Team spot label | The line at the foot | The name, the foot |
+| DAMAGED box label | The line under the big word, the order number | All three lines |
+| Packing list | Team or box (not both), order, pieces, page, where the rest is | Pieces, page |
+| Outside, ID | Weight box, customer | |
+| Outside, detail | Teams, sizes, the pieces of the order | Teams, sizes |
+| Line lists | Name, team, kind of garment, size (DAMAGED: name and team only) | The same |
+| Sign-off ticket | Passed, flagged, missing, extras, boxes | The totals line |
 
----
+**How a change goes live:**
 
-## 8. Data and routes
+1. The draft is drawn beside what prints now.
+2. The **check** (`checkLabels`) lays it out on three sample orders, one with very long team names. A text off the label, over another text or the mark, too tight, or cut to nothing blocks the save and names the field.
+3. **Print a sample** sends one real label to a station's printer. Do this before saving a customer's label.
+4. **Save** applies to every order started after it. Nothing restarts. The change log gets a line.
+5. **An open order keeps the labels it started with**, and so does a reprint of a past order.
+
+**History** lists earlier sets with who saved them; **Restore** makes one the floor's set again, as a new set. **Export** and **Import** carry a set to another server. **Back to the app's own** undoes one label or all of them.
+
+The set is kept in the admin file (`settings.labels`, `settings.labelSets`): every set an open or parked order uses, and the newest ten. It belongs to **that server only**: it is not in git and a promotion does not carry it. On production the panel is read only unless `JQC_ADMIN_WRITE=1`.
+
+### Print rules
+
+The second tab decides which label prints by itself on which event. The app's own rules (`PRINT_RULES`):
+
+| Label | Flag | Set out | Box done | Finish, complete | Finish, not complete |
+|---|---|---|---|---|---|
+| Flag ticket | 🔒 yes | | | | |
+| DAMAGED box label | can be on (first flag of the order) | | | | |
+| Team spot label | | yes, if the station's switch is ticked | | | |
+| Packing list | | | 🔒 yes | | |
+| Outside labels | | | yes ("Box N") | yes | yes |
+| NOT IN BOX | | | yes | | |
+| MISSING | | | | yes, if it ships short | yes |
+| EXTRAS & DUPLICATES | | | | yes, if any are open | yes |
+| DAMAGED | | | | | yes |
+| Sign-off ticket | | | | can be on | can be on |
+
+- 🔒 cannot be taken off. A label left with no event needs a confirm; it still prints on request.
+- For the outside labels, "Finish, complete" is also the switch for the shipment's "Box N of Y". "Finish, not complete" only matters for older orders.
+- STILL TO COME and SHIPMENT n BOXES have no rule. A packing list printed again at Finish follows Box done.
+- An open order keeps the rules it started with.
+
+### Routes
 
 | Route | What |
 |---|---|
-| `POST /api/hub/print { labels, kind, station, roll, labelsVersion }` | Lays out and prints; `{ ok, printer, count }`, 503 no printer, 502 print failed, `count: 0` when every label was switched off or retired |
-| `GET /api/hub/print?station=st-station1` | `{ printer, printers, labelSize, flagPrinter, flagLabelSize }`: the queue and roll that station really uses. The first thing to check when labels go missing |
-| `GET /api/hub/orders?q=` | Past orders for the Print menu's "Another order" |
-| `GET /api/admin/printers`, `PUT /api/admin/settings/printers`, `POST /api/admin/printers/test` | The admin panel's printer page (queues on the server PC, why each station uses its queue, the last print, a test label) |
-| `GET /api/admin/settings/labels`, `PUT /api/admin/settings/labels[/<label>]`, `POST /api/admin/labels/restore`, `GET /labels/export`, `POST /labels/import`, `POST /labels/sample` | The label set |
-| `PUT /api/admin/settings/printRules` | The print rules |
-| `GET /api/admin/config?labels=<id>` | What a station reads: floor defaults, the label set (current or the one named), the print rules |
+| `GET /api/admin/settings/labels` | The saved set, the history, the rules, the roll each station last used |
+| `PUT /api/admin/settings/labels`, `…/labels/<type>` | Save one or several labels; `null` puts one back |
+| `POST /api/admin/labels/restore`, `GET …/labels/export`, `POST …/labels/import`, `POST …/labels/sample` | History, files, a sample print |
+| `PUT /api/admin/settings/printRules` | The rules |
+| `GET /api/admin/config?labels=<id>` | What a station reads |
+| `GET /api/admin/printers`, `PUT …/settings/printers`, `POST …/printers/test` | The printers |
 
-`.env.local` (server side): `JERSEY_PRINTER`, `JERSEY_PRINTER_STATIONn`, `JERSEY_FLAG_PRINTER`, `JERSEY_FLAG_PRINTER_STATIONn`, `JERSEY_LABEL_SIZE`, `JERSEY_FLAG_LABEL_SIZE`, `JERSEY_FLAG_LABEL_SIZE_STATIONn`, `JQC_STAGE_PRINT`. Saving `.env.local` restarts the server and every station shows Resume: on production, only on a break with the owner's yes.
+A save on top of someone else's newer save is refused (409).
 
----
+## 7. Rules for the code
 
-## 9. The printer today, and its tools
+1. **A new label** needs a type in `LABEL_TYPES` and `LABEL_OPTIONS`, a mark, a sample in `labelsamples.js`, its moment in `WHEN` (`labelpreview.js`), a print rule if it prints by itself, and a place in `packlabels-fuzz.test.js`. If the floor or the customer depends on it, put it in `ALWAYS_ON` and lock its event.
+2. **A new print button** needs `data-click-only`. If Finish order must not print the same thing again, record it in `printed`.
+3. On the station, count labels with `printJobSafe`, never `printJob`: a broken set then falls back to the app's own labels, as the hub does, and the two counts agree.
+4. A setting is read with a default that prints what printed before. With nothing saved, a label must come out byte for byte the same.
+5. A saved set keeps its id. Orders point at it (`labelsVersion`).
+6. `labelSig` leaves out what does not change the paper (the type, the order's totals). If you add a field to a label, decide whether it belongs in there: if not, every open order prints its boxes again after an update.
+7. The files the hub runs (`labels.js`, `packlabels.js`, `printjobs.js`, `labeltypes.js`, `printrules.js`, `rolls.js` and the label check) never import `config.js`. The server picks up a change to them only when it is started again.
+8. Mock up for 2 × 3 in, and show a picture (today beside the change) before building.
 
-**Where the Zebra is (11 Dec 2026, chat cb4c14d5).** One Zebra ZD411 serves everything. Until 11 Dec it was plugged into Arshil's PC (AK-NB-164) by USB and shared as `\\AK-NB-164\Zebra`; every `.env.local` names that share (set on the server PC on 6 Nov 2026, chat ef14f7b3). On 11 Dec 2026 it was moved to **Shiv's PC (AK-NB-165)** by USB. There its queue is "ZDesigner ZD411-203dpi ZPL", **not shared**.
-
-- The development server on Shiv's PC (5174, `C:\Users\coop\JerseyQC-dev`) prints to it: its `.env.local` was changed that day to `JERSEY_PRINTER=ZDesigner ZD411-203dpi ZPL` and `JQC_STAGE_PRINT=1`.
-- Every server on Arshil's PC cannot print: `\\AK-NB-164\Zebra` has no printer behind it, and labels wait in its queue (they will all print if the cable goes back: clear the queue first).
-- The floor server (`C:\JerseyQC`, 5173, on Shiv's PC) was reported as unable to print. That was not checked on 5173 itself: by the 20 Nov rule (`hubPrinter`) a plain `JERSEY_PRINTER=\\AK-NB-164\Zebra` gives way to a Zebra plugged into the server PC, unless a `JERSEY_PRINTER_STATIONn` line or the admin panel's Printers names the share. Check on Shiv's PC with `https://localhost:5173/api/hub/print?station=st-station1` or the admin panel's Printers page before changing anything.
-- The owner: "leave it, this is a serious issue to fix later" (11 Dec 2026). Do not change printer set-up unasked.
-
-**The options** when the owner decides:
-
-1. Plug the Zebra back into Arshil's PC (AK-NB-164). `\\AK-NB-164\Zebra` works again for every server. Clear that PC's stuck queue first (`clear-prints.bat` there).
-2. Keep it on Shiv's PC (AK-NB-165): share it (as `Zebra`; the firewall must let printer sharing in on the domain network), and point the other servers at `\\AK-NB-165\Zebra` (`JERSEY_PRINTER`, or `JERSEY_PRINTER_STATIONn` for some stations only), or name the queue in each server's admin panel → Printers (no restart needed).
-3. Keep it on the server PC and rely on the local-Zebra rule for the floor; servers on other PCs then cannot print (fine for development, where printing is off by default).
-
-**Tools** (all on the PC named):
-
-- `tools/printer-check.ps1` (run on the server PC): the path a label takes in four timed steps (the sharing PC's name and address, ports 445 and 135, opening the printer, one test label). `-Printer "<queue>"`, `-NoPrint`. Seen 12 Nov 2026: the sharing PC moved from wire to Wi-Fi and every label took ~28 s; the cure was on the network side.
-- `clear-prints.bat` → `tools/clear-print-queue.ps1` (run on the PC the Zebra plugs into): throws away every queued label ("Cleared: N / Left: 0"); `-Printer` for one queue. A job stuck on "Deleting" needs the Print Spooler restarted (administrator). Labels already inside the printer are not in any queue (2 Dec 2026, chat e36e8c3e): switch the Zebra off and on, or Pause then hold Cancel about 2 s, or send it `~JA`.
-- `tools/print-raw.ps1 -List`: the queues on this PC as JSON (what the hub reads).
-- The admin panel's Printers page: which queue each station uses and why, and a test label.
-- Changing rolls on a printer: calibrate it (hold PAUSE and CANCEL 2 s); see `docs/DEPLOY.md` "Switching a station to the tall roll".
-
----
-
-## 10. Decisions (owner's and co-op's, with dates)
-
-- 6 Nov 2026: the server PC prints to the Zebra shared from AK-NB-164 (`JERSEY_PRINTER=\\AK-NB-164\Zebra`).
-- 17 Nov 2026: flag ticket layout (jersey white on a black column, reason right, order number big, no time); two tickets a flag (`FLAG_COPIES`, the manager).
-- 20 Nov 2026: "the printer should report to the production server, not to a particular PC" (`hubPrinter`).
-- 23–26 Nov 2026: the tall roll; the flag ticket shows the garment with the damage spots; the packing list as a table; the outside label as a pair (ID with order, customer, weight box; detail with teams and sizes), settled on paper samples; "we'll be using 2 by 3 rolls for everything" (26 Nov).
-- 25 Nov / 2 Dec 2026: "print 4 of this" meant four test prints, not four copies of every packing list; set back to one copy (`LIST_COPIES`, 714a0ba). Ask "once now or always?" before changing copies or defaults.
-- 30 Nov 2026: line lists get a black header band with white text; one MISSING list replaces FAILED / UNSCANNED / MISSING; the supervisor prints the order summary and lists on paper.
-- 1 Dec 2026: packing list upright (portrait); 30 Nov: every other packing label sideways.
-- 2 Dec 2026: sticker removed; 2 × 4 removed; box paperwork only on a complete order; nothing prints twice by a sequence of buttons; I / O / AK marks (3 Dec: one look, a circle, top right).
-- 3 Dec 2026: five labels retired (BOX, count, box list, PASSED, summary); labels configurable in the admin panel; packing list team lines without a black band; outside detail teams as X/Y tiles.
-- 4 Dec 2026 (the manager's rule, mock-up approved by the owner): "X of Y pcs" in the detail header; X/Y tiles only for what the order is packed by; a split tile has a black lower half. No admin setting for it ("wait for more UAT"). The board's Print menu prints every label.
-- 4 Dec 2026: the co-op unticked the sign-off's print rule on Arshil's development server and said the sign-off ticket is being retired by the "Packing labels admin configuration" chat: keep its code in GitHub, do not wire new work to it, do not edit it from other sessions.
-- 8 Dec 2026 (floor notes 4, 26, 30): unrostered flag ticket prints the size big; outside labels print once, as "Box X of Y" across the shipment; Finish asks "Print the not-in-box list?".
-- 9 Dec 2026: "Finish order assumes the order is done and everything is good": the question moved to Finish later (development).
-- 11 Dec 2026: the Zebra moved to Shiv's PC; fix deferred by the owner.
-
----
-
-## 11. Open items
-
-- **The Zebra** (11 Dec 2026, chat cb4c14d5): servers on Arshil's PC cannot print; the floor server's state is unverified (section 9). The owner deferred the fix.
-- **Sign-off ticket retirement** (4 Dec 2026, chats d010aac7 / f8bb5026): not done in code. `PRINT_RULES.signoff.on` still prints it at both Finish events, Finish still builds it (`finishGroupsOf`), the Print menu still offers it. Only Arshil's development server has the rule unticked; testing and production print it. Decide with the co-op whether to retire it in code or untick it on each server.
-- **Finish later's print and STILL TO COME** are on development only (9 Dec 2026); production still asks at Finish.
-- **Box X of Y** can be short while a ship-with order is still running (8 Dec 2026).
-- **List reason words by id**: the NOT IN BOX and MISSING reason words are swapped on the hub in the station's default wording (`listView`), not by id.
-- **Standing copies** repeat inside each print request only (at most 100 labels), not across a job split over several requests.
-- **`tools/promote.ps1`**: production's copy (28174d1) says from a file list whether the server reloads; its list leaves out `admin-plugin.js` and other files the hub imports (`labeltypes.js`, `rolls.js` …; `labels.js` is on it). The list only decides the on-screen message: the server is stopped only when `package(-lock).json` changes; development's copy has no list and restarts the server on every promotion. The first promotion from development fixes this (see [SERVERS.md](SERVERS.md)).
-- **The label check is an estimate** (`textUnits`): a customer-facing label change still wants a paper sample.
-
----
-
-## 12. Files
+## 8. Files
 
 | File | What it does |
 |---|---|
-| `src/lib/labels.js` | The ZPL engine the hub runs: `printJob` / `printJobSafe`, the flag ticket (`flagLabel`, `flagLabelZPL`, garment pictures), team spot and DAMAGED labels (`binLabelZPL`), line lists (`listLabels`, `damagedListLabels`, `binListZPL`, `listSideways`), 2 × 1 in rows (`binListLabels`), re-paging (`repageLists`, `listChunks`), text measuring (`textUnits`, `FB_ROOM`) |
-| `src/lib/packlabels.js` | The box paperwork on the tall roll: packing list grid (`packListLabel`, `packListLayout`, `packListZPL`), outside pair (`layoutBoxFace`, `boxFaceZPL`), sign-off (`signoffZPL`), the I / O / AK marks (`markZPL`), the measuring page helpers (`landscapePage`, `portraitPage`, `dotsOf`, `cutTo`) |
-| `src/lib/printjobs.js` | Everything an order can print, as label objects from a "pack" (the order on the station or a hub record): `flagJobs`, `teamLabelJobs`, `boxListLabels`, `boxFaceLabel`, `boxFaceJobs`, `notInBoxJobs`, `missingJobs`, `extrasJobs`, `damagedListJobs`, `signoffJobs`, `openItemsParts`, `finishGroupsOf`, `orderSummary`, `labelSig`, `packFromRecord`, `boxSequence` |
-| `src/lib/labeltypes.js` | Stable type ids (`LABEL_TYPES`, `RETIRED_TYPES`, `labelTypeOf`), the option catalogue (`LABEL_OPTIONS`, `ALWAYS_ON`) and the readers the layouts use (`opt`, `word`, `shows`, `markOf`, `copiesOf`, `fieldOrder`), `cleanLabels` |
-| `src/lib/printrules.js` | Which label prints by itself on which event: `PRINT_EVENTS`, `PRINT_RULES`, `rulesFor`, `printsOn`, `labelsFor`, `checkRuleChange` |
-| `src/lib/rolls.js` | The rolls and the retired 2 × 4 in roll (`currentRoll`, `withCurrentRolls`) |
-| `src/lib/labelcheck.js` | `checkLabels`: a label set laid out on the sample orders and refused when a field does not fit |
-| `src/lib/labelsamples.js` | The sample orders every label is tried on (admin previews, the check, the tests) |
-| `src/lib/labelpreview.js` | The Labels tab's list (`ENTRIES`, `WHEN`) and `previewType` |
-| `src/lib/zplfields.js` | Reads ZPL back as text fields and marks (`fields`, `marks`, `overlap`): the tests and `checkLabels` |
-| `src/lib/zplparse.js`, `src/lib/zplpreview.js` | Reads ZPL into drawable elements and draws them as SVG, offline |
-| `src/lib/a4.js` | The supervisor's Letter pages (`a4Sections`, `a4Html`, `jerseysByBox`) |
-| `src/lib/orderpdf.js` | Not a label: reads the Paragon order-form PDF in the browser (pdf.js from the CDN) for `parseOrderForm`, which sets the construction type (`constructionFromForm`); see "Construction types" in `CLAUDE.md` |
-| `src/lib/shipwith.js` | `shipPlace` (Box X of Y across a shipment), `shipWaitJobs` (STILL TO COME), `outsidePack` |
-| `hub-plugin.js` | `POST/GET /api/hub/print`, queue choice (`whyPrinter`, `hubPrinter`), `ps1Problem`, the admin test print |
-| `admin-plugin.js`, `src/lib/adminstore.js` | Label set, print rules and printers stored in `data/<hub>-admin.json` and served to stations |
-| `src/admin/LabelsEditor.jsx`, `src/admin/PrintRulesEditor.jsx` | The Labels tab and its Print rules sub-tab |
-| `src/App.jsx` | When the station prints (`printOnFlag`, `binFull`, `finishGroupsOf`, `printGroups`, `parkPrintGroups`, `printOpenItems`, `reprintBinList`), the Print menu (`PrintModal`), Settings → Label printer, `A4PrintDialog` |
-| `src/lib/hub.js` | `printLabels`, `setPrintRolls`, `rollFor`, `stationPrintRules`, `stationLabelSet`, `setOrderLabels` |
-| `tools/print-raw.ps1`, `tools/printer-check.ps1`, `tools/clear-print-queue.ps1`, `clear-prints.bat` | Sending, checking and clearing |
+| `src/lib/printjobs.js` | Everything an order can print, as label objects, from the order on the station or from the hub's record (`packFromRecord`) |
+| `src/lib/labels.js` | The engine: `printJob`, flag ticket, spot labels, line lists, `listChunks`, measuring text |
+| `src/lib/packlabels.js` | Packing list, outside labels, sign-off, the corner marks |
+| `src/lib/shipfaces.js` | A whole shipment's outside labels and the list of where each box is |
+| `src/lib/shipwith.js` | STILL TO COME (`shipWaitJobs`); numbering of older orders |
+| `src/lib/labeltypes.js` | The types, the options of each, and the readers the layouts use |
+| `src/lib/printrules.js` | The events and the rules |
+| `src/lib/rolls.js` | The rolls |
+| `src/lib/labelcheck.js`, `labelsamples.js`, `zplfields.js` | The check before a save |
+| `src/lib/labelpreview.js`, `zplparse.js`, `zplpreview.js` | The pictures in the Labels tab |
+| `src/lib/a4.js` | The Letter pages |
+| `src/lib/hub.js` | `printLabels`, the open order's label set and rules, the rolls |
+| `hub-plugin.js` | `/api/hub/print`, the choice of queue |
+| `admin-plugin.js`, `src/lib/adminstore.js` | Sets, rules and printers, saved |
+| `src/admin/LabelsEditor.jsx`, `src/admin/PrintRulesEditor.jsx` | The Labels tab |
+| `tools/print-raw.ps1`, `tools/printer-check.ps1`, `tools/clear-print-queue.ps1` | Send, check, clear |
 
----
+## 9. Tests
 
-## 13. How to test (no API tokens: nothing here calls the model)
+None of these print or call the model.
 
-- **Unit tests**, in the development folder: `npx vitest run src/lib/__tests__/label src/lib/__tests__/packl src/lib/__tests__/print src/lib/__tests__/zpl src/lib/__tests__/a4 src/lib/__tests__/floor-notes-labels-1208` and the screen tests `src/__tests__/labels-editor.test.jsx`, `print-rules-editor.test.jsx`, `board-print.test.jsx`, `a4-print.test.jsx`. Then the whole run (`npx vitest run`) and `npx eslint src hub-plugin.js admin-plugin.js`.
-- **The guards that must stay green**: `labels-golden-2x3.test.js` and `packlabels.test.js` (byte-for-byte ZPL of today's labels; `WRITE_FIXTURES=1` rewrites them only for a deliberate change), `fixtures/labels-2x1.json` (the 2 × 1 in output), `labels-fit-2x3.test.js` (every kind fits 2 × 3), `label-marks.test.js` (one mark, top right), `packlist-grid.test.js`, `packlabels-fuzz.test.js` (300 random orders; `FUZZ_ORDERS=2000` for more), `labels-config-fit.test.js` (random option sets; `LABEL_FUZZ=200`), `labels-honour.test.js`, `printrules.test.js`, `zplpreview.test.js` (every ZPL command the engine emits is drawn or listed).
-- **Look at a label without printing**: the admin panel's Labels tab draws every label on the sample orders. On the development test server (Arshil's PC, 5174) printing is off unless `JQC_STAGE_PRINT=1` (on Shiv's PC the development `.env.local` has had `JQC_STAGE_PRINT=1` and the real Zebra queue since 11 Dec 2026, so test prints there come out of the floor's printer); the labels test server `jersey-qc-labels` in `.claude/launch.json` (5175, `data/hub-labels-test.json`, printing refused) is for label work; 5175 is also the testing server's port on Shiv's PC, so run one at a time.
-- **A real print** needs a server whose queue reaches the Zebra (section 9). Print one label of each kind from the Print menu and look at it; queued labels from a test can be thrown away with `clear-prints.bat`. Never print from a replay (it is held anyway).
+| Test | What it guards |
+|---|---|
+| `labels-golden-2x3`, `packlabels` | The exact ZPL of today's labels. A failure means a label has changed. `WRITE_FIXTURES=1` rewrites the files; do that only on purpose |
+| `labels`, and `labels-tall` with `fixtures/labels-2x1.json` | The older layouts, unchanged |
+| `labels-fit-2x3`, `label-marks`, `lists-1130` | Every label fits, one mark in the right corner, the list look |
+| `packlist-grid`, `packlabels-fuzz` | The packing list's grid; 300 random orders checked field by field (`FUZZ_ORDERS=2000` for more) |
+| `printjobs`, `shipfaces`, `shipment-print`, `damaged` | What each job holds |
+| `printrules`, `labels-printrules`, `print-rules-editor` | The rules, their route, their tab |
+| `labeltypes`, `labels-config`, `labels-config-fit`, `labels-honour`, `labels-audit` | The options: each one works, each one fits, none can switch off a label the floor needs |
+| `labels-store`, `labels-admin`, `labels-station`, `labels-editor`, `labelpreview`, `zplpreview` | Saving, the routes, an order keeping its set, the tab, the pictures |
+| `hub-plugin`, `print-problem`, `label-rolls` | The choice of queue, the words for a failed print, the rolls |
+| `app-smoke`, `box-auto-print`, `board-print`, `a4-print` | The screens |
 
----
+**To look at a label without printing,** use the Labels tab.
 
-## 14. When you change it
+**Before you try packing on a development server, check that it does not print.** Box done prints real labels. The `jersey-qc-test` and `jersey-qc-labels` entries in `.claude/launch.json` run `vite.config.diag.js`, which has **no print guard**: it prints to whatever `JERSEY_PRINTER` names. The development server (`server/index.js --stage development`) prints only with `JQC_STAGE_PRINT=1`.
 
-- A layout change: run the golden and fit tests, rewrite fixtures only on purpose, and print a paper sample on the 2 × 3 in roll before it reaches the floor. Mock up for 2 × 3 only, and show the owner a picture (today beside proposed) before building.
-- A new label: give it a type in `LABEL_TYPES` and `LABEL_OPTIONS`, a mark, a sample in `labelsamples.js`, a `WHEN` line in labelpreview.js, a print rule in `PRINT_RULES` if it prints by itself (and `ALWAYS_ON` plus `locked` if the floor or customer depends on it; a test compares the two), and add its recording to `packlabels-fuzz.test.js`.
-- A new print button: `data-click-only`, and record what it printed if Finish must not print it again.
-- Keep `labels.js`, `labeltypes.js`, `printrules.js`, `rolls.js` and the other hub-side modules free of `config.js` imports: the hub runs them.
-- On the station, count labels with `printJobSafe`, never `printJob`.
-- Update with every change: `CLAUDE.md` ("Labels at the station", "The Print menu", "Labels and printers"), this guide, [PACKING.md](PACKING.md) when box paperwork changes, `README.md`, `docs/OPERATOR-GUIDE.md`, `CHANGELOG.md` (with a Help line) and the Help topics in `src/lib/help.js` (`boxlabels`, `print`, `printer`, `flagged`, `finish`, `boxdone`, `packing`, `board-print`, `change-label`).
-- Promotion: printing changes reach the floor only through development → testing → production, when the owner says so. Saving `hub-plugin.js` or a module it imports restarts that server.
+## 10. Open items
 
-## UAT of 14 Dec 2026
+- **"Box N of Y" prints while garments are missing** (section 2). Wanted: only when the order is complete, or when the supervisor ships short. Not built.
+- **Words on screen that say something else:** the Packing strip, the done screen and the Labels tab's "when it prints" still describe the older moments for the outside labels, the sign-off and the DAMAGED box label.
+- **Shipping short leaves no record in a shipment.** The record of what went (`printed.shipped`) is written when a box's labels print at Finish order. In a shipment Finish order usually has no box labels to print, so nothing is written, and the hub never hears of it. Found by reading the code; not tried.
+- **Is the sign-off ticket still wanted?** It prints only on request. Nobody has decided whether to take it out.
+- The reasons on NOT IN BOX and MISSING are swapped by their words, not by an id, when a set changes them.
+- Copies repeat within one print request (100 labels), not over a job split in several.
 
-- The sign-off ticket prints by itself on no event (`PRINT_RULES.signoff.on = []`): Finish prints the outside labels on a complete order; the Print menu's Order form prints the sign-off. The admin panel's Print rules can turn it back on.
-- Outside ID label: a box shared with ship-with orders prints "278186 + 278185" on one line, every number the same size, as big as fits beside the WEIGHT box.
-- Goalie sizes print as AG-XL / YG-M (`shortSize`).
+## 11. Decisions
+
+| Date | Decision | By |
+|---|---|---|
+| 17 Nov 2026 | The flag ticket: garment left, damage right, order number big, no time. Two tickets a flag | the owner; the manager |
+| 19 Nov 2026 | The DAMAGED box label does not print by itself: it is the same box all day | the owner |
+| 25 Nov 2026 | The packing list as a table; the outside label as a pair, after paper samples | the owner |
+| 26 Nov 2026 | "we'll be using 2 by 3 rolls for everything" | the owner |
+| 30 Nov 2026 | "change all the labels to sideways, except the ones that need to be portrait"; the packing list upright since 1 Dec | the co-op |
+| 2 Dec 2026 | The two rules of section 2; the marks | the owner |
+| 3 Dec 2026 | Packing list at Box done; labels can be changed in the admin panel; a team's line on the packing list has no black band | the co-op; the owner |
+| 4 Dec 2026 | X/Y tiles and "10 of 20 pcs" | the manager |
+| 9 Dec 2026 | "finish order assumes the order is done and everything is good": it asks nothing. The list question is at Finish later | the owner |
+| 14 Dec 2026 | No sign-off ticket at Finish; every order number on a shared box the same size; Finish later prints the MISSING list only | Arshil |
+| 15 Dec 2026 | Outside labels twice: "Box N" at Box done, "Box N of Y" at the end | Arshil |
+| 16 Dec 2026 | "Box N of Y" once, when the shipment is complete | Arshil |
+| 23 Dec 2026 | Both outside sets are stuck on. "Box N of Y" only at 100%, or when the supervisor ships short | Arshil |
+
+## When you change it
+
+Update this guide, [PACKING.md](PACKING.md) if a packing step changes, [OPERATOR-GUIDE.md](../OPERATOR-GUIDE.md), `CHANGELOG.md` with its Help line, and the Help topics (`boxlabels`, `print`, `printer`, `flagged`, `finish`, `boxdone`, `board-print`, `change-label`). Print a paper sample before a changed label is promoted.
