@@ -8,11 +8,11 @@ It is kept up to date by a daily check of the repository (see "How this note is 
 
 | Branch | Commit | Merged into development? |
 |---|---|---|
-| `development` | `53773f9` (22 Dec 2026) | — |
+| `development` | `32197ff` (23 Dec 2026) | — |
 | `feature/database` | `29cad9c` (9 Dec 2026) | yes: `development` is at `feature/database`'s last commit (`29cad9c`, 9 Dec 2026), and `origin/database` and `origin/database-start-order` are merged too. The database is on `development` now (migrations 008 to 010) |
 | `Shiv_feature` | `88a0bd9` (11 Dec 2026) | yes (not a `feature/*` branch; nothing new since 11 Dec) |
 | `Shiv_feature-outside-box` | `6bf45db` (10 Dec 2026) | yes (new on 10 Dec, not a `feature/*` branch; all of it is in `development`) |
-| `Arshil_feature` | `53773f9` (22 Dec 2026) | yes: it is at `development`'s last commit, the Stream Deck included (`ac7ec52`, `48da259`, `0e95a80`; it stores nothing on the hub, see item 24). Its 8 commits of 18 and 21 Dec before the Stream Deck are items 41 and 42. The 7 commits of 17 Dec after `ba59db1` are items 38 to 40, the 21 of 14 and 15 Dec items 25 to 29, the 7 after `18184ab` items 30 to 33, and the 7 of 16 Dec after `117ae57` the shipments, items 34 to 37 |
+| `Arshil_feature` | `32197ff` (23 Dec 2026) | yes: it is at `development`'s last commit. Its 4 commits of 23 Dec are item 44, an update to item 29 and a line in item 24. The Stream Deck is included (`ac7ec52`, `48da259`, `0e95a80`; it stores nothing on the hub, see item 24). Its 8 commits of 18 and 21 Dec before the Stream Deck are items 41 and 42. The 7 commits of 17 Dec after `ba59db1` are items 38 to 40, the 21 of 14 and 15 Dec items 25 to 29, the 7 after `18184ab` items 30 to 33, and the 7 of 16 Dec after `117ae57` the shipments, items 34 to 37 |
 | `Arshil_packing-teams` | `5d7cbd3` (22 Dec 2026) | yes (new on 21 Dec, not a `feature/*` branch; merged through `858a1df`; its 2 new commits are item 43 and a line in item 24) |
 | `feature/supervisor-board` | `3a5064e` (4 Dec 2026) | yes (`1f789ae`, 4 Dec 2026) |
 | `feature/box-done-weight-only` | `538481f` (3 Dec 2026) | yes, through `feature/packing-sizes` |
@@ -22,7 +22,7 @@ It is kept up to date by a daily check of the repository (see "How this note is 
 | `feature/packing-floor-fixes` | `cabef53` (4 Dec 2026) | yes |
 | `feature/configurable-labels`, `feature/packing-fixes`, `feature/label-marks`, `feature/remove-sticker`, `feature/print-at-complete`, `feature/packlist-grid` | — | yes, through `e71823a` |
 
-The other `feature/*` branches were merged into `development` and deleted from GitHub (checked 9 Dec 2026). `feature/database` is the only one left, and it is merged too (checked 23 Dec 2026: no new `feature/*` branch).
+The other `feature/*` branches were merged into `development` and deleted from GitHub (checked 9 Dec 2026). `feature/database` is the only one left, and it is merged too (checked 30 Dec 2026: no new `feature/*` branch).
 
 `development` keeps its own copy of this note (changed in `d452439` and `5e34394`, 9 Dec 2026, with the sections "The floor notes of 7-8 Dec" and "Noam's review of the 8 Dec features"). On 11 Dec 2026 (`88a0bd9`) it also got a "Status" paragraph naming four things not reviewed yet (outside-order records, `fill` on box answers, `state.measures`, `repeats`): they are items 20 to 23 here. The two copies differ: when `node-server` and `development` meet, keep one.
 
@@ -35,6 +35,8 @@ On 21 Dec 2026 `origin/testing` and `origin/production` are both at `445b860`, `
 On 22 Dec 2026 `development` got 2 commits (`727d925`, `113f732`): Quick Pass on development only, and Packing by size with several teams. Both change `src/App.jsx`, its tests and the documents only. Nothing in `db/`, `hub-plugin.js`, `src/lib/hub.js`, `admin-plugin.js` or any `src/lib/*.js` the hub imports changed; the newest migration is still 011. `origin/testing` and `origin/production` are still at `445b860`: the two commits are not promoted.
 
 Later on 22 Dec 2026 `development` got 7 more commits, up to `53773f9`: the Stream Deck, one-team and one-size orders in the Packing tables, and the Type sizes table at the station (item 43). Nothing in `db/`, `hub-plugin.js`, `src/lib/hub.js` or `admin-plugin.js` changed; the newest migration is still 011. `origin/testing` and `origin/production` are both at `53773f9` now, so these and the two commits above are promoted (Quick Pass stays in the development build only).
+
+On 23 Dec 2026 `development` got 4 commits, up to `32197ff`: the documents and Help rewritten, small fixes (item 44, item 29), the board's station card, and more Stream Deck keys. In `admin-plugin.js` one line changed (item 29). Nothing in `db/`, `hub-plugin.js` or `src/lib/hub.js` changed; the newest migration is still 011. `origin/testing` and `origin/production` are both at `32197ff`: all of it is promoted. No commit since (checked 30 Dec 2026). The rewrite deleted `docs/DATABASE-SETUP.md` on `development`: what it said is in `docs/DATABASE.md` there.
 
 ## The changes
 
@@ -291,6 +293,8 @@ The database: `operator` rows are made from the names on events and records. A r
 
 Update, 15 Dec 2026 (`149ddcb`): the board's Operators dialog now sends `renames` ({ new name: old name }) with the list, so the server knows which name became which. It uses that only to carry the PIN over (item 31); the change log line still has the two lists and no pairs. So the question above has a cheap answer on the floor's side: write the pairs in the change log line, or keep them in `settings`. Ask Shiv and Arshil.
 
+Update, 23 Dec 2026 (`06ac10a`): the admin panel's Operators can rename a name too. `PUT /api/admin/settings/operators` takes `renames` ({ new name: old name }), as the board's route does. It is used only to carry the PIN over: the pairs are not stored and are not in the change log line. So a rename in either place still makes a second `operator` row, and there are now two places that know the pair and drop it. The question to Shiv and Arshil covers both routes.
+
 ### 30. Hand tag on an order (`development`, 15 Dec 2026, `149ddcb`): should, small
 
 What changed: an order can be set up with a hand tag, a tick on every garment (`HandTagPicker` on the station's order setup and the board's Assign). A sent roster carries `handTag` (`POST /rosters`, `POST /rosters/:id/edit`, in `summary`). It is in `EDIT_FIELDS` but not in `EDIT_WHEN_TAKEN` (rosteredit.js), so it cannot change once a station took the order. The station keeps it in its saved session and the parked order. Like `tacking` (item 27) it is NOT in the station's report, so the ledger's order record does not have it. The order's checks get one more, `hand_tag` (`HAND_TAG_CHECK`, `withHandTag` in vigilance.js, `always: true`: ticked on every garment, a quick look too). No flag goes with it, and the ticks are not stored.
@@ -444,6 +448,20 @@ The database:
 - An order whose sizes were typed in the table before this fix can have fewer garments than were ordered: the dropped sizes never reached the hub, so the database cannot bring them back. A report that sets ordered (Paragon) against passed shows the gap. It is not a floor shortage.
 - A test, with item 42's: a typed order with a team, a style and a colour, and the sizes `M-25"` and `JUNIOR`, through the real hub. Every size keeps its spelling and its count.
 
+### 44. A duplicate in a size the order lacks is an extra (`development`, 23 Dec 2026, `06ac10a`): should, small
+
+What changed: at a station, 🚩 Flag, then Duplicate, asks the size. When no garment of the order has that size, the flag is now recorded as not on the roster (`sizeInOrder` in roster.js, `offRosterSize` in App.jsx):
+- Before: `dup: true`, no `offRoster`, `reason` "Duplicate — #12 A-XL".
+- Now: `offRoster: true`, no `dup`, `reason` "Not on the roster — …", as the Not on the roster button writes it.
+- It stays a duplicate when the station cannot tell: no size picked, a garment of the order with no size, or sock lengths.
+
+No route and no field name changed.
+
+The database:
+- `garment_event.off_roster` and `garment_event.dup` take it as sent. No migration. Either way the flag is a garment of its own (`extraOf` in `import-hub.js`), so no garment is counted twice or lost.
+- The figures move between two lines from 23 Dec 2026: such a flag counts as "Not on the roster" (category Order) in `reporting.defects`, and as off the roster instead of flagged where a view keeps the two apart, as the day sheet does. A report that compares duplicates before and after that day must say so. Do not rewrite the old rows: the size screen's answer was right for its day.
+- A test: the two flags through the real hub, one in a size the order has (`dup`) and one in a size it lacks (`off_roster`), each one garment, and the view's numbers equal to the day sheet's.
+
 ### 24. Changes that need nothing
 
 - The jersey sticker is gone (`feature/remove-sticker`): no sticker data was kept.
@@ -494,6 +512,7 @@ The database:
 - Quick Pass (`development`, 22 Dec 2026, `727d925`; `QuickPassModal`, `actions.quickPass` in App.jsx, behind `DEMO_ON`, so `VITE_DEMO`: the development build only, never testing or production): it passes garments not scanned yet with no camera read. Each is an ordinary pass event with `reason` "Quick Pass (demo)" and no `read`, as the roster's demo pass writes "Passed from the roster (demo)". No new field: `garment_event.reason` keeps the words. It works on any order of the development server, not only the ten demo orders, so `orders.is_demo` (item 9) does not cover it: development's own database counts these passes as real ones, with no read behind them. Production and testing cannot have them. If development's reports are ever read as floor figures, a view can leave out passes whose `reason` ends "(demo)"; nothing to build until then.
 - Packing by size with several teams (`development`, 22 Dec 2026, `113f732`; `bySizes` in `PackingScreen`, `TableCard`, `StartBoxModal`, `PackingRow`, `CountDialog`): a line a size with its teams folded. Screens only; the boxes, their keys and what a station reports are as before.
 - The same tables for an order by size with one team and by team with one size, and Box done's What went in as a tile a team or size with its parts folded (`development`, 22 Dec 2026, `4871851`; `BoxDoneModal`): screens only. The garments ticked close the box as before.
+- The changes of 23 Dec 2026 that store nothing (`5888a65`, `06ac10a`, `c828e90`, `32197ff`): the documents and the in-app Help rewritten, the strip after a Retry on the camera picture, "push button" for "pedal", a station's card on the board opening with nobody signed in (`never` in Board.jsx is on the page only; its queue uses the routes of item 1), and the Stream Deck's keys for By hand, BACK and the Print menu (`decklayout.js`). Screens, print and documents.
 
 ## Order of work for the week of 7 Dec
 
@@ -521,6 +540,7 @@ Steps 1 to 6 are done on `feature/database` (see "Done on feature/database" belo
 33. Item 41: one rule for "Box N" and "Team N" in the views that join or group by team, and its test. Ask Arshil whether the website's roster from the order lookup should be renamed like a roster file. No migration unless the old rows are updated (then in 012).
 34. Item 42: the per-team pace views leave out orders of blank garments sorted by team (or mark them), and a test of a typed order with two teams. No migration.
 35. Item 43: its test with item 42's, and a check that no view expects a size to start with A-, Y- or L-. No migration.
+36. Item 44: its test (a duplicate and an extra by size). No migration. Item 29's question to Shiv and Arshil now covers the admin panel's rename as well as the board's.
 
 Done (9 Dec 2026):
 
